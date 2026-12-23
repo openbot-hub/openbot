@@ -7,6 +7,7 @@ export const messages = {
   "starterApp.again": "再玩一次",
   "starterApp.sound": "聲音",
   "starterApp.win": "你成功了！",
+  "starterApp.no3d": "這台電腦現在無法顯示 3D。請換一個瀏覽器或電腦試試。",
   "starterApp.fox.goal": "收集 {number} 枚金幣，然後跑到旗子那裡！",
   "starterApp.fox.coins": "金幣",
   "starterApp.fox.time": "時間",

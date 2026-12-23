@@ -24,6 +24,7 @@ import {
   GODOT_PROJECT_FILE,
   hasStudioGame,
   type SaveGameAppResult,
+  THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
 import type { AppTranslate } from "@openbot/i18n";
@@ -34,7 +35,7 @@ import { writeFileAtomically } from "../backend/atomic-json-file";
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
 import { gamePage, gamePageSource } from "./game-page";
 import { EXPORT_FILE, type GameSource, gameSources, readTextFile } from "./game-sources";
-import { THREE_GAME_FILE, threeGameBuild } from "./three-game-builder";
+import { threeGameBuild } from "./three-game-builder";
 
 const logger = createOpenBotLogger("game-build");
 const run = promisify(execFile);

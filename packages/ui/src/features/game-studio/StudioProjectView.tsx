@@ -166,8 +166,11 @@ export function StudioProjectView(props: {
   let logWidth = 0;
   let logHeight = 0;
   let contentHeight = 0;
+  let lastTop = 0;
   const scrollToEnd = () => {
-    if (log && follow) log.scrollTop = log.scrollHeight;
+    if (!log || !follow) return;
+    contentHeight = log.scrollHeight;
+    log.scrollTop = contentHeight;
   };
   onSettled(() => {
     if (!log) return;
@@ -243,12 +246,14 @@ export function StudioProjectView(props: {
             ref={log}
             onScroll={(event) => {
               const el = event.currentTarget;
+              const scrolledUp = el.scrollTop < lastTop;
+              lastTop = el.scrollTop;
               if (el.clientWidth !== logWidth || el.clientHeight !== logHeight) return;
               if (el.scrollHeight !== contentHeight) {
                 contentHeight = el.scrollHeight;
                 return;
               }
-              follow = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+              follow = el.scrollHeight - el.scrollTop - el.clientHeight < (scrolledUp ? 1 : 60);
             }}
           >
             <Show when={props.hasOlder}>

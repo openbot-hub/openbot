@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { STUDIO_STARTER_APPS, type StudioStarter, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import {
+  STUDIO_STARTER_APPS,
+  type StudioStarter,
+  THREE_GAME_FILE,
+  WEB_GAME_FILE,
+} from "@openbot/contracts/game-studio";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord as isRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -40,12 +45,14 @@ import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/open
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
 import { completeLines } from "./complete-lines";
+import { threeGameLibrary } from "./three-game-library-vite-plugin";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
 const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
+const STARTERS_IN_3D: readonly string[] = ["racer", "rocket"];
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-create-retry-"));
 const readyUserData = join(root, "user-data");
@@ -53,6 +60,8 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const fakeState = join(root, "codex-state");
+const threeLibrary = join(root, "three-library.js");
+await writeFile(threeLibrary, await threeGameLibrary(resolve(import.meta.dirname, "..")));
 const PRIVATE_REASON = "Unexpected reply from private-host.example";
 
 process.env.HOME = home;
@@ -173,6 +182,7 @@ plugin({
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
+const { isThreeGamePage, threeGameHost } = await import("../src/main/three-game-builder");
 
 interface Step {
   name: string;
@@ -298,6 +308,7 @@ async function startHost(userData = readyUserData, codexOff = false): Promise<Ho
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => codexOff || provider !== "codex"),
     timezone: () => "UTC",
+    gameBuild: threeGameHost(threeLibrary),
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event) => events.push(event));
@@ -470,7 +481,11 @@ async function createStarter(token: string, starter: StudioStarter) {
   });
   assert.ok(isRecord(history.body) && Array.isArray(history.body.items), JSON.stringify(history));
   assert.equal(history.body.items.length, 1, "The app has no first version to go back to.");
-  return { app: starter.app, language: starter.language, bytes: page.length, words: values.length };
+  const in3d = isThreeGamePage(page);
+  assert.equal(in3d, STARTERS_IN_3D.includes(starter.app));
+  assert.equal(existsSync(join(agent.workspacePath, THREE_GAME_FILE)), in3d);
+  assert.equal(page.includes("openbot-three.js"), false, "The app asks for a file that it does not have.");
+  return { app: starter.app, language: starter.language, in3d, bytes: page.length, words: values.length };
 }
 
 try {

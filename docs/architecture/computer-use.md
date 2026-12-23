@@ -300,7 +300,9 @@ message history and model when the user changes projects.
 The four pictures on the start page open finished apps. Each one is one HTML file in
 `src/backend/agent/studio-starters/`. The create request has an optional `starter` with the app
 and the language. The host puts the words of that language in the file, writes it as `index.html`
-in the new workspace, and starts no AI turn. The words are the `starterApp.*` keys of
+in the new workspace, and starts no AI turn. Sunset Racer and Rocket Timer are 3D: their file has the
+tag of the 3D library, so the host writes it as `game.html` and builds `index.html` from it at once
+(see [3D browser games](#3d-browser-games)). They stay Three.js pages on each host, also on one with Godot. The words are the `starterApp.*` keys of
 `@openbot/i18n`. The next request of the user changes this file. The card pictures and their
 short motion pictures are in `packages/ui/src/features/game-studio/starter-*.webp`. Make them
 again when the look of a starter changes.
@@ -376,7 +378,7 @@ closes, or when its project or joined server is removed. The web client has no a
 On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`, scenes and
 GDScript). A hosted server, a server in headless mode and an unsupported processor make browser games:
 a 2D game is one `index.html`, and a 3D game uses Three.js (see
-[3D browser games on servers](#3d-browser-games-on-servers)). An existing web game stays a web game.
+[3D browser games](#3d-browser-games)). An existing web game stays a web game.
 An app that is not a game, such as a timer or a quiz, is one `index.html` on every host.
 
 `GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
@@ -422,9 +424,10 @@ signature, so macOS shows a warning when another person opens a downloaded copy.
 
 Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, the test and the saved app.
 
-### 3D browser games on servers
+### 3D browser games
 
-A host without the Godot engine makes 3D games with Three.js r187. The agent writes `game.html`, its
+A host without the Godot engine makes 3D games with Three.js r187, and each host uses it for the 3D
+starter apps. The agent writes `game.html`, its
 scripts in `parts/` and its files in `art/`. The page has the tag
 `<script src="openbot-three.js"></script>`. `threeGameBuild` (`src/main/three-game-builder.ts`) replaces
 this tag with the library and with `ART`, an object that has the data address of each file in `art/`,

@@ -5,6 +5,7 @@ export const messages = defineMessages("starterApp", {
   "starterApp.again": "Play again",
   "starterApp.sound": "Sound",
   "starterApp.win": "You did it!",
+  "starterApp.no3d": "This computer cannot show 3D right now. Try another browser or computer.",
   "starterApp.fox.goal": "Collect {number} coins, then run to the flag!",
   "starterApp.fox.coins": "Coins",
   "starterApp.fox.time": "Time",

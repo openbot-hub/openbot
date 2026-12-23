@@ -14,6 +14,14 @@ export function threeGameLibrary(projectRoot: string): Promise<string> {
 export function threeGameLibraryAsset(projectRoot: string): Plugin {
   return {
     name: "openbot-three-game-library",
+    configureServer(server) {
+      server.middlewares.use(`/${THREE_LIBRARY_FILE}`, (_request, response, next) => {
+        threeGameLibrary(projectRoot).then((source) => {
+          response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+          response.end(source);
+        }, next);
+      });
+    },
     async generateBundle() {
       this.emitFile({ type: "asset", fileName: THREE_LIBRARY_FILE, source: await threeGameLibrary(projectRoot) });
     },

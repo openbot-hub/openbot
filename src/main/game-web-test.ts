@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CHAT_VISUAL_NO_DNS_PREFETCH, chatVisualDocument, withoutResourceHints } from "@openbot/contracts/chat-visual";
+import { THREE_GAME_FILE } from "@openbot/contracts/game-studio";
 import { redactText } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { BrowserWindow, type Session, session, type WebContents } from "electron";
@@ -16,7 +17,7 @@ import { GAME_ENGINE_ORIGIN, GAME_ENGINE_SCHEME, gameEngineResponse } from "./ga
 import { gamePageSource } from "./game-page";
 import { usesX11Windows } from "./linux-wayland-output";
 import { webGraphicsReturnSoon } from "./mac-gpu-recovery";
-import { isThreeGamePage, THREE_GAME_FILE } from "./three-game-builder";
+import { isThreeGamePage } from "./three-game-builder";
 
 const POLICY = [
   "sandbox allow-scripts",

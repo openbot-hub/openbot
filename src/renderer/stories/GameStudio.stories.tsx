@@ -1,7 +1,9 @@
 import {
   GAME_STUDIO_PROFILE,
+  type StudioStarter,
   type StudioStarterApp,
   type StudioVersion,
+  THREE_LIBRARY_TAG,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
 import {
@@ -29,6 +31,7 @@ import farmPage from "../../backend/agent/studio-starters/farm.html?raw";
 import foxPage from "../../backend/agent/studio-starters/fox.html?raw";
 import racerPage from "../../backend/agent/studio-starters/racer.html?raw";
 import rocketPage from "../../backend/agent/studio-starters/rocket.html?raw";
+import { THREE_LIBRARY_FILE } from "../../main/three-game-library";
 import { App } from "../src/App";
 import { skipStartupSplash } from "../src/AppView";
 import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
@@ -85,6 +88,15 @@ function webGamePreview(html: string): FilePreview {
   return { name: WEB_GAME_FILE, size: bytes.length, bytes, mimeType: "text/html", previewKind: "text" };
 }
 
+async function starterPage(starter: StudioStarter) {
+  const page = studioStarterPage(STARTER_PAGES[starter.app], starter);
+  if (!THREE_LIBRARY_TAG.test(page)) return page;
+  const response = await fetch(`./${THREE_LIBRARY_FILE}`);
+  if (!response.ok) throw new Error("The 3D library of App Studio is not ready.");
+  const library = await response.text();
+  return page.replace(THREE_LIBRARY_TAG, () => `<script>${library}</script>`);
+}
+
 function serveStarters({ agent }: ReturnType<typeof createMockOpenBot>["api"]) {
   const { createAgent, previewWorkspaceFile, listWorkspaceDirectory } = agent;
   const opened = new Map<string, { file: FilePreview; openedAt: number }>();
@@ -92,7 +104,7 @@ function serveStarters({ agent }: ReturnType<typeof createMockOpenBot>["api"]) {
     const created = await createAgent(input, serverId);
     const { starter } = input;
     if (starter) {
-      const file = webGamePreview(studioStarterPage(STARTER_PAGES[starter.app], starter));
+      const file = webGamePreview(await starterPage(starter));
       opened.set(created.id, { file, openedAt: Date.now() });
     }
     return created;

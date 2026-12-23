@@ -24,6 +24,7 @@ const STARTER_WORDS: Record<StudioStarterApp, (t: AppTranslate) => Record<string
     play: t("starterApp.play"),
     again: t("starterApp.again"),
     sound: t("starterApp.sound"),
+    no3d: t("starterApp.no3d"),
     goal: t("starterApp.racer.goal"),
     steer: t("starterApp.racer.steer"),
     boost: t("starterApp.racer.boost"),

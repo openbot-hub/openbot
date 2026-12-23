@@ -2,16 +2,14 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, posix } from "node:path";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { GODOT_PROJECT_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { GODOT_PROJECT_FILE, THREE_GAME_FILE, THREE_LIBRARY_TAG, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import { Effect } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isFullDisk } from "./game-engine";
 import { type GameSource, gameSources, readTextFile } from "./game-sources";
 
-export const THREE_GAME_FILE = "game.html";
 const PAGE_START = "<script data-openbot-three>";
-const LIBRARY_TAG = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?openbot-three\.js["'][^>]*>\s*<\/script>/iu;
 const SCRIPT_ADDRESS = /(<script\b[^>]*\bsrc\s*=\s*)(?:"([^"]+)"|'([^']+)')/giu;
 const OUTSIDE_ADDRESS = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu;
 const ART_FOLDER = "art/";
@@ -53,7 +51,7 @@ function threeGamePage(source: string, files: readonly GameSource[], library: st
     ];
   });
   const start = `${PAGE_START}${library}</script><script>const ART={${art.join(",")}};</script>`;
-  const [before = "", ...after] = source.split(LIBRARY_TAG);
+  const [before = "", ...after] = source.split(THREE_LIBRARY_TAG);
   const withParts = (html: string) =>
     html.replace(SCRIPT_ADDRESS, (tag, opening: string, double?: string, single?: string) => {
       const address = double ?? single ?? "";
@@ -77,7 +75,7 @@ export function threeGameBuild(libraryPath: string): GameBuildHost["build"] {
       try: () => readTextFile(join(workspace, THREE_GAME_FILE)),
       catch: () => failure(`OpenBot could not read ${THREE_GAME_FILE}.`),
     });
-    if (!LIBRARY_TAG.test(source)) return [];
+    if (!THREE_LIBRARY_TAG.test(source)) return [];
     const output = join(workspace, WEB_GAME_FILE);
     const { page, current } = yield* Effect.tryPromise({
       try: async () => {

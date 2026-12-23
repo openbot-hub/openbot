@@ -4875,6 +4875,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           yield* openStudioStarter(agent.workspacePath, input.starter).pipe(
             Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
           );
+          if (this.#gameBuild)
+            yield* this.#gameBuild
+              .build(gameProject(agent))
+              .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "create agent", cause })));
           yield* this.#store.studioHistory.save(agent.id, "after");
         }
         if (input.quietStart || input.starter) {

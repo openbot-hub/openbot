@@ -11,6 +11,8 @@ const STUDIO_PROFILES = [
 ];
 export const WEB_GAME_FILE = "index.html";
 export const GODOT_PROJECT_FILE = "project.godot";
+export const THREE_GAME_FILE = "game.html";
+export const THREE_LIBRARY_TAG = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?openbot-three\.js["'][^>]*>\s*<\/script>/iu;
 
 export const STUDIO_STARTER_APPS = ["fox", "racer", "rocket", "farm"] as const;
 export type StudioStarterApp = (typeof STUDIO_STARTER_APPS)[number];

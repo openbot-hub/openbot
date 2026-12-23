@@ -6,6 +6,7 @@ export const messages = {
   "starterApp.again": "Otra vez",
   "starterApp.sound": "Sonido",
   "starterApp.win": "¡Lo lograste!",
+  "starterApp.no3d": "Este ordenador no puede mostrar 3D ahora. Prueba con otro navegador u ordenador.",
   "starterApp.fox.goal": "¡Recoge {number} monedas y corre a la bandera!",
   "starterApp.fox.coins": "Monedas",
   "starterApp.fox.time": "Tiempo",

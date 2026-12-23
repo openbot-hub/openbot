@@ -6,6 +6,7 @@ export const messages = {
   "starterApp.again": "Tekrar oyna",
   "starterApp.sound": "Ses",
   "starterApp.win": "Başardın!",
+  "starterApp.no3d": "Bu bilgisayar şu anda 3D gösteremiyor. Başka bir tarayıcı veya bilgisayar dene.",
   "starterApp.fox.goal": "{number} altın topla, sonra bayrağa koş!",
   "starterApp.fox.coins": "Altın",
   "starterApp.fox.time": "Süre",

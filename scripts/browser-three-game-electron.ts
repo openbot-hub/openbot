@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { GAME_STUDIO_PROFILE, GODOT_PROJECT_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import {
+  GAME_STUDIO_PROFILE,
+  GODOT_PROJECT_FILE,
+  THREE_GAME_FILE,
+  WEB_GAME_FILE,
+} from "@openbot/contracts/game-studio";
 import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
@@ -17,7 +22,7 @@ import { GameWebTest } from "../src/main/game-web-test";
 import { HostedSiteFailure } from "../src/main/hosted-site-service";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
 import { StudioGameSharing } from "../src/main/studio-game-sharing";
-import { THREE_GAME_FILE, threeGameHost } from "../src/main/three-game-builder";
+import { threeGameHost } from "../src/main/three-game-builder";
 import { THREE_LIBRARY_FILE } from "../src/main/three-game-library";
 import { argument, fixturePaths, fixtureProgress, launchFixture, writeFixtureReport } from "./browser-electron-fixture";
 

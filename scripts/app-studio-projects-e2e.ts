@@ -1106,9 +1106,13 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
   assert.ok(await log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop <= 1));
-  await log.evaluate((el) => {
-    el.scrollTop = 0;
-  });
+  await log.evaluate(
+    (el) =>
+      new Promise<void>((done) => {
+        el.scrollTop = 0;
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
   await dragDivider(0, -20);
   assert.equal(await log.evaluate((el) => el.scrollTop), 0);
   await page.setViewportSize({ width: 1140, height: 760 });

@@ -1,7 +1,7 @@
 ### Added
 
 - Open the experimental App Studio tab on desktop or web to make an app: a game, a timer, a quiz or another small tool. Type or say your idea. **Update your joined server to use App Studio there.**
-- Or start with a finished app: **Fox Jump**, **Sunset Racer**, **Rocket Timer** or **Farm Quiz**. Select its picture and the app opens at once, in your language. The app is yours: play it, then say what to change, or select an idea such as **Give the fox a hat**.
+- Or start with a finished app: **Fox Jump**, **Sunset Racer**, **Rocket Timer** or **Farm Quiz**. Sunset Racer and Rocket Timer are in 3D. Select its picture and the app opens at once, in your language. The app is yours: play it, then say what to change, or select an idea such as **Give the fox a hat**.
 - Describe the app in your own words. App Studio handles the technical choices, tests the app and gives it a name. It asks only about what you want.
 - Add your own drawings, photos, sounds or other files to an idea. Select the paper clip, paste them, or drop files or a folder on the page, also on the running app. App Studio puts them in your app. You can send them without any words. **Update your joined server to start an app with files there.**
 - Select **Open** to open your app in its own window. There it can fill the whole screen or sit on a second screen while you use OpenBot. Select **Open here** to use it next to the chat instead. In the browser, the app opens next to the chat, and a button lets it fill the page. You can use it while App Studio works. When a change is ready, select **Open new version**: the open window shows it at once.
