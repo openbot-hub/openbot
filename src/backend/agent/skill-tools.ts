@@ -56,6 +56,7 @@ export interface SkillEditsQuestion {
   agentId: string;
   name: string;
   files: readonly string[];
+  fingerprint: string;
   replaceWith: number | null;
 }
 
@@ -173,6 +174,7 @@ const withSkillEdits = Effect.fn("SkillTools.withEdits")(function* <A>(input: {
     agentId: target.agentId,
     name: shown.name,
     files: shown.files,
+    fingerprint: shown.fingerprint,
     replaceWith: target.revision ?? null,
   });
   if (decision === "cancel")

@@ -2583,7 +2583,8 @@ it they act on the caller. When the
 installed files have local changes, `install_local_skill` and `uninstall_skill` first ask the owner on
 a card that names the skill and the changed files, also when the agent has Full access. "Keep my edits"
 leaves the skill as it is. The files are checked again after the answer: a change made while the card
-was open stops the call. Without a request of an owner or admin in a person's chat, there is no card and
+was open stops the call. When a tool call ends before the answer and the agent calls again, the answer
+counts only for the same state of the files; a later change closes the old card and shows a new one. Without a request of an owner or admin in a person's chat, there is no card and
 the tools refuse.
 `openbot.update_agents` gives several agents the same provider, model, reasoning effort, access,
 Computer Use, or notifications setting in one call. Each agent gets the checks of `update_profile`

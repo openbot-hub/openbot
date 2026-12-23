@@ -2616,6 +2616,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
+    subject?: string,
   ) {
     return this.#attention.awaitToolApproval(
       client,
@@ -2632,7 +2633,7 @@ export class OpenBotToolRouter {
         grantRoot: null,
         permissions: null,
       },
-      { ownerOnly: true, callAgain: true },
+      { ownerOnly: true, callAgain: true, ...(subject === undefined ? {} : { subject }) },
     );
   }
 
@@ -2917,6 +2918,7 @@ export class OpenBotToolRouter {
                     params,
                     senderAgentId,
                     this.#skillEditsReason(senderAgentId, question),
+                    question.fingerprint,
                   )
               : undefined,
           ),
