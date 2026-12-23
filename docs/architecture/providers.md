@@ -2006,6 +2006,12 @@ The Grok reading comes from `_x.ai/billing`, the personal billing of the signed-
 `_x.ai/auth/info` gives a `teamName`, the team sets the limits and that billing does not apply, so the
 Grok client gives no reading, as the Grok CLI shows no usage for a team account.
 
+Grok 2.x (the `[unified]` build) has no `_x.ai/billing`. When that method is not found, the client
+asks `_x.ai/account/usage` on the same connection. `planUsage` gives the percentage, the period and
+the reset time, and `onDemand` says if pay-as-you-go continues after 100%. `managedByTeam`, `apiKey`,
+`modelEndpoint` and `noBillingData` have no plan percentage, so they give no reading. Each other
+answer, also `planUsage` with no percentage, is a failed read.
+
 Team API v1–v5 do not know `cursor`. The host hides Cursor agents, models, status, and sign-in
 state from peers on those versions, and the `providers-v1` to `providers-v3` routes omit it. A route
 that reads an agent ID from the body answers 404 for a hidden agent (`requireVisibleBodyAgent`). A
