@@ -76,7 +76,20 @@ commit them.
 4. Create the PR: `gh pr create --base main --title "<title>" --body-file <file>`.
    Write the title as one imperative sentence, as recent `main` commits do.
 5. When the `link_pull_request` tool is available, link the PR URL.
-6. Turn on auto-merge immediately, while the required checks still run:
+6. List the checks that are not required. GitHub does not wait for them, and
+   auto-merge ignores their failures:
+
+```
+gh pr checks <pr> --json name,workflow,bucket --jq '.[]
+  | select(.workflow | IN("CI", "Main history", "NorbiAI PR Review") | not)
+  | select(.name != "NorbiAI review") | [.bucket, .workflow, .name] | @tsv'
+```
+
+   `Release notes` runs on each PR and ends in about one minute. Others, such as
+   `OSV-Scanner` and the Windows tests, run only for some changed files. Each one
+   must show `pass` or `skipping`, and `Release notes` must be in the list. Fix
+   a failure first.
+7. Then turn on auto-merge, while the required checks still run:
 
 ```
 gh pr merge <pr> --auto --squash --match-head-commit <head-sha>
@@ -85,14 +98,12 @@ gh pr merge <pr> --auto --squash --match-head-commit <head-sha>
    GitHub then merges in a background job. A direct merge has a limit of about
    10 seconds: above it, GitHub gives a 502 or 504, and later tries get
    `Merge already in progress`.
-7. Confirm it: `gh pr view <pr> --json autoMergeRequest,mergeStateStatus,state`.
+8. Confirm it: `gh pr view <pr> --json autoMergeRequest,mergeStateStatus,state`.
    `autoMergeRequest` must not be `null`.
 
 Do not turn on auto-merge when:
 
-- The diff changes a `bun.lock`, a `package.json`, `osv-scanner.toml` or
-  `.github/workflows/vulnerability-scan.yml`. `OSV-Scanner` is not a required
-  check, so GitHub does not wait for it. Turn on auto-merge after it passes.
+- A check of item 6 still runs or failed.
 - The PR is a draft, or the user asked to look at it before the merge.
 - The PR is already `CLEAN` or `UNSTABLE`. `--auto` then does a direct merge.
   Use "Direct merge" in Gate 5.
@@ -100,13 +111,10 @@ Do not turn on auto-merge when:
 ### While auto-merge is on
 
 - `--match-head-commit` protects only the moment when you turn it on. A later
-  push keeps auto-merge on, and GitHub merges the new head when its checks
-  pass. Push only finished work.
-- Before you push work that must not merge yet, or when you must stop and ask
-  the user, run `gh pr merge <pr> --disable-auto` first. Turn it on again
-  after that, while the checks of the new head run.
-- Also turn it off before a push that adds a change to a file in the
-  `OSV-Scanner` item above. Turn it on again after `OSV-Scanner` passes.
+  push keeps auto-merge on, and starts the checks of item 6 again. Before each
+  push, run `gh pr merge <pr> --disable-auto`. After the push, do items 6 to 8
+  again for the new head.
+- Also turn it off when you must stop and ask the user.
 - GitHub can merge before you read the `advisory` findings of the last review.
   Read them after the merge, and give each valid one in the report.
 
@@ -253,8 +261,7 @@ do the merge, or can keep the stopped merge as active for some time:
 3. When the PR is still open and `CLEAN` on the same head, send the command
    once. Do at most 3 tries, with 5, 10 and 20 minutes between them.
 4. When the last try fails, merge `origin/main` into the branch and push. Turn
-   on auto-merge while the checks of the new head run, as Gate 2 says. Then go
-   back to Gate 3.
+   on auto-merge for the new head as Gate 2 says. Then go back to Gate 3.
 
 ### Rules for each merge
 
