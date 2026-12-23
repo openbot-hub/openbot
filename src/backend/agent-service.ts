@@ -2249,11 +2249,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             );
         }).pipe(toChannelOperationError),
       schedule: (agentId) => this.#drain.scheduleDrain(agentId),
-      fromChrome: (deliveryId, memberId) => {
-        this.#noteChannelPerson(deliveryId, memberId);
+      fromChrome: (deliveryId, personIds) => {
+        this.#noteChannelPeople(deliveryId, personIds);
         markDeliveries(this.#fromChrome, [deliveryId]);
       },
-      steeredByOther: (deliveryId, personId) => this.#noteChannelPerson(deliveryId, personId),
+      steeredByOther: (deliveryId, personId) => this.#noteChannelPeople(deliveryId, [personId]),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
       spareGeneration: () => this.#profileClients.hasSpare(),
       awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toChannelOperationError),
@@ -9428,8 +9428,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     else this.#sentHere.delete(deliveryId);
   }
 
-  #noteChannelPerson(deliveryId: string, personId: string): void {
-    this.#channelPeople.set(deliveryId, new Set(this.#channelPeople.get(deliveryId)).add(personId));
+  #noteChannelPeople(deliveryId: string, personIds: Iterable<string>): void {
+    this.#channelPeople.set(deliveryId, new Set([...(this.#channelPeople.get(deliveryId) ?? []), ...personIds]));
     for (const oldest of this.#channelPeople.keys()) {
       if (this.#channelPeople.size <= DELIVERY_MARK_LIMIT) break;
       this.#channelPeople.delete(oldest);

@@ -270,7 +270,23 @@ async function openChannel(name: string, memberIds: string[]) {
         .every((item) => !["queued", "starting", "running"].includes(item.state)),
     );
   };
-  return { channelId, start, steer, finish };
+  const stop = async (turnId: string) => {
+    const task = agents.channels.store.tasks(channelId).find((item) => item.state === "running");
+    assert.ok(task, "No task runs.");
+    await runCauseEffect(
+      agents.channels.command(
+        { type: "stop", operationId: randomUUID(), channelId, taskId: task.id, recipientAgentId: null },
+        ANN,
+      ),
+    );
+    await waitFor("the stopped turn to end", () =>
+      fakeEvents().some((event) => event.event === "interrupt" && event.turnId === turnId),
+    );
+    await waitFor("the task to pause", () =>
+      agents.channels.store.tasks(channelId).some((item) => item.id === task.id && item.state === "paused"),
+    );
+  };
+  return { channelId, send, start, steer, finish, stop };
 }
 
 const heldTurn = async (name: string, skip = "") =>
@@ -316,11 +332,27 @@ try {
 
   const mixed = await openChannel("mixed", [lead.id]);
   const mixedTurn = await mixed.start(ANN, false);
+  await listTabs(mixedTurn);
   await mixed.steer(BOB, "also read the footer", false, mixedTurn);
+  await listTabs(mixedTurn);
   await mixed.steer(ANN, "also read the title", true, mixedTurn);
   const late = await listTabs(mixedTurn);
   check("a turn that another member corrected gets no tabs from a later Chrome message", saysManyPeople(late), late);
   await mixed.finish(mixedTurn);
+
+  for (const [name, starter, passes, title] of [
+    ["resume-other", BOB, saysManyPeople, "another member's stopped task that is continued from Chrome gets no tabs"],
+    ["resume-own", ANN, seesTabs, "the person's own stopped task that is continued from Chrome gives the tabs"],
+  ] as const) {
+    const resumed = await openChannel(name, [lead.id]);
+    const stoppedTurn = await resumed.start(starter, false);
+    await resumed.stop(stoppedTurn);
+    await resumed.send(ANN, "continue", true);
+    const resumedTurn = await heldTurn(name, stoppedTurn);
+    const answer = await listTabs(resumedTurn);
+    check(title, passes(answer), answer);
+    await resumed.finish(resumedTurn);
+  }
 
   for (const [name, tool] of [
     ["assign", "channel_assign"],

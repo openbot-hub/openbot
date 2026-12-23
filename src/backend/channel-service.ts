@@ -111,7 +111,7 @@ export interface ChannelHooks {
   awaitDrain?(agentId: string): Effect.Effect<void, ChannelOperationError> | undefined;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
-  fromChrome?(deliveryId: string, memberId: string): void;
+  fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
   steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
@@ -4121,7 +4121,19 @@ export class ChannelService {
     const owner = mark.owners.get(task.id) ?? agentId;
     if (owner !== agentId) return;
     mark.owners.set(task.id, agentId);
-    this.hooks.fromChrome?.(deliveryId, mark.memberId);
+    this.hooks.fromChrome?.(deliveryId, this.#taskPeople(task).add(mark.memberId));
+  }
+
+  #taskPeople(task: ChannelTask): Set<string> {
+    const earlierRequests = this.store
+      .assignments(task.channelId)
+      .flatMap((item) => (item.taskId === task.id && item.requestMessageId ? [item.requestMessageId] : []));
+    const people = new Set<string>();
+    for (const messageId of new Set([...task.sourceMessageIds, ...earlierRequests])) {
+      const author = this.store.message(task.channelId, messageId)?.author;
+      if (!author || author.kind === "member") people.add(author?.id ?? messageId);
+    }
+    return people;
   }
 
   readonly #steerEffect = Effect.fn("ChannelService.steer")(function* (
@@ -4193,8 +4205,9 @@ export class ChannelService {
       Effect.mapError(channelFailure),
       Effect.onError(() => Effect.sync(() => this.#steeringAssignments.delete(current.id))),
     );
-    if (outcome === "accepted" && samePerson && current.deliveryId)
-      this.#markFromChrome(current.deliveryId, current.agentId, task, request);
+    const { deliveryId } = current;
+    if (outcome === "accepted" && samePerson && deliveryId)
+      yield* channelSync(() => this.#markFromChrome(deliveryId, current.agentId, task, request));
     if (
       (yield* channelSync(() => this.store.tasks(channelId))).find((item) => item.id === task.id)?.revision !==
       task.revision
