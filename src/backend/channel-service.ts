@@ -30,6 +30,7 @@ import {
   type ConversationSnapshot,
   type CreateChannelMemoryInput,
   channelParallelLimit,
+  channelRoutingConversationEvent,
   channelRoutingConversationEventItemType,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -1501,7 +1502,12 @@ export class ChannelService {
     const text =
       this.store
         .messagesMentioning(task.channelId, this.store.contextResetSequence(task.channelId), [task.id])
-        .findLast((message) => isTaskAnswer(message, task.id))
+        .findLast(
+          (message) =>
+            !message.superseded &&
+            channelRoutingConversationEvent(message.message) === null &&
+            isTaskAnswer(message, task.id),
+        )
         ?.message.text.trim() ?? "(Its answer is not available.)";
     const half = EARLIER_ANSWER_CHARACTERS / 2;
     return text.length > EARLIER_ANSWER_CHARACTERS ? `${text.slice(0, half)}\n…\n${text.slice(-half)}` : text;

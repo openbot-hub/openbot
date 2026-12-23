@@ -281,6 +281,7 @@ try {
   const unanswered = await silent.handoff(caller, "channel_assign");
   assert.equal(unanswered.accepted, false, "A completed task with no answer let the first call through.");
   assert.ok(String(unanswered.reason).includes(mute.taskId));
+  assert.ok(String(unanswered.reason).includes("(Its answer is not available.)"), String(unanswered.reason));
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
