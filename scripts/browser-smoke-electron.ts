@@ -2972,6 +2972,11 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
     if (!multiple.outcome.success || multiple.outcome.posted !== "Posted de|b") {
       throw new Error(`A postback multi-select did not reach the option: ${JSON.stringify(steps)}`);
     }
+    const several = await run("multiple-two-options", "select_option", { target: tags, values: ["a", "c"] });
+    const severalReached = several.outcome.success && several.outcome.posted === "Posted de|a,c";
+    if (!severalReached && !several.outcome.error?.includes("could not reach the requested selection")) {
+      throw new Error(`A postback multi-select did not report its limit: ${JSON.stringify(steps)}`);
+    }
     const unlabeled = await run("arrow-keys", "select_option", { target: country, values: ["none"] });
     if (
       !unlabeled.outcome.posted.startsWith("Posted ") ||

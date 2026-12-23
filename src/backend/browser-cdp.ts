@@ -125,6 +125,8 @@ export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser sna
 
 const ACTION_TIMEOUT_MS = 10_000;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
+const SELECT_RELOAD_OUT_OF_REACH =
+  "The page reloads after each change of this select, so select_option could not reach the requested selection. The select now shows another selection. Use evaluate to select the options and send one change event.";
 const SELECT_RELOAD_OTHER_OPTION =
   "The page reloaded after the select changed, and the select now shows another option. Call select_option again on the new page.";
 const WAIT_TIMEOUT_MS = 30_000;
@@ -1648,6 +1650,7 @@ export class BrowserCdpEngine {
     values: string[],
     deadline?: number,
     onDispatch?: ActionDispatch,
+    keepPageLoading?: () => void,
   ): Effect.fn.Return<void, BrowserOperationError> {
     let reload:
       | { started: Effect.Effect<boolean>; follow: () => Effect.Effect<void, BrowserOperationError> }
@@ -1743,6 +1746,8 @@ export class BrowserCdpEngine {
           name: isString(plan.name) ? plan.name : "",
           multiple: plan.multiple,
           inTopFrame,
+          reachedByRepeat:
+            !plan.multiple && Array.isArray(plan.typeaheadCycleIndices) && plan.typeaheadCycleIndices.length > 0,
         };
         const desiredValues = desiredIndices.map((index) => optionValues[index] ?? "");
         const passedValues = passedSelectValues(plan, enabledIndices, firstDesiredIndex).map(
@@ -1750,7 +1755,10 @@ export class BrowserCdpEngine {
         );
         reload = {
           started: documentChanged,
-          follow: () => this.#confirmReloadedSelectEffect(send, reloadedSelect, desiredValues, passedValues, deadline),
+          follow: () =>
+            this.#confirmReloadedSelectEffect(send, reloadedSelect, desiredValues, passedValues, deadline).pipe(
+              Effect.tapError(() => Effect.sync(() => keepPageLoading?.())),
+            ),
         };
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
@@ -4169,7 +4177,7 @@ export class BrowserCdpEngine {
   readonly #confirmReloadedSelectEffect = Effect.fn("BrowserCdp.confirmReloadedSelect")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
-    select: { id: string; name: string; multiple: boolean; inTopFrame: boolean },
+    select: { id: string; name: string; multiple: boolean; inTopFrame: boolean; reachedByRepeat: boolean },
     desiredValues: string[],
     passedValues: string[],
     deadline: number | undefined,
@@ -4206,7 +4214,10 @@ export class BrowserCdpEngine {
       (select.multiple
         ? selectedValues.every((value) => desiredValues.includes(value))
         : selectedValues.every((value) => passedValues.includes(value)));
-    if (postedOnTheWay) return yield* browserFailure(new Error(SELECT_RELOAD_OTHER_OPTION));
+    if (postedOnTheWay)
+      return yield* browserFailure(
+        new Error(select.reachedByRepeat ? SELECT_RELOAD_OTHER_OPTION : SELECT_RELOAD_OUT_OF_REACH),
+      );
     this.#actionNote = SELECT_RELOAD_UNCONFIRMED;
   });
 
