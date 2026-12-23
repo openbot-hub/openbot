@@ -387,7 +387,7 @@ export function codexToolViewShown(item: unknown): boolean {
 }
 
 export function toolViewNote(server: string | null, tool: string | null): string {
-  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it.</openbot_tool_view_note>`;
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. When the result says that a form or confirmation view waits for the user, the action is not done and the user cannot submit it: say both, do not wait, and offer to do it another way, such as with another tool or in the browser.</openbot_tool_view_note>`;
 }
 
 export function codexAppNeedsAutoReview(item: unknown): boolean {
