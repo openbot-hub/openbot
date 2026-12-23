@@ -544,7 +544,7 @@ try {
   assert.equal(spentGroup(argonSpent, "gemini-4-neon"), undefined, "other Gemini models still have quota");
   const geminiSpent = {
     ...argonSpent,
-    groups: argonSpent.groups?.map((group) => ({
+    groups: (argonSpent.groups ?? []).map((group) => ({
       ...group,
       secondary: group.secondary && { ...group.secondary, usedPercent: 100 },
     })),
