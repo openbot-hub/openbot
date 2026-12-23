@@ -1641,14 +1641,12 @@ export class DrainScheduler {
           const modelLimited = error instanceof ProviderModelLimitedError;
           const modelNotOffered = error instanceof ProviderModelNotOfferedError;
           const mayFailOver =
-            leavesMoveUp ||
-            (!channelDelivery && !messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
-          const failsOver =
-            (modelNotOffered || modelLimited) &&
-            (mayFailOver ||
-              (channelDelivery &&
-                this.#hooks.mayFailOver(delivery.recipientAgentId) &&
-                (yield* this.#hooks.requeueChannelDelivery(delivery.id, true, true))));
+            leavesMoveUp || (!messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
+          const staysInQueue = () =>
+            channelDelivery && !leavesMoveUp
+              ? this.#hooks.requeueChannelDelivery(delivery.id, true, true)
+              : Effect.succeed(true);
+          const failsOver = (modelNotOffered || modelLimited) && mayFailOver && (yield* staysInQueue());
           if (modelNotOffered)
             this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
           if (failsOver) {
@@ -1760,7 +1758,8 @@ export class DrainScheduler {
           const timeout = error instanceof Error ? error.message : String(error);
           const startFailedAfterMoveUp =
             leavesMoveUp && (messagingDelivery || isPoolSignInText(timeout) || !isPlanLimitDiagnostic(timeout));
-          if ((error instanceof TimeoutError || sessionOpenTimedOut || startFailedAfterMoveUp) && mayFailOver) {
+          const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
+          if ((startTimedOut || startFailedAfterMoveUp) && mayFailOver && (yield* staysInQueue())) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
               requestedModel,
@@ -1778,7 +1777,7 @@ export class DrainScheduler {
                   ? "network"
                   : error instanceof ProviderExitedBeforeStartError
                     ? "provider_exited"
-                    : error instanceof TimeoutError || sessionOpenTimedOut
+                    : startTimedOut
                       ? "timeout"
                       : classifyFailure(timeout),
             );
@@ -1839,7 +1838,7 @@ export class DrainScheduler {
           yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId);
           const startReason = this.#startReason(recipient, error);
           const blockedBackups =
-            channelDelivery && (modelNotOffered || modelLimited)
+            channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
               : null;
           if (this.#channels)

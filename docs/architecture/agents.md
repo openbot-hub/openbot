@@ -1935,15 +1935,18 @@ same, but only when the first ready backup is another model: another account of 
 the same limit.
 The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
 `provider_internal_error`, so other errors of that cause still stop after work (#22756).
-A timeout before the turn starts does the same for a message in the agent's own chat or in a task: a
-provider that does not answer a session or model setting (`TimeoutError`, such as
+A timeout before the turn starts does the same for a message in the agent's own chat, in a task or in
+a channel: a provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open
 (`ProviderSessionOpenTimedOutError` for ACP `session/new`, or Codex `thread/start`). An ACP agent
 that writes nothing while a session opens, also for `session/load` or `session/resume`, ends with a
 `TimeoutError` (`error.provider.acpUnresponsive`) and moves too. An ACP `session/load` or
 `session/resume` that is slow while the agent still writes, a Pi or Claude `RequestTimeoutError`,
-and a channel or external chat message still fail as before. `DrainScheduler` holds that
-model as a provider error (`UsageLimitGate.failed`), puts the message back in the queue, and the
+and an external chat message still fail as before. A channel task keeps its assignment
+(`requeueForLimit` with `backupWait`), and a model that the provider refuses at the start (at a limit,
+or not offered) moves it the same way. When each other backup is held, the stopped task says that no
+backup model can take over (#28455). `DrainScheduler` holds the model that did not answer
+as a provider error (`UsageLimitGate.failed`), puts the message back in the queue, and the
 next ready backup runs it. Before, the message failed and the agent stayed on the model that did not
 answer, so each new message failed too. With no ready backup, the message fails with the error as
 before (#32557).
