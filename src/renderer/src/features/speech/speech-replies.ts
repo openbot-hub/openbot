@@ -86,9 +86,14 @@ const replyEndListeners = new Set<(agent: SpeechAgent, end: DictatedReplyEnd) =>
 const drops = new Map<string, number>();
 let readings: Promise<void> = Promise.resolve();
 let readingsGeneration = 0;
-const waitingReadings: UpcomingReading[] = [];
-let waitingForSpeech: SpeechSource | undefined;
+const queuedReplies: QueuedReply[] = [];
 const readUpdates = new Map<string, { turnId: string; ids: Set<string> }>();
+
+interface QueuedReply {
+  source: SpeechSource;
+  input: UpcomingReading | undefined;
+  drop: () => void;
+}
 
 type AgentSpeechVoiceLookup = (serverId: string, agentId: string) => SpeechVoice | undefined;
 
@@ -127,35 +132,47 @@ function readAfterReadings(
       prepared.voice === waiting.voice
     )
       waiting.first = prepared.first;
-    waitingReadings.push(waiting);
-    if (waitingReadings.length === 1) setUpcomingReading(waiting);
   }
+  const queued: QueuedReply = { source, input: waiting, drop: () => undefined };
+  const dropped = new Promise<void>((resolve) => {
+    queued.drop = resolve;
+  });
+  queuedReplies.push(queued);
+  followNextQueuedReply();
   return afterReadings(async () => {
-    const generation = readingsGeneration;
-    waitingForSpeech = source;
-    await untilSpeechStopsPlaying();
-    if (waitingForSpeech === source) waitingForSpeech = undefined;
-    if (generation !== readingsGeneration) return;
-    const index = waiting ? waitingReadings.indexOf(waiting) : -1;
-    if (index >= 0) waitingReadings.splice(index, 1);
+    await Promise.race([untilSpeechStopsPlaying(), dropped]);
+    const index = queuedReplies.indexOf(queued);
+    if (index < 0) return;
+    queuedReplies.splice(index, 1);
     const read = speak(markdown, source, fallback, trigger, waiting);
-    setUpcomingReading(waitingReadings[0]);
+    followNextQueuedReply();
     return read;
   });
 }
 
-function forgetWaitingReadings(): void {
-  waitingReadings.length = 0;
-  setUpcomingReading(undefined);
+function followNextQueuedReply(): void {
+  setUpcomingReading(queuedReplies.find((reply) => reply.input)?.input);
+}
+
+function dropQueuedReplies(replies: readonly QueuedReply[]): void {
+  for (const reply of replies) {
+    queuedReplies.splice(queuedReplies.indexOf(reply), 1);
+    reply.drop();
+  }
+  followNextQueuedReply();
 }
 
 function isSpoken(agent: SpeechAgent): boolean {
   return spoken?.serverId === agent.serverId && spoken.agentId === agent.agentId;
 }
 
-function stopReplyOf(agent: SpeechAgent): void {
-  if (isSpoken(agent)) stopSpokenReply();
-  else if (waitingForSpeech && agentKey(waitingForSpeech) === agentKey(agent)) skipWaitingReadings();
+function stopRepliesOf(agent: SpeechAgent): void {
+  const key = agentKey(agent);
+  dropQueuedReplies(queuedReplies.filter((reply) => agentKey(reply.source) === key));
+  if (!isSpoken(agent)) return;
+  for (const item of loading) if (agentKey(item) === key) loading.delete(item);
+  spoken = undefined;
+  stopSpeech();
 }
 
 export function noteDictatedMessage(
@@ -259,17 +276,16 @@ export function dropDictatedReply(agent: SpeechAgent): void {
   dictated.delete(key);
   followed.delete(key);
   for (const item of loading) if (agentKey(item) === key) loading.delete(item);
-  stopReplyOf(agent);
+  stopRepliesOf(agent);
 }
 
 function skipWaitingReadings(): void {
   readingsGeneration += 1;
-  forgetWaitingReadings();
+  dropQueuedReplies([...queuedReplies]);
 }
 
 export function stopSpokenReply(): void {
-  readingsGeneration += 1;
-  forgetWaitingReadings();
+  skipWaitingReadings();
   loading.clear();
   spoken = undefined;
   stopSpeech();
@@ -333,7 +349,7 @@ export function readDictatedReplies(
       else if (event.origin === "user") followed.delete(key);
     }
     if (event.origin === "routine" || event.origin === "agent" || event.origin === "unknown") return;
-    if (isMainThread(event.agentId, event.threadId)) stopReplyOf(agent);
+    if (isMainThread(event.agentId, event.threadId)) stopRepliesOf(agent);
     const message = dictated.get(key);
     if (!message || message.turnId) return;
     if (Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) {
@@ -575,7 +591,7 @@ async function speak(
       spoken = own;
       const generation = readingsGeneration;
       await voiceServerLoaded();
-      if (generation !== readingsGeneration) return;
+      if (generation !== readingsGeneration || spoken !== own) return;
     }
     const input = speechInput(markdown, fallback, agentSpeechVoice(source));
     if (!input) {
