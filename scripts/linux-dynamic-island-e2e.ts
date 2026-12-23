@@ -305,19 +305,22 @@ try {
   await app.publish(REFUSED_QUESTION);
   await until(async () => await app.eval("island", QUESTION_SHOWN, decodeBoolean), "the second question");
   await hoverOpen(app, desktop, island);
-  const refused = centreOf(await screenBoxOf(app, island, optionByText("Done"), "the Done option"));
+  const optionBefore = await screenBoxOf(app, island, optionByText("Done"), "the Done option");
+  const refused = centreOf(optionBefore);
   desktop.move(refused.x, refused.y);
   await settle(app);
   desktop.click();
   await until(async () => await app.eval("island", ANSWER_ERROR_SHOWN, decodeBoolean), "the answer error");
   await settle(app);
   screenshot(session, "07-question-error");
+  const optionAfter = await screenBoxOf(app, island, optionByText("Done"), "the Done option");
+  assert.deepEqual(optionAfter, optionBefore, "the answers stay in place after a failed answer");
   const openChat = await screenBoxOf(app, island, buttonByText("Answer in OpenBot"), "the Answer in OpenBot button");
   assert.ok(
     openChat.y + openChat.height <= island.bounds.y + island.bounds.height,
     `the buttons stay in the window after a failed answer (${openChat.y + openChat.height})`,
   );
-  steps.push({ step: "a failed answer keeps the buttons in the window", detail: openChat });
+  steps.push({ step: "a failed answer keeps the answers in place and the buttons in the window", detail: openChat });
 
   await leave(app, desktop);
   await checkOtherWorkspace(session, desktop, island.xid, "08-workspace-2");

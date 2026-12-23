@@ -898,11 +898,11 @@ div.dynamic-island-surface-context-line span {
 
 .dynamic-island-surface-question-text {
   max-height: calc(var(--openbot-leading-sm) * 2);
-  white-space: pre-line;
 }
 
 .dynamic-island-surface-question-panel[data-long-question] .dynamic-island-surface-question-text {
-  max-height: calc(var(--openbot-leading-sm) * 5);
+  max-height: calc(var(--openbot-leading-sm) * 4);
+  white-space: pre-line;
 }
 
 .scroll-edges.dynamic-island-surface-question-text > .scroll-edges-view {
@@ -913,12 +913,11 @@ div.dynamic-island-surface-context-line span {
 
 .dynamic-island-surface-question-text p {
   margin: 0;
-  padding-inline-end: var(--openbot-space-3);
 }
 
 .dynamic-island-surface-question-panel .scroll-edges.dynamic-island-surface-question-text > .scroll-edges-edge {
   left: auto;
-  inset-inline-end: calc(-1 * var(--openbot-space-2));
+  inset-inline-end: calc(-1 * var(--openbot-leading-sm));
   padding: 0;
   translate: none;
 }

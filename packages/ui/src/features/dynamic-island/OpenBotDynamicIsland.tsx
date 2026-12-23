@@ -1296,7 +1296,7 @@ export function ApprovalContent(props: {
   );
 }
 
-const ROWS_THAT_FILL_THE_QUESTION_CARD = 3;
+const ROWS_THAT_FILL_THE_QUESTION_CARD = 2;
 
 function QuestionContent(props: {
   item: DynamicIslandPromptItem;
@@ -1355,7 +1355,6 @@ function QuestionContent(props: {
   };
   const questionText = () => currentQuestion()?.question ?? props.item.detail ?? props.item.title;
   const hasRoomForLongQuestion = () => {
-    if (props.actionError) return false;
     const question = currentQuestion();
     const optionRows = directAnswerAvailable() ? (question?.options?.length ?? 0) : 0;
     return optionRows + (question?.detail ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
