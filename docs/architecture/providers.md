@@ -1399,6 +1399,13 @@ plugin gives `opencode-go` an `integrationID` that has no row, so OpenCode uses 
 plugin has no key in it, and OpenBot does not change OpenCode's own row: an OpenCode in a terminal
 keeps its key, and that key works in OpenBot again after the user removes the saved key. OpenCode 1
 has no such row and gets no plugin. A custom provider with the ID `opencode-go` gets none either.
+
+When the user is signed in to an OpenCode account (a `credential` row for `opencode`), OpenCode takes
+the `opencode-go` provider from that account and ties it to the sign-in with `sourceConnection`. It
+hides a provider whose `sourceConnection` is not the active connection of its `integrationID`. So the
+plugin does not only change the `integrationID`: it adds the provider again with the same data and
+models and with no `sourceConnection`, and without the `x-org-id` header of the account, which names
+the workspace of the sign-in and not that of the saved key (#37284).
 `scripts/opencode-saved-go-key-e2e.ts` drives a real OpenCode (`OPENBOT_REAL_OPENCODE_PATH`), checked
 with 2.2.5, 2.4.5 and 2.6.7.
 
