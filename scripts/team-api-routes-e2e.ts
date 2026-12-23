@@ -19581,9 +19581,11 @@ try {
       const [keptName] = setAside();
       const fileGone = !existsSync(damagedPath);
       await Effect.runPromise(broken.save(input("four")));
+      const sentAgain = await Effect.runPromise(broken.removeUnreadable(brokenRow[0]?.key ?? ""));
       check(
-        "a new list keeps the old file under another name, and a save works at once",
+        "a new list keeps the old file under another name, a save works at once, and the same request again changes nothing",
         afterStart.length === 0 &&
+          sentAgain.length === 0 &&
           fileGone &&
           setAside().length === 1 &&
           readFileSync(join(root, keptName ?? ""), "utf8") === brokenFile &&

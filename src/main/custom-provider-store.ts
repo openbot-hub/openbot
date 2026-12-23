@@ -162,8 +162,8 @@ export class CustomProviderStore {
   removeUnreadable(key: string): Effect.Effect<UnreadableCustomProvider[], CustomProviderFailure> {
     return this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {
-        if (this.#lock === "unreadable" && key === this.#fileKey) {
-          yield* this.#startNewList();
+        if (key === this.#fileKey) {
+          if (this.#lock) yield* this.#startNewList();
           return this.listUnreadable();
         }
         const remaining = yield* providerSync(() => {
