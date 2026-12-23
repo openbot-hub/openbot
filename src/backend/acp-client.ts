@@ -815,7 +815,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#flavor.streamAnswerBeforePromptReturns === true && !this.#flavor.promptOpenForBackgroundTasks;
   }
 
-  get mcpToolCallLimitMs(): number | undefined {
+  mcpToolCallLimitMs(): number | undefined {
     return this.#flavor.mcpToolCallLimitMs;
   }
 
