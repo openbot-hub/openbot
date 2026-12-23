@@ -1,6 +1,10 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Duration, Effect, Schema } from "effect";
 import { z } from "zod";
+import type { PdfTextReply, PdfTextRequest } from "./pdf-text-worker";
 
 export const READ_DOCUMENT_MAX_FILE_BYTES = 50 * 1024 * 1024;
 const READ_DEADLINE = Duration.seconds(60);
@@ -16,24 +20,35 @@ class DocumentReadFailed extends Schema.TaggedError<DocumentReadFailed>()("Docum
   reason: Schema.String,
 }) {}
 
-function readFailure(cause: unknown): DocumentReadFailed {
-  const name = cause instanceof Error ? cause.name : "";
-  if (name === "PdfPageOutOfRange" && cause instanceof Error) return new DocumentReadFailed({ reason: cause.message });
-  if (name === "PasswordException")
-    return new DocumentReadFailed({ reason: "The PDF has a password. OpenBot cannot open a PDF with a password." });
-  if (name === "InvalidPDFException")
-    return new DocumentReadFailed({ reason: "The file is not a valid PDF, or it is damaged." });
-  return new DocumentReadFailed({ reason: "OpenBot could not read this PDF." });
+function workerPath(): string {
+  const built = join(import.meta.dirname, "pdf-text-worker.js");
+  return existsSync(built) ? built : join(import.meta.dirname, "pdf-text-worker.ts");
+}
+
+function runPdfTextWorker(request: PdfTextRequest, signal: AbortSignal): Promise<PdfTextReply> {
+  const worker = new Worker(workerPath(), { workerData: request });
+  const stop = () => void worker.terminate();
+  signal.addEventListener("abort", stop, { once: true });
+  return new Promise<PdfTextReply>((resolve, reject) => {
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.once("exit", () => reject(new Error("The PDF worker stopped.")));
+  }).finally(() => {
+    signal.removeEventListener("abort", stop);
+    stop();
+  });
 }
 
 export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (bytes: Uint8Array, firstPage: number) {
-  return yield* Effect.tryPromise({
-    try: async (signal) => (await import("./pdf-text")).extractPdfText(bytes, firstPage, signal),
-    catch: readFailure,
+  const reply = yield* Effect.tryPromise({
+    try: (signal) => runPdfTextWorker({ bytes, firstPage }, signal),
+    catch: () => new DocumentReadFailed({ reason: "OpenBot could not read this PDF." }),
   }).pipe(
     Effect.timeoutOrElse({
       duration: READ_DEADLINE,
       orElse: () => Effect.fail(new DocumentReadFailed({ reason: "Reading the PDF took too long." })),
     }),
   );
+  if ("failure" in reply) return yield* new DocumentReadFailed({ reason: reply.failure });
+  return reply.reading;
 });

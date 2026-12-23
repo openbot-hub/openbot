@@ -144,6 +144,24 @@ function pdfFile(pages: string[]): Buffer {
     );
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   }
+  return pdfBytes(objects);
+}
+
+function chinesePdf(text: string): Buffer {
+  const codes = [...text].map((character) => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  const stream = `BT /F1 24 Tf 20 100 Td <${codes}> Tj ET`;
+  return pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>",
+    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor 7 0 R >>",
+    "<< /Type /FontDescriptor /FontName /STSong-Light /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>",
+  ]);
+}
+
+function pdfBytes(objects: string[]): Buffer {
   let body = "%PDF-1.4\n";
   const offsets = objects.map((object, index) => {
     const offset = body.length;
@@ -366,6 +384,17 @@ try {
     "A PDF with no text says that it is possibly scanned",
     empty.success && empty.output.includes("possibly scanned"),
     empty.output,
+  );
+
+  const chinese = join(files, "chinese.pdf");
+  await writeFile(chinese, chinesePdf("\u4f60\u597d\u4e16\u754c"));
+  const cjk = await readFromChat("read a PDF with a Chinese font that it does not include", reader.id, chinese, {
+    path: "ATTACHED",
+  });
+  pass(
+    "Chinese text with a predefined CMap is read",
+    cjk.success && cjk.output.includes("\u4f60\u597d\u4e16\u754c"),
+    cjk.output,
   );
 
   const broken = join(files, "broken.pdf");

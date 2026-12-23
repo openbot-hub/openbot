@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { parentPort, workerData } from "node:worker_threads";
 import "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -5,6 +9,13 @@ const PAGES_PER_READ = 30;
 const TEXT_PER_READ = 60_000;
 const SCANNED_NOTE =
   "These pages have no text. The PDF is possibly scanned. OpenBot cannot read text in pictures of pages. Tell the user.";
+
+export interface PdfTextRequest {
+  bytes: Uint8Array;
+  firstPage: number;
+}
+
+export type PdfTextReply = { reading: DocumentReading } | { failure: string };
 
 interface DocumentReading {
   pageCount: number;
@@ -15,8 +26,22 @@ interface DocumentReading {
   note: string | null;
 }
 
-class PdfPageOutOfRange extends Error {
-  override name = "PdfPageOutOfRange";
+class PdfPageOutOfRange extends Error {}
+
+function cMapUrl(): string {
+  const built = join(import.meta.dirname, "pdf-cmaps");
+  const directory = existsSync(built)
+    ? built
+    : join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "cmaps");
+  return `${directory}/`;
+}
+
+function failureReason(cause: unknown): string {
+  if (cause instanceof PdfPageOutOfRange) return cause.message;
+  const name = cause instanceof Error ? cause.name : "";
+  if (name === "PasswordException") return "The PDF has a password. OpenBot cannot open a PDF with a password.";
+  if (name === "InvalidPDFException") return "The file is not a valid PDF, or it is damaged.";
+  return "OpenBot could not read this PDF.";
 }
 
 function pageText(items: readonly object[]): string {
@@ -33,19 +58,14 @@ function readingNote(hasText: boolean, cutPage: number | null, nextPage: number 
   return next;
 }
 
-export async function extractPdfText(
-  bytes: Uint8Array,
-  firstPage: number,
-  signal: AbortSignal,
-): Promise<DocumentReading> {
+async function extractPdfText({ bytes, firstPage }: PdfTextRequest): Promise<DocumentReading> {
   const loading = getDocument({
     data: bytes,
+    cMapUrl: cMapUrl(),
     disableFontFace: true,
     useSystemFonts: false,
     verbosity: VerbosityLevel.ERRORS,
   });
-  const stop = () => void loading.destroy();
-  signal.addEventListener("abort", stop, { once: true });
   try {
     const document = await loading.promise;
     const pageCount = document.numPages;
@@ -57,7 +77,6 @@ export async function extractPdfText(
     let cutPage: number | null = null;
     let lastPage = firstPage - 1;
     while (lastPage < pageCount && pages.length < PAGES_PER_READ) {
-      signal.throwIfAborted();
       const number = lastPage + 1;
       const page = await document.getPage(number);
       const text = pageText((await page.getTextContent()).items);
@@ -74,7 +93,16 @@ export async function extractPdfText(
     const note = readingNote(hasText, cutPage, nextPage);
     return { pageCount, firstPage, lastPage, nextPage, text: pages.join("\n\n"), note };
   } finally {
-    signal.removeEventListener("abort", stop);
     await loading.destroy();
   }
 }
+
+async function reply(request: PdfTextRequest): Promise<PdfTextReply> {
+  try {
+    return { reading: await extractPdfText(request) };
+  } catch (cause) {
+    return { failure: failureReason(cause) };
+  }
+}
+
+if (parentPort) parentPort.postMessage(await reply(workerData));
