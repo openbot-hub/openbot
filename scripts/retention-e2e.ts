@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -129,7 +129,14 @@ function say(agentId: string, threadId: string, text: string, days: number, file
   return id;
 }
 
-async function send(agentId: string, threadId: string, text: string, days: number, fileName: string, taskId?: string) {
+async function send(
+  agentId: string,
+  threadId: string,
+  text: string,
+  days: number,
+  fileName: string,
+  lane: { taskId?: string; channelId?: string } = {},
+) {
   const path = join(root, fileName);
   writeFileSync(path, `content of ${fileName}`);
   const [draft] = await runCauseEffect(app.mailbox.prepareAttachments([path]));
@@ -140,7 +147,7 @@ async function send(agentId: string, threadId: string, text: string, days: numbe
       recipientAgentIds: [agentId],
       text,
       draftIds: [draft.id],
-      ...(taskId ? { taskId } : {}),
+      ...lane,
     }),
   );
   const delivery = receipt.deliveries[0];
@@ -263,7 +270,7 @@ try {
     const idle = thread(agent.id, "Idle", null, 20);
     const recent = thread(agent.id, "Recent", null, 5);
     const due = thread(agent.id, "Due", 17, 40);
-    const file = await send(agent.id, due.threadId, "THREAD-DUE-TEXT", 40, "due.txt", due.taskId);
+    const file = await send(agent.id, due.threadId, "THREAD-DUE-TEXT", 40, "due.txt", { taskId: due.taskId });
     const late = thread(agent.id, "Archived late", 3, 90);
     say(agent.id, late.threadId, "LATE", 90);
     const active = thread(agent.id, "Archived early, last message is new", 17, 40);
@@ -352,6 +359,40 @@ try {
     assert.equal((await preview(policy)).delete.channels, 0);
     healthy();
     return counted;
+  });
+
+  await step("Channels: a changed policy stops the delete, and kept files go with the channel", async () => {
+    const agent = await newAgent("ChannelFiles");
+    const { store } = app.service.channels;
+    const channel = store.update(
+      store.create(randomUUID(), {
+        name: "files",
+        title: "",
+        instructions: "",
+        members: [{ agentId: agent.id }],
+        leadAgentId: agent.id,
+      }),
+    );
+    const { threadId } = store.context(channel.id, agent.id);
+    const file = await send(agent.id, threadId, "CHANNEL-ASSIGNMENT-TEXT", 50, "assignment.txt", {
+      channelId: channel.id,
+    });
+    store.update(store.get(channel.id), { messages: [channelMessage(channel.id, "CHANNEL-STOPPED-TEXT", 50)] });
+    policy = { enabled: true, kinds: ["channels"], archiveDays: 14, deleteDays: 30, files: false };
+    const progress = join(userData, "openbot-retention-progress-v1.json");
+    await runWhile(() =>
+      existsSync(progress) && readFileSync(progress, "utf8").includes(channel.id)
+        ? { ...policy, deleteDays: 90 }
+        : undefined,
+    );
+    assertGone("CHANNEL-ASSIGNMENT-TEXT");
+    assert.ok(databaseText().includes("CHANNEL-STOPPED-TEXT"), "The old policy deletes nothing more.");
+    await run();
+    assertGone("CHANNEL-STOPPED-TEXT");
+    assert.ok(stored(file.file.id) && existsSync(file.path), "The file stays in the Library.");
+    await runCauseEffect(app.service.channels.deleteChannel(channel.id));
+    assert.equal(stored(file.file.id) || existsSync(file.path), false, "The file goes with its channel.");
+    healthy();
   });
 
   await step("Memories: unused automatic memories are archived, then deleted; own memories stay", async () => {
@@ -552,6 +593,20 @@ try {
     await run();
     assert.deepEqual(messageIds(threadId), [pinned]);
     healthy();
+  });
+
+  await step("The sidebar text of a deleted message becomes the newest message that stays", async () => {
+    const agent = await newAgent("Preview");
+    const [older, newest] = [60, 40].map((days) => ({ id: randomUUID(), createdAt: ago(days) }));
+    assert.ok(older && newest);
+    write(agent.id, agent.threadId, { ...older, author: "user", text: "Pinned and older", status: "completed" });
+    write(agent.id, agent.threadId, { ...newest, author: "user", text: "PREVIEW-TEXT", status: "completed" });
+    pin(agent.threadId, older.id);
+    app.store.stagePreview(agent.id, "PREVIEW-TEXT")?.();
+    policy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: false };
+    await run();
+    assert.equal(app.store.get(agent.id)?.preview, "Pinned and older");
+    assertGone("PREVIEW-TEXT");
   });
 
   await step("Files and messages with another use stay", async () => {

@@ -521,6 +521,7 @@ function PeriodSelect(props: {
       <CustomDays
         name={name()}
         least={least()}
+        most={props.period === "archiveDays" ? MAX_RETENTION_DAYS - 1 : MAX_RETENTION_DAYS}
         value={custom()}
         onValueChange={setCustom}
         onSave={save}
@@ -533,6 +534,7 @@ function PeriodSelect(props: {
 function CustomDays(props: {
   name: string;
   least: number;
+  most: number;
   value: string | null;
   onValueChange: (value: string | null) => void;
   onSave: (days: number) => void;
@@ -543,7 +545,7 @@ function CustomDays(props: {
   const days = () => {
     const text = (props.value ?? "").trim();
     const parsed = /^\d+$/.test(text) ? Number(text) : 0;
-    return isRetentionDays(parsed) && parsed >= props.least ? parsed : undefined;
+    return isRetentionDays(parsed) && parsed >= props.least && parsed <= props.most ? parsed : undefined;
   };
   function save() {
     const next = days();
@@ -600,7 +602,7 @@ function CustomDays(props: {
           <Popover.Description class="plan-start-popover-note" data-invalid={days() === undefined ? "" : undefined}>
             {t("files.retention.customRange", {
               min: format.number(props.least),
-              max: format.number(MAX_RETENTION_DAYS),
+              max: format.number(props.most),
             })}
           </Popover.Description>
           <div class="plan-start-popover-actions">

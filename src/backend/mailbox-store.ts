@@ -134,12 +134,16 @@ const FAILED_HANDOFF_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["fail
 
 export interface MessageRemovalOptions {
   keepFiles?: boolean;
+  threadId?: string;
 }
 
 type KeptFileOwner = (message: StoredMessage) => { ownerAgentId?: string | undefined; ownerThreadId: string | null };
 
-function keptByAgent(agentId: string): KeptFileOwner {
-  return ({ sender }) => ({ ownerAgentId: sender.kind === "agent" ? sender.agentId : agentId, ownerThreadId: null });
+function keptByAgent(agentId: string, threadId: string | null = null): KeptFileOwner {
+  return ({ sender, channelId }) => ({
+    ownerAgentId: sender.kind === "agent" ? sender.agentId : agentId,
+    ownerThreadId: channelId === undefined ? null : threadId,
+  });
 }
 
 function keptByChannel(contexts: ReadonlyMap<string, string>): KeptFileOwner {
@@ -1919,7 +1923,7 @@ export class MailboxStore {
       this.#state.deliveries = this.#state.deliveries.filter((candidate) => !removedDeliveryIds.has(candidate.id));
       for (const id of removedDeliveryIds) this.#changes.deliveryIds.add(id);
       if (removedMessageIds.size > 0) {
-        if (options.keepFiles) this.#keepFilesOf(lastOf, keptByAgent(agentId));
+        if (options.keepFiles) this.#keepFilesOf(lastOf, keptByAgent(agentId, options.threadId));
         this.#state.messages = this.#state.messages.filter((candidate) => !removedMessageIds.has(candidate.id));
         for (const id of removedMessageIds) this.#changes.messageIds.add(id);
         this.#forgetIdempotencyKeysOf(removedMessageIds);

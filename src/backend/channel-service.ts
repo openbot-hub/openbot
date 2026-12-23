@@ -743,12 +743,14 @@ export class ChannelService {
     channelId: string,
     before: string,
     after: number,
+    allowed: () => boolean,
   ): Effect.fn.Return<{ count: number; next: number | null }, ChannelOperationError> {
     let expired: { count: number; next: number | null } = { count: 0, next: null };
     yield* this.#serialize(
       channelId,
       Effect.gen({ self: this }, function* () {
         if (this.#deletedChannels.has(channelId) || !(yield* channelSync(() => this.store.exists(channelId)))) return;
+        if (!allowed()) return;
         const { ids, next } = yield* channelSync(() => this.expiredMessages(channelId, before, after));
         const removed = yield* channelSync(() => this.store.expireMessages(channelId, ids));
         expired = { count: removed.length, next };

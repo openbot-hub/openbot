@@ -47,7 +47,7 @@ export class RetentionFailed extends Schema.TaggedError<RetentionFailed>()("Rete
 
 type Port<A> = Effect.Effect<A, { readonly cause: unknown }>;
 
-export interface ChannelExpiry {
+interface ChannelExpiry {
   count: number;
   next: number | null;
 }
@@ -69,7 +69,12 @@ export interface RetentionPorts {
   }) => Port<"busy" | "deleted">;
   messagesExpired: (agentId: string, threadId: string) => void;
   countChannelMessages: (channelId: string, before: string, after: number) => ChannelExpiry;
-  expireChannelMessages: (channelId: string, before: string, after: number) => Port<ChannelExpiry>;
+  expireChannelMessages: (
+    channelId: string,
+    before: string,
+    after: number,
+    allowed: () => boolean,
+  ) => Port<ChannelExpiry>;
   runsExpired: () => void;
   savedFiles: () => ReadonlySet<string>;
   filesDeleted: () => void;
@@ -315,7 +320,7 @@ export class RetentionSweep {
       after = due.next;
       if (due.count === 0) continue;
       yield* this.#progress.startScrub(target);
-      yield* this.#rested(this.#ports.expireChannelMessages(channelId, before, from));
+      yield* this.#rested(this.#ports.expireChannelMessages(channelId, before, from, active));
     }
     yield* this.#scrub(target);
   }).bind(this);

@@ -3633,7 +3633,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const { ids, next } = this.channels.expiredMessages(channelId, before, after);
           return { count: ids.length, next };
         },
-        expireChannelMessages: (channelId, before, after) => this.channels.expireMessages(channelId, before, after),
+        expireChannelMessages: (channelId, before, after, allowed) =>
+          this.channels.expireMessages(channelId, before, after, allowed),
         runsExpired: () => {
           for (const agentId of agentIds()) this.#emit({ type: "routines-changed", agentId });
           for (const id of this.channels.store.channelIds())

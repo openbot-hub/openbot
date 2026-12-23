@@ -100,6 +100,9 @@ export class MessageDeletion {
       `mailbox:messages-expired:${agentId}`,
       () => {
         if (!allowed()) throw new Error("The chat changed before its old messages were deleted.");
+        const main = this.#store.get(agentId)?.threadId === threadId;
+        const newest = () => this.#store.database.findLastConversationMessage(agentId, threadId, isPreviewMessage);
+        const shown = main ? newest()?.id : undefined;
         const revision = this.#store.database.persistConversationChanges({
           agentId,
           threadId,
@@ -110,10 +113,11 @@ export class MessageDeletion {
           eventType: MESSAGES_EXPIRED_EVENT,
           detail: { count: messageIds.length },
         });
-        const emptied =
-          this.#store.get(agentId)?.threadId === threadId &&
-          !this.#store.database.findLastConversationMessage(agentId, threadId, isPreviewMessage);
-        const applyPreview = emptied ? this.#store.stagePreview(agentId, "") : undefined;
+        const next = main ? newest() : undefined;
+        const applyPreview =
+          main && (!next || next.id !== shown)
+            ? this.#store.stagePreview(agentId, next ? messagePreview(next, agentNamesById(this.#store.list())) : "")
+            : undefined;
         return () => {
           applyPreview?.();
           let published: ConversationSnapshot | undefined;
@@ -123,7 +127,7 @@ export class MessageDeletion {
           if (applyPreview) this.#agentsChanged();
         };
       },
-      { keepFiles: true },
+      { keepFiles: true, threadId },
     );
   }, Effect.uninterruptible);
 
