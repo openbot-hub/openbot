@@ -6,25 +6,19 @@ import "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const PAGES_PER_READ = 30;
-const TEXT_PER_READ = 60_000;
-const SCANNED_NOTE =
-  "These pages have no text. The PDF is possibly scanned. OpenBot cannot read text in pictures of pages. Tell the user.";
 
 export interface PdfTextRequest {
   bytes: Uint8Array;
   firstPage: number;
+  enoughBytes: number;
 }
 
-export type PdfTextReply = { reading: DocumentReading } | { failure: string };
-
-interface DocumentReading {
+export interface PdfPages {
   pageCount: number;
-  firstPage: number;
-  lastPage: number;
-  nextPage: number | null;
-  text: string;
-  note: string | null;
+  texts: string[];
 }
+
+export type PdfTextReply = { pages: PdfPages } | { failure: string };
 
 class PdfPageOutOfRange extends Error {}
 
@@ -51,14 +45,7 @@ function pageText(items: readonly object[]): string {
     .trim();
 }
 
-function readingNote(hasText: boolean, cutPage: number | null, nextPage: number | null): string | null {
-  const next = nextPage === null ? null : `Call read_document again with firstPage ${nextPage} for the next pages.`;
-  if (!hasText) return next === null ? SCANNED_NOTE : `These pages have no text. ${next}`;
-  if (cutPage !== null) return [`The text of page ${cutPage} is too long: its end is missing.`, next].join(" ").trim();
-  return next;
-}
-
-async function extractPdfText({ bytes, firstPage }: PdfTextRequest): Promise<DocumentReading> {
+async function extractPdfText({ bytes, firstPage, enoughBytes }: PdfTextRequest): Promise<PdfPages> {
   const loading = getDocument({
     data: bytes,
     cMapUrl: cMapUrl(),
@@ -71,27 +58,17 @@ async function extractPdfText({ bytes, firstPage }: PdfTextRequest): Promise<Doc
     const pageCount = document.numPages;
     if (firstPage > pageCount)
       throw new PdfPageOutOfRange(`The PDF has only ${pageCount} ${pageCount === 1 ? "page" : "pages"}.`);
-    const pages: string[] = [];
-    let length = 0;
-    let hasText = false;
-    let cutPage: number | null = null;
-    let lastPage = firstPage - 1;
-    while (lastPage < pageCount && pages.length < PAGES_PER_READ) {
-      const number = lastPage + 1;
+    const texts: string[] = [];
+    let bytesAfterFirstPage = 0;
+    for (let number = firstPage; number <= pageCount && texts.length < PAGES_PER_READ; number += 1) {
       const page = await document.getPage(number);
       const text = pageText((await page.getTextContent()).items);
       page.cleanup();
-      const block = `--- page ${number} ---\n${text}`;
-      if (pages.length > 0 && length + block.length > TEXT_PER_READ) break;
-      if (block.length > TEXT_PER_READ) cutPage = number;
-      pages.push(block.slice(0, TEXT_PER_READ));
-      length += block.length + 2;
-      hasText ||= text.length > 0;
-      lastPage = number;
+      if (number > firstPage) bytesAfterFirstPage += Buffer.byteLength(text);
+      texts.push(text);
+      if (bytesAfterFirstPage > enoughBytes) break;
     }
-    const nextPage = lastPage < pageCount ? lastPage + 1 : null;
-    const note = readingNote(hasText, cutPage, nextPage);
-    return { pageCount, firstPage, lastPage, nextPage, text: pages.join("\n\n"), note };
+    return { pageCount, texts };
   } finally {
     await loading.destroy();
   }
@@ -99,7 +76,7 @@ async function extractPdfText({ bytes, firstPage }: PdfTextRequest): Promise<Doc
 
 async function reply(request: PdfTextRequest): Promise<PdfTextReply> {
   try {
-    return { reading: await extractPdfText(request) };
+    return { pages: await extractPdfText(request) };
   } catch (cause) {
     return { failure: failureReason(cause) };
   }

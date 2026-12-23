@@ -28,6 +28,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 const { LibraryFoldersStore } = await import("../src/backend/library-folders-store");
+const { deliveryPromptInput } = await import("../src/backend/agent/delivery-content");
 
 const CALL_MARK = "READ-CALL";
 const PDF_NOTE = "openbot.read_document";
@@ -128,6 +129,8 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
+const PAGE_HEIGHT = 14_000;
+
 function pdfFile(pages: string[]): Buffer {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>"];
   const kids = pages.map((_, index) => `${4 + index * 2} 0 R`).join(" ");
@@ -137,28 +140,38 @@ function pdfFile(pages: string[]): Buffer {
     const stream = text
       .split("\n")
       .filter(Boolean)
-      .map((line, row) => `BT /F1 10 Tf 20 ${770 - row * 14} Td (${line}) Tj ET`)
+      .map((line, row) => `BT /F1 10 Tf 20 ${PAGE_HEIGHT - 22 - row * 14} Td (${line}) Tj ET`)
       .join("\n");
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + index * 2} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + index * 2} 0 R >>`,
     );
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   }
   return pdfBytes(objects);
 }
 
-function chinesePdf(text: string): Buffer {
-  const codes = [...text].map((character) => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
-  const stream = `BT /F1 24 Tf 20 100 Td <${codes}> Tj ET`;
-  return pdfBytes([
+function chinesePdf(pages: string[]): Buffer {
+  const hex = (text: string) =>
+    [...text].map((character) => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  const kids = pages.map((_, index) => `${6 + index * 2} 0 R`).join(" ");
+  const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>",
-    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor 7 0 R >>",
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+    "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [4 0 R] >>",
+    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor 5 0 R >>",
     "<< /Type /FontDescriptor /FontName /STSong-Light /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>",
-  ]);
+  ];
+  for (const [index, text] of pages.entries()) {
+    const stream = text
+      .split("\n")
+      .map((line, row) => `BT /F1 10 Tf 20 ${PAGE_HEIGHT - 22 - row * 14} Td <${hex(line)}> Tj ET`)
+      .join("\n");
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${7 + index * 2} 0 R >>`,
+    );
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  }
+  return pdfBytes(objects);
 }
 
 function pdfBytes(objects: string[]): Buffer {
@@ -281,12 +294,12 @@ async function readFromChat(
   name: string,
   agentId: string,
   file: string | null,
-  args: { path: string; firstPage?: number },
+  args: { path: string; firstPage?: number; offset?: number },
 ) {
   const before = logEntries().length;
   const drafts = file ? await runCauseEffect(mailbox.prepareAttachments([file])) : [];
   const text = `${CALL_MARK} <<ARGS${JSON.stringify(args)}ARGS>>`;
-  await runCauseEffect(
+  const receipt = await runCauseEffect(
     agents.sendMessage(
       { agentId, text, attachmentDraftIds: drafts.map((draft) => draft.id) },
       { id: "local", name: "Alex" },
@@ -305,8 +318,55 @@ async function readFromChat(
   const output = result.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(result.error);
   const success = result.result?.success === true;
   report.calls.push({ name, input: input?.kind === "input" ? input.text : "", success, result: output });
-  return { success, output, input: input?.kind === "input" ? input : null };
+  return {
+    success,
+    output,
+    deliveryId: receipt.deliveries[0]?.id ?? "",
+    input: input?.kind === "input" ? input : null,
+  };
 }
+
+const RESULT_BYTES = 32_000;
+
+async function readWhole(name: string, pages: string[][], toPdf: (pages: string[][]) => Buffer): Promise<string> {
+  const file = join(files, `${name.replaceAll(" ", "-")}.pdf`);
+  await writeFile(file, toPdf(pages));
+  let output = "";
+  let largest = 0;
+  let calls = 0;
+  let place: { firstPage: number; offset?: number } | null = { firstPage: 1 };
+  while (place && calls < 60) {
+    const read: { success: boolean; output: string } = await readFromChat(
+      `${name}, part ${calls + 1}`,
+      readerId,
+      null,
+      {
+        path: file,
+        ...place,
+      },
+    );
+    assert.ok(read.success, read.output);
+    largest = Math.max(largest, Buffer.byteLength(read.output));
+    const field = (key: string) => Number(read.output.match(new RegExp(`"${key}":(\\d+)`))?.[1] ?? 0);
+    const firstPage = field("nextPage");
+    const offset = field("nextOffset");
+    output += read.output
+      .slice(read.output.indexOf("\n") + 1)
+      .replaceAll(/^--- page \d+ ---$/gmu, "")
+      .replaceAll(/^--- page \d+, continued ---\n/gmu, "");
+    place = firstPage ? { firstPage, ...(offset ? { offset } : {}) } : null;
+    calls += 1;
+  }
+  pass(`Each result of ${name} is at most ${RESULT_BYTES} bytes`, largest <= RESULT_BYTES, String(largest));
+  assert.ok(calls > 1, `${name} needs more than one read.`);
+  if (!name.includes("secret")) {
+    const missing = pages.flat().filter((line) => !output.includes(line));
+    pass(`No line of ${name} is lost`, missing.length === 0, `${missing.length} lost in ${calls} calls`);
+  }
+  return output;
+}
+
+let readerId = "";
 
 try {
   await runCauseEffect(sidebar.initialize());
@@ -315,6 +375,8 @@ try {
   const reader = await runCauseEffect(
     agents.createAgentProfile({ name: "Reader", description: "Reads files.", avatarSeed: "reader", avatarHue: null }),
   );
+
+  readerId = reader.id;
 
   const invoice = join(files, "invoice.pdf");
   await writeFile(invoice, pdfFile(["Invoice 4711 total 99 EUR", "Paid on 2026-11-20"]));
@@ -361,33 +423,38 @@ try {
     past.output,
   );
 
-  const dense = join(files, "dense.pdf");
-  const denseLines = (page: number) => [...Array.from({ length: 49 }, () => "x".repeat(60)), `End of page ${page}`];
-  await writeFile(dense, pdfFile(Array.from({ length: 25 }, (_, index) => denseLines(index + 1).join("\n"))));
-  const full = await readFromChat("read dense pages", reader.id, dense, { path: "ATTACHED" });
-  const pageField = (name: string) => Number(full.output.match(new RegExp(`"${name}":(\\d+)`))?.[1]);
-  const fullPages = { lastPage: pageField("lastPage"), nextPage: pageField("nextPage") };
-  pass(
-    "Dense pages stop at a whole page, and the next page is the first page not returned",
-    full.success &&
-      fullPages.lastPage < 25 &&
-      fullPages.nextPage === fullPages.lastPage + 1 &&
-      full.output.includes(`End of page ${fullPages.lastPage}`) &&
-      !full.output.includes(`--- page ${fullPages.nextPage} ---`),
-    full.output.slice(0, 200),
+  const lines = (page: number, count: number) =>
+    Array.from({ length: count }, (_, line) => `p${page}-l${line}-${"x".repeat(50)}`);
+  const densePages = Array.from({ length: 25 }, (_, page) => lines(page + 1, 50));
+  await readWhole("dense pages", densePages, (page) => pdfFile(page.map((page) => page.join("\n"))));
+  await readWhole("one page longer than a result", [lines(1, 950)], (page) =>
+    pdfFile(page.map((page) => page.join("\n"))),
   );
+  const chineseLines = Array.from({ length: 30 }, (_, page) =>
+    Array.from({ length: 40 }, (_, line) => `${page + 1}\u9875${line}\u884c${"\u4f60\u597d\u4e16\u754c".repeat(8)}`),
+  );
+  await readWhole("dense Chinese pages", chineseLines, (pages) => chinesePdf(pages.map((page) => page.join("\n"))));
+
+  const secret = "sk-ant-api03-Q7fK2mXv9LpR4tYw8ZsB3nHc6JdG1aEuTq5VxMoN0iPkWrSy";
+  const secretLines = Array.from({ length: 950 }, (_, line) =>
+    line % 3 === 0 ? secret : `row ${line} ${"y".repeat(60)}`,
+  );
+  const masked = await readWhole("a long page with a secret", [secretLines], (pages) =>
+    pdfFile(pages.map((page) => page.join("\n"))),
+  );
+  pass("A split page shows no part of a secret", !/Q7fK2mXv|PkWrSy|sk-ant-api03-Q/u.test(masked));
 
   const scanned = join(files, "scanned.pdf");
   await writeFile(scanned, pdfFile(["", ""]));
   const empty = await readFromChat("read a PDF with no text", reader.id, scanned, { path: "ATTACHED" });
   pass(
-    "A PDF with no text says that it is possibly scanned",
-    empty.success && empty.output.includes("possibly scanned"),
+    "A PDF with no text names the pages that can be scans",
+    empty.success && empty.output.includes("can be pictures, such as scans: 1, 2."),
     empty.output,
   );
 
   const chinese = join(files, "chinese.pdf");
-  await writeFile(chinese, chinesePdf("\u4f60\u597d\u4e16\u754c"));
+  await writeFile(chinese, chinesePdf(["\u4f60\u597d\u4e16\u754c"]));
   const cjk = await readFromChat("read a PDF with a Chinese font that it does not include", reader.id, chinese, {
     path: "ATTACHED",
   });
@@ -395,6 +462,16 @@ try {
     "Chinese text with a predefined CMap is read",
     cjk.success && cjk.output.includes("\u4f60\u597d\u4e16\u754c"),
     cjk.output,
+  );
+
+  const mixed = join(files, "mixed.pdf");
+  const cover = "Rental agreement between Northwind Property Services and the tenant named on page two";
+  await writeFile(mixed, pdfFile([cover, "", cover, "Scanned with CamScanner"]));
+  const partly = await readFromChat("read a partly scanned PDF", reader.id, mixed, { path: "ATTACHED" });
+  pass(
+    "A partly scanned PDF names only the pages that can be scans",
+    partly.success && partly.output.includes("can be pictures, such as scans: 2, 4."),
+    partly.output,
   );
 
   const broken = join(files, "broken.pdf");
@@ -410,6 +487,22 @@ try {
   await writeFile(notes, "Plain notes.");
   const text = await readFromChat("attach a text file", reader.id, notes, { path: "ATTACHED" });
   pass("A message without a PDF has no read_document note", text.input?.text.includes(PDF_NOTE) === false);
+
+  const delivery = mailbox.getDelivery(attached.deliveryId);
+  assert.ok(delivery, "The delivery with the PDF is stored.");
+  const toldToRead = AGENT_PROVIDERS.filter((provider) =>
+    deliveryPromptInput(delivery, {
+      agentNames: new Map(),
+      snapshot: { agentId: reader.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+      routineRun: null,
+      provider,
+    }).some((item) => item.type === "text" && item.text.includes("Read the text of an attached PDF with")),
+  );
+  pass(
+    "Only providers with no PDF reader are told to use read_document first",
+    toldToRead.join() === "codex,pi,inception,deepseek,openrouter",
+    toldToRead.join(),
+  );
 
   report.passed = true;
 } catch (error) {

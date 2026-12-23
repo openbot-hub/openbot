@@ -527,7 +527,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_document",
     description:
-      "Read the text of a local PDF file, such as a PDF that the user attached. Returns the text of up to 30 pages for each call, with page numbers.",
+      "Read the text of a local PDF file, such as a PDF that the user attached. Returns up to 30 pages for each call, with page numbers. It does not read text in pictures or scans.",
     shape: readDocumentToolShape,
   },
   {

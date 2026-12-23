@@ -3992,13 +3992,14 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
     if (Result.isFailure(file)) return openBotToolFailure(file.failure);
-    return yield* readPdfText(file.success, parsed.data.firstPage ?? 1).pipe(
+    const { firstPage = 1, offset = 0 } = parsed.data;
+    return yield* readPdfText(file.success, { firstPage, offset }, (text) => this.#hooks.redactMcpForAgent(text)).pipe(
       Effect.map(
-        ({ text, note, ...pages }): DynamicToolResult => ({
+        ({ text, ...pages }): DynamicToolResult => ({
           success: true,
           contentItems: [
-            { type: "inputText", text: JSON.stringify({ ...pages, note }) },
-            { type: "inputText", text: this.#hooks.redactMcpForAgent(text) },
+            { type: "inputText", text: JSON.stringify(pages) },
+            { type: "inputText", text },
           ],
         }),
       ),
