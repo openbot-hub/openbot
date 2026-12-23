@@ -33,6 +33,8 @@ import {
   AgentStepsDisclosure,
   type AgentStepsFacts,
   type AgentStepsTrace,
+  createAgentStepsControl,
+  MessageAgentSteps,
 } from "@openbot/ui/features/conversation/AgentSteps";
 import {
   AttachmentCards,
@@ -82,9 +84,12 @@ import {
 import {
   DeleteMessageDialog,
   MessageActions,
+  MessageFailedSteps,
   MessageMenu,
   MessageMenuItems,
   type MessageMenuItemsProps,
+  type MessageStepsMenu,
+  MessageStepsMenuItems,
 } from "@openbot/ui/features/conversation/MessageRendering";
 import { emptyEndedAnswerLabel } from "@openbot/ui/features/conversation/new-message-tally";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
@@ -808,7 +813,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const pinned = pins.isPinned(message.id);
     return { pinned, onToggle: () => pins.onToggle(message.id, !pinned) };
   }
-  function menuItems(message: AgentMessage, onCopy: (message: AgentMessage) => void): MessageMenuItemsProps {
+  function menuItems(
+    message: AgentMessage,
+    onCopy: (message: AgentMessage) => void,
+    steps: MessageStepsMenu | undefined,
+  ): MessageMenuItemsProps {
     return {
       message,
       reactions: false,
@@ -819,12 +828,33 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       branchDisabled: branchBusy(),
       pin: pinAction(message),
       onUseAsBackdrop: props.backdropAction?.(message),
+      steps,
       onDelete: deleteAction(message),
     };
   }
-  function messageActions(message: AgentMessage): JSX.Element | undefined {
+  function stepsItems(steps: () => MessageStepsMenu | undefined) {
+    return () => <Show when={steps()}>{(steps) => <MessageStepsMenuItems steps={steps()} />}</Show>;
+  }
+  function messageActions(message: AgentMessage, steps: () => MessageStepsMenu | undefined): JSX.Element | undefined {
     const onCopy = props.onCopyMessage;
-    if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
+    if (message.streaming || message.itemType === "commentary") return undefined;
+    if (!onCopy) {
+      return (
+        <Show when={steps()}>
+          <MessageActions
+            message={message}
+            authorName={author(message).name}
+            reactions={false}
+            pickerOpen={false}
+            expandedEmoji={false}
+            onTogglePicker={() => undefined}
+            onExpandEmoji={() => undefined}
+            onReact={() => undefined}
+            menu={stepsItems(steps)}
+          />
+        </Show>
+      );
+    }
     return (
       <Show
         when={props.compactMessageActions !== false}
@@ -843,6 +873,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onCopy={() => onCopy(message)}
             onBranch={branchAction(message)}
             branchDisabled={branchBusy()}
+            menu={steps() ? stepsItems(steps) : undefined}
           />
         }
       >
@@ -856,15 +887,18 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           onExpandEmoji={() => undefined}
           onReact={() => undefined}
           onReply={replyAction(message)}
-          menu={() => <MessageMenuItems {...menuItems(message, onCopy)} />}
+          menu={() => <MessageMenuItems {...menuItems(message, onCopy, steps())} />}
         />
       </Show>
     );
   }
-  function messageMenu(message: AgentMessage): (() => JSX.Element) | undefined {
+  function messageMenu(
+    message: AgentMessage,
+    steps: () => MessageStepsMenu | undefined,
+  ): (() => JSX.Element) | undefined {
     const onCopy = props.onCopyMessage;
     if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
-    return () => <MessageMenu {...menuItems(message, onCopy)} authorName={author(message).name} />;
+    return () => <MessageMenu {...menuItems(message, onCopy, steps())} authorName={author(message).name} />;
   }
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
@@ -1126,26 +1160,43 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               const actionsBeside = () =>
                 author(message()).kind === "you" ||
                 (props.traceAbove !== undefined &&
-                  !props.stepsOpenByDefault &&
                   message().questionPrompt === undefined &&
                   author(message()).kind === "agent");
+              const plainMessage = () =>
+                message().kind !== "thinking" &&
+                !subagentGroup() &&
+                !agentMessageMarker(message()) &&
+                !changeMarker(message());
+              const stepsInMenu = () => plainMessage() && !card() && message().itemType !== "commentary";
               const stepsDisclosure = () => (
                 <Show when={props.stepsAbove?.(message().id)}>
                   {(steps) => (
                     <AgentStepsDisclosure
                       steps={steps()}
                       defaultOpen={props.stepsOpenByDefault ?? false}
-                      list
                       trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
                       facts={props.factsAbove?.(message().id)}
                     />
                   )}
                 </Show>
               );
+              const stepsControl = createAgentStepsControl(() => props.stepsOpenByDefault ?? false);
+              const stepsMenu = (): MessageStepsMenu | undefined => {
+                if (!stepsInMenu()) return undefined;
+                const opensTurn = props.stepsAbove?.(message().id) !== undefined;
+                const facts = props.factsAbove?.(message().id);
+                if (!opensTurn && !(facts && props.traceAbove)) return undefined;
+                return {
+                  open: stepsControl.open(),
+                  onToggle: opensTurn ? () => stepsControl.setOpen(!stepsControl.open()) : undefined,
+                  onOpenTrace: props.traceAbove && stepsControl.openTrace,
+                  facts,
+                };
+              };
               const opensRun = createMemo((): "agent" | "user" | undefined => {
                 const current = message();
                 if (card() || !continuesRunIds().has(current.id)) return undefined;
-                if (props.stepsAbove?.(current.id)) return undefined;
+                if (!stepsInMenu() && props.stepsAbove?.(current.id)) return undefined;
                 return author(current).kind === "agent" ? "agent" : "user";
               });
               createEffect(
@@ -1178,7 +1229,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       </div>
                     )}
                   </Show>
-                  {stepsDisclosure()}
+                  <Show when={!stepsInMenu()}>{stepsDisclosure()}</Show>
                   <Show when={message().kind !== "thinking" && agentMessageMarker(message())}>
                     {(marker) => (
                       <article data-chat-search-message={message().id}>
@@ -1234,14 +1285,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       </article>
                     )}
                   </Show>
-                  <Show
-                    when={
-                      message().kind !== "thinking" &&
-                      !subagentGroup() &&
-                      !agentMessageMarker(message()) &&
-                      !changeMarker(message())
-                    }
-                  >
+                  <Show when={plainMessage()}>
                     <Show
                       when={card()}
                       fallback={
@@ -1272,11 +1316,22 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             const id = message().replyToMessageId;
                             if (id) showMessage(id);
                           }}
-                          actions={messageActions(message())}
+                          actions={messageActions(message(), stepsMenu)}
                           pinned={pinAction(message())?.pinned}
                           actionTime={props.compactMessageActions === false}
+                          failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
+                          steps={
+                            <Show when={stepsMenu()}>
+                              <MessageAgentSteps
+                                steps={props.stepsAbove?.(message().id) ?? []}
+                                control={stepsControl}
+                                list={props.stepsAbove?.(message().id) !== undefined}
+                                trace={props.traceAbove?.(message().id)}
+                              />
+                            </Show>
+                          }
                           actionsBeside={actionsBeside()}
-                          menu={messageMenu(message())}
+                          menu={messageMenu(message(), stepsMenu)}
                           textAtOnce={plainActivity()}
                           data-chat-search-message={message().id}
                         />
