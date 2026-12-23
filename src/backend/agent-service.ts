@@ -2088,7 +2088,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return run === null ? !this.#routines.workflowStepFeedsWork(deliveryId) : quietRoutineRun(run);
         },
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
-        retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
+        retriesAfterRestart: (deliveryId) =>
+          !this.#stoppedDelivery(deliveryId) && this.#routines.retriesAfterRestart(deliveryId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         executionThreads: () => [...this.channels.store.executionThreads(), ...this.messaging.store.executionThreads()],
         taskThreads: () => this.#tasks.executionThreads(),
@@ -2812,6 +2813,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         followUpMessages: (agentId, messages) => this.followUps.completed(agentId, messages),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
         forgetRoutineSource: (sessionId) => this.#threads.forgetRoutineSource(sessionId),
+        retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
         conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
           this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
@@ -9753,6 +9755,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.runFork(this.#skipWelcome(agentId, welcome, turnId).pipe(Effect.forkIn(this.#scope)));
   }
 
+  #routineAwaitsRecovery(agentId: string, turnId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => delivery.sender.kind === "routine" && this.#boot.awaitsRecovery(delivery.id))
+    );
+  }
+
+  #stoppedDelivery(deliveryId: string): boolean {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (!delivery?.turnId) return false;
+    const agentId = delivery.recipientAgentId;
+    return (
+      this.#stoppedTurns.get(agentId) === delivery.turnId ||
+      this.#stoppedTurn(agentId, this.#mailbox.taskIdForDelivery(deliveryId)) === delivery.turnId
+    );
+  }
+
   #stoppedTurn(agentId: string, taskId: string | null): string | null {
     return taskId === null ? (this.#stoppedTurns.get(agentId) ?? null) : this.#tasks.stoppedTurn(taskId);
   }
@@ -10116,6 +10136,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#tasks.turnStoppedByUser(agentId, turnId);
       }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
+      if (taskId !== null) this.#tasks.markStopped(taskId, turnId, true);
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
       const stop = this.#interruptTurn(
@@ -10127,7 +10148,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         true,
       );
       return endContinuation.pipe(
-        Effect.andThen(executionThreadId ? stop : this.#steerAfterFailedStop(agentId, null, turnId, stop)),
+        Effect.andThen(
+          executionThreadId && taskId === null ? stop : this.#steerAfterFailedStop(agentId, taskId, turnId, stop),
+        ),
       );
     }).pipe(Effect.asVoid);
   }
@@ -10232,6 +10255,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       return settled;
     }
+    if (
+      !mayStop &&
+      !turnClient?.running &&
+      !this.#turn.isCompleting(turnId) &&
+      !this.#turn.hasEnded(turnId) &&
+      this.#routineAwaitsRecovery(agentId, turnId)
+    )
+      return yield* this.#settleTurnWithoutProvider(agentId, turnId, executionThreadId);
     const client = yield* lifecycleStep("find interrupt provider", () =>
       this.#providers.requireReadyClientForAgent(agent),
     );

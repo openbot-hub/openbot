@@ -526,6 +526,7 @@ export interface TurnHooks {
     answer: ConversationMessage,
     worker: ConversationSnapshot,
   ): Effect.Effect<string | null>;
+  retriesAfterRestart(deliveryId: string): boolean;
   attachAnswerFiles(
     agentId: string,
     snapshot: ConversationSnapshot,
@@ -1145,12 +1146,19 @@ export class TurnLifecycle {
       this.#compactionFailures.delete(turnId);
       const quietStop = this.#quietStops.has(turnId) && !this.#turnErrors.has(turnId);
       this.#clearQuietEnd(turnId);
+      const routineSession = this.#conversation.isRoutineSession(turn.threadId);
+      const unresolved = this.#mailbox
+        .findDeliveriesByTurn(turn.agentId, turnId)
+        .filter(({ delivery }) => delivery.status === "starting" || delivery.status === "running");
       if (
         options.keepRecoverable &&
-        !this.#conversation.isRoutineSession(turn.threadId) &&
-        this.#mailbox
-          .findDeliveriesByTurn(turn.agentId, turnId)
-          .some(({ delivery }) => delivery.status === "starting" || delivery.status === "running")
+        unresolved.length > 0 &&
+        (!routineSession ||
+          (!quietStop &&
+            !this.#hooks.turnStopped(turn.agentId, this.#taskForThread(turn.agentId, turn.threadId), turnId) &&
+            unresolved.every(
+              (context) => context.restartedResult !== true && this.#hooks.retriesAfterRestart(context.delivery.id),
+            )))
       ) {
         this.#traces.drop(turnId);
         this.#showFinishedReplies(this.#replyMask.finishTurn(turnId));
@@ -1163,6 +1171,14 @@ export class TurnLifecycle {
         if (failover) this.#showFailoverError(turn.agentId, turn.threadId, failover);
         else if (compactionFailure) this.#showFailoverError(turn.agentId, turn.threadId, compactionFailure);
         this.#showKeptSafetyBlock(turn.agentId, turn.threadId, turnId);
+        if (routineSession)
+          yield* this.#closeRoutineSession(turn.threadId, false).pipe(
+            Effect.catchCause((cause) =>
+              reportOriginalFailure(cause, (failure) =>
+                this.#hooks.emitError("turn_completion_failed", failure, turn.agentId),
+              ),
+            ),
+          );
         continue;
       }
       this.#attention.clearForTurn(turn.threadId, turnId, false);
