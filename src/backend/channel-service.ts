@@ -1004,7 +1004,9 @@ export class ChannelService {
                         open.every((task) => roots.some((root) => root.id === task.rootTaskId))
                       ? openRoots
                       : [];
-        const addressedWork = candidates.flatMap((item) => workForRecipient(allTasks, item, recipients[0]));
+        const addressedWork = candidates.flatMap((item) =>
+          this.#waitsForRetry(item) ? [item] : workForRecipient(allTasks, item, recipients[0]),
+        );
         const continued = addressedWork.some((item) =>
           [item, ...descendants(allTasks, item.id)].some((task) => unusableBy(actor, task.ownerAgentId)),
         )
@@ -2163,6 +2165,13 @@ export class ChannelService {
         );
         return tasks.some((task) => task.state === "queued" && progresses(task));
       });
+  }
+
+  #waitsForRetry(task: ChannelTask): boolean {
+    if (task.state === "waiting") return task.retry?.at != null;
+    return (
+      task.state === "queued" && task.ownerAgentId !== null && this.hooks.usageLimited?.(task.ownerAgentId) === true
+    );
   }
 
   #startWaitsForLimit(task: ChannelTask, waitsForLimitReset: (agentId: string) => boolean): boolean {
@@ -4829,10 +4838,11 @@ function workForRecipient(
     !terminal(item) &&
     !STOPPED_TASK_STATES.includes(item.state);
   if (!otherAgentWorks) return [item];
-  return descendants(tasks, item.id)
-    .filter((task) => task.ownerAgentId === recipientAgentId)
-    .slice(-1);
+  const own = descendants(tasks, item.id).filter((task) => task.ownerAgentId === recipientAgentId);
+  const addressed = own.find((task) => task.state === "running") ?? own.at(-1);
+  return addressed ? [addressed] : [];
 }
+
 export function descendants(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const selected = new Set([id]);
   for (let changed = true; changed; ) {

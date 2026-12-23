@@ -77,6 +77,7 @@ let channels: ChannelService | null = null;
 let routingAnswer = "";
 let routingCalls = 0;
 let interrupted: string[] = [];
+let limitedAgentId: string | null = null;
 
 const active = (assignment: ChannelAssignment) =>
   assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
@@ -110,6 +111,7 @@ try {
           interrupted.push(agentId);
         }),
       busy: () => false,
+      usageLimited: (agentId) => agentId === limitedAgentId,
       channelTurnLimit: () => 10,
       changed: () => {},
       error: (error) => {
@@ -415,6 +417,28 @@ try {
   assert.equal(movedTasks.length, 1);
   assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
   settle(stopped.channelId);
+
+  for (const [name, waiting, limited] of [
+    [
+      "replyToTaskThatWaitsForRetry",
+      { state: "waiting", retry: { attempt: 1, limit: 3, at: Date.now() + 600_000 } },
+      null,
+    ],
+    ["replyToTaskAtUsageLimit", { state: "queued" }, lead.id],
+  ] as const) {
+    const held = await startTask(name);
+    service.store.update(service.store.get(held.channelId), {
+      tasks: [{ ...held.root, ...waiting }],
+      assignments: [{ ...held.leadTurn, state: "failed" }],
+    });
+    limitedAgentId = limited;
+    const tasks = await nameAnotherAgent(name, held.channelId, "@Ana do this instead.", held.root.requestMessageId);
+    limitedAgentId = null;
+    assert.equal(tasks.length, 1, "The agent at its limit kept the task, so both agents do it.");
+    assert.equal(tasks[0]?.ownerAgentId, writer.id);
+    assert.equal(tasks[0]?.retry, undefined);
+    settle(held.channelId);
+  }
 
   const guarded = await startTask("Limit still stops a loop");
   const turnId = randomUUID();
