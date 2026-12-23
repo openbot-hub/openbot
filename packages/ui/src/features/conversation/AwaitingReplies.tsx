@@ -78,7 +78,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   const panelId = createUniqueId();
   const playState = createTaskListPlayState();
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
-  const [shownResultId, setShownResultId] = createSignal<string | null>(null);
+  const [shownResult, setShownResult] = createSignal<string | null>(null);
   const rows = createMemo(() => openRepliesFirst(props.items));
   const total = () => props.items.length;
   const done = () => props.items.filter((item) => item.state === "replied").length;
@@ -188,7 +188,8 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
             {(item, index) => {
               const rowId = createUniqueId();
               const result = () => (props.renderResult ? item().result : undefined);
-              const resultShown = () => result() !== undefined && shownResultId() === item().id;
+              const resultKey = () => item().thread?.taskId ?? item().id;
+              const resultShown = () => result() !== undefined && shownResult() === resultKey();
               const resultExpanded = () => (resultShown() ? "true" : "false");
               const label = () => (
                 <>
@@ -219,7 +220,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                       aria-expanded={resultExpanded()}
                       aria-controls={`${rowId}-result`}
                       data-cuelume-tap={resultShown() ? "close" : "open"}
-                      onClick={() => setShownResultId(resultShown() ? null : item().id)}
+                      onClick={() => setShownResult(resultShown() ? null : resultKey())}
                     >
                       {label()}
                       <ChevronDown class="awaiting-replies-chevron" aria-hidden="true" />
