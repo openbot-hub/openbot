@@ -169,24 +169,8 @@ async function checkWrapperTags(page: Page) {
     }
   }
   await page.screenshot({ path: resolve(OUT, "wrapper-tags.png") });
-  const inline = 'قبل <span dir="rtl">نص **مهم**</span> بعد <span dir="rtl"></span>ثم';
-  for (const streaming of [true, false]) {
-    await reply(page, `${inline}\n\n- <div dir="rtl">بند **واحد**</div>\n- بند اثنان`, streaming);
-    await text.getByRole("listitem").filter({ hasText: "بند اثنان" }).waitFor();
-    assert.equal(await text.getByRole("paragraph").first().textContent(), "قبل نص مهم بعد ثم");
-    assert.equal(await text.getByRole("listitem").first().textContent(), "بند واحد");
-  }
   report.checks.push("A wrapper tag around a reply is hidden. Its text keeps the formatting and reads right to left.");
 
-  const beside = 'Use <b> for bold. A <span dir="rtl">x</span> b.\n\n<div style="color: red"><h1>T</h1></div>';
-  for (const streaming of [true, false]) {
-    await reply(page, beside, streaming);
-    await text.getByText('<div style="color: red"><h1>T</h1></div>').waitFor();
-    assert.equal(await text.getByRole("paragraph").first().textContent(), "Use <b> for bold. A x b.");
-  }
-  await reply(page, '- <div dir="rtl">x</div>\n\n<div dir="rtl">\n<h1>T</h1>\n</div>');
-  await text.getByText("<h1>T</h1>").waitFor();
-  assert.equal(await text.getByRole("listitem").textContent(), "x");
   await reply(page, '<div style="color: red">\n<h1>T</h1>\n</div>\n<div dir="rtl">\nNext **text**\n</div>');
   await text.getByRole("strong").waitFor();
   assert.equal(((await text.textContent()) ?? "").split("Next").length, 2);
@@ -200,26 +184,31 @@ async function checkWrapperTags(page: Page) {
   assert.ok(!(await text.textContent())?.includes("div"));
   report.checks.push("Math in a wrapped reply is not an HTML tag.");
 
-  const unclosed = 'Use <span dir="rtl"> here.\n\n- Item <span dir="rtl"> one\n- Item two\n\nMore';
+  const unclosed = `${open}\nMore`;
   await reply(page, unclosed, true);
-  await text.getByText("More").waitFor();
-  assert.ok(!(await text.textContent())?.includes("<span"));
+  await text.getByRole("paragraph").filter({ hasText: "More" }).waitFor();
+  assert.ok(!(await text.textContent())?.includes("<div"));
   await reply(page, unclosed);
-  await text.getByText('Use <span dir="rtl"> here.').waitFor();
-  await text.getByText('Item <span dir="rtl"> one').waitFor();
+  await text.getByText("<div dir=").waitFor();
   report.checks.push("A tag with no closing tag shows when the reply ends.");
 
   const literal = [
     '<html>\n<body>\n\n<div dir="rtl">Page</div>\n\n</body>\n</html>',
     '<div style="color: red">\n\n<p align="center">One</p>\n\n<h1>Two</h1>\n\n</div>',
     "Use the <div> tag and close with </div>.",
+    'Wrap it in <div dir="rtl"> and close it with </div> at the end.',
+    'Write <span style="color: red">text</span> to color it.',
+    '<div dir="rtl"> starts a block.\nClose it with </div>',
+    '- <div dir="rtl">Item</div>\n- Next item',
+    "<div style={styles.box}>\n  <MyCard />\n</div>",
+    "<div>\n  <MyCard />\n</div>",
     '<div class="card">\nCard\n</div>',
     '<div style="color: red"><h1>Title</h1></div>',
     '<html>\n<body>\n<div dir="rtl">Page</div>\n</body>\n</html>',
     'Run `<div dir="rtl">x</div>` and Array<string>.',
     '```html\n<div dir="rtl">\nx\n</div>\n```',
   ];
-  const visible = (value: string) => value.replaceAll(/`{3}(?:html)?|`|\s/gu, "");
+  const visible = (value: string) => value.replaceAll(/^- |`{3}(?:html)?|`|\s/gmu, "");
   for (const body of literal) {
     await reply(page, body);
     await page.waitForFunction(
@@ -228,6 +217,29 @@ async function checkWrapperTags(page: Page) {
     );
   }
   report.checks.push("Tags in a sentence, in code and in an HTML sample stay visible.");
+
+  const sample = '<div dir="rtl">\nx\n</div>';
+  await reply(page, `${open}\nنص\n\n${sample.replace(/^/gmu, "    ")}\n\nنص **آخر**\n</div>`);
+  const code = text.getByRole("region", { name: /code block/iu });
+  await code.waitFor();
+  assert.ok(((await code.textContent()) ?? "").includes('<div dir="rtl">'));
+  assert.equal((await text.textContent())?.match(/<\/div>/gu)?.length, 1);
+  report.checks.push("Indented code in a wrapped reply keeps its tags.");
+
+  const wrapped = `${open}\nاقتباس **مهم**\n</div>`;
+  const quoted = { id: "quoted", author: "agent", time: "09:59", body: wrapped, attachments: [] };
+  await updateStoryArgs(page, REVIEW, {
+    message: { id: "markdown-review", author: "agent", time: "10:00", body: "Answer", attachments: [] },
+    referencedMessage: quoted,
+  });
+  const quote = page.locator(".message-reply-quote");
+  await quote.getByText("مهم", { exact: true }).waitFor();
+  assert.ok(!(await quote.textContent())?.includes("div"));
+  await updateStoryArgs(page, REVIEW, { referencedMessage: { ...quoted, author: "you" } });
+  await quote.getByText("<div dir=").waitFor();
+  await updateStoryArgs(page, REVIEW, { referencedMessage: undefined });
+  await quote.waitFor({ state: "detached" });
+  report.checks.push("The quote of an agent reply hides the wrapper. The quote of your own message keeps it.");
 
   const kinds = (tokens: readonly { type: string }[]) =>
     tokens.map((token) => token.type).filter((type) => type !== "space");
@@ -243,33 +255,6 @@ async function checkWrapperTags(page: Page) {
   }
   assert.deepEqual(kinds(parseFinishedChatMarkdown(`${open}\nText`, true, true)), ["html"]);
   report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
-}
-
-async function checkWrappedFileLinks(page: Page) {
-  await open(page, REVIEW);
-  await page.getByRole("heading", { name: "Results" }).waitFor();
-  const text = page.locator(".message-markdown");
-  const shared = "/data/OpenBot/Shared";
-  const files = [
-    `[<span dir="rtl">تقرير</span>](${shared}/report.pdf)`,
-    `<span dir="rtl">نص</span> **<span dir="rtl">مهم</span>** [Plan]\\(<${shared}/plan.pdf>)`,
-  ];
-  const labels = ["تقرير", "نص مهم Plan"];
-  await reply(page, files.join("\n\n"));
-  await text.getByRole("paragraph").nth(1).waitFor();
-  assert.deepEqual(await text.getByRole("paragraph").allTextContents(), labels);
-  const linked = "conversation-messagebody--named-image-file";
-  await open(page, linked);
-  await page.getByRole("img", { name: "logo.svg" }).waitFor();
-  await updateStoryArgs(page, linked, {
-    message: { id: "named-image-file", author: "agent", time: "10:00", body: files.join("\n\n"), attachments: [] },
-  });
-  const fileLink = page.getByRole("button", { name: "Open shared file report.pdf" });
-  await fileLink.waitFor();
-  assert.match((await fileLink.textContent()) ?? "", /تقرير$/u);
-  await page.getByRole("button", { name: "Open shared file plan.pdf" }).waitFor();
-  assert.ok(!/span/u.test((await text.textContent()) ?? ""));
-  report.checks.push("A file link with a wrapped label shows no tags, with and without an open action.");
 }
 
 async function checkImageAfterTable(page: Page) {
@@ -421,7 +406,6 @@ try {
   await checkTableBoundaries(page);
   await checkWrapperTags(page);
   await checkLongReply(page);
-  await checkWrappedFileLinks(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });
   await checkOpenFence(page);

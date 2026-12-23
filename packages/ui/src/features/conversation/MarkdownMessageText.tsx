@@ -12,12 +12,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
-import {
-  type InlineWrapperToken,
-  inlineWrapperCount,
-  lexWrappedReply,
-  replyWrapperTags,
-} from "@openbot/contracts/markdown-wrapper-tags";
+import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
@@ -51,6 +46,7 @@ export interface MessagePages {
 
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   agentReply?: boolean;
+  agentText?: boolean | undefined;
   showCitationFooter?: boolean;
   streaming?: boolean;
   cut?: boolean | undefined;
@@ -69,7 +65,7 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "cut"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
 > & {
   fileDirectory: FileDirectoryContext | null;
 };
@@ -97,7 +93,6 @@ interface MarkdownTokenByType {
   blockMath: MathToken;
   inlineMath: MathToken;
   attachmentTag: AttachmentTagToken;
-  inlineWrapper: InlineWrapperToken;
   chatPage: ChatPageToken;
 }
 
@@ -159,7 +154,7 @@ const options: MarkedExtension = {
   ],
 };
 const markdown = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables, replyWrapperTags);
+const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables);
 
 const VOID_HTML_ELEMENTS = new Set([
   "area",
@@ -218,11 +213,11 @@ class LexerCache<T> {
 const lexerCache = new LexerCache<TokensList>();
 const inlineLexerCache = new LexerCache<Token[]>();
 
-function lexBlockTokens(body: string, parser = markdown): TokensList {
-  const key = (parser === replyMarkdown ? "reply:" : "text:") + body;
+function lexBlockTokens(body: string, parser = markdown, fromAgent = false): TokensList {
+  const key = `${parser === replyMarkdown ? "reply" : "text"}${fromAgent ? "+agent" : ""}:${body}`;
   const cached = lexerCache.get(key);
   if (cached) return cached;
-  const tokens = (parser === replyMarkdown ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
+  const tokens = (fromAgent ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
   lexerCache.set(key, tokens);
   return tokens;
 }
@@ -234,8 +229,6 @@ interface StreamedTokens {
 }
 
 function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, parser: Marked): TokensList {
-  const wrapped = parser === replyMarkdown ? lexWrappedReply(parser, body, { previous: previous?.tokens }) : undefined;
-  if (wrapped) return wrapped;
   if (previous?.parser !== parser || !body.startsWith(previous.body) || Object.keys(previous.tokens.links).length > 0) {
     return parser.lexer(body);
   }
@@ -261,17 +254,16 @@ function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, 
   return Object.assign([...settled, ...tail], { links: tail.links });
 }
 
-function lexInlineTokens(body: string, parser = markdown): Token[] {
-  const key = (parser === replyMarkdown ? "reply:" : "text:") + body;
-  const cached = inlineLexerCache.get(key);
+function lexInlineTokens(body: string): Token[] {
+  const cached = inlineLexerCache.get(body);
   if (cached) return cached;
-  const tokens = parser.Lexer.lexInline(body, parser.defaults);
-  inlineLexerCache.set(key, tokens);
+  const tokens = markdown.Lexer.lexInline(body, markdown.defaults);
+  inlineLexerCache.set(body, tokens);
   return tokens;
 }
 
 export function replyTokens(body: string): Token[] {
-  return lexBlockTokens(body, replyMarkdown);
+  return lexBlockTokens(body, replyMarkdown, true);
 }
 
 export interface MarkdownBlock {
@@ -310,14 +302,15 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedTokens | undefined;
   const tokens = createMemo(() => {
     const parser = props.agentReply ? replyMarkdown : markdown;
+    const fromAgent = props.agentReply === true || props.agentText === true;
     if (props.streaming !== true) {
       streamed = undefined;
-      const wrapped =
-        props.cut && props.agentReply ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
-      return wrapped ?? lexBlockTokens(props.body, parser);
+      const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
+      return wrapped ?? lexBlockTokens(props.body, parser, fromAgent);
     }
     const body = props.body.replace(/\r\n?/gu, "\n");
-    const tokens = lexStreamingTokens(body, streamed, parser);
+    const wrapped = fromAgent ? lexWrappedReply(parser, body, { previous: streamed?.tokens }) : undefined;
+    const tokens = wrapped ?? lexStreamingTokens(body, streamed, parser);
     streamed = { body, tokens, parser };
     return tokens;
   });
@@ -449,8 +442,7 @@ function MarkdownBlocks(props: {
         earlier?.index === index &&
           earlier.token.raw === token.raw &&
           earlier.token.type === token.type &&
-          earlier.streaming === streaming &&
-          inlineWrapperCount(earlier.token) === inlineWrapperCount(token)
+          earlier.streaming === streaming
           ? earlier
           : { index, token, streaming },
       );
@@ -843,16 +835,6 @@ function MarkdownInline(props: {
                 />
               </del>
             );
-          case "inlineWrapper":
-            if (!tokenIs(token, "inlineWrapper")) return token.raw;
-            return (
-              <MarkdownInline
-                tokens={token.tokens}
-                content={props.content}
-                streaming={item.streaming}
-                streamingTailAfter={tailInside(token, token.tokens, after())}
-              />
-            );
           case "codespan": {
             if (!tokenIs(token, "codespan")) return token.raw;
             const link = () => {
@@ -902,9 +884,7 @@ function MarkdownInline(props: {
               return (
                 <Show
                   when={props.content.onAction}
-                  fallback={
-                    <RichText body={unopenedLinkText(token)} content={props.content} streamingTailAfter={after()} />
-                  }
+                  fallback={<RichText body={token.text} content={props.content} streamingTailAfter={after()} />}
                 >
                   <Button
                     class="markdown-action"
@@ -970,7 +950,7 @@ function MarkdownInline(props: {
                     onOpen={(path) => openWorkspace(path, linkedAsWritten)}
                   />
                 );
-              return <RichText body={unopenedLinkText(token)} content={props.content} streamingTailAfter={after()} />;
+              return <RichText body={token.text} content={props.content} streamingTailAfter={after()} />;
             };
             return <>{link()}</>;
           }
@@ -1402,10 +1382,6 @@ export function markdownPlainText(body: string): string {
   return markdownInlinePlainText(lexInlineTokens(body));
 }
 
-function unopenedLinkText(link: Tokens.Link): string {
-  return inlineWrapperCount(link) > 0 ? markdownInlinePlainText(link.tokens) : link.text;
-}
-
 function markdownInlinePlainText(tokens: Token[]): string {
   return tokens
     .map((token) => {
@@ -1413,7 +1389,6 @@ function markdownInlinePlainText(tokens: Token[]): string {
       if (tokenIs(token, "em")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "del")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "link")) return markdownInlinePlainText(token.tokens);
-      if (tokenIs(token, "inlineWrapper")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "text")) return token.tokens ? markdownInlinePlainText(token.tokens) : token.text;
       if (tokenIs(token, "codespan") || tokenIs(token, "escape") || tokenIs(token, "image")) return token.text;
       if (tokenIs(token, "inlineMath")) return token.raw;
@@ -1476,8 +1451,7 @@ function repairEscapedLocalFileLinkTokens(tokens: Token[]): Token[] {
     const source = candidates.map((token) => token.raw).join("");
     const maskedSource = candidates.map(maskProtectedMarkdownToken).join("");
     const repaired = normalizeEscapedLocalFileLinkCandidate(source, maskedSource);
-    const parser = candidates.some((token) => inlineWrapperCount(token) > 0) ? replyMarkdown : markdown;
-    result.push(...(repaired === source ? candidates : lexInlineTokens(repaired, parser)));
+    result.push(...(repaired === source ? candidates : lexInlineTokens(repaired)));
     candidates = [];
   };
   for (const token of tokens) {
@@ -1487,7 +1461,7 @@ function repairEscapedLocalFileLinkTokens(tokens: Token[]): Token[] {
       updateOpenHtmlElements(openHtmlElements, token.raw);
       continue;
     }
-    if (openHtmlElements.length > 0 || tokenIs(token, "inlineWrapper")) {
+    if (openHtmlElements.length > 0) {
       flushCandidates();
       result.push(token);
       continue;
@@ -1507,7 +1481,6 @@ function maskProtectedMarkdownToken(token: Token): string {
     tokenIs(token, "em") ||
     tokenIs(token, "del") ||
     tokenIs(token, "link") ||
-    tokenIs(token, "inlineWrapper") ||
     tokenIs(token, "text")
       ? token.tokens
       : undefined;
@@ -1663,7 +1636,7 @@ export type MessageImageFile = FileDirectoryContext;
 export function messageImageFiles(body: string): MessageImageFile[] {
   if (!body.includes("`") && !body.includes("[")) return [];
   const files = new Map<string, MessageImageFile>();
-  const tokens = lexBlockTokens(body, replyMarkdown);
+  const tokens = lexBlockTokens(body, replyMarkdown, true);
   const directories = replyFileDirectories(tokens);
   for (const [index, block] of tokens.entries()) {
     if (block.type === "table" || block.type === "code") continue;

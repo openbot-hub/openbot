@@ -138,7 +138,7 @@ export function RoutineMarkerRow({ message }: { message: RoutineMarker }) {
       {open ? (
         <View className="gap-2 ps-5 pe-1 pt-1">
           {answers.map((answer) => (
-            <ChatMarkdown key={answer.id} body={answer.body} color={colors.name} compact finished />
+            <ChatMarkdown key={answer.id} body={answer.body} color={colors.name} compact finished agentReply />
           ))}
         </View>
       ) : null}

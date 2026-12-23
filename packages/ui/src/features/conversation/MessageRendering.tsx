@@ -703,6 +703,7 @@ export function MessageBody(props: {
             <ReplyQuote
               id={referenceTextId}
               body={referenced().body || t("chat.message.attachment")}
+              agentText={referenced().author === "agent"}
               agents={props.agents}
               skills={props.skills}
               attachments={referenced().attachments}

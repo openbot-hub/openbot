@@ -115,6 +115,7 @@ export function createMessagePinsStore(deps: MessagePinsStoreDeps) {
       body: entry.text,
       thread: threadName(entry, viewTaskId),
       pinnedBy: pinnerName(entry),
+      agentText: entry.author !== "user",
     }));
   };
 
