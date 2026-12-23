@@ -1,5 +1,5 @@
 import type { BrowserTarget } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import type { WebContents } from "electron";
 import { type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
 
@@ -7,6 +7,9 @@ const NAVIGATION_TIMED_OUT = "Navigation timed out.";
 const TAB_CLOSED = "Browser tab was closed during navigation.";
 const ERR_ABORTED = -3;
 const SUCCESSOR_TIMEOUT_MS = 10_000;
+const STOP_SETTLE_MS = 2_000;
+
+export type NavigationSettleSignal = (settle: () => void) => () => void;
 
 class NavigationTimeoutError extends Error {
   constructor(
@@ -41,8 +44,9 @@ export function navigateAndWait(
   timeoutMs: number | null = 10_000,
   committedPage: CommittedPageAtDeadline = "stop",
   end: NavigationEnd = "load",
+  settleSignal?: NavigationSettleSignal,
 ): Effect.Effect<void, BrowserOperationError> {
-  return watchNavigation(contents, initiate, timeoutMs, committedPage, end);
+  return watchNavigation(contents, initiate, timeoutMs, committedPage, end, undefined, settleSignal);
 }
 
 export function waitForLoading(
@@ -55,6 +59,37 @@ export function waitForLoading(
       ? watchNavigation(contents, undefined, timeoutMs, documentCommitted ? "keep" : "stop", "load", documentCommitted)
       : Effect.void,
   );
+}
+
+export function waitForLoadEnd(
+  contents: WebContents,
+  timeoutMs: number,
+  afterReadyMs: number = timeoutMs,
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    if (contents.isDestroyed() || !contents.isLoading()) return Effect.void;
+    const ended = Deferred.makeUnsafe<void>();
+    const end = () => Deferred.doneUnsafe(ended, Effect.void);
+    let readyTimer: NodeJS.Timeout | undefined;
+    const ready = () => {
+      readyTimer ??= setTimeout(end, afterReadyMs);
+    };
+    contents.once("dom-ready", ready);
+    contents.once("did-stop-loading", end);
+    contents.once("destroyed", end);
+    return Deferred.await(ended).pipe(
+      Effect.timeoutOption(timeoutMs),
+      Effect.asVoid,
+      Effect.ensuring(
+        Effect.sync(() => {
+          clearTimeout(readyTimer);
+          contents.off("dom-ready", ready);
+          contents.off("did-stop-loading", end);
+          contents.off("destroyed", end);
+        }),
+      ),
+    );
+  });
 }
 
 export const stopLoadingAndWait = Effect.fn("Browser.stopLoadingAndWait")((contents: WebContents) => {
@@ -99,6 +134,7 @@ const watchNavigation = Effect.fn("Browser.watchNavigation")(
     committedPage: CommittedPageAtDeadline,
     end: NavigationEnd,
     documentCommitted?: () => boolean,
+    settleSignal?: NavigationSettleSignal,
   ) => {
     return Effect.callback<void, BrowserOperationError>((resume) => {
       let started = initiate === undefined;
@@ -111,8 +147,10 @@ const watchNavigation = Effect.fn("Browser.watchNavigation")(
       let documentPending = false;
       let previousDocumentAborted = false;
       let timer: NodeJS.Timeout | undefined;
+      let stopSettleSignal: (() => void) | undefined;
       const cleanup = () => {
         clearTimeout(timer);
+        stopSettleSignal?.();
         contents.off("did-start-navigation", didStartNavigation);
         contents.off("did-navigate", didNavigate);
         contents.off("did-stop-loading", didStopLoading);
@@ -191,6 +229,10 @@ const watchNavigation = Effect.fn("Browser.watchNavigation")(
             const navigationWasActive = started || contents.isLoading();
             contents.stop();
             if (!navigationWasActive && !initiationPending) complete();
+            else if (!settled) {
+              timer = setTimeout(complete, STOP_SETTLE_MS);
+              timer.unref();
+            }
           } catch (error) {
             finish(error);
           }
@@ -198,6 +240,7 @@ const watchNavigation = Effect.fn("Browser.watchNavigation")(
         timer.unref();
       };
       if (timeoutMs !== null) startDeadline(timeoutMs);
+      if (settleSignal) stopSettleSignal = settleSignal(() => finish());
       if (!initiate) return Effect.sync(cleanup);
       try {
         const initiation = initiate();

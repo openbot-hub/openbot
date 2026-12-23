@@ -84,8 +84,44 @@ const server = createServer((request, response) => {
       `<!doctype html><meta charset="utf-8"><title>gate</title><script>if (prompt('Password?') !== 'secret') location.reload();</script>`,
     );
   } else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
-  else if (request.url === "/greet")
+  else if (request.url === "/greet" || request.url === "/welcome")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
+  else if (request.url === "/stall") return;
+  else if (request.url === "/busy")
+    response.end(
+      "<!doctype html><title>busy</title><script>setTimeout(() => { while (true) {} }, 50)</script><img src='/stall'>",
+    );
+  else if (request.url === "/held-at-load")
+    response.end(
+      "<!doctype html><title>held</title><script>addEventListener('load', () => { while (true) {} })</script>",
+    );
+  else if (request.url === "/held-by-request")
+    response.end(
+      "<!doctype html><title>held</title><script>setTimeout(() => { const wait = new XMLHttpRequest(); wait.open('GET', '/stall', false); wait.send(); })</script>",
+    );
+  else if (request.url === "/redirect-to-ask")
+    response.end(
+      "<!doctype html><title>start</title><p>First</p><script>setTimeout(() => { location.href = '/ask-then-rest' }, 360)</script>",
+    );
+  else if (request.url === "/ask-then-rest")
+    setTimeout(() => {
+      response.write(
+        `<!doctype html><title>start</title><script>document.title = 'asked:' + confirm('Go on?')</script>${" ".repeat(2_000)}`,
+      );
+      setTimeout(() => response.end("<p>Rest of the page</p>"), 700);
+    }, 150);
+  else if (request.url?.startsWith("/ask-after-"))
+    response.end(
+      `<!doctype html><title>start</title><p>Loaded</p><script>setTimeout(() => { document.title = 'first:' + confirm('First?') + ':second:' + confirm('Second?') }, ${Number(request.url.slice("/ask-after-".length))})</script>`,
+    );
+  else if (request.url === "/ask-twice")
+    response.end(
+      "<!doctype html><title>start</title><script>document.title = 'first:' + confirm('First?'); alert('Second'); document.title += ':done'</script>",
+    );
+  else if (request.url === "/ask")
+    response.end(
+      "<!doctype html><title>start</title><script>document.title = 'asked:' + confirm('Continue?')</script>",
+    );
   else response.end(PAGE);
 });
 
@@ -270,6 +306,82 @@ async function main(): Promise<void> {
       assert.equal(greeted.success, true, text(greeted));
       assert.equal(await title(contents), "greeted");
       recordCases("dialog-during-navigation-returned");
+    }
+
+    {
+      const loadContents = (path: string) => {
+        const contents = webContents.getAllWebContents().find((item) => item.getURL() === `${origin}${path}`);
+        assert(contents, `Missing ${path} contents.`);
+        return contents;
+      };
+      const asked = parsedDialog(await call("open", { url: `${origin}/ask` }));
+      assert.equal(asked.dialog.type, "confirm");
+      assert.equal(asked.dialog.message, "Continue?");
+      assert(asked.dialog.id, "The agent got no id for the dialog of its open.");
+      recordCases("open-returns-load-dialog");
+      const dismissed = await answer(asked.tabId, asked.dialog.id, false);
+      assert.equal(dismissed.success, true, text(dismissed));
+      await waitUntil(async () => (await title(loadContents("/ask"))) === "asked:false");
+      recordCases("open-load-dialog-answered");
+
+      const welcome = parsedDialog(await call("open", { url: `${origin}/welcome` }));
+      assert.equal(welcome.dialog.type, "alert");
+      assert(welcome.dialog.id, "The agent got no id for the alert of its open.");
+      assert.equal((await answer(welcome.tabId, welcome.dialog.id, true)).success, true);
+      await waitUntil(async () => (await title(loadContents("/welcome"))) === "greeted");
+      recordCases("open-load-alert-returned");
+
+      const first = parsedDialog(await call("open", { url: `${origin}/ask-twice` }));
+      assert.equal(first.dialog.message, "First?");
+      assert(first.dialog.id, "The agent got no id for the first dialog of its open.");
+      const second = parsedDialog(await answer(first.tabId, first.dialog.id, true));
+      assert.equal(second.dialog.message, "Second");
+      assert(second.dialog.id, "The agent got no id for the second dialog of the same load.");
+      assert.equal((await answer(second.tabId, second.dialog.id, true)).success, true);
+      await waitUntil(async () => (await title(loadContents("/ask-twice"))) === "first:true:done");
+      recordCases("open-load-dialogs-chained");
+
+      for (const delay of [150, 250, 350, 450]) {
+        const path = `/ask-after-${delay}`;
+        const late = parsedDialog(await call("open", { url: `${origin}${path}` }));
+        assert.equal(late.dialog.message, "First?");
+        assert(late.dialog.id, `The agent got no id for the dialog ${delay} ms after the load.`);
+        const next = parsedDialog(await answer(late.tabId, late.dialog.id, true));
+        assert.equal(next.dialog.message, "Second?");
+        assert(next.dialog.id, `The agent got no id for the second dialog ${delay} ms after the load.`);
+        assert.equal((await answer(next.tabId, next.dialog.id, false)).success, true);
+        await waitUntil(async () => (await title(loadContents(path))) === "first:true:second:false");
+        const read = await call("snapshot", { tabId: late.tabId, image: "never" });
+        assert.equal(read.success, true, text(read));
+        assert.match(text(read), /Loaded/);
+        assert.equal((await call("close_tab", { tabId: late.tabId })).success, true);
+      }
+      recordCases("open-dialogs-after-load-answered");
+
+      const redirected = parsedDialog(await call("open", { url: `${origin}/redirect-to-ask` }));
+      assert.equal(redirected.dialog.message, "Go on?");
+      assert(redirected.dialog.id, "The agent got no id for the dialog of the redirected page.");
+      assert.equal((await answer(redirected.tabId, redirected.dialog.id, true)).success, true);
+      await waitUntil(async () => !loadContents("/ask-then-rest").isLoading());
+      const rest = await call("snapshot", { tabId: redirected.tabId, image: "never" });
+      assert.match(text(rest), /Rest of the page/, "The dialog stopped the load of the redirected page.");
+      recordCases("open-dialog-after-redirect-keeps-loading");
+
+      const stalled = call("open", { url: `${origin}/stall` });
+      let stalledTabId: string | undefined;
+      await waitUntil(async () => {
+        const tabs = z
+          .object({ tabs: z.array(z.object({ id: z.string(), url: z.string() })) })
+          .parse(JSON.parse(text(await call("list_tabs", {}))));
+        stalledTabId = tabs.tabs.find((tab) => tab.url.endsWith("/stall"))?.id;
+        return stalledTabId !== undefined;
+      });
+      assert(stalledTabId, "Missing the tab of the stalled open.");
+      assert.equal((await call("close_tab", { tabId: stalledTabId })).success, true);
+      const closedOpen = await stalled;
+      assert.equal(closedOpen.success, false, text(closedOpen));
+      assert.match(text(closedOpen), /Unable to open/);
+      recordCases("open-fails-when-tab-closes-during-load");
     }
 
     {
@@ -604,6 +716,35 @@ async function main(): Promise<void> {
         viewServer.closeAllConnections();
         await new Promise<void>((resolve) => viewServer.close(() => resolve()));
       }
+    }
+
+    {
+      phase("open-deadline-busy-page");
+      const held = await runCauseEffect(host.open(`${origin}/person-${++sequence}`));
+      const openHeldPage = async (path: string) => {
+        const opened = await call("open", { url: `${origin}${path}` });
+        assert.equal(opened.success, true, text(opened));
+        const result = z
+          .object({ tab: z.object({ id: z.string() }), snapshotError: z.string() })
+          .parse(JSON.parse(text(opened)));
+        assert.match(result.snapshotError, /The page does not answer/);
+        assert.equal((await call("close_tab", { tabId: result.tab.id })).success, true);
+      };
+      const [busy, stopped] = await Promise.all([
+        call("open", { url: `${origin}/busy` }),
+        runCauseEffect(host.loadUrl(held.id, `${origin}/busy`)).then(
+          () => "loaded",
+          (error: unknown) => String(error),
+        ),
+        openHeldPage("/held-at-load"),
+        openHeldPage("/held-by-request"),
+      ]);
+      assert.equal(busy.success, true, text(busy));
+      assert.match(text(busy), /"loading":true/);
+      assert.match(stopped, /Navigation timed out/);
+      phase("cases");
+      recordCases("open-returns-at-deadline-on-busy-page");
+      recordCases("open-returns-error-when-a-script-holds-the-page");
     }
 
     {
