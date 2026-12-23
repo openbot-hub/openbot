@@ -2610,14 +2610,16 @@ function typingAtFocusPage(framed: boolean): string {
       [contenteditable], textarea, input { display: block; width: 300px; min-height: 30px; white-space: pre-wrap }
       .offscreen { position: absolute; top: -10000px; width: 0 }
       .helper { position: absolute; left: -9999em; width: 0; height: 0; opacity: 0 }
-      #scroller { height: 60px; overflow: auto } #spacer { height: 900px }
+      #scroller { height: 60px; overflow: auto } .spacer { flex: none; height: 900px }
+      #reversed { display: flex; flex-direction: column-reverse; height: 60px; overflow: auto }
     </style>
     <textarea id="textarea"></textarea>
     <div id="editable" contenteditable></div>
     <div id="editor" contenteditable></div>
     <div id="host"></div>
     <input id="input" />
-    <div id="scroller"><textarea id="scrolled"></textarea><div id="spacer"></div></div>
+    <div id="scroller"><textarea id="scrolled"></textarea><div class="spacer"></div></div>
+    <div id="reversed"><div class="spacer"></div><textarea id="edited"></textarea></div>
     <div id="sheet" class="offscreen" contenteditable></div>
     <textarea id="terminal" class="helper"></textarea>
     <script>
@@ -2682,6 +2684,7 @@ const typingAtFocusTrials: ReadonlyArray<{
   { name: "shadow root", field: "shadow", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "frame", field: "textarea", framed: true, text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "scrolled out of view", field: "scrolled", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "reversed chat list", field: "edited", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "single-line input", field: "input", text: "one\n", sent: [], left: "one" },
   { name: "single line keeps keys", field: "textarea", text: "one", submit: true, sent: ["one"], left: "" },
   { name: "sheet cell editor", field: "sheet", text: "one\ntwo\n", sent: ["one", "two"], left: "" },

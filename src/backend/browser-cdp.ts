@@ -354,8 +354,8 @@ const IN_VIEW_OF_USER_FUNCTION = `function() {
   let { right, bottom } = box;
   const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
   for (let node = parentOf(this); node; node = parentOf(node)) {
-    right += node.scrollLeft;
-    bottom += node.scrollTop;
+    right += Math.max(0, node.scrollLeft);
+    bottom += Math.max(0, node.scrollTop);
   }
   return right > 0 && bottom > 0;
 }`;
