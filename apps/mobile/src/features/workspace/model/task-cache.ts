@@ -107,6 +107,14 @@ function unreadKey(snapshot: AgentTasksSnapshot): string {
 const THREAD_UNREAD_REFRESH_MS = 1_500;
 const threadUnreadRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
 
+export function expireThreadUnread(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.agentThreadUnread(scope, serverId),
+    exact: true,
+    refetchType: "none",
+  });
+}
+
 export function refreshThreadUnread(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   const queryKey = queryKeys.agentThreadUnread(scope, serverId);
   const id = JSON.stringify(queryKey);
@@ -130,6 +138,7 @@ export function applyTaskEvent(
 ): void {
   if (event.type === "agent-thread-reads-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(scope, serverId, event.agentId) });
+    expireThreadUnread(queryClient, scope, serverId);
     refreshThreadUnread(queryClient, scope, serverId);
     void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
     return;
