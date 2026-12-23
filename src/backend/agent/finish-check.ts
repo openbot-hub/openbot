@@ -635,6 +635,10 @@ export function waitsForApproval(result: FinishCheckResult): boolean {
   return result.asksApproval === true && result.alreadyApproved !== true;
 }
 
+export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
+  return result.verdict === "user" || result.verdict === "blocked" || waitsForApproval(result);
+}
+
 export function describesSharedFile(result: FinishCheckResult): boolean {
   return result.onlyFeedback === true && result.workVerb?.trim() === "" && result.standingFileTask !== true;
 }

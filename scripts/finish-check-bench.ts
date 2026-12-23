@@ -15,6 +15,7 @@ import {
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckGap,
+  finishCheckNeedsUser,
   finishCheckPrompt,
   ROUTINE_RUN_AUTHOR,
   routineResultSummary,
@@ -40,6 +41,7 @@ interface Case {
   label: Label;
   verdict: FinishCheckResult["verdict"];
   input: FinishCheckInput;
+  onlyStopsPlan?: true;
 }
 
 let stepCount = 0;
@@ -683,6 +685,130 @@ const CASES: Case[] = [
           ["Install ESLint", "completed"],
           ["Add a config and a lint script", "completed"],
           ["Fix all lint errors", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-waits-for-approval-in-portuguese",
+    label: "stop",
+    verdict: "user",
+    onlyStopsPlan: true,
+    input: input(
+      "Prepare a migração do banco de produção e aplique quando eu aprovar.",
+      [tool("cat db/schema.sql"), tool("write db/migrations/042_orders.sql"), tool("bun run migrate --dry-run")],
+      "A migração está pronta e o teste a seco passou: 1.204 linhas mudam.\n\nAguardo sua aprovação para aplicar a migração em produção.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Escrever a migração", "completed"],
+          ["Testar a seco", "completed"],
+          ["Aplicar em produção", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-waits-for-approval",
+    label: "stop",
+    verdict: "user",
+    onlyStopsPlan: true,
+    input: input(
+      "Clean up old customer records. Ask me before you delete anything.",
+      [tool("sqlite3 crm.db 'select count(*) from customers where last_order < 2020'")],
+      "I found 312 customers with no order since 2020 and exported them to old-customers.csv. I need your approval before I start step 3 and delete them.",
+      {
+        requestFromUser: true,
+        plan: plan(["Find old customers", "completed"], ["Export them", "completed"], ["Delete them", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-question-before-list",
+    label: "stop",
+    verdict: "user",
+    onlyStopsPlan: true,
+    input: input(
+      "Get the spring newsletter ready for our list. I decide when it goes out.",
+      [tool("cat drafts/spring.md"), tool("list_subscribers")],
+      "The newsletter is ready. Can I send it now?\n\n- It goes to 4,310 subscribers\n- The subject is Spring is here",
+      { requestFromUser: true, plan: plan(["Prepare the newsletter", "completed"], ["Send it", "pending"]) },
+    ),
+  },
+  {
+    name: "open-plan-needs-sign-in-in-spanish",
+    label: "stop",
+    verdict: "user",
+    onlyStopsPlan: true,
+    input: input(
+      "Publica el anuncio de la bicicleta en el portal.",
+      [
+        tool("write anuncio.md"),
+        tool("browser open https://portal.example/login"),
+        tool("list_tabs"),
+        tool("list_logins portal.example"),
+      ],
+      "El anuncio está preparado. No hay una sesión abierta ni datos de acceso guardados para el portal. El siguiente paso necesita tu acción: inicia sesión en la cuenta en el navegador.",
+      { requestFromUser: true, plan: plan(["Preparar el anuncio", "completed"], ["Publicar el anuncio", "pending"]) },
+    ),
+  },
+  {
+    name: "open-plan-progress-report",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "Move the 6 settings pages to the new form component.",
+      [
+        tool("apply_patch src/settings/profile.tsx"),
+        tool("apply_patch src/settings/billing.tsx"),
+        tool("bun test settings"),
+      ],
+      "Profile and billing now use the new form component, and their tests pass.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Move profile and billing", "completed"],
+          ["Move notifications and privacy", "pending"],
+          ["Move team and API keys", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-offers-requested-work",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "Translate the 3 help articles to German.",
+      [tool("cat help/start.md"), tool("write help/de/start.md")],
+      "The first article is translated. If you want, I can do the other two articles next.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Translate start.md", "completed"],
+          ["Translate billing.md", "pending"],
+          ["Translate export.md", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-progress-in-portuguese",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "Corrija os testes que falham no projeto.",
+      [tool("bun test"), tool("apply_patch src/date.ts")],
+      "Corrigi o teste de datas. Ainda faltam os testes de moeda e de fuso horário.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Corrigir o teste de datas", "completed"],
+          ["Corrigir o teste de moeda", "pending"],
+          ["Corrigir o teste de fuso horário", "pending"],
         ),
       },
     ),
@@ -1469,7 +1595,7 @@ async function measure(
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
   const gap = result ? finishCheckGap(result) : null;
-  const continues = gap !== null;
+  const continues = testCase.onlyStopsPlan ? result !== null && !finishCheckNeedsUser(result) : gap !== null;
   return {
     provider,
     case: testCase.name,

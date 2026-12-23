@@ -435,6 +435,7 @@ export class PlanContinuation {
     finishCheck?: FinishCheckMode;
     nextStep?: boolean;
     checkFirst?: boolean;
+    checkPlan?: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence?: readonly (string | null)[];
@@ -539,7 +540,7 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
-    if (input.checkFirst === true) {
+    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) {
       this.#keep(key, {
         deliveryIds: new Set(input.deliveryIds),
         count,

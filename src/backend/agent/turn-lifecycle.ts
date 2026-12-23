@@ -98,6 +98,7 @@ import {
   type FinishCheckInput,
   type FinishCheckResult,
   finishCheckGap,
+  finishCheckNeedsUser,
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
   requestAttachmentLine,
@@ -1511,6 +1512,7 @@ export class TurnLifecycle {
     earlierGaps: readonly string[],
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
+    onlyStopsPlan: boolean,
   ): Effect.Effect<FinishCheckOutcome> {
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(NO_VERDICT);
@@ -1649,6 +1651,15 @@ export class TurnLifecycle {
       Effect.map((result): FinishCheckOutcome => {
         if (!mayContinue()) return CHECK_ENDS;
         if (result === null) return NO_VERDICT;
+        if (onlyStopsPlan) {
+          if (!finishCheckNeedsUser(result)) return NO_VERDICT;
+          logger.info("The agent needs the user, so its open plan waits.", {
+            agentId,
+            turnId,
+            verdict: result.verdict,
+          });
+          return CHECK_ENDS;
+        }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
             agentId,
@@ -4987,6 +4998,8 @@ export class TurnLifecycle {
           !continuesRecentWork)
           ? "no"
           : continueMode;
+      const canCheckFinish = this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId) !== true;
+      const eventWaitOpen = this.#hooks.waitOpenInChat(agentId, laneTaskId);
       const proposed =
         continueMode === "no" || (continueMode === "only" && finishCheck === "no")
           ? null
@@ -5000,10 +5013,8 @@ export class TurnLifecycle {
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
-              checkFirst:
-                this.#hooks.checkFinish !== undefined &&
-                this.#hooks.skipsFinishCheck?.(agentId) !== true &&
-                this.#hooks.waitOpenInChat(agentId, laneTaskId),
+              checkFirst: canCheckFinish && eventWaitOpen,
+              checkPlan: canCheckFinish && judgedAnswer !== undefined,
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>
@@ -5055,6 +5066,7 @@ export class TurnLifecycle {
               proposed.earlierGaps,
               awaitsEarlierRequest,
               origin,
+              proposed.replaces === "plan" && !eventWaitOpen,
             )
           : NO_VERDICT;
       const considered =
