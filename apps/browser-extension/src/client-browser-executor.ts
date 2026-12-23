@@ -1872,8 +1872,9 @@ function pageLocate(input: {
         continue;
       }
       if (name === wanted) {
-        element = candidate;
-        if (input.purpose !== "type" || takesText(candidate)) break;
+        const settled = input.purpose !== "type" || takesText(candidate);
+        if (settled || !element) element = candidate;
+        if (settled) break;
       }
       if (!loose && name.includes(wanted)) loose = candidate;
     }

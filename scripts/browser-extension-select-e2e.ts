@@ -129,6 +129,7 @@ const top = Bun.serve({
 <label>Card year <select id="year" autocomplete="cc-exp-year"><option>2027</option><option>2028</option></select></label>
 <label for="dial">Mobile number</label><select id="dial"><option>+48</option><option>+55</option></select><input id="mobile" placeholder="Mobile number">
 <label>Postcode <input id="postcode"></label><label for="postcode-type">Postcode</label><select id="postcode-type"><option>Home</option></select>
+<button type="button" id="first-reply" onfocus="this.dataset.focused=1">Reply</button><button type="button" id="last-reply" onfocus="this.dataset.focused=1">Reply</button>
 <a href="#help">Currency</a><label for="currency">Currency</label><select id="currency"><option>EUR</option></select>
 <p>Tell us your timezone here.</p><input id="zone-code" placeholder="Timezone code"><select id="zone" aria-label="Timezone"><option>UTC</option></select>
 <select id="reach" aria-label="Reach"><option>By phone or letter</option></select>
@@ -386,6 +387,18 @@ try {
   });
   assert.match(typedNowhere, /^Error: No element matches "Nowhere"/);
   const focused = () => page.evaluate(() => document.activeElement?.id);
+  await command("type at two buttons with one name", {
+    kind: "type",
+    tabId,
+    target: { text: "Reply" },
+    text: "x",
+    submit: false,
+  });
+  assert.deepEqual(
+    await page.locator("[data-focused]").evaluateAll((buttons) => buttons.map((button) => button.id)),
+    ["first-reply"],
+    "Without a text field, the first match stays the target.",
+  );
   await page.locator("#name").focus();
   await command("click at a field named like a dropdown", { kind: "click", tabId, target: { text: "Phone" } });
   assert.equal(await focused(), "phone");
