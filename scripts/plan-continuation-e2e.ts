@@ -1360,6 +1360,63 @@ try {
     },
   );
 
+  await check("a task that asks a teammate keeps waiting after an acknowledgement", async () => {
+    const lead = await createAgent("Tasklead");
+    const worker = await createAgent("Taskworker");
+    const release = join(root, "task-acknowledged");
+    const mark = loggedTurns().length;
+    const request = `Fix the parser. ${plan(
+      {
+        steps: [],
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: ["$REQUESTER"],
+              text: "On it.",
+              replyToMessageId: "$REQUEST",
+              expectsReply: false,
+            },
+          },
+        ],
+        answer: "I told the lead.",
+      },
+      { steps: [], commands: ["fix parser"], holdUntil: release, answer: DELEGATED_RESULT },
+    )}`;
+    const brief = `Get the parser fixed. ${plan({
+      steps: [],
+      calls: [{ tool: "send_message", arguments: { recipientAgentIds: [worker.id], text: request } }],
+      answer: "I asked the worker.",
+    })}`;
+    const id = await send(
+      lead.id,
+      `Start a thread for the parser. ${plan({
+        steps: [],
+        calls: [{ tool: "start_task", arguments: { title: "Parser", brief } }],
+        answer: "The thread runs.",
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the extra turn", () => turnsSince(mark).some((turn) => turn.text.includes(ACKNOWLEDGED_NOTE)));
+    const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.title === "Parser");
+    assert.ok(task, "The thread exists.");
+    await waitFor("the thread's turn on the acknowledgement", () =>
+      turnsSince(mark).some((turn) => turn.text.includes("--- collaborator message ---\nOn it.")),
+    );
+    await waitFor("the thread's turn to end", () => !current.mailbox.taskBusy(lead.id, task.id));
+    assert.equal(
+      current.mailbox.taskAwaitsTeammate(lead.id, task.id),
+      true,
+      "The thread still waits for the teammate.",
+    );
+    await writeFile(release, "");
+    await waitFor("the thread's turn on the result", () =>
+      turnsSince(mark).some((turn) => turn.text.includes(`--- collaborator message ---\n${DELEGATED_RESULT}`)),
+    );
+    await waitFor("the thread to stop waiting", () => !current.mailbox.taskAwaitsTeammate(lead.id, task.id));
+    return { task: task.title };
+  });
+
   await check("a new chat that the lead asks for starts after the extra turn", async () => {
     const { worker, turnsOfWorker, toLead, idle } = await delegate(
       "Renewed",

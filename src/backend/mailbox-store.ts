@@ -1251,7 +1251,9 @@ export class MailboxStore {
     const kept = this.#taskRequestDeliveries();
     const answered = this.#answeredKeys();
     kept.requests = kept.requests.filter(
-      ({ delivery, message }) => !answered.has(`${message.id}:${delivery.recipientAgentId}`),
+      ({ delivery, message }) =>
+        !answered.has(`${message.id}:${delivery.recipientAgentId}`) ||
+        (isActiveDelivery(delivery) && this.onlyAcknowledged(delivery.recipientAgentId, message.id)),
     );
     return kept.requests.flatMap(({ delivery, message }): AwaitedThreadCandidate[] => {
       const completed = delivery.status === "completed";
