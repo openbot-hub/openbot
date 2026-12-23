@@ -2824,7 +2824,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
           ),
         taskReporting: (taskId) => this.#tasks.reporting(taskId),
-        reportBriefs: () => this.#tasks.reportBriefs(),
+        reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
       },
     });
@@ -9025,7 +9025,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     byUser: boolean,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
-    if (byUser) this.#tasks.stoppedByUser(task.taskId);
+    if (byUser) this.#tasks.stoppedByUser(task);
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
@@ -9055,7 +9055,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const running = yield* lifecycleStep("find task", () => {
       const found = this.#tasks.requireClosable(input.agentId, input.taskId);
-      if (byUser && this.#tasks.unfinished(found)) this.#tasks.stoppedByUser(found.taskId);
+      if (byUser && this.#tasks.unfinished(found)) this.#tasks.stoppedByUser(found);
       return this.#conversation.loadedExecutionSnapshot(found.threadId)?.activeTurnId ||
         this.#turn.checksReport(found.taskId)
         ? this.#tasks.turnEnd(found.taskId)
@@ -10013,7 +10013,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     options: { dropsQueued?: boolean } = {},
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
-      if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
+      if (!executionThreadId) {
+        this.#stoppedTurns.set(agentId, turnId);
+        this.#tasks.turnStoppedByUser(agentId, turnId);
+      }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);

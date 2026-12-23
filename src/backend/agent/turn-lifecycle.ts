@@ -499,7 +499,7 @@ export interface TurnHooks {
   taskOpen(taskId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
-  reportBriefs(): ReportBriefs;
+  reportBriefs(agentId: string): ReportBriefs;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -4662,7 +4662,9 @@ export class TurnLifecycle {
       );
       const toolSteps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
       const origin =
-        continueMode === "no" ? null : this.#userRequestOfReplies(agentId, deliveries, this.#hooks.reportBriefs());
+        continueMode === "no"
+          ? null
+          : this.#userRequestOfReplies(agentId, deliveries, this.#hooks.reportBriefs(agentId));
       const requestTurnIds = [turnId, ...deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])];
       const turnShowsResult =
         latestAssistant !== undefined ||

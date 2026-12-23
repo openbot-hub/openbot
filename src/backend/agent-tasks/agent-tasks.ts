@@ -197,7 +197,7 @@ export class AgentTasks implements TaskLanes {
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
   readonly #briefTurns = new Map<string, TaskBrief>();
   readonly #reportBriefTurns = new Map<string, string>();
-  readonly #stoppedBriefTurns = new Set<string>();
+  readonly #userStoppedTurns = new Map<string, string>();
   readonly #notedReports = new Set<string>();
   readonly #directReports = new Set<string>();
   readonly #branches = Semaphore.makeUnsafe(1);
@@ -1381,10 +1381,10 @@ export class AgentTasks implements TaskLanes {
       : brief.turnId;
   }
 
-  reportBriefs(): ReportBriefs {
+  reportBriefs(agentId: string): ReportBriefs {
     return {
       turnOfReport: (messageId) => this.#reportBriefTurns.get(messageId) ?? null,
-      stoppedTurns: [...this.#stoppedBriefTurns],
+      stoppedTurns: [...this.#userStoppedTurns].flatMap(([turnId, owner]) => (owner === agentId ? [turnId] : [])),
     };
   }
 
@@ -1392,12 +1392,16 @@ export class AgentTasks implements TaskLanes {
     return !this.#finished(task);
   }
 
-  stoppedByUser(taskId: string): void {
-    const brief = this.#briefTurns.get(taskId);
-    if (!brief || brief.laneTaskId !== null) return;
-    this.#stoppedBriefTurns.add(brief.turnId);
-    const oldest = this.#stoppedBriefTurns.values().next().value;
-    if (this.#stoppedBriefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#stoppedBriefTurns.delete(oldest);
+  stoppedByUser(task: AgentThreadRecord): void {
+    const brief = this.#briefTurns.get(task.taskId);
+    if (brief?.laneTaskId === null) this.turnStoppedByUser(task.agentId, brief.turnId);
+  }
+
+  turnStoppedByUser(agentId: string, turnId: string): void {
+    this.#userStoppedTurns.delete(turnId);
+    this.#userStoppedTurns.set(turnId, agentId);
+    const oldest = this.#userStoppedTurns.keys().next().value;
+    if (this.#userStoppedTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#userStoppedTurns.delete(oldest);
   }
 
   #rememberReportBriefTurn(reportMessageId: string, turnId: string): void {
