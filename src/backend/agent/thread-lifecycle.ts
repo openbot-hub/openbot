@@ -1079,7 +1079,7 @@ export class ThreadLifecycle {
         const handoff = yield* this.buildProviderHandoff(
           agent.id,
           publicThreadId,
-          startReason === "missing-session" ? undefined : client,
+          client.provider === "codex" && startReason !== "missing-session" ? client : undefined,
         ).pipe(Effect.catchDefect((cause) => Effect.fail(new ThreadOperationFailed({ cause }))));
         if (handoff) {
           yield* threadIo(() =>
