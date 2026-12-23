@@ -52,6 +52,8 @@ export const messages = {
   "error.team.requestFailed": "Permintaan gagal.",
   "error.team.browserPageNotOpened":
     "Browser di server tidak dapat membuka halaman ini. Pastikan alamat ini berfungsi di server.",
+  "error.team.browserProfileProxyFailed":
+    "Halaman tidak terbuka karena proksi profil browser ini tidak merespons atau menolak data masuk. Pemilik atau admin dapat memeriksa proksi.",
   "error.team.tooManySignInAttempts": "Terlalu banyak percobaan masuk. Coba lagi nanti.",
   "error.team.newAddressSignInLimit":
     "Alamat email ini belum memiliki akun OpenBot sehingga hanya menerima beberapa kode masuk. Coba lagi nanti.",

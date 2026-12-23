@@ -575,6 +575,7 @@ import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
 import { findT3Code } from "./t3-code-finder";
 import { createAttachmentSizeCache, createAttachmentThumbhashCache } from "./team-api/attachment-sizes";
+import { browserPageRefusalText } from "./team-api/browser-page-refusal";
 import { isClientUse } from "./team-api/client-use";
 import { conditionalReadRevision } from "./team-api/conditional-read";
 import type {
@@ -2219,9 +2220,7 @@ export class TeamApiServer {
           response.destroy();
           return;
         }
-        return this.#json(response, 409, {
-          error: isFixedSourceText(error.message) ? error.message : sourceText("error.team.browserPageNotOpened"),
-        });
+        return this.#json(response, 409, { error: browserPageRefusalText(error.message) });
       }
       const expected =
         error instanceof HttpError ||

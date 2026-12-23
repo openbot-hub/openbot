@@ -54,6 +54,8 @@ export const messages = {
   "error.team.requestFailed": "La requête a échoué.",
   "error.team.browserPageNotOpened":
     "Le navigateur du serveur n’a pas pu ouvrir cette page. Vérifiez que l’adresse fonctionne sur le serveur.",
+  "error.team.browserProfileProxyFailed":
+    "La page ne s’est pas ouverte, car le proxy de ce profil de navigateur ne répond pas ou a refusé l’identification. Un propriétaire ou un administrateur peut vérifier le proxy.",
   "error.team.tooManySignInAttempts": "Trop de tentatives de connexion. Réessayez plus tard.",
   "error.team.newAddressSignInLimit":
     "Cette adresse e-mail n’a pas encore de compte OpenBot, elle ne reçoit donc que quelques codes de connexion. Réessayez plus tard.",
