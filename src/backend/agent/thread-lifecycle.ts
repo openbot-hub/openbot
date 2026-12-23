@@ -229,7 +229,8 @@ export interface TestedMcpTools {
   tools: readonly string[];
 }
 
-function chatHasTestedTools(chat: readonly string[], tested: TestedMcpTools): boolean {
+function chatHasTestedTools(chat: readonly string[] | "loaded", tested: TestedMcpTools): boolean {
+  if (chat === "loaded") return true;
   const names = new Set(chat.map((name) => name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH)));
   return chat.length === tested.toolCount && tested.tools.every((name) => names.has(name));
 }
@@ -501,7 +502,7 @@ export class ThreadLifecycle {
     if (Result.isFailure(own)) return false;
     const chat: ThreadMcpTools = yield* client.threadMcpTools(
       externalThreadId,
-      codexMcpServerKey(config, own.success.transports),
+      client.sessionMcpServerName?.(config, agent.workspacePath) ?? codexMcpServerKey(config, own.success.transports),
     );
     if (chat === "pending") return false;
     const key = JSON.stringify([threadId, config.id]);
