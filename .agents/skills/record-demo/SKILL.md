@@ -84,8 +84,6 @@ When a check fails, record again. Do not edit the video.
 ## Step 4 — Attach to the PR
 
 Use gh 2.101 or later (`gh --version`). Do not commit the video.
-When `git config --get branch.<branch>.mergeAs` prints an account, obey "Use the
-account" in `.agents/skills/merge-as/SKILL.md`.
 
 - New PR: add `--attach .openbot-build/dev-automation/<name>.webm` to
   `gh pr create`.

@@ -1,6 +1,6 @@
 ---
 name: merge-as
-description: Switch the current branch to a second GitHub account. Open a gh sign-in, make the account that signs in the author of the developer's commits, save it for the branch, so the ship and babysit skills use it, and approve the open pull request. Never merges. Use only when the user types /merge-as.
+description: Switch the current branch to a second GitHub account. Open a gh sign-in, make the account that signs in the author of the developer's commits, use it for the later work on the branch in this thread, and approve the open pull request. Never merges. Use only when the user types /merge-as.
 disable-model-invocation: true
 ---
 
@@ -8,12 +8,14 @@ disable-model-invocation: true
 
 `/merge-as` gives the current branch to a second GitHub account. It has no
 arguments: the account is the one that approves the sign-in. The skill changes
-the commit author, saves the account for this branch, and approves the open
-pull request. The skills that open, review and merge the pull request then use
-that account.
+the commit author and approves the open pull request. The later work on this
+branch in this thread then uses that account.
 
-This skill never merges and never opens a pull request. For that, the user runs
-`ship` or `smoke-and-ship` after it.
+This skill never merges and never opens a pull request. The user asks for that
+after it.
+
+No other skill knows about this one. All its rules are in this file, so a
+person can remove the skill with its folder.
 
 When the user invokes this skill, they approve one author rewrite of this
 branch, one `--force-with-lease` push of it, and an approval of its pull
@@ -102,14 +104,15 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
 8. When the branch is on GitHub, push it with a lease:
    `GH_CONFIG_DIR=<folder> git push --force-with-lease=refs/heads/<branch>:<old-sha> origin HEAD:refs/heads/<branch>`.
    When the lease fails, another person pushed. Stop and ask. When the branch
-   is not on GitHub, do not push: `ship` does it.
+   is not on GitHub, do not push.
 
-## Step 3: Save the account for the branch
+## Step 3: Keep the account for this thread
+
+Write one line in `TASKS.md` at the worktree root. Git ignores this file, and it
+stays available after the context is summarized:
 
 ```
-git config branch.<branch>.mergeAs <account>
-git config branch.<branch>.mergeAsEmail <email>
-git config branch.<branch>.mergeAsFolder <folder>
+Account for <branch>: <account> <email>, folder <folder>. Obey "Use the account" in .agents/skills/merge-as/SKILL.md.
 ```
 
 ## Step 4: Approve the pull request
@@ -118,22 +121,24 @@ Find the pull request:
 `GH_CONFIG_DIR=<folder> gh pr view --json number,state,isDraft,author,headRefOid,files`.
 Skip this step, and give the reason in the report, when:
 
-- there is no open pull request. `ship` opens it from `<account>`, and GitHub
-  refuses an approval from the account that opened the pull request;
+- there is no open pull request. `<account>` opens it later, and GitHub refuses
+  an approval from the account that opened the pull request;
 - `<account>` opened the pull request;
 - the pull request is a draft.
 
 Do not approve a change to a database migration, `AGENTS.md`, secret redaction,
 or the renderer-to-main trust boundary. A person must review it.
 
-1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them as
-   "While you wait" in the `ship` skill says.
+1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them. The
+   runs can start some minutes after the push. With a merge conflict they do
+   not start: read `gh pr view <pr> --json mergeable` first, and stop when it
+   prints `CONFLICTING`.
 2. Read the full diff on the current head SHA.
 3. Approve only when `Check` and `NorbiAI review` are success on that SHA, no
    finding or review conversation is open, and the tests in this thread show
    that the change works. An item that nobody could check is permitted when the
    pull request names it. If not, do not approve, and give the reason. Do not
-   fix the cause: `ship` does it.
+   fix the cause.
 
 ```
 GH_CONFIG_DIR=<folder> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
@@ -144,15 +149,16 @@ In the text, write what was checked and what was not checked. The approval is
 not an independent review when the same agent wrote the change. Do not call it
 one.
 
-Then stop and give the report. Do not merge. Do not start `ship` unless the user
-asked for it in the same message.
+Then stop and give the report. Do not merge.
 
 ## Use the account
 
-This section is for each skill that commits, pushes, or uses `gh` on a branch
-with a saved account, until the pull request is merged.
+Obey this section for all later work on `<branch>` in this thread, until the
+pull request is merged. It also applies when the user starts a different skill
+that commits, pushes, or uses `gh`: do the steps of that skill, and add the
+account to its commands.
 
-1. Read the three values with `git config --get-regexp '^branch\.<branch>\.mergeas'`.
+1. Read the account line in `TASKS.md` when the values are not in the context.
 2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it does not print
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    the default account.
@@ -170,12 +176,8 @@ with a saved account, until the pull request is merged.
 
 Do this after the merge, or when the user asks to stop the use of the account:
 
-```
-GH_CONFIG_DIR=<folder> gh auth logout --hostname github.com --user <account>
-git config --unset branch.<branch>.mergeAs
-git config --unset branch.<branch>.mergeAsEmail
-git config --unset branch.<branch>.mergeAsFolder
-```
+1. Run `GH_CONFIG_DIR=<folder> gh auth logout --hostname github.com --user <account>`.
+2. Delete the account line in `TASKS.md`.
 
 ## Report format
 
@@ -183,7 +185,6 @@ git config --unset branch.<branch>.mergeAsFolder
 | --- | --- | --- |
 | Sign-in | new / already done for this branch | active account, default account |
 | Author | changed / already correct | old SHA, new SHA |
-| Saved | yes | branch name |
 | Approval | done / skipped / refused, with the reason | head SHA |
 
 Then state:
@@ -192,4 +193,5 @@ Then state:
 - the author on `main` after a squash merge. It is the account that opens the
   pull request. When a different account already opened it, `<account>` is only
   a co-author;
-- the next command: `/ship` or `/smoke-and-ship`.
+- that the account stays in use for this branch in this thread. In a new thread,
+  the user runs `/merge-as` again. It uses the same sign-in.

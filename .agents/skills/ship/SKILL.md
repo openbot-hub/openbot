@@ -27,9 +27,6 @@ approval. For a UI change, tell the user how to try it.
   `git diff --stat origin/main...HEAD` and `git status --short`.
 - When a pull request for the branch exists (`gh pr view --json number,state,url`),
   continue from the first gate that is not done.
-- When `git config --get branch.<branch>.mergeAs` prints an account, obey "Use
-  the account" in `.agents/skills/merge-as/SKILL.md` in each gate. The user
-  selected that account with `/merge-as`.
 - Keep a checklist in `TASKS.md` with one item for each gate.
 
 ## Gate 1 — Review the diff locally
