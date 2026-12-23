@@ -883,7 +883,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #liveVoice: LiveVoice;
   readonly #geminiLive: GeminiLiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
-  readonly #fromChrome = new Map<string, string | null>();
+  readonly #fromChrome = new Set<string>();
+  readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
@@ -2247,7 +2248,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             );
         }).pipe(toChannelOperationError),
       schedule: (agentId) => this.#drain.scheduleDrain(agentId),
-      fromChrome: (deliveryId, memberId) => this.#noteFromChrome(deliveryId, memberId),
+      fromChrome: (deliveryId, memberId) => {
+        this.#noteChannelPerson(deliveryId, memberId);
+        markDeliveries(this.#fromChrome, [deliveryId]);
+      },
+      steeredByOther: (deliveryId, personId) => this.#noteChannelPerson(deliveryId, personId),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
       spareGeneration: () => this.#profileClients.hasSpare(),
       awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toChannelOperationError),
@@ -3001,7 +3006,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       sentHere: (deliveryId) => this.#sentHere.has(deliveryId),
-      chromeMember: (deliveryId) => this.#fromChrome.get(deliveryId) ?? undefined,
+      channelPeople: (deliveryId) => this.#channelPeople.get(deliveryId),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
       ...(options.email === undefined ? {} : { email: options.email }),
       ...(options.emailLinks === undefined ? {} : { emailLinks: options.emailLinks }),
@@ -9324,7 +9329,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (handled) return handled;
     }
     const receipt = yield* this.#sendMessageOnce(input, sender, timezone, false, privileged);
-    if (fromChrome) for (const delivery of receipt.deliveries) this.#noteFromChrome(delivery.id, null);
+    if (fromChrome)
+      markDeliveries(
+        this.#fromChrome,
+        receipt.deliveries.map((delivery) => delivery.id),
+      );
     return receipt;
   }).bind(this);
 
@@ -9357,11 +9366,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     else this.#sentHere.delete(deliveryId);
   }
 
-  #noteFromChrome(deliveryId: string, memberId: string | null): void {
-    this.#fromChrome.set(deliveryId, memberId);
-    for (const deliveryId of this.#fromChrome.keys()) {
-      if (this.#fromChrome.size <= DELIVERY_MARK_LIMIT) break;
-      this.#fromChrome.delete(deliveryId);
+  #noteChannelPerson(deliveryId: string, personId: string): void {
+    this.#channelPeople.set(deliveryId, new Set(this.#channelPeople.get(deliveryId)).add(personId));
+    for (const oldest of this.#channelPeople.keys()) {
+      if (this.#channelPeople.size <= DELIVERY_MARK_LIMIT) break;
+      this.#channelPeople.delete(oldest);
     }
   }
 

@@ -112,6 +112,7 @@ export interface ChannelHooks {
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   fromChrome?(deliveryId: string, memberId: string): void;
+  steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
@@ -4180,6 +4181,7 @@ export class ChannelService {
     const startedId = current.requestMessageId;
     const started = startedId ? yield* channelSync(() => this.store.message(channelId, startedId)) : null;
     const samePerson = requestPerson(started)?.id === requestPerson(request)?.id;
+    if (current.deliveryId && !samePerson) this.hooks.steeredByOther?.(current.deliveryId, request.author.id);
     this.#steeringAssignments.add(current.id);
     const outcome = yield* steer(
       agent.id,
