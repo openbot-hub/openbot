@@ -7,6 +7,8 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
+import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
+import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -14,10 +16,10 @@ import { replyTables } from "@openbot/contracts/markdown-tables";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
-import { Dynamic } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { Marked, type MarkedExtension, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { blockDirectionOverride, textDirection } from "../../content-direction";
 import { useText } from "../../text";
@@ -37,10 +39,16 @@ import {
   useStreamingReveal,
 } from "./streamingReveal";
 
+export interface MessagePages {
+  ids: ReadonlySet<string>;
+  render: (messageId: string) => JSX.Element;
+}
+
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   agentReply?: boolean;
   showCitationFooter?: boolean;
   streaming?: boolean;
+  pages?: MessagePages | undefined;
   imagesAsLinks?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
   excerpt?: boolean | undefined;
@@ -83,6 +91,7 @@ interface MarkdownTokenByType {
   blockMath: MathToken;
   inlineMath: MathToken;
   attachmentTag: AttachmentTagToken;
+  chatPage: ChatPageToken;
 }
 
 interface AttachmentTagToken extends Tokens.Generic {
@@ -251,36 +260,12 @@ function lexInlineTokens(body: string): Token[] {
   return tokens;
 }
 
-export interface MarkdownBlock {
-  type: string;
-  raw: string;
-  lang: string | undefined;
-  text: string;
+export function replyTokens(body: string): Token[] {
+  return lexBlockTokens(body, replyMarkdown);
 }
 
-export interface MarkdownBlocksOfBody {
-  blocks: MarkdownBlock[];
-  definitions: string;
-}
-
-function linkDefinitionLines(links: TokensList["links"]): string {
-  return Object.entries(links)
-    .map(([label, link]) => {
-      const title = link.title ? ` "${link.title.replaceAll('"', "&quot;")}"` : "";
-      return `[${label}]: <${link.href ?? ""}>${title}`;
-    })
-    .join("\n");
-}
-
-export function markdownBlocks(body: string): MarkdownBlocksOfBody {
-  const tokens = lexBlockTokens(body);
-  const blocks = tokens.flatMap((token): MarkdownBlock[] => {
-    if (token.type === "space" || token.type === "def") return [];
-    const lang = token.type === "code" && typeof token.lang === "string" ? token.lang.trim() : undefined;
-    const text = "text" in token && typeof token.text === "string" ? token.text : token.raw;
-    return [{ type: token.type, raw: token.raw.trim(), lang, text }];
-  });
-  return { blocks, definitions: linkDefinitionLines(tokens.links) };
+export function markdownBlocks(body: string): DashboardPageBlocks {
+  return dashboardPageBlocks(lexBlockTokens(body));
 }
 
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
@@ -300,13 +285,14 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     const all = tokens();
     if (props.excerpt)
       return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
-    return all;
+    return splitChatPages(all, props.pages?.ids);
   });
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
   });
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
+      pages: props.pages,
       imagesAsLinks: props.imagesAsLinks,
       document: props.document,
       excerpt: props.excerpt,
@@ -490,6 +476,11 @@ function MarkdownBlocks(props: {
                     streamingTailAfter={tailInside(token(), token().tokens, after())}
                   />
                 </blockquote>
+              )}
+            </Match>
+            <Match when={tokenOf("chatPage")?.messageId} keyed>
+              {(messageId) => (
+                <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>
               )}
             </Match>
             <Match when={item()} keyed>
