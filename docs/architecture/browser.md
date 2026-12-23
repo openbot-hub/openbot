@@ -1112,7 +1112,11 @@ computer at once when the browser permits it. The phone offers Photos and Files,
 `accept` takes no picture and no video. Android puts the app in the background while its file window
 is open, so `use-browser-file-chooser.ts` keeps the live view open until the request ends.
 
-Limits: 10 files, 100 MB for each file and 250 MB in total. A folder input gets the files without their
+The host keeps a reference to the input until the request ends, because many pages make an input in a
+script and do not add it to the document. Chromium can remove such an input while the member picks.
+
+Limits: 10 files, 100 MB for each file and 250 MB in total. The host keeps the copies until the tab
+closes, and the 250 MB apply to all uploads of one tab. A folder input gets the files without their
 folder paths. If a person at the host opens a file window less than 5 seconds after the member's
 input in the same tab, the request goes to the member. A client or host without the capability works as
 before: the member's click shows nothing.

@@ -148,6 +148,7 @@ try {
       answerViewFileChooser: () => Effect.void,
     },
     uploadFiles: () => Effect.void,
+    discardFiles: () => Effect.void,
     authenticate: () => ({ id: "member-1" }),
     maxSessions: 1,
     connectTimeoutMs: 40,
@@ -200,6 +201,7 @@ try {
       answerViewFileChooser: () => Effect.void,
     },
     uploadFiles: () => Effect.void,
+    discardFiles: () => Effect.void,
     authenticate: (token) => store.authenticate(token),
     maxSessions: 1,
   });

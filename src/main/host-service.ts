@@ -451,6 +451,10 @@ export class HostService extends EventEmitter<HostEvents> {
         this.#lastBrowserViewInputAt = Date.now();
       },
       uploadFiles: (tabId, attachmentIds, assign) => options.agents.uploadDraftsToBrowser(tabId, attachmentIds, assign),
+      discardFiles: (attachmentIds) =>
+        Effect.forEach(attachmentIds, (id) => options.agents.discardDraftAttachment(id).pipe(Effect.ignore), {
+          discard: true,
+        }),
     });
     const sendLiveActivityPush = options.sendLiveActivityPush;
     const sendAndroidLiveUpdate = options.sendAndroidLiveUpdate;

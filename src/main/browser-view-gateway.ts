@@ -113,6 +113,7 @@ export interface BrowserViewGatewayOptions {
     attachmentIds: readonly string[],
     assign: (paths: string[]) => Effect.Effect<void, BrowserOperationError>,
   ) => Effect.Effect<void, { readonly cause: unknown }>;
+  discardFiles: (attachmentIds: readonly string[]) => Effect.Effect<void>;
   onInput?: () => void;
   maxSessions?: number;
   connectTimeoutMs?: number;
@@ -634,7 +635,11 @@ export class BrowserViewGateway {
       this.#send(session, client, { type: "fileChooser", chooser: null, failed: false });
       return;
     }
-    if (waits) session.fileChooser = null;
+    if (!waits) {
+      this.#dispatch(this.#options.discardFiles(attachmentIds));
+      return;
+    }
+    session.fileChooser = null;
     const { tabId } = session;
     this.#dispatch(
       this.#options

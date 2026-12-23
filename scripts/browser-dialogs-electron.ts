@@ -531,6 +531,7 @@ async function main(): Promise<void> {
         isStopping: () => false,
         hasTakeover: () => false,
       });
+      const discarded: string[] = [];
       const gateway = new BrowserViewGateway({
         browser: host,
         authenticate: (token) => (token === VIEW_TOKEN ? { id: VIEW_MEMBER } : null),
@@ -541,6 +542,7 @@ async function main(): Promise<void> {
               return yield* Effect.fail({ cause: new Error("Missing draft.") });
             yield* uploads.assignPersonFiles(uploadTabId, files, assign);
           }),
+        discardFiles: (attachmentIds) => Effect.sync(() => void discarded.push(...attachmentIds)),
       });
       const viewServer = createServer();
       viewServer.on("upgrade", (request, socket, head) => {
@@ -704,6 +706,23 @@ async function main(): Promise<void> {
         assert.equal(await person.reply((await person.chooser()).id, ["missing.txt"]), true);
         await waitUntil(async () => (await title(filesPage)) === "cancelled");
         recordCases("view-file-upload-failure-reported");
+        await filesPage.executeJavaScript(`document.getElementById("upload").onclick = () => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.onchange = () => { document.title = "unattached:" + input.files[0].name; };
+          input.click();
+        }; undefined`);
+        const unattached = await person.chooser();
+        assert.equal(unattached.multiple, false);
+        await filesPage.debugger.sendCommand("HeapProfiler.collectGarbage");
+        assert.equal(await person.reply(unattached.id, ["one.txt"]), false, "The page's unattached input was lost.");
+        await waitUntil(async () => (await title(filesPage)) === "unattached:one.txt");
+        recordCases("view-files-reach-an-unattached-input");
+        const current = await person.chooser();
+        person.view.send(encodeBrowserViewInput({ type: "files", id: unattached.id, attachmentIds: ["two.txt"] }));
+        assert.equal(await person.reply(current.id, ["one.txt"]), false, "A late answer broke the next request.");
+        assert.deepEqual(discarded, ["two.txt"]);
+        recordCases("view-late-files-are-discarded");
         await person.chooser();
         await filesPage.loadURL(`${origin}/files-next`);
         await waitUntil(async () => person.reports.at(-1)?.chooser === null);

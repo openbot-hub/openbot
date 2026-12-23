@@ -238,6 +238,15 @@ export interface BrowserPageFileChooser {
 
 export type BrowserFileChooserReport = (chooser: BrowserPageFileChooser | null) => void;
 
+interface PersonFileChooser {
+  id: string;
+  backendNodeId: number;
+  sessionId: string | undefined;
+  multiple: boolean;
+  report: BrowserFileChooserReport;
+  heldInput: string | undefined;
+}
+
 export interface SnapshotContext {
   tabId: string;
   revision: number;
@@ -1222,15 +1231,7 @@ export class BrowserCdpEngine {
   #chooserArmedUntil = 0;
   #chooserDisarm: ReturnType<typeof setTimeout> | undefined;
   #agentChoosers = 0;
-  #chooser:
-    | {
-        id: string;
-        backendNodeId: number;
-        sessionId: string | undefined;
-        multiple: boolean;
-        report: BrowserFileChooserReport;
-      }
-    | undefined;
+  #chooser: PersonFileChooser | undefined;
   readonly #targetSessions = new Map<string, { sessionId: string; url: string }>();
 
   constructor(contents: WebContents, cardScrub = new CardValueScrub(), pageRequests = new BrowserPageRequests()) {
@@ -2638,10 +2639,15 @@ export class BrowserCdpEngine {
     this.#dropFileChooser();
     const id = randomUUID();
     const multiple = params.mode === "selectMultiple";
-    this.#chooser = { id, backendNodeId, sessionId, multiple, report };
+    const chooser: PersonFileChooser = { id, backendNodeId, sessionId, multiple, report, heldInput: undefined };
+    this.#chooser = chooser;
     Effect.runFork(
       this.#leaseEffect(
-        (send) => this.#callOnNode(send, backendNodeId, "function() { return this.accept; }", [], sessionId),
+        (send) =>
+          Effect.gen({ self: this }, function* () {
+            yield* this.#holdChooserInput(send, chooser);
+            return yield* this.#callOnNode(send, backendNodeId, "function() { return this.accept; }", [], sessionId);
+          }),
         false,
       ).pipe(
         Effect.catch(() => Effect.succeed("")),
@@ -2655,10 +2661,29 @@ export class BrowserCdpEngine {
     );
   }
 
+  readonly #holdChooserInput = Effect.fn("BrowserCdp.holdChooserInput")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    chooser: PersonFileChooser,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    chooser.heldInput = yield* this.#resolveObject(send, chooser.backendNodeId, chooser.sessionId, undefined);
+    if (this.#chooser !== chooser) this.#releaseChooserInput(chooser);
+  });
+
+  #releaseChooserInput(chooser: PersonFileChooser): void {
+    const objectId = chooser.heldInput;
+    chooser.heldInput = undefined;
+    if (!objectId || this.#tabClosed() || !this.#contents.debugger.isAttached()) return;
+    void this.#contents.debugger
+      .sendCommand("Runtime.releaseObject", { objectId }, chooser.sessionId)
+      .catch(() => undefined);
+  }
+
   #dropFileChooser(): void {
     const chooser = this.#chooser;
     if (!chooser) return;
     this.#chooser = undefined;
+    this.#releaseChooserInput(chooser);
     chooser.report(null);
   }
 
@@ -2671,9 +2696,7 @@ export class BrowserCdpEngine {
     if (chooser?.id !== id) return yield* browserFailure(new Error(CHOOSER_CLOSED_ERROR));
     this.#chooser = undefined;
     const { backendNodeId, sessionId, multiple } = chooser;
-    if (!multiple && paths.length > 1)
-      return yield* browserFailure(new Error("The file chooser accepts only one file."));
-    yield* this.#leaseEffect(
+    const assign = this.#leaseEffect(
       (send) =>
         Effect.gen({ self: this }, function* () {
           if (paths.length === 0) {
@@ -2690,6 +2713,10 @@ export class BrowserCdpEngine {
           yield* send("DOM.setFileInputFiles", { backendNodeId, files: [...paths] }, sessionId);
         }),
       false,
+    );
+    const tooMany = browserFailure(new Error("The file chooser accepts only one file."));
+    yield* (!multiple && paths.length > 1 ? tooMany : assign).pipe(
+      Effect.ensuring(Effect.sync(() => this.#releaseChooserInput(chooser))),
     );
   });
 
