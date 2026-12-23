@@ -282,6 +282,8 @@ export const messages = {
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
+  "error.provider.opencodeToolFormatRefused":
+    "此模型无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请选择其他模型，或在“市场”的“应用”中一次关闭一个应用，然后重新发送消息。该工具也可能来自你自己的 OpenCode 设置中的 MCP 服务器。",
   "error.provider.opencodeSafetyBlocked":
     "模型服务商因其安全规则拦截了此消息。请换一种说法重新发送你的请求。如果后续消息也被拦截，请开始新的聊天或选择其他模型。",
   "error.provider.opencodeNetwork":

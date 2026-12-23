@@ -323,6 +323,8 @@ export const messages = {
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeModelNotServed":
     "Penyedia model saat ini tidak menawarkan model ini untuk akun Anda. Pilih model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeToolFormatRefused":
+    "Model ini tidak dapat membaca format masukan alat dari salah satu aplikasi Anda sehingga agen ini tidak menjawab. Pilih model lain, atau nonaktifkan aplikasi satu per satu di Marketplace > Aplikasi, lalu kirim ulang pesan Anda. Alat itu juga dapat berasal dari server MCP di pengaturan OpenCode Anda sendiri.",
   "error.provider.opencodeSafetyBlocked":
     "Penyedia model memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika pesan berikutnya juga diblokir, mulai obrolan baru atau pilih model lain.",
   "error.provider.opencodeNetwork":

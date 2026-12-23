@@ -399,6 +399,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 서버가 이 호출에 응답하기 전에 멈췄어요.",
   "error.backend.mcpToolSchemaRefused":
     "이 서버의 도구 {tool}의 입력 형식을 이 제공자가 읽을 수 없어요. 다른 제공자의 에이전트는 계속 이 서버를 받아요.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "OpenCode 에이전트의 모델이 {name}의 도구 {tool} 입력 형식을 읽을 수 없어, 에이전트가 그 채팅에서 {name} 없이 작동해요. {name}을(를) 사용하려면 다른 모델을 선택하고 새 채팅을 시작해 주세요.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버가 로그인을 요청해요. 마켓플레이스, 앱에서 {name}을(를) 열고 로그인을 선택해 주세요.",
   "error.backend.mcpServerKeyForProvider":

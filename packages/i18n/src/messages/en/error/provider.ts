@@ -312,6 +312,8 @@ export const messages = defineMessages("error.provider", {
     "OpenCode could not read the reasoning of this model at this effort. Select a lower effort or another model, then send your message again.",
   "error.provider.opencodeModelNotServed":
     "The model provider does not offer this model to your account now. Choose another model, then send your message again.",
+  "error.provider.opencodeToolFormatRefused":
+    "This model cannot read the input format of a tool from one of your apps, so this agent did not answer. Choose a different model, or turn off one app at a time in Marketplace, Apps, and send your message again. The tool can also come from an MCP server in your own OpenCode settings.",
   "error.provider.opencodeSafetyBlocked":
     "The model provider blocked this message because of its safety rules. Send your request again with different words. If it also blocks your next messages, start a new chat or choose another model.",
   "error.provider.opencodeNetwork":

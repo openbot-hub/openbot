@@ -320,6 +320,8 @@ export const messages = {
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":
     "모델 제공자가 지금 이 모델을 계정에 제공하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeToolFormatRefused":
+    "이 모델이 앱 중 하나에 있는 도구의 입력 형식을 읽을 수 없어 이 에이전트가 답하지 않았어요. 다른 모델을 선택하거나, 마켓플레이스의 앱에서 앱을 하나씩 끄고 메시지를 다시 보내 주세요. 내 OpenCode 설정에 있는 MCP 서버의 도구일 수도 있어요.",
   "error.provider.opencodeSafetyBlocked":
     "모델 제공자가 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. 다음 메시지도 차단되면 새 채팅을 시작하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeNetwork":

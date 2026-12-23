@@ -317,6 +317,8 @@ export const messages = {
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeModelNotServed":
     "Dostawca modelu nie udostępnia teraz tego modelu Twojemu kontu. Wybierz inny model, a następnie wyślij wiadomość ponownie.",
+  "error.provider.opencodeToolFormatRefused":
+    "Ten model nie może odczytać formatu danych wejściowych narzędzia z jednej z Twoich aplikacji, więc ten agent nie odpowiedział. Wybierz inny model albo wyłączaj po jednej aplikacji w Marketplace, Aplikacje i wyślij wiadomość ponownie. Narzędzie może też pochodzić z serwera MCP w Twoich własnych ustawieniach OpenCode.",
   "error.provider.opencodeSafetyBlocked":
     "Dostawca modelu zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Wyślij prośbę ponownie innymi słowami. Jeśli zablokuje też kolejne wiadomości, rozpocznij nowy czat lub wybierz inny model.",
   "error.provider.opencodeNetwork":

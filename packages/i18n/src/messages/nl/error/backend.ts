@@ -431,6 +431,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "De MCP-server stopte voordat hij op deze aanroep antwoordde.",
   "error.backend.mcpToolSchemaRefused":
     "De tool {tool} heeft een invoerformaat dat deze provider niet kan lezen. Agents met andere providers krijgen de server nog steeds.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Het model van een OpenCode-agent kan het invoerformaat van de tool {tool} van {name} niet lezen, dus de agent werkt in die chat zonder {name}. Kies een ander model en start een nieuwe chat om {name} te gebruiken.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} kon de MCP-server {name} niet gebruiken, omdat de server om inloggen vraagt. Open {name} in Marktplaats, Apps, en kies Inloggen.",
   "error.backend.mcpServerKeyForProvider":

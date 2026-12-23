@@ -328,6 +328,8 @@ export const messages = {
     "OpenCode no pudo leer el razonamiento de este modelo con este esfuerzo. Selecciona un esfuerzo menor u otro modelo y vuelve a enviar tu mensaje.",
   "error.provider.opencodeModelNotServed":
     "El proveedor del modelo no ofrece este modelo a tu cuenta ahora. Elige otro modelo y envía tu mensaje de nuevo.",
+  "error.provider.opencodeToolFormatRefused":
+    "Este modelo no puede leer el formato de entrada de una herramienta de una de tus apps, así que este agente no respondió. Elige otro modelo, o desactiva una app cada vez en Marketplace, Apps, y vuelve a enviar tu mensaje. La herramienta también puede venir de un servidor MCP de tu propia configuración de OpenCode.",
   "error.provider.opencodeSafetyBlocked":
     "El proveedor del modelo bloqueó este mensaje por sus reglas de seguridad. Envía tu solicitud de nuevo con otras palabras. Si también bloquea tus próximos mensajes, inicia un chat nuevo o elige otro modelo.",
   "error.provider.opencodeNetwork":

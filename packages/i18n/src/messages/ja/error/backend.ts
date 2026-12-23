@@ -429,6 +429,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP サーバーがこの呼び出しに応答する前に停止しました。",
   "error.backend.mcpToolSchemaRefused":
     "このサーバーのツール {tool} の入力形式を、このプロバイダーは読み取れません。ほかのプロバイダーのエージェントは引き続きこのサーバーを使えます。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "OpenCode エージェントのモデルが {name} のツール {tool} の入力形式を読み取れないため、エージェントはそのチャットでは {name} なしで動作します。{name} を使うには、別のモデルを選んで新しいチャットを始めてください。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} は MCP サーバー {name} を使用できませんでした。サーバーがサインインを求めています。マーケットプレイス、アプリで {name} を開いて「サインイン」を選択してください。",
   "error.backend.mcpServerKeyForProvider":

@@ -322,6 +322,8 @@ export const messages = {
     "OpenCode kon de redenering van dit model bij dit denkniveau niet lezen. Kies een lager denkniveau of een ander model en stuur je bericht dan opnieuw.",
   "error.provider.opencodeModelNotServed":
     "De modelaanbieder biedt dit model nu niet aan je account aan. Kies een ander model en stuur je bericht daarna opnieuw.",
+  "error.provider.opencodeToolFormatRefused":
+    "Dit model kan het invoerformaat van een tool uit een van je apps niet lezen, dus deze agent heeft niet geantwoord. Kies een ander model, of zet in Marktplaats, Apps steeds één app uit en stuur je bericht opnieuw. De tool kan ook van een MCP-server in je eigen OpenCode-instellingen komen.",
   "error.provider.opencodeSafetyBlocked":
     "De modelaanbieder heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. Stuur je verzoek opnieuw met andere woorden. Als hij ook je volgende berichten blokkeert, start dan een nieuwe chat of kies een ander model.",
   "error.provider.opencodeNetwork":

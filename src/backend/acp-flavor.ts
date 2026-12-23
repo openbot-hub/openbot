@@ -240,6 +240,7 @@ export interface AcpFlavor {
   ownMcpServerNames?(cwd: string, argv: readonly string[]): readonly string[];
   mcpServerLimit?: number;
   mcpToolCheck?: "kimi" | "kimi-cli";
+  toolLoopRefusal?: { refused(error: unknown): boolean; sentBefore: string };
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;

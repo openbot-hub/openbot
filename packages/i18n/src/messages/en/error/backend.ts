@@ -402,6 +402,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpServerStoppedDuringCall": "The MCP server stopped before it answered this call.",
   "error.backend.mcpToolSchemaRefused":
     "Its tool {tool} has an input format that this provider cannot read. Agents on other providers still get the server.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "The model of an OpenCode agent cannot read the input format of the tool {tool} from {name}, so the agent works without {name} in that chat. To use {name}, choose a different model and start a new chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} could not use the MCP server {name}, because the server asks for a sign-in. Open {name} in Marketplace, Apps, and choose Sign in.",
   "error.backend.mcpServerKeyForProvider":

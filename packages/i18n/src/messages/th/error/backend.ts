@@ -363,6 +363,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "เซิร์ฟเวอร์ MCP หยุดก่อนตอบการเรียกนี้",
   "error.backend.mcpToolSchemaRefused":
     "เครื่องมือ {tool} ของเซิร์ฟเวอร์มีรูปแบบอินพุตที่ผู้ให้บริการนี้อ่านไม่ได้ เอเจนต์บนผู้ให้บริการอื่นยังใช้เซิร์ฟเวอร์ได้",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "โมเดลของเอเจนต์ OpenCode อ่านรูปแบบอินพุตของเครื่องมือ {tool} จาก {name} ไม่ได้ เอเจนต์จึงทำงานโดยไม่มี {name} ในแชทนั้น หากต้องการใช้ {name} ให้เลือกโมเดลอื่นแล้วเริ่มแชทใหม่",
   "error.backend.mcpServerSignInForProvider":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ขอให้ลงชื่อเข้าใช้ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วเลือก “ลงชื่อเข้าใช้”",
   "error.backend.mcpServerKeyForProvider":

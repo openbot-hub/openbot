@@ -358,6 +358,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 伺服器在響應此次呼叫前停止了。",
   "error.backend.mcpToolSchemaRefused":
     "它的工具 {tool} 使用了這個提供方無法讀取的輸入格式。其他提供方的智慧體仍會獲得這個伺服器。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "某個 OpenCode 智慧體的模型無法讀取 {name} 中工具 {tool} 的輸入格式，因此該智慧體在那個聊天中不使用 {name}。要使用 {name}，請選擇其他模型並開始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器要求登入。請在 市場、應用 中開啟 {name} 並選擇「登入」。",
   "error.backend.mcpServerKeyForProvider":

@@ -414,6 +414,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP-сервер остановился, не ответив на этот вызов.",
   "error.backend.mcpToolSchemaRefused":
     "Его инструмент {tool} использует формат входных данных, который этот провайдер не может прочитать. Агенты других провайдеров по-прежнему получают сервер.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Модель агента OpenCode не может прочитать формат входных данных инструмента {tool} из {name}, поэтому в этом чате агент работает без {name}. Чтобы использовать {name}, выберите другую модель и начните новый чат.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} не может использовать MCP-сервер {name}: сервер требует входа. Откройте {name} в разделе Каталог, Приложения и выберите «Войти».",
   "error.backend.mcpServerKeyForProvider":
