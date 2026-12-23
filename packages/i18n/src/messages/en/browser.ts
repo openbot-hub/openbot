@@ -74,6 +74,10 @@ export const messages = defineMessages("browser", {
   "browser.liveView.dialog.page": "This page says",
   "browser.liveView.dialog.waiting": "The page waits for your answer.",
   "browser.liveView.dialog.ok": "OK",
+  "browser.liveView.files.site": "Upload to {site}",
+  "browser.liveView.files.page": "Upload to this page",
+  "browser.liveView.files.choose": "Choose from this computer…",
+  "browser.liveView.files.failed": "Could not add the files to this page. Try again.",
   "browser.previews.label": "Browser previews",
   "browser.previews.resize": "Resize right panel",
   "browser.previews.empty": "No browser tabs",
@@ -271,7 +275,11 @@ export const messages = defineMessages("browser", {
   "browser.location.block": "Block",
   "browser.location.allow": "Allow",
   "browser.location.allowAlways": "Allow always",
-  "browser.location.unavailable": "Could not get the location of this device.",
+  "browser.location.retry": "Could not get the location of this device. Click Allow to try again, or click Block.",
+  "browser.location.denied":
+    "This device did not share its location. Turn on location for OpenBot in the settings of this device or browser, then click Allow again. To stop the request, click Block.",
+  "browser.location.deniedMac":
+    "This Mac did not share its location. Open System Settings > Privacy & Security > Location Services, turn on Location Services and OpenBot, then click Allow again. To stop the request, click Block.",
   "browser.location.answerFailed": "Could not answer the location request.",
   "browser.elementNotes.pick": "Comment on elements",
   "browser.elementNotes.list": "Notes on page elements",

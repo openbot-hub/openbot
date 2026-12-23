@@ -17,6 +17,7 @@ import {
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -42,10 +43,15 @@ import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import type { AgentDuplicationFailed } from "../../backend/agent/duplication-gate";
-import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../../backend/agent/inactive-attention-request";
+import {
+  ForbiddenAttentionAnswer,
+  InactiveAttentionRequest,
+  UnlistedPromptAnswer,
+} from "../../backend/agent/inactive-attention-request";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseSidebarLayoutAction } from "../ipc/agent-inputs";
 import type { ModelVisibility } from "../model-visibility";
+import { VaultInputError } from "../vault-inputs";
 import type {
   TeamApiAgents,
   TeamApiDashboard,
@@ -72,6 +78,7 @@ import {
   readBinary,
   readJson,
   requireAgentLevel,
+  skillListForPeer,
   stringField,
 } from "./request-helpers";
 import { routeAgentConversation } from "./route-agent-conversation";
@@ -294,7 +301,8 @@ export async function routeAgents(
     }
     if (method === "GET" && action === "skills") {
       const problems = capabilities.has(SKILL_PROBLEMS_CAPABILITY);
-      return json(200, skills ? await runCauseEffect(skills.listInstalledForChatTags(agentId, { problems })) : []);
+      const installed = skills ? await runCauseEffect(skills.listInstalledForChatTags(agentId, { problems })) : [];
+      return json(200, skillListForPeer(installed, capabilities));
     }
     if (method === "PATCH" && !action) {
       const input = agentUpdate(await readJson(request), agentId);
@@ -309,7 +317,9 @@ export async function routeAgents(
       if (!canAdministerServer(member.role))
         throw new HttpError(403, sourceText("error.team.membersCannotDeleteAgents"));
       try {
-        await runCauseEffect(agents.deleteAgent(agentId));
+        await runCauseEffect(
+          agents.deleteAgent(agentId, capabilities.has(AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY) ? "delete" : "keep"),
+        );
       } catch (error) {
         if (error instanceof Error && DELETE_REFUSALS().includes(error.message))
           throw new HttpError(409, error.message);
@@ -451,10 +461,13 @@ function inactiveAsConflict(error: unknown): never {
 
 function refusedPromptAnswer(error: unknown): never {
   if (error instanceof ForbiddenAttentionAnswer) throw new HttpError(403, error.message);
+  if (error instanceof VaultInputError || error instanceof UnlistedPromptAnswer)
+    throw new HttpError(400, error.message);
   return inactiveAsConflict(error);
 }
 
 const DELETE_REFUSALS = () => [
+  sourceText("error.agent.setupGuideProtected"),
   sourceText("error.agent.stopBeforeDelete"),
   sourceText("error.agent.deletionBusy"),
   sourceText("error.agent.deleteWhenFolderFree"),
