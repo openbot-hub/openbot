@@ -170,6 +170,9 @@ const answer = (message) => {
     case "thread/resume":
       log({ method: "thread/resume", threadId: params.threadId });
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "app/installed":
+      log({ method: "app/installed", threadId: params.threadId, forceRefresh: params.forceRefresh });
+      return write({ id: message.id, result: { data: [] } });
     case "thread/name/set": return write({ id: message.id, result: {} });
     case "thread/unsubscribe":
       log({ method: "thread/unsubscribe", threadId: params.threadId });
@@ -327,6 +330,7 @@ interface LogEntry {
   turnId?: string;
   ephemeral?: boolean | null;
   persistSession?: boolean | null;
+  forceRefresh?: boolean;
   characters?: number;
   prompt?: number;
   previousAnswer?: string;
@@ -828,6 +832,21 @@ try {
       buildTurns()[1]?.text?.includes(branchUpdate) === true &&
       !buildTurns()[1]?.text?.includes("History message 4.") &&
       !buildTurns()[1]?.text?.includes("Routine report 1"),
+  );
+  const appRefreshes = entries.filter((entry) => entry.method === "app/installed");
+  const beforeRoutineTurns = entries.flatMap((entry, index) =>
+    entry.method === "turn/start" && entry.threadId !== mainBefore
+      ? [entries.slice(0, index).findLast((earlier) => earlier.threadId === entry.threadId)]
+      : [],
+  );
+  pass(
+    "Each routine run, also in a kept session, gets the current ChatGPT apps before its turn",
+    beforeRoutineTurns.length === 3 &&
+      beforeRoutineTurns.every((entry) => entry?.method === "app/installed" && entry.forceRefresh === true),
+  );
+  pass(
+    "A chat turn does not refresh the ChatGPT apps",
+    appRefreshes.length === 3 && appRefreshes.every((entry) => entry.threadId !== mainBefore),
   );
   const after = activeSessions(chatThread);
   report.mainSession = { before: mainBefore, after: after.join(",") };
