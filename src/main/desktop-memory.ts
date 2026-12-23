@@ -4,7 +4,8 @@ import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
 
 const SAMPLE_INTERVAL_MS = 5_000;
 const SYSCTL_TIMEOUT_MS = 2_000;
-const WARNING_HOLD_MS = 30_000;
+const WARNING_LOW_MS = 30_000;
+const CRITICAL_RECOVERY_MS = 30_000;
 const SHORTAGE_WINDOW_MS = 60_000;
 const SYSCTL = "/usr/sbin/sysctl";
 const PRESSURE_LEVEL = "kern.memorystatus_vm_pressure_level";
@@ -110,7 +111,8 @@ export class DesktopMemory implements HostMemory {
       this.#shortAt = now;
       return "critical";
     }
-    return this.#level !== "ok" || now - this.#warningSince >= WARNING_HOLD_MS ? "low" : "ok";
+    if (this.#shortAt !== null && now - this.#shortAt < CRITICAL_RECOVERY_MS) return "critical";
+    return this.#level !== "ok" || now - this.#warningSince >= WARNING_LOW_MS ? "low" : "ok";
   }
 
   #now(): number {

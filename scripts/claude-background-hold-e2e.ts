@@ -391,29 +391,43 @@ try {
     assert.equal(starts().length, 1, "The release starts no process.");
   });
 
+  await sample("warning", 8 * 60 * 60);
+  const warned = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on at a warning." }));
+  const warnedId = warned.deliveries[0]?.id;
+  assert.ok(warnedId, "No delivery for the message at a warning.");
+  await waitFor(
+    "the turn at a warning to end",
+    () => mailbox.getDelivery(warnedId)?.delivery.status === "completed" && idle(agent.id),
+  );
+  step("a message starts at a memory warning of 8 hours", () => {
+    assert.equal(memory.level(), "low");
+    assert.deepEqual(notices, []);
+    assert.equal(starts().length, 2, "The turn starts one new process.");
+  });
+
+  await sample("critical");
+  await waitFor("the critical sample to close the quiet process", () => live().length === 0);
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on." }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, "No delivery for the next message.");
   await waitFor("the low-memory notice", () => notices.length > 0);
-  await sample("critical");
-  await waitFor("the critical sample's quiet release", () => quietReleases === 3);
-  step("a message waits at low memory and the notice names this computer", () => {
+  step("a message waits at critical memory and the notice names this computer", () => {
     assert.deepEqual(notices, [sourceText("error.agent.lowMemoryComputer")]);
     assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued");
-    assert.equal(starts().length, 1, "No process starts while memory is low.");
+    assert.equal(starts().length, 2, "No process starts while memory is critical.");
     assert.equal(
       lowMemoryStopText(memory, "Claude"),
       sourceText("error.provider.lowMemoryStoppedComputer", { provider: "Claude" }),
     );
   });
 
-  await sample("warning");
-  step("a warning after critical memory still holds the message", () => {
-    assert.equal(memory.level(), "low");
+  await sample("warning", 25);
+  step("the message waits until memory is below critical for 30 seconds", () => {
+    assert.equal(memory.level(), "critical");
     assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued");
   });
 
-  await sample("normal", 61);
+  await sample("warning");
   const status = await waitFor("the next turn to end", () => {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
@@ -421,7 +435,8 @@ try {
   assert.equal(status, "completed", mailbox.getDelivery(deliveryId)?.delivery.error ?? status);
   const resumed = starts().at(-1);
   step("the next turn resumes the session", () => {
-    assert.equal(starts().length, 2, "The next turn starts one new process.");
+    assert.equal(memory.level(), "low", "The message starts at a warning, before memory is normal.");
+    assert.equal(starts().length, 3, "The next turn starts one new process.");
     assert.equal(resumed?.resume, first.sessionId, "The new process resumes the saved session.");
   });
   if (resumed?.resume) report.resumedSession = resumed.resume;
@@ -439,7 +454,7 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor("the second agent's process", () => starts().length === 3);
+  await waitFor("the second agent's process", () => starts().length === 4);
   await waitFor("the second agent's first turn to end", () => idle(other.id));
   writeFileSync(join(root, `finish-${worker}`), "");
   await waitFor("the background task to end", () =>
@@ -472,6 +487,12 @@ try {
     report.backgroundRequests = background.modelRequests;
     assert.equal(background.modelRequests, 1);
   });
+  await sample("critical");
+  await sample("normal");
+  step("normal memory ends the hold at once", () => {
+    assert.equal(memory.level(), "ok");
+  });
+  await sample("normal", 61);
   step("the memory reading reports no error", () => {
     assert.deepEqual(memoryErrors, []);
     assert.equal(lowMemoryStopText(memory, "Claude"), null, "The shortage ends after a minute.");
