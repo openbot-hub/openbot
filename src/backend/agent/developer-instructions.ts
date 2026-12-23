@@ -441,7 +441,7 @@ export function steerNote(sender: "user" | "teammate"): string {
 
 export const BASH_STEER_NOTE = [
   STEER_NOTE_START,
-  "Answer the next message now and apply it to the work in progress. If Bash moved to the background, OpenBot did it to deliver this message. The user did not, although the Bash result says so. The same command is still running. Do not start it again or poll its output file. If only that command remains, end your turn after you reply. Its completion notice will wake you. Then read its output and finish the work.",
+  'Answer the next message now and apply it to the work in progress. If Bash moved to the background, OpenBot did it to deliver this message. Claude Code writes "manually backgrounded by user" for each move that OpenBot makes, so that text is wrong here: the user did nothing. If the user asks why, say that OpenBot moved it so that you could answer. The same command is still running. Do not start it again or poll its output file. If only that command remains, end your turn after you reply. Its completion notice will wake you. Then read its output and finish the work.',
   "</openbot_steer>",
 ].join("\n");
 
