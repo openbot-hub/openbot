@@ -55,6 +55,7 @@
     { "slug": "postiz", "version": "1.0.0", "featured": false },
     { "slug": "trypost", "version": "1.0.0", "featured": false },
     { "slug": "bulkpublish", "version": "1.0.0", "featured": false },
+    { "slug": "upload-post", "version": "1.0.0", "featured": false },
     { "slug": "composio", "version": "1.2.1", "featured": false },
     { "slug": "plugent", "version": "1.0.0", "featured": false },
     { "slug": "clickup", "version": "1.0.0", "featured": false },

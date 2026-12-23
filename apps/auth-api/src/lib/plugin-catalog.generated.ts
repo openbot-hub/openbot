@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "9e93143644cb572e099b3c5bc5e50d7ced8bfb32e5ba25ff08faa4162fdc9c1a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -73,6 +73,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "postiz", version: "1.0.0", featured: false },
     { slug: "trypost", version: "1.0.0", featured: false },
     { slug: "bulkpublish", version: "1.0.0", featured: false },
+    { slug: "upload-post", version: "1.0.0", featured: false },
     { slug: "composio", version: "1.2.1", featured: false },
     { slug: "plugent", version: "1.0.0", featured: false },
     { slug: "clickup", version: "1.0.0", featured: false },
@@ -2396,6 +2397,59 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.bulkpublish.com",
     privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
     termsUrl: "https://www.bulkpublish.com/terms/",
+    skills: [],
+  },
+  "upload-post": {
+    slug: "upload-post",
+    name: "Upload-Post",
+    tagline: "Social media publishing",
+    description:
+      "Upload-Post lets agents publish and schedule videos, photos and text posts on TikTok, Instagram, YouTube, LinkedIn, Facebook, X, Threads, Pinterest, Bluesky, Google Business, Telegram and Discord. Agents can also manage the posting queue, read analytics, and read and answer comments. Sign in to your Upload-Post account through the browser, or paste the API key from API Keys in Upload-Post. The Free plan includes API access, but it does not publish to TikTok. Agents can publish a post immediately, so review each post before you approve it.",
+    category: "automation",
+    creatorName: "Upload-Post",
+    iconUrl: "https://www.upload-post.com/favicon.ico",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-accounts", text: "Which social media accounts are connected to Upload-Post?" },
+      { id: "prompt-week", text: "Which posts are scheduled for next week?" },
+      { id: "prompt-analytics", text: "How did my Instagram and YouTube posts perform in the last 30 days?" },
+    ],
+    apps: [
+      {
+        id: "app-upload-post-mcp",
+        name: "Upload-Post",
+        description:
+          "Posts, schedule, queue, analytics and comments, over Upload-Post's MCP server with browser sign-in or an API key.",
+        iconUrl: "https://www.upload-post.com/favicon.ico",
+        server: {
+          name: "upload-post",
+          transport: "http",
+          url: "https://mcp.upload-post.com/mcp",
+          auth: [
+            { id: "upload-post-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "upload-post-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "ApiKey ",
+                  hint: "Upload-Post › API Keys",
+                },
+              ],
+              docsUrl: "https://docs.upload-post.com/guides/mcp-server-integration",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://www.upload-post.com",
+    privacyPolicyUrl: "https://www.upload-post.com/data-and-privacy-policy/",
+    termsUrl: "https://www.upload-post.com/terms-of-use/",
     skills: [],
   },
   composio: {

@@ -45,6 +45,7 @@ import { TICKTICK_PLUGIN_GUIDE } from "./ticktick";
 import { TODOIST_PLUGIN_GUIDE } from "./todoist";
 import { TRELLO_PLUGIN_GUIDE } from "./trello";
 import { TRYPOST_PLUGIN_GUIDE } from "./trypost";
+import { UPLOAD_POST_PLUGIN_GUIDE } from "./upload-post";
 import { VERCEL_PLUGIN_GUIDE } from "./vercel";
 
 const PLUGIN_GUIDES: Readonly<Record<string, PluginGuide>> = {
@@ -71,6 +72,7 @@ const PLUGIN_GUIDES: Readonly<Record<string, PluginGuide>> = {
   postiz: POSTIZ_PLUGIN_GUIDE,
   trypost: TRYPOST_PLUGIN_GUIDE,
   bulkpublish: BULKPUBLISH_PLUGIN_GUIDE,
+  "upload-post": UPLOAD_POST_PLUGIN_GUIDE,
   sentry: SENTRY_PLUGIN_GUIDE,
   gitlab: GITLAB_PLUGIN_GUIDE,
   stripe: STRIPE_PLUGIN_GUIDE,
