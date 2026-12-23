@@ -381,7 +381,7 @@ export const messages = {
     "Affiche la page CRM aux propriétaires et administrateurs, permet aux agents de lire le CRM et synchronise Stripe. Si vous le désactivez, les données restent.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "Affiche App Studio à tous les membres de ce serveur. Ils peuvent créer des jeux par chat. Si vous le désactivez, les jeux restent. Les membres sur d’autres ordinateurs voient le changement à leur prochaine connexion.",
+    "Affiche App Studio à tous les membres de ce serveur. Ils peuvent créer des apps par chat. Si vous le désactivez, les apps restent. Les membres sur d’autres ordinateurs voient le changement à leur prochaine connexion.",
   "server.settings.appStudioLoadFailed": "Impossible de charger le réglage App Studio de ce serveur.",
   "server.settings.backgroundCompaction": "Compactage en arrière-plan",
   "server.settings.backgroundCompactionDescription":

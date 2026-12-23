@@ -1850,7 +1850,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       engine: async () => IDLE_GAME_ENGINE,
       build: async () => undefined,
-      saveApp: async () => ({ kind: "saved", name: "My game.app" }),
+      saveApp: async () => ({ kind: "saved", name: "My app.app" }),
       onEngineStatus: () => () => {},
       openWindow: async () => undefined,
       closeWindow: async () => undefined,

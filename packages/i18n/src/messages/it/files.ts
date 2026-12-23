@@ -147,7 +147,7 @@ export const messages = {
   "files.storage.emptyTitle": "Ancora nulla di archiviato",
   "files.storage.emptyDescription":
     "I workspace degli agenti, i file delle chat e la cronologia delle chat compaiono qui quando inizi a usare OpenBot.",
-  "files.games": "Giochi",
+  "files.games": "App",
   "files.storage.agents": "Agenti",
   "files.storage.largestChats": "Chat più voluminose",
   "files.storage.files": "File",
@@ -190,9 +190,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} si possono cancellare",
   "files.cleanup.description.caches": "Sono copie dei file del server. Quando li apri, OpenBot li scarica di nuovo.",
   "files.cleanup.description.logs": "Log di diagnostica. I nuovi log iniziano subito.",
-  "files.cleanup.gameEngine": "Strumenti di gioco",
-  "files.cleanup.description.gameEngine":
-    "App Studio scarica di nuovo gli strumenti di gioco quando un gioco ne ha bisogno.",
+  "files.cleanup.gameEngine": "Strumenti di App Studio",
+  "files.cleanup.description.gameEngine": "App Studio scarica di nuovo i suoi strumenti quando un’app ne ha bisogno.",
   "files.cleanup.description.runtimes":
     "Versioni precedenti della CLI dei provider che nessun agente usa. OpenBot conserva la versione in uso.",
   "files.cleanup.description.runtimeDownloads":
@@ -201,7 +200,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Cancella {category}",
   "files.cleanup.confirm.caches": "Cancellare i file del server in cache?",
   "files.cleanup.confirm.logs": "Cancellare i log?",
-  "files.cleanup.confirm.gameEngine": "Rimuovere gli strumenti di gioco?",
+  "files.cleanup.confirm.gameEngine": "Rimuovere gli strumenti di App Studio?",
   "files.cleanup.confirm.runtimes": "Rimuovere le versioni precedenti della CLI dei provider?",
   "files.cleanup.confirm.runtimeDownloads": "Rimuovere i download della CLI dei provider?",
   "files.cleanup.confirmDescription": "Questa operazione libera {size}. {description}",

@@ -360,7 +360,7 @@ export const messages = {
     "แสดงหน้า CRM ให้เจ้าของและผู้ดูแล ให้เอเจนต์อ่าน CRM และซิงค์ Stripe เมื่อปิด ข้อมูลจะยังคงอยู่",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "แสดง App Studio ให้สมาชิกทุกคนของเซิร์ฟเวอร์นี้ สมาชิกสร้างเกมผ่านแชทได้ เมื่อปิด เกมจะยังคงอยู่ สมาชิกบนคอมพิวเตอร์เครื่องอื่นจะเห็นการเปลี่ยนแปลงเมื่อเชื่อมต่ออีกครั้ง",
+    "แสดง App Studio ให้สมาชิกทุกคนของเซิร์ฟเวอร์นี้ สมาชิกสร้างแอปผ่านแชทได้ เมื่อปิด แอปจะยังคงอยู่ สมาชิกบนคอมพิวเตอร์เครื่องอื่นจะเห็นการเปลี่ยนแปลงเมื่อเชื่อมต่ออีกครั้ง",
   "server.settings.appStudioLoadFailed": "โหลดการตั้งค่า App Studio ของเซิร์ฟเวอร์นี้ไม่ได้",
   "server.settings.backgroundCompaction": "บีบอัดเบื้องหลัง",
   "server.settings.backgroundCompactionDescription":

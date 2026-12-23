@@ -444,7 +444,7 @@ export const messages = {
     "Tampilkan halaman CRM kepada pemilik dan admin, izinkan agen membaca CRM, dan sinkronkan Stripe. Data tetap tersimpan saat fitur ini dinonaktifkan.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "Tampilkan App Studio kepada semua anggota server ini. Mereka dapat membuat game lewat chat. Game tetap tersimpan saat fitur ini dinonaktifkan. Anggota di komputer lain melihat perubahan saat terhubung kembali.",
+    "Tampilkan App Studio kepada semua anggota server ini. Mereka dapat membuat aplikasi lewat chat. Aplikasi tetap tersimpan saat fitur ini dinonaktifkan. Anggota di komputer lain melihat perubahan saat terhubung kembali.",
   "server.settings.appStudioLoadFailed": "Tidak dapat memuat pengaturan App Studio server ini.",
   "server.settings.backgroundCompaction": "Pemadatan di latar belakang",
   "server.settings.backgroundCompactionDescription":

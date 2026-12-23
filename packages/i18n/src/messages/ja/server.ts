@@ -370,7 +370,7 @@ export const messages = {
     "オーナーと管理者に CRM ページを表示し、エージェントが CRM を読めるようにして、Stripe と同期します。オフにしてもデータは残ります。",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "このサーバーのすべてのメンバーに App Studio を表示します。チャットでゲームを作れます。オフにしてもゲームは残ります。ほかのコンピューターのメンバーには、次に接続したときに反映されます。",
+    "このサーバーのすべてのメンバーに App Studio を表示します。チャットでアプリを作れます。オフにしてもアプリは残ります。ほかのコンピューターのメンバーには、次に接続したときに反映されます。",
   "server.settings.appStudioLoadFailed": "このサーバーの App Studio の設定を読み込めませんでした。",
   "server.settings.backgroundCompaction": "バックグラウンド圧縮",
   "server.settings.backgroundCompactionDescription":

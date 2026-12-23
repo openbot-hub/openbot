@@ -391,7 +391,7 @@ export const messages = {
     "Toon de CRM-pagina aan eigenaren en beheerders, laat agents het CRM lezen en synchroniseer Stripe. Als je het uitzet, blijven de gegevens bewaard.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "Toon App Studio aan alle leden van deze server. Ze kunnen er via chat spellen maken. Als je het uitzet, blijven de spellen bewaard. Leden op andere computers zien de wijziging als ze opnieuw verbinden.",
+    "Toon App Studio aan alle leden van deze server. Ze kunnen er via chat apps maken. Als je het uitzet, blijven de apps bewaard. Leden op andere computers zien de wijziging als ze opnieuw verbinden.",
   "server.settings.appStudioLoadFailed": "Kan de App Studio-instelling van deze server niet laden.",
   "server.settings.backgroundCompaction": "Comprimeren op de achtergrond",
   "server.settings.backgroundCompactionDescription":

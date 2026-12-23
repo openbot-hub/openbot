@@ -5,11 +5,7 @@ export const STARTERS = [
   { scene: "farm", name: "app.gameStudio.farm", idea: "app.gameStudio.farmIdea" },
 ] as const;
 
-export const EXAMPLE_IDEAS = [
-  "app.gameStudio.tryPizza",
-  "app.gameStudio.tryBurger",
-  "app.gameStudio.tryGhost",
-] as const;
+export const EXAMPLE_IDEAS = ["app.gameStudio.tryPizza", "app.gameStudio.tryTimer", "app.gameStudio.tryQuiz"] as const;
 
 export const UNFINISHED_IDEA = "app.gameStudio.ideaKeepGoing";
 

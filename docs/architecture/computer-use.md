@@ -293,18 +293,18 @@ display (#17288).
 ### App Studio tests
 
 App Studio keeps each project in its own workspace. The desktop and web clients show the
-project in **App Studio > Projects**. They keep the selected agent and the project separate.
+project in **App Studio**. They keep the selected agent and the project separate.
 The host uses the same workspace and conversation services for both. The project keeps its
 message history and model when the user changes projects.
 
-The host saves game files in a private Git repository per project under
+The host saves app files in a private Git repository per project under
 `<userData>/app-studio-history/<agentId>.git`. It uses the bundled Git library. It does
 not need an account or a Git installation. It leaves the workspace's Git settings, index,
 hooks and branches alone. Closing a tab keeps the repository. Permanent project deletion
 removes it.
 
 Before each request in the project chat, the host saves any changes made outside the chat.
-After a successful request, a worker saves the new tree if it changed. It includes game
+After a successful request, a worker saves the new tree if it changed. It includes app
 source, settings and assets up to 128 MiB per file. It skips links, hidden files, excluded
 folders, files that match ignore rules, and build output. A failed
 save does not change the working files or stop the chat.
@@ -313,7 +313,7 @@ save does not change the working files or stop the chat.
 the chat when an editor opens History. Each version can refer to a message ID. The client
 uses the visible conversation to show the request. The host does not copy chat text into
 Git. The list takes the place of the chat. An earlier version opens in a separate sandbox
-above the current game, which keeps its state. The current version is the game itself.
+above the current app, which keeps its state. The current version is the app itself.
 
 The desktop uses `game-studio:history`. Joined clients use `POST /v1/studio-history` only
 when the host offers `studio-history-v1`. Viewing requires project view access. Restoring
@@ -342,22 +342,22 @@ agent's workspace. The caller cannot supply a path, a URL, a script or a command
 The host builds a Godot project first, then reads `index.html`. Each test uses a new hidden window in an in-memory
 session. The window has no preload. It blocks external requests, navigation, downloads,
 popups and permission requests. The tool sends input only to that window. It returns the
-game image before and after the inputs, the visible text and canvas labels at each step,
+app image before and after the inputs, the visible text and canvas labels at each step,
 and up to 12 warnings or errors. A cancelled test releases the window. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
-### App Studio game window
+### App Studio app window
 
-On the desktop, the user can open the running game in its own window. `openGameWindow` in
+On the desktop, the user can open the running app in its own window. `openGameWindow` in
 `src/main/main-window.ts` owns the window, with one window for each server and agent. It has the same
-sandbox, navigation policy and preload as the chat window, and the renderer shows only the game
-(`src/renderer/src/features/game-studio/GameWindow.tsx`). A game window can call the App Studio IPC
+sandbox, navigation policy and preload as the chat window, and the renderer shows only the app
+(`src/renderer/src/features/game-studio/GameWindow.tsx`). This window can call the App Studio IPC
 channels; the other secondary windows cannot.
 
-The game runs in one place only. The preview stops before the window opens, and it can play again
-after the window is closed. The game starts again after each move. When the window closes, the main
+The app runs in one place only. The preview stops before the window opens, and it can run again
+after the window is closed. The app starts again after each move. When the window closes, the main
 process releases the preview pages that the window loaded. The window closes when the main window
-closes, or when its project or joined server is removed. The web client has no game window and keeps
+closes, or when its project or joined server is removed. The web client has no app window and keeps
 **Full screen**.
 
 ### App Studio games with Godot
@@ -366,11 +366,13 @@ On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`
 GDScript). A hosted server, a server in headless mode and an unsupported processor make browser games:
 a 2D game is one `index.html`, and a 3D game uses Three.js (see
 [3D browser games on servers](#3d-browser-games-on-servers)). An existing web game stays a web game.
+An app that is not a game, such as a timer or a quiz, is one `index.html` on every host.
 
 `GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
 release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
 checksum. The templates are one 1.3 GB archive, so it requests only the byte range of the part that
-it needs. The download starts in the background with the first turn of a game. A stopped download
+it needs. During a turn, the host looks every 2 seconds for `project.godot` and starts the download
+in the background when it is there, so an app that is not a game never gets the engine. A stopped download
 keeps its partial file and continues from the same byte. Storage > Clean up removes the engine, and
 the next game downloads it again. To change the engine version, update the
 addresses, offsets and checksums in `game-engine-files.ts`.
@@ -437,18 +439,18 @@ at 480 by 270. The instructions tell the agent to test small there and not to si
 Run `bun scripts/browser-three-game-e2e.ts` to check the build, the test, the errors and the share check.
 On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of a server.
 
-### Share an App Studio game
+### Share an App Studio app
 
-**Share with friends** publishes the game with the hosted sites of the account service
-(`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the game name and a random
-part, and search engines are told not to list it. Anyone who has the link can play. The limits, the
+**Share with friends** publishes the app with the hosted sites of the account service
+(`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the app name and a random
+part, and search engines are told not to list it. Anyone who has the link can open it. The limits, the
 30-day period, the report page and the operator block are those of a hosted site. **Update**
-publishes the game again and starts a new period. **Stop sharing** deletes the site.
+publishes the app again and starts a new period. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page and the text files of the project for a known key format or a saved secret, and
 refuses to share when it finds one. A plain password that is not saved in OpenBot is not found.
-The host keeps the site and the source hash of each shared game in `openbot-shared-games-v1.json`,
+The host keeps the site and the source hash of each shared app in `openbot-shared-games-v1.json`,
 so the dialog can say that friends still see an older version. A server move does not copy this file.
 
 A shared Godot game loads the engine from `/_openbot/game-engine/<version>/` on its own host name.

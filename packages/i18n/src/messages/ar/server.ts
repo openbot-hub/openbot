@@ -409,7 +409,7 @@ export const messages = {
     "اعرض صفحة CRM للمالكين والمسؤولين، واسمح للوكلاء بقراءة CRM، وزامن Stripe. عند إيقافه تبقى البيانات.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "اعرض App Studio لجميع أعضاء هذا الخادم. يمكنهم صنع الألعاب عبر الدردشة. عند إيقافه تبقى الألعاب. يرى الأعضاء على أجهزة الكمبيوتر الأخرى التغيير عندما يتصلون مرة أخرى.",
+    "اعرض App Studio لجميع أعضاء هذا الخادم. يمكنهم صنع التطبيقات عبر الدردشة. عند إيقافه تبقى التطبيقات. يرى الأعضاء على أجهزة الكمبيوتر الأخرى التغيير عندما يتصلون مرة أخرى.",
   "server.settings.appStudioLoadFailed": "تعذر تحميل إعداد App Studio لهذا الخادم.",
   "server.settings.backgroundCompaction": "الضغط في الخلفية",
   "server.settings.backgroundCompactionDescription":

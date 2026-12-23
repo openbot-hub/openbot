@@ -383,7 +383,7 @@ export const messages = {
     "Die CRM-Seite für Eigentümer und Admins zeigen, Agenten das CRM lesen lassen und Stripe synchronisieren. Beim Ausschalten bleiben die Daten erhalten.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "App Studio allen Mitgliedern dieses Servers zeigen. Sie können dort per Chat Spiele machen. Beim Ausschalten bleiben die Spiele erhalten. Mitglieder an anderen Computern sehen die Änderung, wenn sie sich neu verbinden.",
+    "App Studio allen Mitgliedern dieses Servers zeigen. Sie können dort per Chat Apps machen. Beim Ausschalten bleiben die Apps erhalten. Mitglieder an anderen Computern sehen die Änderung, wenn sie sich neu verbinden.",
   "server.settings.appStudioLoadFailed": "Die App Studio-Einstellung dieses Servers konnte nicht geladen werden.",
   "server.settings.backgroundCompaction": "Komprimierung im Hintergrund",
   "server.settings.backgroundCompactionDescription":

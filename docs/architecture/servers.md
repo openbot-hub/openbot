@@ -15,7 +15,7 @@ runtimes are measured by a bounded walk: `lstat`, no symlinks followed, a stop a
 and a yield between pages, because `DatabaseSync` and the walk run on the main thread. A result is
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
-every byte. App Studio games have their own group in Storage and in the Library. The size of a game
+every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
 includes its saved versions in `app-studio-history`. The game engine counts as a runtime, and
 Storage > Clean up removes it on this computer.
 

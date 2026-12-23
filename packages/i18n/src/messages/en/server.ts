@@ -452,7 +452,7 @@ export const messages = defineMessages("server", {
     "Show the CRM page to owners and admins, let agents read the CRM, and sync Stripe. When you turn it off, the data stays.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "Show App Studio to all members of this server. They can make games by chat. When you turn it off, the games stay. Members on other computers see the change when they connect again.",
+    "Show App Studio to all members of this server. They can make apps by chat. When you turn it off, the apps stay. Members on other computers see the change when they connect again.",
   "server.settings.appStudioLoadFailed": "Could not load the App Studio setting of this server.",
   "server.settings.backgroundCompaction": "Background compaction",
   "server.settings.backgroundCompactionDescription":

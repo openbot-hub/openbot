@@ -43,7 +43,7 @@ const previousFileSchema = z.strictObject({
 export const PREVIOUS_GAME_FILE_TOOL = {
   name: "previous_game_file",
   description:
-    "Only when the person asks about an earlier version of this App Studio game. Read an earlier project file in a temporary copy. It does not change the game. The copy expires when this turn ends. Never attach it or include it in a download.",
+    "Only when the person asks about an earlier version of this App Studio app. Read an earlier project file in a temporary copy. It does not change the app. The copy expires when this turn ends. Never attach it or include it in a download.",
   shape: previousFileSchema.shape,
 };
 
@@ -196,7 +196,7 @@ export class StudioHistory {
     input: unknown,
   ) {
     const project = isGeneratedAgentId(id) && this.#project(id);
-    if (!project) return openBotToolFailure("Only App Studio projects have game versions.");
+    if (!project) return openBotToolFailure("Only App Studio projects have saved versions.");
     const args = previousFileSchema.safeParse(input);
     if (!args.success) return openBotToolFailure("Use a project file and a version from 0 to 50.");
     const { file = WEB_GAME_FILE, versionsBack = 1 } = args.data;
@@ -206,7 +206,7 @@ export class StudioHistory {
       file.split("/").some((part) => !part || part.startsWith(".") || /[\\:\p{Cc}]/u.test(part)) ||
       project.excludedFolders.some((dir) => isPathInside(dir, join(project.workspace, file)))
     )
-      return openBotToolFailure("Choose a game file in the current project.");
+      return openBotToolFailure("Choose a file of the current project.");
     const destination = `.studio-reference-${randomUUID()}${extension}`;
     const key = `${id}:${turnId}`;
     const copies = this.#references.get(key) ?? new Set<string>();

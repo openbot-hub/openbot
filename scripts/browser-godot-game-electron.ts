@@ -165,6 +165,33 @@ void launchFixture(fixtureRoot, async () => {
     assert.deepEqual(damaged.status(), IDLE_GAME_ENGINE);
     recordCases("A damaged download is refused and leaves no files.");
 
+    phase("engine only for Godot games");
+    const plain = { id: "plain", workspace: join(fixtureRoot, "plain-app"), excludedFolders: [] };
+    const later = { id: "later", workspace: join(fixtureRoot, "later-game"), excludedFolders: [] };
+    for (const { workspace } of [plain, later]) await mkdir(workspace);
+    await writeFile(join(plain.workspace, WEB_GAME_FILE), "<p>Timer</p>");
+    let engineRequests = 0;
+    const unused = new GameEngine({
+      directory: join(fixtureRoot, "unused"),
+      target,
+      retryWaits: [],
+      fetch: async () => {
+        engineRequests += 1;
+        throw new TypeError("fetch failed");
+      },
+    });
+    const chooser = new GameBuilder({ engine: unused, engineLicense, threeLibrary, translate: translateFor("en") });
+    await Effect.runPromise(chooser.prepare(plain));
+    const choice = Effect.runPromise(chooser.prepare(later));
+    await Effect.runPromise(chooser.prepare(later));
+    assert.equal(engineRequests, 0);
+    await writeFile(join(later.workspace, "project.godot"), PROJECT);
+    await choice;
+    assert.ok(engineRequests > 0);
+    assert.deepEqual(unused.status().problems, { later: "offline" });
+    await Effect.runPromise(unused.dispose());
+    recordCases("An app that is not a game never gets the engine. A project gets it when it becomes a Godot game.");
+
     phase("no internet and full disk");
     const godotProject = join(fixtureRoot, "blocked-project");
     await mkdir(godotProject);

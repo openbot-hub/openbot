@@ -2,13 +2,17 @@ import { PAGE_FILE_LIMIT } from "./chat-visual";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const GAME_STUDIO_PROFILE = "You are App Studio. Help a beginner make one small, playable game.";
-const LEGACY_STUDIO_PROFILE = "You are Game Studio. Help a beginner make one small, playable game.";
+export const GAME_STUDIO_PROFILE = "You are App Studio. Help a beginner make one small app or game.";
+const STUDIO_PROFILES = [
+  GAME_STUDIO_PROFILE,
+  "You are App Studio. Help a beginner make one small, playable game.",
+  "You are Game Studio. Help a beginner make one small, playable game.",
+];
 export const WEB_GAME_FILE = "index.html";
 export const GODOT_PROJECT_FILE = "project.godot";
 
 export function isGameStudioProfile(description: string): boolean {
-  return description.startsWith(GAME_STUDIO_PROFILE) || description.startsWith(LEGACY_STUDIO_PROFILE);
+  return STUDIO_PROFILES.some((profile) => description.startsWith(profile));
 }
 
 export function isStudioProject(profile: { description: string }): boolean {

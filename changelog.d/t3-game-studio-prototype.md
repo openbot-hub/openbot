@@ -1,35 +1,35 @@
 ### Added
 
-- Open the experimental App Studio tab on desktop or web to make a game. Type or say your idea, or select a picture to start that game at once. **Update your joined server to use App Studio there.**
-- Describe the game in your own words. App Studio handles the technical choices, tests the game and gives it a name. It asks only about what you want to play.
-- Add your own drawings, photos, sounds or other files to an idea. Select the paper clip, paste them, or drop files or a folder on the page, also on the running game. App Studio puts them in your game. You can send them without any words. **Update your joined server to start a game with files there.**
-- Select **Play** to open your game in its own window. There it can fill the whole screen or sit on a second screen while you use OpenBot. Select **Play here** to play next to the chat instead. In the browser, the game plays next to the chat, and a button lets it fill the page. You can play while App Studio works. When a change is ready, select **Play new version**: the open window shows it at once.
-- Not sure what to write? The input box shows an idea in grey text. Press **Tab** or select the **Tab** button to use it. After a change, the idea fits your game.
-- Not sure what to change? Select an idea above the input box, such as **Add another level**. App Studio starts on it at once.
+- Open the experimental App Studio tab on desktop or web to make an app: a game, a timer, a quiz or another small tool. Type or say your idea, or select a picture to start that app at once. **Update your joined server to use App Studio there.**
+- Describe the app in your own words. App Studio handles the technical choices, tests the app and gives it a name. It asks only about what you want.
+- Add your own drawings, photos, sounds or other files to an idea. Select the paper clip, paste them, or drop files or a folder on the page, also on the running app. App Studio puts them in your app. You can send them without any words. **Update your joined server to start an app with files there.**
+- Select **Open** to open your app in its own window. There it can fill the whole screen or sit on a second screen while you use OpenBot. Select **Open here** to use it next to the chat instead. In the browser, the app opens next to the chat, and a button lets it fill the page. You can use it while App Studio works. When a change is ready, select **Open new version**: the open window shows it at once.
+- Not sure what to write? The input box shows an idea in grey text. Press **Tab** or select the **Tab** button to use it. After a change, the idea fits your app.
+- Not sure what to change? Select an idea above the input box, such as **Add something new**. App Studio starts on it at once.
 - You can write, speak or add files while App Studio works. It adds your message to the work and keeps what it already made. To stop the work, leave the input box empty and select the stop button.
-- The chat shows what App Studio does: it makes your game, works on a change or tries it out. Short messages tell you what is ready and what comes next while it works.
-- App Studio can make several parts of a game at the same time, such as the hero, the level and the sounds. The chat shows each part and marks it when it is done.
-- If something goes wrong, App Studio says what happened in plain words and shows one button. If a change does not work, you can still play the version before it. Select **Fix it** and App Studio repairs the game.
+- The chat shows what App Studio does: it makes your app, works on a change or tries it out. Short messages tell you what is ready and what comes next while it works.
+- App Studio can make several parts of an app at the same time, such as the hero, the level and the sounds of a game. The chat shows each part and marks it when it is done.
+- If something goes wrong, App Studio says what happened in plain words and shows one button. If a change does not work, you can still use the version before it. Select **Fix it** and App Studio repairs the app.
 - If the internet connection stops while OpenBot gets the game engine, the download continues from the same place when you are online again.
 - If your AI plan reaches its limit, the chat shows when it resets and what you can do. Your message stays in the chat.
-- If the work stopped before it was done, select **Keep making my game**.
-- OpenBot plays its sound when your game is ready, so you can do something else while you wait.
-- Select **⋯**, then **History** to see saved versions of your game next to it. Each version shows what you asked for. Select an earlier version to play it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
+- If the work stopped before it was done, select **Keep making my app**.
+- OpenBot plays its sound when your app is ready, so you can do something else while you wait.
+- Select **⋯**, then **History** to see saved versions of your app next to it. Each version shows what you asked for. Select an earlier version to try it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
 - New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes browser games, in 2D or in 3D. **Update your joined server to make 3D games there.**
-- New games use Claude Opus 5.6 when Claude is connected. Select the model name in the input box to use another model, to choose how long it thinks, or to turn on fast mode. **Update your joined server to start a game in fast mode there.**
-- Select **⋯**, then **Save to my computer** to get your game as an app in Downloads. It opens without OpenBot.
-- Select **Share** above your game to get a link to your game. Friends open it in any browser and play, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share games there.**
-- Games made on a computer also play in the web client.
-- A game can have about 16 MB of pictures, sounds and 3D models. A game that you share can have about 6 MB.
-- An owner or admin can turn App Studio off for a server in Server Settings. Games stay saved. App Studio is experimental and shows this in its tab.
-- Your open games sit in tabs at the top of the page. Select **+** to start a new game. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your games.
-- The Library shows your games in their own group. Select **Play** to open a game at once.
-- **Storage** in Server Settings shows the size of each game with its saved versions. On your computer, **Clean up** can also remove the game tools. Your games stay, and OpenBot gets the tools again when you need them.
-- Games do not show as agents in chat lists on a phone or a watch.
-- Rename or delete a game from **⋯**, or from the menu of its tab. Delete removes the game, its chat and all its versions.
+- New apps use Claude Opus 5.6 when Claude is connected. Select the model name in the input box to use another model, to choose how long it thinks, or to turn on fast mode. **Update your joined server to start an app in fast mode there.**
+- Select **⋯**, then **Save to my computer** to save your app in Downloads. It opens without OpenBot.
+- Select **Share** above your app to get a link to it. Friends open it in any browser, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share apps there.**
+- Apps made on a computer also open in the web client.
+- An app can have about 16 MB of pictures, sounds and 3D models. An app that you share can have about 6 MB.
+- An owner or admin can turn App Studio off for a server in Server Settings. Apps stay saved. App Studio is experimental and shows this in its tab.
+- Your open apps sit in tabs at the top of the page. Select **+** to start a new app. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your apps.
+- The Library shows your apps in their own group. Select **Open** to open an app at once.
+- **Storage** in Server Settings shows the size of each app with its saved versions. On your computer, **Clean up** can also remove the App Studio tools. Your apps stay, and OpenBot gets the tools again when you need them.
+- Apps do not show as agents in chat lists on a phone or a watch.
+- Rename or delete an app from **⋯**, or from the menu of its tab. Delete removes the app, its chat and all its versions.
 - App Studio remembers your open tabs for each account and server on this device.
-- Each game keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.
-- Drag the divider to resize the chat and the game. Double-click it to restore the default size. Select the panel icon (**Hide game**) to stop the game and get more room to write.
+- Each app keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.
+- Drag the divider to resize the chat and the app. Double-click it to restore the default size. Select the panel icon (**Hide app**) to stop the app and get more room to write.
 - Lists, chats and long ideas fade at the edge when there is more to see. In a narrow window, select the arrow to see more ideas.
 - On a Mac, 3D games and 3D websites work again by themselves about 2 minutes after a graphics failure. Before, you had to quit and open OpenBot.
 - OpenBot no longer crashes and reloads when you resize the window on another page while your open chat has a video.

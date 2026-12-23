@@ -135,7 +135,7 @@ export const messages = defineMessages("files", {
   "files.storage.emptyTitle": "Nothing stored yet",
   "files.storage.emptyDescription":
     "Agent workspaces, chat files and chat history show here when you start to use OpenBot.",
-  "files.games": "Games",
+  "files.games": "Apps",
   "files.storage.agents": "Agents",
   "files.storage.largestChats": "Largest chats",
   "files.storage.files": "Files",
@@ -177,8 +177,8 @@ export const messages = defineMessages("files", {
   "files.cleanup.canBeCleared": "{size} can be cleared",
   "files.cleanup.description.caches": "Copies of server files. OpenBot downloads them again when you open them.",
   "files.cleanup.description.logs": "Diagnostic logs. New logs start at once.",
-  "files.cleanup.gameEngine": "Game tools",
-  "files.cleanup.description.gameEngine": "App Studio downloads the game tools again when a game needs them.",
+  "files.cleanup.gameEngine": "App Studio tools",
+  "files.cleanup.description.gameEngine": "App Studio downloads its tools again when an app needs them.",
   "files.cleanup.description.runtimes":
     "Older provider CLI versions that no agent uses. OpenBot keeps the version in use.",
   "files.cleanup.description.runtimeDownloads":
@@ -187,7 +187,7 @@ export const messages = defineMessages("files", {
   "files.cleanup.clearCategory": "Clear {category}",
   "files.cleanup.confirm.caches": "Clear cached server files?",
   "files.cleanup.confirm.logs": "Clear logs?",
-  "files.cleanup.confirm.gameEngine": "Remove the game tools?",
+  "files.cleanup.confirm.gameEngine": "Remove the App Studio tools?",
   "files.cleanup.confirm.runtimes": "Remove old provider CLI versions?",
   "files.cleanup.confirm.runtimeDownloads": "Remove provider CLI downloads?",
   "files.cleanup.confirmDescription": "This frees {size}. {description}",

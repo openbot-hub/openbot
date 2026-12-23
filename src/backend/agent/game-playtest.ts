@@ -37,7 +37,7 @@ const playtestSchema = z.strictObject({
 export const PLAYTEST_GAME_TOOL = {
   name: "playtest_game",
   description:
-    "Test the current App Studio game. Builds a Godot project or a game.html first, then starts a fresh, isolated copy of the game at 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
+    "Test the current App Studio app or game. Builds a Godot project or a game.html first, then starts a fresh, isolated copy at 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
   shape: playtestSchema.shape,
 };
 
@@ -91,7 +91,7 @@ const readGame = (workspace: string) =>
         await file.close();
       }
     },
-    catch: () => new GamePlaytestFailed({ reason: "Could not read the game's index.html." }),
+    catch: () => new GamePlaytestFailed({ reason: "Could not read the app's index.html." }),
   }).pipe(Effect.orElseSucceed(() => null));
 
 export const playtestGame = Effect.fn("GameStudio.playtest")(function* (
@@ -124,7 +124,7 @@ export const playtestGame = Effect.fn("GameStudio.playtest")(function* (
   const html = yield* readGame(agent.workspacePath);
   if (!html)
     return openBotToolFailure(
-      "No game to test. Save the complete game at the workspace root first, as your instructions describe.",
+      "No app to test. Save the complete app at the workspace root first, as your instructions describe.",
     );
   return yield* play({ html, width, height, steps }).pipe(
     Effect.map(

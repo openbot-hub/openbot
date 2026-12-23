@@ -387,7 +387,7 @@ export const messages = {
     "Pokaż stronę CRM właścicielom i administratorom, pozwól agentom czytać CRM i synchronizuj Stripe. Po wyłączeniu dane zostają.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "Pokaż App Studio wszystkim członkom tego serwera. Mogą tam tworzyć gry na czacie. Po wyłączeniu gry zostają. Członkowie na innych komputerach zobaczą zmianę po ponownym połączeniu.",
+    "Pokaż App Studio wszystkim członkom tego serwera. Mogą tam tworzyć aplikacje na czacie. Po wyłączeniu aplikacje zostają. Członkowie na innych komputerach zobaczą zmianę po ponownym połączeniu.",
   "server.settings.appStudioLoadFailed": "Nie udało się wczytać ustawienia App Studio tego serwera.",
   "server.settings.backgroundCompaction": "Kompaktowanie w tle",
   "server.settings.backgroundCompactionDescription":

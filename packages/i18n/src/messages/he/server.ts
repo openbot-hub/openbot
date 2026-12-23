@@ -385,7 +385,7 @@ export const messages = {
     "הצג את דף ה-CRM לבעלים ולמנהלים, אפשר לסוכנים לקרוא את ה-CRM וסנכרן את Stripe. כשמכבים אותו, הנתונים נשארים.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "הצג את App Studio לכל החברים בשרת הזה. הם יכולים ליצור משחקים בצ'אט. כשמכבים אותו, המשחקים נשארים. חברים במחשבים אחרים רואים את השינוי כשהם מתחברים שוב.",
+    "הצג את App Studio לכל החברים בשרת הזה. הם יכולים ליצור אפליקציות בצ'אט. כשמכבים אותו, האפליקציות נשארות. חברים במחשבים אחרים רואים את השינוי כשהם מתחברים שוב.",
   "server.settings.appStudioLoadFailed": "לא ניתן לטעון את הגדרת App Studio של השרת הזה.",
   "server.settings.backgroundCompaction": "כיווץ ברקע",
   "server.settings.backgroundCompactionDescription":

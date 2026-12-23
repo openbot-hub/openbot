@@ -152,7 +152,7 @@
   padding-bottom: 0;
 }
 
-.studio-page .studio-controller {
+.studio-page .studio-hero {
   width: 220px;
   max-width: 60%;
   aspect-ratio: 7 / 3;
@@ -605,7 +605,7 @@
     font-size: var(--openbot-text-3xl);
   }
 
-  .studio-page .studio-controller {
+  .studio-page .studio-hero {
     width: 160px;
   }
 
@@ -657,7 +657,7 @@
     max-width: 720px;
   }
 
-  .studio-page .studio-controller {
+  .studio-page .studio-hero {
     width: 140px;
   }
 

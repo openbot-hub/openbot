@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show
 import type { AgentMessage } from "../../data";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
-import controller from "./controller.webp";
+import appWindow from "./app-window.webp";
 
 type HistoryPage = Extract<StudioHistoryResult, { kind: "versions" }>;
 type Preview = Extract<StudioHistoryResult, { kind: "web" | "unavailable" | "empty" }> | { kind: "page"; src: string };
@@ -288,7 +288,7 @@ export function StudioHistory(props: {
                   </div>
                 ) : (
                   <div class="studio-cover">
-                    <img src={controller} alt="" draggable={false} />
+                    <img src={appWindow} alt="" draggable={false} />
                     <div class="studio-cover-status" role="status">
                       <p>{previewNotice(value.kind)}</p>
                       <Show when={value.kind === "unavailable"}>

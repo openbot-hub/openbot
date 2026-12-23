@@ -369,7 +369,7 @@ export const messages = {
     "向所有者和管理员显示 CRM 页面，允许智能体读取 CRM，并同步 Stripe。关闭后数据仍会保留。",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
-    "向此服务器的所有成员显示 App Studio。他们可以通过聊天制作游戏。关闭后游戏仍会保留。其他电脑上的成员在重新连接后会看到更改。",
+    "向此服务器的所有成员显示 App Studio。他们可以通过聊天制作应用。关闭后应用仍会保留。其他电脑上的成员在重新连接后会看到更改。",
   "server.settings.appStudioLoadFailed": "无法加载此服务器的 App Studio 设置。",
   "server.settings.backgroundCompaction": "后台压缩",
   "server.settings.backgroundCompactionDescription":

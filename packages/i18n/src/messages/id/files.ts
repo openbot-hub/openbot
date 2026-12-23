@@ -125,7 +125,7 @@ export const messages = {
   "files.storage.emptyTitle": "Belum ada yang disimpan",
   "files.storage.emptyDescription":
     "Ruang kerja agen, file obrolan, dan riwayat obrolan muncul di sini saat Anda mulai menggunakan OpenBot.",
-  "files.games": "Game",
+  "files.games": "Aplikasi",
   "files.storage.agents": "Agen",
   "files.storage.largestChats": "Obrolan terbesar",
   "files.storage.files": "File",
@@ -168,8 +168,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} dapat dikosongkan",
   "files.cleanup.description.caches": "Salinan file server. OpenBot mengunduhnya lagi saat Anda membukanya.",
   "files.cleanup.description.logs": "Log diagnostik. Log baru langsung dimulai.",
-  "files.cleanup.gameEngine": "Alat game",
-  "files.cleanup.description.gameEngine": "App Studio mengunduh lagi alat game saat sebuah game membutuhkannya.",
+  "files.cleanup.gameEngine": "Alat App Studio",
+  "files.cleanup.description.gameEngine": "App Studio mengunduh lagi alatnya saat sebuah aplikasi membutuhkannya.",
   "files.cleanup.description.runtimes":
     "Versi lama CLI penyedia yang tidak digunakan agen mana pun. OpenBot mempertahankan versi yang digunakan.",
   "files.cleanup.description.runtimeDownloads":
@@ -178,7 +178,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Bersihkan {category}",
   "files.cleanup.confirm.caches": "Hapus cache file server?",
   "files.cleanup.confirm.logs": "Hapus log?",
-  "files.cleanup.confirm.gameEngine": "Hapus alat game?",
+  "files.cleanup.confirm.gameEngine": "Hapus alat App Studio?",
   "files.cleanup.confirm.runtimes": "Hapus versi lama CLI penyedia?",
   "files.cleanup.confirm.runtimeDownloads": "Hapus unduhan CLI penyedia?",
   "files.cleanup.confirmDescription": "Tindakan ini mengosongkan {size}. {description}",

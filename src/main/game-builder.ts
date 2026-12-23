@@ -39,6 +39,9 @@ import { THREE_GAME_FILE, threeGameBuild } from "./three-game-builder";
 const logger = createOpenBotLogger("game-build");
 const run = promisify(execFile);
 const PAGE_FORMAT = "openbot-game-page-1";
+const BROWSER_APP_FILES = [WEB_GAME_FILE, THREE_GAME_FILE];
+const ENGINE_CHOICE_WAIT = "2 seconds";
+const ENGINE_CHOICE_CHECKS = 450;
 const ENGINE_LICENSE_FILE = "licenses/Godot.txt";
 const ENGINE_MISSING =
   "OpenBot could not get the game engine. It needs an internet connection the first time. Tell the person to check the connection and ask you to try again.";
@@ -194,6 +197,7 @@ export class GameBuilder implements GameBuildHost {
   readonly #translate: AppTranslate;
   readonly #buildThreeGame: GameBuildHost["build"];
   readonly #lock = Semaphore.makeUnsafe(1);
+  readonly #undecided = new Set<string>();
 
   constructor(options: GameBuilderOptions) {
     this.#engine = options.engine;
@@ -207,15 +211,29 @@ export class GameBuilder implements GameBuildHost {
   }
 
   readonly prepare = Effect.fn("GameBuilder.prepare")(function* (this: GameBuilder, project: GameProject) {
-    const names = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
-      Effect.orElseSucceed((): string[] => []),
-    );
-    const browserGame = names.includes(WEB_GAME_FILE) || names.includes(THREE_GAME_FILE);
-    if (browserGame && !names.includes(GODOT_PROJECT_FILE)) return;
+    if (!(yield* this.#becomesGodotGame(project))) return;
     this.#engine.setProblem(project.id, null);
     yield* this.#engine
       .prepare()
       .pipe(Effect.catch((cause) => Effect.sync(() => this.#engine.setProblem(project.id, engineProblem(cause)))));
+  }).bind(this);
+
+  readonly #becomesGodotGame = Effect.fn("GameBuilder.becomesGodotGame")(function* (
+    this: GameBuilder,
+    { id, workspace }: GameProject,
+  ) {
+    const isGodotGame = () => existsSync(join(workspace, GODOT_PROJECT_FILE));
+    if (isGodotGame()) return true;
+    if (this.#undecided.has(id)) return false;
+    this.#undecided.add(id);
+    return yield* Effect.gen(function* () {
+      for (let check = 0; check < ENGINE_CHOICE_CHECKS; check += 1) {
+        if (isGodotGame()) return true;
+        if (!existsSync(workspace) || BROWSER_APP_FILES.some((file) => existsSync(join(workspace, file)))) return false;
+        yield* Effect.sleep(ENGINE_CHOICE_WAIT);
+      }
+      return false;
+    }).pipe(Effect.ensuring(Effect.sync(() => this.#undecided.delete(id))));
   }).bind(this);
 
   readonly build = Effect.fn("GameBuilder.build")(function* (this: GameBuilder, project: GameProject) {
