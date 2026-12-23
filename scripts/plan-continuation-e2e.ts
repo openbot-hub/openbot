@@ -2260,6 +2260,45 @@ try {
     return { checks: loggedChecks().length - checks };
   });
 
+  await check("a task report does not continue a request that the user stopped", async () => {
+    const lead = await createAgent("Halter");
+    const release = join(root, "stopped-request-task-turn");
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const summary = "Stage 1 moved 40 tables and checked each row count. ".repeat(24).trim();
+    const taskAnswer = `Stage 1 is complete. ${plan({ steps: [], answer: summary }, { steps: [], answer: "Stage 2 is done." })}`;
+    const id = await send(
+      lead.id,
+      `Migrate it until I stop you. ${verdicts({ verdict: "continue", missing: "Start stage 2." })} ${plan({
+        steps: [],
+        delayMs: 30_000,
+        calls: [
+          {
+            tool: "start_task",
+            arguments: { title: "Stage 1", brief: plan({ steps: [], answer: taskAnswer, holdUntil: release }) },
+          },
+        ],
+      })}`,
+    );
+    const leadTurn = await waitFor("the lead's turn", () =>
+      turnsSince(mark).find((turn) => turn.text.includes("Migrate it until I stop you.")),
+    );
+    await waitFor("the task's turn", () => turnsSince(mark).some((turn) => turn.threadId !== leadTurn.threadId));
+    await runCauseEffect(current.service.interrupt(lead.id, leadTurn.turnId));
+    assert.equal(await settled(id), "interrupted", "The request ends as stopped.");
+    await writeFile(release, "");
+    await waitFor("the report turn", () => chatMessages(lead.id).some((message) => message.text === summary), 30_000);
+    await waitFor("the report turn to settle", () =>
+      current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+    );
+    const stoppedChecks = loggedChecks()
+      .slice(checks)
+      .filter((entry) => entry.text.includes("Migrate it until I stop you."));
+    assert.equal(stoppedChecks.length, 0, "No finish check judges the stopped request.");
+    assert.equal(turnsSince(mark).filter((turn) => turn.note).length, 0, "The agent does not continue.");
+    return { turns: turnsSince(mark).length };
+  });
+
   await check("a request with no plan and no tool step continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;

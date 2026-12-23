@@ -3060,6 +3060,8 @@ export class MailboxStore {
       const request = this.#answeredRequestOf(agentId, message);
       return (request && this.#sourceTurnIds().get(request.id)) ?? null;
     };
+    const first = this.#messageById(messageId);
+    const startsAtReport = first !== undefined && !isAnswer(first);
     const seen = new Set<string>();
     let turnId = turnBehind(messageId);
     while (turnId && !seen.has(turnId)) {
@@ -3071,6 +3073,7 @@ export class MailboxStore {
           delivery.planContinuation?.turnIds.includes(current) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
       );
+      if (startsAtReport && started.some((delivery) => delivery.status === "interrupted")) return [];
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));
