@@ -539,7 +539,6 @@ interface LostThreadWork {
   runtime: ThreadRuntime;
   work: LostBackgroundWork;
   joinsNextTurn?: true;
-  lowMemory?: true;
 }
 
 interface ThreadRuntime {
@@ -780,7 +779,21 @@ function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
   return `- Background task "${label}" (task ${task.id}).`;
 }
 
-function lostBackgroundWorkNote({ work: { tasks }, lowMemory }: LostThreadWork): string {
+const lowMemoryStops = new Map<string, ClaudeBackgroundTask[]>();
+
+const LOW_MEMORY_STOPS_LIMIT = 1_000;
+
+function rememberLowMemoryStop(threadId: string, tasks: readonly ClaudeBackgroundTask[]): void {
+  const earlier = lowMemoryStops.get(threadId) ?? [];
+  lowMemoryStops.delete(threadId);
+  lowMemoryStops.set(threadId, [...earlier, ...tasks]);
+  for (const oldest of lowMemoryStops.keys()) {
+    if (lowMemoryStops.size <= LOW_MEMORY_STOPS_LIMIT) return;
+    lowMemoryStops.delete(oldest);
+  }
+}
+
+function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[], lowMemory = false): string {
   const cause = lowMemory
     ? "OpenBot closed your Claude Code process while this chat was idle, because this computer was low on memory."
     : "Your Claude Code process exited unexpectedly while this chat was idle.";
@@ -1349,7 +1362,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
     for (const runtime of closed) {
       const lost = tellAgent ? lostBackgroundWork(runtime) : null;
-      if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost, joinsNextTurn: true, lowMemory: true });
+      if (lost) rememberLowMemoryStop(runtime.id, lost.tasks);
       queryLogger.warn("Closed a Claude thread with quiet background work, because memory is low.", {
         threadId: runtime.id,
         backgroundTasks: runtime.backgroundTasks,
@@ -1457,7 +1470,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #claimsLostWork(runtime: ThreadRuntime): boolean {
     const lost = this.#lostWork.get(runtime.id);
     if (lost && lost.runtime !== runtime) this.#lostWork.delete(runtime.id);
-    return lost?.runtime === runtime && !lost.lowMemory;
+    return lost?.runtime === runtime;
   }
 
   wakesAfterBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -1502,7 +1515,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: lostBackgroundWorkNote(lost) },
+      message: { role: "user", content: lostBackgroundWorkNote(lost.work.tasks) },
       parent_tool_use_id: null,
       uuid: turnId,
       session_id: threadId,
@@ -1519,7 +1532,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     resumes = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#threads.forget(threadId);
-    if (!this.#lostWork.get(threadId)?.lowMemory) this.#lostWork.delete(threadId);
+    this.#lostWork.delete(threadId);
     this.#sandboxlessThreads.delete(threadId);
     if (!resumes) {
       this.#turnContext.forget(threadId);
@@ -3088,8 +3101,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const dropsNotes = command ? isCompactCommand(text) : text.startsWith("/");
     const lost = dropsNotes ? undefined : this.#lostWork.get(threadId);
     if (lost) this.#lostWork.delete(threadId);
+    const stopped = dropsNotes ? undefined : lowMemoryStops.get(threadId);
+    if (stopped) lowMemoryStops.delete(threadId);
     const context = [
-      ...(lost ? [lostBackgroundWorkNote(lost)] : []),
+      ...(lost ? [lostBackgroundWorkNote(lost.work.tasks)] : []),
+      ...(stopped ? [lostBackgroundWorkNote(stopped, true)] : []),
       ...this.#turnContext.take(threadId, params, dropsNotes),
     ];
     takePrompt(runtime, turnId);
@@ -3252,7 +3268,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!preparation?.ready || !copyId || !copyFile || !copy || !cut) return null;
     const runtime = this.#threads.get(threadId);
     const config = runtime?.config ?? this.#threads.released(threadId);
-    if (!config || this.#lostWork.has(threadId) || (runtime && claudeThreadBusy(runtime))) return null;
+    if (!config || this.#lostWork.has(threadId) || lowMemoryStops.has(threadId)) return null;
+    if (runtime && claudeThreadBusy(runtime)) return null;
     const effort = runtime ? runtime.appliedEffort : this.#resolveEffort(config.model, config.effort);
     if (config.model !== preparation.model || effort !== preparation.effort) {
       yield* this.discardPreparedCompaction(threadId);

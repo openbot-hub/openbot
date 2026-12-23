@@ -319,7 +319,9 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const claudeClients: ClaudeStandIn[] = [];
 const lines: string[] = [];
 const stopCapture = teeLogLines(["provider-turn"], (line) => lines.push(line));
+const idleRelease = { checkMs: 50, afterMs: 60 * 60_000 };
 const agents = new AgentService({
+  providerIdleRelease: idleRelease,
   store,
   mailbox,
   browser,
@@ -408,6 +410,10 @@ try {
   step("quiet background work closes at critical memory and starts no turn", () => {
     assert.equal(starts().length, 1, "The release starts no process.");
   });
+
+  idleRelease.afterMs = 0;
+  await waitFor("the idle Claude client to stop", () => !standIn.running);
+  idleRelease.afterMs = 60 * 60_000;
 
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on." }));
   const deliveryId = receipt.deliveries[0]?.id;
