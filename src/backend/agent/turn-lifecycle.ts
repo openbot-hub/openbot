@@ -3468,8 +3468,9 @@ export class TurnLifecycle {
             this.#contextFullTurns.add(errorTurnId);
             return;
           }
+          const refusal = refusedSessionFailure(source.provider, message);
           if (
-            refusedSessionFailure(source.provider, message) !== null ||
+            (refusal !== null && !this.#backupMayTakeRefusal(agentId, refusal, causeCode)) ||
             (agentId !== undefined &&
               threadId !== null &&
               this.#endsOnStoppedImage(agentId, threadId, errorTurnId, message, causeCode))
@@ -4657,7 +4658,8 @@ export class TurnLifecycle {
         );
         if (marksFailure) yield* this.#markFailed(agentId, model, run, failover, windowReset, running);
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
-        if (earlierImageFailure !== null) yield* this.#hooks.dropRefusedSession(agentId, threadId);
+        if (knownRefusal !== null || earlierImageFailure !== null)
+          yield* this.#hooks.dropRefusedSession(agentId, threadId);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
         this.#hooks.scheduleDrain(agentId);
         return;
@@ -4679,7 +4681,7 @@ export class TurnLifecycle {
           running,
         );
       if (movedUp && status === "failed" && !limited) this.#usageLimits.moveUpFailed(agentId, model, run);
-      if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null && earlierImageFailure === null)
+      if (failover && channelRetry !== "scheduled" && !refused)
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
@@ -5158,7 +5160,7 @@ export class TurnLifecycle {
         const reason =
           taskTurn && failureCause === "network"
             ? sourceText("error.kind.network")
-            : this.#hooks.redactMcp(failover?.message ?? compactionFailure?.message ?? failure ?? "");
+            : this.#hooks.redactMcp(knownRefusal ?? failover?.message ?? compactionFailure?.message ?? failure ?? "");
         snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
@@ -5423,6 +5425,15 @@ export class TurnLifecycle {
     const failure = cancelledImageRequestFailure(provider, message);
     if (failure === null) return null;
     return failedTurnImages(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
+  }
+
+  #backupMayTakeRefusal(agentId: string | undefined, refusal: string, causeCode: CauseCode): boolean {
+    return (
+      agentId !== undefined &&
+      refusal === sourceText("error.provider.grokSessionRejected") &&
+      FAILOVER_CAUSES.has(causeCode) &&
+      this.#hooks.mayFailOver(agentId)
+    );
   }
 
   #endsOnStoppedImage(
