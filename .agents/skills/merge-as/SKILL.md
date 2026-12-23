@@ -41,7 +41,9 @@ account, and never sign out the default account.
 1. Write down the default account: `gh api user --jq .login`.
 2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints an
    account, the owner already signed in for this branch. Go to item 6. Do not
-   use the sign-in of a different branch.
+   use the sign-in of a different branch. Sign in again when the branch changes a
+   workflow file and `GH_CONFIG_DIR=<folder> gh auth status` does not list the
+   `workflow` scope.
 3. Start the sign-in in the background:
 
 ```
@@ -175,12 +177,14 @@ account to its commands.
    the default account.
 3. Put `GH_CONFIG_DIR=<folder>` before each `gh` command. Do not export it.
    Push with the command form of Step 2, item 8, without the lease option. A
-   push to `origin` can use the default account.
+   push to `origin` can use the default account. Add `--head <branch>` to
+   `gh pr create`, because this push sets no upstream branch.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
 5. Immediately before a merge that the user asked for, do Step 4 when the head
    SHA has no approval from `<account>`. Then continue with the merge. When Step
-   4 skips the approval, continue too. When it refuses the approval, stop.
+   4 skips the approval, continue too. When it refuses the approval, stop,
+   unless the only reason is a protected area and a person approved this head SHA.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
