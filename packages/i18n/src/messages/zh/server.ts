@@ -512,7 +512,7 @@ export const messages = {
   "server.settings.newServerAction": "设为新服务器",
   "server.settings.newServerConfirmTitle": "将这台电脑设为新服务器？",
   "server.settings.newServerConfirmDescription":
-    "这台电脑会获得新的服务器身份。它的智能体、聊天和文件保留在这里。旧服务器及其成员、邀请、点数和 webhook 链接保留在另一台电脑上。要共享新服务器，请重新邀请成员。",
+    "这台电脑会获得新的服务器身份。它的智能体、聊天和文件保留在这里。旧服务器及其成员、邀请、点数、webhook 链接以及 Slack、Discord 和 Telegram 连接保留在另一台电脑上。要在新服务器上使用，请重新邀请成员并重新连接这些聊天应用。",
   "server.settings.newServerDone": "这台电脑现在是新服务器",
   "server.settings.removeTitle": "移除此服务器",
   "server.settings.removeDescription": "从账号服务中为所有成员移除此服务器。当它所在的电脑不再可用时使用。",

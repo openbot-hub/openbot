@@ -517,7 +517,7 @@ export const messages = {
   "server.settings.newServerAction": "新しいサーバーにする",
   "server.settings.newServerConfirmTitle": "このコンピューターを新しいサーバーにしますか？",
   "server.settings.newServerConfirmDescription":
-    "このコンピューターに新しいサーバー ID が作成されます。エージェント、チャット、ファイルはこのコンピューターに残ります。古いサーバーは、メンバー、招待、クレジット、Webhook リンクとともにもう一方のコンピューターに残ります。新しいサーバーを共有するには、もう一度招待してください。",
+    "このコンピューターに新しいサーバー ID が作成されます。エージェント、チャット、ファイルはこのコンピューターに残ります。古いサーバーは、メンバー、招待、クレジット、Webhook リンク、Slack・Discord・Telegram との接続とともにもう一方のコンピューターに残ります。新しいサーバーで使うには、もう一度メンバーを招待し、これらのチャットアプリを接続してください。",
   "server.settings.newServerDone": "このコンピューターは新しいサーバーになりました",
   "server.settings.removeTitle": "サーバーを削除",
   "server.settings.removeDescription":

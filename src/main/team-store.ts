@@ -1023,6 +1023,7 @@ export class TeamStore {
       );
       delete owner.passwordSalt;
       delete owner.passwordHash;
+      delete owner.formerIds;
       owner.id = ownerId;
       owner.accountId = user.id;
       owner.email = email;

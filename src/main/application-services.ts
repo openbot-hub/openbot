@@ -4793,6 +4793,10 @@ export async function createApplicationServices({
     handOverRemoteHostKey: (hostId, handover) =>
       centralAuth.handOverRemoteHostKey(hostId, handover).pipe(toRemoteWorkflowError),
     onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
+    onServerReplaced: () => {
+      signalIngress.reconnect();
+      Effect.runFork(openbotMcp.resumePublicAddress());
+    },
     issueRemoteHostTicket: (hostId, home) =>
       centralAuth
         .issueRemoteHostTicket(hostId, home && { ...home, preferredSignalHome: hostSignalHome.preferred() })

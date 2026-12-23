@@ -644,7 +644,7 @@ export const messages = defineMessages("server", {
   "server.settings.newServerAction": "Make new server",
   "server.settings.newServerConfirmTitle": "Make this computer a new server?",
   "server.settings.newServerConfirmDescription":
-    "This computer gets a new server identity. Its agents, chats and files stay here. The old server stays on the other computer with its members, invitations, credits and webhook links. Invite people again to share the new server.",
+    "This computer gets a new server identity. Its agents, chats and files stay here. The old server stays on the other computer with its members, invitations, credits, webhook links and Slack, Discord and Telegram connections. Invite people and connect these chat apps again to use them with the new server.",
   "server.settings.newServerDone": "This computer is now a new server",
   "server.settings.removeTitle": "Remove server",
   "server.settings.removeDescription":

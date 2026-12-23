@@ -545,7 +545,7 @@ export const messages = {
   "server.settings.newServerAction": "Nowy serwer",
   "server.settings.newServerConfirmTitle": "Zrobić z tego komputera nowy serwer?",
   "server.settings.newServerConfirmDescription":
-    "Ten komputer otrzyma nową tożsamość serwera. Jego agenci, czaty i pliki pozostaną tutaj. Stary serwer pozostanie na drugim komputerze wraz z członkami, zaproszeniami, kredytami i linkami webhooków. Zaproś osoby ponownie, aby udostępnić nowy serwer.",
+    "Ten komputer otrzyma nową tożsamość serwera. Jego agenci, czaty i pliki pozostaną tutaj. Stary serwer pozostanie na drugim komputerze wraz z członkami, zaproszeniami, kredytami, linkami webhooków oraz połączeniami ze Slackiem, Discordem i Telegramem. Zaproś osoby i połącz te aplikacje czatu ponownie, aby używać ich z nowym serwerem.",
   "server.settings.newServerDone": "Ten komputer jest teraz nowym serwerem",
   "server.settings.removeTitle": "Usuń serwer",
   "server.settings.removeDescription":

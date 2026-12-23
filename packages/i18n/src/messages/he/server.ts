@@ -572,7 +572,7 @@ export const messages = {
   "server.settings.newServerAction": "שרת חדש",
   "server.settings.newServerConfirmTitle": "להפוך את המחשב הזה לשרת חדש?",
   "server.settings.newServerConfirmDescription":
-    "המחשב הזה יקבל זהות שרת חדשה. הסוכנים, הצ'אטים והקבצים שלו נשארים כאן. השרת הישן נשאר במחשב האחר עם החברים, ההזמנות, הקרדיטים וקישורי ה-webhook שלו. יש להזמין אנשים שוב כדי לשתף את השרת החדש.",
+    "המחשב הזה יקבל זהות שרת חדשה. הסוכנים, הצ'אטים והקבצים שלו נשארים כאן. השרת הישן נשאר במחשב האחר עם החברים, ההזמנות, הקרדיטים, קישורי ה-webhook והחיבורים ל-Slack, ל-Discord ול-Telegram שלו. יש להזמין אנשים ולחבר את אפליקציות הצ'אט האלה שוב כדי להשתמש בהן עם השרת החדש.",
   "server.settings.newServerDone": "המחשב הזה הוא עכשיו שרת חדש",
   "server.settings.removeTitle": "הסרת השרת",
   "server.settings.removeDescription": "הסרת השרת הזה משירות החשבונות עבור כל החברים. מתאים כשהמחשב שלו כבר אינו זמין.",

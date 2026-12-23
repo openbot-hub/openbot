@@ -527,7 +527,7 @@ export const messages = {
   "server.settings.newServerAction": "Nuovo server",
   "server.settings.newServerConfirmTitle": "Rendere questo computer un nuovo server?",
   "server.settings.newServerConfirmDescription":
-    "Questo computer riceve una nuova identità di server. I suoi agenti, chat e file restano qui. Il vecchio server resta sull'altro computer con i suoi membri, inviti, crediti e link webhook. Invita di nuovo le persone per condividere il nuovo server.",
+    "Questo computer riceve una nuova identità di server. I suoi agenti, chat e file restano qui. Il vecchio server resta sull'altro computer con i suoi membri, inviti, crediti, link webhook e connessioni a Slack, Discord e Telegram. Invita di nuovo le persone e ricollega queste app di chat per usarle con il nuovo server.",
   "server.settings.newServerDone": "Questo computer ora è un nuovo server",
   "server.settings.removeTitle": "Rimuovi server",
   "server.settings.removeDescription":

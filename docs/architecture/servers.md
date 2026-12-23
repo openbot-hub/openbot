@@ -2847,41 +2847,31 @@ Limits:
 
 ### Copied server identity
 
-The server ID and key pair of "Local" are in `openbot-team-server-v2.json`. A full copy of the
-computer (Migration Assistant, a disk image) copies them, so two computers run one server. Each
-computer then hides the other from its server list, because the list leaves out the host with this
-computer's own server ID (`reconcileWebRtcHosts`). Server settings > General > "Make this a new
+A full copy of a computer (Migration Assistant, a disk image) copies the server ID and key pair of
+"Local" in `openbot-team-server-v2.json`, so two computers run one server. Each computer then hides
+the other from its server list (`reconcileWebRtcHosts`). Server settings > General > "Make this a new
 server" (`HostService.startNewIdentity`, `host:start-new-identity`) fixes this on the computer where
-the owner runs it:
+the owner runs it. It changes only this computer's own server, for the signed-in account:
 
 - It stops the host runtime, then `TeamStore.startNewIdentity` writes a new server ID, a new key
   pair and a new owner member ID. It keeps the name, logo, appearance and the publish preference,
-  and removes the other members, the invitations and the sessions. A failed write restores the old
-  identity.
-- The agent access rules are stored by server ID. Before the change, `AgentAccessStore.copyServer`
-  copies them to the new server ID with no members in the roles, so a restricted agent stays
-  restricted for the people that the owner invites. When the copy fails, nothing changes.
-- The account service keys memberships by a global ID, so the owner gets a new member ID. The
-  owner's conversation and channel read state moves to it, and so do the Proactivity settings and
-  follow-ups (`FollowUps.adoptFormerIds`), the Home Screen widgets, and the browser proxy through
-  the owner's own computer (`moveOwnerData`). The open tabs of the profiles that use this proxy
-  close. Pins and notification settings use the owner key and do not change.
-- Stored messages keep the old member ID as their sender. The owner's record in the server file keeps
-  it in `formerIds`, and `HostStatus.formerMemberIds` sends it to the window, so the owner's old
-  messages still show as own messages on this computer. Another device of the owner shows them with
-  the owner's name.
-- The computer registers the new host, and starts it again when it was published. The other
-  computer keeps the old host with its members, invitations, credits and webhook routes: the account
-  service refuses a webhook route that another host holds (`webhook_route_conflict`).
-- The computer uploads the stored logo and appearance for the new host. A failed upload leaves a
-  log line and does not stop the change.
-- A start that comes in while the identity changes cannot keep the old identity online: the host
-  runtime stops again after the write. When the write fails, only the same server starts again, and
-  only when it was published.
-- Agents, chats and files do not change. The action is only for this computer's own
-  server, because the copied files are on this computer. It changes only the server of the
-  signed-in account: a copied server of another account on the same computer needs the action again
-  after that account signs in.
+  and removes the other members, the invitations and the sessions. When a step fails, the old
+  identity stays. The runtime stops again after the write, so a start that came in meanwhile cannot
+  keep the old identity online.
+- Before the write, `AgentAccessStore.copyServer` copies the agent access rules to the new server ID
+  with no members in the roles, so a restricted agent stays restricted for the people that the owner
+  invites.
+- The owner's read state, Proactivity data (`FollowUps.adoptFormerIds`), Home Screen widgets and
+  own-computer browser proxy (`moveOwnerData`) move to the new member ID. The open tabs of the
+  profiles that use this proxy close. Pins and notification settings use the owner key.
+- Stored messages keep the old member ID as their sender. The owner's record keeps it in `formerIds`,
+  and `HostStatus.formerMemberIds` sends it to the window, so these messages still show as own
+  messages on this computer. Another device of the owner shows them with the owner's name.
+- The computer registers the new host, uploads its logo and appearance, and starts it again when it
+  was published. The old host keeps its members, invitations, credits, webhook routes and the Slack,
+  Discord and Telegram routes, which the account service stores by host ID.
+- Then `onServerReplaced` opens the Signal ingress socket again with the new host ID, so the computer
+  receives no messages for the old server, and registers a new public MCP address.
 
 ## macOS Host Manager
 

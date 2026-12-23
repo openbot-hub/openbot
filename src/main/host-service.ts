@@ -118,7 +118,7 @@ import type {
 } from "./team-api/dependencies";
 import { workflowGraphVisible } from "./team-api/workflow-visibility";
 import { TeamApiServer } from "./team-api-server";
-import type { RemoteDirectoryMember, TeamIdentity, TeamStore } from "./team-store";
+import type { NewHostIdentity, RemoteDirectoryMember, TeamIdentity, TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
 import type { TeamHostLink } from "./team-webrtc-host-peer";
@@ -278,6 +278,7 @@ interface HostServiceOptions {
     handover: HostKeyHandover,
   ) => Effect.Effect<"accepted" | "refused", RemoteWorkflowError>;
   onKeyRotated?: () => void;
+  onServerReplaced?: () => void;
   issueRemoteHostTicket?: (
     hostId: string,
     home?: RemoteHostTicketHome,
@@ -1066,25 +1067,34 @@ export class HostService extends EventEmitter<HostEvents> {
       yield* this.#haltRuntime();
       this.#publishActiveHost(previousServerId);
       this.#options.onKeyRotated?.();
-      if (identity.enabledOnLaunch) {
-        yield* this.start();
-      } else {
-        const register = this.#options.registerRemoteHost;
-        if (!register) return this.getStatus();
-        const registered = yield* this.#registerRemoteHost(register, identity.ownerId).pipe(Effect.result);
-        if (Result.isFailure(registered)) {
-          const error = registered.failure.cause;
-          this.#setStatus({
-            phase: "error",
-            message: error instanceof Error ? error.message : sourceText("error.host.reserveAddressFailed"),
-          });
-        }
-      }
+      yield* this.#announceNewServer(identity).pipe(
+        Effect.ensuring(Effect.sync(() => this.#options.onServerReplaced?.())),
+      );
       if (this.#status.phase !== "error") yield* this.#uploadHostLook();
       return this.getStatus();
     },
     (operation) => this.#provide(operation),
   ).bind(this);
+
+  readonly #announceNewServer = Effect.fn("HostService.announceNewServer")(function* (
+    this: HostService,
+    identity: NewHostIdentity,
+  ) {
+    if (identity.enabledOnLaunch) {
+      yield* this.start();
+      return;
+    }
+    const register = this.#options.registerRemoteHost;
+    if (!register) return;
+    const registered = yield* this.#registerRemoteHost(register, identity.ownerId).pipe(Effect.result);
+    if (Result.isFailure(registered)) {
+      const error = registered.failure.cause;
+      this.#setStatus({
+        phase: "error",
+        message: error instanceof Error ? error.message : sourceText("error.host.reserveAddressFailed"),
+      });
+    }
+  });
 
   readonly #switchIdentity = Effect.fn("HostService.switchIdentity")(function* (this: HostService) {
     const { store, agents, channels, agentAccess, moveOwnerData } = this.#options;

@@ -545,7 +545,7 @@ export const messages = {
   "server.settings.newServerAction": "Nieuwe server",
   "server.settings.newServerConfirmTitle": "Deze computer een nieuwe server maken?",
   "server.settings.newServerConfirmDescription":
-    "Deze computer krijgt een nieuwe serveridentiteit. Zijn agents, chats en bestanden blijven hier. De oude server blijft op de andere computer met zijn leden, uitnodigingen, credits en webhooklinks. Nodig mensen opnieuw uit om de nieuwe server te delen.",
+    "Deze computer krijgt een nieuwe serveridentiteit. Zijn agents, chats en bestanden blijven hier. De oude server blijft op de andere computer met zijn leden, uitnodigingen, credits, webhooklinks en verbindingen met Slack, Discord en Telegram. Nodig mensen opnieuw uit en verbind deze chatapps opnieuw om ze met de nieuwe server te gebruiken.",
   "server.settings.newServerDone": "Deze computer is nu een nieuwe server",
   "server.settings.removeTitle": "Server verwijderen",
   "server.settings.removeDescription":
