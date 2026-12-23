@@ -306,6 +306,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "En pausa",
   "mobile.server.routines.status.failed": "Fallida",
   "mobile.server.routines.status.completed": "Completada",
+  "mobile.server.routines.zoneTime": "Hora de {city}",
   "mobile.server.threads.unsupported": "Este host no admite hilos. Actualiza OpenBot en el host.",
   "mobile.server.threads.agentLabel": "Iniciar el hilo con {name}",
   "mobile.server.threads.section.needsYou": "Te necesita",

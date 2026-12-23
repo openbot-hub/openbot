@@ -15,6 +15,7 @@ interface TaskPanelProps {
   onRestore: () => void;
   onOpenInChat?: (() => void) | undefined;
   onClose: () => void;
+  onDropFiles?: ((transfer: DataTransfer | null) => void) | undefined;
   children: JSX.Element;
 }
 
@@ -22,7 +23,18 @@ export function TaskPanel(props: TaskPanelProps) {
   const { t } = useText();
   const title = () => props.task?.title ?? props.title;
   return (
-    <aside class="browser-panel tasks-panel" aria-label={t("conversation.tasks.panel.label", { title: title() })}>
+    <aside
+      class="browser-panel tasks-panel"
+      aria-label={t("conversation.tasks.panel.label", { title: title() })}
+      onDragOver={(event) => {
+        if (props.onDropFiles && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (!props.onDropFiles || !event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        props.onDropFiles(event.dataTransfer);
+      }}
+    >
       <header class="file-preview-header">
         <Show when={props.task}>{(task) => <AgentTaskMark task={task()} wait={props.wait} />}</Show>
         <h2 title={title()}>{title()}</h2>

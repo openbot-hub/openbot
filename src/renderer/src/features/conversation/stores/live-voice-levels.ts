@@ -13,6 +13,13 @@ export interface LiveState {
   levels: number[];
 }
 
+export interface LiveConversationDeps {
+  agentId: string;
+  serverId: string;
+  agentName: () => string | undefined;
+  end: () => void;
+}
+
 export function quietLevels(): number[] {
   return new Array(SPEECH_LEVEL_COUNT).fill(0);
 }

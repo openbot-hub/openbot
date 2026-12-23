@@ -182,6 +182,11 @@ reason. A run that OpenBot cancels before it is in the queue for another cause a
 | 415 | `Content-Type` is not `application/json`. |
 | 429 | The agent got its limit of messages and runs from local scripts in the last hour (30 by default). |
 
+OpenBot does not close a wait itself. The wake asks the agent to close the wait when the request is
+done. When the wait is still open after that turn, the next user message in its chat reminds the agent
+one time for each wake. The main chat reminds the agent of a wait whose request came from a routine
+thread or is gone.
+
 An agent can have at most 20 open waits. `openbot.list_waits` shows an agent's open waits with their
 IDs, and `openbot.close_wait` closes one by ID. With `agentId`, both tools act on another local
 agent's waits, as the routine tools do. `openbot.list_agents` shows `openWaits` for each agent that

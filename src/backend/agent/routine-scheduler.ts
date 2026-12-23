@@ -37,7 +37,7 @@ import { Effect, Schema } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import type { ShownTaskReport } from "../agent-tasks/agent-tasks";
-import type { AgentWaits } from "../agent-waits/agent-waits";
+import { type AgentWaits, waitReminderKey } from "../agent-waits/agent-waits";
 import { BusyDatabasePeriods, isDatabaseBusy } from "../database/busy-database";
 import { causeHelpers } from "../effect-boundary";
 import { conflictLocale, languageOf } from "../follow-ups/assistance-language";
@@ -381,6 +381,22 @@ export class RoutineScheduler implements RoutineDueSource {
 
   wokenWaits(deliveryId: string): AgentWait[] {
     return this.#waits.wokenBy(deliveryId);
+  }
+
+  forgottenWaits(agentId: string, taskId: string | null): AgentWait[] {
+    return this.#waits.forgottenInChat(agentId, taskId);
+  }
+
+  rememberForgottenWaits(deliveryId: string, waits: readonly AgentWait[]): Effect.Effect<void> {
+    return this.#mailbox.saveWaitReminders(deliveryId, waits.map(waitReminderKey)).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("OpenBot could not save that it reminded an agent of its open waits.", {
+            error: failure.cause,
+          }),
+        ),
+      ),
+    );
   }
 
   continuesWait(deliveryId: string): boolean {

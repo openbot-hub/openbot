@@ -1845,7 +1845,8 @@ enable the plugin. It can offer to create a specialist teammate, but it creates 
 
 An agent that delegates work can follow and stop it. `openbot.list_agents` reports each agent's
 description to 300 characters (`read_agent` returns all of it), its
-`status` (a starting delivery and a context compaction count as `working`), `queuedMessages`
+`status` (a starting delivery and a context compaction count as `working`; `deleting` while
+`AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
 (channel work excluded), `turnStartedAt`, `waitingFor`, and `lastActivityAt`. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another

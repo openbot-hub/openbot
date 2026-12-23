@@ -300,6 +300,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "일시 정지됨",
   "mobile.server.routines.status.failed": "실패",
   "mobile.server.routines.status.completed": "완료",
+  "mobile.server.routines.zoneTime": "{city} 시간",
   "mobile.server.threads.unsupported": "이 호스트는 스레드를 지원하지 않아요. 호스트의 OpenBot을 업데이트하세요.",
   "mobile.server.threads.agentLabel": "{name}와 스레드 시작",
   "mobile.server.threads.section.needsYou": "확인 필요",
