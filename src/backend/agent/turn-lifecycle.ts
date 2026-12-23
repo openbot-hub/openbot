@@ -5068,6 +5068,7 @@ export class TurnLifecycle {
     this.#freshSessionTurns.delete(turnId);
     this.#limitedTurns.delete(turnId);
     this.#backupWaitTurns.delete(turnId);
+    this.#creditsRefusedTurns.delete(turnId);
     this.#failoverTurns.delete(turnId);
     this.#compactionFailures.delete(turnId);
     this.#contextFullTurns.delete(turnId);

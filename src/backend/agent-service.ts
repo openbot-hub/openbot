@@ -2166,7 +2166,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                       ? null
                       : undefined;
                 if (resetsAt !== undefined)
-                  return this.#usageLimits.reached(selected.id, resetsAt, selected.model, runAccountOf(selected));
+                  return this.#usageLimits.reached(
+                    selected.id,
+                    resetsAt,
+                    selected.model,
+                    runAccountOf(selected),
+                    false,
+                    failure instanceof GenerationUsageLimitError && failure.creditsRefused,
+                  );
                 const failed: { causeCode: CauseCode; message: string } | null = providerError;
                 if (
                   !background &&
