@@ -180,6 +180,15 @@ session at its next turn. A computer with no proxied row keeps its manifest.
 Run `bun run test:mcp-oauth` to check these paths against a local authorization server and a local
 MCP server.
 
+### Rules for one service
+
+An agent with an MCP server at `mcp.higgsfield.ai` gets one more rule in its instructions
+(`HIGGSFIELD_PROJECT_RULE` in `src/backend/agent/developer-instructions.ts`). It says how to put files
+and generations into a Higgsfield project, because Higgsfield answers "Project not found" for a contest
+project that exists. Other agents do not get this text. The rule is an instruction to the model;
+OpenBot does not change the calls. `scripts/higgsfield-contest-project-e2e.ts` runs a real Claude agent
+with and without the rule against a fake Higgsfield that spends nothing.
+
 ## Remote sign-in: the callback relay
 
 The user is connected to a joined server, for example a cloud server. The host starts the sign-in,
