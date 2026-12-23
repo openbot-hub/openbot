@@ -546,6 +546,7 @@ export class UsageLimitGate {
     this.#hooks.emitRuntimeSnapshot();
     if (limit.resetsAt !== null) {
       this.#announce(agentId, limit);
+      if (limit.creditsRefused) yield* this.#readRefusedCredits(limit).pipe(Effect.forkIn(this.#scope));
       return;
     }
     yield* this.#readReset(key, limit).pipe(
@@ -735,6 +736,16 @@ export class UsageLimitGate {
     } else this.#arm(key, limit);
   });
 
+  readonly #readRefusedCredits = Effect.fn("UsageLimitGate.readRefusedCredits")(function* (
+    this: UsageLimitGate,
+    limit: UsageLimit,
+  ) {
+    const usage = yield* this.#hooks
+      .readUsage(limit.provider, limit.model, limit.accountId)
+      .pipe(Effect.catch(() => Effect.succeed(null)));
+    if (usage && showsNoCredit(usage)) limit.creditsRefused = false;
+  });
+
   readonly #readReset = Effect.fn("UsageLimitGate.readReset")(function* (
     this: UsageLimitGate,
     key: string,
@@ -748,6 +759,7 @@ export class UsageLimitGate {
     if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
     if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
     const resetsAt = refusedWindowReset(limit.provider, usage, limit.resetsAt, limit.creditsRefused);
+    if (showsNoCredit(usage)) limit.creditsRefused = false;
     if (resetsAt === null) return usage.modelWindowUnknown ? undefined : null;
     if (named !== null) {
       this.#arm(key, limit);
@@ -821,6 +833,10 @@ export class UsageLimitGate {
 
 function limitKey(provider: AgentProvider, accountId: string | null, model: string): string {
   return `${provider}\u0000${accountId ?? ""}\u0000${model}`;
+}
+
+function showsNoCredit(usage: ModelAccountUsage): boolean {
+  return usage.limits.some((limit) => limit.creditsAvailable === false);
 }
 
 function agentHoldKey(key: string, agentId: string): string {

@@ -230,30 +230,64 @@ try {
   await waitFor("the untimed hold to end", () => !held());
   check("a hold with no reset time still ends on an unknown reading", held(), false);
 
-  const heldAfterCheckOnFullWeek = async (usedCredits: number, creditsRefused: boolean) => {
-    await runCauseEffect(gate.accountReset("claude", null));
+  const answerFullWeek = (usedCredits: number, extraUsageOn: boolean) => {
     answer = {
       rate_limits_available: true,
       rate_limits: {
         ...shared(),
         seven_day: { utilization: 100, resets_at: iso(72) },
         model_scoped: [],
-        extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: usedCredits, utilization: usedCredits * 2 },
+        extra_usage: {
+          is_enabled: extraUsageOn,
+          monthly_limit: 50,
+          used_credits: usedCredits,
+          utilization: usedCredits * 2,
+        },
       },
     };
-    await runCauseEffect(
-      gate.reached(agent.id, Math.floor(Date.now() / 1_000) + 72 * 3_600, null, undefined, false, creditsRefused),
-    );
-    assert.ok(held(), "Claude's refusal did not hold the model.");
+  };
+  const checkUsage = async () => {
     before = reads;
     advanceClock(16 * MINUTE);
     await waitFor("the usage check of a full week", () => reads > before);
     await waitFor("the check of a full week to settle", () => longWakes.size > 0 || !held());
     return held();
   };
+  const heldAfterCheckOnFullWeek = async (usedCredits: number, creditsRefused: boolean) => {
+    await runCauseEffect(gate.accountReset("claude", null));
+    answerFullWeek(usedCredits, true);
+    await runCauseEffect(
+      gate.reached(agent.id, Math.floor(Date.now() / 1_000) + 72 * 3_600, null, undefined, false, creditsRefused),
+    );
+    assert.ok(held(), "Claude's refusal did not hold the model.");
+    return checkUsage();
+  };
   check("extra usage with credit left ends the hold of a full week", await heldAfterCheckOnFullWeek(12, false), false);
   check("extra usage at its monthly limit keeps the hold", await heldAfterCheckOnFullWeek(50, false), true);
   check("a refusal of extra usage keeps the hold", await heldAfterCheckOnFullWeek(12, true), true);
+  check("a refusal of extra usage keeps the hold at the next check", await checkUsage(), true);
+
+  const refuseWithNoCredit = async (usedCredits: number, extraUsageOn: boolean) => {
+    await runCauseEffect(gate.accountReset("claude", null));
+    answerFullWeek(usedCredits, extraUsageOn);
+    before = reads;
+    const reset = Math.floor(Date.now() / 1_000) + 72 * 3_600;
+    await runCauseEffect(gate.reached(agent.id, reset, null, undefined, false, true));
+    await waitFor("the read after a credit refusal", () => reads > before);
+    await new Promise((resolveWait) => realSetTimeout(resolveWait, 50));
+  };
+  await refuseWithNoCredit(12, false);
+  answerFullWeek(12, true);
+  check("extra usage turned on before the first check ends the hold", await checkUsage(), false);
+
+  await refuseWithNoCredit(12, false);
+  check("extra usage that stays off keeps the hold", await checkUsage(), true);
+  answerFullWeek(12, true);
+  check("extra usage turned on later ends the hold", await checkUsage(), false);
+
+  await refuseWithNoCredit(50, true);
+  answerFullWeek(20, true);
+  check("credit that comes back below the monthly limit ends the hold", await checkUsage(), false);
 } finally {
   await runCauseEffect(gate.dispose());
   await runCauseEffect(client.stop());
