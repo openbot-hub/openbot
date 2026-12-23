@@ -115,7 +115,7 @@ function localTime(iso: string, timeZone: string): string | null {
 
 function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
   const results = [
-    ...(input.awaitsTeammate ? ["the results of these teammates, threads or subagents"] : []),
+    ...(input.awaitsTeammate ? ["the results of these teammates, threads, subagents or workflow runs"] : []),
     ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
   ];
   return results.join(" and ");
@@ -502,7 +502,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.awaitsTeammate
       ? [
           "",
-          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
+          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, or it started a workflow run, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
     ...(input.awaitsEvent
