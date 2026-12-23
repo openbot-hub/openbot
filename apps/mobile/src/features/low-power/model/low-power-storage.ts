@@ -17,7 +17,7 @@ function flag(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-export function decodeLowPowerSettings(stored: string | null): LowPowerSettings {
+function decodeLowPowerSettings(stored: string | null): LowPowerSettings {
   const fields = storedFields(stored) ?? new Map<string, unknown>();
   const defaults = DEFAULT_LOW_POWER_SETTINGS;
   const parts = { ...defaults.parts };
