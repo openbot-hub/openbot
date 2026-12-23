@@ -347,8 +347,14 @@ const agents: Array<{ id: string; name: string; provider: AgentProviderId }> = [
   { id: "agent-opencode", name: "OpenCode agent", provider: "opencode" },
   { id: "agent-antigravity", name: "Gemini agent", provider: "antigravity" },
 ];
+const shortLimitAgents: typeof agents = [
+  { id: "agent-kimi", name: "Kimi agent", provider: "kimi" },
+  { id: "agent-cursor", name: "Cursor agent", provider: "cursor" },
+  { id: "agent-copilot", name: "Copilot agent", provider: "copilot" },
+];
+let openCodeVersion = "2.6.7";
 let gateway: McpGateway | null = null;
-let toolCallLimitMs: number | null = null;
+let toolCallLimitMs: number | null = 180_000;
 
 async function step(name: string, run: () => Promise<string>) {
   try {
@@ -369,12 +375,12 @@ try {
     credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth, appVersion: "9.9.9-e2e" },
     computerUseMcpServer: () => null,
     logger: createOpenBotLogger("mcp-gateway", () => undefined),
-    agents: () => agents,
-    providerVersion: () => "1.0.0",
+    agents: () => [...agents, ...shortLimitAgents],
+    providerVersion: () => openCodeVersion,
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () => Effect.void,
-      mcpToolCallLimitMs: () => toolCallLimitMs,
+      mcpToolCallLimitMs: (agentId) => (agentId === "agent-antigravity" ? toolCallLimitMs : null),
       mcpApproval: (agentId, prompt, signal) =>
         Effect.promise(() => {
           const entry = { agentId, prompt, signal };
@@ -514,14 +520,14 @@ try {
   });
 
   await step("a card that waits too long gives the visible results before the provider's own limit", async () => {
-    toolCallLimitMs = 15_300;
+    toolCallLimitMs = 360;
     answers.push(() => new Promise(() => undefined));
     const started = Date.now();
     assertKeptWithNote(await search("agent-antigravity", "mail"), "no answer in time");
-    toolCallLimitMs = null;
+    toolCallLimitMs = 180_000;
     const waited = Date.now() - started;
     assert.ok(waited < 5_000, `the answer came after ${waited} ms`);
-    return `answered after ${waited} ms with a limit of 300 ms`;
+    return `answered after ${waited} ms with a limit of 360 ms`;
   });
 
   await step("other omissions, write tools and other servers are not sent again", async () => {
@@ -543,9 +549,15 @@ try {
     return "3 calls, 3 upstream calls, no card";
   });
 
-  const toolCall = (name: string, args: DynamicRecord, owner?: string, startedAt?: number) => {
+  const toolCall = (
+    name: string,
+    args: DynamicRecord,
+    owner?: string,
+    startedAt?: number,
+    agentId = "agent-antigravity",
+  ) => {
     assert.ok(gateway);
-    return gateway.callTool(row, name, args, "agent-antigravity", owner, startedAt);
+    return gateway.callTool(row, name, args, agentId, owner, startedAt);
   };
 
   await step("openbot.tool_call gets the card in the chat that made the call", async () => {
@@ -595,6 +607,40 @@ try {
       ]);
     }
     return "Deny, nobody can answer with an empty text part, and a call that started 170 s ago";
+  });
+
+  await step("the card closes before the tool limit of each provider", async () => {
+    const waits: Array<[string, number]> = [
+      ["agent-kimi", 50],
+      ["agent-cursor", 50],
+      ["agent-copilot", 25],
+      ["agent-codex", 165],
+      ["agent-opencode", 165],
+    ];
+    for (const [agentId, seconds] of waits)
+      for (const [elapsed, cards] of [
+        [seconds - 5, 1],
+        [seconds + 1, 0],
+      ] as const) {
+        const askedBefore = asked.length;
+        const startedAt = Date.now() - elapsed * 1_000;
+        const outcome = await runCauseEffect(
+          toolCall("search_threads", { query: "mail" }, "thread-limit", startedAt, agentId),
+        );
+        assert.ok("result" in outcome, JSON.stringify(outcome));
+        assert.equal(asked.length - askedBefore, cards, `${agentId} after ${elapsed} s`);
+        assert.equal(JSON.stringify(outcome.result).includes(cards === 1 ? "released" : note), true);
+      }
+    return waits.map(([agentId, seconds]) => `${agentId}: ${seconds} s`).join(", ");
+  });
+
+  await step("OpenCode 1.x cannot wait for a slow answer, so it gets the visible items at once", async () => {
+    openCodeVersion = "1.19.6";
+    const askedBefore = asked.length;
+    assertKeptWithNote(await search("agent-opencode", "mail"), "OpenCode 1.x");
+    assert.equal(asked.length, askedBefore);
+    openCodeVersion = "2.6.7";
+    return "no card, the visible items and the note";
   });
 
   await step("openbot.tool_call that stops closes its card", async () => {

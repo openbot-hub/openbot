@@ -1,3 +1,4 @@
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
 export const OPENCODE_SENDS_MCP_FORMS_SINCE: string | null = null;
@@ -14,6 +15,28 @@ export function openCodeHidesMcpForms(version: string | null, sendsFormsSince: s
     if (part !== other) return part < other;
   }
   return false;
+}
+
+const LONG_HELD_CALL_MS = 180_000;
+const MINUTE_HELD_CALL_MS = 60_000;
+const UNKNOWN_HELD_CALL_MS = 30_000;
+const NO_HELD_CALL_MS = 0;
+
+const HELD_CALL_MS: Partial<Record<AgentProviderId, number>> = {
+  claude: LONG_HELD_CALL_MS,
+  codex: LONG_HELD_CALL_MS,
+  cline: MINUTE_HELD_CALL_MS,
+  cursor: MINUTE_HELD_CALL_MS,
+  grok: MINUTE_HELD_CALL_MS,
+  kimi: MINUTE_HELD_CALL_MS,
+  mistral: MINUTE_HELD_CALL_MS,
+  pi: MINUTE_HELD_CALL_MS,
+};
+
+export function heldCallLimitMs(provider: AgentProviderId | undefined, openCodeVersion: string | null): number {
+  if (provider !== "opencode") return (provider && HELD_CALL_MS[provider]) ?? UNKNOWN_HELD_CALL_MS;
+  const [major = 0] = (openCodeVersion === null ? null : versionParts(openCodeVersion)) ?? [];
+  return major >= 2 ? LONG_HELD_CALL_MS : NO_HELD_CALL_MS;
 }
 
 function versionParts(version: string): number[] | null {

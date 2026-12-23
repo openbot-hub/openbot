@@ -318,8 +318,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly compactsItself = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.compactsItself === true;
 
-  readonly mcpToolCallLimitMs = (externalThreadId: string): number | undefined =>
-    this.#flavorOf(sessionAgent(externalThreadId))?.mcpToolCallLimitMs;
+  readonly mcpToolCallLimitMs = (externalThreadId: string): number | undefined => {
+    const flavor = this.#flavorOf(sessionAgent(externalThreadId));
+    return flavor?.openCodeExecute === true ? 0 : flavor?.mcpToolCallLimitMs;
+  };
 
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;

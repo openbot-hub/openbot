@@ -28,7 +28,12 @@ import { Effect, Exit, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
 import { GoogleMcpUsage, isGooglePolicyRefusal, type McpToolMeter } from "../google-mcp-usage";
-import { googleServer, OPENCODE_SENDS_MCP_FORMS_SINCE, openCodeHidesMcpForms } from "../mcp-approval-filter";
+import {
+  googleServer,
+  heldCallLimitMs,
+  OPENCODE_SENDS_MCP_FORMS_SINCE,
+  openCodeHidesMcpForms,
+} from "../mcp-approval-filter";
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
 import { McpHandoffLog } from "../mcp-handoff-log";
@@ -199,8 +204,9 @@ export class McpGateway {
           }
         : {}),
       toolCallLimitMs: (agentKey) => {
-        const agentId = agentOf(agentKey)?.id;
-        return agentId === undefined ? null : (this.#hooks.mcpToolCallLimitMs?.(agentId) ?? null);
+        const agent = agentOf(agentKey);
+        const known = agent ? this.#hooks.mcpToolCallLimitMs?.(agent.id) : null;
+        return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
       },
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&

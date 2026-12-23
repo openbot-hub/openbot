@@ -114,7 +114,7 @@ export interface McpOAuthProxyOptions {
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
-  toolCallLimitMs?: (agentKey: string) => number | null;
+  toolCallLimitMs?: (agentKey: string) => number;
   client?: McpOAuthProxyClient;
 }
 
@@ -673,8 +673,8 @@ export class McpOAuthProxy {
     const need = approvalNeed(answer, call.name, googleServer(target.url));
     if (!need) return null;
     if (need.kind !== "withheld") return yield* this.#approve(approval, need);
-    const limit = this.#options.toolCallLimitMs?.(agentKey) ?? null;
-    const answerWithin = Math.min(WITHHELD_ANSWER_MS, limit === null ? WITHHELD_ANSWER_MS : limit - LIMIT_MARGIN_MS);
+    const limit = this.#options.toolCallLimitMs?.(agentKey) ?? 0;
+    const answerWithin = Math.min(WITHHELD_ANSWER_MS, limit - Math.min(LIMIT_MARGIN_MS, limit / 6));
     const left = startedAt + answerWithin - Date.now();
     const approved =
       left <= 0
