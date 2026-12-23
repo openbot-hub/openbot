@@ -88,10 +88,10 @@ function PublishForm({
     try {
       const list = await change(publishAction(page, next));
       const url = published ? undefined : list.pages.find((entry) => entry.id === page.id)?.publicUrl;
-      if (url) await copyToClipboard(url, "mobile.browser.notice.copyLinkFailed", t);
-      else void haptics.notification("success");
+      const copied = url !== undefined && (await copyToClipboard(url, "mobile.browser.notice.copyLinkFailed", t));
+      if (url === undefined) void haptics.notification("success");
       setFinished(true);
-      if (url) showConfirmSheet(t("dashboard.doc.linkCopied"), url);
+      if (copied) showConfirmSheet(t("dashboard.doc.linkCopied"), url);
     } catch (error) {
       void haptics.notification("error");
       fail(error, errorMessage(error, t("dashboard.error.change")));

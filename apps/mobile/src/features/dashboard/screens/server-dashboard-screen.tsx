@@ -122,12 +122,12 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const cards = query.data?.cards ?? NO_CARDS;
   const pages = list.data?.pages ?? NO_PAGES;
   const mainPageId = list.data?.mainPageId ?? null;
-  const listed = !pagesSupported || list.data !== undefined || list.isError;
+  const listed = !pagesSupported || list.data !== undefined || list.isFetched;
   const hasCards = query.data === undefined || cards.length > 0;
   const activePageId = activeDashboardPageId(pages, hasCards, selected, mainPageId);
   const pageQuery = useDashboardPage(serverId, activePageId);
   const page = pageQuery.data ?? null;
-  useRequestedPage(serverId, list.isFetchedAfterMount && !list.isFetching && list.data ? pages : null);
+  useRequestedPage(serverId, list.isFetchedAfterMount && !list.isFetching && list.isSuccess ? pages : null);
 
   const agentName = useCallback(
     (agentId: string) => agents.find((agent) => agent.serverId === serverId && agent.id === agentId)?.name,
@@ -250,9 +250,9 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const openLinkedPage = useCallback(
     (pageId: string) => {
       if (pages.some((entry) => entry.id === pageId)) selectView(pageId);
-      else showConfirmSheet(t("dashboard.error.pageDeleted"));
+      else showConfirmSheet(t(list.isSuccess ? "dashboard.error.pageDeleted" : "dashboard.error.load"));
     },
-    [pages, selectView, t],
+    [pages, list.isSuccess, selectView, t],
   );
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -298,7 +298,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       onSelect={selectView}
     />
   ) : null;
-  const listFailed = showsContent && list.isError && list.data === undefined;
+  const listFailed = showsContent && list.isFetched && list.data === undefined;
   const onRefresh = supported && online && query.data ? refresh : null;
 
   if (!showsContent || activePageId === null)
