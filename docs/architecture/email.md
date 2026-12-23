@@ -787,6 +787,10 @@ fails, the registry removes the countdown and the card waits for a person again.
 `ui-block-auto-answer-v1`, and the desktop with a joined server, see [servers](servers.md)) shows a
 normal card, and the host still sends at the end of the countdown.
 
+The result of a sent mail has `sentBy`: `person` when somebody pressed Send on the card, also during
+the countdown, and `countdown` when the host sent it. So an agent does not take a quick press for a
+send without a person.
+
 A person sees and changes the consent in the agent settings: "Send email without asking" in the
 desktop and web agent settings panel, and in Advanced › Behavior of the agent on the phone. The
 switch shows only while email is on. It uses `agent:admin:get-email-send` and
