@@ -127,6 +127,7 @@ const top = Bun.serve({
 <select id="unnamed"><option>Region one</option><option>Region two</option></select>
 <label>Region <select id="region"><option>North</option><option>South</option></select></label>
 <label>Card year <select id="year" autocomplete="cc-exp-year"><option>2027</option><option>2028</option></select></label>
+<p>Tell us your timezone here.</p><input id="zone-code" placeholder="Timezone code"><select id="zone" aria-label="Timezone"><option>UTC</option></select>
 <select id="reach" aria-label="Reach"><option>By phone or letter</option></select>
 <label>Phone <input id="phone"></label><label>Phone type <select id="phone-type"><option>Mobile</option><option>Desk</option></select></label>
 <select id="off" aria-label="Off" disabled><option>One</option><option>Two</option></select>
@@ -333,6 +334,21 @@ try {
     submit: false,
   });
   assert.match(typedAtReach, /^Error: This field is a dropdown/);
+  await page.locator("#name").focus();
+  const nameBefore = await page.locator("#name").inputValue();
+  const typedAtZone = await command("type at a dropdown name that is also in other texts", {
+    kind: "type",
+    tabId,
+    target: { text: "Timezone" },
+    text: "x",
+    submit: false,
+  });
+  assert.match(typedAtZone, /^Error: This field is a dropdown/);
+  assert.deepEqual(
+    [await page.locator("#name").inputValue(), await page.locator("#zone-code").inputValue()],
+    [nameBefore, ""],
+    "The refused text goes into no other field.",
+  );
   const typedNowhere = await command("type at no field", {
     kind: "type",
     tabId,

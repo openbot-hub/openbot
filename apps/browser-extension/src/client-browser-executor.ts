@@ -1084,11 +1084,12 @@ async function locate(
   id: number,
   target: ClientBrowserTarget,
   focus: boolean,
-  interactive = INTERACTIVE,
+  purpose: "click" | "type" | "select",
 ): Promise<Located> {
+  const interactive = purpose === "select" ? "select" : INTERACTIVE;
   const frame = frameOf(id, target);
   const gone = `No element matches ${targetWords(target)}. Take a new snapshot.`;
-  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive }, frame).catch(
+  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive, purpose }, frame).catch(
     (error: unknown) => {
       if (!frame || endsCommand(error)) throw error;
       return { found: false, reason: gone };
@@ -1134,7 +1135,7 @@ async function click(
   await context.allow("site", url, targetWords(target));
   await allowFrame(url, frameOf(id, target), targetWords(target), context);
   await attachForInput(id);
-  const found = await locate(id, target, false);
+  const found = await locate(id, target, false, "click");
   if (looksLikeGrant(url) || looksLikeGrant(found.href)) await context.allow("sign-in", url, found.label);
   if (found.download) await context.allow("download", url, found.href || found.label);
   await overlay(id, "click", found.x, found.y);
@@ -1159,13 +1160,7 @@ async function focusAllowedField(
   await context.allow("site", url, targetWords(target));
   await allowFrame(url, frame, targetWords(target), context);
   await attachForInput(id);
-  const interactive = command.kind === "select" ? DROPDOWNS : TYPED_INTO;
-  const found = await locate(id, target, false, interactive).catch(async (error: unknown) => {
-    if (command.kind === "select" || endsCommand(error)) throw error;
-    const other = await locate(id, target, false, DROPDOWNS);
-    if (other.dropdown) return other;
-    throw error;
-  });
+  const found = await locate(id, target, false, command.kind);
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
   if (found.password) await context.allow("password", site, found.label);
@@ -1173,7 +1168,7 @@ async function focusAllowedField(
   if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
-  await locate(id, target, true, interactive);
+  await locate(id, target, true, command.kind);
   return { found, frame };
 }
 
@@ -1342,9 +1337,6 @@ async function pressKey(id: number, key: string): Promise<void> {
 
 const INTERACTIVE =
   "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=textbox], [role=combobox], [role=searchbox], [contenteditable=''], [contenteditable=true]";
-
-const DROPDOWNS = "select";
-const TYPED_INTO = INTERACTIVE.replace(" select,", "");
 
 function pageSnapshot(input: { text: number; elements: number; interactive: string; start: number }) {
   const clean = (value: string, max: number) => {
@@ -1795,7 +1787,12 @@ function pageSelect(values: string[]) {
   };
 }
 
-function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; interactive: string }) {
+function pageLocate(input: {
+  target: ClientBrowserTarget;
+  focus: boolean;
+  interactive: string;
+  purpose: "click" | "type" | "select";
+}) {
   const { target } = input;
   const visible = (element: Element) => {
     const box = element.getBoundingClientRect();
@@ -1826,7 +1823,7 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
       .replace(/\s+/g, " ")
       .trim();
   const searchName = (element: Element) =>
-    element instanceof HTMLSelectElement && input.interactive !== "select"
+    element instanceof HTMLSelectElement && input.purpose === "click"
       ? (element.getAttribute("aria-label") || element.innerText || element.title).replace(/\s+/g, " ").trim()
       : nameOf(element);
   let element: Element | null = null;
@@ -1849,7 +1846,8 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
         element = candidate;
         break;
       }
-      if (!loose && name.includes(wanted)) loose = candidate;
+      const typesAtDropdown = input.purpose === "type" && candidate instanceof HTMLSelectElement;
+      if (!loose && !typesAtDropdown && name.includes(wanted)) loose = candidate;
     }
     element ??= loose;
     if (!element && document.body) {
