@@ -357,11 +357,11 @@ export function lexWrappedReply(
 
 export function inlineWrapperCount(token: Token): number {
   if (!WRAPPER_START.test(token.raw)) return 0;
-  let count = 0;
+  const wrappers: Token[] = [];
   void walkTokens([token], (child) => {
-    if (child.type === "inlineWrapper") count += 1;
+    if (child.type === "inlineWrapper") wrappers.push(child);
   });
-  return count;
+  return wrappers.length;
 }
 
 export function withoutWrapperTags(source: string): string {
