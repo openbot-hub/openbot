@@ -3079,13 +3079,20 @@ try {
     await reachOwnLimit(agent);
     return agent;
   };
+  const withoutNewAgents = async (run: () => Promise<unknown>) => {
+    const kept = new Set(store.list().map((agent) => agent.id));
+    const detail = await run();
+    for (const { id } of store.list().filter((agent) => !kept.has(agent.id)))
+      await runCauseEffect(service.deleteAgent(id));
+    return detail;
+  };
   const higherBackupCheck = (name: string, run: () => Promise<unknown>) =>
     check(name, async () => {
       await restart();
       failing([]);
       startClockControl();
       try {
-        return await run();
+        return await withoutNewAgents(run);
       } finally {
         stopClockControl();
         failing([]);
@@ -3382,6 +3389,22 @@ try {
     return { model: agentOf(agent.id).model };
   });
 
+  await higherBackupCheck("a failed move up does not count at the next limit of the own model", async () => {
+    const agent = await onFirstBackup("Step up next limit");
+    failing([PRIMARY]);
+    assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+    await passTime(12);
+    assert.deepEqual(await modelsOf(agent.id, ["fail again"]), [PRIMARY, BACKUP]);
+    failing([]);
+    await advanceClockUntil("the own model", () => agentOf(agent.id).provider === "codex", 3 * 60 * 60_000);
+    const noted = (await switchNotes(agent.id)).length;
+    await reachOwnLimit(agent);
+    assert.deepEqual(await modelsOf(agent.id, ["one"]), [PRIMARY], "The agent stays on the first backup.");
+    const notes = (await switchNotes(agent.id)).slice(noted);
+    assert.equal(notes.length, 1, `The agent switches one time: ${notes.join(" ")}`);
+    return { notes };
+  });
+
   const outageWork: Record<string, (agent: { id: string }, round: number) => Promise<void>> = {
     "a started chat turn": async (agent, round) => {
       const outcome = await send(agent.id, `act-then-fail ${round}`);
@@ -3457,7 +3480,7 @@ try {
     failing([]);
     startClockControl();
     try {
-      return await run(second.id);
+      return await withoutNewAgents(() => run(second.id));
     } finally {
       stopClockControl();
       failing([]);
@@ -3469,7 +3492,7 @@ try {
 
   await check("a first backup with no credits is not tried again by itself", () =>
     withSecondAccount(false, async (accountId) => {
-      const warmUp = await createCodex("Step up warm-up");
+      await createCodex("Step up warm-up");
       const agent = await create("StepUpSpent");
       await waitFor("the first turn of StepUpSpent to end", () =>
         service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
@@ -3502,7 +3525,6 @@ try {
       assert.deepEqual(models, [BACKUP, BACKUP, BACKUP], "The agent stays until the user adds credits.");
       assert.equal(readLog<CodexTurn>(codexLog).length, codexTurns, "The first backup gets no message.");
       assert.deepEqual(await switchNotes(agent.id), notes, "The agent does not switch again.");
-      await runCauseEffect(service.deleteAgent(warmUp.id));
       return { models };
     }),
   );

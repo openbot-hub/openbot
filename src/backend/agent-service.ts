@@ -6189,7 +6189,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             move.continuesStartedWork === true,
           );
           this.#usageLimits.trialStarted(agentId, usageLimitOf(agentModelChoice(moved)));
-          if (isHigherBackupMove(move.move)) this.#usageLimits.movedUp(agentId, usageLimitOf(agentModelChoice(moved)));
+          this.#usageLimits.moved(agentId, usageLimitOf(agentModelChoice(moved)), isHigherBackupMove(move.move));
           if (move.move === "pool" && move.input.provider) this.#refreshPoolInUse(move.input.provider);
           return true;
         }),

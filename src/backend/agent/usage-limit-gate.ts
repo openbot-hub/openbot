@@ -246,9 +246,10 @@ export class UsageLimitGate {
     return check === "confirmed" && this.#recovery.lastFailed(key) ? "unproven" : check;
   }
 
-  movedUp(agentId: string, limit: UsageLimitKey): void {
+  moved(agentId: string, limit: UsageLimitKey, up: boolean): void {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    this.#movesUp.set(agentId, { key, at: Date.now(), failed: false });
+    if (up) this.#movesUp.set(agentId, { key, at: Date.now(), failed: false });
+    else if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
   }
 
   movedUpTo(agentId: string, model: string | null, run?: RunAccount): boolean {
