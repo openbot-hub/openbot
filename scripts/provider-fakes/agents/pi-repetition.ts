@@ -80,8 +80,7 @@ function records(): string {
 function services(): string {
   return Array.from(
     { length: 400 },
-    (_, index) =>
-      `- name: svc-${index}\n  image: registry.example.com/team/service:latest\n  replicas: 1\n  restartPolicy: Always\n`,
+    (_, index) => `- name: svc-${index}\n  image: registry.example.com/team/service:latest\n  replicas: 1\n`,
   ).join("");
 }
 
