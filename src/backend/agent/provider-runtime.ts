@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type {
@@ -50,6 +50,7 @@ import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import { type AgentClient, AgentProcessExitError, type AgentProvider, knownProcessExitText } from "./../agent-client";
@@ -80,7 +81,7 @@ import { McpHandoffLog } from "./../mcp-handoff-log";
 import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
-import { type ProcessConfinement, piAgentDirectory } from "../process-confinement";
+import type { ProcessConfinement } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
 import {
   type AccountLoginCompletedResult,
@@ -232,6 +233,12 @@ function filesVersion(paths: readonly string[]): string {
       }
     })
     .join("|");
+}
+
+interface WatchedModelFiles {
+  readonly paths: readonly string[];
+  seen: string;
+  pending?: string;
 }
 
 function statsVersion(stats: { ino: number; size: number; mtimeMs: number }): string {
@@ -502,7 +509,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #heldListTimeouts = new Map<AgentProvider, unknown>();
   #modelsReadAt = 0;
   #catalogRefreshes = 0;
-  #piModelsFile: { path: string; seen: string; pending?: string } | null = null;
+  readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
@@ -1854,7 +1861,7 @@ export class ProviderRuntime implements ProviderPort {
   #checkProviderFiles(): void {
     if (this.#signInChecking) return;
     const candidates = [...this.#signInFiles].filter(([provider]) => this.#waitsForSignInFile(provider));
-    if (candidates.length === 0 && !this.#piModelsFile) return;
+    if (candidates.length === 0 && this.#modelFiles.size === 0) return;
     this.#signInChecking = true;
     Effect.runFork(
       this.#checkProviderFileVersions(candidates).pipe(
@@ -1884,63 +1891,85 @@ export class ProviderRuntime implements ProviderPort {
           : this.#startProvider(provider, { preserveCheckErrors: true })
       ).pipe(Effect.ignore, Effect.forkIn(this.#scope));
     }
-    const file = this.#piModelsFile;
-    const cli = this.#cli.get("pi");
-    if (!file || !cli || this.#relisting.has("pi") || !this.#canReadPiModels()) return;
-    const version = yield* readFilesVersion([file.path]);
-    const stable = file.pending === version;
-    file.pending = version;
-    if (!stable || version === file.seen || version === "unreadable") return;
-    if (file !== this.#piModelsFile || cli !== this.#cli.get("pi")) return;
-    if (this.#relisting.has("pi") || !this.#canReadPiModels() || this.#providerInUse("pi")) return;
-    this.#relisting.add("pi");
-    yield* this.#relistPiFile(cli, file, version).pipe(
-      Effect.ensuring(Effect.sync(() => this.#releaseRelisting("pi"))),
+    for (const [provider, files] of this.#modelFiles) yield* this.#checkModelFiles(provider, files);
+  });
+
+  readonly #checkModelFiles = Effect.fn("ProviderRuntime.checkModelFiles")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    files: WatchedModelFiles,
+  ) {
+    const cli = this.#cli.get(provider);
+    if (!cli || this.#relisting.has(provider) || !this.#canReadModelFiles(provider)) return;
+    const version = yield* readFilesVersion(files.paths);
+    const stable = files.pending === version;
+    files.pending = version;
+    if (!stable || version === files.seen || version.split("|").includes("unreadable")) return;
+    if (files !== this.#modelFiles.get(provider) || cli !== this.#cli.get(provider)) return;
+    if (this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider)) return;
+    this.#relisting.add(provider);
+    yield* this.#relistModelFiles(provider, cli, files, version).pipe(
+      Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider))),
       Effect.forkIn(this.#scope),
     );
   });
 
-  #watchPiModels(): void {
-    const directory = piAgentDirectory({ ...process.env, ...this.#credentials.agentEnvironment?.() });
-    const path = join(directory, "models.json");
-    this.#piModelsFile = { path, seen: filesVersion([path]) };
+  #watchModelFiles(provider: AgentProvider): void {
+    const paths = requireProviderDriver(provider).modelFiles?.({
+      ...process.env,
+      ...this.#credentials.agentEnvironment?.(),
+    });
+    if (paths) this.#modelFiles.set(provider, { paths, seen: filesVersion(paths) });
   }
 
-  #canReadPiModels(): boolean {
+  #canReadModelFiles(provider: AgentProvider): boolean {
     return (
       this.isReady() &&
       !this.#hooks.isStopping() &&
       !this.#providerRefresh &&
       !this.#catalogRefreshes &&
-      !this.#off.has("pi") &&
-      !this.#startFailures.has("pi") &&
-      !this.#ownSignedOut.has("pi") &&
-      !this.signInRequired("pi") &&
-      !this.#hooks.endpointsPending?.("pi") &&
-      !this.#environmentReloadPending.has("pi") &&
-      (this.#clients.has("pi") || this.wakesAfterIdleStop("pi"))
+      !this.#off.has(provider) &&
+      !this.#startFailures.has(provider) &&
+      !this.#ownSignedOut.has(provider) &&
+      !this.signInRequired(provider) &&
+      !(isCustomProviderHarness(provider) && this.#hooks.endpointsPending?.(provider)) &&
+      !this.#environmentReloadPending.has(provider) &&
+      (this.#clients.has(provider) || this.wakesAfterIdleStop(provider))
     );
   }
 
-  readonly #relistPiFile = Effect.fn("ProviderRuntime.relistPiFile")(function* (
+  readonly #relistModelFiles = Effect.fn("ProviderRuntime.relistModelFiles")(function* (
     this: ProviderRuntime,
+    provider: AgentProvider,
     cli: AgentCliInfo,
-    file: { path: string; seen: string },
+    files: WatchedModelFiles,
     version: string,
   ) {
-    const live = this.#clients.get("pi");
+    const live = this.#clients.get(provider);
     const revision = this.#hooks.captureConfigRevision();
     const readAt = this.#modelsReadAt;
-    const driver = requireProviderDriver("pi");
+    const driver = requireProviderDriver(provider);
+    const readOnce = (client: AgentClient) =>
+      this.#modelCatalog.read(
+        client,
+        driver.catalog,
+        this.#requestTimeoutMs,
+        provider === "pi" ? { localPiModels: true } : {},
+      );
     const read = (client: AgentClient) =>
-      this.#modelCatalog.read(client, driver.catalog, this.#requestTimeoutMs, { localPiModels: true });
+      driver.catalog?.partialListAtStart
+        ? readOnce(client).pipe(
+            Effect.andThen(Effect.sleep(PARTIAL_LIST_RECHECK_MS)),
+            Effect.andThen(Effect.suspend(() => readOnce(client))),
+          )
+        : readOnce(client);
     const discovery = () =>
       live
         ? read(live)
         : Effect.acquireUseRelease(
             providerStep(() =>
               this.#clientFactory
-                ? this.#clientFactory("pi", cli)
+                ? this.#clientFactory(provider, cli)
                 : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
             ),
             (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
@@ -1949,36 +1978,33 @@ export class ProviderRuntime implements ProviderPort {
     const isCurrent = () =>
       Effect.gen({ self: this }, function* () {
         return (
-          (yield* readFilesVersion([file.path])) === version &&
-          this.#piModelsFile === file &&
-          this.#clients.get("pi") === live &&
-          this.#cli.get("pi") === cli &&
+          (yield* readFilesVersion(files.paths)) === version &&
+          this.#modelFiles.get(provider) === files &&
+          this.#clients.get(provider) === live &&
+          this.#cli.get(provider) === cli &&
           this.#hooks.captureConfigRevision() === revision &&
           this.#modelsReadAt === readAt &&
-          this.#canReadPiModels() &&
-          !this.#providerInUse("pi")
+          this.#canReadModelFiles(provider) &&
+          !this.#providerInUse(provider)
         );
       });
     let result = yield* Effect.result(discovery());
     if (!(yield* isCurrent())) return;
     for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
       if (Result.isSuccess(result) && result.success.listed) break;
-      logger.warn("Pi did not list models after a local change.");
+      logger.warn("A provider did not list models after a local change.", { provider });
       yield* Effect.sleep(delayMs);
       if (!(yield* isCurrent())) return;
       result = yield* Effect.result(discovery());
       if (!(yield* isCurrent())) return;
     }
-    if (Result.isFailure(result) || !result.success.listed) {
-      file.seen = version;
-      return;
-    }
-    file.seen = version;
-    const previous = this.#modelCatalog.list().filter((model) => model.provider === "pi");
+    files.seen = version;
+    if (Result.isFailure(result) || !result.success.listed) return;
+    const previous = this.#modelCatalog.list().filter((model) => model.provider === provider);
     if (isDeepStrictEqual(previous, result.success.models)) return;
-    this.#modelCatalog.replaceProviderModels("pi", result.success.models);
+    this.#modelCatalog.replaceProviderModels(provider, result.success.models);
     this.#setStatus({});
-    this.#hooks.onModelsRelisted?.("pi", revision);
+    this.#hooks.onModelsRelisted?.(provider, revision);
   });
 
   #markSignInFilesSeen(provider: AgentProvider): void {
@@ -3744,7 +3770,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#signInCheck) clearInterval(this.#signInCheck);
     this.#signInCheck = null;
     this.#signInFiles.clear();
-    this.#piModelsFile = null;
+    this.#modelFiles.clear();
     this.#released.clear();
     this.#notFoundWithoutShell.clear();
     const loginClient = this.#codexLogin.dispose();
@@ -4545,7 +4571,7 @@ export class ProviderRuntime implements ProviderPort {
           });
           stage = "initialize";
           stageStartedAt = performance.now();
-          if (provider === "pi") yield* providerStep(() => this.#watchPiModels());
+          yield* providerStep(() => this.#watchModelFiles(provider));
           const candidate = yield* providerStep(() =>
             this.#clientFactory
               ? this.#clientFactory(provider, resolvedCli)
