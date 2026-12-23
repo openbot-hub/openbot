@@ -90,6 +90,8 @@ export const messages = {
   "composer.reply.cancel": "Batalkan balasan",
   "composer.attachment.remove": "Hapus {name}",
   "composer.attachment.adding": "Menambahkan {name}",
+  "composer.attachment.missing": "Tidak tersedia lagi. Lampirkan lagi.",
+  "composer.attachment.attachAgain": "Lampirkan lagi {name}",
   "composer.placeholder.hostSetup": "Selesaikan penyiapan penyedia di host Anda untuk memulai",
   "composer.placeholder.connectHost": "Hubungkan ke host Anda untuk memulai",
   "composer.placeholder.hostSleeping": "Server ini sedang tidur. Tekan tombol atau klik untuk mengaktifkannya",
@@ -150,6 +152,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",
   "composer.voice.silentMicrophoneHelp.mac":

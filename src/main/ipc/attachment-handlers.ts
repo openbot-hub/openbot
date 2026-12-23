@@ -16,6 +16,7 @@ import {
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
+  decodeFoundWorkspacePath,
   decodeSpreadsheetCellValue,
   decodeWorkspaceDirectory,
   type FileAction,
@@ -42,6 +43,10 @@ import {
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@openbot/contracts/team-protocol/workspace-directory-v1";
+import {
+  WORKSPACE_PATH_FIND_CAPABILITY,
+  WORKSPACE_PATH_FIND_ROUTE,
+} from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -102,6 +107,7 @@ export interface AttachmentIpcDependencies {
     | "prepareAttachments"
     | "prepareImportedAttachments"
     | "discardDraftAttachment"
+    | "findWorkspacePath"
     | "resolveSharedFile"
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
@@ -357,6 +363,20 @@ export function attachmentIpcHandlers({
             throw new Error(sourceText("error.team.workspaceDirectoryUnsupported"));
           return runCauseEffect(
             remoteServers.request(serverId, WORKSPACE_DIRECTORY_ROUTES.list, decodeWorkspaceDirectory, {
+              method: "POST",
+              body: { agentId: parsed.agentId, path: parsed.path },
+            }),
+          );
+        },
+      }),
+      findWorkspacePath: scopedHandler(parseOpenWorkspaceFile, {
+        local: async (parsed) => ({
+          path: await runCauseEffect(service.findWorkspacePath(parsed.agentId, parsed.path)),
+        }),
+        remote: async (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return { path: null };
+          return runCauseEffect(
+            remoteServers.request(serverId, WORKSPACE_PATH_FIND_ROUTE, decodeFoundWorkspacePath, {
               method: "POST",
               body: { agentId: parsed.agentId, path: parsed.path },
             }),
@@ -679,7 +699,7 @@ const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function*
   return yield* uploadRemoteFiles(remoteServers, serverId, files);
 });
 
-const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
+export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   input: ImportAttachmentsInput,

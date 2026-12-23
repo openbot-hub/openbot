@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Paket keahlian tidak boleh berisi tautan simbolis.",
-  "error.skill.expandedTooLarge": "Ukuran keahlian setelah diekstrak harus kurang dari 10 MB.",
+  "error.skill.expandedTooLarge": "Ukuran keahlian setelah diekstrak harus kurang dari {limit} MB.",
   "error.skill.irregularEntry": "Paket keahlian hanya boleh berisi file dan folder biasa.",
-  "error.skill.packageTooLarge": "Ukuran paket keahlian harus kurang dari 10 MB.",
+  "error.skill.packageTooLarge": "Ukuran paket keahlian harus kurang dari {limit} MB.",
   "error.skill.missingSkillFile": "Direktori utama paket keahlian harus berisi SKILL.md.",
   "error.skill.frontmatterMissing": "SKILL.md harus diawali dengan frontmatter YAML.",
   "error.skill.metadataInvalid": "Metadata SKILL.md tidak valid.",
@@ -31,6 +31,8 @@ export const messages = {
   "error.skill.notFound": "Keahlian tidak ditemukan.",
   "error.skill.disableModified":
     "Keahlian ini memiliki perubahan lokal. Simpan atau selaraskan kedua salinan penyedia sebelum menonaktifkannya.",
+  "error.skill.disableDifferentChanges":
+    "Keahlian ini diubah dengan dua cara yang berbeda. Minta agen menyimpan satu versi saja, lalu nonaktifkan keahlian ini lagi.",
   "error.skill.disableNeedsRepair": "Keahlian ini perlu diperbaiki sebelum dapat dinonaktifkan.",
   "error.skill.enableNeedsRepair": "Keahlian ini perlu diperbaiki sebelum dapat diaktifkan.",
   "error.skill.providerFolderOccupied":

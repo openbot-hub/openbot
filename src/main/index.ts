@@ -59,6 +59,7 @@ import {
 } from "./application-services";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
+import { allowSlowConnectionAttempts } from "./connection-attempt-timeout";
 import { guardConsoleOutput } from "./console-output";
 import type { ComputerUseAgentSession } from "./cua-driver-action-tap";
 import { type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
@@ -73,6 +74,7 @@ import {
   shouldAutoStartHost,
 } from "./development-profile";
 import { tintDevelopmentIcon } from "./development-worktree-icon";
+import { removeDevinDesktopShellEnvironment } from "./devin-desktop-environment";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { filePreviewPages } from "./file-preview-pages";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
@@ -165,6 +167,7 @@ import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
   BlockedWindowError,
+  bringBackMainWindow,
   configureApplicationMenu,
   createMainWindowController,
   createMainWindowHolder,
@@ -293,6 +296,8 @@ function reportMainProcessFailure(origin: "uncaughtException" | "unhandledReject
   Effect.runFork(crashTrace.flush());
 }
 
+allowSlowConnectionAttempts();
+
 try {
   trustSystemCertificates();
 } catch (error) {
@@ -309,6 +314,7 @@ const developmentRemoteRole =
 const developmentTestClientEnabled = !app.isPackaged && process.env.OPENBOT_DEV_TEST_CLIENT_ENABLED === "1";
 removeClaudeCodeSessionEnvironment(process.env);
 removeOrcaPaneEnvironment(process.env);
+removeDevinDesktopShellEnvironment(process.env);
 removeAppImageLaunchEnvironment(process.env, process.platform);
 const hostedServer = takeHostedServerEnvironment(process.env, app.isPackaged, process.platform);
 if (hostedServer) setDiskRestoreProbe(hostedDiskRestoreProbe());
@@ -579,6 +585,7 @@ const {
   forwardWorkflowNotice,
   forwardBrowserDisplayState,
   forwardUpdateStatus,
+  forwardComputerUseState,
   forwardUpdatePreference,
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
@@ -604,6 +611,7 @@ const {
   forwardAttachmentDownload,
   forwardAttachmentImportProgress,
   forwardInstanceTransferUploadProgress,
+  forwardInstanceTransferDownloadProgress,
   forwardOwnerTransfersChanged,
   forwardExtensionSignInRequestsChanged,
 } = createRendererForwarders({
@@ -867,6 +875,7 @@ function registerIpcHandlers({
   busyMessageMode,
   agentDefaults,
   agentMemoryLimit,
+  retention,
   memoryReview,
   skillLearning,
   browsingMemory,
@@ -1076,7 +1085,7 @@ function registerIpcHandlers({
         remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
-    ...skillIpcHandlers({ skills, pluginCatalog, getMainWindow: getDialogParent, translate: language.translate }),
+    ...skillIpcHandlers({ skills, pluginCatalog }),
     ...agentFolderIpcHandlers({
       folders: agentFolders,
       remoteServers,
@@ -1090,12 +1099,7 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...agentInstructionsIpcHandlers({ files: agentInstructions, remoteServers }),
-    ...hostedSiteIpcHandlers({
-      hostedSites,
-      remoteServers,
-      getMainWindow: getDialogParent,
-      translate: language.translate,
-    }),
+    ...hostedSiteIpcHandlers({ hostedSites, remoteServers }),
     ...githubConnectorIpcHandlers({ githubConnector, remoteServers, openExternal: openLink }),
     ...linkAccountIpcHandlers({ linkAccount }),
     ...nearWalletIpcHandlers({
@@ -1147,6 +1151,7 @@ function registerIpcHandlers({
       getMainWindow: getDialogParent,
       translate: language.translate,
       reportUploadProgress: forwardInstanceTransferUploadProgress,
+      reportDownloadProgress: forwardInstanceTransferDownloadProgress,
     }),
     ...updateIpcHandlers({
       updater,
@@ -1221,6 +1226,7 @@ function registerIpcHandlers({
       serverPersonality,
       serverSharedInstructions,
       agentMemoryLimit,
+      retention,
       memoryReview,
       skillLearning,
       browsingMemory,
@@ -1683,7 +1689,8 @@ if (!hasSingleInstanceLock) {
       hasMainWindow,
       started: services !== null,
     });
-    if (response === "present" && window) showMainWindow(window);
+    if (response === "present" && window && deepLink) showMainWindow(window);
+    else if (response === "present" && window) void bringBackMainWindow(window);
     else if (response === "reopen") reopenMainWindow();
     else if (response === "relaunch" && !relaunchRequested) {
       relaunchRequested = true;
@@ -1887,6 +1894,9 @@ if (!hasSingleInstanceLock) {
             status: "completed",
           });
       });
+      const stopProactivity = service.followUps.observe((memberId, activity) => {
+        if (memberId === host.channelActor().id) built.analytics.handleProactivity(activity);
+      });
       let webhookPrincipalId = built.webhookPrincipal();
       built.eventsRuntime.setAccountPrincipal(webhookPrincipalId);
       const refreshWebhookRoutes = (): void => {
@@ -1894,7 +1904,10 @@ if (!hasSingleInstanceLock) {
         if (principalId === webhookPrincipalId) return;
         webhookPrincipalId = principalId;
         built.eventsRuntime.setAccountPrincipal(principalId);
-        if (principalId !== null) built.eventsRuntime.syncRoutes({ all: true });
+        if (principalId !== null) {
+          built.eventsRuntime.syncRoutes({ all: true });
+          Effect.runFork(built.openbotMcp.resumePublicAddress());
+        }
       };
       built.centralAuth.on("changed", refreshWebhookRoutes);
       let webhookHostId = host.getStatus().serverId;
@@ -1908,6 +1921,7 @@ if (!hasSingleInstanceLock) {
       };
       teardown.push(0, "event service listeners", () => {
         stopFollowUps();
+        stopProactivity();
         service.off("event", onAgentEvent);
         remoteServers.off("agent", forwardAgentEvent);
         remoteServers.off("changed", forwardServers);
@@ -1991,6 +2005,7 @@ if (!hasSingleInstanceLock) {
         logger.warn("Unable to start the selected server's connection:", toLogValue(error)),
       );
       updater.on("status", forwardUpdateStatus);
+      built.cuaDriver.onStateChanged(forwardComputerUseState);
       updater.on("status", (status) => {
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
         logger.error("OpenBot update install failed after shutdown preparation and will exit now.");
@@ -2439,7 +2454,7 @@ function reopenMainWindow(page?: "settings" | "updates"): void {
   void windows
     .ensureMainWindow()
     .then((window) => {
-      showMainWindow(window);
+      void bringBackMainWindow(window);
       if (page === "settings") sendToRenderer(window, IPC_ENDPOINTS.app.openSettings);
       if (page === "updates") sendToRenderer(window, IPC_ENDPOINTS.app.openUpdateSettings);
     })

@@ -737,6 +737,10 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendUpdateStatus(window, status);
   }
 
+  function forwardComputerUseState(state: import("@openbot/contracts/ipc").ComputerUseState): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.computerUse.stateChanged, state);
+  }
+
   function forwardUpdatePreference(preference: import("@openbot/contracts/ipc").UpdatePreference): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.update.preference, preference);
   }
@@ -867,6 +871,13 @@ export function createRendererForwarders({
     for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.instanceTransfer.uploadProgress, progress);
   }
 
+  function forwardInstanceTransferDownloadProgress(
+    progress: import("@openbot/contracts/ipc").InstanceTransferUploadProgress,
+  ): void {
+    for (const target of appWindows())
+      sendToRenderer(target, IPC_ENDPOINTS.instanceTransfer.downloadProgress, progress);
+  }
+
   function forwardOwnerTransfersChanged(): void {
     const window = getMainWindow();
     if (!window || window.isDestroyed()) return;
@@ -893,6 +904,7 @@ export function createRendererForwarders({
     forwardMachineAlert,
     forwardBrowserDisplayState,
     forwardUpdateStatus,
+    forwardComputerUseState,
     forwardUpdatePreference,
     forwardVoiceModelStatus,
     forwardVoiceStreamTranscript,
@@ -918,6 +930,7 @@ export function createRendererForwarders({
     forwardAttachmentDownload,
     forwardAttachmentImportProgress,
     forwardInstanceTransferUploadProgress,
+    forwardInstanceTransferDownloadProgress,
     forwardOwnerTransfersChanged,
     forwardExtensionSignInRequestsChanged,
   };

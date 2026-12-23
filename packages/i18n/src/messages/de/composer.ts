@@ -91,6 +91,8 @@ export const messages = {
   "composer.reply.cancel": "Antwort abbrechen",
   "composer.attachment.remove": "{name} entfernen",
   "composer.attachment.adding": "{name} wird hinzugefügt",
+  "composer.attachment.missing": "Nicht mehr verfügbar. Erneut anhängen.",
+  "composer.attachment.attachAgain": "{name} erneut anhängen",
   "composer.placeholder.hostSetup": "Schließe die Einrichtung des Anbieters auf deinem Host ab, um zu beginnen",
   "composer.placeholder.connectHost": "Verbinde dich mit deinem Host, um zu beginnen",
   "composer.placeholder.hostSleeping": "Dieser Server ruht. Drücke eine Taste oder klicke, um ihn aufzuwecken",
@@ -155,6 +157,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Das Sprachmodell konnte nicht vorbereitet werden. Versuche es erneut.",
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
+  "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneHelp.mac":

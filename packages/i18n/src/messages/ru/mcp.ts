@@ -109,6 +109,7 @@ export const messages = {
   "mcp.panel.notTested": "Ещё не проверено.",
   "mcp.panel.signIn": "Войти",
   "mcp.panel.signOut": "Выйти",
+  "mcp.panel.alreadySignedIn": "OpenBot уже вошёл в {name}. Чтобы войти снова, выберите «Выйти», а затем «Войти».",
   "mcp.panel.cancelSignIn": "Отменить вход",
   "mcp.panel.useAddress": "Использовать этот адрес",
   "mcp.panel.signInTo": "Войти в {name}",
@@ -125,6 +126,7 @@ export const messages = {
     many: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
     other: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
   },
+  "mcp.panel.addSignInApp": "Добавить приложение входа",
   "mcp.panel.appTitle": "Приложение входа",
   "mcp.panel.appDescription":
     "Используйте OAuth-приложение, которое вы зарегистрировали у провайдера сервера. OpenBot использует его, когда сервер не может сам зарегистрировать OpenBot. Оставьте поле пустым, чтобы OpenBot зарегистрировался сам.",

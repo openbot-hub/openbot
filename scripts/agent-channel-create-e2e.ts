@@ -150,6 +150,7 @@ interface ChannelToolArgs {
   query?: string;
   hue?: number;
   key?: string;
+  quote?: string;
 }
 
 interface ToolLog {
@@ -491,6 +492,60 @@ try {
   });
   pass("An unknown channel is refused", !unknown.success && unknown.text.includes("list_channels"), unknown.text);
 
+  const savedText = { name: channelOf(channelId).name, title: channelOf(channelId).title };
+  const astralName = `🏭${"x".repeat(79)}`;
+  const astralTitle = `🏭${"t".repeat(119)}`;
+  const tooLongName = await callFromChat("name over 80 units", lead.id, "update_channel", {
+    channelId,
+    name: astralName,
+  });
+  pass(
+    "A name of 80 code points and 81 UTF-16 units is refused",
+    !tooLongName.success &&
+      tooLongName.text.includes("name has 81 characters. Reduce it to 80 characters or fewer.") &&
+      channelOf(channelId).name === savedText.name,
+    tooLongName.text,
+  );
+  channels().store.update({ ...channelOf(channelId), name: astralName, title: astralTitle });
+  const cutName = astralName.slice(0, 80);
+  const cutTitle = astralTitle.slice(0, 120);
+  pass(
+    "A stored name and title over the limit open cut at a code point border",
+    channelOf(channelId).name === cutName && channelOf(channelId).title === cutTitle,
+    JSON.stringify(channelOf(channelId).name),
+  );
+  const listedLong = await callFromChat("list with a long stored name", lead.id, "list_channels", {});
+  pass(
+    "list_channels works with a long stored name",
+    listedLong.success && listedLong.text.includes(channelId),
+    listedLong.text,
+  );
+  channels().store.rebuild(channelId);
+  pass("A replay of the long stored name opens the channel", channelOf(channelId).name === cutName);
+  const archivedLong = await callFromChat("archive a long stored name", lead.id, "update_channel", {
+    channelId,
+    archived: true,
+  });
+  const restoredLong = await callFromChat("restore a long stored name", lead.id, "update_channel", {
+    channelId,
+    archived: false,
+  });
+  pass(
+    "A channel with a long stored name can be archived and restored",
+    archivedLong.success && restoredLong.success && !channelOf(channelId).archived,
+    `${archivedLong.text}\n${restoredLong.text}`,
+  );
+  const renamedLong = await callFromChat("rename a long stored name", lead.id, "update_channel", {
+    channelId,
+    name: savedText.name,
+    title: savedText.title,
+  });
+  pass(
+    "A channel with a long stored name can be renamed",
+    renamedLong.success && channelOf(channelId).name === savedText.name,
+    renamedLong.text,
+  );
+
   const fromChannel = async (
     name: string,
     tool: string,
@@ -534,6 +589,21 @@ try {
     !ownChannel.success && ownChannel.text.includes("channel_add_member") && channelOf(channelId).name === "release",
     ownChannel.text,
   );
+  const finished = channels()
+    .store.messages(channelId)
+    .find((message) => message.author.kind === "agent" && message.message.text === "Done.");
+  pass("The channel has a finished agent message to quote", finished?.message.status === "completed");
+  for (const [name, args] of [
+    ["pin by quote in a channel", { quote: "Done." }],
+    ["pin with no quote in a channel", {}],
+  ] as const) {
+    const pinInChannel = await fromChannel(name, "pin_message", args, PERSON);
+    pass(
+      `The tool says that a channel keeps no pins: ${name}`,
+      !pinInChannel.success && pinInChannel.text.includes("This chat keeps no pins"),
+      pinInChannel.text,
+    );
+  }
   const countBeforeTask = channelCount();
   const createdInTask = await fromChannel(
     "create from a channel task",
@@ -690,6 +760,40 @@ try {
     "request_api_key shows its form in a channel task, and the answer saves the key to the Vault",
     fromForm.success && vaultKey("FORM_TOKEN") === formKey && !fromForm.text.includes(formKey),
     fromForm.text,
+  );
+
+  const saveOwnKey = (name: string, key: string) =>
+    runCauseEffect(vault.items.saveApiKey({ name, key }, { id: lead.id, name: lead.name }, true));
+  await saveOwnKey("FORM_TOKEN", "e2e-own-key-35833-d4");
+  const removedOverShared = await callFromChat("remove an own key over a shared key", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+  });
+  pass(
+    "Removing an own key says that a Vault key with the same name remains (#35833)",
+    removedOverShared.success &&
+      removedOverShared.text.includes('"status":"removed"') &&
+      removedOverShared.text.includes("Server settings > Vault") &&
+      !removedOverShared.text.includes(formKey) &&
+      vaultKey("FORM_TOKEN") === formKey,
+    removedOverShared.text,
+  );
+  const removedShared = await callFromChat("remove a shared key", lead.id, "remove_api_key", { name: "FORM_TOKEN" });
+  pass(
+    "An agent cannot remove a Vault key that other agents use",
+    !removedShared.success &&
+      removedShared.text.includes("Server settings > Vault") &&
+      vaultKey("FORM_TOKEN") === formKey,
+    removedShared.text,
+  );
+  await saveOwnKey("OWN_TOKEN", "e2e-own-key-35833-e5");
+  const removedOwn = await callFromChat("remove an own key", lead.id, "remove_api_key", { name: "OWN_TOKEN" });
+  pass(
+    "Removing the only key with a name gives no note about the Vault",
+    removedOwn.success &&
+      removedOwn.text.includes('"status":"removed"') &&
+      !removedOwn.text.includes("Vault") &&
+      vaultKey("OWN_TOKEN") === undefined,
+    removedOwn.text,
   );
 
   const beforeRun = toolLogs().length;

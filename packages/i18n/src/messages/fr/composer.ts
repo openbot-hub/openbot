@@ -92,6 +92,8 @@ export const messages = {
   "composer.reply.cancel": "Annuler la réponse",
   "composer.attachment.remove": "Retirer {name}",
   "composer.attachment.adding": "Ajout de {name}",
+  "composer.attachment.missing": "N’est plus disponible. Joignez-le à nouveau.",
+  "composer.attachment.attachAgain": "Joindre à nouveau {name}",
   "composer.placeholder.hostSetup": "Terminez la configuration du fournisseur sur votre hôte pour commencer",
   "composer.placeholder.connectHost": "Connectez-vous à votre hôte pour commencer",
   "composer.placeholder.hostSleeping": "Ce serveur est en veille. Appuyez sur une touche ou cliquez pour le réveiller",
@@ -155,6 +157,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneHelp.mac":

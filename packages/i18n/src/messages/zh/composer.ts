@@ -82,6 +82,8 @@ export const messages = {
   "composer.reply.cancel": "放弃回复",
   "composer.attachment.remove": "去掉 {name}",
   "composer.attachment.adding": "正在添加 {name}",
+  "composer.attachment.missing": "已不可用。请重新附加。",
+  "composer.attachment.attachAgain": "重新附加 {name}",
   "composer.placeholder.hostSetup": "请先在主机上完成服务商设置",
   "composer.placeholder.connectHost": "请先连接到主机",
   "composer.placeholder.hostSleeping": "该服务器正在休眠。按任意键或点击即可唤醒",
@@ -138,6 +140,7 @@ export const messages = {
   "composer.voice.prepareFailed": "无法准备语音模型。请重试。",
   "composer.voice.noSpeechRecorded": "未录到语音。",
   "composer.voice.noSpeechDetected": "没有听到语音。",
+  "composer.voice.transcriptTooShort": "此录音只转写了一小部分。",
   "composer.voice.silentMicrophone": "麦克风“{microphone}”没有传来声音。",
   "composer.voice.silentMicrophoneUnnamed": "麦克风没有传来声音。",
   "composer.voice.silentMicrophoneHelp.mac":

@@ -72,6 +72,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Halaman ini menyatakan",
   "browser.liveView.dialog.waiting": "Halaman menunggu jawaban Anda.",
   "browser.liveView.dialog.ok": "Oke",
+  "browser.liveView.files.site": "Unggah ke {site}",
+  "browser.liveView.files.page": "Unggah ke halaman ini",
+  "browser.liveView.files.choose": "Pilih dari komputer ini…",
+  "browser.liveView.files.failed": "File tidak dapat ditambahkan ke halaman ini. Coba lagi.",
   "browser.previews.label": "Pratinjau browser",
   "browser.previews.resize": "Ubah ukuran panel kanan",
   "browser.previews.empty": "Tidak ada tab browser",
@@ -265,7 +269,12 @@ export const messages = {
   "browser.location.block": "Blokir",
   "browser.location.allow": "Izinkan",
   "browser.location.allowAlways": "Selalu izinkan",
-  "browser.location.unavailable": "Gagal mendapatkan lokasi perangkat ini.",
+  "browser.location.retry":
+    "Gagal mendapatkan lokasi perangkat ini. Klik Izinkan untuk mencoba lagi, atau klik Blokir.",
+  "browser.location.denied":
+    "Perangkat ini tidak membagikan lokasinya. Aktifkan lokasi untuk OpenBot di pengaturan perangkat atau browser ini, lalu klik Izinkan lagi. Untuk menghentikan permintaan, klik Blokir.",
+  "browser.location.deniedMac":
+    "Mac ini tidak membagikan lokasinya. Buka Pengaturan Sistem > Privasi & Keamanan > Layanan Lokasi, aktifkan Layanan Lokasi dan OpenBot, lalu klik Izinkan lagi. Untuk menghentikan permintaan, klik Blokir.",
   "browser.location.answerFailed": "Gagal menjawab permintaan lokasi.",
   "browser.elementNotes.pick": "Komentari elemen",
   "browser.elementNotes.list": "Catatan pada elemen halaman",

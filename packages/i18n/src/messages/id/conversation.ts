@@ -53,6 +53,10 @@ export const messages = {
   "conversation.header.modelNextTurn": "Setelah giliran ini",
   "conversation.header.modelNextTurnDetail":
     "{running} menyelesaikan giliran ini. {next} mulai pada giliran berikutnya.",
+  "conversation.header.modelAfterThreads": "Setelah utas samping",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelKeepRunning": "Pertahankan {running}",
   "conversation.sidePanel.label": "Panel samping",
   "conversation.sidePanel.open": "Buka panel samping",
   "conversation.sidePanel.close": "Tutup panel samping",
@@ -86,6 +90,7 @@ export const messages = {
   "conversation.threads.empty": "Belum ada utas",
   "conversation.threads.waitingCount": "Menunggu Anda: {count}",
   "conversation.threads.allUnread": "Semua utas, balasan baru",
+  "conversation.threads.notShownCount": { other: "{count} utas" },
   "conversation.threads.open": "Buka utas",
   "conversation.threads.current": "Utas: {title}",
   "conversation.threads.actions": "Tindakan utas",

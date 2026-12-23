@@ -34,6 +34,7 @@ import {
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
+import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import {
@@ -46,6 +47,7 @@ import {
   questionContextRows,
   visualUpdate,
 } from "../narration-rows";
+import { createPlacedPages } from "../placed-pages";
 import {
   expandRoutineRunGroups,
   groupRoutineRunMarkers,
@@ -177,32 +179,40 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       equals: (previous, next) => previous === next || (!!previous && !!next && sameList(previous, next)),
     }),
   );
-  const shownMessages = createMemo(() => {
-    const progressUpdates = deps.props.responseStyle === "natural";
-    const narration = rowNarration();
-    const turnRowsList: AgentMessage[][] = [];
-    const listed = chatMessages().flatMap((message, index) => {
-      if (message.kind === "thinking") {
-        const rows = narration[index]?.() ?? shownProgressRows(message);
-        const showsSteps =
-          message.turnId &&
-          !thinkingRowHiddenTurns().has(message.turnId) &&
-          (message.items?.some((item) => item.trim()) || quietRunStepsRow(message));
-        const turnRows = showsSteps ? [...rows, message] : rows;
-        turnRowsList.push(turnRows);
-        return deps.props.channel ? [] : turnRows;
-      }
-      if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
-      return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
-    });
-    const shown = deps.props.channel
-      ? placeTurnRowsByTime(listed, turnRowsList)
-      : placeUpdatesAfterSteers(listed, turnRowsList);
-    const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
-    return summarizeHostedSiteMessages(
-      withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
-    );
-  });
+  const hasStepText = (message: AgentMessage): boolean => message.items?.some((item) => item.trim()) === true;
+  const rowStepText = mapArray(chatMessages, (message) =>
+    createMemo(() => message.kind === "thinking" && hasStepText(message)),
+  );
+  const shownMessages = createMemo(
+    () => {
+      const progressUpdates = deps.props.responseStyle === "natural";
+      const narration = rowNarration();
+      const stepText = rowStepText();
+      const turnRowsList: AgentMessage[][] = [];
+      const listed = chatMessages().flatMap((message, index) => {
+        if (message.kind === "thinking") {
+          const rows = narration[index]?.() ?? shownProgressRows(message);
+          const showsSteps =
+            message.turnId &&
+            !thinkingRowHiddenTurns().has(message.turnId) &&
+            ((stepText[index]?.() ?? hasStepText(message)) || quietRunStepsRow(message));
+          const turnRows = showsSteps ? [...rows, message] : rows;
+          turnRowsList.push(turnRows);
+          return deps.props.channel ? [] : turnRows;
+        }
+        if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
+        return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
+      });
+      const shown = deps.props.channel
+        ? placeTurnRowsByTime(listed, turnRowsList)
+        : placeUpdatesAfterSteers(listed, turnRowsList);
+      const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
+      return summarizeHostedSiteMessages(
+        withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
+      );
+    },
+    { equals: sameList },
+  );
   const routineRunTurns = createMemo(() => routineRunTurnMessages(chatMessages(), shownMessages()));
   const userRowSeenAt = new Map<string, number>();
   let waitingQuestion:
@@ -304,6 +314,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     ];
     return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
   });
+  const placedPages = createPlacedPages(
+    drawnMessages,
+    untrack(() => conversationRuntime(deps.props).visualPage),
+  );
+  const listedMessages = createMemo(() => {
+    const { replyByPage } = placedPages();
+    return replyByPage.size ? drawnMessages().filter((message) => !replyByPage.has(message.id)) : drawnMessages();
+  });
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
     const key = routineRunToggleKey(marker);
     setOpenRoutineRuns((open) => new Map(open).set(key, marker.expanded !== true));
@@ -335,7 +353,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     if (!firstUnreadMessageId) return firstUnreadMessageId;
     const start = deps.props.messages.findIndex((message) => message.id === firstUnreadMessageId);
     if (start < 0) return firstUnreadMessageId;
-    const rows = drawnMessages();
+    const rows = listedMessages();
     const meeting = rows.find((row) => row.meetTranscript?.ids.includes(firstUnreadMessageId));
     if (meeting) return meeting.id;
     const index = rows.findIndex((row) => row.id === firstUnreadMessageId);
@@ -366,7 +384,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const messages = markOpenAgentMessages(drawnMessages(), openAgentMessages(), updateAnswers());
+    const messages = markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers());
     const boundary =
       startedAt === undefined
         ? -1
@@ -389,6 +407,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     });
     timelineMessages().forEach((message, index) => {
       for (const id of groupedMessageIds(message)?.split(" ") ?? []) if (!indexes.has(id)) indexes.set(id, index);
+      for (const id of placedPages().pagesByReply.get(message.id) ?? []) indexes.set(id, index);
     });
     return indexes;
   });
@@ -675,6 +694,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     clearNewMessages,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,

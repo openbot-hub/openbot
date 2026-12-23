@@ -51,6 +51,10 @@ export const messages = defineMessages("conversation", {
   "conversation.header.modelsUnavailable": "Models are available after an agent CLI connects.",
   "conversation.header.modelNextTurn": "After this turn",
   "conversation.header.modelNextTurnDetail": "{running} finishes this turn. {next} starts with the next one.",
+  "conversation.header.modelAfterThreads": "After side threads",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} starts when the side threads finish. Until then, new messages wait.",
+  "conversation.header.modelKeepRunning": "Keep {running}",
   "conversation.sidePanel.label": "Side panel",
   "conversation.sidePanel.open": "Open side panel",
   "conversation.sidePanel.close": "Close side panel",
@@ -84,6 +88,7 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.empty": "No threads yet",
   "conversation.threads.waitingCount": "Waiting for you: {count}",
   "conversation.threads.allUnread": "All threads, new replies",
+  "conversation.threads.notShownCount": { one: "{count} thread", other: "{count} threads" },
   "conversation.threads.open": "Open threads",
   "conversation.threads.current": "Thread: {title}",
   "conversation.threads.actions": "Thread actions",

@@ -85,6 +85,8 @@ export const messages = {
   "composer.reply.cancel": "ביטול התשובה",
   "composer.attachment.remove": "הסרת {name}",
   "composer.attachment.adding": "מוסיף את {name}",
+  "composer.attachment.missing": "כבר לא זמין. צרפו אותו שוב.",
+  "composer.attachment.attachAgain": "לצרף שוב את {name}",
   "composer.placeholder.hostSetup": "יש להשלים את הגדרת הספק במארח כדי להתחיל",
   "composer.placeholder.connectHost": "יש להתחבר למארח כדי להתחיל",
   "composer.placeholder.hostSleeping": "השרת במצב שינה. אפשר ללחוץ על מקש או ללחוץ כדי להעיר אותו",
@@ -144,6 +146,7 @@ export const messages = {
   "composer.voice.prepareFailed": "לא ניתן להכין את מודל הקול. יש לנסות שוב.",
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
+  "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",
   "composer.voice.silentMicrophoneHelp.mac":

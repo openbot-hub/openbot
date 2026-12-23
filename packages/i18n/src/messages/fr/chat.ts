@@ -15,6 +15,7 @@ export const messages = {
   "chat.activity.status": "{name} travaille : {label}",
   "chat.activity.waitingFor": "En attente de {provider}…",
   "chat.activity.backgroundWork": "En attente du travail en arrière-plan…",
+  "chat.activity.stopBackgroundWork": "Arrêter les tâches de fond",
   "chat.activity.waitingStatus": "{name} attend {provider}",
   "chat.activity.retryWait": "{provider} est occupé. Prochain essai dans {time}",
   "chat.activity.retryNow": "Nouvel essai avec {provider}…",
@@ -114,6 +115,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} réponses reçues sur {total}",
   "chat.awaiting.ended": "Demandes terminées",
+  "chat.awaiting.allIn": "Toutes les réponses reçues",
   "chat.awaiting.endedCount": "{done} réponses · {failed} échecs",
   "chat.awaiting.endedSummary": "{done} réponses, {failed} échecs",
   "chat.awaiting.state.asked": "Demandé",
@@ -574,8 +576,7 @@ export const messages = {
   "chat.reference.open.tab": "Afficher l’onglet du navigateur {name}",
   "chat.reference.open.thread": "Ouvrir le fil {name}",
   "chat.feedbackSent.title": "Merci pour votre retour 🙏",
-  "chat.feedbackSent.badge": "Envoyé",
-  "chat.feedbackSent.body": "L'équipe OpenBot va le lire et s'en occuper 💜",
+  "chat.feedbackSent.body": "L'équipe OpenBot va le lire. Si c'est déjà signalé, nous le relierons à cette issue 💜",
   "chat.feedbackSent.openNamed": "Ouvrir l'issue #{number} sur GitHub",
   "chat.feedbackSent.remove": "Supprimer",
   "chat.feedbackSent.removeConfirm":
@@ -601,8 +602,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot ne trouve pas ce rapport dans la conversation.",
   "chat.feedbackSent.removeMoved":
     "OpenBot ne peut pas supprimer ce rapport. Il a été déplacé ailleurs sur GitHub. Demandez à l'équipe OpenBot de le supprimer.",
+  "chat.feedbackKnown.title": "Nous suivons déjà ce sujet",
+  "chat.feedbackKnown.body": "Quelqu'un l'a déjà signalé. Votre rapport aide l'équipe à voir si c'est fréquent.",
+  "chat.feedbackKnown.issueBody": "Votre rapport est lié à l'issue #{number}. Suivez l'avancement là-bas.",
+  "chat.feedbackDone.title": "C'est fait 🎉",
+  "chat.feedbackDone.body": "Vous l'aurez avec la dernière version d'OpenBot ou avec la prochaine.",
+  "chat.feedbackDone.versionBody": "C'est dans OpenBot {version}. Mettez OpenBot à jour pour l'avoir.",
   "chat.feedbackWithdrawn.title": "Rapport supprimé",
-  "chat.feedbackWithdrawn.badge": "Supprimé",
   "chat.feedbackWithdrawn.body":
     "Votre rapport n’est plus sur GitHub. Pour envoyer un rapport corrigé, demandez-le à l’agent.",
   "chat.remoteContent.pictureNotLoaded":
@@ -614,4 +620,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Affichée sans scripts ni contenu distant, car le contenu distant est désactivé sur ce serveur.",
   "chat.remoteContent.runPage": "Lancer la page",
+  "chat.teammateReply.status": "Statut",
+  "chat.teammateReply.result": "Résultat",
+  "chat.teammateReply.evidence": "Preuve",
+  "chat.teammateReply.unblock": "Pour débloquer",
+  "chat.teammateReply.next": "Étape suivante",
+  "chat.teammateReply.done": "terminé",
+  "chat.teammateReply.partial": "partiel",
+  "chat.teammateReply.blocked": "bloqué",
+  "chat.teammateReply.paused": "en pause",
+  "chat.teammateReply.noReply": "sans réponse",
 } as const satisfies PartialTranslation<typeof source>;

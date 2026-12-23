@@ -18,7 +18,6 @@ import type {
   CreateTeamInviteInput,
   DirectConversationPage,
   DirectConversationPageAnchor,
-  DirectConversationSnapshot,
   DirectMessageRealtimeEvent,
   DirectThreadSummary,
   DirectTypingInput,
@@ -110,7 +109,7 @@ import {
 } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { memberAuditChanges, memberAuditName, type ServerAuditStore } from "./server-audit-store";
-import { OWNER_PIN_KEY, type SidebarPinStore } from "./sidebar-pin-store";
+import { OWNER_PIN_KEY, type SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import type {
   TeamApiAgentNotificationLevels,
   TeamApiNotificationRules,
@@ -129,6 +128,8 @@ export const DEVELOPMENT_REMOTE_CLIENT_USERNAME = "openbot-dev-client";
 
 const logger = createOpenBotLogger("host-service");
 const REMOTE_CONTROL_QUESTION_MS = 30_000;
+const CONNECTED_MEMBER_DIRECTORY_GAP_MS = 60_000;
+const CONNECTED_DIRECTORY_RECHECK_MS = 5 * 60_000;
 
 interface HostEvents {
   changed: [status: HostStatus];
@@ -211,7 +212,13 @@ interface HostServiceOptions {
   agents: ForwardedApiOptions["agents"] &
     Pick<
       AgentService,
-      "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask" | "tasksForReader"
+      | "adoptConversationReads"
+      | "branchTask"
+      | "listTaskReads"
+      | "markTaskRead"
+      | "readTask"
+      | "tasksForReader"
+      | "uploadDraftsToBrowser"
     >;
   agentsReady: NonNullable<ForwardedApiOptions["agentsReady"]>;
   skills: NonNullable<ForwardedApiOptions["skills"]>;
@@ -374,6 +381,9 @@ export class HostService extends EventEmitter<HostEvents> {
   #boundAccountId: string | null | undefined = undefined;
   #legacyCredentialRemoved = false;
   #adoptedReaderKey: string | null = null;
+  #directoryReadAt = 0;
+  #directoryRecheck: Fiber.Fiber<never> | null = null;
+  readonly #appSenders = new WeakSet<ConversationMessageSender>();
   readonly #remoteControlStreams = new Map<string, string>();
 
   constructor(options: HostServiceOptions) {
@@ -444,6 +454,11 @@ export class HostService extends EventEmitter<HostEvents> {
       onInput: () => {
         this.#lastBrowserViewInputAt = Date.now();
       },
+      uploadFiles: (tabId, attachmentIds, assign) => options.agents.uploadDraftsToBrowser(tabId, attachmentIds, assign),
+      discardFiles: (attachmentIds) =>
+        Effect.forEach(attachmentIds, (id) => options.agents.discardDraftAttachment(id).pipe(Effect.ignore), {
+          discard: true,
+        }),
     });
     const sendLiveActivityPush = options.sendLiveActivityPush;
     const sendAndroidLiveUpdate = options.sendAndroidLiveUpdate;
@@ -1215,6 +1230,7 @@ export class HostService extends EventEmitter<HostEvents> {
         );
       this.#unreachedSignalUrl = null;
       this.#webRtcOnline = true;
+      yield* this.#keepDirectoryFresh();
       if (yield* this.#cancelSupersededStartEffect(generation)) return this.getStatus();
       this.#setStatus({
         apiUrl: bootstrap.signalUrl,
@@ -1308,6 +1324,7 @@ export class HostService extends EventEmitter<HostEvents> {
         );
       this.#unreachedSignalUrl = null;
       this.#webRtcOnline = true;
+      yield* this.#keepDirectoryFresh();
       if (this.#status.phase === "error") this.#setStatus({ phase: "online", apiOnline: true, message: null });
     },
     (operation) => this.#localPublish.withPermit(operation),
@@ -1543,10 +1560,6 @@ export class HostService extends EventEmitter<HostEvents> {
     return memberId ? this.#api.listDirectThreads(memberId) : [];
   }
 
-  readDirectConversation(memberId: string): DirectConversationSnapshot {
-    return this.#api.readDirectConversation(this.#currentMemberId(), memberId);
-  }
-
   readDirectConversationPage(
     memberId: string,
     anchor: DirectConversationPageAnchor = { type: "latest" },
@@ -1766,7 +1779,7 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #sidebarPinKey(memberId: string): string {
-    return memberId === this.#options.store.getOwnerMemberId() ? OWNER_PIN_KEY : memberId;
+    return sidebarPinKeyForPerson(memberId, this.#options.store.getOwnerMemberId());
   }
 
   #sidebarPins(store: SidebarPinStore): TeamApiSidebarPins {
@@ -1867,9 +1880,10 @@ export class HostService extends EventEmitter<HostEvents> {
     const closed = yield* this.#options.store.syncRemoteDirectory(hostId, members, {
       keepOwner: this.#options.passwordOwner === true,
     });
+    this.#directoryReadAt = Date.now();
     yield* this.#auditMembers(hostId, before, by);
     for (const sessionId of closed) yield* this.#closeLocalSession(sessionId);
-    if (closed.length > 0 || memberChatColorsChanged(before, this.#options.store.listStoredMembers())) {
+    if (closed.length > 0 || membersChanged(before, this.#options.store.listStoredMembers())) {
       this.#api.refreshPresence();
     }
   });
@@ -1889,22 +1903,67 @@ export class HostService extends EventEmitter<HostEvents> {
     membershipId: string,
     role: TeamRole,
   ): Effect.fn.Return<void> {
+    yield* this.#refreshAccountDirectory(
+      () =>
+        storedMemberMatches(this.#options.store.getMember(membershipId), role) &&
+        this.#directoryReadWithin(CONNECTED_MEMBER_DIRECTORY_GAP_MS),
+    );
+  });
+
+  #keepDirectoryFresh(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      if (this.#directoryRecheck) return Effect.void;
+      const recheck = Effect.suspend(() =>
+        this.#webRtcOnline && this.#api.connectedClientCount() > 0
+          ? this.#refreshAccountDirectory(() => this.#directoryReadWithin(CONNECTED_DIRECTORY_RECHECK_MS / 2))
+          : Effect.void,
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() =>
+            logger.warn("The account directory check stopped with a defect.", toLogValue(Cause.squash(cause))),
+          ),
+        ),
+      );
+      return Effect.forkIn(
+        Effect.forever(Effect.andThen(Effect.sleep(CONNECTED_DIRECTORY_RECHECK_MS), recheck)),
+        this.#runtime.scope,
+      ).pipe(
+        Effect.tap((fiber) =>
+          Effect.sync(() => {
+            this.#directoryRecheck = fiber;
+          }),
+        ),
+        Effect.asVoid,
+      );
+    });
+  }
+
+  #directoryReadWithin(ms: number): boolean {
+    return Date.now() - this.#directoryReadAt < ms;
+  }
+
+  readonly #refreshAccountDirectory = Effect.fn("HostService.refreshAccountDirectory")(function* (
+    this: HostService,
+    fresh: () => boolean,
+  ): Effect.fn.Return<void> {
     const hostId = this.#options.store.getIdentity()?.serverId;
     const listRemoteMembers = this.#options.listRemoteMembers;
     if (!hostId || !listRemoteMembers || !this.#usesAccountDirectory()) return;
     yield* this.#memberWrites
       .withPermit(
         Effect.gen({ self: this }, function* () {
-          if (storedMemberMatches(this.#options.store.getMember(membershipId), role)) return;
+          if (fresh()) return;
+          this.#directoryReadAt = Date.now();
           const members = yield* listRemoteMembers(hostId);
           if (!this.#isActiveHost(hostId)) return;
           yield* this.#syncRemoteDirectory(hostId, members);
-          this.#api.refreshPresence();
         }),
       )
       .pipe(
         Effect.catch((error) =>
-          Effect.sync(() => logger.warn("The account directory did not load for a new member.", toLogValue(error))),
+          Effect.sync(() =>
+            logger.warn("The account directory did not load for a connected member.", toLogValue(error)),
+          ),
         ),
       );
   });
@@ -2155,6 +2214,7 @@ export class HostService extends EventEmitter<HostEvents> {
 
   readonly #stopRuntime = Effect.fn("HostService.stopRuntime")(function* (this: HostService) {
     this.#webRtcOnline = false;
+    this.#directoryReadAt = 0;
     const pendingPushes = yield* Effect.forkChild(
       Effect.all([this.#liveActivityPush?.dispose() ?? Effect.void, this.#pushNotifications?.dispose() ?? Effect.void]),
     );
@@ -2270,7 +2330,13 @@ export class HostService extends EventEmitter<HostEvents> {
     } catch {
       return undefined;
     }
-    return conversationMessageSender(this.#currentAgentReaderId(), user.name?.trim() || user.email);
+    const sender = conversationMessageSender(this.#currentAgentReaderId(), user.name?.trim() || user.email);
+    if (sender) this.#appSenders.add(sender);
+    return sender;
+  }
+
+  sentFromThisApp(sender: ConversationMessageSender): boolean {
+    return this.#appSenders.has(sender);
   }
 
   #currentAgentReaderId(): string {
@@ -2350,9 +2416,8 @@ function storedMemberMatches(member: TeamMemberSummary | null, role: TeamRole): 
   return member !== null && !member.disabled && member.role === role;
 }
 
-function memberChatColorsChanged(before: readonly TeamMemberSummary[], after: readonly TeamMemberSummary[]): boolean {
-  const previous = new Map(before.map((member) => [member.id, member.chatColor ?? null]));
-  return after.some((member) => (previous.get(member.id) ?? null) !== (member.chatColor ?? null));
+function membersChanged(before: readonly TeamMemberSummary[], after: readonly TeamMemberSummary[]): boolean {
+  return JSON.stringify(before) !== JSON.stringify(after);
 }
 
 function isOwnerChangedRefusal(error: unknown): boolean {

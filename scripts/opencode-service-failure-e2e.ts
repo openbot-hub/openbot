@@ -6,6 +6,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
+import { USAGE_LIMIT_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderModelNotOfferedError } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
@@ -41,10 +42,12 @@ interface Report {
   passed: boolean;
   turn?: { error: string };
   oversizedEvent?: { error: string };
+  usageLimits?: Record<string, string[]>;
   storageFailure?: { error: string; diagnostics: string[] };
   providerLock?: { error: string | null };
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
+  blockedLocalService?: StartReport;
   loadingModel?: ModelReport;
   goneModel?: ModelReport;
   stuckModel?: ModelReport;
@@ -101,6 +104,8 @@ async function startWithActivationFailures(
   requestTimeoutMs: number,
   activationDelayMs: number,
   settled: (row: { state: string; message: string | null } | undefined) => boolean,
+  activationError?: "server-unavailable",
+  startCount = 1,
 ): Promise<StartReport> {
   const folder = join(root, name);
   const log = join(folder, "fake.jsonl");
@@ -109,6 +114,7 @@ async function startWithActivationFailures(
     FAKE_LOG: log,
     FAKE_OPENCODE_ACTIVATION_FAILURES: String(activationFailures),
     FAKE_OPENCODE_ACTIVATION_DELAY_MS: String(activationDelayMs),
+    ...(activationError ? { FAKE_OPENCODE_ACTIVATION_ERROR: activationError } : {}),
   });
   const store = new AgentStore(
     join(folder, "profile"),
@@ -149,8 +155,10 @@ async function startWithActivationFailures(
   });
   const row = () => providers.status().providers?.find((candidate) => candidate.id === "opencode");
   try {
-    await runCauseEffect(providers.ensureProvider("opencode").pipe(Effect.ignore));
-    await waitFor(`${name} to settle`, () => settled(row()));
+    for (let start = 0; start < startCount; start++) {
+      await runCauseEffect(providers.ensureProvider("opencode").pipe(Effect.ignore));
+      await waitFor(`${name} to settle`, () => settled(row()));
+    }
     const entries = await readJsonl<{ event: string }>(log);
     return {
       state: row()?.state,
@@ -195,6 +203,38 @@ try {
     "A turn that OpenCode stopped for an oversized event names the large file.",
   );
   report.oversizedEvent = { error: oversizedError };
+
+  const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {
+    const limitExecutable = join(root, errorName, "bin", "opencode");
+    await installFakeAgent(limitExecutable, "opencode-service-failure", {
+      FAKE_OPENCODE_ERROR_NAME: errorName,
+      FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: This model is paused.",
+    });
+    const limitClient = requireProviderDriver("opencode").createClient(
+      { ...cli, executable: limitExecutable },
+      10_000,
+      NO_PROVIDER_CREDENTIALS,
+    );
+    clients.push(limitClient);
+    const signals: string[] = [];
+    limitClient.on("notification", ({ method }) => {
+      if (method === USAGE_LIMIT_METHOD || method === "error") signals.push(method);
+    });
+    limitClient.start();
+    await runTurn(limitClient, await startThread(limitClient, { cwd: workspace }));
+    return [errorName, signals];
+  };
+  const heldLimits = ["provider.go-limit", "provider.budget-limit"];
+  const refusedLimits = ["provider.free-limit", "provider.model-budget-limit", "provider.quota"];
+  report.usageLimits = Object.fromEntries(await Promise.all([...heldLimits, ...refusedLimits].map(usageLimitSignals)));
+  assert.deepEqual(
+    report.usageLimits,
+    Object.fromEntries([
+      ...heldLimits.map((errorName) => [errorName, [USAGE_LIMIT_METHOD, "error"]]),
+      ...refusedLimits.map((errorName) => [errorName, ["error"]]),
+    ]),
+    "Only an OpenCode Go or workspace limit asks to hold the message, whatever its text.",
+  );
 
   const storageExecutable = join(root, "opencode-storage-failure", "bin", "opencode");
   await installFakeAgent(storageExecutable, "opencode-service-failure", {
@@ -271,6 +311,22 @@ try {
   );
   assert.equal(report.stuckPlugins.starts, 1, "The model list is asked again inside the same start.");
   assert.ok(report.stuckPlugins.activationFailures > 1, "The start asks again before it gives up.");
+
+  report.blockedLocalService = await startWithActivationFailures(
+    "blocked-local-service",
+    -1,
+    6_000,
+    0,
+    (row) => row?.state === "error",
+    "server-unavailable",
+    3,
+  );
+  assert.equal(report.blockedLocalService.starts, 3, "Each request starts OpenCode again.");
+  assert.equal(
+    report.blockedLocalService.message,
+    sourceText("error.provider.opencodeLocalServiceBlocked"),
+    "Starts that fail many times in a row still say what can block OpenCode's local service.",
+  );
 
   [report.loadingModel, report.goneModel, report.stuckModel] = await Promise.all([
     turnWithModelRefusals("loading-model", 2, LOADING_REFUSAL_MS),

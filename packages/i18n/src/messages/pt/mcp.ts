@@ -108,6 +108,8 @@ export const messages = {
   "mcp.panel.notTested": "Nenhum teste feito ainda.",
   "mcp.panel.signIn": "Entrar",
   "mcp.panel.signOut": "Sair",
+  "mcp.panel.alreadySignedIn":
+    "O OpenBot já está conectado a {name}. Para entrar de novo, escolha “Sair” e depois “Entrar”.",
   "mcp.panel.cancelSignIn": "Cancelar login",
   "mcp.panel.useAddress": "Usar este endereço",
   "mcp.panel.signInTo": "Entrar em {name}",
@@ -120,6 +122,7 @@ export const messages = {
     one: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minuto.",
     other: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minutos.",
   },
+  "mcp.panel.addSignInApp": "Adicionar app de login",
   "mcp.panel.appTitle": "App de login",
   "mcp.panel.appDescription":
     "Use um app OAuth que você registrou no provedor do servidor. O OpenBot usa esse app quando o servidor não consegue registrar o OpenBot sozinho. Deixe em branco para o OpenBot se registrar.",

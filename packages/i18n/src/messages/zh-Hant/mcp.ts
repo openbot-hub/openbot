@@ -99,6 +99,7 @@ export const messages = {
   "mcp.panel.notTested": "還沒有測試過。",
   "mcp.panel.signIn": "登入",
   "mcp.panel.signOut": "登出",
+  "mcp.panel.alreadySignedIn": "OpenBot 已登入 {name}。如需重新登入，請先選擇「登出」，再選擇「登入」。",
   "mcp.panel.cancelSignIn": "放棄登入",
   "mcp.panel.useAddress": "使用此地址",
   "mcp.panel.signInTo": "登入到 {name}",
@@ -109,6 +110,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "正在{host}上開啟登入頁面。{count} 分鐘後 OpenBot 將停止等待。",
   },
+  "mcp.panel.addSignInApp": "新增登入應用",
   "mcp.panel.appTitle": "登入用應用",
   "mcp.panel.appDescription":
     "使用你在伺服器提供方處註冊的 OAuth 應用。當伺服器無法自行註冊 OpenBot 時，OpenBot 會使用它。留空則由 OpenBot 自行註冊。",

@@ -9,6 +9,7 @@ import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
+import { leaveOutRefusedFolders } from "./agent/workspace-sandbox";
 import {
   AgentProcessExitError,
   type AgentProvider,
@@ -16,9 +17,11 @@ import {
   ProviderSessionBusyError,
   ProviderStoppedError,
   RequestTimeoutError,
+  type ThreadMcpTools,
 } from "./agent-client";
-import { cliSpawnTarget } from "./cli";
+import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
+import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
@@ -65,6 +68,8 @@ const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|err
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
   /^(?:execution error|Failed to create unified exec process): .*\b(?:CryptUnprotectData failed|registered Core)\b/su;
+const WINDOWS_SANDBOX_FOLDER_FAILURE =
+  /^(?:execution error|Failed to create unified exec process): .*\bsetup refresh had errors\b/su;
 const LINUX_SANDBOX_FAILURE =
   /^\s*bwrap: (?:Failed to make \/ slave|setting up uid map|No permissions to creat(?:e a new|ing new) namespace|Creating new namespace failed|pivot_root\b|loopback: Failed RTM_NEW(?:ADDR|LINK))/u;
 const CODEX_APP_SANDBOX_ENV = "CODEX_WINDOWS_REGISTERED_CORE";
@@ -77,12 +82,25 @@ const decodeBackgroundTerminalPage = Schema.decodeUnknownSync(
     nextCursor: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
+const decodeThreadMcpServers = Schema.decodeUnknownSync(
+  Schema.Struct({
+    data: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        runtimeStatus: Schema.optional(Schema.NullOr(Schema.String)),
+        tools: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String })),
+        toolsError: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  }),
+);
 const decodeTerminateResponse = Schema.decodeUnknownSync(Schema.Struct({ terminated: Schema.Boolean }));
 const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resumeAgent", "sendInput"]);
 const CODEX_STOP_GRACE_MS = 10_000;
 const CODEX_STEER_GRACE_MS = 1_000;
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
+const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;
 const CODEX_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 const CODEX_TURN_STALL_MS = 15 * 60_000;
@@ -213,6 +231,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #hearingModels = new Set<string>();
   readonly #turnModels = new Map<string, string>();
   readonly #userInputs = new Map<string, Set<string>>();
+  readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
@@ -221,6 +240,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #stallCheck: { timer: ReturnType<typeof setInterval>; at: number } | null = null;
   #threadWork = 0;
   readonly #sandboxWarnings = new Map<string, string>();
+  readonly #sandboxFolders = new Map<string, SandboxFolders>();
   #linuxSandboxFailure: Fiber.Fiber<string | null | undefined> | null = null;
   #process: StreamedProcess | null = null;
   #ending: Fiber.Fiber<void> | null = null;
@@ -433,6 +453,34 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       ),
     );
   });
+
+  readonly threadMcpTools = Effect.fn("CodexAppServer.threadMcpTools")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    serverKey: string,
+  ): Effect.fn.Return<ThreadMcpTools> {
+    if (!this.running) return "pending";
+    if (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion)) return "unreadable";
+    const listed = yield* Effect.result(
+      this.#send(
+        "mcpServerStatus/list",
+        { threadId, serverName: serverKey, detail: "toolsAndAuthOnly" },
+        decodeThreadMcpServers,
+        CODEX_MCP_STATUS_TIMEOUT_MS,
+      ),
+    );
+    if (Result.isFailure(listed)) {
+      const { cause } = listed.failure;
+      logger.warn("Codex did not give the MCP tools of a chat.", {
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+      return "pending";
+    }
+    const server = listed.success.data.find((row) => row.name === serverKey);
+    if (!server) return [];
+    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "pending";
+    return Object.values(server.tools).map((tool) => tool.name);
+  }).bind(this);
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
     if (method !== "mcpServer/startupStatus/updated" || !isRecord(params)) return;
@@ -891,6 +939,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ) {
     const id = this.#nextId++;
     const child = this.#process;
+    const sentAt = Date.now();
     let answered = false;
     if ((method === "turn/start" || method === "turn/steer") && isRecord(params) && isString(params.threadId)) {
       if (this.#abandonedThreads().has(params.threadId))
@@ -908,7 +957,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#pending.set(id, {
         resolve: (value) => {
           answered = true;
-          if (!continuing) this.#trackTurnContext(method, params, value);
+          if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
           if (steer) {
             this.#acceptSteer(steer);
             if (
@@ -983,6 +1032,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       !isString(params.clientUserMessageId)
     )
       return null;
+    if (params.hostNote === true) {
+      const key = JSON.stringify([params.threadId, params.expectedTurnId]);
+      this.#hostNotes.set(key, [...(this.#hostNotes.get(key) ?? []), inputText(params.input)]);
+      return null;
+    }
     const steer: SteerInFlight = {
       threadId: params.threadId,
       turnId: params.expectedTurnId,
@@ -1198,6 +1252,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (inputs.has(item.id)) return;
     inputs.add(item.id);
     this.#userInputs.set(turnKey, inputs);
+    const text = inputText(item.content);
+    const notes = this.#hostNotes.get(turnKey);
+    const note = notes?.indexOf(text) ?? -1;
+    if (notes && note >= 0) {
+      notes.splice(note, 1);
+      return;
+    }
     const steers = this.#steers.get(turnKey);
     if (!steers) return;
     const continuation = isString(params.threadId) ? this.#continuations.get(params.threadId) : undefined;
@@ -1206,7 +1267,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       delete continuation.deliveries;
       return;
     }
-    const text = inputText(item.content);
     const matched = steers.findIndex((steer) => steer.text === text);
     const taken = matched >= 0 ? matched : inputs.size > 1 ? 0 : -1;
     if (taken >= 0) steers.splice(taken, 1);
@@ -1217,6 +1277,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const steers = this.#steers.get(turnKey) ?? [];
     this.#steers.delete(turnKey);
     this.#userInputs.delete(turnKey);
+    this.#hostNotes.delete(turnKey);
     const stopped = this.#interruptedTurns.has(turnKey);
     for (const steer of steers) steer.turnEnd = stopped ? "stopped" : "unread";
     const unreadSteers = stopped ? [] : steers.filter((steer) => steer.accepted).map((steer) => steer.deliveryId);
@@ -1247,7 +1308,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return { ...params, turnId: continuation.activeId };
     if (!Array.isArray(params.input)) return params;
     if (method === "turn/steer") {
-      const { steerDuringCommand: _steerDuringCommand, ...steer } = params;
+      const { steerDuringCommand: _steerDuringCommand, hostNote: _hostNote, ...steer } = params;
       return {
         ...steer,
         ...(continuation && params.expectedTurnId === continuation.turnId
@@ -1277,7 +1338,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #trackTurnContext(method: string, params: unknown, result: unknown): void {
+  #trackTurnContext(method: string, params: unknown, result: unknown, sentAt: number): void {
     if (method === "thread/start") {
       const thread = isRecord(result) ? result.thread : undefined;
       if (!isRecord(thread) || !isString(thread.id)) return;
@@ -1293,6 +1354,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#liveTurns.add(turnKey);
       if (isRecord(params.sandboxPolicy) && params.sandboxPolicy.type === "dangerFullAccess")
         this.#unsandboxedTurns.add(turnKey);
+      this.#noteSandboxFolders(params.threadId, params, sentAt);
       if (
         process.platform === "linux" &&
         isString(params.cwd) &&
@@ -1309,6 +1371,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#forgetThreadMcpFailures(params.threadId);
       this.#persistentThreads.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
+      this.#sandboxFolders.delete(params.threadId);
     } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
 
@@ -1339,12 +1402,57 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       item.type !== "commandExecution" ||
       item.status !== "failed" ||
       !isString(item.aggregatedOutput) ||
-      !(WINDOWS_SANDBOX_FAILURE.test(item.aggregatedOutput) || LINUX_SANDBOX_FAILURE.test(item.aggregatedOutput)) ||
+      !(
+        WINDOWS_SANDBOX_FAILURE.test(item.aggregatedOutput) ||
+        WINDOWS_SANDBOX_FOLDER_FAILURE.test(item.aggregatedOutput) ||
+        LINUX_SANDBOX_FAILURE.test(item.aggregatedOutput)
+      ) ||
       this.#sandboxWarnings.get(threadId) === params.turnId ||
       this.#unsandboxedTurns.has(JSON.stringify([threadId, params.turnId]))
     )
       return;
-    this.#warnSandboxUnavailable(threadId, params.turnId);
+    const folders = WINDOWS_SANDBOX_FOLDER_FAILURE.test(item.aggregatedOutput) ? this.#foldersOf(threadId) : null;
+    if (folders?.added.length) this.#warnSandboxFolders(threadId, params.turnId, folders);
+    else this.#warnSandboxUnavailable(threadId, params.turnId);
+  }
+
+  #noteSandboxFolders(threadId: string, params: DynamicRecord, startedAt: number): void {
+    const { sandboxPolicy, runtimeWorkspaceRoots } = params;
+    if (isRecord(sandboxPolicy) && sandboxPolicy.type === "workspaceWrite" && Array.isArray(runtimeWorkspaceRoots)) {
+      const roots = runtimeWorkspaceRoots.filter(isString);
+      this.#sandboxFolders.set(threadId, { startedAt, kept: roots.slice(0, 2), added: roots.slice(2) });
+    } else this.#sandboxFolders.delete(threadId);
+  }
+
+  #foldersOf(threadId: string): SandboxFolders | null {
+    for (let thread: string | undefined = threadId; thread; thread = this.#subagentParents.get(thread)) {
+      const folders = this.#sandboxFolders.get(thread);
+      if (folders) return folders;
+    }
+    return null;
+  }
+
+  #warnSandboxFolders(threadId: string, turnId: string, folders: SandboxFolders): void {
+    const child = this.#process;
+    this.#sandboxWarnings.set(threadId, turnId);
+    Effect.runFork(
+      codexRefusedFolders(this.homeDirectory(), folders).pipe(
+        Effect.tap((refused) =>
+          Effect.sync(() => {
+            leaveOutRefusedFolders(refused);
+            logger.warn("The Codex sandbox could not prepare the folders of a turn.", { leftOut: refused.length });
+            if (this.#process !== child) return;
+            this.#emitSandboxWarning(
+              threadId,
+              turnId,
+              refused.length
+                ? sourceText("error.agent.codexSandboxFolderRefused", { folder: sandboxFolderNames(refused) })
+                : sourceText("error.agent.codexSandboxFoldersFailed"),
+            );
+          }),
+        ),
+      ),
+    );
   }
 
   #checkLinuxSandbox(threadId: string, turnId: string, cwd: string): void {
@@ -1369,10 +1477,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #warnSandboxUnavailable(threadId: string, turnId: string): void {
     this.#sandboxWarnings.set(threadId, turnId);
-    this.emit("notification", {
-      method: "warning",
-      params: { threadId, turnId, message: sourceText("error.agent.codexSandboxUnavailable") },
-    });
+    this.#emitSandboxWarning(threadId, turnId, sourceText("error.agent.codexSandboxUnavailable"));
+  }
+
+  #emitSandboxWarning(threadId: string, turnId: string, message: string): void {
+    this.emit("notification", { method: "warning", params: { threadId, turnId, message } });
   }
 
   #resendOpenTurns(): void {
@@ -1831,6 +1940,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#stopWatches.clear();
     this.#liveTurns.clear();
     this.#unsandboxedTurns.clear();
+    this.#sandboxFolders.clear();
     this.#linuxSandboxTurns.clear();
     this.#linuxSandboxCommands.clear();
     this.#abandonedTurns.clear();
@@ -1844,6 +1954,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#hostRequests.clear();
     this.#steers.clear();
     this.#userInputs.clear();
+    this.#hostNotes.clear();
     this.#failedMcpServers.clear();
     this.#mcpReloadRetries.clear();
     this.#primedMcpThreads.clear();
@@ -2122,5 +2233,3 @@ function redactDiagnostic(message: string): string {
     .replace(/(?:sk|sess|Bearer|token)[-_a-zA-Z0-9.=]{8,}/gi, "[redacted]")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]");
 }
-
-/** Kept inside the adapter; public callers still receive the native protocol error. */

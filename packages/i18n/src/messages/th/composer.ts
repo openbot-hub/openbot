@@ -83,6 +83,8 @@ export const messages = {
   "composer.reply.cancel": "ยกเลิกการตอบกลับ",
   "composer.attachment.remove": "นำ {name} ออก",
   "composer.attachment.adding": "กำลังเพิ่ม {name}",
+  "composer.attachment.missing": "ไม่มีไฟล์นี้แล้ว แนบอีกครั้ง",
+  "composer.attachment.attachAgain": "แนบ {name} อีกครั้ง",
   "composer.placeholder.hostSetup": "ตั้งค่าผู้ให้บริการบนโฮสต์ของคุณให้เสร็จเพื่อเริ่มใช้งาน",
   "composer.placeholder.connectHost": "เชื่อมต่อกับโฮสต์ของคุณเพื่อเริ่มใช้งาน",
   "composer.placeholder.hostSleeping": "เซิร์ฟเวอร์นี้อยู่ในโหมดพัก กดแป้นใดก็ได้หรือคลิกเพื่อปลุก",
@@ -141,6 +143,7 @@ export const messages = {
   "composer.voice.prepareFailed": "ไม่สามารถเตรียมโมเดลเสียงได้ ลองอีกครั้ง",
   "composer.voice.noSpeechRecorded": "ไม่ได้บันทึกเสียงพูด",
   "composer.voice.noSpeechDetected": "ไม่พบเสียงพูด",
+  "composer.voice.transcriptTooShort": "ถอดความได้เพียงส่วนเล็ก ๆ ของการบันทึกนี้",
   "composer.voice.silentMicrophone": "ไมโครโฟน “{microphone}” ไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneUnnamed": "ไมโครโฟนไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneHelp.mac":

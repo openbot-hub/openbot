@@ -322,10 +322,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Associa una chat di Telegram",
   "connector.telegram.connectDescription":
     "Aggiungi il bot OpenBot a un gruppo, oppure apri con lui una chat diretta. Un solo bot serve tutte le tue chat.",
-  "connector.telegram.connectStepBrowser": "Telegram si apre nel tuo browser",
+  "connector.telegram.connectStepBrowser": "Il browser apre il link di Telegram",
   "connector.telegram.connectStepPick": "Seleziona il gruppo, oppure premi Start nella chat diretta",
   "connector.telegram.connectStepReturn": "Questa finestra riprende appena la chat è associata",
   "connector.telegram.connectWaiting": "In attesa di Telegram. Scegli la chat in Telegram.",
+  "connector.telegram.qrLabel": "Codice QR del link di Telegram",
+  "connector.telegram.linkScan": "Telegram non si è aperto? Scansiona questo codice con l’app Telegram sul telefono.",
+  "connector.telegram.copyLink": "Copia link",
+  "connector.telegram.openAgain": "Riapri",
+  "connector.telegram.linkExpired": "Il link è scaduto. Seleziona un pulsante qui sotto per avere un nuovo link.",
   "connector.telegram.agentStepTitle": "Inserisci il Telegram Orchestrator",
   "connector.telegram.agentStepDescription":
     "Questo nuovo agente risponde ai messaggi per OpenBot in {chat} e in ogni chat che colleghi in seguito.",
@@ -353,6 +358,7 @@ export const messages = {
     "Collega un numero WhatsApp a questo server. Il WhatsApp Orchestrator interpella l'agente giusto e risponde.",
   "connector.whatsapp.statusConnected": "Connesso",
   "connector.whatsapp.statusAttention": "Richiede attenzione",
+  "connector.whatsapp.statusReconnecting": "Riconnessione",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numero · Il WhatsApp Orchestrator risponde",
     other: "{count} numeri · Il WhatsApp Orchestrator risponde",
@@ -361,6 +367,7 @@ export const messages = {
     one: "{count} numero · Nessun agente risponde ancora",
     other: "{count} numeri · Nessun agente risponde ancora",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot si riconnette a WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numero richiede attenzione",
     other: "{count} numeri richiedono attenzione",
@@ -381,6 +388,8 @@ export const messages = {
     "WhatsApp ha rimosso questo server dai dispositivi collegati. Collega di nuovo il numero.",
   "connector.whatsapp.helpError":
     "OpenBot non riesce a raggiungere WhatsApp su questo numero. Riconnettiti, oppure disconnetti il numero.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot ha perso la connessione a WhatsApp e si riconnette da solo. I post degli agenti attendono qualche minuto.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot non riesce a leggere le chiavi salvate di questo numero. Collega di nuovo il numero.",
   "connector.whatsapp.retryAt": "WhatsApp ha chiesto a OpenBot di aspettare. Nuovo tentativo alle {time}.",
@@ -455,6 +464,8 @@ export const messages = {
   "connector.whatsapp.failedBusy": "È in corso un altro collegamento. Aspetta che finisca, poi riprova.",
   "connector.whatsapp.failedUnavailable":
     "OpenBot non riesce a raggiungere WhatsApp. Controlla la connessione a Internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp non ha accettato la connessione da OpenBot. Aspetta qualche minuto, poi riprova.",
   "connector.whatsapp.tryAgain": "Riprova",
   "connector.whatsapp.agentStepTitle": "Aggiungi il WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":
