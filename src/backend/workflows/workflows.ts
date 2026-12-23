@@ -530,8 +530,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           summary.concurrency?.mode === "parallel"
             ? (summary.concurrency.limit ?? WORKFLOW_CONCURRENCY_DEFAULT_LIMIT)
             : 1;
-        const openRunCount = (workflowId: string) =>
-          runs.openRuns().filter((candidate) => candidate.workflowId === workflowId).length;
+        const openRunCount = (workflowId: string) => runs.openRuns(workflowId).length;
         const runItemText = (run: StoredWorkflowRun): string | undefined => {
           const gh = github.runItem(run.id);
           if (gh) return compactLabel(`#${gh.number} ${gh.title}`);
@@ -554,6 +553,27 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return ended;
         };
         const requestSweep = (): Effect.Effect<void> => Effect.forkIn(sweep(), scope).pipe(Effect.asVoid);
+
+        const forkStep = (step: StoredWorkflowStep, work: Effect.Effect<void>, defectError: string) =>
+          work.pipe(
+            Effect.onExit((exit) =>
+              Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
+                ? Effect.void
+                : Effect.gen(function* () {
+                    logger.warn("A workflow step stopped with a defect.", {
+                      stepId: step.id,
+                      kind: step.kind,
+                      cause: String(exit.cause),
+                    });
+                    settle(step, { status: "failed", error: defectError });
+                    yield* requestSweep();
+                  }),
+            ),
+            Effect.ensuring(Effect.sync(() => working.delete(step.id))),
+            Effect.forkIn(scope),
+            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
+            Effect.asVoid,
+          );
 
         const inputFilePaths = Effect.fn("Workflows.inputFilePaths")(function* (attachmentIds: readonly string[]) {
           if (attachmentIds.length > INPUT_LIMITS.attachments)
@@ -778,11 +798,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               );
             }
             yield* requestSweep();
-          }).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
-          return Effect.forkIn(generate, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
+          });
+          return forkStep(step, generate, sourceText("error.workflow.interrupted"));
         };
 
         const startMedia = (
@@ -859,18 +876,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             if (Result.isFailure(result)) settle(step, { status: "failed", error: result.failure.message });
             else settle(step, { status: "done", output: result.success });
             yield* requestSweep();
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                working.delete(step.id);
-                paidMedia.delete(step.id);
-              }),
-            ),
-          );
-          return Effect.forkIn(make, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
+          }).pipe(Effect.ensuring(Effect.sync(() => paidMedia.delete(step.id))));
+          return forkStep(step, make, sourceText("error.workflow.interrupted"));
         };
 
         const startPost = (
@@ -884,16 +891,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               Effect.onExit((exit) =>
                 Exit.isSuccess(exit)
                   ? Effect.void
-                  : Effect.gen(function* () {
-                      runs.endOutput(step.id, "uncertain", "interrupted", now());
-                      if (Cause.hasInterruptsOnly(exit.cause)) return;
-                      logger.warn("A workflow output post stopped with a defect.", {
-                        stepId: step.id,
-                        cause: String(exit.cause),
-                      });
-                      settle(step, { status: "failed", error: outputError("uncertain") });
-                      yield* requestSweep();
-                    }),
+                  : Effect.sync(() => runs.endOutput(step.id, "uncertain", "interrupted", now())),
               ),
             );
             if ("posted" in result) {
@@ -905,11 +903,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               settle(step, { status: "failed", error: outputError(result.failure) });
             }
             yield* requestSweep();
-          }).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
-          return Effect.forkIn(post, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
+          });
+          return forkStep(step, post, outputError("uncertain"));
         };
 
         const sendOutput = (step: StoredWorkflowStep, node: WorkflowNode): Effect.Effect<void> => {
@@ -1105,11 +1100,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               settle(step, { status: "failed", error: emailOutputError(result.failure) });
             }
             yield* requestSweep();
-          }).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
-          return Effect.forkIn(work, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
+          });
+          return forkStep(step, work, emailOutputError("unknown"));
         };
 
         const githubActionKey = (step: StoredWorkflowStep) => {
@@ -1190,24 +1182,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 yield* requestSweep();
               }),
             ),
-            Effect.onExit((exit) =>
-              Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
-                ? Effect.void
-                : Effect.gen(function* () {
-                    logger.warn("A workflow GitHub output stopped with a defect.", {
-                      stepId: step.id,
-                      cause: String(exit.cause),
-                    });
-                    settle(step, { status: "failed", error: sourceText("error.workflow.githubUncertain") });
-                    yield* requestSweep();
-                  }),
-            ),
-            Effect.ensuring(Effect.sync(() => working.delete(step.id))),
           );
-          return Effect.forkIn(work, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
+          return forkStep(step, work, sourceText("error.workflow.githubUncertain"));
         };
 
         const sendGitHub = (
@@ -1597,14 +1573,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const sweepOnce = Effect.fn("Workflows.sweepOnce")(function* () {
           for (const stepId of queuedSteps) if (runs.step(stepId)?.status !== "running") queuedSteps.delete(stepId);
           const runIds = new Set<string>();
-          for (const run of runs.openRuns()) {
+          const openRuns = runs.readOpenRuns();
+          for (const run of openRuns.readable) {
             runIds.add(run.id);
             if (run.status === "stopping")
               for (const step of runs.steps(run.id)) if (isOpenStep(step)) yield* stopNow(step);
           }
-          const unreadable = runs.unreadableOpenRunIds();
           for (const step of runs.openSteps()) {
-            if (step.status !== "running" || (step.runId && unreadable.has(step.runId))) continue;
+            if (step.status !== "running" || (step.runId && openRuns.unreadableIds.has(step.runId))) continue;
             let ended = false;
             if (step.kind === "agent") {
               if (!step.deliveryId) {
@@ -1992,7 +1968,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               if (triggers.length === 0) return "none";
               let started = false;
               for (const { workflowId, summary, node } of triggers) {
-                const open = runs.openRuns().filter((run) => run.workflowId === workflowId);
+                const open = runs.openRuns(workflowId);
                 if (open.some(chat.sameMessage)) {
                   started = true;
                   continue;
@@ -2811,11 +2787,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             Effect.gen(function* () {
               yield* attempt(() => detailOf(workflowId));
               const open = yield* attempt(() =>
-                runs
-                  .openRuns()
-                  .filter(
-                    (candidate) => candidate.workflowId === workflowId && mayStop(graphAgentIds(candidate.graph)),
-                  ),
+                runs.openRuns(workflowId).filter((candidate) => mayStop(graphAgentIds(candidate.graph))),
               );
               for (const candidate of open) yield* stopRunNow(candidate);
               return { stopped: open.length };
@@ -2826,17 +2798,11 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const runPage = Effect.fn("Workflows.runs")(function* (input: WorkflowRunsInput) {
           return yield* attempt(() => {
             detailOf(input.workflowId);
-            const page = runs.page(input.workflowId, input.before, input.limit, shownStep);
-            const enrichedRuns = page.runs.map((entry) => {
-              const stored = runs.run(entry.run.id);
-              const item = stored ? runItemText(stored) : undefined;
-              return item ? { ...entry, run: { ...entry.run, item } } : entry;
-            });
-            if (input.before !== undefined) return { ...page, runs: enrichedRuns };
+            const page = runs.page(input.workflowId, input.before, input.limit, shownStep, withRunItem);
+            if (input.before !== undefined) return page;
             const queuedPage = listUnifiedQueue(input.workflowId, { limit: 25, offset: 0 });
             return {
               ...page,
-              runs: enrichedRuns,
               ...(queuedPage.total > 0 ? { queued: queuedPage.items, queuedTotal: queuedPage.total } : {}),
             };
           });
