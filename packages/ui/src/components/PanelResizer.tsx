@@ -105,9 +105,10 @@ export function PanelResizer(props: PanelResizerProps) {
     },
     onMove: (delta) => resize(fromDelta(delta)),
     onEnd: (delta) => {
-      const next = resize(fromDelta(delta));
-      const parentKeepsPreferredValue = props.onParentResize !== undefined && next.value === dragStartValue;
-      if (!next.compact && !parentKeepsPreferredValue) props.onResizeEnd(next.value);
+      const value = fromDelta(delta);
+      const keepsPreferredValue = props.onParentResize !== undefined && resolve(value).value === dragStartValue;
+      if (!keepsPreferredValue) commit(value);
+      else if (props.value !== dragStartValue) resize(value);
     },
   });
 
