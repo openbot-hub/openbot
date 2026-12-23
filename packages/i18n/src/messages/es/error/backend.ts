@@ -129,6 +129,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Esta solicitud supera el límite de contexto de asignación. Selecciona un miembro o envía una solicitud más corta.",
   "error.backend.channelTaskMemberRequired": "Elige un miembro para esta tarea.",
+  "error.backend.channelPromptBlocked":
+    "Codex bloqueó la solicitud antes de iniciar la tarea. Cambia la solicitud o reasigna la tarea.",
   "error.backend.channelTaskStopped": "Detenida. Continúa o reasigna esta tarea.",
   "error.backend.channelSteerUnconfirmed":
     "El agente no confirmó que recibió tu nuevo mensaje. Revisa su última respuesta y luego continúa o reasigna esta tarea.",
@@ -156,6 +158,8 @@ export const messages = {
     "El modelo del coordinador alcanzó su límite de uso. Elige un miembro o elige otro modelo para el coordinador.",
   "error.backend.channelLeadBlocked":
     "El proveedor del coordinador bloqueó esta solicitud. Cambia la solicitud o elige un miembro.",
+  "error.backend.channelLeadSafetyBlocked":
+    "El modelo del coordinador bloqueó esta solicitud por sus reglas de seguridad. Los mensajes anteriores de este canal también pueden causarlo. Para continuar, reasigna esta tarea a un miembro. O selecciona Cancelar tarea, inicia una nueva conversación en Ajustes del canal y envía la solicitud de nuevo con otras palabras.",
   "error.backend.channelLeadNoAnswer":
     "El modelo del coordinador no dio ninguna respuesta. Inténtalo de nuevo o elige un miembro.",
   "error.backend.channelLeadProviderError":
@@ -282,6 +286,8 @@ export const messages = {
     "El turno de este agente trabaja en tu mensaje y también en un mensaje del usuario o de otro agente. Solo el usuario puede detenerlo, con Detener agente en el chat de ese agente.",
   "error.backend.interruptStarting":
     "Este agente aún está iniciando un turno. Inténtalo de nuevo cuando empiece el turno.",
+  "error.backend.interruptStartingCancelled":
+    "Se cancelaron tus solicitudes en cola. El turno aún se está iniciando. Para detenerlo, vuelve a intentarlo cuando empiece.",
   "error.backend.interruptNoSession":
     "OpenBot no puede interrumpir este agente porque su sesión del proveedor no está disponible.",
   "error.backend.memoryTextRequired": "Se requiere el texto del recuerdo.",
@@ -303,6 +309,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Abre una espera en tu propio chat o en un hilo lateral. Una conversación de canal o de mensajería no puede esperar.",
   "error.backend.agentWaitNoteRequired": "Escribe una nota breve que diga para qué es la espera.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: no es un campo de openbot.await_event. Indica solo note y, si hace falta, routineId. OpenBot crea el waitId y lo devuelve en el resultado.",
   "error.backend.agentWaitRoutineGone": "Este agente no tiene ninguna rutina con este id.",
   "error.backend.agentWaitNoRoutine":
     "Solo una ejecución de una de tus rutinas despierta una espera, y no tienes ninguna rutina. Crea una con openbot.create_routine y luego abre la espera.",
@@ -328,6 +336,8 @@ export const messages = {
     "El servidor no aceptó el inicio de sesión. Inicia sesión de nuevo. Si el problema continúa, comprueba que tu cuenta esté en el mismo sitio o región que esta app.",
   "error.backend.mcpSignInAccountRefused":
     "El servidor rechazó la cuenta con la que iniciaste sesión. Comprueba que esa cuenta puede usar el servicio. Para usar otra cuenta, cierra sesión y vuelve a iniciar sesión.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "El servidor rechazó esta cuenta. Comprueba si la cuenta tiene acceso o cambia de cuenta en el navegador y vuelve a intentarlo.",
   "error.backend.mcpSignInClientRefused":
     "El servidor de inicio de sesión no aceptó a OpenBot al completar el inicio de sesión. Inicia sesión de nuevo: OpenBot se registra otra vez en el servidor.",
   "error.backend.googleSignInNeedsAccount":
@@ -340,16 +350,20 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} se detuvo: este servidor usó su límite mensual de créditos para las apps de Google. Un propietario o administrador puede cambiar el límite en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} se detuvo: este servidor no tiene créditos suficientes para más llamadas a las apps de Google. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
+    "{service} se detuvo: este servidor usó sus llamadas gratis a las apps de Google de este mes y no tiene créditos suficientes para más. El próximo mes habrá nuevas llamadas gratis. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot no puede obtener créditos para las llamadas a {service} ahora. Inténtalo de nuevo más tarde.",
   "error.backend.googleAppsMonthlyLimit":
     "A este servidor no le quedan llamadas pagadas a las apps de Google este mes. Añade créditos e inténtalo de nuevo.",
+  "error.backend.googleCalendarWithheld":
+    "Google rechazó esta solicitud: una regla de protección de datos de Google protege uno o más de los calendarios o eventos que incluye. OpenBot no puede cambiar esta regla. Para leer eventos, inténtalo de nuevo solo con el calendario principal o con un periodo más corto.",
   "error.backend.mcpSignInAppRefused":
     "El servidor de inicio de sesión no aceptó la app de inicio de sesión de este servidor. Revisa el ID de cliente y el secreto de cliente de la app de inicio de sesión y vuelve a iniciar sesión.",
   "error.backend.mcpSignInAppSecretMissing":
     "El servidor de inicio de sesión necesita un secreto de cliente. Introduce el secreto de cliente en la app de inicio de sesión de este servidor y vuelve a iniciar sesión.",
   "error.backend.mcpCommandNotFound": "No se encontró el comando: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot no encontró Paper. Instala Paper Desktop en el equipo donde se ejecuta OpenBot. Inicia Paper Desktop, abre un archivo y vuelve a conectarte. O conecta la app Paper Cloud, que funciona sin Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Este agente solo puede usar un número limitado de servidores MCP. Para usar este servidor, desactiva un servidor MCP que el agente no necesite.",
   "error.backend.mcpRegistrationRefused":
@@ -367,6 +381,8 @@ export const messages = {
     "Este servidor pide que inicies sesión. Elige Iniciar sesión para continuar en tu navegador.",
   "error.backend.mcpSignInOnHost":
     "Este servidor pide un inicio de sesión. Inicia sesión en él desde OpenBot en el equipo host.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot no pudo renovar ahora el inicio de sesión en este servidor porque su servicio de inicio de sesión no respondió. Sigues con la sesión iniciada. Vuelve a intentarlo en unos minutos.",
   "error.backend.mcpSignInNeedsHttps":
     "Este servidor pide un inicio de sesión, y OpenBot solo inicia sesión por https. Cambia la URL a {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -420,6 +436,10 @@ export const messages = {
     "OpenBot no pudo iniciar su conexión local de inicio de sesión para este servidor. Reinicia OpenBot y vuelve a intentarlo.",
   "error.backend.mcpOAuthSignInNeeded":
     "El inicio de sesión en este servidor MCP ha terminado. El usuario debe volver a iniciar sesión en OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot no pudo renovar ahora el inicio de sesión en este servidor MCP. El inicio de sesión se conserva y la próxima solicitud lo intentará de nuevo. Si el error continúa, el usuario puede cerrar sesión en el servidor en OpenBot e iniciarla de nuevo.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "El servidor MCP necesita más acceso para esta solicitud del que puede dar el inicio de sesión de Google de OpenBot. El inicio de sesión se mantiene para las otras herramientas, y un nuevo inicio de sesión no puede dar este acceso. El usuario puede hacer esta acción en la propia app, por ejemplo en su página web, o guardar su propia app de inicio de sesión para este servidor en OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot no pudo conectar con el servidor. Revisa la URL y tu red.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot no confía en el certificado de seguridad de este servidor. Asegúrate de que el ordenador que ejecuta OpenBot confíe en él. Si lo marcaste como de confianza después de abrir OpenBot, cierra OpenBot en ese ordenador y vuelve a abrirlo.",
@@ -505,6 +525,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Solo se puede orientar con mensajes en cola.",
   "error.backend.promptInactive": "Esta pregunta ya no está activa.",
   "error.backend.promptAnswerMismatch": "Una respuesta no coincide con ninguna pregunta activa.",
+  "error.backend.promptChoiceOnly": "Esta pregunta solo acepta las opciones de la lista. Responde con una de ellas.",
   "error.backend.approvalInactive": "Esta aprobación ya no está activa.",
   "error.backend.feedbackNeedsPhone":
     "Solo la app de OpenBot del teléfono puede enviar este informe, porque añade la versión y el registro de soporte del teléfono. Abre este chat en el teléfono. Si ves este mensaje allí, actualiza la app del teléfono.",
@@ -581,6 +602,8 @@ export const messages = {
   "error.backend.browserPreviewPageChanged":
     "La página del navegador cambió durante la vista previa. Inténtalo de nuevo.",
   "error.backend.browserInputProtected": "La entrada del navegador está protegida durante la autenticación.",
+  "error.backend.browserScreenshotViewportCut":
+    "La captura de pantalla no pudo mostrar toda la ventana gráfica emulada, porque la vista del navegador cambió de tamaño durante la captura. Vuelve a hacer la captura de pantalla.",
   "error.backend.mcpServerHttpCredentials":
     "El servidor respondió {status}. Comprueba la clave de API u otras credenciales.",
   "error.backend.mcpServerHttpUrl":

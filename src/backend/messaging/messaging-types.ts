@@ -199,7 +199,10 @@ export interface MessagingAdapter {
   upload(
     target: MessageTarget,
     files: MessagingAnswerFile[],
-  ): Effect.Effect<{ skipped: string[]; firstId: string | null }, MessagingAdapterError>;
+  ): Effect.Effect<
+    { skipped: string[]; firstId: string | null; skipReasons?: readonly SkippedUpload[] },
+    MessagingAdapterError
+  >;
   postFileWithText?(
     target: MessageTarget,
     markdown: string,
@@ -309,6 +312,16 @@ export class WhatsAppPostUnconfirmed extends Error {
     this.name = "WhatsAppPostUnconfirmed";
     this.messageId = messageId;
   }
+}
+
+export type MessagingUploadSkip =
+  | { reason: "empty" | "unreadable" | "offline" | "no_answer" }
+  | { reason: "too_large"; limitBytes: number }
+  | { reason: "refused"; code: string };
+
+export interface SkippedUpload {
+  name: string;
+  skip: MessagingUploadSkip;
 }
 
 export class WhatsAppRefusedError extends Error {
