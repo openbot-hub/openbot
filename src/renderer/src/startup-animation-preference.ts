@@ -38,7 +38,8 @@ export type LoadingCover = "window" | "pane";
 
 export function noticeLoadingScene(cover: LoadingCover | null): "layers" | "pile" | "thinking" | "quiet" {
   if (!cover) return paneLoadingScene();
-  return cover === "pane" ? "thinking" : startupLoadingScene();
+  if (cover === "window") return startupLoadingScene();
+  return startupAnimation() ? "thinking" : "quiet";
 }
 
 export function useStartupAnimation(): () => boolean {

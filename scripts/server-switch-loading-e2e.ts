@@ -136,6 +136,18 @@ async function openServerRow(page: Page, server: string): Promise<Locator> {
   return row;
 }
 
+async function openServerName(page: Page): Promise<string | null> {
+  return page.evaluate(async () => (await window.openbot.servers.list()).find((entry) => entry.active)?.name ?? null);
+}
+
+async function serverDigit(page: Page, id: string): Promise<string> {
+  const index = await page.evaluate(
+    async (serverId) => (await window.openbot.servers.list()).findIndex((entry) => entry.id === serverId),
+    id,
+  );
+  return String(index + 1);
+}
+
 async function interruptSwitch(
   page: Page,
   name: string,
@@ -163,9 +175,7 @@ async function interruptSwitch(
     )
     .catch(() => failures.push("the wave does not end and blocks the app"));
   await page.screenshot({ path: resolve(OUT, `${name}-end.png`) });
-  const active = await page.evaluate(
-    async () => (await window.openbot.servers.list()).find((entry) => entry.active)?.name ?? null,
-  );
+  const active = await openServerName(page);
   if (active !== expected) failures.push(`${active} is open, not ${expected}`);
   if (failures.length > 0) {
     await page.reload();
@@ -178,11 +188,7 @@ async function interruptSwitch(
 }
 
 async function pressServerKey(page: Page, id: string): Promise<void> {
-  const index = await page.evaluate(
-    async (serverId) => (await window.openbot.servers.list()).findIndex((entry) => entry.id === serverId),
-    id,
-  );
-  await page.keyboard.press(`${SERVER_KEYS}+Digit${index + 1}`);
+  await page.keyboard.press(`${SERVER_KEYS}+Digit${await serverDigit(page, id)}`);
 }
 
 async function changeThemeDuringSwitch(page: Page, server: string): Promise<InterruptReport> {
@@ -239,6 +245,7 @@ async function switchTo(
   if (log.covers.length > 1) failures.push(`${log.covers.length} loading screens show`);
   for (const cover of log.covers) {
     if (cover.scene === "layers") failures.push("the start animation shows");
+    if (cover.width === 0) failures.push("the loading screen is not visible");
     if (!cover.inPane || cover.left < paneLeft) failures.push("the loading screen covers the full window");
   }
   return { ...log, name, paneLeft, failures };
@@ -313,7 +320,23 @@ async function checkWeb(): Promise<SwitchReport[]> {
       await page.close();
       return [there, back];
     };
+    const checkNarrowAgentList = async () => {
+      const page = await context.newPage();
+      await page.setViewportSize({ width: 640, height: 800 });
+      await page.goto(`${storybook}/iframe.html?id=web-workspace--slow-server-switch&viewMode=story`, {
+        timeout: 60_000,
+        waitUntil: "commit",
+      });
+      await page.locator(".composer").first().waitFor({ timeout: 60_000 });
+      await page.locator(COVER).waitFor({ state: "detached", timeout: SWITCH_LIMIT_MS });
+      await page.getByRole("button", { name: "Agents", exact: true }).first().click();
+      const report = await switchTo(page, "web-narrow-agent-list", "Second server", true, true);
+      if (report.covers.length === 0) report.failures.push("no loading screen shows");
+      await page.close();
+      return report;
+    };
     return [
+      await checkNarrowAgentList(),
       ...(await checkStory("folder-servers")),
       ...(await checkStory("slow-server-switch")),
       ...(await checkStory("slow-server-switch", true)),

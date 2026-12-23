@@ -3548,7 +3548,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = workspace.state.host?.hostId;
     if (current && current !== id) setPreviousHostId(current);
     const connect = () => workspace.connect(host);
-    await (current && current !== id && !pageLoad() ? sweepToServer(connect, () => serverReady(id)) : connect());
+    const opened = () => workspace.state.host?.hostId === id;
+    await (current && current !== id && !pageLoad()
+      ? sweepToServer(connect, opened, () => serverReady(id))
+      : connect());
   }
   function openHistoryChat(entry: WebChatHistoryEntry): boolean {
     if (entry.hostId !== workspace.state.host?.hostId) {
@@ -3966,6 +3969,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               planDeletesAt={hostedServers.planDeletesAt}
               onRenewPlan={hostedServers.renewPlan}
               pageLoading={conversationMissing()}
+              loadingCover={loadingCover() === "pane"}
               initialLoading={hostOffline()}
               connection={
                 <>

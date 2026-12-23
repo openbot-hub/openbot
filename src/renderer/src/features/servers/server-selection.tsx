@@ -84,9 +84,12 @@ const ServerSelection = createSimpleContext({
         let nextServers: ServerSummary[];
         try {
           const select = () => serversPort().servers.select(serverId);
+          const selectIfCurrent = () => (selectionIsCurrent() ? select() : Promise.resolve(servers()));
+          const opened = (next: ServerSummary[]) =>
+            selectionIsCurrent() && next.some((server) => server.active && server.id === serverId);
           nextServers =
             switchingServers && workspaceOpened()
-              ? await sweepToServer(select, () => workspaceReady() && activeServerIs(serverId))
+              ? await sweepToServer(selectIfCurrent, opened, () => workspaceReady() && activeServerIs(serverId))
               : await select();
           if (!selectionIsCurrent()) return false;
           const authoritativeServerId = nextServers.find((server) => server.active)?.id;

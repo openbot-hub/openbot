@@ -4,7 +4,8 @@ const SWEEP_TYPE = "theme-sweep";
 const HELD_TYPE = "theme-sweep-held";
 const SWEEP_MS = 1200;
 const LONGEST_STEP_MS = 32;
-const CALM_FRAME_MS = 24;
+const LONGEST_SWEEP = 2;
+const CALM_FRAME_MS = 40;
 const CALM_FRAMES = 3;
 const AHEAD = 0.14;
 const BEHIND = 0.32;
@@ -405,23 +406,25 @@ function canAnimate(): boolean {
 
 let stopCurrent: (() => void) | undefined;
 
+export type SweepPhase = "held" | "wave";
+
 interface SweepHold {
   type: string;
   ready: () => boolean;
   limitMs: number;
-  onWave: (running: boolean) => void;
+  onPhase: (phase: SweepPhase | null) => void;
 }
 
-export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: SweepHold): void {
+export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: SweepHold): () => void {
   stopCurrent?.();
   if (typeof document.startViewTransition !== "function" || !canAnimate()) {
     apply();
-    return;
+    return () => undefined;
   }
   const band = createBand("theme-sweep-canvas");
   if (!band) {
     apply();
-    return;
+    return () => undefined;
   }
   const ripple = createRipple();
 
@@ -441,9 +444,10 @@ export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: Swee
     band.dispose();
     ripple.element.remove();
     if (stopCurrent === stop) stopCurrent = undefined;
-    hold?.onWave(false);
+    hold?.onPhase(null);
   };
   stopCurrent = stop;
+  hold?.onPhase("held");
   const radiusAt = (progress: number) => Math.max(0.001, END_RADIUS * easeInOut(progress));
 
   transition = document.startViewTransition({
@@ -476,11 +480,13 @@ export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: Swee
       const old = root.hasAttribute("data-openbot-window-glass") ? startClip(true) : undefined;
       let elapsed = 0;
       let lastFrame = performance.now();
+      let startedAt = lastFrame;
       const sweep = (now: number) => {
         if (stopped) return;
         elapsed += Math.min(LONGEST_STEP_MS, Math.max(0, now - lastFrame));
         lastFrame = now;
-        const progress = Math.min(1, elapsed / durationMs);
+        const late = now - startedAt > durationMs * LONGEST_SWEEP;
+        const progress = late ? 1 : Math.min(1, elapsed / durationMs);
         const radius = radiusAt(progress);
         const clip = sweepClip(radius, down, false);
         if (current.effect instanceof KeyframeEffect) current.effect.setKeyframes([clip, clip]);
@@ -500,24 +506,25 @@ export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: Swee
         sweep(lastFrame);
         return;
       }
-      const heldAt = lastFrame;
       let calmFrames = 0;
       const wait = (now: number) => {
         if (stopped) return;
         calmFrames = hold.ready() && now - lastFrame < CALM_FRAME_MS ? calmFrames + 1 : 0;
         lastFrame = now;
-        if (calmFrames < CALM_FRAMES && now - heldAt < hold.limitMs) {
+        if (calmFrames < CALM_FRAMES && now - startedAt < hold.limitMs) {
           frame = requestAnimationFrame(wait);
           return;
         }
         transition?.types?.delete(HELD_TYPE);
-        hold.onWave(true);
+        hold.onPhase("wave");
+        startedAt = now;
         sweep(now);
       };
       frame = requestAnimationFrame(wait);
     })
     .catch(stop);
   void transition.finished.finally(stop);
+  return stop;
 }
 
 const RING_RIPPLE_ID = "theme-sweep-ring-ripple";

@@ -524,6 +524,7 @@ export function WorkspaceShell(props: {
           narrowPane={frameNarrowPane()}
           narrowEdge={!secondaryWindow}
           pageLoading={conversationMissing()}
+          loadingCover={loadingCover() === "pane"}
           initialLoading={!serversLoaded() || (!scope.connection.synced && !savedWorkspaceShown())}
           connection={
             <>
