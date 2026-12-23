@@ -21,6 +21,8 @@ export const messages = {
     "{provider} heeft de verbinding verloren, dus OpenBot heeft het proces beëindigd.",
   "error.provider.acpModelLimited":
     "{provider} kan dit model nu niet uitvoeren. Probeer het zo opnieuw, of kies een ander model.",
+  "error.provider.acpStopUnfinished":
+    "{provider} heeft een gestopte beurt niet afgerond, dus OpenBot heeft het proces beëindigd.",
   "error.provider.acpSettingsTimedOut": "{provider} reageerde niet op tijd. Probeer het zo opnieuw.",
   "error.provider.acpPlanUsedUp":
     "{provider} meldt dat je abonnement op is. Kies een ander model of upgrade je {provider}-abonnement.",
@@ -502,6 +504,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Het account heeft de gebruikslimiet bereikt.",
   "error.provider.claudeContextFull":
     "Deze chat is te lang geworden voor Claude. OpenBot heeft een nieuwe Claude Code-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.claudeCompactionStopped":
+    "Claude heeft deze chat steeds gecomprimeerd, maar die bleef te vol. Je volgende bericht start een nieuwe Claude-sessie. De agent kan details vergeten, dus herhaal wat belangrijk is. Gebeurt dit opnieuw en kan het model het aan, verhoog dan ‘Chats comprimeren bij’ in Serverinstellingen → Aanbieders.",
   "error.provider.codexContextFull":
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. Stuur je bericht opnieuw. Als deze melding terugkomt, open dan de instellingen van de agent en start een nieuwe chat.",
   "error.provider.codexContextRestarted":
@@ -705,6 +709,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Dit {provider}-account is al verbonden.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google heeft een {provider}-account gebruikt dat al verbonden is. Google gebruikt het account waarmee je in je webbrowser bent ingelogd. Kies Account toevoegen met code om een ander account toe te voegen, en kies daarna het account op de Google-pagina.",
+  "error.provider.accountNeedsSignIn":
+    "Dit {provider}-account staat al in de lijst ({account}), maar je moet er opnieuw mee inloggen. Kies Opnieuw inloggen bij dit account in Serverinstellingen → Aanbieders.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google heeft een {provider}-account gebruikt dat al in de lijst staat ({account}), maar waarmee je opnieuw moet inloggen. Kies Opnieuw inloggen bij dit account. Kies Account toevoegen met code om een ander account toe te voegen, en kies daarna het account op de Google-pagina.",
   "error.provider.accountDefault": "Het eerste {provider}-account kan niet worden verwijderd.",
   "error.provider.accountUsesKey":
     "Dit {provider}-account gebruikt de opgeslagen API-sleutel en heeft geen inlog. Wijzig de sleutel in Serverinstellingen → Aanbieders.",

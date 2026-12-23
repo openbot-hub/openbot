@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} perdió su conexión, así que OpenBot terminó su proceso.",
   "error.provider.acpModelLimited":
     "{provider} no puede usar este modelo ahora. Inténtalo de nuevo en un momento o elige otro modelo.",
+  "error.provider.acpStopUnfinished": "{provider} no terminó un turno detenido, así que OpenBot terminó su proceso.",
   "error.provider.acpSettingsTimedOut": "{provider} no respondió a tiempo. Vuelve a intentarlo en un momento.",
   "error.provider.acpPlanUsedUp":
     "{provider} indica que tu plan está agotado. Elige otro modelo o mejora tu plan de {provider}.",
@@ -508,6 +509,8 @@ export const messages = {
   "error.provider.usageLimitReached": "La cuenta alcanzó su límite de uso.",
   "error.provider.claudeContextFull":
     "Este chat se volvió demasiado largo para Claude. OpenBot inició una nueva sesión de Claude Code con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.claudeCompactionStopped":
+    "Claude compactó este chat varias veces, pero siguió demasiado lleno. Tu próximo mensaje inicia aquí una nueva sesión de Claude. El agente puede olvidar detalles: repite lo importante. Si se repite y el modelo lo permite, aumenta «Compactar chats en» en Ajustes del servidor → Proveedores.",
   "error.provider.codexContextFull":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
   "error.provider.codexContextRestarted":
@@ -712,6 +715,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Esta cuenta de {provider} ya está conectada.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google inició sesión con una cuenta de {provider} que ya está conectada. Google usa la cuenta con la que iniciaste sesión en tu navegador. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
+  "error.provider.accountNeedsSignIn":
+    "Esta cuenta de {provider} ya está en la lista ({account}), pero necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta, en Ajustes del servidor → Proveedores.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google inició sesión con una cuenta de {provider} que ya está en la lista ({account}), pero que necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
   "error.provider.accountDefault": "No se puede eliminar la primera cuenta de {provider}.",
   "error.provider.accountUsesKey":
     "Esta cuenta de {provider} usa la clave de API guardada y no tiene inicio de sesión. Cambia la clave en Ajustes del servidor → Proveedores.",

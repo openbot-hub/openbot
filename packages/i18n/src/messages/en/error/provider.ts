@@ -18,6 +18,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpServerLostEnded": "{provider} lost its connection, so OpenBot ended its process.",
   "error.provider.acpModelLimited":
     "{provider} cannot run this model now. Try again in a moment, or choose another model.",
+  "error.provider.acpStopUnfinished": "{provider} did not finish a stopped turn, so OpenBot ended its process.",
   "error.provider.acpSettingsTimedOut": "{provider} did not answer in time. Try again in a moment.",
   "error.provider.acpPlanUsedUp":
     "{provider} says that your plan is used up. Choose another model, or upgrade your {provider} plan.",
@@ -489,6 +490,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.usageLimitReached": "The account reached its usage limit.",
   "error.provider.claudeContextFull":
     "This chat became too long for Claude. OpenBot started a new Claude Code session with the chat history. Try again.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kept compacting this chat, but it stayed too full. Your next message starts a fresh Claude session here. The agent can forget details, so repeat what is important. If this happens again and the model allows it, choose a larger “Compact chats at” size in Server settings → Providers.",
   "error.provider.codexContextFull":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
@@ -688,6 +691,10 @@ export const messages = defineMessages("error.provider", {
   "error.provider.accountAlreadyAdded": "This {provider} account is already connected.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google signed in with a {provider} account that is already connected. Google uses the account that is signed in to your web browser. To add another account, select Add account with code, then choose the account on the Google page.",
+  "error.provider.accountNeedsSignIn":
+    "This {provider} account is already in the list ({account}), but it needs a new sign-in. Choose Sign in again for it in Server settings → Providers.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google signed in with a {provider} account that is already in the list ({account}) but needs a new sign-in. Choose Sign in again for it. To add another account, select Add account with code, then choose the account on the Google page.",
   "error.provider.accountDefault": "The first {provider} account cannot be removed.",
   "error.provider.accountUsesKey":
     "This {provider} account uses the saved API key and has no sign-in. Change the key in Server settings → Providers.",

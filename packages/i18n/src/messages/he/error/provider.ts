@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} איבד את החיבור שלו, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpModelLimited":
     "{provider} לא יכול להפעיל את המודל הזה כרגע. יש לנסות שוב בעוד רגע, או לבחור מודל אחר.",
+  "error.provider.acpStopUnfinished": "{provider} לא סיים תור שנעצר, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpSettingsTimedOut": "{provider} לא הגיב בזמן. יש לנסות שוב בעוד רגע.",
   "error.provider.acpPlanUsedUp":
     "{provider} מדווח שהתוכנית שלך נוצלה במלואה. יש לבחור מודל אחר או לשדרג את התוכנית של {provider}.",
@@ -474,6 +475,8 @@ export const messages = {
   "error.provider.usageLimitReached": "החשבון הגיע למגבלת השימוש שלו.",
   "error.provider.claudeContextFull":
     "הצ'אט הזה נעשה ארוך מדי עבור Claude. OpenBot התחיל סשן חדש של Claude Code עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.claudeCompactionStopped":
+    "Claude דחס את הצ'אט הזה שוב ושוב, אך הוא נשאר מלא מדי. ההודעה הבאה שלך תתחיל כאן סשן Claude חדש. הסוכן עלול לשכוח פרטים, לכן כדאי לחזור על מה שחשוב. אם זה קורה שוב והמודל מאפשר, יש לבחור גודל גדול יותר עבור ”כיווץ צ׳אטים ב־“ בהגדרות השרת ← ספקים.",
   "error.provider.codexContextFull":
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, פתח את הגדרות הסוכן והתחל צ'אט חדש.",
   "error.provider.codexContextRestarted":
@@ -668,6 +671,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "חשבון {provider} הזה כבר מחובר.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google התחבר עם חשבון {provider} שכבר מחובר. Google משתמש בחשבון שמחובר בדפדפן האינטרנט. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
+  "error.provider.accountNeedsSignIn":
+    "חשבון {provider} הזה כבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה בהגדרות שרת ← ספקים.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google התחבר עם חשבון {provider} שכבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
   "error.provider.accountDefault": "לא ניתן להסיר את חשבון {provider} הראשון.",
   "error.provider.accountUsesKey":
     "חשבון {provider} הזה משתמש במפתח ה-API השמור ואין לו התחברות. יש לשנות את המפתח בהגדרות שרת ← ספקים.",

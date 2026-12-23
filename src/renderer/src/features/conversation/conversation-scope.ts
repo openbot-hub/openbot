@@ -36,7 +36,7 @@ import {
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import { canSendToThread, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -1135,6 +1135,7 @@ export function createConversationViewScope(props: ConversationProps) {
     clearNewMessages,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
@@ -1421,7 +1422,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const canStartDictation = () => {
     if (voiceConversationOpen() || sidePanelMaximized() || narrowSidePanel() || browserExpandedOpen()) return false;
     if (!conversationOwnerId(props) || channel?.readOnly() || channel?.loading?.()) return false;
-    if (!canSendToThread(props.threads?.open, props.threads?.readOnly)) return false;
+    if (props.threads?.readOnly) return false;
     if (sideThreadOpen()) return !props.runtime;
     return (!props.runtime || props.runtime.dictation === true) && agentReady() && !providerUpdateRequired();
   };
@@ -1573,21 +1574,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
-  const typedPromptAnswers = new Map<string, Record<string, string>>();
-  const typedPromptAnswersKey = () => {
-    const key = openPromptKey();
-    return key === null ? null : JSON.stringify([openChatKey(), key]);
-  };
-  const keepTypedPromptAnswers = (drafts: Record<string, string> | undefined) => {
-    const key = typedPromptAnswersKey();
-    if (key === null) return;
-    if (drafts) typedPromptAnswers.set(key, drafts);
-    else typedPromptAnswers.delete(key);
-  };
-  const typedPromptAnswersOfOpenPrompt = () => {
-    const key = typedPromptAnswersKey();
-    return key === null ? undefined : typedPromptAnswers.get(key);
-  };
+  const typedPromptAnswersKey = (promptKey: string) =>
+    JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
+  const typedPromptAnswersOf = (promptKey: string | null) =>
+    promptKey === null ? undefined : controller.typedPromptAnswers[typedPromptAnswersKey(promptKey)];
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
@@ -3526,6 +3516,7 @@ export function createConversationViewScope(props: ConversationProps) {
     markingRead,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
@@ -3647,8 +3638,9 @@ export function createConversationViewScope(props: ConversationProps) {
     setRequiredInteractionElement,
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
-    keepTypedPromptAnswers,
-    typedPromptAnswersOfOpenPrompt,
+    keepTypedPromptAnswers: controller.keepTypedPromptAnswers,
+    typedPromptAnswersKey,
+    typedPromptAnswersOf,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
     keepUnsavedKey,
