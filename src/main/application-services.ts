@@ -3381,15 +3381,16 @@ export async function createApplicationServices({
       ? service.interrupt(agentId, found.turnId)
       : service.cancelQueuedMessage(agentId, deliveryId);
   };
+  const flowRoutineStore = new AgentRoutineStore(store.database);
   const routineFlowRuntime = await Effect.runPromise(
     createRoutineFlows({
       store: new RoutineFlowStore({ database: store.database }),
-      routines: routineFlowRoutines(new AgentRoutineStore(store.database)),
+      routines: routineFlowRoutines(flowRoutineStore),
       delivery: (deliveryId) => {
         const found = lookupDelivery(deliveryId);
         return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
       },
-      ...turnHistory,
+      turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
       agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
       stopRoutineRun: (input) => service.stopRoutineRun(input),
@@ -4140,7 +4141,11 @@ export async function createApplicationServices({
   const instanceTransfer = new InstanceTransferService({
     agents: service,
     userDataPath: workspaceData,
-    skills: { library: () => skills.requireLocalLibrary(), installLocal: (input) => skills.installLocal(input) },
+    skills: {
+      library: () => skills.requireLocalLibrary(),
+      installLocal: (input) => skills.installLocal(input),
+      restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
+    },
     sharedRoot: store.sharedRoot,
     channelActor: () => host.channelActor(),
     webhookRoutines: {

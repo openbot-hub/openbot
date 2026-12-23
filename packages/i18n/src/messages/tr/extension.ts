@@ -31,6 +31,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "İsteğin süresi doldu",
   "extension.signIn.expiredBody": "5 dakika içinde kimse yanıt vermedi. Kimse oturum açmadı.",
   "extension.signIn.rateLimited": "Çok fazla oturum açma isteği. {minutes} dk sonra tekrar deneyin.",
+  "extension.signIn.appHint":
+    "İsteği yalnızca yazdığın e-postayı kullanan OpenBot uygulamaları alır. OpenBot'ta e-postayı Ayarlar → Profil bölümünde kontrol et. Oturum açma istekleri orada ertelendiyse Tekrar aç'a tıkla.",
   "extension.obsidian.open": "Sohbeti aç",
   "extension.obsidian.ask": "Seçili metin hakkında soru sor",
   "extension.obsidian.service": "Hesap hizmeti URL’si",

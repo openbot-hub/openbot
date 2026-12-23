@@ -104,6 +104,8 @@ export const messages = {
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
   "status.agent.deleteAgentsWithProviderHistory":
     "احذف {agents} مع محادثاتهم وملفاتهم وسجل المزوّد. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد. لا يمكنك التراجع عن ذلك.",
+  "status.agent.skillReplaceEdits": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟ ستفقد تعديلاتك في {files}.",
+  "status.agent.skillRemoveEdits": "هل تريد إزالة المهارة {skill}؟ ستفقد تعديلاتك في {files}.",
   "status.agent.vaultCardFillFrames": "حقول البطاقة موجودة في إطارات من {origins}.",
   "status.agent.linkCardFill":
     "تعبئة بطاقة Link لمرة واحدة {card} في {site}. وافقت على هذا الدفع في Link لصالح {merchant}.",
@@ -247,6 +249,16 @@ export const messages = {
   "status.agent.compactionContinues": "توقف الاتصال أثناء ضغط الوكيل لسياقه. يتابع الوكيل.",
   "status.agent.providerExitContinues": "توقف الوكيل قبل أن يكمل إجابته. يتابع الوكيل.",
   "status.agent.branchTitle": "دردشة متفرعة",
+  "status.agent.archiveThreads.title": {
+    zero: "أرشفة {count} سلسلة مكتملة؟",
+    one: "أرشفة سلسلة واحدة مكتملة؟",
+    two: "أرشفة سلسلتين مكتملتين؟",
+    few: "أرشفة {count} سلاسل مكتملة؟",
+    many: "أرشفة {count} سلسلةً مكتملة؟",
+    other: "أرشفة {count} سلسلة مكتملة؟",
+  },
+  "status.agent.archiveThreads.archive": "أرشفة",
+  "status.agent.archiveThreads.stillOpen": "ما زالت مفتوحة لأنها قيد الاستخدام مجددًا: {threads}",
   "status.agent.gmailSend.title": "هل تريد إرسال هذه الرسالة؟",
   "status.agent.gmailSend.from": "من",
   "status.agent.gmailSend.to": "إلى",

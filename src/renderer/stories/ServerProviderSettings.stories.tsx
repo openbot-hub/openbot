@@ -651,6 +651,15 @@ export const CustomProviderList: Story = {
   render: () => <ServerProvidersStory openCodeInstalled customProviderList />,
 };
 
+export const UnreadableCustomProviderList: Story = {
+  render: () => (
+    <ServerProvidersStory
+      openCodeInstalled
+      unreadableProviders={[{ key: "unreadable-list", name: null, wholeList: true }]}
+    />
+  ),
+};
+
 export const UnreadableCustomProviders: Story = {
   render: () => (
     <ServerProvidersStory

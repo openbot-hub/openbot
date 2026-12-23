@@ -34,6 +34,9 @@ export const messages = {
     "{provider} nie mógł uruchomić serwera MCP {name}, więc odpowiedź została przerwana. Ten serwer jest w Twoich ustawieniach {provider}, a nie w OpenBot. Usuń go tam lub napraw, a potem rozpocznij nowy czat.",
   "error.provider.endpointsReadOnly":
     "Zapisane endpointy zapisała nowsza wersja OpenBot albo nie można odczytać pliku. Zaktualizuj OpenBot, aby je zmienić.",
+  "error.provider.endpointsNewer": "Nowsza wersja OpenBot zapisała te endpointy. Zaktualizuj OpenBot, aby je zmienić.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot nie może odczytać zapisanych endpointów, więc nie zapisał zmiany. W sekcji Ustawienia serwera → Dostawcy → Własny dostawca zacznij nową listę. Potem spróbuj ponownie.",
   "error.provider.endpointNoSecureStorage":
     "Ten komputer nie ma bezpiecznego magazynu, więc nie można zapisać klucza API ani nagłówka. Usuń je albo użyj endpointu, który nie wymaga danych logowania.",
   "error.provider.endpointDuplicate":

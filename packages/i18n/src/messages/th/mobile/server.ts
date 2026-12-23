@@ -1682,6 +1682,13 @@ export const messages = {
   "mobile.server.customProviders.unreadable":
     "OpenBot อ่านเอนด์พอยต์ที่บันทึกไว้นี้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์นี้ไม่ได้ นำออก แล้วเพิ่มอีกครั้ง",
   "mobile.server.customProviders.unreadableRemoveBody": "ที่อยู่ โมเดล และคีย์ API ที่บันทึกไว้จะถูกลบ คุณเลิกทำสิ่งนี้ไม่ได้",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot อ่านไฟล์เอนด์พอยต์ที่บันทึกไว้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์เหล่านั้นไม่ได้ เริ่มรายการใหม่ แล้วเพิ่มเอนด์พอยต์อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "mobile.server.customProviders.newList": "เริ่มรายการใหม่",
+  "mobile.server.customProviders.newListTitle": "เริ่มรายการใหม่ไหม",
+  "mobile.server.customProviders.newListBody":
+    "รายการใหม่จะว่างเปล่า คุณจึงต้องเพิ่มเอนด์พอยต์และคีย์ API อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "mobile.server.customProviders.newListFailed": "เริ่มรายการใหม่ไม่ได้",
   "mobile.server.mcp.unsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อจัดการเซิร์ฟเวอร์ MCP จากที่นี่",
   "mobile.server.mcp.accessUnsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อเลือกผู้ที่ได้รับเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.loading": "กำลังโหลดเซิร์ฟเวอร์ MCP…",

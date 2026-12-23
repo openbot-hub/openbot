@@ -269,4 +269,12 @@ export const messages = {
     "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
   "customProvider.unreadable.confirmDescription":
     "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
+  "customProvider.unreadableList.title": "Opgeslagen endpoints zijn niet leesbaar",
+  "customProvider.unreadableList.description":
+    "OpenBot kan het bestand met je opgeslagen endpoints niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Begin een nieuwe lijst en voeg je endpoints daarna opnieuw toe. OpenBot bewaart het oude bestand.",
+  "customProvider.unreadableList.start": "Nieuwe lijst beginnen",
+  "customProvider.unreadableList.confirmTitle": "Nieuwe lijst beginnen?",
+  "customProvider.unreadableList.confirmDescription":
+    "De nieuwe lijst is leeg, dus je moet je endpoints en hun API-sleutels opnieuw toevoegen. OpenBot bewaart het oude bestand.",
+  "customProvider.unreadableList.failed": "Kan geen nieuwe lijst beginnen.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -133,6 +133,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.deleteAgents": "Delete {agents} with their chats and files. You cannot undo this.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Delete {agents} with their chats, files and provider history. Codex only archives its chats, and some provider history can stay. You cannot undo this.",
+  "status.agent.skillReplaceEdits": "Replace the {skill} skill with v{version}? Your edits in {files} will be lost.",
+  "status.agent.skillRemoveEdits": "Remove the {skill} skill? Your edits in {files} will be lost.",
   "status.agent.vaultCardFillFrames": "The card fields are in frames from {origins}.",
   "status.agent.linkCardFill":
     "Fill the one-time Link card {card} on {site}. You approved this payment in Link for {merchant}.",
@@ -346,6 +348,12 @@ export const messages = defineMessages("status.agent", {
     "The connection stopped while the agent compacted its context. The agent continues.",
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.branchTitle": "Branched chat",
+  "status.agent.archiveThreads.title": {
+    one: "Archive {count} finished thread?",
+    other: "Archive {count} finished threads?",
+  },
+  "status.agent.archiveThreads.archive": "Archive",
+  "status.agent.archiveThreads.stillOpen": "Still open, because they are in use again: {threads}",
   "status.agent.gmailSend.title": "Send this email?",
   "status.agent.gmailSend.from": "From",
   "status.agent.gmailSend.to": "To",

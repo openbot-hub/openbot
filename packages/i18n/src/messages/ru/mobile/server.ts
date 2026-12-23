@@ -1634,6 +1634,13 @@ export const messages = {
     "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Сохранённые адрес, модели и ключ API будут удалены. Это действие нельзя отменить.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot не может прочитать файл с сохранёнными эндпоинтами, поэтому агенты не могут использовать их модели. Начните новый список, затем добавьте эндпоинты снова. OpenBot сохранит старый файл.",
+  "mobile.server.customProviders.newList": "Начать новый список",
+  "mobile.server.customProviders.newListTitle": "Начать новый список?",
+  "mobile.server.customProviders.newListBody":
+    "Новый список пуст, поэтому эндпоинты и их ключи API нужно добавить снова. OpenBot сохранит старый файл.",
+  "mobile.server.customProviders.newListFailed": "Не удалось начать новый список.",
   "mobile.server.mcp.unsupported": "Обновите OpenBot на этом сервере, чтобы управлять его серверами MCP здесь.",
   "mobile.server.mcp.accessUnsupported":
     "Обновите OpenBot на этом сервере, чтобы выбирать, кто получает его серверы MCP.",

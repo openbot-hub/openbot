@@ -272,6 +272,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "A geração do vídeo falhou.",
   "error.backend.videoGenerationNoVideo": "A geração do vídeo não retornou nenhum vídeo.",
   "error.backend.videoGenerationInterrupted": "A geração do vídeo foi interrompida.",
+  "error.backend.imageGenerationNoReason": "O provedor não criou a imagem e não disse o motivo. Tente novamente.",
+  "error.backend.imageGenerationNoImage": "A geração da imagem não retornou nenhuma imagem.",
+  "error.backend.imageGenerationInterrupted": "A geração da imagem foi interrompida.",
   "error.backend.grokVideoNoQuota": "Sua conta do Grok não pode criar vídeos. Gere o vídeo com créditos.",
   "error.backend.attachmentNotRegularFile": "Só é possível anexar arquivos comuns: {name}",
   "error.backend.attachmentCopyFailed": "O OpenBot não pôde copiar {name}.",
@@ -343,6 +346,9 @@ export const messages = {
   "error.backend.messagePinNotFound": "Esta mensagem não está no chat.",
   "error.backend.messagePinLimit": "Este chat tem 50 mensagens fixadas. Desafixe uma antes de fixar outra.",
   "error.backend.routineFlowHandoffFailed": "A rotina não conseguiu passar o trabalho para este agente.",
+  "error.backend.routineFlowNoReport": "O agente anterior terminou sem um relatório, então este agente não começou.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "O agente anterior não terminou o trabalho, então este agente não começou.",
   "error.backend.mcpServerLimit": "O OpenBot aceita até {limit} servidores MCP.",
   "error.backend.mcpServerNameTaken": "Um servidor MCP chamado {name} já existe.",
   "error.backend.mcpServerInvalid": "O OpenBot não pode salvar esta configuração de servidor MCP.",
@@ -654,6 +660,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Este computador não consegue guardar um app de login.",
   "error.backend.taskMoveRefused":
     "Só uma mensagem que você enviou apenas para este agente pode ser executada como tarefa.",
+  "error.backend.archiveThreadsInUse": "Estes tópicos estão em uso de novo, então continuam abertos.",
   "error.backend.taskNotFound": "Esta tarefa não está disponível.",
   "error.backend.taskClosed": "Esta tarefa está fechada. Abra-a de novo para enviar uma mensagem.",
   "error.backend.taskStillRunning": "Esta tarefa ainda está em execução. Aguarde até ela parar e depois feche-a.",

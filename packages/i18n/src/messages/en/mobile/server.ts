@@ -1906,6 +1906,13 @@ export const messages = defineMessages("mobile.server", {
     "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "This deletes its saved address, models and API key. You cannot undo this.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot cannot read the file with your saved endpoints, so agents cannot use their models. Start a new list, then add your endpoints again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newList": "Start a new list",
+  "mobile.server.customProviders.newListTitle": "Start a new list?",
+  "mobile.server.customProviders.newListBody":
+    "The new list is empty, so you must add your endpoints and their API keys again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newListFailed": "Could not start a new list.",
   "mobile.server.mcp.unsupported": "Update OpenBot on this server to manage its MCP servers here.",
   "mobile.server.mcp.accessUnsupported": "Update OpenBot on this server to choose who gets its MCP servers.",
   "mobile.server.mcp.loading": "Loading MCP servers…",

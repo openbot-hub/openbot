@@ -1233,6 +1233,10 @@ export class DrainScheduler {
           threadId = yield* this.#threads.ensureThread(agent, client, execution?.threadId).pipe(toDeliveryStartFailed);
         }
       }
+      const routineRun = delivery.sender.kind === "routine" || this.#channels?.runsRoutine(delivery.id) === true;
+      const refreshAppTools = (providerThreadId: string) =>
+        routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
+      yield* refreshAppTools(threadId);
       const separatesCommand =
         batch.length === 1 &&
         planNote === undefined &&
@@ -1317,6 +1321,8 @@ export class DrainScheduler {
                 item.delivery.sender.kind === "routine" ? this.#routines.workflowRunSource(item.delivery.id) : null,
               workflowStepFeedsWork:
                 item.delivery.sender.kind === "routine" && this.#routines.workflowStepFeedsWork(item.delivery.id),
+              feedsNextAgent:
+                item.delivery.sender.kind === "routine" && this.#routines.feedsNextAgent(item.delivery.id),
               wokenWaits: item.delivery.sender.kind === "routine" ? this.#routines.wokenWaits(item.delivery.id) : [],
               continuesWait: item.delivery.sender.kind === "routine" && this.#routines.continuesWait(item.delivery.id),
               routineTimezone:
@@ -1549,6 +1555,7 @@ export class DrainScheduler {
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)
           this.#hooks.clearStopNote(unavailableThreadId, sentStopNotes.get(unavailableThreadId));
+        yield* refreshAppTools(threadId);
         response = yield* startTurn(threadId);
         if (threadId === unavailableThreadId) {
           this.#threads.logRecovery(agent.id, client.provider, "resumed");

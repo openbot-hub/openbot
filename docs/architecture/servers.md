@@ -1220,6 +1220,16 @@ desktop, the web client and the mobile app turn these buttons off for a member a
 transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
 on; the host refuses the answer, and the card shows the reason.
 
+`ui-block-archive-threads-v1` (`team-protocol/ui-block-archive-threads-v1.ts`, protocol 10 only) adds
+`archiveThreads` (the ID, title and last activity of each thread) to the confirm block of `archive_threads`
+in the same way (`withUiBlockArchiveThreads`, `addUiBlockArchiveThreads`). The desktop and the web client
+show these rows, and after the approval Undo, which reopens the threads through `agent-tasks-v1`. On
+approval, the host keeps only the threads that it archived in `archiveThreads`. A client counts the ones that
+are not open: a thread list has all open threads, but not all archived ones. One
+payload has at most 64 KiB of them, and the newest cards keep theirs. The mobile app, and a client that
+gets no rows, show the plain confirm block with the titles as its preview; it can approve too. A member who
+can chat with the agent may approve, as with Archive in the thread menu.
+
 `reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
 agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
 turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
@@ -1655,7 +1665,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `custom-provider-edit-v1` | List, add, edit and remove custom endpoints. A list names each endpoint's harness and header names. An edit changes the name, address, models, key and headers; no key keeps the saved key, and `value: null` keeps a saved header value. The host keeps the harness and the limits of each kept model. Protocol 9 only | `providerAdmin` |
 | `custom-provider-harness-choice-v1` | The routes of `custom-provider-edit-v1`, and a save or an edit names the harness (`opencode` or `pi`). A save runs the new endpoint on that harness; an edit moves the endpoint and the agents on each kept model to it. The host keeps the limits of each kept model. Protocol 9 only | `providerAdmin` |
 | `custom-provider-model-settings-v1` | The routes of `custom-provider-harness-choice-v1` under `/v1/admin/providers/custom-model-settings/`, and each model also has `contextWindow`, `maxOutput`, `reasoningEfforts` and `inputs`. In an edit, a value sets the field, `null` clears it, and an absent field keeps the saved value. The released routes still send `{ id, name }` for each model. A client of a host without it hides the model fields. Protocol 10 only | `providerAdmin` |
-| `custom-provider-unreadable-v1` | List and remove the saved custom endpoints that the host cannot read. Each has a `key`, which is new at each host start, and a `name` or `null`. The other custom endpoint routes never list them, and a save with the ID of one is refused. A client of a host without it shows none. Protocol 10 only | `providerAdmin` |
+| `custom-provider-unreadable-v1` | List and remove the saved custom endpoints that the host cannot read. Each has a `key`, which is new at each host start, and a `name` or `null`. The other custom endpoint routes never list them, and a save with the ID of one is refused. When the host cannot read the full file, the list has one item with `wholeList: true`: its removal reads the file again, and renames it to `<file>.unreadable-<time>` when it is still unreadable. A client that does not know `wholeList` shows it as an endpoint with no name. A client of a host without it shows none. Protocol 10 only | `providerAdmin` |
 | `custom-agents-v1` | List, add, replace and remove the host's custom ACP agents. The host starts each command on its computer. An environment value goes only in a save body; a response names the variables only, and `value: null` keeps a saved value. Protocol 9 only | `providerAdmin` |
 | `claude-api-key-v1` | No routes. The host saves an Anthropic API key for Claude through the `providers-v1` key routes | `providerAdmin` |
 | `codex-api-key-v1` | No routes. The host logs Codex in with an OpenAI API key sent through the `apiKeySet` route of `providers-v1`, `-v5` or `-v8` | `providerAdmin` |

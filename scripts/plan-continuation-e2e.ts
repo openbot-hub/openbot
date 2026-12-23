@@ -84,6 +84,7 @@ interface FakeTurn {
   background?: string;
   subagent?: string;
   later?: string;
+  wakes?: string[];
   commands?: string[];
   folder?: string;
   searches?: string[];
@@ -182,9 +183,21 @@ const finish = (turn) => {
   }
   if (!turn.script.noAnswer) write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
-  if (turn.script.background) finishBackground(turn);
+  if (turn.script.wakes) wakeAfterJob(turn, 0);
+  else if (turn.script.background) finishBackground(turn);
 };
 const steerable = new Set();
+const wakeAfterJob = (turn, index) => {
+  const { threadId, script } = turn;
+  if (index === script.wakes.length) return;
+  if (!fs.existsSync(script.background + "-" + index)) return setTimeout(() => wakeAfterJob(turn, index), 25);
+  if (index === script.wakes.length - 1) write({ method: "openbot/background-work", params: { threadId, running: false } });
+  const turnId = "turn-" + process.pid + "-" + (++turns);
+  write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [turn.turnId] } });
+  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.wakes[index], phase: "final_answer" } } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  wakeAfterJob(turn, index + 1);
+};
 const finishBackground = (turn) => {
   const { threadId, script, helper } = turn;
   if (!fs.existsSync(script.background)) return setTimeout(() => finishBackground(turn), 25);
@@ -2179,6 +2192,117 @@ try {
       60_000,
     );
     return { turns: turnsSince(mark).length };
+  });
+
+  await check(
+    "a teammate whose wake answers only the placeholder still ends the wait for its later result",
+    async () => {
+      const placeholder = "No response requested.";
+      const lead = await createAgent("Waiter");
+      const worker = await createAgent("Builder");
+      const release = join(root, "placeholder-builder-background");
+      const mark = loggedTurns().length;
+      const early = "Three builds run in the background.";
+      const partial = "The second build passed.";
+      const asked = await send(
+        lead.id,
+        `Ask for the build. ${plan({
+          steps: [],
+          answer: "I asked Builder.",
+          calls: [
+            {
+              tool: "send_message",
+              arguments: {
+                recipientAgentIds: [worker.id],
+                text: plan({
+                  steps: [],
+                  answer: early,
+                  background: release,
+                  wakes: [placeholder, partial, placeholder],
+                }),
+              },
+            },
+          ],
+        })}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      const idle = () =>
+        [lead, worker].every(({ id }) =>
+          current.service.listQueue(id).deliveries.every((delivery) => ended(delivery.status)),
+        );
+      const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Ask for the build."))?.threadId;
+      const leadTurns = (part: string) =>
+        turnsSince(mark).filter(
+          (turn) => turn.threadId === leadThread && turn.text.includes(part) && !turn.text.includes("<<PLAN"),
+        );
+      await waitFor("the lead's turn on the early answer", () => leadTurns(early).length === 1 && idle());
+      const nothingAdded = "the teammate added nothing to its earlier answer";
+      const wakeLead = async (index: number, part: string, count: number) => {
+        await writeFile(`${release}-${index}`, "");
+        await waitFor(`the lead's turn after wake ${index}`, () => leadTurns(part).length === count && idle());
+        return leadTurns(part).at(-1)?.text ?? "";
+      };
+      const whileOthersRun = await wakeLead(0, nothingAdded, 1);
+      assert.ok(whileOthersRun.includes("Do not send the same request again while it runs."));
+      await wakeLead(1, partial, 1);
+      const afterLast = await wakeLead(2, nothingAdded, 2);
+      assert.ok(!afterLast.includes("still runs") && afterLast.includes("ask the teammate for the result"));
+      for (const { id } of [lead, worker])
+        assert.ok(
+          chatMessages(id).every((message) => !message.text.includes(placeholder) || message.text.includes("<<PLAN")),
+          "No chat shows the placeholder.",
+        );
+      return { turns: turnsSince(mark).length };
+    },
+  );
+
+  await check("a started task whose wake answers only the placeholder still ends the teammate's wait", async () => {
+    const asker = await createAgent("Asker");
+    const holder = await createAgent("Holder");
+    const release = join(root, "placeholder-task-background");
+    const started = "The import runs in the background.";
+    const brief = plan({ steps: [], answer: started, background: release, later: "No response requested." });
+    const request = plan({
+      steps: [],
+      answer: "I started a task for the import.",
+      calls: [{ tool: "start_task", arguments: { title: "Import", brief } }],
+    });
+    const asked = await send(
+      asker.id,
+      `Ask for the import. ${plan({
+        steps: [],
+        answer: "I asked Holder.",
+        calls: [{ tool: "send_message", arguments: { recipientAgentIds: [holder.id], text: request } }],
+      })}`,
+    );
+    assert.equal(await settled(asked), "completed");
+    const queues = () => [asker, holder].flatMap(({ id }) => current.service.listQueue(id).deliveries);
+    const idle = () => queues().every((delivery) => ended(delivery.status));
+    const requestId = await waitFor(
+      "the request",
+      () =>
+        queues().find(
+          (delivery) => delivery.recipientAgentId === holder.id && delivery.text.includes(brief.slice(0, 20)),
+        )?.messageId,
+    );
+    const results = () => queues().filter((delivery) => delivery.replyToMessageId === requestId);
+    const reports = () =>
+      queues().filter(
+        ({ sender, recipientAgentId }) =>
+          sender.kind === "agent" && sender.agentId === holder.id && recipientAgentId === holder.id,
+      );
+    await waitFor("the first task report", () => reports().length === 1 && idle());
+    assert.equal(results().length, 0, "The request stays open while the task's background work runs.");
+    await writeFile(release, "");
+    await waitFor("the result for the teammate", () => results().length === 1 && idle());
+    const [task] = current.service.listTasks(holder.id).tasks;
+    assert.ok(task);
+    const shown = current.service.readTask(holder.id, task.id).messages;
+    assert.ok(
+      shown.every((message) => message.text !== "No response requested."),
+      "The thread hides the placeholder.",
+    );
+    return { reports: reports().length, result: results()[0]?.text.slice(0, 80) };
   });
 
   await check("a teammate's note while its background work runs does not end the wait", async () => {

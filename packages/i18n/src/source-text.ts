@@ -121,7 +121,29 @@ function isGmailSendCard(spec: UiConfirmBlock): boolean {
   );
 }
 
-export function localizeGmailSendCard(spec: UiConfirmBlock, locale: TranslatedLocale): UiConfirmBlock {
+const ARCHIVE_THREADS_TITLE_KEY = "status.agent.archiveThreads.title";
+
+const ARCHIVE_THREADS_ACTION_KEYS = {
+  archive: "status.agent.archiveThreads.archive",
+  cancel: "status.provider.confirmCancel",
+} as const satisfies Record<string, keyof SourceMessages>;
+
+export function localizeHostCard(spec: UiConfirmBlock, locale: TranslatedLocale): UiConfirmBlock {
+  if (locale === "en" || !sourceTextValues(spec.title, ARCHIVE_THREADS_TITLE_KEY))
+    return localizeGmailSendCard(spec, locale);
+  const translate = sourceTranslateFor(locale);
+  return {
+    ...spec,
+    title: localizeSourceText(spec.title, locale),
+    actions: spec.actions.map((action) => {
+      const key =
+        action.id === "archive" || action.id === "cancel" ? ARCHIVE_THREADS_ACTION_KEYS[action.id] : undefined;
+      return key && sourceText(key) === action.label ? { ...action, label: translate(key) } : action;
+    }),
+  };
+}
+
+function localizeGmailSendCard(spec: UiConfirmBlock, locale: TranslatedLocale): UiConfirmBlock {
   if (locale === "en" || !isGmailSendCard(spec)) return spec;
   const translate = sourceTranslateFor(locale);
   const label = (text: string, key: GmailSendLabelKey | undefined) => (key ? translate(key) : text);

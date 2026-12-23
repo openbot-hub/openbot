@@ -101,6 +101,8 @@ export const messages = {
   "status.agent.deleteAgents": "מחיקת {agents} יחד עם הצ'אטים והקבצים שלהם. לא ניתן לבטל פעולה זו.",
   "status.agent.deleteAgentsWithProviderHistory":
     "מחיקת {agents} יחד עם הצ'אטים, הקבצים והיסטוריית הספק שלהם. Codex רק מעביר את הצ'אטים שלו לארכיון, וחלק מהיסטוריית הספק עשוי להישאר. לא ניתן לבטל פעולה זו.",
+  "status.agent.skillReplaceEdits": "להחליף את המיומנות {skill} בגרסה v{version}? העריכות שלך ב-{files} יאבדו.",
+  "status.agent.skillRemoveEdits": "להסיר את המיומנות {skill}? העריכות שלך ב-{files} יאבדו.",
   "status.agent.vaultCardFillFrames": "שדות הכרטיס נמצאים במסגרות מ-{origins}.",
   "status.agent.linkCardFill": "מילוי כרטיס Link חד-פעמי {card} ב-{site}. אישרת את התשלום הזה ב-Link עבור {merchant}.",
   "status.agent.nearSignatureReceived": "OpenBot קיבל את החתימה. אפשר לסגור את הכרטיסייה הזו.",
@@ -238,6 +240,13 @@ export const messages = {
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
+  "status.agent.archiveThreads.title": {
+    one: "להעביר לארכיון שרשור אחד שהסתיים?",
+    two: "להעביר לארכיון שני שרשורים שהסתיימו?",
+    other: "להעביר לארכיון {count} שרשורים שהסתיימו?",
+  },
+  "status.agent.archiveThreads.archive": "העברה לארכיון",
+  "status.agent.archiveThreads.stillOpen": "עדיין פתוחים, כי הם שוב בשימוש: {threads}",
   "status.agent.gmailSend.title": "לשלוח את האימייל הזה?",
   "status.agent.gmailSend.from": "מאת",
   "status.agent.gmailSend.to": "אל",

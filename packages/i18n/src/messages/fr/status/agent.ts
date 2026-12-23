@@ -114,6 +114,9 @@ export const messages = {
     "Supprimer {agents} avec leurs discussions et leurs fichiers. Cette action est irréversible.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Supprimer {agents} avec leurs discussions, leurs fichiers et l’historique du fournisseur. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester. Cette action est irréversible.",
+  "status.agent.skillReplaceEdits":
+    "Remplacer la compétence {skill} par la v{version} ? Vos modifications dans {files} seront perdues.",
+  "status.agent.skillRemoveEdits": "Retirer la compétence {skill} ? Vos modifications dans {files} seront perdues.",
   "status.agent.nearSignatureReceived": "OpenBot a reçu la signature. Vous pouvez fermer cet onglet.",
   "status.agent.nearSignatureUnknown": "OpenBot n’attend pas cette signature. Recommencez depuis OpenBot.",
   "status.agent.nearPayment":
@@ -227,6 +230,12 @@ export const messages = {
     "La connexion s’est interrompue pendant que l’agent compactait son contexte. L’agent continue.",
   "status.agent.providerExitContinues": "L’agent s’est arrêté avant de finir sa réponse. L’agent continue.",
   "status.agent.branchTitle": "Chat dérivé",
+  "status.agent.archiveThreads.title": {
+    one: "Archiver {count} fil terminé ?",
+    other: "Archiver {count} fils terminés ?",
+  },
+  "status.agent.archiveThreads.archive": "Archiver",
+  "status.agent.archiveThreads.stillOpen": "Toujours ouverts, car ils sont de nouveau utilisés : {threads}",
   "status.agent.gmailSend.title": "Envoyer cet e-mail ?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "À",

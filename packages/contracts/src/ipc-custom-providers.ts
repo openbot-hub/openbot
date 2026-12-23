@@ -150,6 +150,7 @@ export interface CustomProviderSummary {
 export interface UnreadableCustomProvider {
   key: string;
   name: string | null;
+  wholeList?: boolean;
 }
 
 export interface RemoveUnreadableCustomProviderInput {
@@ -199,7 +200,8 @@ export function isUnreadableCustomProvider(value: unknown): value is UnreadableC
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.key, INPUT_LIMITS.identifier) &&
-    (value.name === null || isBoundedString(value.name, INPUT_LIMITS.agentName))
+    (value.name === null || isBoundedString(value.name, INPUT_LIMITS.agentName)) &&
+    (value.wholeList === undefined || typeof value.wholeList === "boolean")
   );
 }
 

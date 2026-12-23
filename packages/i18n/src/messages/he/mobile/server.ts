@@ -1826,6 +1826,13 @@ export const messages = {
     "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot לא יכול לקרוא את הקובץ עם נקודות הקצה השמורות, ולכן סוכנים לא יכולים להשתמש במודלים שלהן. יש להתחיל רשימה חדשה ואז להוסיף שוב את נקודות הקצה. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newList": "התחלת רשימה חדשה",
+  "mobile.server.customProviders.newListTitle": "להתחיל רשימה חדשה?",
+  "mobile.server.customProviders.newListBody":
+    "הרשימה החדשה ריקה, ולכן צריך להוסיף שוב את נקודות הקצה ואת מפתחות ה-API שלהן. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newListFailed": "לא ניתן היה להתחיל רשימה חדשה.",
   "mobile.server.mcp.unsupported": "יש לעדכן את OpenBot בשרת הזה כדי לנהל כאן את שרתי ה-MCP שלו.",
   "mobile.server.mcp.accessUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לבחור מי מקבל את שרתי ה-MCP שלו.",
   "mobile.server.mcp.loading": "טוען שרתי MCP…",

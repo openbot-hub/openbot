@@ -100,6 +100,8 @@ export const messages = {
   "status.agent.deleteAgents": "删除 {agents} 及其聊天和文件。此操作无法撤销。",
   "status.agent.deleteAgentsWithProviderHistory":
     "删除 {agents} 及其聊天、文件和服务商的历史记录。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。此操作无法撤销。",
+  "status.agent.skillReplaceEdits": "要将技能 {skill} 替换为 v{version} 吗？你在 {files} 中的编辑会丢失。",
+  "status.agent.skillRemoveEdits": "要移除技能 {skill} 吗？你在 {files} 中的编辑会丢失。",
   "status.agent.vaultCardFillFrames": "卡片字段位于来自 {origins} 的框架中。",
   "status.agent.nearSignatureReceived": "OpenBot 已收到签名。你可以关闭此标签页。",
   "status.agent.nearSignatureUnknown": "OpenBot 没有在等待此签名。请在 OpenBot 中重新开始。",
@@ -231,6 +233,9 @@ export const messages = {
   "status.agent.compactionContinues": "助手压缩上下文时连接中断。助手将继续工作。",
   "status.agent.providerExitContinues": "助手在完成回答前停止了。助手将继续工作。",
   "status.agent.branchTitle": "分支聊天",
+  "status.agent.archiveThreads.title": { other: "归档 {count} 个已完成的话题？" },
+  "status.agent.archiveThreads.archive": "归档",
+  "status.agent.archiveThreads.stillOpen": "仍然打开，因为又在使用中：{threads}",
   "status.agent.gmailSend.title": "发送此邮件？",
   "status.agent.gmailSend.from": "发件人",
   "status.agent.gmailSend.to": "收件人",

@@ -72,6 +72,8 @@ export const MESSAGE_TASK_TOOL = "message_task";
 
 export const CLOSE_TASK_TOOL = "close_task";
 
+export const ARCHIVE_THREADS_TOOL = "archive_threads";
+
 const TASK_TOOLS: ReadonlySet<string> = new Set([START_TASK_TOOL, MESSAGE_TASK_TOOL, CLOSE_TASK_TOOL]);
 
 const TASK_REPORT_ANSWER_LIMIT = 6000;
@@ -114,6 +116,10 @@ export const messageTaskToolSchema = z.strictObject({
 
 export const closeTaskToolSchema = z.strictObject({
   taskId: taskIdSchema,
+});
+
+export const archiveThreadsToolSchema = z.strictObject({
+  taskIds: z.array(taskIdSchema).min(1).max(INPUT_LIMITS.agentTasks),
 });
 
 export interface ShownTaskReport {
@@ -639,16 +645,32 @@ export class AgentTasks implements TaskLanes {
     return this.#store
       .openTaskIds(agentId, "ordinary")
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .filter(
-        (task) =>
-          !this.#hooks.sideSessionActive?.(task.taskId) &&
-          this.#finished(task) &&
-          !this.#hooks.backgroundWork(task.agentId, task.threadId) &&
-          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
-          this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0 &&
-          !this.#hooks.waitsForUser(task.agentId, task.threadId),
-      )
+      .filter((task) => this.#idle(task))
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt));
+  }
+
+  #idle(task: AgentThreadRecord): boolean {
+    return (
+      !this.#hooks.sideSessionActive?.(task.taskId) &&
+      this.#finished(task) &&
+      !this.#hooks.backgroundWork(task.agentId, task.threadId) &&
+      !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
+      this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0 &&
+      !this.#hooks.waitsForUser(task.agentId, task.threadId)
+    );
+  }
+
+  idleThreads(agentId: string, taskIds: readonly string[]): AgentThreadRecord[] {
+    return [...new Set(taskIds)]
+      .flatMap((taskId) => this.#store.task(taskId) ?? [])
+      .filter((task) => task.agentId === agentId && task.closedAt === null && this.#idle(task))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  }
+
+  archiveIdle(agentId: string, taskIds: readonly string[]): AgentThreadRecord[] {
+    const idle = this.idleThreads(agentId, taskIds);
+    this.#archiveIdle(agentId, idle);
+    return idle;
   }
 
   #archiveIdle(agentId: string, tasks: readonly AgentThreadRecord[]): void {

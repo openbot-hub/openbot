@@ -80,6 +80,8 @@ import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from 
 import { readVideoToolShape } from "./agent/video-reader";
 import { CREATE_WEBHOOK_ROUTINE_TOOL, UPDATE_WEBHOOK_ROUTINE_TOOL } from "./agent/webhook-routine-tool";
 import {
+  ARCHIVE_THREADS_TOOL,
+  archiveThreadsToolSchema,
   CLOSE_TASK_TOOL,
   closeTaskToolSchema,
   MESSAGE_TASK_TOOL,
@@ -216,13 +218,10 @@ const uiActionSchema = z.strictObject({
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
 
+export const routineNoUpdateToolSchema = z.object({ forNextAgent: z.string().trim().nullish() });
+
 export const routineReportFailureToolSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1)
-    .max(INPUT_LIMITS.routineFailureReason)
-    .describe("Why the task could not be done, in one short sentence."),
+  reason: z.string().trim().min(1).max(INPUT_LIMITS.routineFailureReason).describe("Why, in one short line"),
 });
 
 export const ACKNOWLEDGE_REQUEST_ACTIONS = { start: "start", alternative: "alternative", cancel: "cancel" } as const;
@@ -801,7 +800,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
       "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update or task report with nothing new. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
-    shape: {},
+    shape: { forNextAgent: z.string().optional() },
   },
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
@@ -841,8 +840,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: CLOSE_TASK_TOOL,
-    description: "Stop a task that you started and archive it. The user can still read it.",
+    description: "Stop and archive your task. Others: archive_threads.",
     shape: closeTaskToolSchema.shape,
+  },
+  {
+    name: ARCHIVE_THREADS_TOOL,
+    description:
+      "When the user asks, archive your finished threads, also user and routine ones, by history_search taskIds. The user approves a card.",
+    shape: archiveThreadsToolSchema.shape,
   },
   ...MEMORY_RECALL_TOOL_DEFINITIONS,
   {

@@ -208,14 +208,18 @@ export function ServerProvidersScreen() {
   );
 }
 
+function showNewListFailed(cause: unknown) {
+  const text = currentText();
+  const failed = text.t("mobile.server.customProviders.newListFailed");
+  showFailureAlert(cause, "provider", failed, text.errorMessage(cause, failed));
+}
+
 function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: ProviderAdmin }) {
   const { t, errorMessage } = useText();
   const [muted, accent] = useCSSVariable(["--openbot-text-grouped-secondary", "--openbot-accent"]);
   const { list } = useServerCustomProviders(serverId, admin);
-  const { providers: unreadable, removal } = useUnreadableCustomProviders(
-    serverId,
-    admin,
-    showCustomProviderRemoveFailed,
+  const { providers: unreadable, removal } = useUnreadableCustomProviders(serverId, admin, (cause, provider) =>
+    provider.wholeList ? showNewListFailed(cause) : showCustomProviderRemoveFailed(cause),
   );
   const open = (customProviderId?: string) =>
     router.push({
@@ -252,6 +256,38 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
         </SettingsRow>
       ))}
       {unreadable.map((provider) => {
+        if (provider.wholeList) {
+          return (
+            <SettingsRow
+              key={provider.key}
+              disclosure={false}
+              disabled={removal.isPending}
+              supportingText={t("mobile.server.customProviders.unreadableList")}
+              leading={
+                <View className="py-1.5 pr-1">
+                  <RefreshCw size={22} color={String(accent)} />
+                </View>
+              }
+              onPress={() =>
+                showConfirmSheet(
+                  t("mobile.server.customProviders.newListTitle"),
+                  t("mobile.server.customProviders.newListBody"),
+                  [
+                    { text: t("common.cancel"), style: "cancel" },
+                    {
+                      text: t("mobile.server.customProviders.newList"),
+                      onPress: () => removal.mutate(provider, { onSuccess: () => void list.refetch() }),
+                    },
+                  ],
+                )
+              }
+            >
+              <Typography.Paragraph className="text-accent">
+                {t("mobile.server.customProviders.newList")}
+              </Typography.Paragraph>
+            </SettingsRow>
+          );
+        }
         const name = provider.name ?? t("mobile.server.customProviders.unreadableUnnamed");
         return (
           <SettingsRow
@@ -269,7 +305,7 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
                   {
                     text: t("mobile.server.customProviders.remove"),
                     style: "destructive",
-                    onPress: () => removal.mutate(provider.key),
+                    onPress: () => removal.mutate(provider),
                   },
                 ],
               )

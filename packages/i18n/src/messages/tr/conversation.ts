@@ -101,6 +101,12 @@ export const messages = {
   "conversation.threads.toSide": "Sohbetin yanında aç",
   "conversation.threads.toChat": "Sohbette aç",
   "conversation.threads.archive": "Arşivle",
+  "conversation.threads.archiveCard.done": {
+    one: "{count} mesaj dizisi arşivlendi",
+    other: "{count} mesaj dizisi arşivlendi",
+  },
+  "conversation.threads.archiveCard.showAll": "Tümünü göster ({count})",
+  "conversation.threads.archiveCard.undone": "Geri alındı",
   "conversation.threads.archived": "Arşivlenenler",
   "conversation.threads.archivedOlder": "Eski dizileri göster",
   "conversation.threads.restore": "Geri yükle",

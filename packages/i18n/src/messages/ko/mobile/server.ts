@@ -1456,6 +1456,13 @@ export const messages = {
     "OpenBot이 저장된 이 엔드포인트를 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 제거한 다음 다시 추가하세요.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "저장된 주소, 모델, API 키가 삭제돼요. 이 작업은 되돌릴 수 없어요.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot이 저장된 엔드포인트 파일을 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 새 목록을 시작한 다음 엔드포인트를 다시 추가하세요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newList": "새 목록 시작",
+  "mobile.server.customProviders.newListTitle": "새 목록을 시작할까요?",
+  "mobile.server.customProviders.newListBody":
+    "새 목록은 비어 있으므로 엔드포인트와 API 키를 다시 추가해야 해요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newListFailed": "새 목록을 시작할 수 없었어요.",
   "mobile.server.mcp.unsupported": "여기에서 MCP 서버를 관리하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.accessUnsupported": "MCP 서버를 받을 대상을 선택하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.loading": "MCP 서버 불러오는 중…",

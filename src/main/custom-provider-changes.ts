@@ -174,7 +174,19 @@ export function createCustomProviderChanges({
         })().pipe(Effect.uninterruptible),
       ),
     listUnreadable: () => customProviders.listUnreadable(),
-    removeUnreadable: (key) => serialize(() => customProviders.removeUnreadable(key).pipe(toProviderRuntimeFailure)),
+    removeUnreadable: (key) =>
+      serialize(() =>
+        Effect.fn("CustomProviderChanges.removeUnreadable")(function* () {
+          const saved = customProviders.list().length;
+          const unreadable = yield* customProviders.removeUnreadable(key).pipe(toProviderRuntimeFailure);
+          const providers = customProviders.list();
+          if (providers.length > saved) {
+            const oneForEachHarness = new Map(providers.map((provider) => [provider.harness, provider.id]));
+            for (const id of oneForEachHarness.values()) yield* serve(id, undefined).pipe(toProviderRuntimeFailure);
+          }
+          return unreadable;
+        })().pipe(Effect.uninterruptible),
+      ),
   };
 }
 
