@@ -1585,7 +1585,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
     });
     if (input.provider && input.model && input.providerAccountId) agent.providerAccountId = input.providerAccountId;
-    agents = [...agents, agent];
+    agents = [agent, ...agents];
     queues.set(agent.id, emptyQueue(agent.id));
     emitAgentEvent({ type: "agents-changed", agents });
     if (input.quietStart || input.starter) return clone(agent);

@@ -89,6 +89,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "应用已更改。请重新选择版本。",
   "app.gameStudio.projects": "我的应用",
   "app.gameStudio.resizeChat": "调整聊天区域大小",
+  "app.gameStudio.showList": "显示应用列表",
+  "app.gameStudio.hideList": "隐藏应用列表",
   "app.gameStudio.hidePreview": "隐藏应用",
   "app.gameStudio.showPreview": "显示应用",
   "app.gameStudio.newProject": "新应用",

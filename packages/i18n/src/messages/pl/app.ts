@@ -99,6 +99,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "Aplikacja się zmieniła. Wybierz wersję jeszcze raz.",
   "app.gameStudio.projects": "Moje aplikacje",
   "app.gameStudio.resizeChat": "Zmień rozmiar czatu",
+  "app.gameStudio.showList": "Pokaż listę aplikacji",
+  "app.gameStudio.hideList": "Ukryj listę aplikacji",
   "app.gameStudio.hidePreview": "Ukryj aplikację",
   "app.gameStudio.showPreview": "Pokaż aplikację",
   "app.gameStudio.newProject": "Nowa aplikacja",

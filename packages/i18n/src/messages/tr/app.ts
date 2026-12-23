@@ -92,6 +92,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "Uygulama değişti. Tekrar bir sürüm seçin.",
   "app.gameStudio.projects": "Uygulamalarım",
   "app.gameStudio.resizeChat": "Sohbeti yeniden boyutlandır",
+  "app.gameStudio.showList": "Uygulama listesini göster",
+  "app.gameStudio.hideList": "Uygulama listesini gizle",
   "app.gameStudio.hidePreview": "Uygulamayı gizle",
   "app.gameStudio.showPreview": "Uygulamayı göster",
   "app.gameStudio.newProject": "Yeni uygulama",

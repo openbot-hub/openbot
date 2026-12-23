@@ -20,9 +20,7 @@ export function webStudioProjectPort(
     },
     share: (input) => runtime.studioShare(input),
     read: async (id, before) => withoutPreviewUrls(await runtime.conversation(id, before, true)),
-    async markRead(id, through) {
-      await runtime.markRead(id, through);
-    },
+    markRead: (id, through) => workspace.markAgentRead(id, through),
     send: (id, text, fileIds, operation) => runtime.send(id, text, fileIds, null, operation),
     stop: (id, turnId) => runtime.stop(id, turnId),
     changeModel: (agentId, choice) => runtime.updateAgent({ agentId, ...choice }),

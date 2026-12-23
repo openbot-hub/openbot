@@ -90,6 +90,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "แอปมีการเปลี่ยนแปลง โปรดเลือกเวอร์ชันอีกครั้ง",
   "app.gameStudio.projects": "แอปทั้งหมดของฉัน",
   "app.gameStudio.resizeChat": "ปรับขนาดแชต",
+  "app.gameStudio.showList": "แสดงรายการแอป",
+  "app.gameStudio.hideList": "ซ่อนรายการแอป",
   "app.gameStudio.hidePreview": "ซ่อนแอป",
   "app.gameStudio.showPreview": "แสดงแอป",
   "app.gameStudio.newProject": "แอปใหม่",

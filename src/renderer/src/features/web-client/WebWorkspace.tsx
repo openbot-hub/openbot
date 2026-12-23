@@ -3011,7 +3011,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   const sidebarActivity = createMemo(() => {
-    const agentThreads = new Map(workspace.state.agents.map((agent) => [agent.id, agent.threadId]));
+    const agentThreads = new Map(
+      [...workspace.state.agents, ...workspace.state.studioProjects].map((agent) => [agent.id, agent.threadId]),
+    );
     const inAgentThread = (item: { agentId: string; threadId?: string }) =>
       item.threadId !== undefined && agentThreads.get(item.agentId) === item.threadId;
     return {
@@ -3358,6 +3360,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
   });
+  const studioProjectStates = createMemo(() =>
+    computeSidebarAgentStates({
+      ...sidebarActivity(),
+      agentIds: workspace.state.studioProjects.map((project) => project.id),
+    }),
+  );
   createSideThreadWaitLoading({
     tasks: () => agentThreads()?.tasks,
     agents: () => workspace.state.agents,
@@ -4296,6 +4304,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 runtime={runtime}
                                 create={(input) => workspace.runtime.createAgent(input)}
                                 projects={workspace.state.studioProjects}
+                                states={studioProjectStates()}
                                 port={webStudioProjectPort(
                                   workspace,
                                   mediaApproval,

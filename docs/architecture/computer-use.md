@@ -344,7 +344,7 @@ removes the copy when the request ends. Run `bun scripts/studio-history-e2e.ts` 
 the stored versions, isolation, recovery, and cleanup. The check uses Git to verify the result.
 
 Run `bun scripts/app-studio-projects-e2e.ts --storybook=<url>` with the URL that Storybook
-shows. The test checks project selection, separate drafts, voice input, a late reply to
+shows. The test checks the app list, project selection, separate drafts, voice input, a late reply to
 project creation, version previews, restore, undo, rename, delete
 and the controls in a narrow window.
 

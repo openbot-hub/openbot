@@ -2374,21 +2374,21 @@ export function createWebWorkspace(
     if (selectedId !== agentId || !page || conversation.loading || conversation.around) return undefined;
     return page.messages.length > 0 ? page : undefined;
   }
-  function markAgentRead(id: string) {
+  function markAgentRead(id: string, through?: string) {
     const current = generation;
-    const loaded = selectedLatestPage(id);
+    const loaded = through ? undefined : selectedLatestPage(id);
     const loadedLatest = loaded ? { threadId: loaded.threadId, messageId: loaded.messages.at(-1)?.id } : undefined;
     const rollback = holdRead(
       id,
-      markedReadState(loadedLatest?.messageId ?? state.reads[id]?.throughMessageId ?? null),
+      markedReadState(through ?? loadedLatest?.messageId ?? state.reads[id]?.throughMessageId ?? null),
     );
     const write = (readWrites.get(id) ?? Promise.resolve())
       .catch(() => undefined)
       .then(async () => {
         if (disposed || current !== generation) return;
-        const fetched = loadedLatest ? undefined : await runtime.conversation(id);
+        const fetched = loadedLatest || through ? undefined : await runtime.conversation(id);
         const threadId = loadedLatest ? loadedLatest.threadId : fetched?.threadId;
-        const latestMessageId = loadedLatest ? loadedLatest.messageId : fetched?.messages.at(-1)?.id;
+        const latestMessageId = through ?? (loadedLatest ? loadedLatest.messageId : fetched?.messages.at(-1)?.id);
         if (!latestMessageId || disposed || current !== generation) return;
         const readState = await runtime.markRead(id, latestMessageId);
         if (disposed || current !== generation) return;

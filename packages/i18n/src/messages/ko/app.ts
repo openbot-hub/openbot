@@ -88,6 +88,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "앱이 변경되었습니다. 버전을 다시 선택하세요.",
   "app.gameStudio.projects": "내 앱 목록",
   "app.gameStudio.resizeChat": "채팅 크기 조절",
+  "app.gameStudio.showList": "앱 목록 보기",
+  "app.gameStudio.hideList": "앱 목록 숨기기",
   "app.gameStudio.hidePreview": "앱 숨기기",
   "app.gameStudio.showPreview": "앱 표시",
   "app.gameStudio.newProject": "새 앱",

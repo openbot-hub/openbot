@@ -91,6 +91,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "Aplikasi sudah berubah. Pilih versi lagi.",
   "app.gameStudio.projects": "Aplikasi saya",
   "app.gameStudio.resizeChat": "Ubah ukuran chat",
+  "app.gameStudio.showList": "Tampilkan daftar aplikasi",
+  "app.gameStudio.hideList": "Sembunyikan daftar aplikasi",
   "app.gameStudio.hidePreview": "Sembunyikan aplikasi",
   "app.gameStudio.showPreview": "Tampilkan aplikasi",
   "app.gameStudio.newProject": "Aplikasi baru",

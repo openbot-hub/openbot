@@ -170,6 +170,7 @@ function savedProjects(): MockOpenBotOptions {
       name,
       description: GAME_STUDIO_PROFILE,
       preview: "",
+      updatedAt: new Date(Date.now() - (index + 1) * 3_600_000).toISOString(),
     }),
   );
   const protocol = { minimum: TEAM_PROTOCOL_V10, maximum: TEAM_PROTOCOL_V10 };
@@ -305,6 +306,17 @@ function projectWithHelpers(): MockOpenBotOptions {
   ];
   return {
     ...options,
+    runtimeSnapshot: {
+      agents: [],
+      activeTurns: [{ agentId: rocketId, threadId: snapshot.threadId ?? "rocket-thread", turnId }],
+      work: [],
+      latestMessages: [],
+      attentionComplete: true,
+      pendingPrompts: [],
+      pendingApprovals: [],
+      pendingBrowserTakeovers: [],
+      failedTurns: [],
+    },
     snapshots: {
       ...options.snapshots,
       [rocketId]: {

@@ -21,6 +21,7 @@ import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/featur
 import { createFirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { GameStudio, StudioFrame } from "@openbot/ui/features/game-studio/GameStudio";
 import { STARTERS } from "@openbot/ui/features/game-studio/starters";
+import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { type ComponentProps, createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -28,6 +29,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { type ConversationRuntime, conversationRuntime } from "../conversation/conversation-runtime";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { createNarrowWindow } from "../window/narrow-window";
 import { AppStudioProject } from "./AppStudioProject";
 import { createGameEngineStatus } from "./game-engine-status";
 import { savedAppProblem, trackedShare, trackedStudioAction } from "./game-studio-analytics";
@@ -35,6 +37,7 @@ import type { GameStudioDraft, StudioModelChoice } from "./game-studio-draft";
 import { GAME_STUDIO_PROMPT } from "./game-studio-prompt";
 import { resolveStudioModel } from "./studio-model";
 import type { StudioProject, StudioProjectPort } from "./studio-project-port";
+import { readStudioListHidden, writeStudioListHidden } from "./studio-projects-storage";
 import { createStudioVoice } from "./studio-voice";
 
 const SAVE_PROBLEM_TEXT = {
@@ -49,8 +52,16 @@ function gameTitle(base: string, names: readonly string[]) {
   return name;
 }
 
+const READY_PROJECTS = 5;
+
+function newestFirst(projects: readonly StudioProject[]) {
+  const time = (project: StudioProject) => (project.updatedAt ? Date.parse(project.updatedAt) : Number.MAX_VALUE);
+  return [...projects].sort((first, second) => time(second) - time(first));
+}
+
 export interface StudioScreenProps {
   projects: readonly StudioProject[];
+  states?: Readonly<Record<string, SidebarAgentState>> | undefined;
   port: StudioProjectPort;
   server: ServerSummary | undefined;
   draft: GameStudioDraft;
@@ -79,6 +90,12 @@ function stillStarting(status: AgentStatus) {
 export function GameStudioScreen(props: StudioScreenProps) {
   const { t, errorMessage } = useText();
   const draft = untrack(() => props.draft);
+  const narrow = createNarrowWindow();
+  const [listHidden, setListHidden] = createSignal(readStudioListHidden());
+  function hideList(hidden: boolean) {
+    setListHidden(hidden);
+    writeStudioListHidden(hidden);
+  }
   const [historyId, setHistoryId] = createSignal<string | null>(null);
   const supportsHistory = () =>
     props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_HISTORY_CAPABILITY);
@@ -87,23 +104,24 @@ export function GameStudioScreen(props: StudioScreenProps) {
   const projectIds = createMemo(() => new Set(props.projects.map((project) => project.id)));
   createEffect(
     () => {
-      if (!props.ready || props.server?.id !== draft.serverId) return [];
-      const available = projectIds();
-      return draft.state.tabs.filter((id) => id !== null && !available.has(id));
+      const id = draft.state.projectId;
+      return !!id && props.ready && props.server?.id === draft.serverId && !projectIds().has(id);
     },
     (missing) => {
-      if (missing.length) draft.closeTabs(missing);
+      if (missing) draft.selectProject(null);
     },
   );
   const selected = createMemo(() => {
     const id = draft.state.projectId;
     return id && projectIds().has(id) ? id : null;
   });
-  const tabs = createMemo(() => {
-    const open = draft.state.tabs.filter((id) => id === null || projectIds().has(id));
-    if (selected() === null && !open.includes(null)) open.push(null);
-    return open;
+  const projects = createMemo(() => newestFirst(props.projects));
+  const recent = createMemo<readonly string[]>((before = []) => {
+    const id = selected();
+    const kept = before.filter((project) => project !== id && projectIds().has(project));
+    return id ? [id, ...kept].slice(0, READY_PROJECTS) : kept;
   });
+  const panels = createMemo(() => [null, ...[...recent()].sort()]);
   async function rename(id: string, name: string) {
     try {
       await props.port.rename(id, name);
@@ -155,34 +173,32 @@ export function GameStudioScreen(props: StudioScreenProps) {
       );
     }
     const active = () => selected() === id;
-    const visited = createMemo<boolean>((shown) => shown === true || active());
     return (
-      <Show when={visited()}>
-        <AppStudioProject
-          {...props}
-          id={id}
-          active={active()}
-          downloading={engine().downloading}
-          building={engine().building.includes(id)}
-          problem={engine().problems[id]}
-          previewOpen={draft.previewOpen(id)}
-          historyOpen={active() && historyOpen()}
-          onCloseHistory={() => setHistoryId(null)}
-          hasGame={gamesFound()[id]}
-          onGameFound={(found) => setGamesFound((games) => ({ ...games, [id]: found }))}
-        />
-      </Show>
+      <AppStudioProject
+        {...props}
+        id={id}
+        active={active()}
+        downloading={engine().downloading}
+        building={engine().building.includes(id)}
+        problem={engine().problems[id]}
+        previewOpen={draft.previewOpen(id)}
+        historyOpen={active() && historyOpen()}
+        onCloseHistory={() => setHistoryId(null)}
+        hasGame={gamesFound()[id]}
+        onGameFound={(found) => setGamesFound((games) => ({ ...games, [id]: found }))}
+      />
     );
   };
   return (
     <StudioFrame
-      projects={props.projects}
+      projects={projects()}
       selected={selected()}
-      tabs={tabs()}
-      sending={draft.state.sending}
+      states={props.states}
+      panels={panels()}
+      narrow={narrow()}
+      listHidden={listHidden()}
+      onListHiddenChange={hideList}
       onSelect={draft.selectProject}
-      onCloseTabs={draft.closeTabs}
-      onMoveTab={draft.moveTab}
       previewOpen={draft.previewOpen()}
       onTogglePreview={draft.togglePreview}
       historyOpen={historyOpen()}
@@ -345,8 +361,7 @@ function NewStudioProject(props: StudioScreenProps) {
   );
   return (
     <GameStudio
-      games={props.projects}
-      onOpenGame={draft.openGame}
+      projectCount={props.projects.length}
       idea={draft.state.typed}
       files={files}
       focusRequest={focusRequest()}

@@ -23,12 +23,12 @@
 - Apps made on a computer also open in the web client.
 - An app can have about 16 MB of pictures, sounds and 3D models. An app that you share can have about 6 MB.
 - An owner or admin can turn App Studio off for a server in Server Settings. Apps stay saved. App Studio is experimental and shows this in its tab.
-- Your open apps sit in tabs at the top of the page. Select **+** to start a new app. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your apps.
+- All your apps are in a list on the left, with the newest work first. Select an app to open it, or **New app** to start one. The list shows which app App Studio works on, which app waits for you and which app has a new reply. Select the panel icon (**Hide app list**) for more room. In a narrow window, you see the list or the app.
 - The Library shows your apps in their own group. Select **Open** to open an app at once.
 - **Storage** in Server Settings shows the size of each app with its saved versions. On your computer, **Clean up** can also remove the App Studio tools. Your apps stay, and OpenBot gets the tools again when you need them.
 - Apps do not show as agents in chat lists on a phone or a watch.
-- Rename or delete an app from **⋯**, or from the menu of its tab. Delete removes the app, its chat and all its versions.
-- App Studio remembers your open tabs for each account and server on this device.
+- Rename or delete an app from **⋯**, or from its menu in the list. Delete removes the app, its chat and all its versions.
+- App Studio remembers the app that you had open for each account and server on this device.
 - Each app keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.
 - Drag the divider to resize the chat and the app. Double-click it to restore the default size. Select the panel icon (**Hide app**) to stop the app and get more room to write.
 - Lists, chats and long ideas fade at the edge when there is more to see. In a narrow window, select the arrow to see more ideas.

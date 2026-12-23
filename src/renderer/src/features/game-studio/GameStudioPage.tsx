@@ -1,11 +1,15 @@
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
-import { Show } from "solid-js";
+import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
+import { createMemo, Show } from "solid-js";
 import { useProviders } from "../../providers";
 import { useTurns } from "../../turns";
-import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { attentionKey, keepEqualRecord } from "../agents/agent-runtime-snapshot";
+import { agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
+import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
@@ -20,6 +24,10 @@ import { GameStudioScreen } from "./GameStudioScreen";
 import { localGameStudio } from "./game-studio-port";
 import { type StudioProjectPort, type StudioSpeedPort, studioLimit } from "./studio-project-port";
 
+function activeOnly(turns: Record<string, string | null>) {
+  return Object.fromEntries(Object.entries(turns).filter(([, turn]) => turn));
+}
+
 export function GameStudioPage(props: { serverId: string }) {
   const agents = useAgents();
   const turns = useTurns();
@@ -31,6 +39,24 @@ export function GameStudioPage(props: { serverId: string }) {
   const { openServerSettings } = useServerSettings();
   const { promptSuggestions } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
+  const { unreadReplies, markAgentMessagesRead } = useConversation();
+  const projectStates = createMemo<Record<string, SidebarAgentState>>((previous) => {
+    const projects = agents.studioProjects();
+    const states = computeSidebarAgentStates({
+      agentIds: projects.map((project) => project.id),
+      activeTurns: { ...turns.subagentTurns(), ...activeOnly(turns.activeTurns()) },
+      queues: turns.queues(),
+      unreadReplies: unreadReplies(),
+      recentReplies: {},
+      ...agentThreadAttention({
+        agents: projects,
+        pendingPrompts: turns.pendingPrompts(),
+        approvals: turns.approvals(),
+      }),
+      failedTurns: {},
+    });
+    return previous ? keepEqualRecord(previous, states) : states;
+  });
   const localSpeed: StudioSpeedPort = {
     async read(id) {
       const agent = agents.studioProjects().find((project) => project.id === id);
@@ -59,6 +85,7 @@ export function GameStudioPage(props: { serverId: string }) {
   };
   const port: StudioProjectPort = {
     ...desktopStudioConversation(() => props.serverId),
+    markRead: (id, through) => markAgentMessagesRead(id, through, props.serverId),
     engine: desktopEngine,
     gameWindow: createGameWindowPort(() => props.serverId),
     get saveApp() {
@@ -113,6 +140,7 @@ export function GameStudioPage(props: { serverId: string }) {
           agentNames={agents.agentList().map((agent) => agent.name)}
           create={(input) => agentsPort().agent.createAgent(input, props.serverId)}
           projects={agents.studioProjects()}
+          states={projectStates()}
           server={activeServer()}
           port={port}
           onCreated={agents.rememberStudioProject}

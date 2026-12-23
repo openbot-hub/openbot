@@ -91,6 +91,8 @@ export const messages = {
   "app.gameStudio.changedVersion": "アプリが変更されました。もう一度バージョンを選んでください。",
   "app.gameStudio.projects": "マイアプリ",
   "app.gameStudio.resizeChat": "チャットのサイズを変更",
+  "app.gameStudio.showList": "アプリ一覧を表示",
+  "app.gameStudio.hideList": "アプリ一覧を隠す",
   "app.gameStudio.hidePreview": "アプリを隠す",
   "app.gameStudio.showPreview": "アプリを表示",
   "app.gameStudio.newProject": "新しいアプリ",

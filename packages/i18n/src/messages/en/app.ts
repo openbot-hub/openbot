@@ -92,6 +92,8 @@ export const messages = defineMessages("app", {
   "app.gameStudio.changedVersion": "The app changed. Choose a version again.",
   "app.gameStudio.projects": "My apps",
   "app.gameStudio.resizeChat": "Resize chat",
+  "app.gameStudio.showList": "Show app list",
+  "app.gameStudio.hideList": "Hide app list",
   "app.gameStudio.hidePreview": "Hide app",
   "app.gameStudio.showPreview": "Show app",
   "app.gameStudio.newProject": "New app",

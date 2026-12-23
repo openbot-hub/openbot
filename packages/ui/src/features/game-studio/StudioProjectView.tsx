@@ -139,7 +139,7 @@ export function StudioProjectView(props: {
   }
   const limits = createMemo(() => {
     const { width, height } = space();
-    if (width > 830) {
+    if (width >= 720) {
       return {
         dimension: "width" as const,
         min: 300,

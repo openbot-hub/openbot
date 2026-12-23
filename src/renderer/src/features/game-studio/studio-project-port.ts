@@ -19,7 +19,7 @@ import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/B
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 
-export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort">;
+export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort" | "updatedAt">;
 type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface StudioEnginePort {

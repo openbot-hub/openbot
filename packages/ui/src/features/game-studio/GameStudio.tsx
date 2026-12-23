@@ -6,24 +6,22 @@ import {
   Download,
   DropdownMenu,
   Ellipsis,
-  Gamepad,
   History,
   IconButton,
   LabelTooltip,
   LabelTooltipTrigger,
+  PanelLeft,
   PanelRight,
   Pencil,
   Plus,
   Share2,
-  Tabs,
   Trash2,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
-import { TabShape } from "../conversation/TabShape";
 import { PageHeader } from "../window/PageHeader";
 import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
@@ -31,13 +29,17 @@ import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import { createStudioDrop, hasStudioFiles, type StudioFileControls } from "./StudioFiles";
 import { DeleteProjectDialog, RenameProjectDialog, type StudioProjectActions } from "./StudioProjectDialogs";
-import { StudioProjectTabs, type StudioTabsProps, studioPanelId, studioTabKey } from "./StudioProjectTabs";
+import { STUDIO_LIST_ID, type StudioListProject, type StudioListProps, StudioProjectList } from "./StudioProjectList";
 import { StudioStarters } from "./StudioStarters";
 import { EXAMPLE_IDEAS } from "./starters";
 
 export function StudioFrame(
-  props: Omit<StudioTabsProps, "onRenameTab" | "onDeleteTab"> &
+  props: StudioListProps &
     StudioProjectActions & {
+      panels: readonly (string | null)[];
+      narrow: boolean;
+      listHidden: boolean;
+      onListHiddenChange: (hidden: boolean) => void;
       previewOpen: boolean;
       onTogglePreview: () => void;
       historyOpen: boolean;
@@ -49,50 +51,69 @@ export function StudioFrame(
     },
 ) {
   const { t } = useText();
-  const hasTabs = () => props.tabs.some((id) => id !== null);
-  const panelIds = createMemo(() => [...props.tabs].sort());
+  const [narrowList, setNarrowList] = createSignal(false);
+  const hasList = () => props.projects.length > 0;
+  const listShown = () => hasList() && (props.narrow ? narrowList() : !props.listHidden);
+  const listOnly = () => props.narrow && listShown();
+  const listExpanded = () => (listShown() ? "true" : "false");
+  const listLabel = () => t(listShown() ? "app.gameStudio.hideList" : "app.gameStudio.showList");
+  const showsProject = () => props.selected !== null && !listOnly();
+  const toggleList = () => {
+    if (props.narrow) setNarrowList(!narrowList());
+    else props.onListHiddenChange(!props.listHidden);
+  };
+  const select = (id: string | null) => {
+    setNarrowList(false);
+    props.onSelect(id);
+  };
   const previewExpanded = () => (props.previewOpen ? "true" : "false");
   const previewLabel = () => t(props.previewOpen ? "app.gameStudio.hidePreview" : "app.gameStudio.showPreview");
   const newLabel = () => t("app.gameStudio.newProject");
   const menuLabel = () => t("chat.actions.more");
-  type Project = StudioTabsProps["projects"][number];
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [gameActions, setGameActions] = createSignal<HTMLElement>();
-  const [sharing, setSharing] = createSignal<Project>();
-  const [renaming, setRenaming] = createSignal<Project>();
-  const [deleting, setDeleting] = createSignal<Project>();
+  const [sharing, setSharing] = createSignal<StudioListProject>();
+  const [renaming, setRenaming] = createSignal<StudioListProject>();
+  const [deleting, setDeleting] = createSignal<StudioListProject>();
   const find = (id: string | null) => props.projects.find((project) => project.id === id);
   const rename = () => (props.onRename ? (id: string) => setRenaming(find(id)) : undefined);
   const remove = () => (props.onDelete ? (id: string) => setDeleting(find(id)) : undefined);
   const canOpenHistory = () => !!props.onHistory && !props.historyOpen;
   const selectedProject = () => find(props.selected);
   const canShareNow = () => !!props.onShare && props.hasGame && !props.historyOpen;
+  const pageName = () => {
+    if (listOnly()) return t("app.gameStudio.projects");
+    return selectedProject()?.name ?? newLabel();
+  };
+  const slot = (id: string | null) =>
+    id !== null && props.selected === id && !props.historyOpen ? gameActions() : undefined;
   return (
-    <Tabs.Root as="main" class="studio-page" value={studioTabKey(props.selected)} activationMode="automatic">
+    <main class="studio-page" data-list={listShown() ? "" : undefined}>
       <PageHeader title={t("app.rail.gameStudio")} hideTitle frame="window" class="studio-header">
-        <Show when={hasTabs()}>
-          <div class="studio-tab-area no-drag">
-            <StudioProjectTabs {...props} onRenameTab={rename()} onDeleteTab={remove()} />
-            <Show when={props.selected !== null}>
-              <IconButton
-                type="button"
-                class="studio-new"
-                size="icon-sm"
-                variant="ghost"
-                label={newLabel()}
-                onClick={() => props.onSelect(null)}
-              >
+        <Show when={hasList()}>
+          <div class="studio-list-controls">
+            <IconButton
+              type="button"
+              class="studio-list-toggle"
+              variant="ghost"
+              label={listLabel()}
+              aria-expanded={listExpanded()}
+              aria-controls={STUDIO_LIST_ID}
+              onClick={toggleList}
+            >
+              <PanelLeft aria-hidden="true" />
+            </IconButton>
+            <Show when={!listShown() && props.selected !== null}>
+              <IconButton type="button" variant="ghost" label={newLabel()} onClick={() => select(null)}>
                 <Plus aria-hidden="true" />
               </IconButton>
             </Show>
-            <TabShape
-              selected=".studio-tab[data-selected]"
-              sized=".studio-tab-list, .studio-tab"
-              scroller=".studio-tab-list"
-            />
           </div>
+          <span class="studio-page-name" dir="auto">
+            {pageName()}
+          </span>
         </Show>
-        <Show when={props.selected !== null}>
+        <Show when={showsProject()}>
           <div class="studio-project-actions">
             <div ref={setGameActions} class="studio-game-actions" />
             <Show when={canShareNow()}>
@@ -187,24 +208,23 @@ export function StudioFrame(
           </div>
         </Show>
       </PageHeader>
-      <Show when={hasTabs()} fallback={props.renderProject(null)}>
-        <For each={panelIds()}>
-          {(id) => (
-            <Tabs.Content
-              forceMount
-              value={studioTabKey(id)}
-              id={studioPanelId(id)}
-              class="studio-tab-panel"
-              hidden={props.selected !== id}
-              inert={props.selected !== id}
-            >
-              <GameActionsSlot value={() => (props.selected === id && !props.historyOpen ? gameActions() : undefined)}>
-                {props.renderProject(id)}
-              </GameActionsSlot>
-            </Tabs.Content>
-          )}
-        </For>
+      <Show when={listShown()}>
+        <StudioProjectList
+          projects={props.projects}
+          selected={props.selected}
+          states={props.states}
+          onSelect={select}
+          onRename={rename()}
+          onDelete={remove()}
+        />
       </Show>
+      <For each={props.panels}>
+        {(id) => (
+          <div class="studio-panel" hidden={props.selected !== id || listOnly()} inert={props.selected !== id}>
+            <GameActionsSlot value={() => slot(id)}>{props.renderProject(id)}</GameActionsSlot>
+          </div>
+        )}
+      </For>
       <Show when={props.onShare && sharing()} keyed>
         {(project) => (
           <ShareGameDialog
@@ -232,13 +252,12 @@ export function StudioFrame(
           />
         )}
       </Show>
-    </Tabs.Root>
+    </main>
   );
 }
 
 export function GameStudio(props: {
-  games: StudioTabsProps["projects"];
-  onOpenGame: (id: string) => void;
+  projectCount: number;
   idea: string;
   files: StudioFileControls;
   focusRequest: number;
@@ -255,7 +274,7 @@ export function GameStudio(props: {
   const busy = () => props.sending || !idle();
   const [exampleHidden, setExampleHidden] = createSignal(false);
   const example = () => {
-    const idea = EXAMPLE_IDEAS[props.games.length % EXAMPLE_IDEAS.length];
+    const idea = EXAMPLE_IDEAS[props.projectCount % EXAMPLE_IDEAS.length];
     return idea && !busy() && !exampleHidden() && !hasStudioFiles(props.files) ? t(idea) : null;
   };
   const drop = createStudioDrop(
@@ -294,27 +313,6 @@ export function GameStudio(props: {
             if (!busy()) props.onSend();
           }}
         />
-        <Show when={props.games.length > 0}>
-          <h2 id="studio-games-title">{t("app.gameStudio.projects")}</h2>
-          <ul class="studio-games" aria-labelledby="studio-games-title">
-            <For each={props.games} keyed={(game) => game.id}>
-              {(game) => (
-                <li>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    class="studio-game"
-                    title={game().name}
-                    onClick={() => props.onOpenGame(game().id)}
-                  >
-                    <Gamepad aria-hidden="true" />
-                    <span dir="auto">{game().name}</span>
-                  </Button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
         <h2>{t("app.gameStudio.starters")}</h2>
         <StudioStarters disabled={busy()} onOpen={props.onOpenStarter} />
       </div>
