@@ -4337,6 +4337,87 @@ try {
     return { results };
   });
 
+  await check("a Chinese promise or admission with no tool gets a finish check", async () => {
+    const unfinished = [
+      "先查一下创建定时任务的接口",
+      "先查一下建立定時任務的介面。",
+      "好的，我现在就创建每天早上9点的巡检任务。",
+      "讓我先查詢介面。",
+      "抱歉，定时任务还没有创建，我马上创建。",
+      "定時任務尚未建立。",
+      "正在创建定时任务……",
+      "请稍等，我马上创建。",
+      "下一步：用 Bash 创建任务。",
+      "接下来我会：\n- 查询接口\n- 创建任务",
+    ];
+    const ended = [
+      "不客气，有需要随时找我。",
+      "任务已经创建，每天早上9点运行。",
+      "我先查了接口，然后创建了任务。",
+      "定时任务是按固定时间自动运行的任务。",
+      "我不会删除这些文件。",
+      "你可以先打开设置，然后添加任务。",
+      "好的，我先等你确认，不做任何修改。",
+      "如果你需要，我马上创建。",
+      "请告诉我几点运行，我马上创建。",
+      "你想几点运行？",
+      "稍後我會建立任務。",
+      "現在使用しているモデルは Haiku です。",
+    ];
+    const ask = async (index: number, answer: string, verdict: Verdict) => {
+      const agent = await createAgent(`Chinese${index}`);
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `创建每日巡检任务。 ${verdicts(verdict)} ${plan(
+          { steps: [], answer },
+          { steps: [], commands: ["create routine"], answer: "任务已经创建。" },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      return [turnsSince(mark).length, loggedChecks().length - checks];
+    };
+    const missing = (request: string): Verdict => ({
+      verdict: "continue",
+      missing: `The routine is not created. ${request}`,
+    });
+    for (const [index, answer] of unfinished.entries())
+      assert.deepEqual(await ask(index, answer, missing(answer)), [2, 2], `The request continues after: ${answer}`);
+    for (const [index, answer] of ended.entries())
+      assert.deepEqual(await ask(100 + index, answer, missing(answer)), [1, 0], `No check starts after: ${answer}`);
+    assert.deepEqual(
+      await ask(200, "我马上去创建。", { verdict: "done" }),
+      [1, 1],
+      "The finish check decides, so a done verdict ends the request.",
+    );
+    const agent = await createAgent("ChineseRepeat");
+    const requests = [];
+    for (let request = 0; request < 3; request += 1) {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `创建每日巡检任务。 ${verdicts(missing(`Request ${request}.`))} ${plan(
+          { steps: [], answer: "先查一下创建定时任务的接口" },
+          { steps: [], answer: "我马上去创建。" },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      requests.push([turnsSince(mark).length, loggedChecks().length - checks]);
+    }
+    assert.deepEqual(
+      requests,
+      [
+        [2, 2],
+        [2, 2],
+        [2, 2],
+      ],
+      "Each request with only promises continues once and then stops, also after many requests with no tool.",
+    );
+    return { unfinished: unfinished.length, ended: ended.length, requests };
+  });
+
   await check("a text-only reply after tool work in this or the previous request gets a finish check", async () => {
     const agent = await createAgent("Corrector");
     const ask = async (text: string) => {
