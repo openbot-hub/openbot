@@ -4,7 +4,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
+import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
 import { HANDOFF_START } from "../src/backend/agent/delivery-content";
 import { getString, isRecord } from "../src/backend/protocol";
 import { completeLines } from "./complete-lines";
@@ -246,6 +247,22 @@ interface SecondMessageControl {
   fullThreads?: string[];
 }
 
+const BANNER_TEXT_LIMIT = 300;
+const REFUSAL_KEYS = [
+  "error.backend.contextCompactionRefused",
+  "error.backend.contextCompactionRefusedStopped",
+  "error.provider.codexCompactionRefused",
+  "error.provider.codexCompactionRestarted",
+] as const;
+
+function cutRefusalTexts(): string[] {
+  return TRANSLATED_LOCALES.flatMap((locale) =>
+    REFUSAL_KEYS.filter(
+      (key) => sourceTranslateFor(locale)(key, { provider: "ChatGPT" }).length > BANNER_TEXT_LIMIT,
+    ).map((key) => `${locale}: ${key}`),
+  );
+}
+
 function secondMessageControl(control: string, firstSession: string): SecondMessageControl {
   switch (control) {
     case "other":
@@ -269,6 +286,7 @@ const settled = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" ? status : null;
 
 try {
+  assert.deepEqual(cutRefusalTexts(), [], "the banner cuts these refusal texts");
   await runCauseEffect(agents.initialize());
 
   const full = { restarted: restartedText, failed: fullText };

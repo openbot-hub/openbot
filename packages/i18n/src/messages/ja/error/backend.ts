@@ -89,7 +89,7 @@ export const messages = {
   "error.backend.contextCompactionRefused":
     "{provider} がこのチャットの圧縮を拒否しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
   "error.backend.contextCompactionRefusedStopped":
-    "{provider} がこのチャットの圧縮を拒否しました。このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。試行のたびにチャット全体がモデルに送信され、プランの上限を消費します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
+    "{provider} がこのチャットの圧縮を拒否しました。このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
   "error.backend.contextCompactionTimedOut":
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":

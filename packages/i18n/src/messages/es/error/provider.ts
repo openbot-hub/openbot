@@ -522,7 +522,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo.",
   "error.provider.codexCompactionRefused":
-    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. El agente puede olvidar detalles antiguos. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
+    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. El agente puede olvidar detalles antiguos. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, inicia un chat nuevo.",
   "error.provider.codexCompactionRestarted":
     "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo. El agente puede olvidar detalles antiguos.",
   "error.provider.claudeApiKeyNoCredit":

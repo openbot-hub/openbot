@@ -84,7 +84,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.contextCompactionRefused":
     "{provider} refused to compact this chat. The chat did not change. Messages that wait go to the agent now. Select Compact now to try again, or start a new chat.",
   "error.backend.contextCompactionRefusedStopped":
-    "{provider} refused to compact this chat. Two compactions of this chat failed in a row, so OpenBot stops compacting it automatically. Each try sends the whole chat to the model and uses your plan limit. Select Compact now to try again, or start a new chat.",
+    "{provider} refused to compact this chat. Two compactions of this chat failed in a row, so OpenBot stops compacting it automatically. Select Compact now to try again, or start a new chat.",
   "error.backend.contextCompactionTimedOut":
     "Compacting this chat timed out, so OpenBot stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.providerModelAtCapacity":

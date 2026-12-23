@@ -503,7 +503,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexContextRestarted":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history and sent your message again.",
   "error.provider.codexCompactionRefused":
-    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history. The agent can forget older details. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history. The agent can forget older details. Send your message again. If this message comes back, start a new chat.",
   "error.provider.codexCompactionRestarted":
     "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history and sent your message again. The agent can forget older details.",
   "error.provider.claudeApiKeyNoCredit":

@@ -510,7 +510,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość.",
   "error.provider.codexCompactionRefused":
-    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Agent może zapomnieć starsze szczegóły. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
+    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Agent może zapomnieć starsze szczegóły. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, rozpocznij nowy czat.",
   "error.provider.codexCompactionRestarted":
     "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość. Agent może zapomnieć starsze szczegóły.",
   "error.provider.claudeApiKeyNoCredit":

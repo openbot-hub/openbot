@@ -530,7 +530,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio.",
   "error.provider.codexCompactionRefused":
-    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. L'agente può dimenticare i dettagli meno recenti. Invia di nuovo il messaggio. Se questo avviso ricompare, apri le impostazioni dell'agente e avvia una nuova chat.",
+    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. L'agente può dimenticare i dettagli meno recenti. Invia di nuovo il messaggio. Se questo avviso ricompare, avvia una nuova chat.",
   "error.provider.codexCompactionRestarted":
     "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio. L'agente può dimenticare i dettagli meno recenti.",
   "error.provider.claudeApiKeyNoCredit":

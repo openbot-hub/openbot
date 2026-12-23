@@ -532,7 +532,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "このチャットは {provider} には長くなりすぎました。OpenBot は最近のチャット履歴を引き継いだ新しい {provider} セッションを開始し、メッセージをもう一度送信しました。",
   "error.provider.codexCompactionRefused":
-    "{provider} がこのチャットの圧縮を拒否しました。OpenBot は最近のチャット履歴を引き継いだ新しい {provider} セッションを開始しました。エージェントは古い詳細を忘れることがあります。メッセージをもう一度送信してください。このメッセージが再び表示される場合は、エージェントの設定を開いて新しいチャットを開始してください。",
+    "{provider} がこのチャットの圧縮を拒否しました。OpenBot は最近のチャット履歴を引き継いだ新しい {provider} セッションを開始しました。エージェントは古い詳細を忘れることがあります。メッセージをもう一度送信してください。このメッセージが再び表示される場合は、新しいチャットを開始してください。",
   "error.provider.codexCompactionRestarted":
     "{provider} がこのチャットの圧縮を拒否しました。OpenBot は最近のチャット履歴を引き継いだ新しい {provider} セッションを開始し、メッセージをもう一度送信しました。エージェントは古い詳細を忘れることがあります。",
   "error.provider.claudeApiKeyNoCredit":

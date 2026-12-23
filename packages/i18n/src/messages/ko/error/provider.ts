@@ -513,7 +513,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작하고 메시지를 다시 보냈습니다.",
   "error.provider.codexCompactionRefused":
-    "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
+    "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 새 채팅을 시작하세요.",
   "error.provider.codexCompactionRestarted":
     "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작하고 메시지를 다시 보냈습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다.",
   "error.provider.claudeApiKeyNoCredit":

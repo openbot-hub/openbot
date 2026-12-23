@@ -456,7 +456,7 @@ export const messages = {
   "error.provider.codexContextRestarted":
     "此聊天對 {provider} 來說已經太長。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話，並重新發送了你的訊息。",
   "error.provider.codexCompactionRefused":
-    "{provider} 拒絕壓縮此聊天。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話。智慧體可能會忘記較早的細節。請重新發送你的訊息。如果此提示再次出現，請開啟智慧體設定並開始新聊天。",
+    "{provider} 拒絕壓縮此聊天。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話。智慧體可能會忘記較早的細節。請重新發送你的訊息。如果此提示再次出現，請開始新聊天。",
   "error.provider.codexCompactionRestarted":
     "{provider} 拒絕壓縮此聊天。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話，並重新發送了你的訊息。智慧體可能會忘記較早的細節。",
   "error.provider.claudeApiKeyNoCredit":
