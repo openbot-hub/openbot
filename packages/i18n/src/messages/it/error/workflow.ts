@@ -24,6 +24,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "Il messaggio all’agente è stato rimosso prima della sua risposta.",
   "error.workflow.agentStepStopped":
     "L’agente si è fermato prima di rispondere a questo passaggio. Esegui di nuovo il passaggio.",
+  "error.workflow.backgroundNoText":
+    "L’attività in background non ha restituito testo per questo passaggio. Controlla il risultato prima di eseguire di nuovo il passaggio.",
   "error.workflow.conditionUnclear": "Il modello non ha risposto sì o no.",
   "error.workflow.answerInvalid":
     "La risposta non conteneva i campi richiesti da questo passaggio: {fields}. Esegui di nuovo il passaggio.",

@@ -481,6 +481,14 @@ export const SELF_WAKE_NOTE = [
   "</openbot_background_wake>",
 ].join("\n");
 
+export const WORK_STILL_RUNS_MARKER = "[[still-running]]";
+
+export const WORKFLOW_WAKE_NOTE = [
+  BACKGROUND_WAKE_START,
+  `Work that you started in the background, such as a subagent, may have finished. A workflow step waits for your answer. If all of it finished, continue the task and give the full result as your answer, also the parts that you wrote before. If some of it still runs, answer only ${WORK_STILL_RUNS_MARKER}. If it finished and there is no result to report, end your turn without text.`,
+  "</openbot_background_wake>",
+].join("\n");
+
 const SESSION_RELOAD_START = "<openbot_session_reload>";
 
 export const SESSION_RELOAD_NOTE = [

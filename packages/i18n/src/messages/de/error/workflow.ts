@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "Die Nachricht an den Agenten wurde entfernt, bevor er antwortete.",
   "error.workflow.agentStepStopped":
     "Der Agent hat angehalten, bevor er auf diesen Schritt antwortete. Führe den Schritt erneut aus.",
+  "error.workflow.backgroundNoText":
+    "Die Hintergrundaufgabe hat für diesen Schritt keinen Text zurückgegeben. Prüfe das Ergebnis, bevor du den Schritt erneut ausführst.",
   "error.workflow.conditionUnclear": "Das Modell hat nicht mit Ja oder Nein geantwortet.",
   "error.workflow.answerInvalid":
     "Die Antwort hatte nicht die Felder, die dieser Schritt verlangt: {fields}. Führe den Schritt erneut aus.",

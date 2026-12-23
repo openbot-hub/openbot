@@ -619,7 +619,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   openToolStallMs: 30 * 60_000,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
-  selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
+  selfWakeTools: { subagent: /\b(?:start|invoke)_subagent\b/u, timer: /^(?:Run(?:ning)? )?schedule\??$/u },
   toolPlan: (name, update, input) =>
     /^(?:Run(?:ning)? )?update_steps$/u.test(name) && update.status === "completed" ? stepListPlan(input) : null,
   contextCompaction: "handoff",

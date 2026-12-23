@@ -205,7 +205,7 @@ export interface AcpFlavor {
   wakesAfterPromptEnds?: true;
   holdsTurnWhileAsking?: true;
   restartNoticeOnReload?: true;
-  selfWakeTools?: RegExp;
+  selfWakeTools?: { subagent: RegExp; timer: RegExp };
   messagePerId?: true;
   resendsAnswer?: true;
   childSessionUpdates?: true;

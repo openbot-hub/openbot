@@ -52,6 +52,7 @@ import type {
   RoutineRecordInput,
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
+import { answerFields } from "../workflows/workflow-answers";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
@@ -342,6 +343,11 @@ export class RoutineScheduler implements RoutineDueSource {
   workflowRunSource(deliveryId: string): WorkflowRunSource | null {
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     return sender?.kind === "routine" ? this.#workflowRuns.handoffSource(sender.runId) : null;
+  }
+
+  isTextWorkflowStep(deliveryId: string): boolean {
+    const step = this.#workflowRuns.runningAgentStep(deliveryId);
+    return step !== null && answerFields(step.settings).length === 0;
   }
 
   workflowStepFeedsWork(deliveryId: string): boolean {

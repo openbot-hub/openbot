@@ -19,6 +19,8 @@ export const messages = {
   "error.workflow.handoffFailed": "تعذّر على OpenBot إرسال هذه الخطوة إلى وكيلها.",
   "error.workflow.agentStepEnded": "أُزيلت رسالة الوكيل لهذه الخطوة قبل أن يجيب.",
   "error.workflow.agentStepStopped": "توقّف الوكيل قبل أن يجيب عن هذه الخطوة. شغّل الخطوة مرة أخرى.",
+  "error.workflow.backgroundNoText":
+    "لم ترسل المهمة التي تعمل في الخلفية أي نص لهذه الخطوة. تحقّق من النتيجة قبل تشغيل الخطوة مرة أخرى.",
   "error.workflow.conditionUnclear": "لم يجب النموذج بـ «نعم» أو «لا».",
   "error.workflow.answerInvalid": "لم تتضمن الإجابة الحقول التي تطلبها هذه الخطوة: {fields}. شغّل الخطوة مرة أخرى.",
   "error.workflow.answerSetup":

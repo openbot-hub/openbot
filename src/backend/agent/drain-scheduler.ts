@@ -1421,6 +1421,12 @@ export class DrainScheduler {
                 delivery.expectsReply === false &&
                 (!delivery.replyToMessageId || this.#mailbox.followsUpOwnAnswer(delivery))),
             wakeAfterCommands: inOwnChat(providerThreadId),
+            ...(client.provider === "antigravity" &&
+            batch.length === 1 &&
+            delivery.sender.kind === "routine" &&
+            this.#routines.isTextWorkflowStep(delivery.id)
+              ? { waitForWorkflowText: true }
+              : {}),
             promptSuggestions: inOwnChat(providerThreadId),
             ...this.#threads.writeAreasParam(agent, client),
             input: yield* drainStep(() => inputForThread(providerThreadId)),
