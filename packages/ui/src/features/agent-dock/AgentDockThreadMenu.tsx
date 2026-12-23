@@ -11,7 +11,7 @@ import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filteri
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, Show } from "solid-js";
 import { ThreadActionMenuItems } from "../conversation/threads/ThreadActionMenuItems";
-import { ThreadStatusMark } from "../conversation/threads/ThreadStatusMark";
+import { ThreadStatusMark, threadShowsUnread } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID, type ThreadItem, threadBusy } from "../conversation/threads/thread-types";
 
@@ -50,7 +50,7 @@ export function AgentDockThreadMenu(props: {
     return props.choices.threads.find((thread) => thread.id === activeId())?.title ?? t("agent.dock.mainChat");
   };
   const unreadElsewhere = () =>
-    props.choices.threads.some((thread) => thread.id !== activeId() && (thread.unread ?? 0) > 0);
+    props.choices.threads.some((thread) => thread.id !== activeId() && threadShowsUnread(thread.status, thread.unread));
   const current = (id: string) => (id === activeId() ? "true" : undefined);
   return (
     <>

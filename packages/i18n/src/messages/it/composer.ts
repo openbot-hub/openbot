@@ -7,13 +7,6 @@ export const messages = {
   "composer.feedbackFix.body":
     "Correzione della segnalazione #{number}. Invia la richiesta, oppure annulla per lasciare la segnalazione com'è.",
   "composer.feedbackFix.cancel": "Annulla",
-  "composer.browserTab.opened": "{name} ha aperto {title} nel browser.",
-  "composer.browserTab.openedMany": {
-    one: "{name} ha aperto {count} pagina nel browser.",
-    other: "{name} ha aperto {count} pagine nel browser.",
-  },
-  "composer.browserTab.open": "Apri pagina",
-  "composer.browserTab.hide": "Nascondi",
   "composer.providerWait.offlineTitle": "Nessuna connessione a Internet",
   "composer.providerWait.offline": "{provider} non può rispondere finché questo computer non torna online.",
   "composer.providerWait.silent": "{provider} non invia nulla da {duration}.",
@@ -78,6 +71,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Server MCP {name} non disponibile",
   "composer.voice.stop": "Ferma la registrazione vocale",
   "composer.voice.cancel": "Scarta la registrazione vocale",
+  "composer.voice.cancelStart": "Annulla l’input vocale",
   "composer.voice.preparing": "Scaricamento del modello vocale",
   "composer.voice.starting": "Avvio della registrazione vocale",
   "composer.voice.requesting": "Richiesta dell’accesso al microfono",
@@ -96,6 +90,8 @@ export const messages = {
   "composer.reply.cancel": "Annulla la risposta",
   "composer.attachment.remove": "Rimuovi l’allegato {name}",
   "composer.attachment.adding": "Aggiunta di {name}",
+  "composer.attachment.missing": "Non più disponibile. Allegalo di nuovo.",
+  "composer.attachment.attachAgain": "Allega di nuovo {name}",
   "composer.placeholder.hostSetup": "Per iniziare, completa la configurazione del provider sul tuo host",
   "composer.placeholder.connectHost": "Per iniziare, connettiti al tuo host",
   "composer.placeholder.hostSleeping": "Questo server è in stop. Premi un tasto o fai clic per riattivarlo",
@@ -159,6 +155,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Il modello vocale non è stato preparato. Riprova.",
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
+  "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
   "composer.voice.silentMicrophone": "Il microfono «{microphone}» non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneHelp.mac":

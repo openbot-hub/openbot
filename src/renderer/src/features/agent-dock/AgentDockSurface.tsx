@@ -403,6 +403,7 @@ export function AgentDockSurface() {
           time: "",
           attachments: message.attachments,
           ...(message.visual ? { itemType: chatVisualItemType() } : {}),
+          ...(message.streaming ? { streaming: true } : {}),
         }),
       );
       bySeat.set(agentDockSeatKey(chat.seat), {

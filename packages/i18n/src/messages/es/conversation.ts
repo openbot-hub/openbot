@@ -43,6 +43,8 @@ export const messages = {
   "conversation.direct.send": "Enviar mensaje directo",
   "conversation.header.settings": "Ver ajustes del agente",
   "conversation.header.mainChat": "Abrir el chat principal",
+  "conversation.newChat.mainChatStarted":
+    "Se inició un chat nuevo en el chat principal. Este hilo secundario no cambió.",
   "conversation.header.resumeRemote": "Reanudar control remoto",
   "conversation.header.openRemote": "Abrir control remoto",
   "conversation.header.publish": "Publicar agente",
@@ -51,6 +53,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Los modelos están disponibles cuando se conecta una CLI de agente.",
   "conversation.header.modelNextTurn": "Tras este turno",
   "conversation.header.modelNextTurnDetail": "{running} termina este turno. {next} empieza con el siguiente.",
+  "conversation.header.modelAfterThreads": "Tras los hilos laterales",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} empieza cuando terminen los hilos laterales. Hasta entonces, los mensajes nuevos esperan.",
+  "conversation.header.modelKeepRunning": "Mantener {running}",
   "conversation.sidePanel.label": "Panel lateral",
   "conversation.sidePanel.open": "Abrir panel lateral",
   "conversation.sidePanel.close": "Cerrar panel lateral",
@@ -111,6 +117,7 @@ export const messages = {
   "conversation.threads.branch.from": "Ramificado de {title}",
   "conversation.threads.branch.fromDeleted": "Ramificado de un hilo eliminado",
   "conversation.threads.view.newPlaceholder": "Nuevo hilo con {name}",
+  "conversation.threads.view.restorePlaceholder": "Envía un mensaje para restaurar este hilo",
   "conversation.threads.view.placeholder": "Escribe a {name} en este hilo",
   "conversation.threads.view.queued": "Mensajes en espera en este hilo",
   "conversation.threads.view.failed": "El hilo falló",

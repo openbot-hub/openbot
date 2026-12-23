@@ -8,13 +8,6 @@ export const messages = {
   "composer.feedbackFix.body":
     "Corrigindo o relato #{number}. Envie a solicitação ou cancele para manter o relato como está.",
   "composer.feedbackFix.cancel": "Cancelar",
-  "composer.browserTab.opened": "{name} abriu {title} no navegador.",
-  "composer.browserTab.openedMany": {
-    one: "{name} abriu {count} página no navegador.",
-    other: "{name} abriu {count} páginas no navegador.",
-  },
-  "composer.browserTab.open": "Abrir página",
-  "composer.browserTab.hide": "Ocultar",
   "composer.providerWait.offlineTitle": "Sem conexão com a internet",
   "composer.providerWait.offline": "{provider} não pode responder até que este computador volte a ficar online.",
   "composer.providerWait.silent": "{provider} não envia nada há {duration}.",
@@ -78,6 +71,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Servidor MCP não disponível: {name}",
   "composer.voice.stop": "Parar a gravação de voz",
   "composer.voice.cancel": "Cancelar gravação de voz",
+  "composer.voice.cancelStart": "Cancelar entrada de voz",
   "composer.voice.preparing": "Baixando o modelo de voz",
   "composer.voice.starting": "Iniciando a gravação de voz",
   "composer.voice.requesting": "Pedindo acesso ao microfone",
@@ -96,6 +90,8 @@ export const messages = {
   "composer.reply.cancel": "Cancelar a resposta",
   "composer.attachment.remove": "Remover {name}",
   "composer.attachment.adding": "Adicionando {name}",
+  "composer.attachment.missing": "Não está mais disponível. Anexe de novo.",
+  "composer.attachment.attachAgain": "Anexar {name} de novo",
   "composer.placeholder.hostSetup": "Conclua a configuração do provedor no seu computador anfitrião para começar",
   "composer.placeholder.connectHost": "Conecte-se ao seu computador anfitrião para começar",
   "composer.placeholder.hostSleeping": "Este servidor está em repouso. Pressione uma tecla ou clique para acordá-lo",
@@ -157,6 +153,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",
   "composer.voice.silentMicrophoneHelp.mac":
