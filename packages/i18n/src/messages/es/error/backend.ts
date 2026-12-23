@@ -364,7 +364,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} se detuvo: este servidor usó su límite mensual de créditos para las apps de Google. Un propietario o administrador puede cambiar el límite en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} se detuvo: este servidor usó sus llamadas gratis a las apps de Google de este mes y no tiene créditos suficientes para más. El próximo mes habrá nuevas llamadas gratis. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
+    "{service} se detuvo: este servidor no tiene créditos suficientes para más llamadas a las apps de Google. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} se detuvo: este servidor usó sus llamadas gratis a las apps de Google de este mes y no tiene créditos suficientes para más. El próximo mes habrá nuevas llamadas gratis. En un ordenador, un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot no puede obtener créditos para las llamadas a {service} ahora. Inténtalo de nuevo más tarde.",
   "error.backend.googleAppsMonthlyLimit":

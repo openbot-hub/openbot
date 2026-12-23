@@ -354,7 +354,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} berhenti karena server ini mencapai batas kredit bulanan untuk aplikasi Google. Pemilik atau admin dapat mengubah batas di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} berhenti karena server ini sudah memakai panggilan gratis aplikasi Google untuk bulan ini dan kreditnya tidak cukup untuk panggilan berikutnya. Panggilan gratis baru tersedia bulan depan. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
+    "{service} berhenti karena kredit server ini tidak cukup untuk panggilan aplikasi Google berikutnya. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} berhenti karena server ini sudah memakai panggilan gratis aplikasi Google untuk bulan ini dan kreditnya tidak cukup untuk panggilan berikutnya. Panggilan gratis baru tersedia bulan depan. Di komputer, pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot belum dapat memperoleh kredit untuk panggilan {service}. Coba lagi nanti.",
   "error.backend.googleAppsMonthlyLimit":

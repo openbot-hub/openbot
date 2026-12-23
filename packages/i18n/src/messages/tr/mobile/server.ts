@@ -2106,6 +2106,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Bakiye",
   "mobile.server.googleApps.addCredits": "Kredi ekle",
   "mobile.server.googleApps.addCreditsHint": "Hesabınızdaki kredileri bu sunucuya taşıyın.",
+  "mobile.server.googleApps.noBuyInApp": "Uygulamada kredi satın alamazsınız.",
   "mobile.server.googleApps.limitSection": "Aylık kredi sınırı",
   "mobile.server.googleApps.limit": "Aylık kredi sınırı",
   "mobile.server.googleApps.limitAmount": "Sınır",

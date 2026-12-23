@@ -344,7 +344,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} durdu: bu sunucu Google uygulamaları için aylık kredi sınırını kullandı. Bir sahip veya yönetici sınırı Sunucu Ayarları > Google uygulamaları bölümünden değiştirebilir.",
   "error.backend.googleAppsNoCredits":
-    "{service} durdu: bu sunucu bu ayki ücretsiz Google uygulaması çağrılarını kullandı ve daha fazlası için yeterli kredisi yok. Yeni ücretsiz çağrılar gelecek ay başlar. Bir sahip veya yönetici Sunucu Ayarları > Google uygulamaları bölümünden kredi satın alabilir.",
+    "{service} durdu: bu sunucunun daha fazla Google uygulaması çağrısı için yeterli kredisi yok. Bir sahip veya yönetici Sunucu Ayarları > Google uygulamaları bölümünden kredi satın alabilir.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} durdu: bu sunucu bu ayki ücretsiz Google uygulaması çağrılarını kullandı ve daha fazlası için yeterli kredisi yok. Yeni ücretsiz çağrılar gelecek ay başlar. Bilgisayarda bir sahip veya yönetici Sunucu Ayarları > Google uygulamaları bölümünden kredi satın alabilir.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot şu anda {service} çağrıları için kredi alamıyor. Daha sonra tekrar deneyin.",
   "error.backend.googleAppsMonthlyLimit":

@@ -2498,6 +2498,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.googleApps.balance": "Balance",
   "mobile.server.googleApps.addCredits": "Add credits",
   "mobile.server.googleApps.addCreditsHint": "Move credits from your account to this server.",
+  "mobile.server.googleApps.noBuyInApp": "You can't buy credits in the app.",
   "mobile.server.googleApps.limitSection": "Monthly credit limit",
   "mobile.server.googleApps.limit": "Monthly credit limit",
   "mobile.server.googleApps.limitAmount": "Limit",

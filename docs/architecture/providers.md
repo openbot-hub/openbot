@@ -348,7 +348,9 @@ and message identifiers. The budget reserves 24,000 for recent messages, 4,000 f
 2,000 for captured work steps, and 2,000 for instructions and references. Unused space can hold more
 recent text. Large latest user and assistant messages keep their start and end. Excerpts are not
 semantic summaries. Handoff construction stops reading pages when its packet is full and does not
-start old provider processes to get work steps. Existing stored conversations and summaries remain.
+start old provider processes to get work steps. When a Codex session replaces a Codex session that
+has no saved work steps, the running Codex App Server reads them from its history.
+Existing stored conversations and summaries remain.
 
 Two deferred tools recover omitted text without model calls for search or summarization:
 
