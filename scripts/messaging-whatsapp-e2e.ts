@@ -37,6 +37,7 @@ import {
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { gc } from "bun";
 import { Effect, Scope } from "effect";
+import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -2167,6 +2168,98 @@ async function run() {
           for (const deliveryId of openAsks) await runCauseEffect(mailbox.markTerminal(deliveryId, "completed", null));
         }
         return results;
+      },
+    );
+
+    await reactionStep(
+      "blocked teammate result: only the owner's own chat gets the teammate's step (#24724)",
+      async () => {
+        const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
+        const helper = await runCauseEffect(
+          agents.createAgentProfile({
+            name: "Approval Helper",
+            description: "Helps the orchestrator.",
+            avatarSeed: "approval-helper",
+            avatarHue: null,
+          }),
+        );
+        const contact = `${MENU_CONTACT}@s.whatsapp.net`;
+        const agentId = agents.messaging.store.linkByKey(connectionId(agents), contact, "dm")?.agentId;
+        assert.ok(agentId, "The contact has no conversation.");
+        const resultPrompt = async (chat: string, authorId: string, isDirect: boolean) => {
+          const link = agents.messaging.store.ensureLink({
+            connectionId: connectionId(agents),
+            agentId,
+            platformChannelId: chat,
+            threadKey: isDirect ? "dm" : "approval-24724",
+            isDirect,
+            title: "Approval",
+          });
+          const asked = await runCauseEffect(
+            mailbox.enqueue({
+              sender: { kind: "agent", agentId },
+              recipientAgentIds: [helper.id],
+              text: "Post the video.",
+              messagingReturn: {
+                linkId: link.linkId,
+                authorId,
+                authorName: "Ana",
+                platformMessageId: "approval-24724",
+              },
+            }),
+          );
+          const answered = await runCauseEffect(
+            mailbox.enqueue({
+              sender: { kind: "agent", agentId: helper.id },
+              recipientAgentIds: [agentId],
+              text: 'Status: blocked\nUnblock: Open Approval Helper in OpenBot and send "Post the video draft".',
+              replyToMessageId: asked.messageId,
+              expectsReply: false,
+            }),
+          );
+          const answerId = answered.deliveries[0]?.id;
+          const delivery = mailbox
+            .unresolvedMessagingDeliveries(link.linkId)
+            .find((entry) => entry.delivery.id === answerId)?.delivery;
+          assert.ok(delivery, "The teammate's answer does not return to the chat.");
+          const input = deliveryPromptInput(
+            { delivery, managedAttachments: [] },
+            {
+              agentNames: new Map([[helper.id, "Approval Helper"]]),
+              snapshot: database.readConversation(agentId, link.threadId),
+              routineRun: null,
+              externalChat: agents.messaging.chatReader(delivery.id),
+            },
+          );
+          for (const { id } of [...asked.deliveries, ...answered.deliveries])
+            await runCauseEffect(mailbox.markTerminal(id, "completed", null));
+          return input.map((item) => (item.type === "text" ? item.text : "")).join("\n");
+        };
+        const givesStep = "give that step with the teammate's name and the exact message";
+        const saysApproval = "the OpenBot user can approve it in the OpenBot app";
+        const staysQuiet = "do not say that something waits for approval";
+        const rules = (prompt: string) => [givesStep, saysApproval, staysQuiet].filter((rule) => prompt.includes(rule));
+        try {
+          const results: Record<string, string[]> = {};
+          for (const ownNumber of [false, true]) {
+            await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, ownNumber));
+            const number = ownNumber ? "personal number" : "separate number";
+            results[`${number}, own chat`] = rules(await resultPrompt(OWNER_JID, OWNER, true));
+            results[`${number}, contact`] = rules(await resultPrompt(contact, MENU_CONTACT, true));
+            results[`${number}, group`] = rules(await resultPrompt(HANDOFF_GROUP, OWNER, false));
+          }
+          assert.deepEqual(results, {
+            "separate number, own chat": [givesStep],
+            "separate number, contact": [saysApproval],
+            "separate number, group": [saysApproval],
+            "personal number, own chat": [givesStep],
+            "personal number, contact": [staysQuiet],
+            "personal number, group": [saysApproval],
+          });
+          return results;
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, personal));
+        }
       },
     );
 

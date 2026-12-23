@@ -28,7 +28,7 @@ import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
-import { QUIET_ANSWER } from "../messaging/messaging-prompt";
+import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
@@ -158,7 +158,7 @@ export interface DeliveryPromptSources {
   followsUpOwnAnswer?: boolean;
   repeatsHandledResult?: boolean;
   channelReturn?: boolean;
-  externalChat?: boolean;
+  externalChat?: ExternalChatReader | null;
   meetingContext?: string | undefined;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
@@ -396,6 +396,13 @@ const RESULT_FORMAT =
 const NO_ANSWER_REASON = ": the request to them ended before they answered. Do not wait for them.";
 const STILL_WORKING_FROM = "No answer yet from ";
 const EXTERNAL_CHAT_ANSWER = `This turn runs in an external chat, such as WhatsApp, Slack or Telegram. OpenBot posts your written answer there, and the people in it read it. Put the result only in openbot.send_message. When only a person in that chat can give what you need, ask them for it in your written answer, in plain words. Otherwise answer only ${QUIET_ANSWER}: nothing is posted.`;
+const EXTERNAL_CHAT_APPROVAL_LINE: Record<ExternalChatReader, string> = {
+  owner:
+    "Only the OpenBot user reads this chat. When the result is blocked and its Unblock says what to send to the teammate in OpenBot, give that step with the teammate's name and the exact message.",
+  others:
+    "Other people than the OpenBot user can read this chat. When the result waits for the OpenBot user's approval, say what needs approval and that the OpenBot user can approve it in the OpenBot app. Do not give the message from its Unblock.",
+  "contact-as-owner": `This chat shows your answer as a message from the OpenBot user. When the result waits for the OpenBot user's approval, do not give its Unblock step and do not say that something waits for approval: unless your instructions say what to answer, answer only ${QUIET_ANSWER}.`,
+};
 const STILL_WORKING_REASON = ": they still work on the request. Their answer comes in a later turn.";
 export const HANDOFF_START = "Continue this OpenBot conversation.";
 export const HANDOFF_END = "--- end previous transcript ---";
@@ -770,7 +777,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     const senderAgentId = delivery.sender.agentId;
     const senderName = agentNames.get(senderAgentId) ?? senderAgentId;
     const routine = answersRequest ? sources.answeredRoutine : null;
-    const externalChatResult = sources.externalChat ? OPENBOT_EXTERNAL_CHAT_VOICE_RULE : null;
+    const externalChatResult = sources.externalChat
+      ? `${OPENBOT_EXTERNAL_CHAT_VOICE_RULE} ${EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]}`
+      : null;
     const replyProtocol = answersRequest
       ? [
           routine
