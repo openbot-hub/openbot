@@ -22,6 +22,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-github-agent-access-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const logPath = join(root, "providers.jsonl");
+const grantedPath = join(root, "granted");
 const GH_CONFIG = join(root, "github", "gh");
 const PROVIDERS = ["antigravity", "codex", "claude"] as const satisfies readonly (typeof AGENT_PROVIDERS)[number][];
 type Tested = (typeof PROVIDERS)[number];
@@ -156,7 +157,14 @@ lines((message) => {
     if (!text.includes("SUGGEST")) return finish(null);
     const id = "ask-" + turnId;
     asked.set(id, (result) => finish(JSON.stringify(result)));
-    return write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "suggest_marketplace_app", arguments: { app: "github" } } });
+    const ask = () => write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "suggest_marketplace_app", arguments: { app: "github" } } });
+    if (!text.includes("LATE")) return ask();
+    const wait = setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(grantedPath)})) return;
+      clearInterval(wait);
+      ask();
+    }, 20);
+    return;
   }
   write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
 });
@@ -330,6 +338,7 @@ function expectGitHub(on: boolean): void {
 }
 
 async function allow(agentIds: readonly string[] | null): Promise<void> {
+  const before = access.get(GITHUB_CONNECTOR_MCP_SERVER_ID).agents;
   await Effect.runPromise(
     access.set(
       {
@@ -340,7 +349,7 @@ async function allow(agentIds: readonly string[] | null): Promise<void> {
       new Set(),
     ),
   );
-  await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+  await runCauseEffect(agents.refreshAfterGitHubAccessChange(before, "now"));
 }
 
 async function create(name: string, provider: Tested): Promise<AgentSummary> {
@@ -390,7 +399,20 @@ try {
   assert.ok(codex && gemini);
   const { suggested } = await turn("the agent asks for a GitHub card", codex.reader, "codex", "SUGGEST");
   assert.ok(suggested?.includes("not_for_you"), `The agent must hear that GitHub is not for it: ${suggested}`);
-  report.suggestion = "not_for_you";
+
+  const asking = turn("GitHub is given during the turn", codex.reader, "codex", "LATE SUGGEST");
+  await waitForProvider(
+    "the turn to run",
+    async () => (await runCauseEffect(agents.readConversation(codex.reader.id))).activeTurnId,
+    10_000,
+  );
+  await allow([...pairs.map(({ coder }) => coder.id), codex.reader.id]);
+  await writeFile(grantedPath, "");
+  const late = (await asking).suggested;
+  assert.ok(late?.includes("connected_next_turn"), `The running turn must hear to wait for the next one: ${late}`);
+  await turn("the turn after GitHub is given", codex.reader, "codex");
+  expectGitHub(true);
+  report.suggestion = "not_for_you, then connected_next_turn";
 
   await allow(null);
   await turn("open again", gemini.reader, "antigravity");

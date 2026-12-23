@@ -188,6 +188,7 @@ import {
   isContextResetMarker,
   isCustomProviderHarness,
   type MacPermissionId,
+  type McpServerAccess,
   type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
@@ -4210,10 +4211,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     this.#threadsWithoutGitHub.clear();
-    for (const [threadId, mark] of marks)
-      if (this.#threads.threadRuntimeUnchanged(threadId, mark)) this.#threadsWithoutGitHub.set(threadId, mark);
+    this.#markThreadsWithoutGitHub(marks);
     yield* this.#providers.reloadAgentEnvironment();
   }).bind(this);
+
+  readonly refreshAfterGitHubAccessChange = Effect.fn("AgentService.refreshAfterGitHubAccessChange")(function* (
+    this: AgentService,
+    before: McpServerAccess["agents"],
+    timing: RuntimeRefreshTiming,
+  ) {
+    const marks = this.#threads.threadRuntimeMarks(
+      (agentId) => before?.includes(agentId) === false && !this.#withholdsGitHub(agentId),
+    );
+    yield* this.refreshAllAgentRuntimes(timing);
+    this.#markThreadsWithoutGitHub(marks);
+  }).bind(this);
+
+  #markThreadsWithoutGitHub(marks: ReadonlyMap<string, number>): void {
+    for (const [threadId, mark] of marks)
+      if (this.#threads.threadRuntimeUnchanged(threadId, mark)) this.#threadsWithoutGitHub.set(threadId, mark);
+  }
 
   #threadMissesGitHub(threadId: string): boolean {
     const mark = this.#threadsWithoutGitHub.get(threadId);

@@ -441,10 +441,11 @@ export class ThreadLifecycle {
     this.#pendingRuntimeRefreshes.set(agent.id, { since: performance.now(), earlierSince, sessions, lock });
   }
 
-  threadRuntimeMarks(): Map<string, number> {
+  threadRuntimeMarks(covers: (agentId: string) => boolean = () => true): Map<string, number> {
     return new Map(
       this.#store
         .list()
+        .filter((agent) => covers(agent.id))
         .flatMap((agent) => this.#store.database.activeProviderSessionThreads(agent.id))
         .map((threadId) => [threadId, this.#threadRuntimeRefreshes.get(threadId) ?? 0]),
     );

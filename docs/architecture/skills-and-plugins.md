@@ -303,8 +303,8 @@ gets no `openbot-github` server and no `GH_CONFIG_DIR` or `GIT_CONFIG_*`:
   works needs the memory of one more process, until the idle release.
 - A change during a turn applies from the next turn. Until then, the agent keeps its process, so Stop
   and steer still reach the turn.
-- `suggest_marketplace_app` answers `not_for_you`, and proactive follow-ups stop the pull request checks
-  of the agent.
+- `suggest_marketplace_app` answers `not_for_you`. When the agent gets access during a turn, it answers
+  `connected_next_turn`. Proactive follow-ups pause the pull request checks of the agent and keep them.
 
 This is not a security boundary. An agent can read files on its computer, also with Workspace only,
 which limits only writes. So it can find the token file of the connector or another GitHub sign-in.

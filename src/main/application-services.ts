@@ -4409,17 +4409,14 @@ export async function createApplicationServices({
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;
+        const timing = mcpAgentsOnlyAdded(before, change.access.agents) ? "after-background-work" : "now";
+        const refresh = () =>
+          change.mcpServerId === GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? service.refreshAfterGitHubAccessChange(before, timing)
+            : service.refreshAllAgentRuntimes(timing);
         return mcpAccessStore
           .set(change, existing)
-          .pipe(
-            Effect.andThen(
-              sameMcpAgents(before, change.access.agents)
-                ? Effect.void
-                : service.refreshAllAgentRuntimes(
-                    mcpAgentsOnlyAdded(before, change.access.agents) ? "after-background-work" : "now",
-                  ),
-            ),
-          );
+          .pipe(Effect.andThen(sameMcpAgents(before, change.access.agents) ? Effect.void : Effect.suspend(refresh)));
       }),
     remove: (mcpServerId) => mcpAccessStore.remove(mcpServerId),
     limitNewServer: (mcpServerId, agents) => mcpAccessStore.limitNewServer(mcpServerId, agents),

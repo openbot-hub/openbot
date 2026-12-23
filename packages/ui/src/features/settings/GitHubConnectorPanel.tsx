@@ -66,7 +66,6 @@ export interface GitHubConnectorPanelProps extends IntegrationPageSlots {
 
 export type GitHubConnection = Pick<
   GitHubConnectorPanelProps,
-  | "hostName"
   | "status"
   | "busy"
   | "repositories"
