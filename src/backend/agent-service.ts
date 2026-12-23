@@ -2732,7 +2732,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#emitError(code, error, agentId, context, link, this.#retryOffer(agentId, context?.turnId)),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
-        taskTurnEnded: (agentId, taskId, selfStarted) => this.#drain.taskTurnEnded(agentId, taskId, selfStarted),
+        releaseTaskQueue: (agentId, taskId, turnDeliveryIds) =>
+          this.#drain.releaseTaskQueue(agentId, taskId, turnDeliveryIds),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages) =>

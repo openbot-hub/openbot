@@ -59,16 +59,19 @@ const exit = () => {
 };
 process.on("SIGTERM", exit);
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (text) => {
+const say = (text) =>
   write({ type: "assistant", message: { id: "msg_" + process.pid + "_" + randomUUID(), type: "message", role: "assistant",
     model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null,
     usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
-  write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
+const answer = (text, steered = []) => {
+  say(text);
+  write({ type: "result", subtype: "success", is_error: false, result: text, user_message_uuids: steered, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] });
 };
 let background = 0;
 let held = false;
+let openWake = false;
 setInterval(() => {
   const finish = ${JSON.stringify(root)} + "/finish-" + process.pid;
   if (background > 0 && fs.existsSync(finish)) {
@@ -76,9 +79,17 @@ setInterval(() => {
     const id = "bg-" + process.pid + "-" + background;
     write({ type: "system", subtype: "task_notification", task_id: id, status: "completed",
       summary: "Build step done.", output_file: "", session_id: sessionId, uuid: randomUUID() });
-    write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
-    answer("Build step done.");
-    log({ event: "wake-ended" });
+    background += 1;
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [{ id: "bg-" + process.pid + "-" + background, type: "local_bash" }],
+      session_id: sessionId, uuid: randomUUID() });
+    if (background === 2) {
+      answer("Build step done.");
+      log({ event: "wake-ended" });
+    } else {
+      openWake = true;
+      say("Build step done. I check it.");
+      log({ event: "wake-open" });
+    }
   }
   if (held && fs.existsSync(${JSON.stringify(root)} + "/release-holds")) {
     held = false;
@@ -103,6 +114,12 @@ process.stdin.on("data", (chunk) => {
     }
     if (message.type !== "user") continue;
     const content = typeof message.message?.content === "string" ? message.message.content : "";
+    if (openWake) {
+      openWake = false;
+      log({ event: "steered" });
+      answer("The build is good.", [message.uuid]);
+      continue;
+    }
     const followUps = line.match(/${FOLLOW_UP}\\d/g) ?? [];
     log({ event: "prompt", followUps });
     if (content.startsWith(${JSON.stringify(HOLD)})) {
@@ -239,6 +256,8 @@ interface ProcessEntry {
     | "wake-ended"
     | "hold-started"
     | "hold-ended"
+    | "wake-open"
+    | "steered"
     | "continued";
   followUps?: string[];
 }
@@ -368,10 +387,25 @@ try {
     return taskRow();
   });
 
-  writeFileSync(join(root, "release-holds"), "");
-  await waitFor("the last follow-up to reach the task", () => deliveredFollowUps().length >= 3);
-  step("the last follow-up starts when a thread is free", () => {
+  writeFileSync(join(root, `finish-${builder.pid}`), "");
+  await waitFor("the task's second wake turn to start", () => count("wake-open") >= 1);
+  await waitFor("OpenBot to show the wake turn", () => taskRow()?.state === "running");
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId: task.id, text: "Is the build good?" }));
+  await waitFor("the user's message to join the wake turn", () => count("steered") >= 1);
+  await waitFor("the third follow-up to reach the task", () => deliveredFollowUps().length >= 3);
+  step("a follow-up also starts after a wake turn that took a message of the user", () => {
     assert.deepEqual(deliveredFollowUps(), [`${FOLLOW_UP}1`, `${FOLLOW_UP}2`, `${FOLLOW_UP}3`]);
+    assert.equal(count("hold-ended"), 0, "The other tasks ended before the follow-up started.");
+    return deliveredFollowUps();
+  });
+
+  await waitFor("the task to go idle", () => taskRow()?.state !== "running" && taskRow()?.queuedMessages.length === 0);
+  await sendToTask(4);
+  await waitFor("the last follow-up to wait for a free thread", () => taskRow()?.hold === "task-limit");
+  writeFileSync(join(root, "release-holds"), "");
+  await waitFor("the last follow-up to reach the task", () => deliveredFollowUps().length >= 4);
+  step("the last follow-up starts when a thread is free", () => {
+    assert.deepEqual(deliveredFollowUps(), [`${FOLLOW_UP}1`, `${FOLLOW_UP}2`, `${FOLLOW_UP}3`, `${FOLLOW_UP}4`]);
     return deliveredFollowUps();
   });
   report.passed = report.steps.every((entry) => entry.passed);

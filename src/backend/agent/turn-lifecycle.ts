@@ -448,7 +448,7 @@ export interface TurnHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
-  taskTurnEnded(agentId: string, taskId: string, selfStarted: boolean): void;
+  releaseTaskQueue(agentId: string, taskId: string, turnDeliveryIds: readonly string[]): void;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<void>;
   dropRefusedSession(
     agentId: string,
@@ -4225,6 +4225,16 @@ export class TurnLifecycle {
         snapshot.activeTurnId = null;
       const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
       const taskTurn = this.#conversation.isTaskThread(snapshot.threadId);
+      const laneTaskId = taskTurn ? this.#taskForThread(agentId, threadId) : null;
+      const releaseTaskQueue = () => {
+        if (laneTaskId === null || !running?.unprompted || status === "interrupted") return;
+        this.#hooks.releaseTaskQueue(
+          agentId,
+          laneTaskId,
+          deliveries.map(({ delivery }) => delivery.id),
+        );
+      };
+      releaseTaskQueue();
       const routineRun =
         transientRoutine || (taskTurn && routineRunTurn(deliveries) && this.#hooks.isRoutineThread(publicThreadId));
       const runsAgainAfterRefusal =
@@ -4266,7 +4276,6 @@ export class TurnLifecycle {
           : refusedFailure === sourceText("error.provider.antigravitySessionRejected"));
       this.#noteImageLimit(imageLimitChat, status, reportedError);
       const channelTurn = !taskTurn && this.#conversation.isExecutionThread(snapshot.threadId);
-      const laneTaskId = taskTurn ? this.#taskForThread(agentId, threadId) : null;
       const compactionContinuation =
         compactionFailure !== undefined &&
         !compactionFailure.loop &&
@@ -5066,12 +5075,7 @@ export class TurnLifecycle {
         const sideThreadId = taskTurn ? snapshot.threadId : null;
         yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);
       }
-      if (laneTaskId !== null)
-        this.#hooks.taskTurnEnded(
-          agentId,
-          laneTaskId,
-          outcome !== "interrupted" && running?.unprompted === true && deliveries.length === 0,
-        );
+      releaseTaskQueue();
       if (shouldCompact) yield* this.#compaction.request(agentId, threadId);
       else this.#hooks.scheduleDrain(agentId);
     },
