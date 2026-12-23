@@ -90,6 +90,8 @@ export const messages = {
     "Der Anbieter konnte diesen Chat nicht komprimieren und versucht es erneut. Neue Nachrichten in diesem Chat warten, bis die Komprimierung endet. Wenn sie nicht bald endet, stoppt OpenBot sie und sendet deine Nachrichten.",
   "error.backend.contextCompactionFailed":
     "Die Komprimierung dieses Chats ist fehlgeschlagen. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten.",
+  "error.backend.contextCompactionRefused":
+    "{provider} hat die Komprimierung dieses Chats abgelehnt. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten. Wähle „Jetzt komprimieren“, um es erneut zu versuchen, oder starte einen neuen Chat.",
   "error.backend.contextCompactionTimedOut":
     "Die Komprimierung dieses Chats hat zu lange gedauert, daher hat OpenBot sie gestoppt. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten.",
   "error.backend.providerModelAtCapacity":

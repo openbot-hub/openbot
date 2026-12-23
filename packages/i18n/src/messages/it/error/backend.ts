@@ -86,6 +86,8 @@ export const messages = {
     "Il provider non è riuscito a compattare questa chat e riprova. I nuovi messaggi di questa chat attendono la fine della compattazione. Se non termina presto, OpenBot la interrompe e invia i tuoi messaggi.",
   "error.backend.contextCompactionFailed":
     "La compattazione di questa chat non è riuscita. La chat non è cambiata. I messaggi in attesa vanno ora all’agente.",
+  "error.backend.contextCompactionRefused":
+    "{provider} ha rifiutato di compattare questa chat. La chat non è cambiata. I messaggi in attesa vanno ora all’agente. Seleziona «Compatta ora» per riprovare, oppure avvia una nuova chat.",
   "error.backend.contextCompactionTimedOut":
     "La compattazione di questa chat ha richiesto troppo tempo, quindi OpenBot l’ha interrotta. La chat non è cambiata. I messaggi in attesa vanno ora all’agente.",
   "error.backend.providerModelAtCapacity":

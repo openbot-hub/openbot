@@ -144,6 +144,10 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
+export function isCodexRefusedCompaction(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /^Error running remote compact task: unexpected status 403\b/u.test(message);
+}
+
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
 }
@@ -325,6 +329,8 @@ export function refusedSessionFailure(
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
+  if (isCodexRefusedCompaction(provider, message))
+    return sourceText("error.provider.codexCompactionRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
   if (isCodexUnreadableAudio(provider, message)) return sourceText("error.provider.codexAudioUnreadable");
   if (isImageTooSmallDiagnostic(message))

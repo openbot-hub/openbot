@@ -34,6 +34,7 @@ interface ThreadContextBudget {
   awaitingUsage: boolean;
   compactionResultTokens: number | null;
   repeatedCompactions: number;
+  refusedBy: string | null;
 }
 
 const logger = createOpenBotLogger("context-compaction");
@@ -62,6 +63,7 @@ function unknownBudget(): ThreadContextBudget {
     awaitingUsage: false,
     compactionResultTokens: null,
     repeatedCompactions: 0,
+    refusedBy: null,
   };
 }
 
@@ -488,6 +490,7 @@ export class ContextCompaction {
       awaitingUsage: false,
       compactionResultTokens: null,
       repeatedCompactions: 0,
+      refusedBy: null,
     };
     budget.usedTokens = usedTokens;
     budget.contextWindow = contextWindow;
@@ -786,6 +789,13 @@ export class ContextCompaction {
     return this.#budgets.get(threadId)?.compactionTurnId === turnId;
   }
 
+  providerRefused(threadId: string, turnId: string, provider: string): boolean {
+    const budget = this.#budgets.get(threadId);
+    if (!budget || !this.isCompactionTurn(threadId, turnId)) return false;
+    budget.refusedBy = provider;
+    return true;
+  }
+
   providerRetried(agentId: string, threadId: string, turnId: string): boolean {
     if (!this.isCompactionTurn(threadId, turnId)) return false;
     const hold = this.#compacting.get(threadId);
@@ -861,12 +871,22 @@ export class ContextCompaction {
 
   finish(agentId: string, threadId: string, status: string): void {
     const budget = this.#budgets.get(threadId);
+    const refusedBy = budget?.refusedBy ?? null;
+    if (budget) budget.refusedBy = null;
     if (budget && status === "completed") budget.failedCompactions = 0;
     if (budget && status !== "completed") {
       budget.lastCompactedTokens = budget.usedTokens;
       if (budget.phase !== "stopping") {
         logger.warn("A compaction turn did not complete.", { status });
-        this.#emitError("context_compaction_failed", sourceText("error.backend.contextCompactionFailed"), agentId);
+        const stopNoticeFollows = budget.failedCompactions + 1 === FAILED_COMPACTION_LIMIT;
+        if (refusedBy === null)
+          this.#emitError("context_compaction_failed", sourceText("error.backend.contextCompactionFailed"), agentId);
+        else if (!stopNoticeFollows)
+          this.#emitError(
+            "context_compaction_failed",
+            sourceText("error.backend.contextCompactionRefused", { provider: refusedBy }),
+            agentId,
+          );
         this.#countFailure(threadId, agentId);
       }
     }

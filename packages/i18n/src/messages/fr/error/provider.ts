@@ -536,6 +536,10 @@ export const messages = {
     "Cette discussion est devenue trop longue pour {provider}. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion. Envoyez à nouveau votre message. Si ce message réapparaît, ouvrez les paramètres de l'agent et démarrez une nouvelle discussion.",
   "error.provider.codexContextRestarted":
     "Cette discussion est devenue trop longue pour {provider}. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion et a renvoyé votre message.",
+  "error.provider.codexCompactionRefused":
+    "{provider} a refusé de compacter cette discussion. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion. L'agent peut oublier des détails plus anciens. Envoyez à nouveau votre message. Si ce message réapparaît, ouvrez les paramètres de l'agent et démarrez une nouvelle discussion.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} a refusé de compacter cette discussion. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion et a renvoyé votre message. L'agent peut oublier des détails plus anciens.",
   "error.provider.claudeApiKeyNoCredit":
     "La clé API Anthropic n'a pas de crédit API. Un forfait Claude ne paie pas les requêtes faites avec une clé API. Ajoutez du crédit dans l'Anthropic Console, ou connectez-vous à Claude dans les réglages et sélectionnez le compte Claude dans le menu des modèles de l'agent.",
   "error.provider.claudeAccountNoCredit":

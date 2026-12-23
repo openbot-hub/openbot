@@ -502,6 +502,10 @@ export const messages = defineMessages("error.provider", {
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history and sent your message again.",
+  "error.provider.codexCompactionRefused":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history. The agent can forget older details. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history and sent your message again. The agent can forget older details.",
   "error.provider.claudeApiKeyNoCredit":
     "The credit balance of the Anthropic API key is too low. A Claude plan does not pay for requests with an API key. Add credit in the Anthropic Console, or sign in to Claude in Settings and select the Claude account in the agent's model menu.",
   "error.provider.claudeAccountNoCredit":

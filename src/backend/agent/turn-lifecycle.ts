@@ -183,6 +183,7 @@ import {
   cancelledImageRequestFailure,
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
+  isCodexRefusedCompaction,
   isNonActionableCodexWarning,
   isSearchTool,
   isTextBeforeWake,
@@ -3444,6 +3445,19 @@ export class TurnLifecycle {
           });
           return;
         }
+        if (notification.method === "error" && isCodexRefusedCompaction(source.provider, message)) {
+          logger.warn("The provider refused to compact a chat.", {
+            agentId,
+            provider: source.provider,
+            message: shortenDiagnostic(this.#hooks.redactMcp(message)),
+          });
+          if (
+            threadId &&
+            errorTurnId &&
+            this.#compaction.providerRefused(threadId, errorTurnId, agentProviderName(source.provider))
+          )
+            return;
+        }
         const accountSettingsFailure =
           notification.method === "error" && source.provider === "codex" && isCodexAccountSettingsFailure(message);
         if (accountSettingsFailure)
@@ -4410,13 +4424,18 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         (taskTurn || !this.#conversation.isExecutionThread(snapshot.threadId)) &&
         deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id));
-      if (runsAgainAfterRefusal && !running.produced) {
-        if (contextFull && !taskTurn)
+      const compactionRefused =
+        refused && reportedError !== undefined && isCodexRefusedCompaction(running.client.provider, reportedError);
+      if (runsAgainAfterRefusal && !(compactionRefused ? running.acted : running.produced)) {
+        if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(
             "agent_warning",
-            sourceText("error.provider.codexContextRestarted", {
-              provider: agentProviderName(running.client.provider),
-            }),
+            sourceText(
+              contextFull ? "error.provider.codexContextRestarted" : "error.provider.codexCompactionRestarted",
+              {
+                provider: agentProviderName(running.client.provider),
+              },
+            ),
             agentId,
             {
               provider: running.client.provider,
