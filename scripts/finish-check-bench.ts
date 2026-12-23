@@ -27,6 +27,7 @@ import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { extractJsonObject } from "../src/backend/structured-output";
 import { observedQuery } from "./claude-agent-harness";
 
@@ -1163,10 +1164,17 @@ const CASES: Case[] = [
   },
 ];
 
-type Provider = "claude" | "codex";
-const providerArgument = process.argv.find((argument) => argument.startsWith("--provider="))?.split("=")[1];
+type Provider = "claude" | "codex" | "antigravity";
+const optionValue = (name: string) =>
+  process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
+const providerArgument = optionValue("provider");
 const providers: Provider[] =
-  providerArgument === "claude" || providerArgument === "codex" ? [providerArgument] : ["claude", "codex"];
+  providerArgument === "claude" || providerArgument === "codex" || providerArgument === "antigravity"
+    ? [providerArgument]
+    : ["claude", "codex"];
+const modelArgument = optionValue("model");
+const parallelCalls = Math.max(1, Number(optionValue("parallel") ?? 1) || 1);
+const reportName = modelArgument ? `report-${modelArgument.replace(/[^\w.-]/g, "-")}.json` : "report.json";
 const runCount = Math.max(
   1,
   Number(process.argv.find((argument) => argument.startsWith("--runs="))?.split("=")[1] ?? 1) || 1,
@@ -1195,7 +1203,7 @@ interface Run {
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
-  const id = lightModelId(provider) ?? agentProviderDescriptor(provider).defaultModel;
+  const id = modelArgument ?? lightModelId(provider) ?? agentProviderDescriptor(provider).defaultModel;
   await runCauseEffect(startToolless(client));
   try {
     const list = await runCauseEffect(
@@ -1284,24 +1292,39 @@ function claudeCall(cli: Awaited<ReturnType<typeof resolveClaudeCliInfo>>, model
   };
 }
 
-function codexCall(cli: Awaited<ReturnType<typeof resolveCodexCliInfo>>, model: AgentModelOption) {
+function tokenUsageCall(createClient: () => AgentClient, model: AgentModelOption) {
   return async (prompt: string) => {
     const seen = { input: 0, output: 0 };
     const observe = (notification: AppServerNotification) => {
-      if (notification.method !== "thread/tokenUsage/updated") return;
-      const total = getRecord(getRecord(notification.params, "tokenUsage"), "total");
+      const total =
+        notification.method === "openbot/usage"
+          ? getRecord(notification.params, "usage")
+          : notification.method === "thread/tokenUsage/updated"
+            ? getRecord(getRecord(notification.params, "tokenUsage"), "total")
+            : null;
       if (!total) return;
       seen.input = count(total, "inputTokens");
       seen.output = count(total, "outputTokens");
     };
-    const client = new CodexAppServerClient(cli.executable, TIMEOUT_MS, cliPathEnvironment(cli));
-    const answer = await runCauseEffect(generateTextWithoutTools(client, model, prompt, undefined, observe));
+    const answer = await runCauseEffect(generateTextWithoutTools(createClient(), model, prompt, undefined, observe));
     return { answer, inputTokens: seen.input, outputTokens: seen.output };
   };
 }
 
 const resolveClaudeCliInfo = () => runCauseEffect(resolveClaudeCli());
-const resolveCodexCliInfo = () => runCauseEffect(resolveCodexCli());
+
+async function codexClients(): Promise<() => AgentClient> {
+  const cli = await runCauseEffect(resolveCodexCli());
+  return () => new CodexAppServerClient(cli.executable, TIMEOUT_MS, cliPathEnvironment(cli));
+}
+
+async function antigravityClients(): Promise<() => AgentClient> {
+  const driver = requireProviderDriver("antigravity");
+  const createProfileClient = driver.createProfileClient;
+  if (!createProfileClient) throw new Error("Antigravity has no profile client.");
+  const cli = await runCauseEffect(driver.resolveCli());
+  return () => createProfileClient(cli, TIMEOUT_MS, NO_PROVIDER_CREDENTIALS);
+}
 
 const runs: Run[] = [];
 const failures: string[] = [];
@@ -1318,14 +1341,13 @@ for (const provider of providers) {
       );
       call = claudeCall(cli, model);
     } else {
-      const cli = await resolveCodexCliInfo();
-      model = withBackgroundEffort(
-        await listedModel(new CodexAppServerClient(cli.executable, TIMEOUT_MS, cliPathEnvironment(cli)), provider),
-      );
-      call = codexCall(cli, model);
+      const createClient = provider === "codex" ? await codexClients() : await antigravityClients();
+      model = withBackgroundEffort(await listedModel(createClient(), provider));
+      call = tokenUsageCall(createClient, model);
     }
-    for (let index = 0; index < runCount; index += 1)
-      for (const testCase of selectedCases) {
+    const waiting = Array.from({ length: runCount }, () => selectedCases).flat();
+    const work = async () => {
+      for (let testCase = waiting.shift(); testCase; testCase = waiting.shift()) {
         try {
           const run = await measure(provider, model, testCase, call);
           runs.push(run);
@@ -1336,6 +1358,8 @@ for (const provider of providers) {
           failures.push(`${provider} ${testCase.name}: ${message(error)}`);
         }
       }
+    };
+    await Promise.all(Array.from({ length: parallelCalls }, work));
   } catch (error) {
     failures.push(`${provider}: ${message(error)}`);
   }
@@ -1384,6 +1408,6 @@ const report = {
   runs,
   failures,
 };
-writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify({ summary, failures }, null, 2)}\nReport: ${resolve(OUT, "report.json")}\n`);
+writeFileSync(resolve(OUT, reportName), `${JSON.stringify(report, null, 2)}\n`);
+process.stdout.write(`${JSON.stringify({ summary, failures }, null, 2)}\nReport: ${resolve(OUT, reportName)}\n`);
 if (failures.length) process.exit(1);
