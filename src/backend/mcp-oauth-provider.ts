@@ -1049,12 +1049,15 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (this.#localhostFirst)
       return this.#offeredRedirectUrl && isMcpSignInReturnUrl(this.#offeredRedirectUrl)
         ? this.#offeredRedirectUrl
-        : this.#deepLinkAfterLoopback;
+        : null;
     return this.#offeredRedirectUrl ?? (this.#returnsInHiddenFrame ? this.#deepLinkAfterLoopback : null);
   }
 
   get #retryRedirectUrl(): string | null {
-    return this.#deepLinkRedirectUrl ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
+    if (this.#deepLinkRedirectUrl) return this.#deepLinkRedirectUrl;
+    const { unansweredRedirectUrl: unanswered } = this.#options;
+    const other = this.#otherRedirectName(unanswered);
+    return this.#localhostFirst && unanswered && other ? (localhostRedirectUrl(unanswered) ?? unanswered) : other;
   }
 
   #firstLoopbackUrl(): string {
@@ -1186,7 +1189,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const openedElsewhere = this.#options.firstRedirectUrl === this.#options.redirectUrl;
     const neverSignedIn = !record.tokens && record.lostAt === undefined;
     const checksFirstAddress = !retry && client.client_id !== MCP_CLIENT_METADATA_URL;
-    if (checksFirstAddress && (openedElsewhere || neverSignedIn) && !this.#registersFirstAddress(client, neverSignedIn))
+    if (
+      checksFirstAddress &&
+      (openedElsewhere || neverSignedIn || this.#localhostFirst) &&
+      !this.#registersFirstAddress(client)
+    )
       return this.#register();
     const scopeAllowed =
       !client.scope ||
@@ -1211,11 +1218,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     this.#documentRedirectUrl = (yield* clientDocumentLists(hosted)) ? hosted : null;
   });
 
-  #registersFirstAddress(client: OAuthClientInformationFull, neverSignedIn: boolean): boolean {
-    const names =
-      this.#localhostFirst && neverSignedIn
-        ? [this.#firstRedirectUrl()]
-        : this.#loopbackNames(this.#firstLoopbackUrl());
+  #registersFirstAddress(client: OAuthClientInformationFull): boolean {
+    const names = this.#localhostFirst ? [this.#firstRedirectUrl()] : this.#loopbackNames(this.#firstLoopbackUrl());
     return names.some((name) => registersAddress(client.redirect_uris, name));
   }
 

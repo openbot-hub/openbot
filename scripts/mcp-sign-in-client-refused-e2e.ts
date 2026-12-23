@@ -466,7 +466,9 @@ async function newRelicCase(
     openedHere = false,
     scopesSupported,
     storedClientLost = false,
+    storedTokens = false,
     hostedRefused = false,
+    localhostRefused = false,
     pageBlocksLoopbackIp = false,
   }: {
     issuer?: string;
@@ -477,7 +479,9 @@ async function newRelicCase(
     openedHere?: boolean;
     scopesSupported?: string[];
     storedClientLost?: boolean;
+    storedTokens?: boolean;
     hostedRefused?: boolean;
+    localhostRefused?: boolean;
     pageBlocksLoopbackIp?: boolean;
   },
 ): Promise<Case> {
@@ -513,7 +517,8 @@ async function newRelicCase(
         const asked = registrationRequest.parse(JSON.parse(String(init.body)));
         registrations.push(asked.token_endpoint_auth_method ?? null);
         redirects.push(`register ${asked.redirect_uris.join(" ")}`);
-        if (hostedRefused && asked.redirect_uris.some((address) => address.startsWith("https:")))
+        const refused = [...(hostedRefused ? ["https:"] : []), ...(localhostRefused ? ["http://localhost"] : [])];
+        if (asked.redirect_uris.some((address) => refused.some((start) => address.startsWith(start))))
           return Response.json({ error: "invalid_redirect_uri" }, { status: 400 });
         return Response.json(
           {
@@ -547,6 +552,9 @@ async function newRelicCase(
           issuer,
         },
         ...(storedClientLost ? { lostAt: 1 } : {}),
+        ...(storedTokens
+          ? { tokens: { access_token: "earlier-token", token_type: "Bearer" }, neededScope: "forms:write" }
+          : {}),
       });
     const oauth: McpOAuth = new McpOAuth({
       storage: {
@@ -576,6 +584,7 @@ async function newRelicCase(
         else oauth.receiveAuthorizationCode(state, "e2e-grant");
       }, 50);
     };
+    const keptTokens: boolean[] = [];
     const results: Case["attempts"] = [];
     try {
       for (attempt = 0; attempt < attempts; attempt++) {
@@ -589,6 +598,8 @@ async function newRelicCase(
           }),
         ).catch((failure: unknown) => (failure instanceof Error ? failure.message : String(failure)));
         results.push({ toolCount: 0, error });
+        if (storedTokens && attempt < attempts - 1)
+          keptTokens.push(records.get(key)?.tokens?.access_token === "earlier-token");
       }
       return {
         name,
@@ -602,7 +613,7 @@ async function newRelicCase(
         redirects,
         storedClient: records.get(key)?.client !== undefined,
         signedIn: oauth.signedIn(mcpUrl),
-        previousSignInKept: false,
+        previousSignInKept: keptTokens.every(Boolean),
         failures: [],
       };
     } finally {
@@ -1375,6 +1386,11 @@ async function main(): Promise<void> {
     ];
     const ownLocalhost = "http://localhost:28417/mcp-auth";
     const refusedHosted = `register ${MCP_SIGN_IN_RETURN_URLS.web}`;
+    const laterTries = (address: string, count: number) => [
+      `register ${address}`,
+      ...Array.from({ length: count }, () => `page ${address}`),
+      `token ${address}`,
+    ];
     const localhostFirstCases = [];
     for (const { app: blockedApp, ...server } of blockedPages) {
       const options = { ...server, pageBlocksLoopbackIp: true };
@@ -1394,6 +1410,23 @@ async function main(): Promise<void> {
             hostedRefused: true,
           }),
           expected: [refusedHosted, ...tries(ownLocalhost)],
+        },
+        {
+          entry: await newRelicCase(`${blockedApp}-tries-after-a-cancelled-one-stay-on-localhost`, {
+            ...options,
+            attempts: 3,
+            offeredRedirect: link,
+            openedHere: true,
+          }),
+          expected: laterTries(newRelicLocalhost, 3),
+        },
+        {
+          entry: await newRelicCase(`${blockedApp}-opened-elsewhere-tries-after-a-cancelled-one-stay-on-localhost`, {
+            ...options,
+            attempts: 3,
+            offeredRedirect: link,
+          }),
+          expected: laterTries(ownLocalhost, 3),
         },
       );
     }
@@ -1431,30 +1464,51 @@ async function main(): Promise<void> {
         expected: tries(ownLocalhost),
       },
       {
-        entry: await newRelicCase("typeform-finished-client-keeps-its-address", {
+        entry: await newRelicCase("typeform-lost-sign-in-on-loopback-ip-registers-localhost", {
           ...typeform,
           openedHere: true,
+          pageBlocksLoopbackIp: true,
           storedClientRedirects: [newRelicCallback],
           storedClientLost: true,
         }),
-        expected: tries(newRelicCallback).slice(1),
+        expected: tries(newRelicLocalhost),
       },
       {
-        entry: await newRelicCase("typeform-finished-client-opened-elsewhere-keeps-its-address", {
+        entry: await newRelicCase("typeform-lost-sign-in-opened-elsewhere-registers-localhost", {
           ...typeform,
+          pageBlocksLoopbackIp: true,
           storedClientRedirects: [ownListener],
           storedClientLost: true,
         }),
-        expected: tries(ownListener).slice(1),
+        expected: tries(ownLocalhost),
       },
       {
-        entry: await newRelicCase("typeform-unanswered-localhost-tries-loopback-ip-then-the-link", {
+        entry: await newRelicCase("typeform-lost-sign-in-on-localhost-keeps-its-client", {
           ...typeform,
-          attempts: 3,
-          offeredRedirect: link,
           openedHere: true,
+          storedClientRedirects: [newRelicLocalhost],
+          storedClientLost: true,
         }),
-        expected: tries(newRelicLocalhost, newRelicCallback, link),
+        expected: tries(newRelicLocalhost).slice(1),
+      },
+      {
+        entry: await newRelicCase("typeform-sign-in-that-needs-more-access-stays-until-the-new-one", {
+          ...typeform,
+          attempts: 2,
+          openedHere: true,
+          pageBlocksLoopbackIp: true,
+          storedClientRedirects: [newRelicCallback],
+          storedTokens: true,
+        }),
+        expected: [...tries(newRelicLocalhost).slice(0, 2), ...tries(newRelicLocalhost)],
+      },
+      {
+        entry: await newRelicCase("typeform-refused-localhost-registration-uses-loopback-ip", {
+          ...typeform,
+          openedHere: true,
+          localhostRefused: true,
+        }),
+        expected: [`register ${newRelicLocalhost}`, ...tries(newRelicCallback)],
       },
       {
         entry: await newRelicCase("typeform-address-with-other-issuer-keeps-loopback-ip", {
@@ -1469,6 +1523,7 @@ async function main(): Promise<void> {
       check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
       check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
       check(entry, entry.signedIn, "no token is stored after the sign-in");
+      check(entry, entry.previousSignInKept, "a cancelled try removed the earlier sign-in");
       report.cases.push(entry);
     }
 
