@@ -18,7 +18,7 @@ import {
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -3082,8 +3082,18 @@ try {
   const withoutNewAgents = async (run: () => Promise<unknown>) => {
     const kept = new Set(store.list().map((agent) => agent.id));
     const detail = await run();
-    for (const { id } of store.list().filter((agent) => !kept.has(agent.id)))
-      await runCauseEffect(service.deleteAgent(id));
+    for (const { id } of store.list().filter((agent) => !kept.has(agent.id))) {
+      await waitFor("the agent to be idle", () =>
+        service
+          .listQueue(id)
+          .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+      );
+      for (let tries = 0; store.list().some((agent) => agent.id === id); tries += 1) {
+        const removal = await Effect.runPromise(Effect.result(service.deleteAgent(id)));
+        if (Result.isFailure(removal) && tries === 100) throw removal.failure;
+        await settle();
+      }
+    }
     return detail;
   };
   const higherBackupCheck = (name: string, run: () => Promise<unknown>) =>
