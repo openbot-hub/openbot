@@ -129,7 +129,7 @@
   white-space: nowrap;
 }
 
-.agent-routine-row small.agent-routine-zone {
+.agent-routine-row small.agent-routine-wrapped-line {
   overflow-wrap: anywhere;
   white-space: normal;
 }
