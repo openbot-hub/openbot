@@ -31,8 +31,9 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { PreferenceSelect, ServerStatus } from "./AssistancePanel";
+import { PreferenceSelect } from "./AssistancePanel";
 import type { FollowUpSettingsAction } from "./FollowUpsPanel";
+import { ServerStatus } from "./PersonalFollowUpSettings";
 
 export function AttentionSettings(props: FollowUpSettingsAction & { selectMount: HTMLElement | undefined }) {
   const { t } = useText();

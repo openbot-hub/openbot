@@ -13,7 +13,6 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { ServerLogo } from "../servers/ServerLogo";
-import { ServerStatus } from "./AssistancePanel";
 import { FollowUpSettingsForm, SourceNotice } from "./FollowUpSettingsForm";
 
 export interface PersonalFollowUpControls {
@@ -57,6 +56,31 @@ export function CheckDetails(props: { notice: JSX.Element; children: JSX.Element
         </Show>
       </div>
     </>
+  );
+}
+
+export function ServerStatus(props: { server: FollowUpGroup; multiple: boolean; retry: (id: string) => void }) {
+  const { t } = useText();
+  return (
+    <div class="follow-up-actions">
+      <Show when={props.multiple}>
+        <bdi>{props.server.name}</bdi>
+      </Show>
+      <span class="follow-up-note">
+        {t(
+          !props.server.online
+            ? unavailableReason(props.server)
+            : props.server.failed || props.server.snapshot
+              ? "error.agent.followUpsRead"
+              : "common.loading",
+        )}
+      </span>
+      <Show when={props.server.online && (props.server.failed || props.server.snapshot)}>
+        <Button variant="outline" size="sm" onClick={() => props.retry(props.server.id)}>
+          {t("common.retry")}
+        </Button>
+      </Show>
+    </div>
   );
 }
 

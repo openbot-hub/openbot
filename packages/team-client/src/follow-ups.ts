@@ -368,11 +368,11 @@ export interface FollowUpServer {
 }
 
 export interface FollowUpGroup extends FollowUpServer {
-  hasAssistance?: boolean;
-  assistance?: AssistanceSnapshot | null;
-  hasControls?: boolean;
-  controls?: FollowUpControls | null;
-  status?: FollowUpServerStatus | null;
+  hasAssistance?: boolean | undefined;
+  assistance?: AssistanceSnapshot | null | undefined;
+  hasControls?: boolean | undefined;
+  controls?: FollowUpControls | null | undefined;
+  status?: FollowUpServerStatus | null | undefined;
   snapshot: FollowUpSnapshot | null;
   failed: boolean;
 }

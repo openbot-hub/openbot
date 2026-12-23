@@ -25,7 +25,7 @@ export const PROACTIVITY_ACTIONS = [
 ] as const;
 export const PROACTIVITY_SOURCES = ["chat", "email", "github", "calendar", "suggestion"] as const;
 
-export type ProactivitySource = (typeof PROACTIVITY_SOURCES)[number];
+type ProactivitySource = (typeof PROACTIVITY_SOURCES)[number];
 
 export interface ProactivityActivity {
   action: (typeof PROACTIVITY_ACTIONS)[number];

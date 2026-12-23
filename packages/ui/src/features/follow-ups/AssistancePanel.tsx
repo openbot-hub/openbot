@@ -21,7 +21,6 @@ import {
   formatAlertHour,
   offerLabel,
   primarySelection,
-  unavailableReason,
 } from "@openbot/team-client/follow-ups";
 import {
   ArrowUpRight,
@@ -56,7 +55,7 @@ import { useText } from "@openbot/ui/text";
 import { Dynamic } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import type { FollowUpSettingsAction } from "./FollowUpsPanel";
-import { CheckDetails, reveal } from "./PersonalFollowUpSettings";
+import { CheckDetails, reveal, ServerStatus } from "./PersonalFollowUpSettings";
 
 const reserves = Array.from({ length: 101 }, (_, value) => value);
 const startHours = alertHours.map((end) => alertHours.slice(0, end));
@@ -166,31 +165,6 @@ export function AssistancePanel(props: PanelProps) {
     <Show when={supported().length}>
       <PrimaryAgents {...props} groups={supported()} multipleServers={props.groups.length > 1} />
     </Show>
-  );
-}
-
-export function ServerStatus(props: { server: FollowUpGroup; multiple: boolean; retry: (id: string) => void }) {
-  const { t } = useText();
-  return (
-    <div class="follow-up-actions">
-      <Show when={props.multiple}>
-        <bdi>{props.server.name}</bdi>
-      </Show>
-      <span class="follow-up-note">
-        {t(
-          !props.server.online
-            ? unavailableReason(props.server)
-            : props.server.failed || props.server.snapshot
-              ? "error.agent.followUpsRead"
-              : "common.loading",
-        )}
-      </span>
-      <Show when={props.server.online && (props.server.failed || props.server.snapshot)}>
-        <Button variant="outline" size="sm" onClick={() => props.retry(props.server.id)}>
-          {t("common.retry")}
-        </Button>
-      </Show>
-    </div>
   );
 }
 
