@@ -220,6 +220,11 @@ try {
       };
       customEndpoints = [endpoint];
       const loading = await call({ agentIds: [writer.id], model: ENDPOINT_MODEL });
+      const onlyEndpointOfProvider = await call({
+        agentIds: [writer.id],
+        provider: "opencode",
+        model: ENDPOINT_MODEL,
+      });
       customEndpoints = [{ ...endpoint, waitsForAgents: [reviewer.name] }];
       const held = await call({ agentIds: [writer.id], model: ENDPOINT_MODEL });
       customEndpoints = [{ ...endpoint, loading: false }];
@@ -233,6 +238,8 @@ try {
           reason: sourceText("error.agent.endpointLoading", { runner: "OpenCode" }),
         }),
       );
+      assert.equal(onlyEndpointOfProvider.success, false);
+      assert.equal(onlyEndpointOfProvider.value.error, loading.value.error);
       assert.equal(held.success, false);
       assert.ok(String(held.value.error).includes(`in the chats of ${reviewer.name}.`), String(held.value.error));
       assert.match(String(held.value.error), /up to 30 minutes/);

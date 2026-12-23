@@ -235,20 +235,21 @@ function escapedCustomModelId(model: string): string {
   return separator > 0 ? composedCustomModelId(model.slice(0, separator), model.slice(separator + 1)) : model;
 }
 
-function waitingEndpoint(
+function waitingModelText(
   model: string,
   provider: AgentProvider | undefined,
-  endpoints: ListedCustomEndpoints,
   statuses: readonly ProviderStatusRow[],
-): ListedCustomEndpoint | undefined {
+  endpoints: ListedCustomEndpoints,
+): string | undefined {
   const escaped = escapedCustomModelId(model);
-  return endpoints().find(
+  const waiting = endpoints().find(
     (endpoint) =>
       endpoint.loading &&
       (provider === undefined || endpoint.provider === provider) &&
       providerCanRun(endpoint.provider, statuses) &&
       endpoint.modelIds.some((id) => id === model || id === escaped || isEncodedModelOf(id, model)),
   );
+  return waiting && sourceText("error.agent.modelEndpointLoading", { model, reason: endpointWaitText(waiting) });
 }
 
 export function unlistedModelText(
@@ -259,10 +260,10 @@ export function unlistedModelText(
   hiddenModels: HiddenModels | undefined,
   endpoints: ListedCustomEndpoints,
 ): string {
-  const waiting = waitingEndpoint(model, provider, endpoints, statuses);
-  return waiting
-    ? sourceText("error.agent.modelEndpointLoading", { model, reason: endpointWaitText(waiting) })
-    : sourceText("error.agent.modelNotListed", { model, models: modelList(models, provider, hiddenModels) });
+  return (
+    waitingModelText(model, provider, statuses, endpoints) ??
+    sourceText("error.agent.modelNotListed", { model, models: modelList(models, provider, hiddenModels) })
+  );
 }
 
 function customEndpointModels(
@@ -555,12 +556,14 @@ export function requestedToolModel(
   endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): AgentModelOption | null {
   const { provider, model } = request;
-  if (provider !== undefined && !models.some((candidate) => candidate.provider === provider)) {
-    throw new AgentSettingsRefused(providerWithoutModelsText(provider, statuses));
+  const own = (candidate: AgentModelOption) => provider === undefined || candidate.provider === provider;
+  if (!models.some(own)) {
+    const waiting = model === undefined ? undefined : waitingModelText(model, provider, statuses, endpoints);
+    if (waiting) throw new AgentSettingsRefused(waiting);
+    if (provider !== undefined) throw new AgentSettingsRefused(providerWithoutModelsText(provider, statuses));
   }
   let chosen: AgentModelOption | null = null;
   if (model !== undefined) {
-    const own = (candidate: AgentModelOption) => provider === undefined || candidate.provider === provider;
     const escaped = escapedCustomModelId(model);
     chosen =
       models.find((candidate) => candidate.id === model && own(candidate)) ??
