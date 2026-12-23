@@ -12,6 +12,7 @@ import { COMPUTER_USE_GUIDE_URI, PI_OPENBOT_TOOL_PREFIX, piMcpServerName } from 
 import { providerCall } from "./provider-client-effects";
 
 export const PI_PREPARED_COMPACTION_COMMAND = "openbot-prepared-compaction";
+export const PI_STOP_RESTORE_WAIT_COMMAND = "openbot-stop-tool-restore";
 
 const PI_EMPTY_TOOL_SEARCH_NOTE =
   "This search does not show tools that an earlier search loaded. Those tools stay loaded: call them by their names. When no search loaded the tool that you need, search again with other words.";
@@ -131,29 +132,63 @@ const EXTENSION = String.raw`export default function (pi) {
   for (const server of globalThis[slot]) pi.registerMcpServer(server.name, server.config);
   ${LOAD_NAMED_MCP_TOOLS}
   let restoreChecked = false;
-  pi.on("before_agent_start", async (_event, ctx) => {
-    if (restoreChecked || deferredMcpServers.length === 0 || typeof pi.getAllTools !== "function") return undefined;
-    restoreChecked = true;
+  let toolsLeftByStop = [];
+  let stopRestoreWait = () => {};
+  const restoredTools = (ctx) => {
     const restored = new Set();
     for (const entry of ctx.sessionManager?.getBranch?.() ?? []) {
+      if (entry.type === "custom" && entry.customType === ${JSON.stringify(PI_STOP_RESTORE_WAIT_COMMAND)})
+        for (const name of strings(entry.data?.tools)) restored.add(name);
       const message = entry.type === "message" ? entry.message : undefined;
       if (message?.role !== "system") continue;
       for (const tool of message.toolsRemoved ?? []) restored.delete(tool.name);
       for (const tool of message.toolsAdded ?? []) restored.add(tool.name);
     }
-    const waiting = [...restored].filter((name) => deferredMcpServers.some(({ prefix }) => name.startsWith(prefix)));
+    return [...restored].filter((name) => deferredMcpServers.some(({ prefix }) => name.startsWith(prefix)));
+  };
+  const registeredTools = (names) => {
+    const registered = new Set(pi.getAllTools().map((tool) => tool.name));
+    return names.filter((name) => registered.has(name));
+  };
+  const restoredToolsConnected = async (names, signal) => {
     if (typeof pi.getPendingNamespaces === "function") {
-      const servers = deferredMcpServers.filter(({ prefix }) => waiting.some((name) => name.startsWith(prefix)));
-      await connected(servers, ctx.signal, ${PI_RESTORED_MCP_WAIT_MS});
-      return undefined;
+      const servers = deferredMcpServers.filter(({ prefix }) => names.some((name) => name.startsWith(prefix)));
+      return connected(servers, signal, ${PI_RESTORED_MCP_WAIT_MS});
     }
     const deadline = Date.now() + ${PI_RESTORED_MCP_WAIT_MS};
-    while (waiting.length > 0 && Date.now() < deadline && !ctx.signal?.aborted) {
-      const registered = new Set(pi.getAllTools().map((tool) => tool.name));
-      if (waiting.every((name) => registered.has(name))) return undefined;
+    while (registeredTools(names).length < names.length && Date.now() < deadline && !signal.aborted)
       await new Promise((resolve) => setTimeout(resolve, ${PI_RESTORED_MCP_POLL_MS}));
+  };
+  pi.registerCommand(${JSON.stringify(PI_STOP_RESTORE_WAIT_COMMAND)}, {
+    description: "Stop the wait for the MCP tools of this session",
+    handler: async () => stopRestoreWait(),
+  });
+  pi.on("before_agent_start", async (_event, ctx) => {
+    if (restoreChecked || deferredMcpServers.length === 0 || typeof pi.getAllTools !== "function") return undefined;
+    restoreChecked = true;
+    const names = restoredTools(ctx);
+    if (names.length === 0) return undefined;
+    const stop = new AbortController();
+    stopRestoreWait = () => stop.abort();
+    await restoredToolsConnected(names, stop.signal);
+    stopRestoreWait = () => {};
+    if (stop.signal.aborted) {
+      restoreChecked = false;
+      toolsLeftByStop = names;
+      return undefined;
     }
+    const active = pi.getActiveTools();
+    const added = registeredTools(names).filter((name) => !active.includes(name));
+    if (added.length > 0) pi.setActiveTools([...active, ...added]);
     return undefined;
+  });
+  pi.on("agent_start", (_event, ctx) => {
+    if (toolsLeftByStop.length > 0) ctx.abort();
+  });
+  pi.on("agent_end", () => {
+    if (toolsLeftByStop.length === 0) return;
+    pi.appendEntry(${JSON.stringify(PI_STOP_RESTORE_WAIT_COMMAND)}, { tools: toolsLeftByStop });
+    toolsLeftByStop = [];
   });
   const workspace = Symbol.for("openbot.pi.workspace");
   pi.on("project_trust", (event) => {

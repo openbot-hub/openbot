@@ -57,6 +57,7 @@ import { createPiKeyExtension, writePiServiceTier } from "./pi-key-providers";
 import {
   createPiMcpExtension,
   PI_PREPARED_COMPACTION_COMMAND,
+  PI_STOP_RESTORE_WAIT_COMMAND,
   type PiMcpExtension,
   piMcpServerKeys,
   piMcpStartFailures,
@@ -631,7 +632,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         if (thread?.turn) {
           thread.turn.stopped = true;
           yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
-          yield* thread.rpc.request({ type: "abort" });
+          const stopRestoreWait = thread.deferredMcp
+            ? thread.rpc.request({ type: "prompt", message: `/${PI_STOP_RESTORE_WAIT_COMMAND}` }).pipe(Effect.ignore)
+            : Effect.void;
+          yield* Effect.all([thread.rpc.request({ type: "abort" }), stopRestoreWait], {
+            concurrency: "unbounded",
+            discard: true,
+          });
         }
         response = {};
         break;

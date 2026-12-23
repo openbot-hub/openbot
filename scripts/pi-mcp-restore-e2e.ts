@@ -16,6 +16,9 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-mcp-restore-e2e")
 const NL = String.fromCharCode(10);
 const TOOL = "ping_fixture";
 const SLOW_START_MS = 2_000;
+const STOPPED_START_MS = 6_000;
+const STOP_AFTER_MS = 700;
+const STOP_LIMIT_MS = 3_000;
 const FAILED_SERVER_LIMIT_MS = 6_000;
 
 interface ChatRequest {
@@ -31,10 +34,11 @@ interface Report {
   toolResults: Array<{ phase: string; text: string }>;
   removedInSession?: boolean;
   failedServerReplyMs?: number;
+  stops: Array<{ next: string; answeredMs: number; status: string | null; modelRequests: number }>;
   error?: string;
 }
 
-const report: Report = { passed: false, requests: [], toolResults: [] };
+const report: Report = { passed: false, requests: [], toolResults: [], stops: [] };
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-restore-e2e-"));
 const slowFlag = join(root, "slow");
 const brokenFlag = join(root, "broken");
@@ -46,7 +50,7 @@ const STDIO_SERVER = `
 const fs = require("node:fs");
 const readline = require("node:readline");
 if (fs.existsSync(${JSON.stringify(brokenFlag)})) process.exit(1);
-const delay = fs.existsSync(${JSON.stringify(slowFlag)}) ? ${SLOW_START_MS} : 0;
+const delay = fs.existsSync(${JSON.stringify(slowFlag)}) ? Number(fs.readFileSync(${JSON.stringify(slowFlag)}, "utf8")) : 0;
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
@@ -199,7 +203,7 @@ try {
 
   assert.ok(client.releaseThread, "The Pi client cannot release a thread.");
   await runCauseEffect(client.releaseThread(thread));
-  await writeFile(slowFlag, "1");
+  await writeFile(slowFlag, String(SLOW_START_MS));
   phase = "restarted";
   await runCauseEffect(client.request("thread/resume", { ...params, threadId: thread }, (value) => value));
   const restarted = await runTurn(client, thread, { text: "Ping again.", timeoutMs: 60_000 });
@@ -211,6 +215,34 @@ try {
   assert.equal(restartedResult?.text, "pong", `The tool call after the restart failed: ${restartedResult?.text}`);
   report.removedInSession = await sessionRecordsRemoval(join(agentDirectory, "sessions"), report.loadedTool);
   assert.equal(report.removedInSession, false, "The session records the restored tool as removed.");
+
+  const reopen = async (startMs: number) => {
+    assert.ok(client.releaseThread, "The Pi client cannot release a thread.");
+    await runCauseEffect(client.releaseThread(thread));
+    await writeFile(slowFlag, String(startMs));
+    await runCauseEffect(client.request("thread/resume", { ...params, threadId: thread }, (value) => value));
+  };
+  for (const next of ["same process", "new process"]) {
+    await reopen(STOPPED_START_MS);
+    phase = `stopped, ${next}`;
+    const stoppedTurn = runTurn(client, thread, { text: "Wait for the tools.", timeoutMs: 60_000 });
+    await new Promise((wait) => setTimeout(wait, STOP_AFTER_MS));
+    const stoppedAt = performance.now();
+    await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
+    const { status } = await stoppedTurn;
+    const answeredMs = Math.round(performance.now() - stoppedAt);
+    const modelRequests = report.requests.filter((request) => request.phase === phase).length;
+    report.stops.push({ next, answeredMs, status, modelRequests });
+    assert.ok(answeredMs < STOP_LIMIT_MS, `Stop took ${answeredMs} ms while the tools were connecting.`);
+    assert.equal(status, "interrupted", `The stopped turn ended as ${status}.`);
+    assert.equal(modelRequests, 0, "The stopped turn sent a request to the model.");
+    if (next === "new process") await reopen(0);
+    phase = `after Stop, ${next}`;
+    const following = await runTurn(client, thread, { text: "Say done.", timeoutMs: 60_000 });
+    assert.equal(following.error, null, `The turn after Stop failed: ${following.error}`);
+    const request = report.requests.find((sent) => sent.phase === phase);
+    assert.ok(request?.declaresTool, `The turn after Stop (${next}) does not declare the tool.`);
+  }
 
   await runCauseEffect(client.releaseThread(thread));
   await writeFile(brokenFlag, "1");
