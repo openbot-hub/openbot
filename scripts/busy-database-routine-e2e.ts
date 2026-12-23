@@ -26,6 +26,7 @@ const SCENARIOS = [
   "long-lock",
   "lock-before-delivery",
   "lock-before-attach",
+  "end-date-before-attach",
   "lock-at-end-date",
   "other-error",
   "channel-short-lock",
@@ -216,7 +217,7 @@ async function runScenario(name: Scenario) {
       );
     }
 
-    if (name === "lock-before-delivery" || name === "lock-before-attach") {
+    if (name === "lock-before-delivery" || name === "lock-before-attach" || name === "end-date-before-attach") {
       const scripts = join(agent.workspacePath, ROUTINE_CHECK_SCRIPT_FOLDER);
       const checks = join(agent.workspacePath, "checks.txt");
       mkdirSync(scripts, { recursive: true });
@@ -238,9 +239,21 @@ async function runScenario(name: Scenario) {
               })
             : enqueue.apply(mailbox, input).pipe(Effect.tap(() => Effect.sync(lockOnce))),
       });
+      if (name === "end-date-before-attach") {
+        database.connection
+          .prepare("UPDATE projection_agent_routines SET ends_at = ? WHERE routine_id = ?")
+          .run(new Date(Date.now() + 4_000).toISOString(), routine.id);
+      }
       makeDue("projection_routine_triggers", routine.id);
       agents.armRoutines();
-      await oneRunSucceeds(routine.id);
+      if (name === "end-date-before-attach") {
+        const run = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0];
+        await waitFor("the run to end", () => run()?.status === "cancelled", 30_000);
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Next message." }));
+        await waitFor("the next message", () => turns("Next message.") === 1 && idle(), 30_000);
+        assert.equal(turns(INSTRUCTION), 0, "The ended routine did not run.");
+        assert.equal(run()?.status, "cancelled");
+      } else await oneRunSucceeds(routine.id);
       assert.equal(pending, false, "The lock was held.");
       assert.equal(readFileSync(checks, "utf8"), "checked\n", "The check script ran one time.");
       assert.deepEqual(errors, []);

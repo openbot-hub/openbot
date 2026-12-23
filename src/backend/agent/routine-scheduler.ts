@@ -219,6 +219,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #dispatching = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
   readonly #checkScriptResults = new Map<string, boolean>();
+  readonly #unattachedDeliveries = new Map<string, string>();
   readonly #busyPeriods = new BusyDatabasePeriods();
 
   constructor(options: RoutineSchedulerOptions) {
@@ -656,11 +657,14 @@ export class RoutineScheduler implements RoutineDueSource {
   }, Effect.uninterruptible);
 
   #runsNotStarted(agentId: string, routineId: string): RoutineRun[] {
-    return this.#routines
-      .activeRuns(agentId, routineId)
-      .filter(
-        (run) => run.deliveryId === null || this.#mailbox.getDelivery(run.deliveryId)?.delivery.status === "queued",
-      );
+    return this.#routines.activeRuns(agentId, routineId).filter((run) => {
+      const deliveryId = this.#deliveryIdOf(run);
+      return deliveryId === null || this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued";
+    });
+  }
+
+  #deliveryIdOf(run: RoutineRun): string | null {
+    return run.deliveryId ?? this.#unattachedDeliveries.get(run.id) ?? null;
   }
 
   #pauses(agentId: string, routineId: string, active: boolean | undefined): boolean {
@@ -708,6 +712,11 @@ export class RoutineScheduler implements RoutineDueSource {
   #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
     const routine = this.#routines.getRecord(run.agentId, run.routineId);
     if (run.source === "test" || !routine || !routineEndReached(routine)) return null;
+    const unattachedId = this.#unattachedDeliveries.get(run.id);
+    if (unattachedId) {
+      if (this.#mailbox.getDelivery(unattachedId)?.delivery.status !== "queued") return null;
+      this.#mailbox.cancelNow(run.agentId, unattachedId);
+    }
     const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
     this.stateChanged(run.agentId);
     return cancelled;
@@ -720,8 +729,8 @@ export class RoutineScheduler implements RoutineDueSource {
     withDatabaseTransaction(
       this.#store.database,
       () => {
-        if (current.deliveryId && this.#mailbox.getDelivery(current.deliveryId)?.delivery.status === "queued")
-          this.#mailbox.cancelNow(current.agentId, current.deliveryId);
+        const deliveryId = this.#deliveryIdOf(current);
+        if (deliveryId) this.#cancelIfQueued(current.agentId, deliveryId);
         this.#transitionRunWithConversation(current, "cancelled");
       },
       () => this.#mailbox.restorePersistedState(),
@@ -1250,6 +1259,11 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#timer.arm();
   }
 
+  #forgetTry(runId: string): void {
+    this.#checkScriptResults.delete(runId);
+    this.#unattachedDeliveries.delete(runId);
+  }
+
   readonly #dispatchWaiting = Effect.fn("RoutineScheduler.dispatchWaiting")(function* (
     this: RoutineScheduler,
     active: () => boolean,
@@ -1261,7 +1275,7 @@ export class RoutineScheduler implements RoutineDueSource {
       const current = yield* routineStep(() => this.#routines.run(run.id));
       this.#waitingDispatches.delete(run.id);
       if (!current || current.status === "cancelled" || current.status === "failed") {
-        this.#checkScriptResults.delete(run.id);
+        this.#forgetTry(run.id);
         continue;
       }
       yield* this.#dispatchRun(current, failureCode, forkRun);
@@ -1341,6 +1355,7 @@ export class RoutineScheduler implements RoutineDueSource {
         changedAgents.add(due.ownerId);
         return true;
       }).pipe(
+        Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.ownerId))),
         Effect.catch((failure) =>
           Effect.sync(() => {
             this.#reportDueFailure(failure.cause, due.ownerId);
@@ -1354,6 +1369,7 @@ export class RoutineScheduler implements RoutineDueSource {
         continue;
       }
       const report = yield* routineStep(() => this.#endAtCutoff(due.ownerId, due.routineId, now)).pipe(
+        Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.ownerId))),
         Effect.catch((failure) =>
           isDatabaseBusy(failure.cause)
             ? Effect.sync(() => {
@@ -1441,7 +1457,7 @@ export class RoutineScheduler implements RoutineDueSource {
       Effect.catch((failure) => Effect.sync(() => this.#dispatchFailed(run, failureCode, failure.cause))),
       Effect.andThen(
         Effect.sync(() => {
-          if (!this.#waitingDispatches.has(run.id)) this.#checkScriptResults.delete(run.id);
+          if (!this.#waitingDispatches.has(run.id)) this.#forgetTry(run.id);
           this.stateChanged(run.agentId);
         }),
       ),
@@ -1517,7 +1533,8 @@ export class RoutineScheduler implements RoutineDueSource {
     const endedFirst = yield* routineStep(() => this.#cancelRunOfEnded(run));
     if (endedFirst) return endedFirst;
     const skipped = yield* routineStep(() => {
-      if (record?.limitPolicy !== "skip" || !this.#hooks.usageLimited(run.agentId)) return null;
+      if (record?.limitPolicy !== "skip" || this.#deliveryIdOf(run) !== null) return null;
+      if (!this.#hooks.usageLimited(run.agentId)) return null;
       const cancelled = this.cards.endedBeforeStart(run, "cancelled", null, sideThreadId);
       this.stateChanged(run.agentId);
       return cancelled;
@@ -1617,7 +1634,10 @@ export class RoutineScheduler implements RoutineDueSource {
           if (delivery && delivery.status !== "queued") this.reconcileDeliveries(agent.id, [delivery]);
           return attached;
         } catch (error) {
-          if (triesAgain(error)) throw error;
+          if (triesAgain(error)) {
+            this.#unattachedDeliveries.set(run.id, deliveryId);
+            throw error;
+          }
           this.#cancelIfQueued(agent.id, deliveryId);
           if (this.#routines.getRecord(run.agentId, run.routineId)) throw error;
           throw new RoutineInputError(sourceText("error.backend.routineGone"));
