@@ -883,7 +883,7 @@ export const messages = {
     "{host} elimina la clave de API y la contraseña maestra. Los agentes de {host} ya no pueden rellenar inicios de sesión desde Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Todos los agentes de {host} pueden usar tus repositorios, incidencias y solicitudes de incorporación de GitHub, además de gh y git.",
+    "Los agentes de {host} pueden usar tus repositorios, incidencias y solicitudes de incorporación de GitHub, además de gh y git.",
   "mobile.server.connectors.github.unavailable": "OpenBot en este servidor no puede conectar GitHub.",
   "mobile.server.connectors.github.connect": "Conectar GitHub",
   "mobile.server.connectors.github.codeTitle": "Escribe este código en GitHub",
@@ -892,6 +892,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Copiar código y abrir GitHub",
   "mobile.server.connectors.github.accountTitle": "Cuenta",
   "mobile.server.connectors.github.connectedAs": "Conectado como @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Incluye las herramientas de GitHub, gh y git. Un agente aún puede encontrar un inicio de sesión de GitHub guardado en el equipo donde se ejecuta.",
   "mobile.server.connectors.github.chooseRepositories": "Elegir repositorios",
   "mobile.server.connectors.github.repositoriesFooter":
     "Los agentes solo pueden usar los repositorios donde está instalada la aplicación de GitHub de OpenBot.",

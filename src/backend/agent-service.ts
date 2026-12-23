@@ -181,6 +181,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_RESPONSE_STYLE,
   DEFAULT_RETENTION_POLICY,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type HostSharedInstructions,
   isAgentAnswer,
@@ -902,6 +903,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
   readonly #creditMedia: CreditMediaWorkflows | null;
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
+  readonly #githubConnector: GitHubConnectorSource | null;
   readonly #sharedInstructions: AgentServiceOptions["sharedInstructions"];
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
   readonly #stopComputerUse: (agentId: string) => Effect.Effect<void>;
@@ -1043,6 +1045,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
     this.#mcpAgentAccess = options.mcpAgentAccess;
+    this.#githubConnector = options.githubConnector ?? null;
     this.#sharedInstructions = options.sharedInstructions;
     this.#usageReportWorkerPath = options.usageReportWorkerPath ?? null;
     this.#conversationSearch = options.conversationSearch ?? mainThreadConversationSearch(options.store.database);
@@ -1320,6 +1323,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (id) => store.get(id),
       sources: options.followUpSources && {
         ...options.followUpSources,
+        allowsGitHub: (agentId) => !this.#withholdsGitHub(agentId),
         ...calendarApps(
           () => this.#mcp,
           (id, agentId) => this.#mcpAgentAccess?.(id, agentId) ?? true,
@@ -1682,6 +1686,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         endDroppedTurns: (provider) => this.#endDroppedTurns(provider),
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => providerForAgent(agent) === provider),
@@ -1753,9 +1758,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(options.fitImage ? { fitImage: options.fitImage } : {}),
         ...(credentials.serverEnvironment
           ? {
-              agentEnvironment: (inherited, gitConfig) => ({
+              agentEnvironment: (inherited, gitConfig, agentId) => ({
                 ...credentials.serverEnvironment,
-                ...credentials.agentEnvironment?.(inherited, gitConfig),
+                ...credentials.agentEnvironment?.(inherited, gitConfig, agentId),
               }),
             }
           : {}),
@@ -3147,6 +3152,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.loadMarketplaceApps === undefined ? {} : { loadMarketplaceApps: options.loadMarketplaceApps }),
       githubConnected: () => Boolean(githubConnector?.mcpServer()),
       threadMissesGitHub: (threadId) => this.#threadMissesGitHub(threadId),
+      withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
       ...(options.passwordManagerConnected === undefined
         ? {}
         : { passwordManagerConnected: options.passwordManagerConnected }),
@@ -4159,8 +4165,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const allows = this.#mcpAgentAccess;
     const own = typeof agentId === "string" ? configs.map((config) => this.#agentOwnConfig(config, agentId)) : configs;
     if (agentId === undefined || !allows) return [...own];
-    const saved = new Set(this.#mcp.list().map((server) => server.id));
+    const saved = new Set([...this.#mcp.list().map((server) => server.id), GITHUB_CONNECTOR_MCP_SERVER_ID]);
     return own.filter((config) => !saved.has(config.id) || allows(config.id, agentId));
+  }
+
+  #withholdsGitHub(agentId: string): boolean {
+    return (
+      Boolean(this.#githubConnector?.mcpServer()) &&
+      this.#mcpAgentAccess?.(GITHUB_CONNECTOR_MCP_SERVER_ID, agentId) === false
+    );
   }
 
   #agentOwnConfig(config: McpServerConfig, agentId: string): McpServerConfig {

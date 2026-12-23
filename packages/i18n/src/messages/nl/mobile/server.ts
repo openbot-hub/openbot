@@ -852,7 +852,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.title": "Bitwarden",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Elke agent op {host} kan je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
+    "Agents op {host} kunnen je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
   "mobile.server.connectors.github.unavailable": "OpenBot op deze server kan GitHub niet verbinden.",
   "mobile.server.connectors.github.connect": "GitHub verbinden",
   "mobile.server.connectors.github.codeTitle": "Typ deze code op GitHub",
@@ -861,6 +861,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Kopieer code en open GitHub",
   "mobile.server.connectors.github.accountTitle": "Account",
   "mobile.server.connectors.github.connectedAs": "Verbonden als @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Geldt voor de GitHub-tools, gh en git. Een agent kan nog steeds een GitHub-aanmelding vinden die is opgeslagen op de computer waarop hij draait.",
   "mobile.server.connectors.github.chooseRepositories": "Kies repository’s",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agents kunnen alleen de repository’s gebruiken waarop de OpenBot GitHub App is geïnstalleerd.",

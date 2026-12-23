@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "このコンピューターのすべてのエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
+    "このコンピューターのエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
   "connector.github.connect": "GitHub を接続",
   "connector.github.pendingTitle": "このコードを GitHub に入力してください",
   "connector.github.pendingDescription":
@@ -18,6 +18,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "リポジトリ",
   "connector.github.repositoriesDescription":
     "エージェントが使えるのは、OpenBot GitHub App がインストールされたリポジトリだけです。",
+  "connector.github.agentsNote":
+    "GitHub ツール、gh、git が対象です。エージェントは、実行中のコンピューターに保存された GitHub のサインイン情報を見つけられる場合があります。",
   "connector.github.chooseRepositories": "リポジトリを選ぶ",
   "connector.github.repositoriesLoading": "GitHub からリポジトリを読み込んでいます",
   "connector.github.repositoriesFailed": "OpenBot は GitHub からリポジトリを読み込めませんでした。",
@@ -47,7 +49,7 @@ export const messages = {
   "connector.github.failedTitle": "GitHub に接続できませんでした",
   "connector.github.cancelConnecting": "GitHub の接続をキャンセル",
   "connector.github.connectedSummary": {
-    other: "リポジトリ {count} 件 · このコンピューターのすべてのエージェント",
+    other: "リポジトリ {count} 件",
   },
   "connector.github.done": "完了",
   "connector.github.later": "後で",
@@ -58,10 +60,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "その後 GitHub が開き、OpenBot のアクセスを取り消せます。",
   "connector.github.disconnectEffectKept": "チャット、ファイル、エージェントのメモリーはこのコンピューターに残ります。",
   "connector.github.descriptionHost":
-    "{host} のすべてのエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
-  "connector.github.connectedSummaryHost": {
-    other: "リポジトリ {count} 件 · {host} のすべてのエージェント",
-  },
+    "{host} のエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
   "connector.github.disconnectConfirmDescriptionHost":
     "切断すると、@{login} のサインイン情報が {host} から削除されます。",
   "connector.github.disconnectEffectKeptHost": "チャット、ファイル、エージェントのメモリーは {host} に残ります。",

@@ -290,6 +290,26 @@ A pull request that an agent opens with a bot token has `openbotgit[bot]` as its
 who asked for it can approve it. A branch rule that needs one approval then passes with no second
 person.
 
+### GitHub for chosen agents
+
+An owner or admin can give the connector to chosen agents (Marketplace > Apps > GitHub > Agents). The
+list is in the [access entries](integrations.md#who-gets-each-mcp-server). An agent that is not on it
+gets no `openbot-github` server and no `GH_CONFIG_DIR` or `GIT_CONFIG_*`:
+
+- Codex gets them in the config of each thread, and Claude in the environment of each session, so
+  `agentEnvironment` takes the agent ID.
+- Each other provider runs many agents in one process. `ProviderRuntime` starts an own process for an
+  agent without GitHub (`withholdsGitHub`), as it does for a Workspace only agent. Each such agent that
+  works needs the memory of one more process, until the idle release.
+- A change during a turn applies from the next turn. Until then, the agent keeps its process, so Stop
+  and steer still reach the turn.
+- `suggest_marketplace_app` answers `not_for_you`, and proactive follow-ups stop the pull request checks
+  of the agent.
+
+This is not a security boundary. An agent can read files on its computer, also with Workspace only,
+which limits only writes. So it can find the token file of the connector or another GitHub sign-in.
+The page says so. Run `bun run test:github-agent-access` to check the list with Codex, Claude and Gemini.
+
 ## Local skill library
 
 `src/main/local-skill-library.ts` owns immutable revisions under the application's user-data directory, in `local-skills/<local-skill-uuid>/<revision>/bundle.zip`. A staging directory is renamed only after the bundle is written; reads ignore unpublished staging directories. Revisions are serialized and checked against the caller's expected revision. No SQLite migration is required.

@@ -361,7 +361,12 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
             ...describeServer(config, signIns),
             forYou: servers.allowsAgent(config.id, call.agentId),
           })),
-          ...servers.builtIn().map(describeBuiltInServer),
+          ...servers.builtIn().map((config) => ({
+            ...describeBuiltInServer(config),
+            ...(config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
+              ? { forYou: servers.allowsAgent(config.id, call.agentId) }
+              : {}),
+          })),
         ],
         ...(next === null ? {} : { next }),
       });

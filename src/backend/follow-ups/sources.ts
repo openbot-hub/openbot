@@ -58,6 +58,7 @@ export interface FollowUpSources {
   readMail(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, unknown>;
   githubAvailable(): boolean;
   readPull(repo: string, number: number): Effect.Effect<PullCheck, unknown>;
+  allowsGitHub?(agentId: string): boolean;
   calendars?(): { id: string; name: string; ready: boolean }[] | null;
   readCalendar?(calendarId: string, from: number, to: number): Effect.Effect<CalendarCheck, unknown>;
   allowsCalendar?(calendarId: string, agentId: string): boolean;

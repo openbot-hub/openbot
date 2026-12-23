@@ -101,6 +101,7 @@ import {
 } from "./../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
 import {
+  agentEnvironmentFor,
   antigravityTemp,
   BUILT_IN_PROVIDER_DRIVERS,
   isKeyAccountSupport,
@@ -389,6 +390,7 @@ export type AgentClientFactory = (
 interface OwnProcess {
   readonly confinement?: ProcessConfinement;
   readonly account?: StoredProviderAccount;
+  readonly withholdsGitHub?: true;
 }
 
 interface ConfinedClient {
@@ -418,6 +420,7 @@ export interface ProviderHooks {
   isProviderBusy(provider: AgentProvider): boolean;
   isProviderBusyApartFrom?(provider: AgentProvider, agentId: string): boolean;
   isAgentBusy(agentId: string): boolean;
+  withholdsGitHub?(agentId: string): boolean;
   isProviderAssigned(provider: AgentProvider): boolean;
   isProviderAssignedToListedAgent?(provider: AgentProvider): boolean;
   afterIdleCheck?(): Effect.Effect<void>;
@@ -474,6 +477,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #clients = new Map<AgentProvider, AgentClient>();
   readonly #confined = new Map<string, ConfinedClient>();
   readonly #confinedStarts = new Map<string, Deferred.Deferred<AgentClient, ProviderOperationFailed>>();
+  readonly #gitHubWithheld = new Map<string, boolean>();
   readonly #activations = new Map<AgentProvider, number>();
   readonly #usageLimitRefreshes = new WeakSet<AgentClient>();
   readonly #mcpHandoff: McpHandoffLog;
@@ -3379,6 +3383,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#awaitConfinedStart(agentId);
     const confined = this.#confined.get(agentId);
     if (confined) yield* this.#stopConfined(agentId, confined);
+    this.#gitHubWithheld.delete(agentId);
   }, Effect.uninterruptible).bind(this);
 
   readonly #awaitConfinedStart = Effect.fn("ProviderRuntime.awaitConfinedStart")(function* (
@@ -3402,6 +3407,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   agentClientCurrent(agent: AgentSummary): boolean {
+    if (this.#withholdsGitHub(agent) !== this.#shouldWithholdGitHub(agent)) return false;
     const current = this.#confined.get(agent.id);
     if (!current) return true;
     const own = this.#ownProcessFor(agent);
@@ -3457,6 +3463,7 @@ export class ProviderRuntime implements ProviderPort {
           cause: new Error(sourceText("error.provider.registryRemoveBusy")),
         });
       yield* checkAgentFolders(agent);
+      this.#gitHubWithheld.set(agent.id, this.#shouldWithholdGitHub(agent));
       const own = this.#ownProcessFor(agent);
       const current = this.#confined.get(agent.id);
       const key = own ? this.#confinedKey(provider, own) : null;
@@ -3493,12 +3500,24 @@ export class ProviderRuntime implements ProviderPort {
     this.#providerAccounts?.providerRestarted(provider);
   }
 
+  #shouldWithholdGitHub(agent: AgentSummary): boolean {
+    return (
+      agentProviderDescriptor(providerForAgent(agent)).workspaceEnforcement === "confined-process" &&
+      this.#hooks.withholdsGitHub?.(agent.id) === true
+    );
+  }
+
+  #withholdsGitHub(agent: AgentSummary): boolean {
+    return this.#gitHubWithheld.get(agent.id) ?? this.#shouldWithholdGitHub(agent);
+  }
+
   #ownProcessFor(agent: AgentSummary): OwnProcess | null {
     const provider = providerForAgent(agent);
     const confined =
       workspaceAccessEnforced(agent) && agentProviderDescriptor(provider).workspaceEnforcement === "confined-process";
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null;
-    if (!confined && !account) return null;
+    const withholdsGitHub = this.#withholdsGitHub(agent);
+    if (!confined && !account && !withholdsGitHub) return null;
     return {
       ...(confined
         ? {
@@ -3509,6 +3528,7 @@ export class ProviderRuntime implements ProviderPort {
           }
         : {}),
       ...(account ? { account } : {}),
+      ...(withholdsGitHub ? { withholdsGitHub } : {}),
     };
   }
 
@@ -3521,6 +3541,7 @@ export class ProviderRuntime implements ProviderPort {
       own.confinement?.writableRoots ?? null,
       own.confinement?.excludedFolders ?? null,
       own.account?.id ?? null,
+      own.withholdsGitHub === true,
     ]);
   }
 
@@ -3545,6 +3566,7 @@ export class ProviderRuntime implements ProviderPort {
     const generation = own.account ? (this.#providerAccounts?.agentGeneration(own.account.id) ?? 0) : 0;
     const { client } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
+      agentId,
       ...(own.confinement ? { confinement: own.confinement } : {}),
       ...(accountEnvironment ? { accountEnvironment } : {}),
     }).pipe(
@@ -3573,6 +3595,7 @@ export class ProviderRuntime implements ProviderPort {
       agentId,
       confined: own.confinement !== undefined,
       account: own.account !== undefined,
+      withholdsGitHub: own.withholdsGitHub === true,
     });
     if (own.account && this.#providerAccounts)
       yield* this.#providerAccounts.agentStarted(own.account, client, generation);
@@ -4086,15 +4109,18 @@ export class ProviderRuntime implements ProviderPort {
         confinement,
         startTimeoutMs,
         accountEnvironment,
+        agentId,
         interruptibleStart,
       }: {
         confinement?: ProcessConfinement;
         startTimeoutMs?: number;
         accountEnvironment?: Readonly<Record<string, string>>;
+        agentId?: string;
         interruptibleStart?: boolean;
       } = {},
     ) {
       const driver = requireProviderDriver(provider);
+      const credentials = agentId === undefined ? this.#credentials : agentEnvironmentFor(this.#credentials, agentId);
       let transferred = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>
@@ -4103,7 +4129,7 @@ export class ProviderRuntime implements ProviderPort {
             : driver.createClient(
                 cli,
                 this.#requestTimeoutMs,
-                accountEnvironment ? { ...this.#credentials, accountEnvironment } : this.#credentials,
+                accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
                 confinement,
               ),
         ),
