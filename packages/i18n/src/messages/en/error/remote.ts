@@ -223,6 +223,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.hostRefused": "The host refused the request ({status}).",
   "error.remote.formUnavailable": "This form is no longer available.",
   "error.remote.hostedServerRemoval": "Use Billing to delete a hosted server.",
+  "error.remote.hostInUseElsewhere":
+    "Another copy of OpenBot uses this server now. Quit OpenBot on the other computer, or try again in 10 minutes.",
   "error.remote.hostRemoved": "The owner removed this server from the account.",
   "error.remote.ownerTransferSelf": "You already own this server. Enter the email of the new owner.",
   "error.remote.ownerTransferHosted": "A server that OpenBot hosts cannot change its owner.",

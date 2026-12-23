@@ -2521,7 +2521,7 @@ export class RemoteControlPlane {
         return yield* new RemoteControlPlaneError(
           429,
           "host_in_use_elsewhere",
-          "Another copy of OpenBot uses this server now. Quit OpenBot on the other computer, or try again in 10 minutes.",
+          sourceText("error.remote.hostInUseElsewhere"),
           Math.ceil(holdMs / 1000),
         );
       }

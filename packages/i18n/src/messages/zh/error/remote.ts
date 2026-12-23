@@ -208,6 +208,8 @@ export const messages = {
   "error.remote.hostRefused": "该主机拒绝了请求（{status}）。",
   "error.remote.formUnavailable": "此表单已不可用。",
   "error.remote.hostedServerRemoval": "请在“账单”中删除托管服务器。",
+  "error.remote.hostInUseElsewhere":
+    "另一个 OpenBot 正在使用该服务器。请在另一台电脑上退出 OpenBot，或在 10 分钟后重试。",
   "error.remote.hostRemoved": "所有者已将该服务器从账户中移除。",
   "error.remote.ownerTransferSelf": "你已经是该服务器的所有者。请输入新所有者的邮箱。",
   "error.remote.ownerTransferHosted": "由 OpenBot 托管的服务器无法更换所有者。",
