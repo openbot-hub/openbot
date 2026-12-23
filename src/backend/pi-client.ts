@@ -60,6 +60,7 @@ import {
   PI_PREPARED_COMPACTION_COMMAND,
   PI_STOP_RESTORE_WAIT_COMMAND,
   type PiMcpExtension,
+  piEnvironmentWithoutServers,
   piMcpServerKeys,
   piMcpStartFailures,
 } from "./pi-mcp";
@@ -312,7 +313,7 @@ interface PiThread {
   preparedInstalled: boolean;
   preparing: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
   handoff: Semaphore.Semaphore;
-  launch: { args: readonly string[]; environment: Record<string, string> };
+  launch: { args: readonly string[]; environment: Record<string, string>; refusedMcpServers: ReadonlySet<string> };
 }
 interface ClientEvents {
   notification: [AppServerNotification];
@@ -923,10 +924,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const value of extension.secrets) this.#mcpValues.add(value);
       keyExtension = yield* this.#keyExtension();
       const mcpServerKeys = piMcpServerKeys(handoff.servers);
+      const refusedMcpServers = new Set<string>();
       rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: thread?.closed ?? false }));
       rpc.on("record", (record) => {
         if (record.type === "extension_ui_request" && record.method === "notify")
-          this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? "");
+          for (const name of this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? ""))
+            refusedMcpServers.add(name);
         if (thread && !thread.closed) this.#record(thread, record);
         else cancelPiDialog(rpc, record);
       });
@@ -1009,7 +1012,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         preparedInstalled: false,
         preparing: null,
         handoff: Semaphore.makeUnsafe(1),
-        launch: { args, environment },
+        launch: { args, environment, refusedMcpServers },
       };
       yield* this.#configure(thread, params);
       this.#threads.set(id, thread);
@@ -1077,7 +1080,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             rpc,
             thread.cwd,
             [...thread.launch.args, "--extension", guard, "--session", copy],
-            thread.launch.environment,
+            piEnvironmentWithoutServers(thread.launch.environment, thread.launch.refusedMcpServers),
           ),
         ),
         () => rpc.stop().pipe(Effect.ignore),
@@ -1451,12 +1454,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     ).catch(() => undefined);
   }
 
-  #reportMcpStartFailures(keys: ReadonlyMap<string, string>, message: string): void {
-    for (const failure of piMcpStartFailures(message, keys))
+  #reportMcpStartFailures(keys: ReadonlyMap<string, string>, message: string): string[] {
+    const failures = piMcpStartFailures(message, keys);
+    for (const failure of failures)
       this.emit("notification", {
         method: "mcpServer/startupStatus/updated",
         params: { ...failure, error: this.#redact(failure.error) },
       });
+    return failures.flatMap(({ name, failureReason }) => (failureReason === "reauthenticationRequired" ? [name] : []));
   }
 
   #record(thread: PiThread, record: DynamicRecord): void {

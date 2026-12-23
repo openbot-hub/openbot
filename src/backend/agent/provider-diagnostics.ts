@@ -8,8 +8,11 @@ export function isMcpSubsystemDiagnostic(message: string): boolean {
 }
 
 export function isMcpSignInDiagnostic(message: string): boolean {
-  return /\bAuth ?Required\b|\bunauthori[sz]ed\b|\bnot (?:authenticated|logged in)\b|\b(?:HTTP|status(?:\s+code)?)\W{0,3}401\b/i.test(
-    message,
+  return (
+    message.includes(sourceText("error.backend.mcpSignInRequired")) ||
+    /\bAuth ?Required\b|\bunauthori[sz]ed\b|\bnot (?:authenticated|logged in)\b|\b(?:HTTP|status(?:\s+code)?)\W{0,3}401\b/i.test(
+      message,
+    )
   );
 }
 

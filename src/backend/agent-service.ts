@@ -1628,7 +1628,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#attention.clearApprovals(client);
           Effect.runFork(
             this.#turn
-              .interruptTurnsOf(client, { keepRecoverable: true })
+              .interruptTurnsOf(client, { keepRecoverable: true, lowMemoryStop })
               .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
           );
         },
@@ -1658,7 +1658,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#attention.clearApprovals(client);
             this.#boot.orphanDeliveriesOfAgent(agentId, lowMemoryStop);
             this.#compaction.clientEnded(client);
-            yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true });
+            yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true, lowMemoryStop });
             const requesters = this.#mailbox
               .unresolvedDeliveries()
               .flatMap(({ delivery }) =>
@@ -2167,6 +2167,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
+        openRoutineRun: (deliveryId) => {
+          const run = this.#routines.runForDelivery(deliveryId);
+          return run !== null && run.status !== "cancelled";
+        },
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         executionThreads: () => [...this.channels.store.executionThreads(), ...this.messaging.store.executionThreads()],
         taskThreads: () => this.#tasks.executionThreads(),

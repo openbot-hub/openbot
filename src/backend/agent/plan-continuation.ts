@@ -30,6 +30,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
+  elseStops?: true;
 }
 
 const STOPPED = { kind: "stopped" } as const;
@@ -388,6 +389,7 @@ interface Chain {
   gap: string | null;
   earlierGaps: readonly string[];
   final?: true;
+  elseStops?: true;
   failureContinued: boolean;
   plan: ConversationPlan | null;
   openSteps: string;
@@ -437,12 +439,17 @@ export function usedToolsInRecentRequests(messages: readonly ConversationMessage
   return false;
 }
 
-export function earlierPlanOf(messages: readonly ConversationMessage[], turnId: string): ConversationPlan | null {
+export function earlierPlanOf(
+  messages: readonly ConversationMessage[],
+  turnId: string,
+  waitedForUser: (planTurnId: string) => boolean,
+): ConversationPlan | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message === undefined || message.turnId === turnId) continue;
     if (isPlanStoppedNotice(message)) return null;
-    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE) return message.plan ?? null;
+    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE)
+      return message.turnId !== undefined && waitedForUser(message.turnId) ? null : (message.plan ?? null);
   }
   return null;
 }
@@ -470,6 +477,7 @@ export class PlanContinuation {
     finishCheck?: FinishCheckMode;
     nextStep?: boolean;
     checkFirst?: boolean;
+    checkPlan?: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence?: readonly (string | null)[];
@@ -530,6 +538,29 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     };
+    const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
+      const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
+      this.#keep(key, {
+        deliveryIds: new Set(input.deliveryIds),
+        count,
+        kind: "finishCheck",
+        shown: this.#shown(count, idleTurns),
+        idleTurns,
+        answer,
+        gap: null,
+        earlierGaps,
+        failureContinued: chained ? previous.failureContinued : false,
+        plan,
+        openSteps: openSignature,
+        earlierSteps,
+        evidence,
+        origin: input.origin,
+        ...step,
+        ...briefed,
+      });
+      return { kind: "check", continuations: count, earlierGaps, ...step };
+    };
+    const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);
     if (
       chained &&
@@ -540,12 +571,12 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= this.#limit) return chained && open.length > 0 ? STOPPED : checkAtLimit();
+    if (count >= this.#limit) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =
         chained && previous.kind !== "nextStep" && (previous.kind !== "finishCheck" || previous.replaces === "plan");
-      if (afterPlanStep && !progressed) return STOPPED;
+      if (afterPlanStep && !progressed) return stopUnlessUserMustAct();
       kind = "plan";
     } else if (
       mode !== "only" &&
@@ -574,27 +605,7 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
-    if (input.checkFirst === true) {
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: this.#shown(count, idleTurns),
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        failureContinued: chained ? previous.failureContinued : false,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        replaces: kind,
-        ...briefed,
-      });
-      return { kind: "check", continuations: count, earlierGaps, replaces: kind };
-    }
+    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) return checkBefore(kind);
     const shown = this.#shown(count, kind === "plan" ? 0 : idleTurns);
     this.#keep(key, {
       deliveryIds: new Set(input.deliveryIds),
@@ -655,10 +666,14 @@ export class PlanContinuation {
   continueReplacedStep(
     agentId: string,
     taskId: string | null,
-  ): ({ kind: StepContinuationKind } & ContinuationCount) | null {
+  ): ({ kind: StepContinuationKind } & ContinuationCount) | typeof STOPPED | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
     if (chain?.replaces === undefined || chain.gap !== null) return null;
+    if (chain.elseStops) {
+      this.#chains.delete(key);
+      return STOPPED;
+    }
     const { replaces: kind, ...rest } = chain;
     const shown = this.#shown(chain.count, kind === "plan" ? 0 : chain.idleTurns);
     this.#keep(key, { ...rest, kind, count: chain.count + 1, shown });

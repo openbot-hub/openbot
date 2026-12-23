@@ -138,6 +138,10 @@ const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.octoparse.com", issuer: "https://identity.octoparse.com" },
 ];
 
+const KNOWN_APPS_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
+];
+
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
   if (!issuer) return false;
   const key = builtInResourceKey(resource);
@@ -169,6 +173,7 @@ export const mcpOAuthRecordSchema = z.object({
     })
     .optional(),
   lostAt: z.number().optional(),
+  signInAskedAt: z.number().optional(),
   neededScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
 });
@@ -222,7 +227,7 @@ const MCP_REVOCATION_TIMEOUT_MS = 5_000;
 
 const MAX_NEEDED_SCOPE_LENGTH = 1_024;
 
-export type McpSignInOffer = "none" | "offered" | "refused";
+export type McpSignInOffer = "none" | "offered" | "refused" | "known-apps-only";
 
 export interface McpSignIn {
   readonly provider: OAuthClientProvider;
@@ -266,6 +271,8 @@ export interface McpOAuthAuthority {
   needsSignIn: (url: string) => boolean;
   additionalScopes: (url: string) => string[] | undefined;
   hasSignIn: (url: string) => boolean;
+  asksForSignIn: (url: string) => boolean;
+  recordSignInAsked: (url: string, asked: boolean) => Effect.Effect<void, McpOperationError>;
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
@@ -752,6 +759,24 @@ export class McpOAuth implements McpOAuthAuthority {
     return record?.tokens !== undefined || record?.lostAt !== undefined || record?.app !== undefined;
   }
 
+  asksForSignIn(url: string): boolean {
+    const key = mcpOAuthAccountKey(url);
+    const record = key === null ? undefined : this.#options.storage.read(key);
+    return record?.signInAskedAt !== undefined && !this.hasSignIn(url);
+  }
+
+  readonly recordSignInAsked = Effect.fn("McpOAuth.recordSignInAsked")(function* (
+    this: McpOAuth,
+    url: string,
+    asked: boolean,
+  ) {
+    const key = mcpOAuthAccountKey(url);
+    if (key === null || (asked && (this.hasSignIn(url) || this.#attempts.has(key)))) return;
+    const { signInAskedAt, ...kept } = this.#options.storage.read(key) ?? {};
+    if ((signInAskedAt !== undefined) === asked) return;
+    yield* this.#options.storage.write(key, asked ? { ...kept, signInAskedAt: Date.now() } : kept);
+  }).bind(this);
+
   readonly signInOffer = Effect.fn("McpOAuth.signInOffer")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
@@ -765,6 +790,8 @@ export class McpOAuth implements McpOAuthAuthority {
         Effect.catch(() => Effect.succeed(null)),
       );
       if (!issuer) return "none";
+      if (!record?.app && listsSignInServer(KNOWN_APPS_ONLY_MCP_SERVERS, mcpOAuthServerUrl(key), issuer))
+        return "known-apps-only";
       const client = record?.client;
       if (record?.app || (client && (typeof client.issuer !== "string" || issuersMatch(client.issuer, issuer))))
         return "offered";
@@ -1172,6 +1199,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         token_endpoint_auth_method: "none",
         issuer: builtIn.issuer,
       };
+    if (listsSignInServer(KNOWN_APPS_ONLY_MCP_SERVERS, this.#options.resource, this.#activeIssuer))
+      throw new Error(sourceText("error.backend.mcpRegistrationRefused"));
     const authorized = this.#exchangingCode ? this.#authorizedClient : undefined;
     const client = this.#registeredClient ?? authorized ?? this.#credential(record.client);
     this.recordSecret(record.client?.client_secret);
@@ -1460,6 +1489,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           tokens,
           obtainedAt: Date.now(),
           lostAt: undefined,
+          signInAskedAt: undefined,
           renewalFailedAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined } : {}),
         });

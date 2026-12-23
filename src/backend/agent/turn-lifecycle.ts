@@ -98,6 +98,7 @@ import {
   type FinishCheckInput,
   type FinishCheckResult,
   finishCheckGap,
+  finishCheckNeedsUser,
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
   requestAttachmentLine,
@@ -623,11 +624,13 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
-type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" };
+type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" | "waitsForUser" };
 
 const CHECK_ENDS: FinishCheckOutcome = { kind: "ends" };
 
 const NO_VERDICT: FinishCheckOutcome = { kind: "noVerdict" };
+
+const WAITS_FOR_USER: FinishCheckOutcome = { kind: "waitsForUser" };
 
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
@@ -786,6 +789,7 @@ export class TurnLifecycle {
   readonly #searchTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
+  readonly #providerExitTurns = new Map<string, string | null>();
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
@@ -1156,6 +1160,7 @@ export class TurnLifecycle {
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
     this.#quietStops.clear();
+    this.#providerExitTurns.clear();
     this.#skippedWelcomes.clear();
     this.#openBotStops.clear();
     this.#stopNotes.clear();
@@ -1188,7 +1193,7 @@ export class TurnLifecycle {
   readonly interruptTurnsOf = Effect.fn("TurnLifecycle.interruptTurnsOf")(function* (
     this: TurnLifecycle,
     client: AgentClient,
-    options: { keepRecoverable?: boolean } = {},
+    options: { keepRecoverable?: boolean; lowMemoryStop?: string | null } = {},
   ) {
     const endedChildren: string[] = [];
     for (const [threadId, live] of this.#codexChildTurns)
@@ -1238,6 +1243,7 @@ export class TurnLifecycle {
       }
       this.#compaction.abandonCompaction(turn.threadId);
       this.#keepTurnTiming(turnId, turn);
+      if (options.keepRecoverable && !quietStop) this.#providerExitTurns.set(turnId, options.lowMemoryStop ?? null);
       yield* this.#completeTurn(
         turn.agentId,
         turn.threadId,
@@ -1265,6 +1271,10 @@ export class TurnLifecycle {
 
   isCompleting(turnId: string): boolean {
     return this.#completingTurns.has(turnId);
+  }
+
+  #openRoutineRun(deliveryId: string): boolean {
+    return this.#hooks.startedRoutineRun(deliveryId) && !this.#hooks.routineRunCancelled(deliveryId);
   }
 
   #closeRoutineSession(externalThreadId: string, archive: boolean): Effect.Effect<void> {
@@ -1609,6 +1619,7 @@ export class TurnLifecycle {
     earlierGaps: readonly string[],
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
+    onlyStopsPlan: boolean,
   ): Effect.Effect<FinishCheckOutcome> {
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(NO_VERDICT);
@@ -1727,6 +1738,7 @@ export class TurnLifecycle {
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
       ...(this.#hooks.waitOpenInChat(agentId, taskId) ? { awaitsEvent: true } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
+      ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -1747,6 +1759,15 @@ export class TurnLifecycle {
       Effect.map((result): FinishCheckOutcome => {
         if (!mayContinue()) return CHECK_ENDS;
         if (result === null) return NO_VERDICT;
+        if (onlyStopsPlan) {
+          if (!finishCheckNeedsUser(result)) return NO_VERDICT;
+          logger.info("The agent needs the user, so its open plan waits.", {
+            agentId,
+            turnId,
+            verdict: result.verdict,
+          });
+          return WAITS_FOR_USER;
+        }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
             agentId,
@@ -1866,6 +1887,18 @@ export class TurnLifecycle {
     sortConversationMessages(snapshot.messages);
     snapshot.activeTurnId = live.activeTurnId === turnId ? null : live.activeTurnId;
     this.#conversation.emitConversation(snapshot);
+  }
+
+  #rememberPlanWait(agentId: string, deliveries: readonly DeliveryContext[]): Effect.Effect<void> {
+    return this.#mailbox
+      .savePlanWait(deliveries.map(({ delivery }) => delivery.id))
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("OpenBot could not save that a plan waits for the user.", { agentId, error: failure.cause }),
+          ),
+        ),
+      );
   }
 
   #continuationAfterCheck(agentId: string, taskId: string | null, checked: FinishCheckOutcome) {
@@ -4448,6 +4481,8 @@ export class TurnLifecycle {
       status: string,
       preRemovedRunning?: RunningTurn,
     ) {
+      const lowMemoryStop = this.#providerExitTurns.get(turnId) ?? null;
+      const providerExited = this.#providerExitTurns.delete(turnId);
       if (this.#completingTurns.has(turnId) || this.#endedTurns.has(turnId)) return;
       this.#releaseQuietAnswers(turnId);
       const running = preRemovedRunning ?? this.#runningTurns.get(turnId);
@@ -4718,7 +4753,9 @@ export class TurnLifecycle {
                 snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
                 planMark,
               ),
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId),
+              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+                this.#mailbox.planWaitedForUser(agentId, planTurnId),
+              ),
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
             })
           : null;
@@ -4959,6 +4996,16 @@ export class TurnLifecycle {
         break;
       }
       const outcome = requeued || compactionContinuation ? "interrupted" : status;
+      const stoppedProvider = running?.client.provider ?? this.#store.get(agentId)?.provider;
+      const routineStopReason =
+        providerExited &&
+        status === "interrupted" &&
+        !requeued &&
+        stoppedProvider !== undefined &&
+        deliveries.some(({ delivery }) => this.#openRoutineRun(delivery.id))
+          ? (lowMemoryStop ??
+            sourceText("error.agent.routineProviderStopped", { provider: agentProviderName(stoppedProvider) }))
+          : null;
       const ownLane = !taskTurn && this.#conversation.channelForThread(snapshot.threadId) === null;
       if (ownLane && outcome === "failed") this.#failedTurns.set(agentId, turnId);
       else if (ownLane) this.#failedTurns.delete(agentId);
@@ -5134,6 +5181,8 @@ export class TurnLifecycle {
           !continuesRecentWork)
           ? "no"
           : continueMode;
+      const canCheckFinish = this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId) !== true;
+      const eventWaitOpen = this.#hooks.waitOpenInChat(agentId, laneTaskId);
       const proposed =
         continueMode === "no" || (continueMode === "only" && finishCheck === "no")
           ? null
@@ -5142,15 +5191,15 @@ export class TurnLifecycle {
               taskId: laneTaskId,
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId),
+              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+                this.#mailbox.planWaitedForUser(agentId, planTurnId),
+              ),
               answer: judgedAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
-              checkFirst:
-                this.#hooks.checkFinish !== undefined &&
-                this.#hooks.skipsFinishCheck?.(agentId) !== true &&
-                this.#hooks.waitOpenInChat(agentId, laneTaskId),
+              checkFirst: canCheckFinish && eventWaitOpen,
+              checkPlan: canCheckFinish && judgedAnswer !== undefined,
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>
@@ -5202,8 +5251,10 @@ export class TurnLifecycle {
               proposed.earlierGaps,
               awaitsEarlierRequest,
               origin,
+              proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
             )
           : NO_VERDICT;
+      if (checked.kind === "waitsForUser") yield* this.#rememberPlanWait(agentId, deliveries);
       const considered =
         proposed?.kind !== "check" ? proposed : this.#continuationAfterCheck(agentId, laneTaskId, checked);
       const acknowledged =
@@ -5264,7 +5315,9 @@ export class TurnLifecycle {
                   reportedFailure !== undefined &&
                   (delivery.delivery.sender.kind === "routine" || delivery.channelId !== undefined)
                 ? this.#hooks.redactMcp(reportedFailure)
-                : null;
+                : terminal === "interrupted" && this.#openRoutineRun(delivery.delivery.id)
+                  ? routineStopReason
+                  : null;
           yield* this.#mailbox.markTerminal(delivery.delivery.id, terminal, reason).pipe(toTurnOperationFailed);
           this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.delivery.id);
         }
@@ -5409,6 +5462,9 @@ export class TurnLifecycle {
           itemType: PLAN_CONTINUATION_ITEM_TYPE,
           text: sourceText(planStopped ? "status.agent.planStopped" : "status.agent.continuationLimitReached"),
         });
+      } else if (routineStopReason !== null) {
+        if (!snapshot.messages.some((message) => message.id === `${turnId}:stopped`))
+          snapshot.messages.push({ ...turnStoppedNotice(turnId), text: routineStopReason });
       } else if (
         outcome === "interrupted" &&
         !requeued &&
