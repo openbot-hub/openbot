@@ -423,6 +423,16 @@ message. Inside a channel task, `send_to_channel` is refused; use `channel_assig
 teammate request from one (`answersMessagingRequest`): the channel result comes back to the agent,
 not to the external chat, so the person would get no answer (#6160).
 
+With `note: true`, `send_to_channel` posts a note, not a request (`ChannelService.postAgentNote`,
+#29803): a progress update or a notice that needs no work. A note is a finished message of the agent
+(author kind `agent`, no task), so the clients show it as a reply of that agent, and a member who
+cannot see the agent does not get it. It starts no task and no turn, also not for an @mention, and
+no result comes back. The text gets the same mask as a chat reply (`redactModelText`). The refusals
+in a channel task and an external chat apply to a note too. `recipientAgentIds`, `paths` and
+`historyScope` are refused with it. The packet of a continued channel session leaves out the agent's
+own messages, because the session has them; it keeps the agent's notes, because they come from
+another conversation (`isAgentNote`).
+
 `send_to_channel` takes an optional `historyScope` (#26050): `after` and `before` (UTC times, `after`
 included, `before` not), `taskIds` and `excludeTaskIds` (task ids or request message ids, at most
 `CHANNEL_HISTORY_SCOPE_RUN_LIMIT`). A run is a root request with its subtasks, results and replies.

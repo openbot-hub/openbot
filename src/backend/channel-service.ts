@@ -360,7 +360,12 @@ export class ChannelService {
 
   readonly postNote = Effect.fn("ChannelService.postNote")(function* (
     this: ChannelService,
-    input: { operationId: string; channelId: string; author: { id: string; name: string }; text: string },
+    input: {
+      operationId: string;
+      channelId: string;
+      author: { kind?: "agent"; id: string; name: string };
+      text: string;
+    },
   ) {
     let result: "posted" | "missing" | "archived" = "posted";
     yield* this.#serialize(
@@ -378,12 +383,19 @@ export class ChannelService {
           return;
         }
         const author = { kind: "coordinator" as const, ...input.author };
-        this.store.update(channel, { messages: [this.message(channel.id, null, author, input.text)] }, operationId);
+        const note = this.message(channel.id, null, author, input.text);
+        if (author.kind === "agent") note.message.author = "assistant";
+        this.store.update(channel, { messages: [note] }, operationId);
         this.publish(channel.id);
       }),
     );
     return result;
   });
+
+  postAgentNote(input: { operationId: string; channelId: string; agentId: string; text: string }) {
+    const { agentId, ...note } = input;
+    return this.postNote({ ...note, author: { kind: "agent", id: agentId, name: this.memberName(agentId) } });
+  }
 
   readonly #serialize = Effect.fn("ChannelService.serialize")(
     <A extends Channel | void, E extends ChannelOperationError | MessageDeleteRefused = ChannelOperationError>(

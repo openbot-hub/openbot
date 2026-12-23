@@ -374,6 +374,7 @@ export const sendToChannelToolSchema = z.strictObject({
   historyScope: channelHistoryScopeSchema
     .describe("Limit the earlier channel messages that members get to a time window and to runs.")
     .optional(),
+  note: z.boolean().optional(),
 });
 
 export const MARKETPLACE_APP_IDS: readonly string[] = [
@@ -566,7 +567,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_to_channel",
     description:
-      "Post a request into a channel when the user gives it work. Members do not see this conversation: write the whole brief. paths attaches local files. recipientAgentIds names members; without it, the lead chooses. Results come back here. In a channel task, use channel_assign or channel_transfer.",
+      "Post a request into a channel when the user gives it work. Members do not see this conversation: write the whole brief. paths attaches local files. recipientAgentIds names members; without it, the lead chooses. Results come back here. In a channel task, use channel_assign or channel_transfer. For a progress update or notice that asks nobody to act, set note: true: it posts your text as you, starts no work and returns nothing.",
     shape: sendToChannelToolSchema.shape,
   },
   {

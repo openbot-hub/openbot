@@ -646,6 +646,7 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
+  redactModelText(text: string): string;
   runsTurn(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
@@ -2870,7 +2871,7 @@ export class OpenBotToolRouter {
         contentItems: [
           {
             type: "inputText",
-            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. Use openbot.send_message for direct teammate work.",
+            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. To post an update there that needs no work, call openbot.send_to_channel with note: true. Use openbot.send_message for direct teammate work.",
           },
         ],
       };
@@ -2909,6 +2910,7 @@ export class OpenBotToolRouter {
           "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
         );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
+      if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
         operationId: toolCallIdempotencyKey(params),
@@ -5220,6 +5222,39 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+
+  readonly #postChannelNote = Effect.fn("OpenBotToolRouter.postChannelNote")(function* (
+    this: OpenBotToolRouter,
+    params: DynamicToolCallParams,
+    senderAgentId: string,
+    args: z.infer<typeof sendToChannelToolSchema>,
+  ) {
+    const unsupported = [
+      ...(args.recipientAgentIds?.length ? ["recipientAgentIds"] : []),
+      ...(args.paths?.length ? ["paths"] : []),
+      ...(Object.keys(args.historyScope ?? {}).length ? ["historyScope"] : []),
+    ];
+    if (unsupported.length)
+      return openBotToolFailure(
+        `Nothing was posted. A note has only channelId and text, so it cannot use ${unsupported.join(", ")}. For an update, call openbot.send_to_channel again without them. To give members work or files, call it without note.`,
+      );
+    const outcome = yield* this.#channels.postAgentNote({
+      operationId: toolCallIdempotencyKey(params),
+      channelId: args.channelId,
+      agentId: senderAgentId,
+      text: this.#hooks.redactModelText(args.text),
+    });
+    if (outcome !== "posted")
+      return openBotToolFailure(
+        `Nothing was posted: this channel ${outcome === "archived" ? "is archived" : "does not exist"}. Call openbot.list_channels for the open channels.`,
+      );
+    return openBotToolResult({
+      status: "posted",
+      note: true,
+      channelId: args.channelId,
+      next: "The note is in the channel under your name. Nobody works on it and no answer comes back. Continue your own work. For work, call openbot.send_to_channel without note.",
+    });
+  });
 
   readonly #sendNoteToOwnChat = Effect.fn("OpenBotToolRouter.sendNoteToOwnChat")(
     function* (
