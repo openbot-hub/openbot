@@ -215,7 +215,7 @@
           ${if} $3 == "\"
             StrCpy $R8 $R8 -1
           ${endIf}
-          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)" /SD IDOK
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)"
           SetErrorLevel 2
           !insertmacro openBotStartRestoredApp
           Quit

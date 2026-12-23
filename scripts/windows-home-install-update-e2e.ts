@@ -67,6 +67,7 @@ interface CaseResult {
 
 const cases: {
   fullTemporaryDrive?: CaseResult;
+  silentUpdateWithFullTemporaryDrive?: CaseResult;
   temporaryFolderOnOtherDrive?: CaseResult;
   normalUpdate?: CaseResult;
   earlierUninstallerStops?: CaseResult;
@@ -331,7 +332,7 @@ async function normalUpdate(): Promise<void> {
   check(result.missingWorkspaceFiles.length === 0, "The normal update changed the workspaces.");
 }
 
-async function fullTemporaryDrive(): Promise<void> {
+async function fullTemporaryDrive(silent = false): Promise<void> {
   await removeEverything();
   check((await runInstaller(earlierInstaller, "/S")) === 0, "The earlier installer failed.");
   const earlier = registration();
@@ -339,7 +340,7 @@ async function fullTemporaryDrive(): Promise<void> {
   attachFullDrive();
   try {
     let message = "";
-    const exitCode = await runInstaller(newInstaller, "--updated --force-run", {
+    const exitCode = await runInstaller(newInstaller, silent ? "--updated /S --force-run" : "--updated --force-run", {
       temporaryFolder: `${fullDrive}\\`,
       onStart: (processId) => {
         message = readAndCloseMessage(processId);
@@ -354,7 +355,7 @@ async function fullTemporaryDrive(): Promise<void> {
       appFilesInDefaultFolder: presentAppFiles(defaultFolder),
       missingWorkspaceFiles: [],
     };
-    cases.fullTemporaryDrive = result;
+    cases[silent ? "silentUpdateWithFullTemporaryDrive" : "fullTemporaryDrive"] = result;
     check(exitCode === 2, `The update with a full temporary drive exited with ${exitCode}, not 2.`);
     const megabytes = Number(/drive T: to update OpenBot\. Free at least (\d+) MB/u.exec(message)?.[1]);
     check(megabytes > fullDriveMegabytes, `The message does not name the drive and the space: ${message}`);
@@ -493,7 +494,8 @@ async function visibleUpdate(): Promise<void> {
 let failure: unknown = null;
 try {
   for (const step of [
-    fullTemporaryDrive,
+    () => fullTemporaryDrive(true),
+    () => fullTemporaryDrive(),
     temporaryFolderOnOtherDrive,
     normalUpdate,
     earlierUninstallerStops,
