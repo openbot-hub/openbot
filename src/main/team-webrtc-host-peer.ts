@@ -86,6 +86,11 @@ import {
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+  withPromptAnsweringAgents,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
+import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   withPromptCloseReasons,
@@ -1366,6 +1371,8 @@ export class TeamWebRtcHostPeer {
         if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
         if (this.#peerCapabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
           frame = withPromptCloseReasons(frame, event);
+        if (this.#peerCapabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
+          frame = withPromptAnsweringAgents(frame, event);
         if (this.#peerCapabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) frame = withVoiceRecordings(frame, event);
         if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           frame = withAttachmentDimensions(frame, event);
@@ -1826,6 +1833,7 @@ function withBlockExtensions(
   if (capabilities.has(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(encoded, source);
   if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);
   if (capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(encoded, source);
+  if (capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(encoded, source);
   if (capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) addVoiceRecordings(encoded, source);
   if (capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)) addAttachmentDimensions(encoded, source);
   return encoded;

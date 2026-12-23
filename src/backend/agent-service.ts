@@ -428,6 +428,7 @@ import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
+import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
   isCodexTurnNotRunning,
@@ -945,6 +946,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
   readonly #tools: OpenBotToolRouter;
+  readonly #teammateQuestions: TeammateQuestionRelay;
   readonly #sidebarLayout: AgentSidebar | null;
   readonly #sidebarUnpin: AgentSidebarUnpin | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
@@ -1890,6 +1892,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       emit: (event) => {
         this.#emit(event);
         this.#retrySlotWaitersSoon();
+        this.#relayTeammateQuestion(event);
       },
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       emitRuntimeSnapshot: () => {
@@ -1913,6 +1916,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       agentName: (agentId) => store.get(agentId)?.name,
       noteVaultChange: (agentId, threadId, turnId, text) => this.#tools.postVaultNote(agentId, threadId, turnId, text),
+      personAnsweredPrompt: (requestId, answers) => this.#teammateQuestions.answeredByPerson(requestId, answers),
+      promptDetached: (requestId) => this.#teammateQuestions.detached(requestId),
       apiKeys: options.agentApiKeys ?? null,
       codexSubagentParent: (childThreadId) => this.#turn.codexSubagentParent(childThreadId),
       lateAnswerTarget: (agentId, publicThreadId) => {
@@ -2628,6 +2633,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         sharedComputers: (memberId) => this.#sharedComputers(memberId),
         senderRole: (memberId) => this.#senderRole(memberId),
         closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
+        personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
+        dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
         chatGuidance: (...args) => this.followUps.chatGuidance(...args),
         reminderText: (agent, threadId, ref) => this.followUps.reminderText(agent, threadId, ref),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
@@ -2800,6 +2807,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         sharedComputers: (memberId) => this.#sharedComputers(memberId),
         senderRole: (memberId) => this.#senderRole(memberId),
         closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
+        personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
+        dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
         chatGuidance: (...args) => this.followUps.chatGuidance(...args),
         routineRunsTurn: (agent, threadId, turnId) => this.#routineRunsTurn(agent, threadId, turnId),
         runningSession: (agent, threadId, turnId) => this.#runningSession(agent, threadId, turnId),
@@ -2935,6 +2944,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         startedThread: (agentId, taskId) => this.#tasks.startedThread(agentId, taskId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
         taskBackgroundLost: (taskId) =>
           Effect.runFork(
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
@@ -3022,6 +3032,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
+    this.#teammateQuestions = new TeammateQuestionRelay({
+      attention: this.#attention,
+      mailbox,
+      mailboxSync: this.#mailboxSync,
+      conversation: this.#conversation,
+      hooks: {
+        taskForThread: (threadId) => this.#tasks.taskForThread(threadId),
+        taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        steerAgentMessage: (recipientAgentId, deliveryId) =>
+          this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
+        scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        agentName: (agentId) => store.get(agentId)?.name,
+        redact: (text) => this.#mcp.redact(redactText(text)),
+      },
+    });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -3039,6 +3064,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: this.#memories,
       waits: this.#waits,
       tasks: this.#tasks,
+      teammateQuestions: this.#teammateQuestions,
       messagePins: this.#messagePins,
       drain: this.#drain,
       tables: this.#tables,
@@ -3477,6 +3503,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   approvalExecutionThreadId(requestId: string | number): string | undefined {
     return this.#attention.approvalExecutionThreadId(requestId);
+  }
+
+  #relayTeammateQuestion(event: AgentEvent): void {
+    if (event.type === "agent-input-resolved" && event.kind === "prompt")
+      this.#teammateQuestions.closed(event.requestId);
+    if (event.type !== "prompt") return;
+    const { requestId, agentId } = event;
+    Effect.runFork(
+      this.#teammateQuestions.opened(requestId).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() =>
+            logger.warn("A teammate question did not reach the requester.", { agentId, error: toLogValue(cause) }),
+          ),
+        ),
+        Effect.forkIn(this.#scope),
+      ),
+    );
   }
 
   #retrySlotWaitersSoon(): void {
@@ -7496,6 +7539,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("recover agent state", () => {
+      this.#teammateQuestions.cancelFromEarlierRun();
       this.#boot.recoverPersistedTurns();
       this.#tasks.recoverPendingArchives();
       this.#meet?.recoverInterrupted();

@@ -664,6 +664,10 @@ import {
   PROMPT_CACHE_TTL_PI_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
 import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
+import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
@@ -1098,9 +1102,16 @@ import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-routes-e2e");
 const APP_VERSION = "0.43.0";
 const CLOSED_BY_MESSAGE_E2E = { status: "cancelled" as const, closedBy: "message" as const };
+const ANSWERED_BY_PERSON_E2E = {
+  status: "answered" as const,
+  responses: { send: { status: "answered" as const, answers: ["Yes"] } },
+};
+const ANSWERED_BY_TEAMMATE_E2E = { ...ANSWERED_BY_PERSON_E2E, answeredBy: "Lead" };
 const CLOSED_QUESTIONS_E2E: Record<string, AgentPromptResolution> = {
   "closed-by-message": CLOSED_BY_MESSAGE_E2E,
   "closed-by-person": { status: "cancelled" },
+  "answered-by-teammate": ANSWERED_BY_TEAMMATE_E2E,
+  "answered-by-person": ANSWERED_BY_PERSON_E2E,
 };
 const PROMPT_DETAIL_E2E_TEXT = "Run:\n```sh\necho hello\n```";
 const MIB = 1024 * 1024;
@@ -12071,6 +12082,41 @@ try {
         isDeepStrictEqual(unknownPage.restored, { status: "cancelled" }) &&
         isDeepStrictEqual(olderHostPage.restored, { status: "cancelled" }),
       { restoredPage, unknownPage, olderHostPage },
+    );
+    const byTeammate = await readClosed("answered-by-teammate", [TEAM_PROMPT_ANSWERED_BY_CAPABILITY]);
+    const byUser = await readClosed("answered-by-person", [TEAM_PROMPT_ANSWERED_BY_CAPABILITY]);
+    const olderReader = await readClosed("answered-by-teammate", [TEAM_PROMPT_CLOSE_REASON_CAPABILITY]);
+    check(
+      "a conversation page names the agent that answered a question only with prompt-answered-by-v1, and not for a person",
+      !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY) &&
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY) &&
+        isDeepStrictEqual(closedResolution(byTeammate.body), ANSWERED_BY_TEAMMATE_E2E) &&
+        isDeepStrictEqual(closedResolution(byUser.body), ANSWERED_BY_PERSON_E2E) &&
+        isDeepStrictEqual(closedResolution(olderReader.body), ANSWERED_BY_PERSON_E2E),
+      [summary(byTeammate), summary(byUser), summary(olderReader)],
+    );
+    const readAnswer = (wire: Json | undefined) => {
+      const path = closedPagePath("answered-by-teammate");
+      const decoded = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", path, 200, wire);
+      const frozen = closedResolution(parseJson(JSON.stringify(decoded)));
+      addPromptAnsweringAgents(decoded, wire);
+      return { frozen, restored: closedResolution(parseJson(JSON.stringify(decoded))) };
+    };
+    const longName = parseJson(
+      JSON.stringify(byTeammate.body).replace('"answeredBy":"Lead"', `"answeredBy":"${"L".repeat(129)}"`),
+    );
+    const readAnswers = [byTeammate.body, longName, olderReader.body].map(readAnswer);
+    check(
+      "a client copies the answering agent back after the frozen codec, and leaves out a name over the limit",
+      JSON.stringify(longName).includes("L".repeat(129)) &&
+        isDeepStrictEqual(
+          readAnswers,
+          [ANSWERED_BY_TEAMMATE_E2E, ANSWERED_BY_PERSON_E2E, ANSWERED_BY_PERSON_E2E].map((restored) => ({
+            frozen: ANSWERED_BY_PERSON_E2E,
+            restored,
+          })),
+        ),
+      readAnswers,
     );
   }
 

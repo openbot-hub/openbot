@@ -1934,7 +1934,11 @@ description to 300 characters (`read_agent` returns all of it), its
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
-does not count. `turnStartedAt` and `lastActivityAt` come from the provider
+does not count. An agent with no turn and no queue that waits for a teammate's result has the
+status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
+(`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
+and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
+result. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
@@ -1946,6 +1950,22 @@ before it waits for the start, and again after the wait, because a start that fa
 back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
+
+A question that stops a teammate also goes to the agent that asked for the work
+(`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
+a text question, the relay queues a message from the asker for the requester, or for the side thread
+that sent the request. The requester answers with `openbot.answer_teammate_question` when the answer
+follows from the user's words or its own request; otherwise it asks the user in its own chat. The
+card in the asker's chat stays open, and the first answer wins: when the question closes, the relay
+cancels a queued message and refuses a later answer. The answer goes through the same path as a
+person's answer without admin rights, its tool result names the agent that answered, and the answered
+card in the asker's chat shows its name (`answeredBy`). These requests stay with a person and wake no agent:
+approvals, plan approvals, browser takeovers, cards of `ask_ui`, app forms, secret questions,
+questions of a provider subagent, detached questions, and questions of a turn that also handles a
+user's message. When a person answers a question that the requester already read, the asker's result
+for that request carries a line from OpenBot with the person's answer (`personAnswers`), so the
+requester does not ask the user again. The question goes one step up only. The link between message
+and question is in memory, so a restart cancels the queued question messages and drops that line.
 
 `openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
 chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"

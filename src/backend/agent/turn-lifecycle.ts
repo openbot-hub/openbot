@@ -518,6 +518,7 @@ export interface TurnHooks {
   isRoutineThread(threadId: string): boolean;
   startedThread(agentId: string, taskId: string): boolean;
   taskOpen(taskId: string): boolean;
+  dropClosedTeammateQuestion(deliveryId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
   reportBriefs(agentId: string): ReportBriefs;
@@ -1482,6 +1483,7 @@ export class TurnLifecycle {
       !requester ||
       !this.#mailbox.expectsReply(messageId) ||
       this.#mailbox.heldByTask(agentId, messageId) ||
+      this.#mailbox.isTeammateQuestion(deliveryId) ||
       this.#mailbox.steeredIntoOtherWork(deliveryId) ||
       this.#conversation.isExecutionThread(snapshot.threadId) ||
       (snapshot.threadId !== null && this.#hooks.inMessagingLane(agentId, snapshot.threadId)) ||
@@ -5912,6 +5914,7 @@ export class TurnLifecycle {
         deliveryIds.filter((deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued"),
       );
       if (restored.size === 0) return;
+      for (const deliveryId of restored) this.#hooks.dropClosedTeammateQuestion(deliveryId);
       const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
       for (let index = snapshot.messages.length - 1; index >= 0; index -= 1)
         if (restored.has(snapshot.messages[index]?.id ?? "")) snapshot.messages.splice(index, 1);
