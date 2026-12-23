@@ -24,7 +24,7 @@ export interface RoutineReportRetriesOptions {
   arm: () => void;
   excludedAgents: () => ReadonlySet<string>;
   emitError: (code: string, error: unknown, agentId: string) => void;
-  deliver: (report: RoutineReport) => Effect.Effect<void>;
+  deliver: (report: RoutineReport) => Effect.Effect<"settled" | "turn-open">;
 }
 
 const logger = createOpenBotLogger("routine-report-retries");
@@ -87,7 +87,6 @@ export class RoutineReportRetries implements RoutineDueSource {
     const key = reportKey(report);
     const error = Cause.squash(cause);
     const known = this.#waiting.get(key);
-    const tries = known?.tries ?? 0;
     const busy = isDatabaseBusy(error);
     const shown = busy ? this.#busyPeriods.errorToReport(key, error) : error;
     const showsNow = shown !== null && known?.errorShown !== true;
@@ -97,13 +96,20 @@ export class RoutineReportRetries implements RoutineDueSource {
       this.#waiting.delete(key);
       return;
     }
+    this.#tryLater(report, showsNow);
+    this.#options.arm();
+  }
+
+  #tryLater(report: RoutineReport, showsNow = false): void {
+    const key = reportKey(report);
+    const known = this.#waiting.get(key);
+    const tries = known?.tries ?? 0;
     this.#waiting.set(key, {
       report,
       tries: tries + 1,
       nextTryAt: Date.now() + Math.min(FIRST_RETRY_MS * 2 ** tries, LONGEST_RETRY_MS),
       errorShown: showsNow || known?.errorShown === true,
     });
-    this.#options.arm();
   }
 
   restore(): void {
@@ -112,7 +118,7 @@ export class RoutineReportRetries implements RoutineDueSource {
       .all(KEY_PREFIX, KEY_PREFIX_END);
     for (const row of databaseRows(rows)) {
       const report = isString(row.result_json) ? storedReport(JSON.parse(row.result_json)) : null;
-      if (report) this.#waiting.set(reportKey(report), { report, tries: 0, nextTryAt: 0, errorShown: true });
+      if (report) this.#waiting.set(reportKey(report), { report, tries: 0, nextTryAt: 0, errorShown: false });
     }
   }
 
@@ -133,7 +139,12 @@ export class RoutineReportRetries implements RoutineDueSource {
       if (!active()) return;
       if (nextTryAt > now.getTime() || this.#options.excludedAgents().has(report.agentId)) continue;
       yield* this.#options.deliver(report).pipe(
-        Effect.andThen(Effect.sync(() => this.settled(report))),
+        Effect.andThen((result) =>
+          Effect.sync(() => {
+            if (result === "settled") this.settled(report);
+            else this.#tryLater(report);
+          }),
+        ),
         Effect.catchCause((cause) => Effect.sync(() => this.failed(report, cause))),
       );
     }

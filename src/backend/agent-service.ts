@@ -1412,7 +1412,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       arm: () => this.#routineTimer.arm(),
       excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
-      deliver: (report) => this.#recoverRoutineReport(report.deliveryId, report),
+      deliver: (report) => this.#deliverLateRoutineReport(report),
     });
     this.#waits = new AgentWaits({
       store: new AgentWaitStore({ database: store.database }),
@@ -11023,6 +11023,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#routineReports.expect(report);
   }
 
+  readonly #deliverLateRoutineReport = Effect.fn("AgentService.deliverLateRoutineReport")(function* (
+    this: AgentService,
+    report: RoutineReport,
+  ) {
+    const status = this.#mailbox.getDelivery(report.deliveryId)?.delivery.status;
+    if (status === "queued" || status === "starting" || status === "running") return "turn-open" as const;
+    yield* this.#recoverRoutineReport(report.deliveryId, report);
+    return "settled" as const;
+  }).bind(this);
+
   readonly #recoverRoutineReport = Effect.fn("AgentService.recoverRoutineReport")(function* (
     this: AgentService,
     deliveryId: string,
@@ -11038,7 +11048,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (thread?.taskId !== route.taskId || thread.taskId !== this.#mailbox.taskIdForDelivery(deliveryId)) return;
     this.#conversation.registerTaskThread(run.agentId, thread.threadId);
     if (!late) this.#boot.refreshBackfilledConversation(run.agentId, thread.threadId);
-    const worker = this.#conversation.ensureSnapshot(run.agentId, thread.threadId);
+    let worker = this.#conversation.ensureSnapshot(run.agentId, thread.threadId);
+    const inWindow = worker.messages.some((message) => message.turnId === turnId && message.author === "assistant");
+    const olderTurn = late !== undefined && !inWindow;
+    if (olderTurn)
+      worker = { ...worker, messages: this.#store.database.readTurnAssistantMessages(run.agentId, turnId) };
     const answers = worker.messages.filter(
       (message) => message.turnId === turnId && message.author === "assistant" && message.status === "completed",
     );
@@ -11048,11 +11062,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const posted = late
       ? yield* this.#postRoutineReport(run, route, answer, worker)
       : yield* this.#routineAnswered(run.agentId, deliveryId, answer, worker);
-    if (posted)
-      this.#conversation.emitConversation(worker, "routine.report-recovered", {
-        runId: run.id,
-        turnId,
+    if (!posted) return;
+    const eventType = "routine.report-recovered";
+    const detail = { runId: run.id, turnId };
+    if (olderTurn)
+      this.#store.database.persistConversationChanges({
+        agentId: run.agentId,
+        threadId: thread.threadId,
+        activeTurnId: worker.activeTurnId,
+        changedMessages: worker.messages,
+        eventType,
+        detail,
       });
+    else this.#conversation.emitConversation(worker, eventType, detail);
   }).bind(this);
 
   #announceProfile(agent: AgentSummary, previous: AgentSummary | null | undefined): void {

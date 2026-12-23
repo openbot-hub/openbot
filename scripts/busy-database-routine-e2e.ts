@@ -379,6 +379,24 @@ async function runScenario(name: Scenario) {
         assert.equal(dueRecords(), 1, "The missing report is on record.");
         if (name === "other-error-at-report") {
           assert.deepEqual(errors, [{ code: "routine_report_failed", message: "other failure", agentId: agent.id }]);
+          const thread = agents
+            .listArchivedTasks({ agentId: agent.id, before: null })
+            .tasks.find((task) => task.routineId === routine.id);
+          assert.ok(thread, "The routine has its own thread.");
+          persist.call(database, {
+            agentId: agent.id,
+            threadId: thread.threadId,
+            activeTurnId: null,
+            changedMessages: Array.from({ length: 120 }, (_, index) => ({
+              id: `later-${index}`,
+              author: "assistant" as const,
+              source: "assistant" as const,
+              text: `Later message ${index}`,
+              createdAt: new Date(Date.now() + index).toISOString(),
+              status: "completed" as const,
+            })),
+            eventType: "conversation.snapshot-updated",
+          });
         } else assert.deepEqual(errors, []);
         await runCauseEffect(agents.stop());
         const nextDatabase = new OpenBotDatabase(userData);
