@@ -532,7 +532,7 @@ export const messages = {
   "server.settings.newServerAction": "Servidor nuevo",
   "server.settings.newServerConfirmTitle": "¿Convertir este equipo en un servidor nuevo?",
   "server.settings.newServerConfirmDescription":
-    "Este equipo recibe una nueva identidad de servidor. Sus agentes, chats y archivos se quedan aquí. El servidor anterior se queda en el otro equipo con sus miembros, invitaciones, créditos, enlaces de webhook y conexiones con Slack, Discord y Telegram. Vuelve a invitar a las personas y a conectar estas apps de chat para usarlas con el servidor nuevo.",
+    "Este equipo recibe una nueva identidad de servidor. Sus agentes, chats y archivos se quedan aquí. El servidor anterior se queda en el otro equipo con sus miembros, invitaciones, créditos, sitios publicados, enlaces de webhook, enlaces con otros servidores y conexiones con Slack, Discord y Telegram. En el servidor nuevo, vuelve a invitar a las personas, a publicar los sitios y a conectar los servidores y las apps de chat.",
   "server.settings.newServerDone": "Este equipo ahora es un servidor nuevo",
   "server.settings.removeTitle": "Eliminar servidor",
   "server.settings.removeDescription":

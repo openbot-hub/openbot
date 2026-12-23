@@ -279,6 +279,7 @@ interface HostServiceOptions {
   ) => Effect.Effect<"accepted" | "refused", RemoteWorkflowError>;
   onKeyRotated?: () => void;
   onServerReplaced?: () => void;
+  requireReplaceableServer?: () => void;
   issueRemoteHostTicket?: (
     hostId: string,
     home?: RemoteHostTicketHome,
@@ -1048,7 +1049,10 @@ export class HostService extends EventEmitter<HostEvents> {
 
   readonly startNewIdentity = Effect.fn("HostService.startNewIdentity")(
     function* (this: HostService): Effect.fn.Return<HostStatus, RemoteWorkflowError> {
-      yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
+      yield* remoteDecode(() => {
+        this.#options.store.assertOwnerAccount(this.#options.getSignedInUser());
+        this.#options.requireReplaceableServer?.();
+      });
       const previous = this.#options.store.getIdentity();
       const previousServerId = this.#status.serverId;
       yield* this.#haltRuntime();

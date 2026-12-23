@@ -609,7 +609,7 @@ export const messages = {
   "server.settings.newServerAction": "خادم جديد",
   "server.settings.newServerConfirmTitle": "هل تريد جعل هذا الحاسوب خادمًا جديدًا؟",
   "server.settings.newServerConfirmDescription":
-    "يحصل هذا الحاسوب على هوية خادم جديدة. يبقى وكلاؤه ودردشاته وملفاته هنا. يبقى الخادم القديم على الحاسوب الآخر مع أعضائه ودعواته ورصيده وروابط webhook واتصالاته بـ Slack وDiscord وTelegram. ادعُ الأشخاص واربط تطبيقات الدردشة هذه مرة أخرى لاستخدامها مع الخادم الجديد.",
+    "يحصل هذا الحاسوب على هوية خادم جديدة. يبقى وكلاؤه ودردشاته وملفاته هنا. يبقى الخادم القديم على الحاسوب الآخر مع أعضائه ودعواته ورصيده ومواقعه المنشورة وروابط webhook وروابطه مع الخوادم الأخرى واتصالاته بـ Slack وDiscord وTelegram. على الخادم الجديد، ادعُ الأشخاص وانشر المواقع واربط الخوادم وتطبيقات الدردشة مرة أخرى.",
   "server.settings.newServerDone": "أصبح هذا الحاسوب خادمًا جديدًا",
   "server.settings.removeTitle": "إزالة الخادم",
   "server.settings.removeDescription":

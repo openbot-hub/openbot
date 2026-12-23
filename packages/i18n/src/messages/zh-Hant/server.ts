@@ -513,7 +513,7 @@ export const messages = {
   "server.settings.newServerAction": "設為新伺服器",
   "server.settings.newServerConfirmTitle": "將這台電腦設為新伺服器？",
   "server.settings.newServerConfirmDescription":
-    "這台電腦會獲得新的伺服器身份。它的智慧體、聊天和檔案保留在這裡。舊伺服器及其成員、邀請、點數、webhook 連結以及 Slack、Discord 和 Telegram 連線保留在另一台電腦上。要在新伺服器上使用，請重新邀請成員並重新連線這些聊天應用。",
+    "這台電腦會獲得新的伺服器身份。它的智慧體、聊天和檔案保留在這裡。舊伺服器及其成員、邀請、點數、已上線的站點、webhook 連結、與其他伺服器的連結以及 Slack、Discord 和 Telegram 連線保留在另一台電腦上。請在新伺服器上重新邀請成員、重新發布站點，並重新連線伺服器和聊天應用。",
   "server.settings.newServerDone": "這台電腦現在是新伺服器",
   "server.settings.removeTitle": "移除此伺服器",
   "server.settings.removeDescription": "從帳號服務中為所有成員移除此伺服器。當它所在的電腦不再可用時使用。",

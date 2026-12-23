@@ -4793,9 +4793,23 @@ export async function createApplicationServices({
     handOverRemoteHostKey: (hostId, handover) =>
       centralAuth.handOverRemoteHostKey(hostId, handover).pipe(toRemoteWorkflowError),
     onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
+    requireReplaceableServer: () => {
+      if (nearWallet.belongsToServer()) throw new Error(sourceText("error.team.newServerHasWallet"));
+    },
     onServerReplaced: () => {
       signalIngress.reconnect();
       Effect.runFork(openbotMcp.resumePublicAddress());
+      Effect.runFork(
+        dashboardPagePublisher
+          .forgetPublications()
+          .pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() =>
+                logger.warn("The published pages of the old server were not cleared.", toLogValue(cause)),
+              ),
+            ),
+          ),
+      );
     },
     issueRemoteHostTicket: (hostId, home) =>
       centralAuth

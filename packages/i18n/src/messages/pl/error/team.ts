@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Ten OpenBot nie został skonfigurowany.",
   "error.team.keyRotationMissing": "Żadna zmiana klucza serwera nie czeka.",
   "error.team.serverNotActive": "Ten serwer nie jest już aktywnym serwerem zalogowanego konta.",
+  "error.team.newServerHasWallet":
+    "Tylko stary serwer może używać połączonego tu portfela kryptowalut. Przenieś potrzebne środki, wybierz Odłącz portfel w Sejfie i spróbuj ponownie.",
   "error.team.logoInvalid": "Wybierz prawidłowy obraz PNG, JPEG lub WebP o rozmiarze do 512 KB.",
   "error.team.ownerMembershipConflict": "Członkostwo właściciela w warstwie sterowania koliduje z tym hostem.",
   "error.team.ownerIdentityMismatch": "Tożsamość właściciela w warstwie sterowania nie pasuje do tego hosta.",

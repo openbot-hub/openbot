@@ -526,7 +526,7 @@ export const messages = {
   "server.settings.newServerAction": "Yeni sunucu",
   "server.settings.newServerConfirmTitle": "Bu bilgisayar yeni bir sunucu yapılsın mı?",
   "server.settings.newServerConfirmDescription":
-    "Bu bilgisayar yeni bir sunucu kimliği alır. Ajanları, sohbetleri ve dosyaları burada kalır. Eski sunucu; üyeleri, davetleri, kredileri, webhook bağlantıları ve Slack, Discord ve Telegram bağlantılarıyla diğer bilgisayarda kalır. Yeni sunucuyla kullanmak için kişileri yeniden davet edin ve bu sohbet uygulamalarını yeniden bağlayın.",
+    "Bu bilgisayar yeni bir sunucu kimliği alır. Ajanları, sohbetleri ve dosyaları burada kalır. Eski sunucu; üyeleri, davetleri, kredileri, yayımlanan siteleri, webhook bağlantıları, diğer sunucularla bağlantıları ve Slack, Discord ve Telegram bağlantılarıyla diğer bilgisayarda kalır. Yeni sunucuda kişileri yeniden davet edin, siteleri yeniden yayımlayın, sunucuları ve sohbet uygulamalarını yeniden bağlayın.",
   "server.settings.newServerDone": "Bu bilgisayar artık yeni bir sunucu",
   "server.settings.removeTitle": "Sunucuyu kaldır",
   "server.settings.removeDescription":

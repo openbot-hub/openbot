@@ -185,6 +185,10 @@ export class NearWalletService implements NearWallet {
     };
   }
 
+  belongsToServer(): boolean {
+    return this.#store.read().wallet?.gatewayOwner === "server";
+  }
+
   onChanged(listener: (status: NearWalletStatus) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);

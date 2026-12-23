@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -1189,6 +1189,25 @@ async function main(): Promise<void> {
       const decrypted = cipher.decrypt(Buffer.from(fileRecord.record, "base64"));
       assert.ok(decrypted.includes(token), "the encrypted record keeps the grant token");
       assert.ok(!decrypted.includes(PARTNER_KEY), "the record holds no partner key");
+    });
+
+    await scenario("a wallet of the server is reported until it is disconnected", async (details) => {
+      const personal = wallet.service.belongsToServer();
+      const serverPath = join(dir, "server-wallet.json");
+      await copyFile(storePath, serverPath);
+      const copy = new Wallet(serverPath, cipher, page, api.baseUrl);
+      await Effect.runPromise(copy.service.load());
+      await Effect.runPromise(
+        copy.store.update((record) => ({
+          ...record,
+          wallet: record.wallet && { ...record.wallet, gatewayOwner: "server" as const },
+        })),
+      );
+      const connected = copy.service.belongsToServer();
+      await Effect.runPromise(copy.service.disconnect());
+      const disconnected = copy.service.belongsToServer();
+      details.set("belongsToServer", { personal, connected, disconnected });
+      assert.deepEqual([personal, connected, disconnected], [false, true, false]);
     });
 
     await scenario("disconnect forgets the wallet and clears the store file", async (details) => {

@@ -533,7 +533,7 @@ export const messages = {
   "server.settings.newServerAction": "Nouveau serveur",
   "server.settings.newServerConfirmTitle": "Faire de cet ordinateur un nouveau serveur ?",
   "server.settings.newServerConfirmDescription":
-    "Cet ordinateur reçoit une nouvelle identité de serveur. Ses agents, discussions et fichiers restent ici. L’ancien serveur reste sur l’autre ordinateur avec ses membres, invitations, crédits, liens webhook et connexions à Slack, Discord et Telegram. Invitez à nouveau des personnes et reconnectez ces applications de discussion pour les utiliser avec le nouveau serveur.",
+    "Cet ordinateur reçoit une nouvelle identité de serveur. Ses agents, discussions et fichiers restent ici. L’ancien serveur reste sur l’autre ordinateur avec ses membres, invitations, crédits, sites publiés, liens webhook, liens avec d’autres serveurs et connexions à Slack, Discord et Telegram. Sur le nouveau serveur, invitez à nouveau des personnes, republiez les sites et reconnectez les serveurs et les applications de discussion.",
   "server.settings.newServerDone": "Cet ordinateur est maintenant un nouveau serveur",
   "server.settings.removeTitle": "Supprimer le serveur",
   "server.settings.removeDescription":

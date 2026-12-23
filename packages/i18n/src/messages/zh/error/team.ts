@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "此 OpenBot 尚未配置。",
   "error.team.keyRotationMissing": "没有等待中的服务器密钥更改。",
   "error.team.serverNotActive": "该服务器已不是当前登录账户的活动服务器。",
+  "error.team.newServerHasWallet":
+    "只有旧服务器可以使用此处连接的加密钱包。请转出你需要的资金，在保险库中选择“断开钱包”，然后重试。",
   "error.team.logoInvalid": "请选择 512 KB 以内的有效 PNG、JPEG 或 WebP 图片。",
   "error.team.ownerMembershipConflict": "控制平面的所有者成员身份与该主机冲突。",
   "error.team.ownerIdentityMismatch": "控制平面的所有者身份与该主机不匹配。",

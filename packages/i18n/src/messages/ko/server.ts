@@ -524,7 +524,7 @@ export const messages = {
   "server.settings.newServerAction": "새 서버로 만들기",
   "server.settings.newServerConfirmTitle": "이 컴퓨터를 새 서버로 만들까요?",
   "server.settings.newServerConfirmDescription":
-    "이 컴퓨터에 새 서버 ID가 생겨요. 에이전트, 채팅, 파일은 여기에 그대로 남아요. 이전 서버는 멤버, 초대, 크레딧, 웹훅 링크, Slack·Discord·Telegram 연결과 함께 다른 컴퓨터에 남아요. 새 서버에서 사용하려면 사람들을 다시 초대하고 이 채팅 앱들을 다시 연결하세요.",
+    "이 컴퓨터에 새 서버 ID가 생겨요. 에이전트, 채팅, 파일은 여기에 그대로 남아요. 이전 서버는 멤버, 초대, 크레딧, 게시된 사이트, 웹훅 링크, 다른 서버와의 링크, Slack·Discord·Telegram 연결과 함께 다른 컴퓨터에 남아요. 새 서버에서 사람들을 다시 초대하고, 사이트를 다시 게시하고, 서버와 채팅 앱을 다시 연결하세요.",
   "server.settings.newServerDone": "이 컴퓨터는 이제 새 서버예요",
   "server.settings.removeTitle": "서버 제거",
   "server.settings.removeDescription":

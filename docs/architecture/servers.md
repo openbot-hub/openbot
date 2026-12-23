@@ -2868,10 +2868,15 @@ the owner runs it. It changes only this computer's own server, for the signed-in
   and `HostStatus.formerMemberIds` sends it to the window, so these messages still show as own
   messages on this computer. Another device of the owner shows them with the owner's name.
 - The computer registers the new host, uploads its logo and appearance, and starts it again when it
-  was published. The old host keeps its members, invitations, credits, webhook routes and the Slack,
-  Discord and Telegram routes, which the account service stores by host ID.
+  was published. The old host keeps all that the account service stores by host ID: members,
+  invitations, plan and credits, company sign-in, published sites, webhook routes, and Slack, Discord
+  and Telegram routes. Linked servers know the old host ID, so the owner links them again.
+- The account service also ties a desktop crypto wallet to the host ID. A new server could not reach
+  its funds, so `requireReplaceableServer` refuses the change until the owner disconnects the wallet
+  in the Vault.
 - Then `onServerReplaced` opens the Signal ingress socket again with the new host ID, so the computer
-  receives no messages for the old server, and registers a new public MCP address.
+  receives no messages for the old server, registers a new public MCP address, and clears the
+  publications of the Dashboard pages, so the owner can publish them again.
 
 ## macOS Host Manager
 

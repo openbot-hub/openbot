@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "이 OpenBot은 아직 설정되지 않았어요.",
   "error.team.keyRotationMissing": "대기 중인 서버 키 변경이 없어요.",
   "error.team.serverNotActive": "이 서버는 더 이상 로그인한 계정의 활성 서버가 아니에요.",
+  "error.team.newServerHasWallet":
+    "여기에 연결된 암호화폐 지갑은 이전 서버에서만 사용할 수 있어요. 필요한 자금을 옮기고 Vault에서 지갑 연결 해제를 선택한 다음 다시 시도하세요.",
   "error.team.logoInvalid": "512 KB 이하의 올바른 PNG, JPEG 또는 WebP 이미지를 선택해 주세요.",
   "error.team.ownerMembershipConflict": "컨트롤 플레인의 소유자 멤버십이 이 호스트와 충돌해요.",
   "error.team.ownerIdentityMismatch": "컨트롤 플레인의 소유자 ID가 이 호스트와 일치하지 않아요.",

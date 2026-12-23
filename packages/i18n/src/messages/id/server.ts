@@ -639,7 +639,7 @@ export const messages = {
   "server.settings.newServerAction": "Buat server baru",
   "server.settings.newServerConfirmTitle": "Jadikan komputer ini server baru?",
   "server.settings.newServerConfirmDescription":
-    "Komputer ini mendapat identitas server baru. Agen, obrolan, dan filenya tetap di sini. Server lama tetap di komputer lain beserta anggota, undangan, kredit, tautan webhook, serta koneksi Slack, Discord, dan Telegram-nya. Undang orang lagi dan hubungkan kembali aplikasi obrolan ini untuk menggunakannya dengan server baru.",
+    "Komputer ini mendapat identitas server baru. Agen, obrolan, dan filenya tetap di sini. Server lama tetap di komputer lain beserta anggota, undangan, kredit, situs yang diterbitkan, tautan webhook, tautan ke server lain, serta koneksi Slack, Discord, dan Telegram-nya. Di server baru, undang orang lagi, terbitkan situs lagi, serta hubungkan kembali server dan aplikasi obrolan.",
   "server.settings.newServerDone": "Komputer ini sekarang menjadi server baru",
   "server.settings.removeTitle": "Cabut pendaftaran server",
   "server.settings.removeDescription":

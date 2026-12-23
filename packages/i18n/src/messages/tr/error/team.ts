@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Bu OpenBot yapılandırılmadı.",
   "error.team.keyRotationMissing": "Bekleyen bir sunucu anahtarı değişikliği yok.",
   "error.team.serverNotActive": "Bu sunucu artık oturum açılan hesap için etkin sunucu değil.",
+  "error.team.newServerHasWallet":
+    "Burada bağlı olan kripto cüzdanı yalnızca eski sunucu kullanabilir. İhtiyacınız olan parayı taşıyın, Vault’ta Cüzdanın bağlantısını kes’i seçin ve yeniden deneyin.",
   "error.team.logoInvalid": "En fazla 512 KB boyutunda geçerli bir PNG, JPEG veya WebP görseli seçin.",
   "error.team.ownerMembershipConflict": "Kontrol düzlemindeki sahip üyeliği bu ana makineyle çelişiyor.",
   "error.team.ownerIdentityMismatch": "Kontrol düzlemindeki sahip kimliği bu ana makineyle eşleşmiyor.",

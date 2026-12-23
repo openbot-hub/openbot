@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "لم يُعَدّ OpenBot هذا بعد.",
   "error.team.keyRotationMissing": "لا يوجد تغيير معلّق لمفتاح الخادم.",
   "error.team.serverNotActive": "لم يعد هذا الخادم هو النشط للحساب المسجّل.",
+  "error.team.newServerHasWallet":
+    "لا يمكن إلا للخادم القديم استخدام محفظة العملات المشفرة المتصلة هنا. انقل الأموال التي تحتاج إليها، واختر فصل المحفظة في الخزنة، ثم حاول مرة أخرى.",
   "error.team.logoInvalid": "اختر صورة PNG أو JPEG أو WebP صالحة بحجم 512 KB كحد أقصى.",
   "error.team.ownerMembershipConflict": "تتعارض عضوية المالك في مستوى التحكم مع هذا المضيف.",
   "error.team.ownerIdentityMismatch": "هوية المالك في مستوى التحكم لا تطابق هذا المضيف.",

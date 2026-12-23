@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "OpenBot ini belum dikonfigurasi.",
   "error.team.keyRotationMissing": "Tidak ada perubahan kunci server yang tertunda.",
   "error.team.serverNotActive": "Server ini bukan lagi server aktif untuk akun yang digunakan untuk masuk.",
+  "error.team.newServerHasWallet":
+    "Hanya server lama yang dapat menggunakan dompet kripto yang terhubung di sini. Pindahkan dana yang Anda perlukan, pilih Putuskan koneksi dompet di Brankas, lalu coba lagi.",
   "error.team.logoInvalid": "Pilih gambar PNG, JPEG, atau WebP yang valid dengan ukuran maksimal 512 KB.",
   "error.team.ownerMembershipConflict": "Keanggotaan pemilik di sistem kontrol bertentangan dengan host ini.",
   "error.team.ownerIdentityMismatch": "Identitas pemilik di sistem kontrol tidak cocok dengan host ini.",

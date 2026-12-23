@@ -12,6 +12,8 @@ export const messages = {
   "error.team.notConfigured": "Этот OpenBot ещё не настроен.",
   "error.team.keyRotationMissing": "Нет ожидающей смены ключа сервера.",
   "error.team.serverNotActive": "Для текущей учётной записи этот сервер больше не активен.",
+  "error.team.newServerHasWallet":
+    "Подключённым здесь криптокошельком может пользоваться только старый сервер. Переведите нужные средства, выберите «Отключить кошелёк» в Vault и повторите попытку.",
   "error.team.logoInvalid": "Выберите допустимое изображение PNG, JPEG или WebP размером до 512 КБ.",
   "error.team.ownerMembershipConflict": "Членство владельца в плоскости управления конфликтует с этим хостом.",
   "error.team.ownerIdentityMismatch": "Идентификатор владельца в плоскости управления не соответствует этому хосту.",

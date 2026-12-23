@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "OpenBot הזה לא הוגדר.",
   "error.team.keyRotationMissing": "אין שינוי מפתח שרת בהמתנה.",
   "error.team.serverNotActive": "השרת הזה כבר אינו השרת הפעיל של החשבון המחובר.",
+  "error.team.newServerHasWallet":
+    "רק השרת הישן יכול להשתמש בארנק הקריפטו שמחובר כאן. יש להעביר את הכספים הנחוצים, לבחור ניתוק הארנק בכספת ולנסות שוב.",
   "error.team.logoInvalid": "יש לבחור תמונת PNG, JPEG או WebP תקינה עד 512 KB.",
   "error.team.ownerMembershipConflict": "חברות הבעלים במישור הבקרה סותרת את המארח הזה.",
   "error.team.ownerIdentityMismatch": "זהות הבעלים במישור הבקרה אינה תואמת למארח הזה.",

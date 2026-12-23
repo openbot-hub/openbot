@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Deze OpenBot is niet geconfigureerd.",
   "error.team.keyRotationMissing": "Er wacht geen wijziging van de serversleutel.",
   "error.team.serverNotActive": "Deze server is niet meer de actieve server voor het ingelogde account.",
+  "error.team.newServerHasWallet":
+    "Alleen de oude server kan de cryptowallet gebruiken die hier verbonden is. Verplaats het tegoed dat je nodig hebt, kies Wallet ontkoppelen in de Kluis en probeer het opnieuw.",
   "error.team.logoInvalid": "Kies een geldige PNG-, JPEG- of WebP-afbeelding van maximaal 512 KB.",
   "error.team.ownerMembershipConflict": "Het eigenaarslidmaatschap in het control plane conflicteert met deze host.",
   "error.team.ownerIdentityMismatch":
