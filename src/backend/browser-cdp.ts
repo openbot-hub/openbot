@@ -62,6 +62,8 @@ import {
   ELEMENT_TEXT_EXPRESSION,
   elementRules,
   fallbackRole,
+  type HiddenInputUse,
+  hiddenInputUse,
   MAX_SNAPSHOT_SCANNED_NODES,
   MAX_TARGET_CANDIDATES,
   pageContainsText,
@@ -609,7 +611,12 @@ export class BrowserCdpEngine {
         const nodes = [];
         for (const [index, target] of [...targets, ...(submitTarget ? [submitTarget] : [])].entries())
           nodes.push(
-            yield* this.#resolveElementEffect(send, target, Date.now() + 10_000).pipe(
+            yield* this.#resolveElementEffect(
+              send,
+              target,
+              Date.now() + 10_000,
+              index < targets.length ? "secret" : undefined,
+            ).pipe(
               Effect.mapError((error) =>
                 browserFailure(
                   new Error(
@@ -1252,7 +1259,15 @@ export class BrowserCdpEngine {
         const collect = () =>
           Effect.all(
             [
-              collectBoundedSnapshot(send, this.#snapshotTargets(), context.revision, true, undefined, controlDeadline),
+              collectBoundedSnapshot(
+                send,
+                this.#snapshotTargets(),
+                context.revision,
+                true,
+                undefined,
+                controlDeadline,
+                this.#cardScrub.documentSecretShown,
+              ),
               collectFocus(send).pipe(Effect.catch(() => Effect.succeed(null))),
             ],
             { concurrency: "unbounded" },
@@ -2330,7 +2345,7 @@ export class BrowserCdpEngine {
     }
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
-        const resolved = yield* this.#resolveElementEffect(send, target, deadline, true);
+        const resolved = yield* this.#resolveElementEffect(send, target, deadline, "upload");
         const assignment = yield* this.#identifyUploadTargetEffect(send, resolved);
         onTargetResolved?.(assignment);
         const isFileInput = yield* this.#callOnNode(
@@ -3798,9 +3813,9 @@ export class BrowserCdpEngine {
     send: SendCommand,
     target: BrowserTarget,
     deadline?: number,
-    allowHiddenFileInput = false,
+    allowedHiddenInput?: HiddenInputUse,
   ): Effect.fn.Return<{ backendNodeId: number; sessionId?: string | undefined }, BrowserOperationError> {
-    const resolved = yield* this.#resolveTargetEffect(send, target, deadline, false, true, false, allowHiddenFileInput);
+    const resolved = yield* this.#resolveTargetEffect(send, target, deadline, false, true, false, allowedHiddenInput);
     if (!resolved.backendNodeId)
       return yield* browserFailure(new Error("This operation requires an element target, not coordinates."));
     return {
@@ -3817,7 +3832,7 @@ export class BrowserCdpEngine {
     allowNonActionableRole = false,
     describeAmbiguity = true,
     plainTextFallback = false,
-    allowHiddenFileInput = false,
+    allowedHiddenInput?: HiddenInputUse,
   ): Effect.fn.Return<
     { backendNodeId?: number; sessionId?: string | undefined; x: number; y: number },
     BrowserOperationError
@@ -3871,10 +3886,17 @@ export class BrowserCdpEngine {
                 Effect.catch(() => Effect.succeed(null)),
               );
         yield* browserSync(() => assertBeforeDeadline(deadline));
-        if (current?.hiddenFileInput && !allowHiddenFileInput)
-          return yield* browserFailure(new Error("This ref is a hidden file input. Use upload_files with it."));
-        if (!current?.visible && !current?.hiddenFileInput)
+        const concealedLater = current?.hiddenInput === "secret" && !record.hiddenSecretField;
+        if (concealedLater || (!current?.visible && !current?.hiddenInput))
           return yield* browserFailure(new Error("Element reference is no longer visible."));
+        if (current.hiddenInput && current.hiddenInput !== allowedHiddenInput)
+          return yield* browserFailure(
+            new Error(
+              current.hiddenInput === "upload"
+                ? "This ref is a hidden file input. Use upload_files with it."
+                : "This ref is a hidden input. Use it only as a target of submit_secret.",
+            ),
+          );
         if (
           current.role !== record.element.role ||
           current.name !== record.element.name ||
@@ -4132,7 +4154,14 @@ export class BrowserCdpEngine {
     drawnOnly = false,
     contextId?: number,
   ): Effect.fn.Return<
-    { role: string; name: string; tag: string; visibleText: string; visible: boolean; hiddenFileInput: boolean },
+    {
+      role: string;
+      name: string;
+      tag: string;
+      visibleText: string;
+      visible: boolean;
+      hiddenInput: HiddenInputUse | null;
+    },
     BrowserOperationError
   > {
     const [description, partialAxTree, pageState] = yield* Effect.all(
@@ -4145,10 +4174,11 @@ export class BrowserCdpEngine {
           `function() {
           if (this.nodeType !== 1 || !this.isConnected) return null;
           ${elementRules(!drawnOnly)}
+          if (hiddenInputUse(this) === 'secret') return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: 'secret' };
           if (!ancestorsShown(this)) return null;
           const visible = this.getClientRects().length > 0 && !hides(this);
           if (!visible && (outsideModal(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
-          return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, visible };
+          return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: visible ? null : 'upload' };
         }`,
           [],
           sessionId,
@@ -4162,9 +4192,9 @@ export class BrowserCdpEngine {
     const ax = axNodes.find((candidate) => numberValue(candidate.backendDOMNodeId) === backendNodeId) ?? axNodes[0];
     const state = recordValue(pageState);
     const visibleText = stringValue(state?.visibleText);
-    const hiddenFileInput = state !== undefined && state.visible === false;
+    const hiddenInput = hiddenInputUse(state?.hiddenInput);
     const identity =
-      drawnOnly || hiddenFileInput
+      drawnOnly || hiddenInput
         ? controlIdentity(node ?? {}, ax, visibleText)
         : {
             role: ax ? axValue(ax.role).toLowerCase() || fallbackRole(node ?? {}) : fallbackRole(node ?? {}),
@@ -4174,8 +4204,8 @@ export class BrowserCdpEngine {
       ...identity,
       tag: (stringValue(node?.localName) || stringValue(node?.nodeName)).toLowerCase(),
       visibleText,
-      visible: state !== undefined && !hiddenFileInput,
-      hiddenFileInput,
+      visible: state !== undefined && !hiddenInput,
+      hiddenInput,
     };
   });
 
