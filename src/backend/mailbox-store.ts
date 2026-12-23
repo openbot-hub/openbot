@@ -39,6 +39,7 @@ import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-e
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
+import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
 import {
   AttachmentFiles,
   type ExportedAttachmentFile,
@@ -172,7 +173,7 @@ export interface UsageLimitContinuation {
   workSteps: string;
   previousTurnIds: string[];
   recapSent?: true;
-  resultPosted?: true;
+  outcome?: RoutineRunOutcome;
 }
 
 interface PlanContinuationMarker {
@@ -5524,7 +5525,7 @@ function validUsageLimitState(value: unknown): boolean {
     previousTurnIds.every(isString) &&
     isString(turnId) &&
     isString(workSteps) &&
-    (value.resultPosted === undefined || value.resultPosted === true)
+    (value.outcome === undefined || isRoutineRunOutcome(value.outcome))
   );
 }
 

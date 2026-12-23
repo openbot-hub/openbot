@@ -163,6 +163,7 @@ import {
   type RoutineReportCheckInput,
   type RoutineReportCheckResult,
 } from "./routine-report-check";
+import { outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
   endCodexChild,
@@ -183,6 +184,7 @@ import {
   isToolItem,
   isToolLoading,
   openBotTool,
+  openBotToolArguments,
   refusedSessionFailure,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
@@ -710,7 +712,7 @@ export class TurnLifecycle {
   readonly #loopRestartChats = new Map<string, Map<string, number>>();
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
-  readonly #resultPostedTurns = new Set<string>();
+  readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
   readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
   readonly #heldQuietAnswers = new Map<string, Map<string, HeldQuietAnswer>>();
@@ -1071,7 +1073,7 @@ export class TurnLifecycle {
     this.#emptyAnswerRetries.clear();
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
-    this.#resultPostedTurns.clear();
+    this.#turnOutcomes.clear();
     this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
     this.#heldQuietAnswers.clear();
@@ -2234,6 +2236,7 @@ export class TurnLifecycle {
         ({ delivery, channelId }) => channelId === undefined && this.#hooks.startedRoutineRun(delivery.id),
       ) ||
       messages.some((message) => message.turnId === turnId && showsResult(message)) ||
+      this.#runOutcome(turnId, deliveries) !== null ||
       this.#runDeliveredOrWaits(agentId, threadId, turnId, deliveries, messages)
     )
       return;
@@ -2246,6 +2249,13 @@ export class TurnLifecycle {
     );
   }
 
+  #runOutcome(turnId: string, deliveries: readonly DeliveryContext[]): RoutineRunOutcome | null {
+    return strongerOutcome([
+      this.#turnOutcomes.get(turnId),
+      ...deliveries.map(({ resumeAfterUsageLimit }) => resumeAfterUsageLimit?.outcome),
+    ]);
+  }
+
   #runDeliveredOrWaits(
     agentId: string,
     threadId: string,
@@ -2256,8 +2266,7 @@ export class TurnLifecycle {
     const taskId = this.#taskForThread(agentId, threadId);
     const turnIds = turnIdsOfRequest(turnId, deliveries);
     return (
-      this.#resultPostedTurns.has(turnId) ||
-      deliveries.some(({ resumeAfterUsageLimit }) => resumeAfterUsageLimit?.resultPosted === true) ||
+      this.#runOutcome(turnId, deliveries) === "shown" ||
       messages.some(
         (message) =>
           message.author === "assistant" &&
@@ -5461,8 +5470,8 @@ export class TurnLifecycle {
       if (resume) {
         const ids = new Set(earlier?.previousTurnIds);
         for (const id of resume.previousTurnIds) ids.add(id);
-        const resultPosted = earlier?.resultPosted === true || this.#resultPostedTurns.has(turnId);
-        continuation = { ...resume, previousTurnIds: [...ids], ...(resultPosted ? { resultPosted } : {}) };
+        const outcome = strongerOutcome([earlier?.outcome, this.#turnOutcomes.get(turnId)]);
+        continuation = { ...resume, previousTurnIds: [...ids], ...(outcome ? { outcome } : {}) };
         if (!finishedWork)
           continuation.workSteps = [earlier?.workSteps, resume.workSteps].filter(Boolean).join("\n\n").slice(-6000);
       }
@@ -6119,7 +6128,9 @@ export class TurnLifecycle {
         this.#noUpdateSteps.set(turnId, (this.#noUpdateSteps.get(turnId) ?? new Set()).add(item.id));
       if (this.#hooks.checkFinish !== undefined && isSearchTool(item)) keepBounded(this.#searchTurns, turnId, true);
       const failed = completed && toolFailed(item);
-      if (completed && !failed && postsResult(item)) keepNewest(this.#resultPostedTurns, turnId);
+      const outcome = completed && !failed ? outcomeOfItem(item) : null;
+      if (outcome)
+        keepBounded(this.#turnOutcomes, turnId, strongerOutcome([outcome, this.#turnOutcomes.get(turnId)]) ?? outcome);
       this.#traces.observe(turnId, item.id, "tool", {
         completed,
         failed,
@@ -6424,16 +6435,6 @@ const NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   ...KEY_ONLY_PROVIDERS,
 ]);
 
-const RESULT_POSTING_TOOLS: ReadonlySet<string> = new Set([
-  "messaging_post",
-  "messaging_change_post",
-  "email_send",
-  "send_gmail_draft",
-  "send_outlook_draft",
-  "send_to_channel",
-  "channel_reply",
-]);
-
 const NARRATION_KEEPING_TOOLS = new Set([
   "messaging_history",
   "messaging_list_places",
@@ -6508,11 +6509,16 @@ function codeModeCalls(item: ThreadItem): readonly unknown[] {
   return getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls");
 }
 
-function postsResult(item: ThreadItem): boolean {
+function outcomeOfItem(item: ThreadItem): RoutineRunOutcome | null {
   const codeCalls = codeModeCalls(item).filter((call) => getString(call, "status") !== "error");
-  return [openBotTool(item), ...codeCalls.map(codeModeOpenBotTool)].some(
-    (tool) => tool !== null && RESULT_POSTING_TOOLS.has(tool),
-  );
+  return strongerOutcome([
+    outcomeOfTool(openBotTool(item), openBotToolArguments(item)),
+    ...codeCalls.map((call) => {
+      const input = getRecord(call, "input");
+      const bridged = getString(call, "tool") === "openbot.tool_call";
+      return outcomeOfTool(codeModeOpenBotTool(call), bridged ? getRecord(input, "arguments") : input);
+    }),
+  ]);
 }
 
 function codeModeOpenBotTool(call: unknown): string | null {

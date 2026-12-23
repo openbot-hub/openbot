@@ -619,6 +619,15 @@ export function openBotTool(item: ThreadItem): string | null {
   return piOpenBotToolName(tool) ?? tool;
 }
 
+export function openBotToolArguments(item: ThreadItem): DynamicRecord | null {
+  const args = getRecord(item, "arguments");
+  if (bridgedToolName(item)) return getRecord(args, "arguments");
+  const input = getString(args, "ServerName") && getString(args, "ToolName") ? getRecord(args, "Arguments") : args;
+  const acp = acpBridgedTool(item);
+  const calledName = getString(input, "name") ?? getString(input, "tool");
+  return acp && calledName && qualifiedToolName(calledName) === acp.name ? getRecord(input, "arguments") : input;
+}
+
 const TOOL_LOADING_NAMES: ReadonlySet<string> = new Set(["toolsearch", "tool_search", "tool_describe"]);
 
 export function isToolLoading(item: ThreadItem, openBot: string | null): boolean {

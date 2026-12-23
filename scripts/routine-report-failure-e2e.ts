@@ -215,6 +215,13 @@ const answer = (message) => {
         write({ method: "item/started", params: { threadId: params.threadId, turnId, item: call } });
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { ...call, status: "completed", success: true, contentItems: [] } } });
       }
+      const toolItem = /<<ITEM([\\s\\S]*?)ITEM>>/.exec(task);
+      if (toolItem) {
+        const { tool, arguments: args, failed } = JSON.parse(toolItem[1]);
+        const call = { type: "dynamicToolCall", id: "tool-item-" + turnId, namespace: "openbot", tool, arguments: args, status: "inProgress" };
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item: call } });
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { ...call, status: failed ? "failed" : "completed", success: !failed, contentItems: [] } } });
+      }
       if (task.includes("POST-CODE")) {
         const call = { type: "toolCall", id: "code-" + turnId, name: "execute", arguments: { code: "await tools.openbot.messaging_post({})" }, status: "inProgress" };
         write({ method: "item/started", params: { threadId: params.threadId, turnId, item: call } });
@@ -1145,6 +1152,60 @@ try {
     postedRun.run.status === "succeeded" && !postedRun.run.error && postedRun.run.quiet === undefined,
     postedRun.run,
   );
+  const bridged = (name: string, args: Record<string, string>) => ({
+    tool: "tool_call",
+    arguments: { name: `openbot.${name}`, arguments: args },
+  });
+  const outcomeRun = async (item: object, quiet: boolean) => {
+    const name = `Outcome ${JSON.stringify(item)}${quiet ? " quiet" : ""}`.slice(0, 80);
+    const routine = createRoutine(
+      checker.id,
+      name,
+      `Refresh the numbers. RUN-STEP NO-FINAL <<ITEM${JSON.stringify(item)}ITEM>> ${quiet ? calls(noUpdate) : ""}`,
+    );
+    const { run } = await automationRun(name, routine.id);
+    return { item, status: run.status, quiet: run.quiet === true };
+  };
+  const outcomes = [];
+  for (const item of [
+    { tool: "dashboard_page", arguments: { action: "write", pageId: "page-1" } },
+    { tool: "home_screen_widget", arguments: { action: "values", widgetId: "widget-1" } },
+    { tool: "dashboard", arguments: { action: "update", cardId: "card-1" } },
+    bridged("home_screen_widget", { action: "refresh" }),
+  ])
+    outcomes.push({ silent: await outcomeRun(item, false), signaled: await outcomeRun(item, true) });
+  pass(
+    "A run that refreshed a Dashboard page, card or widget and ends with no text succeeds, and is never nothing new",
+    outcomes.every(
+      ({ silent, signaled }) =>
+        silent.status === "succeeded" && !silent.quiet && signaled.status === "succeeded" && !signaled.quiet,
+    ),
+    outcomes,
+  );
+  const savedRows = { tool: "execute_data", arguments: { sql: "INSERT INTO prices VALUES (1)" } };
+  const savedSilent = await outcomeRun(savedRows, false);
+  const savedSignaled = await outcomeRun(savedRows, true);
+  pass(
+    "A run that saved rows and ends with no text succeeds, and with routine_no_update it had nothing new",
+    savedSilent.status === "succeeded" &&
+      !savedSilent.quiet &&
+      savedSignaled.status === "succeeded" &&
+      savedSignaled.quiet,
+    { savedSilent, savedSignaled },
+  );
+  const noOutcomes = [];
+  for (const item of [
+    { tool: "dashboard_page", arguments: { action: "read", pageId: "page-1" } },
+    bridged("dashboard_page", { action: "list" }),
+    { tool: "home_screen_widget", arguments: { action: "values", widgetId: "widget-1" }, failed: true },
+    { tool: "remember", arguments: { text: "The feed moved." } },
+  ])
+    noOutcomes.push(await outcomeRun(item, false));
+  pass(
+    "A run that only read a page, failed to refresh a widget or saved a memory still fails with no report",
+    noOutcomes.every(({ status }) => status === "failed"),
+    noOutcomes,
+  );
   const quietFailedRun = await settledRun(
     "Quiet failed",
     await runCauseEffect(
@@ -1713,14 +1774,14 @@ try {
       continued:
         held?.resumeAfterUsageLimit !== undefined &&
         !held.resumeAfterUsageLimit.previousTurnIds.includes(delivery.turnId ?? ""),
-      resultPosted: held?.resumeAfterUsageLimit?.resultPosted,
+      outcome: held?.resumeAfterUsageLimit?.outcome,
     };
   };
   const postedPastLimit = await runPastLimit("Posted, then hit the limit", postedAtLimit.id);
   pass(
     "A run that posted its result before a usage limit keeps that with its message and does not fail when its continued turn ends with no text",
     postedPastLimit.continued &&
-      postedPastLimit.resultPosted === true &&
+      postedPastLimit.outcome === "shown" &&
       postedPastLimit.run.status === "succeeded" &&
       !postedPastLimit.run.error,
     postedPastLimit,
