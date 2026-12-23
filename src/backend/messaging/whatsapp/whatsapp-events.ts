@@ -55,7 +55,6 @@ const SILENT_KINDS: ReadonlySet<string> = new Set([
   "encEventResponseMessage",
   "keepInChatMessage",
   "pinInChatMessage",
-  "placeholderMessage",
   "messageHistoryNotice",
   "callLogMesssage",
 ]);
