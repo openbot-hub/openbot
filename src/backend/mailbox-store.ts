@@ -39,6 +39,7 @@ import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-e
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
+import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
 import {
   AttachmentFiles,
   type ExportedAttachmentFile,
@@ -172,6 +173,7 @@ export interface UsageLimitContinuation {
   workSteps: string;
   previousTurnIds: string[];
   recapSent?: true;
+  outcome?: RoutineRunOutcome;
 }
 
 interface PlanContinuationMarker {
@@ -5518,7 +5520,13 @@ function validUsageLimitState(value: unknown): boolean {
   if (value === undefined) return true;
   if (!isRecord(value)) return false;
   const { previousTurnIds, workSteps, turnId } = value;
-  return Array.isArray(previousTurnIds) && previousTurnIds.every(isString) && isString(turnId) && isString(workSteps);
+  return (
+    Array.isArray(previousTurnIds) &&
+    previousTurnIds.every(isString) &&
+    isString(turnId) &&
+    isString(workSteps) &&
+    (value.outcome === undefined || isRoutineRunOutcome(value.outcome))
+  );
 }
 
 function isStoredDelivery(value: unknown): value is StoredDelivery {

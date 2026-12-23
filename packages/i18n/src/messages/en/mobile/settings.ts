@@ -856,9 +856,20 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.open.detailAny": "Opens the chat",
   "mobile.settings.shortcuts.list.title": "List Agents",
   "mobile.settings.shortcuts.list.detail": "All agents, with voice and message buttons",
+  "mobile.settings.shortcuts.talk.description":
+    "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.message.description":
+    "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.",
+  "mobile.settings.shortcuts.open.description":
+    "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.list.description":
+    "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.",
+  "mobile.settings.shortcuts.message.parameter": "Message",
+  "mobile.settings.shortcuts.message.question": "What should it say?",
+  "mobile.settings.shortcuts.message.summary": "Send {message} to my agent",
   "mobile.settings.shortcuts.useWith": "Use with",
   "mobile.settings.shortcuts.actionButton.title": "Action Button",
-  "mobile.settings.shortcuts.actionButton.detail": "Settings > Action Button > Shortcut > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Settings > Action Button > Shortcut > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Shortcuts app",

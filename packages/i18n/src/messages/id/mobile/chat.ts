@@ -637,6 +637,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "Langsung · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Menampilkan setiap pemikiran dalam giliran ini",
   "mobile.chat.thinking.empty": "Tidak ada pemikiran untuk ditampilkan dalam giliran ini.",
+  "mobile.chat.thinking.notStarted": "Balasan belum dimulai.",
   "mobile.chat.thinking.latest": "Terbaru",
   "mobile.chat.thinking.showError": "Tampilkan kesalahan",
   "mobile.chat.thinking.hideError": "Sembunyikan kesalahan",
