@@ -917,17 +917,16 @@ export class RoutineStore {
 
   recheckAfterClockMovedBack(now: Date): string[] {
     const missesAhead = this.#missesAhead(now);
-    const changedOwners = new Set<string>();
-    for (const stored of this.#allActive()) {
+    const changedOwners = new Set(this.#undoPausedMissesAhead(missesAhead, now));
+    for (const stored of this.#scheduledRoutines(true)) {
       if (stored.trigger.schedule.kind === "once") continue;
       const firstMissed = missesAhead.get(stored.trigger.id);
-      const { id, ownerId, timezone, trigger } = this.#undoMissAhead(stored, firstMissed, now);
-      const next =
-        Date.parse(trigger.nextRunAt) > now.getTime()
-          ? nextRoutineOccurrence(trigger.schedule, timezone, now).toISOString()
-          : trigger.nextRunAt;
-      this.advanceTrigger(id, trigger.id, next);
-      if (firstMissed || next !== stored.trigger.nextRunAt) changedOwners.add(ownerId);
+      const routine = this.#undoMissAhead(stored, firstMissed, now);
+      const due = Date.parse(routine.trigger.nextRunAt);
+      const late = firstMissed !== undefined && due < now.getTime() - CLOCK_RECHECK_GRACE_MS;
+      if (late || due > now.getTime()) this.#skipMissedOf(routine, now);
+      if (firstMissed || this.getRoutine(stored.ownerId, stored.id)?.trigger.nextRunAt !== stored.trigger.nextRunAt)
+        changedOwners.add(stored.ownerId);
     }
     return [...changedOwners];
   }
@@ -945,10 +944,18 @@ export class RoutineStore {
     );
   }
 
+  #undoPausedMissesAhead(missesAhead: ReadonlyMap<string, string>, now: Date): string[] {
+    if (missesAhead.size === 0) return [];
+    return this.#scheduledRoutines(false).flatMap((routine) => {
+      const undone = this.#undoMissAhead(routine, missesAhead.get(routine.trigger.id), now);
+      return undone === routine ? [] : [routine.ownerId];
+    });
+  }
+
   #undoMissAhead(routine: OwnedRoutine, firstMissed: string | undefined, now: Date): OwnedRoutine {
     const { trigger } = routine;
     if (!firstMissed || trigger.schedule.kind === "once") return routine;
-    const restoresFirst = firstMissed < trigger.nextRunAt && firstMissed > routine.updatedAt;
+    const restoresFirst = routine.active && firstMissed < trigger.nextRunAt && firstMissed > routine.updatedAt;
     const nextRunAt = restoresFirst ? firstMissed : trigger.nextRunAt;
     const { commandPrefix, eventPrefix, routineAggregate, runAggregate, triggerTable, runTable } = this.tables;
     this.database.dispatch(
@@ -985,53 +992,56 @@ export class RoutineStore {
 
   skipMissed(now = new Date(), held?: RoutineHoldWindow): void {
     const missesAhead = this.#missesAhead(now);
-    for (const stored of this.#allActive()) {
-      const routine = this.#undoMissAhead(stored, missesAhead.get(stored.trigger.id), now);
-      const { missedPolicy, trigger } = routine;
-      const due = Date.parse(trigger.nextRunAt);
-      if (held && due >= held.since.getTime() && due <= held.until.getTime()) continue;
-      if (trigger.schedule.kind === "once") {
-        if (due <= now.getTime()) this.#settleMissedOnce(routine, now, missedPolicy);
-        continue;
-      }
-      if (due > now.getTime()) {
-        this.advanceTrigger(
-          routine.id,
-          trigger.id,
-          nextRoutineOccurrence(trigger.schedule, routine.timezone, now).toISOString(),
-        );
-        continue;
-      }
-      const endsAt = routine.endsAt ? Date.parse(routine.endsAt) : null;
-      if (endsAt !== null && due >= endsAt) continue;
-      const endPassed = endsAt !== null && endsAt <= now.getTime();
-      const missed = missedOccurrences(
-        trigger.schedule,
-        routine.timezone,
-        new Date(due),
-        endPassed ? new Date(endsAt - 1) : now,
-      );
-      const catchUp = missedPolicy === "run-once" && !endPassed;
-      const until = catchUp ? missed.previous : missed.last;
-      const next = catchUp ? missed.last : missed.next;
-      if (catchUp && this.#latestScheduledRun(trigger.id, missed.last.toISOString(), missed.last.toISOString())) {
-        this.advanceTrigger(routine.id, trigger.id, missed.next.toISOString());
-        continue;
-      }
-      if (!until) continue;
-      const recorded = this.#latestScheduledRun(trigger.id, trigger.nextRunAt, until.toISOString(), true);
-      if (recorded === until.toISOString()) {
-        this.advanceTrigger(routine.id, trigger.id, next.toISOString());
-        continue;
-      }
-      const first = recorded
-        ? nextRoutineOccurrence(trigger.schedule, routine.timezone, new Date(recorded))
-        : new Date(due);
-      const count = recorded
-        ? missedOccurrences(trigger.schedule, routine.timezone, first, until).count
-        : missed.count - (catchUp && !missed.truncated ? 1 : 0);
-      this.#recordMissed(routine, { first, until, count }, next);
+    this.#undoPausedMissesAhead(missesAhead, now);
+    for (const stored of this.#scheduledRoutines(true))
+      this.#skipMissedOf(this.#undoMissAhead(stored, missesAhead.get(stored.trigger.id), now), now, held);
+  }
+
+  #skipMissedOf(routine: OwnedRoutine, now: Date, held?: RoutineHoldWindow): void {
+    const { missedPolicy, trigger } = routine;
+    const due = Date.parse(trigger.nextRunAt);
+    if (held && due >= held.since.getTime() && due <= held.until.getTime()) return;
+    if (trigger.schedule.kind === "once") {
+      if (due <= now.getTime()) this.#settleMissedOnce(routine, now, missedPolicy);
+      return;
     }
+    if (due > now.getTime()) {
+      this.advanceTrigger(
+        routine.id,
+        trigger.id,
+        nextRoutineOccurrence(trigger.schedule, routine.timezone, now).toISOString(),
+      );
+      return;
+    }
+    const endsAt = routine.endsAt ? Date.parse(routine.endsAt) : null;
+    if (endsAt !== null && due >= endsAt) return;
+    const endPassed = endsAt !== null && endsAt <= now.getTime();
+    const missed = missedOccurrences(
+      trigger.schedule,
+      routine.timezone,
+      new Date(due),
+      endPassed ? new Date(endsAt - 1) : now,
+    );
+    const catchUp = missedPolicy === "run-once" && !endPassed;
+    const until = catchUp ? missed.previous : missed.last;
+    const next = catchUp ? missed.last : missed.next;
+    if (catchUp && this.#latestScheduledRun(trigger.id, missed.last.toISOString(), missed.last.toISOString())) {
+      this.advanceTrigger(routine.id, trigger.id, missed.next.toISOString());
+      return;
+    }
+    if (!until) return;
+    const recorded = this.#latestScheduledRun(trigger.id, trigger.nextRunAt, until.toISOString(), true);
+    if (recorded === until.toISOString()) {
+      this.advanceTrigger(routine.id, trigger.id, next.toISOString());
+      return;
+    }
+    const first = recorded
+      ? nextRoutineOccurrence(trigger.schedule, routine.timezone, new Date(recorded))
+      : new Date(due);
+    const count = recorded
+      ? missedOccurrences(trigger.schedule, routine.timezone, first, until).count
+      : missed.count - (catchUp && !missed.truncated ? 1 : 0);
+    this.#recordMissed(routine, { first, until, count }, next);
   }
 
   #settleMissedOnce(routine: OwnedRoutine, now: Date, missedPolicy: RoutineMissedPolicy | undefined): void {
@@ -1396,13 +1406,13 @@ export class RoutineStore {
     return isDynamicRecord(row) ? this.#run(row) : null;
   }
 
-  #allActive(): OwnedRoutine[] {
+  #scheduledRoutines(active: boolean): OwnedRoutine[] {
     return databaseRows(
       this.database.connection
         .prepare(
-          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = 1 AND ${this.#hasSchedule}`,
+          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = ? AND ${this.#hasSchedule}`,
         )
-        .all(),
+        .all(active ? 1 : 0),
     ).map((row) => this.#routine(row));
   }
 
@@ -1694,6 +1704,7 @@ type RunSource = Pick<OwnedRoutine, "id" | "ownerId" | "name" | "instruction">;
 
 const MISSED_WALK_LIMIT = ROUTINE_MISSED_COUNT_LIMIT + 1;
 const SKIPPED_ROWS_LIMIT = 20;
+const CLOCK_RECHECK_GRACE_MS = 120_000;
 const MISSED_AHEAD = "missed_count IS NOT NULL AND error IS NULL AND COALESCE(missed_until, scheduled_for) > ?";
 
 export interface SkippedRunRows {

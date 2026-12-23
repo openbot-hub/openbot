@@ -77,7 +77,9 @@ as usual. Runs that started, and skips that have a reason, stay.
 OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
 clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
 than 1 minute, the timer does the same check and calculates the next run of each repeating routine
-again. The timer wakes at least once a minute, so a restart is not necessary.
+again. The timer wakes at least once a minute, so a restart is not necessary. A restored time that is more
+than 2 minutes old follows the missed run setting of the routine, the same as at a start. Both checks also
+remove the false record of a paused routine, so it does not block a run after the routine is on again.
 
 ## How a routine can finish without a message
 

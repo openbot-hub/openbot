@@ -390,6 +390,59 @@ async function editAfterWrongClock(): Promise<void> {
   }
 }
 
+async function pausedDuringCorrection(repair: "start" | "recheck"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId } = fixture;
+    const routine = recordWrongClockMiss(fixture, "skip");
+    const corrected = new Date("2026-12-21T11:00:00Z");
+    runs.update({ agentId, routineId: routine.id, active: false }, corrected);
+    if (repair === "start") scheduler.skipMissed(corrected);
+    else scheduler.clockMovedBack(corrected);
+    assert.deepEqual(runs.listRuns(agentId, routine.id, 50, true), []);
+    assert.equal(runs.get(agentId, routine.id)?.active, false);
+    runs.update({ agentId, routineId: routine.id, active: true }, corrected);
+    await runCauseEffect(scheduler.processDue(new Date("2026-12-21T12:00:30Z")));
+    assert.equal(deliveryCount(fixture, routine), 1);
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function lateCorrectionWhileOpen(missedPolicy: "skip" | "run-once"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId } = fixture;
+    const routine = recordWrongClockMiss(fixture, missedPolicy);
+    const corrected = new Date("2026-12-21T15:00:00Z");
+    scheduler.clockMovedBack(corrected);
+    await runCauseEffect(scheduler.processDue(corrected));
+    const all = runs.listRuns(agentId, routine.id, 50, true);
+    assert.equal(all.length, 1);
+    assert.deepEqual(all[0]?.missed, missedPolicy === "skip" ? { count: 1, until: null } : undefined);
+    assert.equal(deliveryCount(fixture, routine), missedPolicy === "skip" ? 0 : 1);
+    assert.equal(runs.get(agentId, routine.id)?.trigger.nextRunAt, NEXT_WEEKLY_DUE);
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function dueDuringCorrection(): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { scheduler } = fixture;
+    const routine = recordWrongClockMiss(fixture, "skip");
+    const noticed = new Date("2026-12-21T12:00:50Z");
+    scheduler.clockMovedBack(noticed);
+    await runCauseEffect(scheduler.processDue(noticed));
+    assert.equal(deliveryCount(fixture, routine), 1, "A run that is due during the check starts.");
+  } finally {
+    fixture.close();
+  }
+}
+
 async function withClock(run: (setClock: (at: Date) => void) => Promise<void>): Promise<void> {
   const RealDate = Date;
   const realNow = Date.now;
@@ -901,7 +954,11 @@ async function verify() {
     for (const policy of ["skip", "run-once"] as const) {
       await runCase(`wrong clock, restart before the due time, ${policy}`, () => wrongClockBeforeDue(policy));
       await runCase(`wrong clock, restart after the due time, ${policy}`, () => wrongClockAfterDue(policy));
+      await runCase(`wrong clock, late correction while open, ${policy}`, () => lateCorrectionWhileOpen(policy));
     }
+    await runCase("wrong clock, due during the correction", dueDuringCorrection);
+    await runCase("wrong clock, paused routine at the next start", () => pausedDuringCorrection("start"));
+    await runCase("wrong clock, paused routine at the correction", () => pausedDuringCorrection("recheck"));
     await runCase("wrong clock, edit before the next start", editAfterWrongClock);
     await runCase("clock correction while OpenBot stays open", correctedWhileOpen);
     await runCase("a reactivated one-time trigger finishes at its recorded time", reactivatedOnce);
@@ -928,7 +985,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 31 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 36 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);
