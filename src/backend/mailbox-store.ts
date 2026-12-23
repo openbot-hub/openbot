@@ -1740,11 +1740,24 @@ export class MailboxStore {
   }
 
   openTeammateRequestIds(agentId: string, turnId: string): string[] {
+    return this.#openRequestIdsOfTurn(agentId, turnId, (delivery) => delivery.replyToMessageId === null);
+  }
+
+  openRequestIdsWithFollowUps(agentId: string, turnId: string): string[] {
+    return this.#openRequestIdsOfTurn(
+      agentId,
+      turnId,
+      ({ messageId, sender, replyToMessageId }) =>
+        replyToMessageId === null || (sender.kind === "agent" && this.chainOriginAgentId(messageId) === sender.agentId),
+    );
+  }
+
+  #openRequestIdsOfTurn(agentId: string, turnId: string, isRequest: (delivery: QueueDelivery) => boolean): string[] {
     return this.findDeliveriesByTurn(agentId, turnId).flatMap(({ delivery, channelId }) =>
       delivery.sender.kind === "agent" &&
       delivery.sender.agentId !== agentId &&
       channelId === undefined &&
-      delivery.replyToMessageId === null &&
+      isRequest(delivery) &&
       this.expectsReply(delivery.messageId) &&
       !this.hasReplyFrom(agentId, delivery.messageId)
         ? [delivery.messageId]

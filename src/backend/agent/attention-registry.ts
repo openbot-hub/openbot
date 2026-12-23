@@ -866,6 +866,7 @@ export interface AttentionRegistryOptions {
   agentName?(agentId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
+  promptDetached?(requestId: RequestId): void;
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
@@ -922,6 +923,7 @@ export class AttentionRegistry {
   readonly #agentName: (agentId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
+  readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
@@ -972,6 +974,7 @@ export class AttentionRegistry {
     this.#agentName = options.agentName ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
+    this.#promptDetached = options.promptDetached;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
@@ -3765,6 +3768,7 @@ export class AttentionRegistry {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
       }
     }
+    this.#promptDetached?.(requestId);
     this.#emitRuntimeSnapshot();
     return true;
   }

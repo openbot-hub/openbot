@@ -75,15 +75,16 @@ const runStep = (threadId, turnId, input) => {
   log({ kind: "input", threadId, turnId, step: step ?? null, text });
   const call = step ? read(PLAN)[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
-  if (call.hold) {
-    const poll = setInterval(() => {
-      if (!read(RELEASED).includes(step)) return;
-      clearInterval(poll);
-      finish(threadId, turnId, call.text);
-    }, 20);
-    return;
-  }
-  runTool(threadId, turnId, step, call, [...text.matchAll(/Message ID: (\\S+)/g)].at(-1)?.[1] ?? "none");
+  const run = () =>
+    call.tool
+      ? runTool(threadId, turnId, step, call, [...text.matchAll(/Message ID: (\\S+)/g)].at(-1)?.[1] ?? "none")
+      : finish(threadId, turnId, call.text);
+  if (!call.hold) return run();
+  const poll = setInterval(() => {
+    if (!read(RELEASED).includes(step)) return;
+    clearInterval(poll);
+    run();
+  }, 20);
 };
 const runTool = (threadId, turnId, step, call, messageId) => {
   const args = JSON.parse(JSON.stringify(call.args).replaceAll("$MESSAGE_ID", messageId));
@@ -124,6 +125,19 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       return runStep(params.threadId, turnId, params.input);
+    }
+    case "turn/steer": {
+      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
+      const refuse = () => write({ id: message.id, error: { code: -32601, message: "Method not found: turn/steer" } });
+      if (!step || !read(PLAN)[step]?.holdSteer) return refuse();
+      log({ kind: "steer", step });
+      const poll = setInterval(() => {
+        if (!read(RELEASED).includes(step)) return;
+        clearInterval(poll);
+        refuse();
+      }, 20);
+      return;
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -167,6 +181,11 @@ interface ToolLog {
   error: unknown;
 }
 
+interface SteerLog {
+  kind: "steer";
+  step: string;
+}
+
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
   listTabs: () => [],
@@ -199,7 +218,7 @@ async function waitFor<T>(subject: string, read: () => T | null | undefined | fa
   }
 }
 
-function logs(): (InputLog | ToolLog)[] {
+function logs(): (InputLog | ToolLog | SteerLog)[] {
   try {
     return completeLines(readFileSync(fakeLog, "utf8"))
       .filter(Boolean)
@@ -225,6 +244,8 @@ const stepInput = (step: string) =>
 interface ToolStep {
   tool: string;
   args: unknown;
+  hold?: true;
+  holdSteer?: true;
 }
 const plan: Record<string, { hold: true; text?: string } | ToolStep> = {};
 const released: string[] = [];
@@ -237,6 +258,21 @@ const release = (step: string) => {
   savePlan();
 };
 savePlan();
+
+const ANSWER_LIMIT_MS = 10 * 60_000;
+const answerLimits = new Set<() => void>();
+const startTimer = globalThis.setTimeout;
+globalThis.setTimeout = new Proxy(startTimer, {
+  apply: (target, _self, input: Parameters<typeof startTimer>) => {
+    const [run, delay] = input;
+    if (delay === ANSWER_LIMIT_MS && typeof run === "function") answerLimits.add(() => run());
+    return target(...input);
+  },
+});
+const endAnswerLimits = () => {
+  for (const run of answerLimits) run();
+  answerLimits.clear();
+};
 
 const report: { label: string; checks: { scenario: string; name: string; passed: boolean; detail?: string }[] } = {
   label,
@@ -471,6 +507,14 @@ try {
         card !== -1 && card < forwarded && forwarded < sentResult,
         `${card}, ${forwarded}, ${sentResult}`,
       );
+      const page = await runCauseEffect(agents.readConversationPageFor(worker.id, PERSON.id));
+      const shown = (list: readonly { id: string }[]) =>
+        JSON.stringify(list.map(({ id }) => id).filter((id) => page.messages.some((message) => message.id === id)));
+      check(
+        "A loaded page has the order of the live chat",
+        shown(page.messages) === shown(messages),
+        `${shown(page.messages)} ${shown(messages)}`,
+      );
       check(
         "The forwarded question belongs to the turn of the card",
         messages[card]?.turnId !== undefined && messages[card]?.turnId === messages[forwarded]?.turnId,
@@ -535,6 +579,95 @@ try {
         confirmations.length === 1 && confirmations[0]?.text.includes('"Red"') === true,
         JSON.stringify(confirmations).slice(0, 300),
       );
+    }),
+
+    scenario("follow-up request", async (check) => {
+      const [lead, worker] = [await create("Lead10"), await create("Worker10")];
+      plan["f-lead"] = ask(worker.id, "f-work");
+      savePlan();
+      await send(lead.id, "STEP:f-lead");
+      const result = await waitFor("the first result", () =>
+        fromAgent(lead.id, worker.id).find(
+          (delivery) => delivery.replyToMessageId !== null && delivery.status === "completed",
+        ),
+      );
+      plan["f-again"] = {
+        tool: "send_message",
+        args: {
+          recipientAgentIds: [worker.id],
+          text: "Now paint the door. STEP:f-ask",
+          replyToMessageId: result.messageId,
+        },
+      };
+      plan["f-ask"] = question("f-answer");
+      plan["f-answer"] = answerTool(["Blue"]);
+      savePlan();
+      await send(lead.id, "STEP:f-again");
+      await promptOf(worker.id);
+      const answered = await stepResult("f-ask", WAIT_MS).catch(() => null);
+      check(
+        "A question in follow-up work reaches the requester",
+        answered?.text.includes("Blue") === true,
+        answered?.text,
+      );
+      await closeCards(worker.id);
+      await idle(worker.id);
+      await idle(lead.id);
+    }),
+
+    scenario("question after a helper's reply", async (check) => {
+      const [worker, helper] = [await create("Worker11"), await create("Helper11")];
+      plan["h-worker"] = ask(helper.id, "h-helper");
+      plan["h-helper"] = {
+        tool: "send_message",
+        args: { recipientAgentIds: [worker.id], text: "Done. STEP:h-ask", replyToMessageId: "$MESSAGE_ID" },
+      };
+      plan["h-ask"] = question("h-wake");
+      savePlan();
+      await send(worker.id, "STEP:h-worker");
+      const prompt = await promptOf(worker.id);
+      await idle(helper.id);
+      check(
+        "The question does not go to an agent that only helped",
+        fromAgent(helper.id, worker.id).length === 1 && stepInput("h-wake") === null,
+      );
+      await answerCard(prompt, "Red");
+      await stepResult("h-ask");
+      await idle(worker.id);
+    }),
+
+    scenario("person answers during a steer", async (check) => {
+      const [lead, worker, other] = [await create("Lead12"), await create("Worker12"), await create("Other12")];
+      plan["d-other"] = ask(lead.id, "d-busy");
+      plan["d-lead"] = ask(worker.id, "d-ask");
+      plan["d-ask"] = { ...question("d-wake"), hold: true };
+      plan["d-wake"] = { ...answerTool(["Blue"]), holdSteer: true };
+      plan["d-busy"] = { hold: true };
+      savePlan();
+      await send(lead.id, "STEP:d-lead");
+      await waitFor("the request", () => fromAgent(worker.id, lead.id)[0]);
+      await idle(lead.id);
+      await send(other.id, "STEP:d-other");
+      await waitFor("the lead's own turn", () => stepInput("d-busy"));
+      release("d-ask");
+      const prompt = await promptOf(worker.id);
+      const steered = await waitFor(
+        "the steer",
+        () => logs().some((entry) => entry.kind === "steer" && entry.step === "d-wake"),
+        WAIT_MS,
+      ).catch(() => false);
+      check("The question goes into the running turn", steered);
+      await answerCard(prompt, "Red");
+      await stepResult("d-ask");
+      release("d-wake");
+      release("d-busy");
+      await idle(worker.id);
+      await waitFor("the automatic result", () =>
+        fromAgent(lead.id, worker.id).some((delivery) => delivery.replyToMessageId !== null),
+      );
+      await idle(lead.id);
+      await idle(other.id);
+      check("A question that closed during the steer starts no turn", stepInput("d-wake") === null);
     }),
 
     scenario("person-only cards", async (check) => {
@@ -643,6 +776,32 @@ try {
       await idle(lead.id);
     }),
   ]);
+
+  await scenario("answer limit", async (check) => {
+    const [lead, worker] = [await create("Lead13"), await create("Worker13")];
+    plan["l-lead"] = ask(worker.id, "l-ask");
+    plan["l-ask"] = question("l-wake");
+    plan["l-busy"] = { hold: true };
+    savePlan();
+    await send(lead.id, "STEP:l-lead");
+    await send(lead.id, "STEP:l-busy");
+    await promptOf(worker.id);
+    await waitFor("the lead's own turn", () => stepInput("l-busy"));
+    const queued = await waitFor(
+      "the queued wake",
+      () => fromAgent(lead.id, worker.id).find((delivery) => delivery.status === "queued"),
+      WAIT_MS,
+    ).catch(() => null);
+    endAnswerLimits();
+    await stepResult("l-ask");
+    await idle(worker.id);
+    release("l-busy");
+    await idle(lead.id);
+    check(
+      "A question whose answer limit ended starts no turn",
+      queued !== null && inputsWith("STEP:l-wake").length === 0,
+    );
+  });
 
   await scenario("restart", async (check) => {
     const [lead, worker] = [await create("Lead8"), await create("Worker8")];

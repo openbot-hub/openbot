@@ -50,6 +50,7 @@ export interface QueueControlsHooks {
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
   personAnswers(delivery: QueueDelivery): readonly string[];
+  steerRestored(deliveryId: string): void;
   chatGuidance: ChatGuidance;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
   runningSession(agent: AgentSummary, threadId: string | null, turnId: string): string | undefined;
@@ -416,6 +417,7 @@ export class QueueControls {
             toQueueOperationFailed,
             Effect.andThen(
               queueStep(() => {
+                this.#hooks.steerRestored(input.deliveryId);
                 this.#mailboxSync.syncMailboxMessages(liveSnapshot());
                 this.#mailboxSync.emitQueue(agent.id);
                 this.#drain.scheduleDrain(agent.id);

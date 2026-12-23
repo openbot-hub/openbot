@@ -117,6 +117,23 @@ export class TeammateQuestionRelay {
     }
   }
 
+  detached(requestId: RequestId): void {
+    for (const [messageId, wake] of this.#wakes) {
+      if (wake.requestId !== requestId || !this.#stillQueued(wake.deliveryIds)) continue;
+      this.#wakes.delete(messageId);
+      this.#cancelQueued(wake.requesterAgentId, wake.deliveryIds);
+    }
+  }
+
+  steerRestored(deliveryId: string): void {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (!delivery || !this.#mailbox.isTeammateQuestion(deliveryId)) return;
+    const wake = this.#wakes.get(delivery.messageId);
+    if (wake && this.#attention.teammateQuestion(wake.requestId)) return;
+    this.#wakes.delete(delivery.messageId);
+    this.#cancelQueued(delivery.recipientAgentId, [deliveryId]);
+  }
+
   cancelFromEarlierRun(): void {
     for (const { agentId, deliveryId } of this.#mailbox.queuedTeammateQuestions())
       this.#mailbox.cancelNow(agentId, deliveryId);
@@ -162,7 +179,7 @@ export class TeammateQuestionRelay {
   #waitingRequests({ agentId, turnId, publicThreadId }: TeammateQuestion): string[] {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.some(({ delivery }) => delivery.sender.kind === "user")) return [];
-    const requestIds = this.#mailbox.openTeammateRequestIds(agentId, turnId);
+    const requestIds = this.#mailbox.openRequestIdsWithFollowUps(agentId, turnId);
     if (requestIds.length > 0) return requestIds;
     const taskId = this.#hooks.taskForThread(publicThreadId);
     return taskId === null ? [] : this.#mailbox.openRequestsHeldByTask(agentId, taskId);
