@@ -204,6 +204,14 @@ from a bridge, read the question with [`pending`](#get-v1agentsagentidpending) a
 `202 { "messageId": string, "deliveries": [{ "id": string, "recipientAgentId": string,
 "status": string, "position": number | null }] }`.
 
+`202` means that the message is in the queue, not that the agent got it. When the agent's provider
+needs a sign-in, the message waits in the queue, the user's phone gets one notice, and the message
+starts after the sign-in. To see if it ended, read its
+[delivery](#get-v1agentsagentiddeliveriesdeliveryid). When the provider does not start for another
+reason, OpenBot does not store the message and returns `500 { "error": string }` with the reason,
+with secrets masked. Send it again with the same `clientMessageId`. An `error` of `internal error`
+means that OpenBot has no reason to show; its log has the details.
+
 Keep `clientMessageId` (1–128 characters) stable when you retry the same message. The normal queue
 returns the first receipt for that agent and key for 24 hours, including after a restart. Use a new
 key for new work. Attachments are not supported by this route.

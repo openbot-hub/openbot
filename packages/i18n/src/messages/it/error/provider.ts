@@ -529,6 +529,10 @@ export const messages = {
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. Invia di nuovo il messaggio. Se questo avviso ricompare, apri le impostazioni dell'agente e avvia una nuova chat.",
   "error.provider.codexContextRestarted":
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio.",
+  "error.provider.codexCompactionRefused":
+    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. L'agente può dimenticare i dettagli meno recenti. Invia di nuovo il messaggio. Se questo avviso ricompare, avvia una nuova chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio. L'agente può dimenticare i dettagli meno recenti.",
   "error.provider.claudeApiKeyNoCredit":
     "La chiave API di Anthropic non ha credito API. Un piano Claude non paga le richieste fatte con una chiave API. Aggiungi credito nella Anthropic Console, oppure accedi a Claude nelle Impostazioni e seleziona l'account Claude nel menu dei modelli dell'agente.",
   "error.provider.claudeAccountNoCredit":

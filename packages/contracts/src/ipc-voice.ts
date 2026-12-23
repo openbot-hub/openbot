@@ -7,8 +7,8 @@ export const VOICE_AUDIO_LIMITS = {
   bitsPerSample: 16,
   maximumSeconds: 600,
   maximumWavBytes: 19_200_044,
-  maximumRecordingBytes: 1_048_576,
-  maximumVoiceMessageWavBytes: 3_840_044,
+  maximumRecordingBytes: 4_194_304,
+  maximumVoiceMessageWavBytes: 14_942_208,
 } as const;
 
 export interface VoiceAudioSetting {

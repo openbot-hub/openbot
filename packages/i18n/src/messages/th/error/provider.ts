@@ -457,6 +457,10 @@ export const messages = {
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เปิดการตั้งค่าของเอเจนต์และเริ่มแชทใหม่",
   "error.provider.codexContextRestarted":
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว",
+  "error.provider.codexCompactionRefused":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว เอเจนต์อาจลืมรายละเอียดเก่า ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เริ่มแชทใหม่",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว เอเจนต์อาจลืมรายละเอียดเก่า",
   "error.provider.claudeApiKeyNoCredit":
     "ยอดเครดิตของ Anthropic API key ต่ำเกินไป แพ็กเกจ Claude ไม่ได้จ่ายค่าคำขอที่ใช้ API key เพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชี Claude ในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeAccountNoCredit":

@@ -40,6 +40,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL รูปประจำตัวของบัญชีไม่ถูกต้อง",
   "error.team.serverNameLength": "ชื่อเซิร์ฟเวอร์ต้องมี {min} ถึง {max} อักขระ",
   "error.team.serverNameHostname": "ชื่อเซิร์ฟเวอร์ต้องสร้างชื่อโฮสต์สาธารณะที่ถูกต้องได้",
+  "error.team.serverNameControlCharacters": "ลบการขึ้นบรรทัดใหม่และอักขระควบคุมออกจากชื่อเซิร์ฟเวอร์",
   "error.team.usernameInvalid": "ชื่อผู้ใช้ต้องมี 3 ถึง 32 ตัวอักษร ตัวเลข จุด ขีดกลาง หรือขีดล่าง",
   "error.team.passwordLength": "รหัสผ่านต้องมี 12 ถึง 256 อักขระ",
   "error.team.bindFailed": "ไม่สามารถผูก API ของทีม",

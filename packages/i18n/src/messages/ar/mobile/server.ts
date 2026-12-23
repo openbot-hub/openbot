@@ -2761,6 +2761,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "الرصيد",
   "mobile.server.googleApps.addCredits": "إضافة أرصدة",
   "mobile.server.googleApps.addCreditsHint": "انقل أرصدة من حسابك إلى هذا الخادم.",
+  "mobile.server.googleApps.noBuyInApp": "لا يمكنك شراء أرصدة في التطبيق.",
   "mobile.server.googleApps.limitSection": "الحد الشهري للأرصدة",
   "mobile.server.googleApps.limit": "الحد الشهري للأرصدة",
   "mobile.server.googleApps.limitAmount": "الحد",

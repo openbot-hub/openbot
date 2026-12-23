@@ -76,6 +76,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "提供方未能壓縮此對話，正在重試。此對話中的新訊息會等待壓縮結束。如果壓縮不能很快結束，OpenBot 會停止它並發送你的訊息。",
   "error.backend.contextCompactionFailed": "壓縮此對話失敗。對話沒有變化。等待中的訊息現在會發送給智慧體。",
+  "error.backend.contextCompactionRefused":
+    "{provider} 拒絕壓縮此對話。對話沒有變化。等待中的訊息現在會發送給智慧體。選擇「馬上壓縮」重試，或開始新對話。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} 拒絕壓縮此對話。此對話的壓縮連續失敗了兩次，因此 OpenBot 停止自動壓縮它。選擇「馬上壓縮」重試，或開始新對話。",
   "error.backend.contextCompactionTimedOut":
     "壓縮此對話超時，因此 OpenBot 已停止它。對話沒有變化。等待中的訊息現在會發送給智慧體。",
   "error.backend.providerModelAtCapacity":
@@ -301,7 +305,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此伺服器已用完本月 Google 應用的點數上限。所有者或管理員可以在「伺服器設定 > Google 應用」中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此伺服器已用完本月 Google 應用的免費呼叫，且點數不足，無法繼續呼叫。新的免費呼叫將於下個月開始。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
+    "{service} 已停止：此伺服器的點數不足，無法繼續呼叫 Google 應用。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} 已停止：此伺服器已用完本月 Google 應用的免費呼叫，且點數不足，無法繼續呼叫。新的免費呼叫將於下個月開始。所有者或管理員可以在電腦上的「伺服器設定 > Google 應用」中購買點數。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 現在無法取得 {service} 呼叫所需的點數。請稍後重試。",
   "error.backend.googleAppsMonthlyLimit": "此伺服器本月已沒有付費的 Google 應用呼叫。請新增點數，然後重試。",
   "error.backend.googleCalendarWithheld":

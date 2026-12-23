@@ -206,6 +206,11 @@ export const messages = {
   "settings.agentModels.changeOnModel": "Agents op {model} wijzigen",
   "settings.agentModels.change": { one: "{count} agent wijzigen", other: "{count} agents wijzigen" },
   "settings.agentModels.newModel": "Nieuw model",
+  "settings.agentModels.keepEffort": "Huidig behouden",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent krijgt {effort}, omdat {model} het huidige denkniveau niet heeft.",
+    other: "{count} agents krijgen {effort}, omdat {model} hun huidige denkniveau niet heeft.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent gebruikt het al.",
     other: "{count} agents gebruiken het al.",

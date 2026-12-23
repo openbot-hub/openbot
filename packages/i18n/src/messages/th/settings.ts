@@ -193,6 +193,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "เปลี่ยนเอเจนต์ที่ใช้ {model}",
   "settings.agentModels.change": { other: "เปลี่ยนเอเจนต์ {count} ตัว" },
   "settings.agentModels.newModel": "โมเดลใหม่",
+  "settings.agentModels.keepEffort": "คงระดับปัจจุบัน",
+  "settings.agentModels.effortReplaced": {
+    other: "เอเจนต์ {count} ตัวจะใช้ระดับ {effort} เพราะ {model} ไม่มีระดับความพยายามปัจจุบันของเอเจนต์",
+  },
   "settings.agentModels.alreadyUse": { other: "เอเจนต์ {count} ตัวใช้อยู่แล้ว" },
   "settings.agentModels.cannotUse": { other: "เอเจนต์ {count} ตัวทำงานเฉพาะในโฟลเดอร์ของตนและใช้โมเดลนี้ไม่ได้" },
   "settings.agentModels.changed": { other: "เปลี่ยนเอเจนต์ {count} ตัวเป็น {model} แล้ว" },

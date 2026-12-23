@@ -1086,7 +1086,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 const noticeName = () => railName(endpointsHidden() ? endpointStatus().id : provider, t);
                 const modelEnabled = (model: PickerModel) =>
                   modelAvailable(model) && (accountId() === null || available()) && !workspaceOnlyBlocked(model);
-                const effortLocked = () => !available();
+                const speedLocked = () => props.disabled === true || !available();
                 const headingSpent = createMemo(() => (available() ? entrySpentWindow(key) : undefined));
                 const pickerModelOption = (model: PickerModel | undefined) =>
                   model && modelOption(model.provider, model.id);
@@ -1095,6 +1095,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   const list = main().filter(modelEnabled);
                   return list.find((model) => model.id === railDefaultModel(provider)) ?? list[0];
                 });
+                const savesEffortAlone = () => ownsSelection() && !effortModel()?.variants.length;
+                const effortLocked = () => props.disabled === true || (!available() && !savesEffortAlone());
                 const effortOption = () => (ownsSelection() ? selectedModel() : pickerModelOption(effortModel()));
                 const effortLimit = () => {
                   const option = effortOption();
@@ -1152,7 +1154,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     : option?.defaultReasoningEffort;
                 };
                 function chooseEffort(id: string): void {
-                  if (props.disabled || effortLocked() || id === effortValue()) return;
+                  if (effortLocked() || id === effortValue()) return;
                   const model = effortModel();
                   if (model?.variants.length) {
                     if (ownsSelection()) props.onChange(id, model.provider, chosenAccount(model.provider, accountId()));
@@ -1416,6 +1418,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           placement={effortLimit() ? "bottom-end" : undefined}
                           value={effortOptions().find((option) => !option.locked && option.id === effortValue())}
                           onChange={(option) => option && chooseEffort(option.id)}
+                          disabled={effortLocked()}
                           itemComponent={(item) => (
                             <SelectItem item={item.item}>
                               <span class="provider-model-effort-item">
@@ -1427,11 +1430,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             </SelectItem>
                           )}
                         >
-                          <SelectTrigger
-                            size="sm"
-                            aria-label={t("provider.picker.effortLabel")}
-                            disabled={effortLocked()}
-                          >
+                          <SelectTrigger size="sm" aria-label={t("provider.picker.effortLabel")}>
                             <SelectValue<EffortChoice>>
                               {(state) => state.selectedOption()?.name ?? t("provider.picker.selectEffort")}
                             </SelectValue>
@@ -1478,8 +1477,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           value={SPEED_OPTIONS[speed()]}
                           sameWidth={false}
                           placement="bottom-end"
+                          disabled={speedLocked()}
                           onChange={(option) => {
-                            if (!option || option.id === savedSpeed() || props.disabled || effortLocked()) return;
+                            if (!option || option.id === savedSpeed() || speedLocked()) return;
                             props.onFastModeChange?.(option.id !== "standard", option.id === "ultrafast");
                           }}
                           itemComponent={(item) => (
@@ -1491,11 +1491,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             </SelectItem>
                           )}
                         >
-                          <SelectTrigger
-                            size="sm"
-                            aria-label={t("provider.picker.speed")}
-                            disabled={props.disabled || effortLocked()}
-                          >
+                          <SelectTrigger size="sm" aria-label={t("provider.picker.speed")}>
                             <SelectValue<SpeedOption>>
                               {(state) => {
                                 const option = state.selectedOption();
@@ -1571,7 +1567,7 @@ interface FixedModelSettings {
   fast: boolean;
 }
 
-function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
+export function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
   if (model?.provider !== "cursor") return null;
   const params = /\[([^\]]*)\]$/u.exec(model.id)?.[1];
   if (!params) return null;

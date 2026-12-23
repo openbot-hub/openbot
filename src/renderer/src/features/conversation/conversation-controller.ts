@@ -189,6 +189,7 @@ export function createStableConversationState(
         link?: string;
         details?: string;
         notice?: true;
+        compactionRefusal?: true;
         retry?: { offer: TurnRetryOffer; provider: string | null };
       }
     >

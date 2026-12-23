@@ -218,6 +218,12 @@ export const messages = {
     other: "Alterar {count} agentes",
   },
   "settings.agentModels.newModel": "Novo modelo",
+  "settings.agentModels.keepEffort": "Manter o atual",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa para {effort}, porque {model} não tem o esforço atual dele.",
+    many: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+    other: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente já o usa.",
     many: "{count} agentes já o usam.",

@@ -144,6 +144,10 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
+export function isCodexRefusedCompaction(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /^Error running remote compact task: unexpected status 403\b/u.test(message);
+}
+
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
 }
@@ -256,6 +260,10 @@ function isMissingOpenCodeSession(provider: AgentProvider, message: string): boo
   return provider === "opencode" && /\bInvalid params: session not found: \S/.test(message);
 }
 
+export function isLostSessionRefusal(provider: AgentProvider, message: string): boolean {
+  return isMissingClaudeSession(provider, message) || isMissingOpenCodeSession(provider, message);
+}
+
 function reachedSessionTurnLimit(message: string): boolean {
   return /\bsession_turn_limit_exceeded\b|\bhas reached \d+ model turns\b/iu.test(message);
 }
@@ -325,6 +333,8 @@ export function refusedSessionFailure(
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
+  if (isCodexRefusedCompaction(provider, message))
+    return sourceText("error.provider.codexCompactionRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
   if (isCodexUnreadableAudio(provider, message)) return sourceText("error.provider.codexAudioUnreadable");
   if (isImageTooSmallDiagnostic(message))

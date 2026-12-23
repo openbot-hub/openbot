@@ -2095,6 +2095,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "残高",
   "mobile.server.googleApps.addCredits": "クレジットを追加",
   "mobile.server.googleApps.addCreditsHint": "アカウントのクレジットをこのサーバーに移します。",
+  "mobile.server.googleApps.noBuyInApp": "アプリ内ではクレジットを購入できません。",
   "mobile.server.googleApps.limitSection": "月間クレジット上限",
   "mobile.server.googleApps.limit": "月間クレジット上限",
   "mobile.server.googleApps.limitAmount": "上限",

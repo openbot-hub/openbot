@@ -220,6 +220,15 @@ export const messages = {
     other: "تغيير {count} وكيل",
   },
   "settings.agentModels.newModel": "النموذج الجديد",
+  "settings.agentModels.keepEffort": "الإبقاء على الحالي",
+  "settings.agentModels.effortReplaced": {
+    zero: "{count} وكيل سينتقل إلى {effort}، لأن {model} لا يوفر مستوى جهده الحالي.",
+    one: "{count} وكيل سينتقل إلى {effort}، لأن {model} لا يوفر مستوى جهده الحالي.",
+    two: "{count} وكيلان سينتقلان إلى {effort}، لأن {model} لا يوفر مستوى جهدهما الحالي.",
+    few: "{count} وكلاء سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+    many: "{count} وكيلًا سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+    other: "{count} وكيل سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+  },
   "settings.agentModels.alreadyUse": {
     zero: "{count} وكيل يستخدمه بالفعل.",
     one: "{count} وكيل يستخدمه بالفعل.",

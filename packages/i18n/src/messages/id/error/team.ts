@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL avatar akun tidak valid.",
   "error.team.serverNameLength": "Nama server harus terdiri dari {min} hingga {max} karakter.",
   "error.team.serverNameHostname": "Nama server harus menghasilkan nama host publik yang valid.",
+  "error.team.serverNameControlCharacters": "Hapus jeda baris dan karakter kontrol dari nama server.",
   "error.team.usernameInvalid":
     "Nama pengguna harus terdiri dari 3 hingga 32 karakter berupa huruf, angka, titik, tanda hubung, atau garis bawah.",
   "error.team.passwordLength": "Kata sandi harus terdiri dari 12 hingga 256 karakter.",

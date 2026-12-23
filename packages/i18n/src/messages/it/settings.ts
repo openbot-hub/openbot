@@ -220,6 +220,12 @@ export const messages = {
     other: "Cambia {count} agenti",
   },
   "settings.agentModels.newModel": "Nuovo modello",
+  "settings.agentModels.keepEffort": "Mantieni quello attuale",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa a {effort}, perché {model} non ha il suo livello di impegno attuale.",
+    many: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+    other: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente lo usa già.",
     many: "{count} agenti lo usano già.",
