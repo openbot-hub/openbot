@@ -1226,6 +1226,7 @@ export function ConversationTimeline() {
                       (candidate) =>
                         candidate.turnId === turnId &&
                         candidate.author === "agent" &&
+                        !candidate.exchange &&
                         (candidate.attachments ?? []).some((attachment) => attachment.name === name),
                     )
                   );
