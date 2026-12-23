@@ -212,9 +212,9 @@ export function SignInScreen(props: SignInScreenProps) {
   }
 
   function leaveAppSignIn(startOther: () => void) {
-    if (step() === "approved") return;
     if (step() === "waiting") cancel();
-    else setStep("start");
+    else if (step() === "expired") setStep("start");
+    else return;
     startOther();
   }
 
