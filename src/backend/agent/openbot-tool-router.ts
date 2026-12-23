@@ -4576,13 +4576,13 @@ export class OpenBotToolRouter {
 
   #sidebarUnpinForTurn(agentId: string, turnId: string, threadId: string): SidebarChatUnpin | null {
     const unpin = this.#sidebarUnpin;
-    if (
-      !unpin ||
-      !this.#requestedInPersonChat(agentId, turnId, threadId) ||
-      this.#mailbox.turnServesExternalChat(agentId, turnId)
-    )
-      return null;
+    if (!unpin) return null;
     return (chat) => {
+      if (
+        !this.#requestedInPersonChat(agentId, turnId, threadId) ||
+        this.#mailbox.turnServesExternalChat(agentId, turnId)
+      )
+        return Effect.void;
       const [requester, ...others] = this.#allSentHere(agentId, turnId)
         ? [SIGNED_OUT_CHANNEL_MEMBER_ID]
         : this.#turnRequesters(agentId, turnId);
