@@ -32,8 +32,8 @@ export function withBrowserSetupHint(result: unknown): DynamicRecord | null {
 }
 
 function nextStep(refusal: DynamicRecord): string | null {
-  if (isSetupRefusal(refusal)) return leftTabOpen(refusal) ? TURN_ON_BY_HAND + TAB_LEFT_OPEN : TURN_ON_BY_HAND;
-  return leftPromptOpen(refusal.detail) ? FIND_OPEN_PROMPT : null;
+  const step = isSetupRefusal(refusal) ? TURN_ON_BY_HAND : leftPromptOpen(refusal.detail) ? FIND_OPEN_PROMPT : null;
+  return step !== null && leftTabOpen(refusal) ? step + TAB_LEFT_OPEN : step;
 }
 
 function leftPromptOpen(detail: unknown): boolean {

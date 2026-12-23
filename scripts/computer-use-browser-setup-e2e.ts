@@ -20,7 +20,7 @@ const PROMPT_OPEN = "closed its pending connection, but the prompt can still be 
 const UNANSWERED =
   'the browser\'s "Allow remote debugging?" prompt was not answered within 120 s; the driver closed its pending connection and the prompt, and changed nothing else';
 
-type Expected = "turn-on" | "turn-on-and-tab" | "find-prompt" | "driver";
+type Expected = "turn-on" | "turn-on-and-tab" | "find-prompt" | "find-prompt-and-tab" | "driver";
 
 interface RefusalCase {
   code: string;
@@ -96,11 +96,14 @@ const CASES: Record<string, RefusalCase> = {
   promptAfterFirstSetup: {
     code: "browser_consent_required",
     message: UNANSWERED,
-    detail: {
-      setup_cleanup: { restored_remote_debugging: true },
-      cause: { ...effects(true, false), cause: unanswered({ closed: false }) },
-    },
+    detail: { ...effects(true, true), cause: { ...effects(true, false), cause: unanswered({ closed: false }) } },
     expected: "find-prompt",
+  },
+  promptAndTabAfterFirstSetup: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: { ...effects(true, false), cause: { ...effects(true, false), cause: unanswered({ closed: false }) } },
+    expected: "find-prompt-and-tab",
   },
   promptClosed: {
     code: "browser_consent_required",
@@ -167,7 +170,7 @@ function textOf(result: DynamicRecord): string {
 }
 
 function shownMessage({ message, expected }: RefusalCase): string {
-  return expected === "find-prompt"
+  return expected.startsWith("find-prompt")
     ? message.replace(`${PROMPT_CLOSED}, and changed nothing else`, PROMPT_OPEN)
     : message;
 }
@@ -176,10 +179,11 @@ function checkText(name: string, text: string, item: RefusalCase): void {
   const { expected } = item;
   assert(text.includes(shownMessage(item)), `${name}: the reason of the driver is missing.`);
   assert.equal(text.includes(TURN_ON), expected.startsWith("turn-on"), `${name}: wrong next step.`);
-  assert.equal(text.includes(FIND_PROMPT), expected === "find-prompt", `${name}: wrong open prompt step.`);
+  assert.equal(text.includes(FIND_PROMPT), expected.startsWith("find-prompt"), `${name}: wrong open prompt step.`);
   assert.equal(text.includes(DRIVER_HINT), expected === "driver", `${name}: wrong driver hint.`);
-  assert.equal(text.includes(TAB_LEFT), expected === "turn-on-and-tab", `${name}: wrong open tab note.`);
-  if (expected === "find-prompt") assert(!text.includes(PROMPT_CLOSED), `${name}: says that the prompt is closed.`);
+  assert.equal(text.includes(TAB_LEFT), expected.endsWith("-and-tab"), `${name}: wrong open tab note.`);
+  if (expected.startsWith("find-prompt"))
+    assert(!text.includes(PROMPT_CLOSED), `${name}: says that the prompt is closed.`);
 }
 
 function checkStructured(name: string, structured: unknown, item: RefusalCase): void {
@@ -188,7 +192,11 @@ function checkStructured(name: string, structured: unknown, item: RefusalCase): 
   assert.equal(structured.refusal.message, shownMessage(item), `${name}: wrong structured reason.`);
   assert.deepEqual(structured.refusal.detail, item.detail, `${name}: the driver detail changed.`);
   assert.equal(String(structured.hint).includes(TURN_ON), expected.startsWith("turn-on"), `${name}: wrong hint.`);
-  assert.equal(String(structured.hint).includes(FIND_PROMPT), expected === "find-prompt", `${name}: wrong hint.`);
+  assert.equal(
+    String(structured.hint).includes(FIND_PROMPT),
+    expected.startsWith("find-prompt"),
+    `${name}: wrong hint.`,
+  );
   assert.equal(Object.hasOwn(structured, "next_call"), expected === "driver", `${name}: wrong next call.`);
 }
 
