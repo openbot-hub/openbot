@@ -216,11 +216,8 @@
             StrCpy $R8 $R8 -1
           ${endIf}
           MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)" /SD IDOK
-          ${if} ${isForceRun}
-          ${andIf} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
-            ${StdUtils.ExecShellAsUser} $3 "$0\${APP_EXECUTABLE_FILENAME}" "open" ""
-          ${endIf}
           SetErrorLevel 2
+          !insertmacro openBotStartRestoredApp
           Quit
         ${endIf}
       ${endIf}
