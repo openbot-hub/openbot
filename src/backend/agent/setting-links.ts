@@ -254,6 +254,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
       "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
     words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
   },
+  "computer-use.browser-profiles": {
+    title: "Use signed-in browser profiles",
+    place: `${APP} > Computer Use`,
+    about:
+      "Let agents with Computer Use connect to Chrome or another browser where the user is already signed in, for all agents. It is not the browser profile of an agent in the OpenBot browser: agent.browser-profile is. Show it for launch_grant_required. It is only in the main window, and it must be on in OpenBot on the computer that runs that browser. The card opens the settings of the computer that shows this chat: for another computer, tell the user to open the setting there. If it is not there, that OpenBot is older than 0.93.0: ask the user to update it.",
+    words: "signed in existing own chrome edge brave profile consent grant launch_grant_required remote debugging",
+  },
   "updates.track": {
     title: "Early access",
     place: `${APP} > Updates`,

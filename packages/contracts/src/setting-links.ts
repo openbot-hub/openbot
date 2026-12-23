@@ -41,6 +41,7 @@ export const SETTING_LINK_SCOPES = {
   "dock.show": "app",
   "dock.agents": "app",
   "computer-use.permissions": "app",
+  "computer-use.browser-profiles": "app",
   "updates.track": "app",
   "updates.auto-install": "app",
   "credits.explainer": "app",

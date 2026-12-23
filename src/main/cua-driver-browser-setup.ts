@@ -15,6 +15,13 @@ const OPEN_PROMPT_FACT = "closed its pending connection, but the prompt can stil
 const FIND_OPEN_PROMPT =
   'Do not try again yet: each try can add one more prompt. The browser shows "Allow remote debugging?" on the window that was active last. This can be a different window from yours, also on another display. Call list_windows with the same pid and look for windows with the title of the prompt, in the language of the browser. Tell the person on which display and browser window the prompts are. If you see none, ask them to look at all windows of this browser. Ask them to select Cancel on each open prompt, because an old prompt connects nothing. Never answer a prompt yourself. Then ask them to click the browser window that you use, and to tell you when they are ready. Only then call browser_prepare one more time with the same arguments. If the browser asks again, the person must select Allow within 2 minutes.';
 
+const PROFILE_ACCESS_OFF_REASON = "launch_grant_required";
+const START_DRIVER_AGAIN =
+  / The running driver was started without the grant, and a grant cannot be added to it:[^\n]*/u;
+
+const TURN_ON_PROFILE_ACCESS =
+  'OpenBot runs the driver on this computer, and its access to signed-in browser profiles is off. Do not try again yet. Never start, stop or configure cua-driver yourself, and do not ask the person to do it. Ask the person to open the main OpenBot window on the computer that runs this browser, turn on "Use signed-in browser profiles" in Settings > Computer Use, and tell you when it is on. Never turn it on yourself. The change restarts Computer Use, so then call list_windows again before you call browser_prepare one more time. When the browser asks to allow the connection, the person must allow it. If the person does not want to give this access, you can still read the page with get_window_state.';
+
 export function withBrowserSetupHint(result: unknown): DynamicRecord | null {
   if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
   const structured = result.structuredContent;
@@ -23,7 +30,7 @@ export function withBrowserSetupHint(result: unknown): DynamicRecord | null {
   const hint = nextStep(refusal);
   if (hint === null) return null;
   const { message } = refusal;
-  const corrected = typeof message === "string" ? { ...refusal, message: withoutClosedClaim(message) } : refusal;
+  const corrected = typeof message === "string" ? { ...refusal, message: correctedReason(message) } : refusal;
   return {
     ...result,
     content: contentWithHint(result.content, driverHint, hint),
@@ -32,8 +39,13 @@ export function withBrowserSetupHint(result: unknown): DynamicRecord | null {
 }
 
 function nextStep(refusal: DynamicRecord): string | null {
+  if (profileAccessOff(refusal.detail)) return TURN_ON_PROFILE_ACCESS;
   const step = isSetupRefusal(refusal) ? TURN_ON_BY_HAND : leftPromptOpen(refusal.detail) ? FIND_OPEN_PROMPT : null;
   return step !== null && leftTabOpen(refusal) ? step + TAB_LEFT_OPEN : step;
+}
+
+function profileAccessOff(detail: unknown): boolean {
+  return isDynamicRecord(detail) && detail.reason === PROFILE_ACCESS_OFF_REASON;
 }
 
 function leftPromptOpen(detail: unknown): boolean {
@@ -43,8 +55,8 @@ function leftPromptOpen(detail: unknown): boolean {
   return !isDynamicRecord(prompt) || prompt.closed !== true;
 }
 
-function withoutClosedClaim(text: string): string {
-  return text.replace(CLOSED_PROMPT_CLAIM, OPEN_PROMPT_FACT);
+function correctedReason(text: string): string {
+  return text.replace(CLOSED_PROMPT_CLAIM, OPEN_PROMPT_FACT).replace(START_DRIVER_AGAIN, "");
 }
 
 function isSetupRefusal(refusal: DynamicRecord): boolean {
@@ -70,7 +82,7 @@ function contentWithHint(content: readonly unknown[], driverHint: unknown, hint:
     if (placed || !isDynamicRecord(item) || item.type !== "text" || typeof item.text !== "string") return item;
     placed = true;
     const reason = typeof driverHint === "string" ? item.text.replace(`\nNext: ${driverHint}`, "") : item.text;
-    return { ...item, text: `${withoutClosedClaim(reason)}\nNext: ${hint}` };
+    return { ...item, text: `${correctedReason(reason)}\nNext: ${hint}` };
   });
   return placed ? items : [...items, { type: "text", text: `Next: ${hint}` }];
 }
