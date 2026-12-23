@@ -319,7 +319,8 @@ export class AgentRemoval {
 
   #repairIndexes(): Effect.Effect<boolean> {
     return this.#store.database.repairIndexesOnce().pipe(
-      Effect.map(({ repaired, indexes, durationMs, failure }) => {
+      Effect.map(({ repaired, earlier, indexes, durationMs, failure }) => {
+        if (earlier) return repaired;
         const details = { indexes: indexes.join(", "), durationMs, ...removalErrorCode(failure) };
         if (repaired) this.#logger.info("Built the damaged database indexes again.", details);
         else this.#logger.warn("Could not repair the damaged database.", details);

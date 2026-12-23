@@ -378,6 +378,7 @@ await check("Two damaged indexes in two tables: two deletes at the same time sha
   const hostsBefore = databaseHosts.length;
   assert.deepEqual(await Promise.all([deleteAgent(host, one.id), deleteAgent(host, two.id)]), ["deleted", "deleted"]);
   assert.equal(databaseHosts.length - hostsBefore, 1, "One check process");
+  assert.equal(repairLines(from).length, 1, "One repair line");
   assert.ok(repairLines(from)[0]?.includes("agent_usage_skill_loads_occurred"));
   assert.ok(repairLines(from)[0]?.includes("orchestration_events_command"));
   assert.ok(listed(host, keeper.id));

@@ -8,6 +8,7 @@ export type FindDamagedIndexes = (databasePath: string) => Effect.Effect<readonl
 
 export interface IndexRepairResult {
   repaired: boolean;
+  earlier: boolean;
   indexes: readonly string[];
   durationMs: number;
   failure?: unknown;
@@ -38,22 +39,23 @@ export class IndexRepair {
   #findAndRebuild(): Effect.Effect<IndexRepairResult> {
     return (this.#findDamagedIndexes?.(this.#core.path) ?? Effect.succeed(null)).pipe(
       Effect.map((indexes) => {
-        this.#result = this.#rebuild(indexes ?? []);
-        return this.#result;
+        const result = this.#rebuild(indexes ?? []);
+        this.#result = { ...result, earlier: true };
+        return result;
       }),
     );
   }
 
   #rebuild(indexes: readonly string[]): IndexRepairResult {
-    if (indexes.length === 0) return { repaired: false, indexes, durationMs: 0 };
+    if (indexes.length === 0) return { repaired: false, earlier: false, indexes, durationMs: 0 };
     const startedAt = performance.now();
     const elapsed = () => Math.round(performance.now() - startedAt);
     try {
       const db = this.#core.connection;
       withTransaction(db, () => rebuildIndexes(db, indexes));
-      return { repaired: true, indexes, durationMs: elapsed() };
+      return { repaired: true, earlier: false, indexes, durationMs: elapsed() };
     } catch (failure) {
-      return { repaired: false, indexes, durationMs: elapsed(), failure };
+      return { repaired: false, earlier: false, indexes, durationMs: elapsed(), failure };
     }
   }
 }
