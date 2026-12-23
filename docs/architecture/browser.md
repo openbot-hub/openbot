@@ -196,7 +196,13 @@ system Print dialog over the app, also not for a person in takeover. In the same
 `navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
 workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
-macOS), and no web page must change it. A blank frame that the page
+macOS), and no web page must change it. `showOpenFilePicker()` opens the file window of an
+`<input type="file">` that is not in the document. Electron asks the session's permission check for
+each read of a picked file, and the check refuses `fileSystem`: it cannot tell a new pick from a handle
+that a site saved before, so it must not permit the read. The handle that the page gets holds only the
+picked file: it refuses to write, and a site cannot save it. The agent's `upload_files` also works on
+such a button. With no user input, and in a frame from another site, Chromium's own function answers.
+The check is `bun run test:browser-file-picker`. A blank frame that the page
 reaches only by index or name (`frames[0]`) is not covered. Each replaced function is a Proxy that
 reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` as a native function
 does, because V8 stops that check at a Proxy and bot checks find a Proxy that way. CDP calls do not

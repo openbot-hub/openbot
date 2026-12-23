@@ -268,6 +268,7 @@
     "test:browser-dialogs": "bun scripts/browser-dialogs-e2e.ts",
     "test:browser-idle-freeze": "bun scripts/browser-idle-freeze-e2e.ts",
     "test:browser-idle-close": "bun scripts/browser-idle-close-e2e.ts",
+    "test:browser-file-picker": "bun scripts/browser-file-picker-e2e.ts",
     "test:browser-fingerprint": "bun scripts/browser-fingerprint-e2e.ts",
     "test:browser-ambiguous-targets": "bun scripts/browser-ambiguous-targets-e2e.ts",
     "test:browser-profile-agents": "bun scripts/browser-profile-agents-e2e.ts",
