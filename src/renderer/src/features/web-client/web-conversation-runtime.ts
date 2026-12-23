@@ -33,7 +33,7 @@ import {
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
-import { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { LIVE_VOICE_CAPABILITY, LIVE_VOICE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-end-times-v1";
@@ -57,6 +57,7 @@ import {
 import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
@@ -92,6 +93,7 @@ import type { SkillCatalogCalls } from "../../skills-port";
 import type { AgentEmailSendCalls, ConversationRuntime } from "../conversation/conversation-runtime";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { FilesPort } from "../files/files-port";
+import type { VaultCalls } from "../vault/vault-port";
 import {
   webAgentFoldersApi,
   webAgentInstructionsApi,
@@ -103,7 +105,7 @@ import { createWebAttachmentMedia, type WebAttachmentMedia } from "./web-attachm
 import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
 import { webBrowserProfileCalls } from "./web-browser-profiles";
 import { webDictationPort } from "./web-dictation";
-import { useWebGeminiLive, useWebLiveVoice, webGeminiLivePort, webLiveVoicePort } from "./web-live-voice";
+import { useWebGeminiLive, useWebLiveVoice, webGeminiLivePort, webLiveModel, webLiveVoicePort } from "./web-live-voice";
 import { webMemorySourceApi } from "./web-memory-source";
 import { openWebMessageLink, webMessageLinks } from "./web-message-link-relay";
 import { webNearWalletApi } from "./web-near-wallet";
@@ -115,6 +117,7 @@ import {
   readWebSpreadsheetPreviewCell,
   renderWebSpreadsheetViewport,
 } from "./web-spreadsheet-preview";
+import { webVaultCalls } from "./web-vault";
 
 type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
 
@@ -284,6 +287,7 @@ export function createWebConversationRuntime(
   storageCalls?: () => FilesPort,
   skillCatalog?: () => SkillCatalogCalls,
   imageCopiesSupported?: () => boolean | undefined,
+  onHostResync?: (listener: () => void) => () => void,
 ): ConversationRuntime & { attachmentMedia: WebAttachmentMedia } {
   const routineRequest = adminRequest ? sharedRoutineReads(adminRequest, onHostEvent) : undefined;
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
@@ -423,6 +427,7 @@ export function createWebConversationRuntime(
   const agentMemoryLimit = adminRequest ? webAgentMemoryLimit(adminRequest) : undefined;
   const administers = (capability: string) => canAdminister?.(capability) === true;
   let nearWallet: NearWalletDesktopApi | undefined;
+  let vaultCalls: VaultCalls | undefined;
   return {
     agent: {
       ...messageLinks,
@@ -472,6 +477,7 @@ export function createWebConversationRuntime(
           }
         : {}),
       listWorkspaceDirectory: ({ agentId, path }) => remote.workspaceDirectory(agentId, path),
+      findWorkspacePath: ({ agentId, path }) => remote.findWorkspacePath(agentId, path),
       readSpreadsheetCell: (input) => remote.readSpreadsheetCell(input),
       editSpreadsheetCell: (input) => remote.editSpreadsheetCell(input),
       openSpreadsheetPreview: (bytes) => openWebSpreadsheetPreview(bytes),
@@ -555,6 +561,7 @@ export function createWebConversationRuntime(
       setSettings: unavailable,
       getServer: async () => (await hostDictation()?.getServer()) ?? null,
       onModelStatus: () => () => {},
+      getModelStatus: unavailable,
       prepareModel: () => hostDictation()?.prepareModel() ?? unavailable(),
       downloadModel: unavailable,
       transcribe: (input) => hostDictation()?.transcribe(input) ?? unavailable(),
@@ -571,7 +578,9 @@ export function createWebConversationRuntime(
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;
-      return webLiveVoicePort(adminRequest, onHostEvent);
+      return webLiveVoicePort(adminRequest, onHostEvent, () =>
+        hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null,
+      );
     },
     get geminiLive() {
       if (!adminRequest || !onHostEvent || hasCapability?.(GEMINI_LIVE_VOICE_CAPABILITY) !== true || !webGeminiLive())
@@ -609,6 +618,11 @@ export function createWebConversationRuntime(
       if (!adminRequest || !onHostEvent || !administers(NEAR_WALLET_CAPABILITY)) return undefined;
       nearWallet ??= webNearWalletApi(adminRequest, onHostEvent);
       return nearWallet;
+    },
+    get vaultCalls() {
+      if (!adminRequest || !onHostEvent || !onHostResync || !administers(VAULT_V5_CAPABILITY)) return undefined;
+      vaultCalls ??= webVaultCalls(adminRequest, { onHostEvent, onHostResync }, 5);
+      return vaultCalls;
     },
     get retryTurn() {
       if (!adminRequest || hasCapability?.(AGENT_TURN_RETRY_CAPABILITY) !== true) return undefined;
