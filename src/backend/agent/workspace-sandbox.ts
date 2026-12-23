@@ -277,10 +277,11 @@ const sandboxWritableRoots = (
       );
 
 function codexWritableRoots(agent: WorkspaceAgent, sharedRoot: string): string[] {
+  const refused = refusedAgentFolders(agent);
   return [
     agent.workspacePath,
     sharedRoot,
-    ...existingAgentFolders(agent).filter((folder) => !unwritableFolders.has(folder) && !refusedFolders.has(folder)),
+    ...existingAgentFolders(agent).filter((folder) => !unwritableFolders.has(folder) && !refused.includes(folder)),
   ];
 }
 

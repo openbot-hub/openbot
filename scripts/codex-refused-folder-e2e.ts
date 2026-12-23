@@ -431,6 +431,19 @@ try {
       assert.ok(!second.workspaceRoots.includes(refused), `${entry.name}: the folder is still a workspace root`);
       for (const folder of others) assert.ok(second.roots.includes(folder), `${entry.name}: ${folder} was left out`);
       assert.deepEqual(second.warnings, [], `${entry.name}: the next turn still warns`);
+      await runCauseEffect(store.updateAgent({ agentId: agent.id, access: "full" }));
+      const firstSession = requests("thread/start").length;
+      const open = await runTurn(agent.id, "List the files with full access.");
+      turns.push(open);
+      assert.ok(open.workspaceRoots.includes(refused), `${entry.name}: full access does not give the folder back`);
+      assert.deepEqual(open.warnings, [], `${entry.name}: full access warns`);
+      const [session] = requests("thread/start").slice(firstSession);
+      const instructions = getString(session, "developerInstructions") ?? "";
+      assert.ok(
+        instructions.includes(`folders to work in: ${folders.join(", ")}.`),
+        `${entry.name}: the instructions for full access do not name the folder`,
+      );
+      assert.ok(!instructions.includes("does not let the sandbox cover"), `${entry.name}: full access has a limit`);
     } else {
       assert.deepEqual(second.roots, first.roots, `${entry.name}: the roots changed`);
       assert.deepEqual(second.warnings, first.warnings, `${entry.name}: the next turn has another warning`);
