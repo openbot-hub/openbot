@@ -2446,6 +2446,18 @@ A missing file leaves all providers on. An unreadable or newer file stays unchan
 refuses explicit connection and sign-in requests for them. The managed runtime loader
 skips their executable version checks. Turning a provider on checks it again.
 
+Turning a provider off while OpenBot checks it stops the process of that check, then saves the choice.
+The stopped check changes no status. When the save fails, the provider stays on and OpenBot checks it
+again. The switch still waits for a sign-in, a sign-out or an update.
+
+While a provider needs a sign-in, `ProviderRuntime` looks at its sign-in files every 2 seconds. It
+checks the provider again when they changed after the start of the last check. A change that comes
+while another start of the provider still runs waits for its end.
+A CLI can write these files during its own check, so a change during or right after a check gives one
+more check at once. Each later check waits longer, by the length of the check, up to 10 minutes. The
+wait ends when the files stay the same for 5 seconds after a check, so a sign-in in a terminal is seen
+at once. "Check again" and a sign-in in the app do not wait.
+
 `AgentService` uses the model-assignment lock when it turns a provider off. It refuses
 the change while an agent uses the provider. New model assignments use the same lock.
 The switch is local IPC only; released Team API adapters stay unchanged. Remote

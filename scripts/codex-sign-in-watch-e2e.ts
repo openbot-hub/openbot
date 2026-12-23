@@ -14,10 +14,15 @@ const home = join(root, "home");
 const codexHome = join(home, ".codex");
 const authPath = join(codexHome, "auth.json");
 const logPath = join(root, "protocol.jsonl");
+const holdPath = join(root, "hold-checks");
+const rewritePath = join(root, "rewrite-sign-in-file");
+const REWRITING_CHECK_MS = 800;
 
 process.env.HOME = home;
 process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
+process.env.OPENBOT_FAKE_CODEX_HOLD = holdPath;
+process.env.OPENBOT_FAKE_CODEX_REWRITE = rewritePath;
 delete process.env.OPENBOT_CODEX_PATH;
 mkdirSync(codexHome, { recursive: true });
 
@@ -35,16 +40,23 @@ if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 99.0.0\\n");
   process.exit(0);
 }
-fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, executable: __filename }) + "\\n");
+fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, executable: __filename, at: Date.now() }) + "\\n");
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
 });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const signedIn = () => fs.existsSync(path.join(process.env.CODEX_HOME, "auth.json"));
+const authFile = path.join(process.env.CODEX_HOME, "auth.json");
+const held = fs.existsSync(process.env.OPENBOT_FAKE_CODEX_HOLD);
+const rewrites = fs.existsSync(process.env.OPENBOT_FAKE_CODEX_REWRITE);
+const signedIn = () => fs.existsSync(authFile) && fs.readFileSync(authFile, "utf8").includes("refresh_token");
 const answer = (message) => {
   switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
+    case "initialize":
+      if (held) return;
+      if (!rewrites) return write({ id: message.id, result: {} });
+      fs.writeFileSync(authFile, JSON.stringify({ checked: process.pid + ":" + Date.now() }));
+      return setTimeout(() => write({ id: message.id, result: {} }), ${REWRITING_CHECK_MS});
     case "account/read":
       return write({ id: message.id, result: { account: signedIn() ? { type: "chatgpt", email: "codex@example.com" } : null, requiresOpenaiAuth: true } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
@@ -78,19 +90,54 @@ interface Report {
   connected?: { state: AgentProviderState | null; email: string | null };
   update?: { succeeded: boolean; error: string | null; state: AgentProviderState | null; message: string | null };
   signInFileBack?: { states: (AgentProviderState | undefined)[]; email: string | null; onNewCopy: boolean };
+  repeatedChecks?: { gapsMs: number[]; signedInAfter: string | null };
+  offDuringCheck?: {
+    refused: string | null;
+    tookMs: number;
+    off: boolean;
+    saved: string[];
+    phase: string;
+    processEnded: boolean;
+    statesAfter: (AgentProviderState | undefined)[];
+    onAgain: AgentProviderState | null;
+  };
   error?: string;
 }
 
 const report: Report = { passed: false };
 
-function starts(): string[] {
+interface Start {
+  pid: number;
+  executable: string;
+  at: number;
+}
+
+function starts(): Start[] {
   try {
     return completeLines(readFileSync(logPath, "utf8"))
       .filter(Boolean)
-      .map((line) => JSON.parse(line).executable);
+      .map((line) => JSON.parse(line));
   } catch {
     return [];
   }
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForStarts(count: number): Promise<Start[]> {
+  const deadline = Date.now() + WAIT_MS;
+  while (starts().length < count) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${count} Codex starts.`);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+  }
+  return starts();
 }
 
 async function installFakeCodex(directory: string): Promise<string> {
@@ -106,8 +153,10 @@ const updatedExecutable = await installFakeCodex(join(root, "codex", "2"));
 const store = new AgentStore(join(root, "profile"), home, new OpenBotDatabase(join(root, "profile")));
 const codexStates: (AgentProviderState | undefined)[] = [];
 let onStatus = () => {};
+const saved: string[] = [];
 const providers = new ProviderRuntime({
   offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "codex"),
+  saveProviderUse: (provider, on) => Effect.sync(() => void saved.push(`${provider}:${on}`)),
   conversation: new ConversationRuntime(
     store,
     () => undefined,
@@ -121,7 +170,7 @@ const providers = new ProviderRuntime({
     isStopping: () => false,
     isProviderBusy: () => false,
     isAgentBusy: () => false,
-    isProviderAssigned: () => true,
+    isProviderAssigned: () => false,
     onAgentClientLost: () => Effect.void,
     sharedRoot: () => join(root, "shared"),
     onProviderResumed: () => undefined,
@@ -198,9 +247,56 @@ try {
   report.signInFileBack = {
     states: codexStates.slice(from),
     email: codexRow()?.email ?? null,
-    onNewCopy: starts().at(-1) === updatedExecutable,
+    onNewCopy: starts().at(-1)?.executable === updatedExecutable,
   };
 
+  await runCauseEffect(providers.waitForProviderStart("codex"));
+  writeFileSync(rewritePath, "");
+  await rm(authPath);
+  const firstRepeat = starts().length;
+  await runCauseEffect(providers.refreshProviders({ automatic: false }));
+  const repeated = (await waitForStarts(firstRepeat + 4)).slice(firstRepeat);
+  await rm(rewritePath);
+  await waitForCodexStates(codexStates.length - 1, ["checking", "sign-in-required"]);
+  const signInFrom = codexStates.length;
+  writeFileSync(authPath, JSON.stringify({ tokens: { refresh_token: "rt-3" } }));
+  await waitForCodexStates(signInFrom, ["available"]);
+  report.repeatedChecks = {
+    gapsMs: repeated.slice(1).map((start, index) => start.at - (repeated[index]?.at ?? 0)),
+    signedInAfter: codexRow()?.email ?? null,
+  };
+
+  await rm(authPath);
+  await runCauseEffect(providers.refreshProviders({ automatic: false }));
+  writeFileSync(holdPath, "");
+  const beforeHeld = starts().length;
+  const heldCheck = runCauseEffect(providers.refreshProvider("codex"));
+  const heldPid = (await waitForStarts(beforeHeld + 1)).at(-1)?.pid ?? 0;
+  const switchedAt = performance.now();
+  const off = await Effect.runPromise(Effect.result(providers.setProviderOn("codex", false)));
+  const tookMs = Math.round(performance.now() - switchedAt);
+  if (Result.isFailure(off)) process.kill(heldPid);
+  const statesFrom = codexStates.length;
+  await heldCheck;
+  const offRow = codexRow();
+  const phase = providers.status().phase;
+  const processEnded = !isRunning(heldPid);
+  const statesAfter = codexStates.slice(statesFrom);
+  await rm(holdPath);
+  writeFileSync(authPath, JSON.stringify({ tokens: { refresh_token: "rt-4" } }));
+  await runCauseEffect(providers.setProviderOn("codex", true));
+  report.offDuringCheck = {
+    refused: Result.isFailure(off) ? String(off.failure.cause) : null,
+    tookMs,
+    off: offRow?.off === true,
+    saved: [...saved],
+    phase,
+    processEnded,
+    statesAfter,
+    onAgain: codexRow()?.state ?? null,
+  };
+
+  const [, followUpGap = 0, waitedGap = 0] = report.repeatedChecks.gapsMs;
   report.passed =
     report.connected.state === "available" &&
     report.connected.email === "codex@example.com" &&
@@ -208,7 +304,16 @@ try {
     report.update.state === "sign-in-required" &&
     report.update.message === agentProviderDescriptor("codex").signInMessage &&
     report.signInFileBack.email === "codex@example.com" &&
-    report.signInFileBack.onNewCopy;
+    report.signInFileBack.onNewCopy &&
+    waitedGap > followUpGap + REWRITING_CHECK_MS &&
+    report.repeatedChecks.signedInAfter === "codex@example.com" &&
+    report.offDuringCheck.refused === null &&
+    report.offDuringCheck.off &&
+    report.offDuringCheck.saved.join() === "codex:false,codex:true" &&
+    report.offDuringCheck.phase === "blocked" &&
+    report.offDuringCheck.processEnded &&
+    report.offDuringCheck.statesAfter.length === 0 &&
+    report.offDuringCheck.onAgain === "available";
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
