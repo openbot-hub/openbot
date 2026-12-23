@@ -201,7 +201,6 @@ export const messages = {
     "Claude บันทึกการลงชื่อเข้าใช้บน Mac ไม่ได้ รีสตาร์ต Mac ที่รัน OpenBot แล้วเชื่อมต่อ Claude อีกครั้ง",
   "error.provider.cliBusyRetry": "{provider} CLI กำลังทำงานในรอบหนึ่งอยู่ รอให้เสร็จ แล้วลองอีกครั้ง",
   "error.provider.cliSigningIn": "{provider} CLI กำลังลงชื่อเข้าใช้ ลงชื่อเข้าใช้ให้เสร็จหรือยกเลิก แล้วอัปเดต",
-  "error.provider.cliBusyUpdate": "{provider} CLI กำลังทำงานในรอบหนึ่งอยู่ รอให้เสร็จ แล้วอัปเดต",
   "error.provider.cliSelectFailed": "OpenBot ไม่สามารถเลือก CLI ที่จัดการโดย OpenBot ซึ่งติดตั้งไว้ได้",
   "error.provider.noAuthenticatedAccount": "{provider} ไม่ได้ส่งบัญชีที่ยืนยันตัวตนแล้วกลับมา",
   "error.provider.codexModelProvider":

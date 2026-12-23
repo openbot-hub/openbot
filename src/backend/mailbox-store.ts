@@ -1761,7 +1761,7 @@ export class MailboxStore {
         }
       }
       const { ids, deliveries } = found();
-      const previous = structuredClone(this.#state);
+      const previous = this.#stateBeforeRemoval();
       const previousChanges = this.#snapshotChanges();
       const files = this.#state.messages.filter((message) => ids.has(message.id)).flatMap(messageFiles);
       this.#state.messages = this.#state.messages.filter((message) => !ids.has(message.id));
@@ -1859,7 +1859,7 @@ export class MailboxStore {
         }
         return "deleted";
       }
-      const previous = structuredClone(this.#state);
+      const previous = this.#stateBeforeRemoval();
       const previousChanges = this.#snapshotChanges();
       const deletions: string[] = [];
       const removedDeliveryIds = new Set(personal.map(({ delivery }) => delivery.id));
@@ -1944,7 +1944,7 @@ export class MailboxStore {
       if (messages.length === 0) return;
       const removed = new Set(messages);
       const removedIds = new Set(messages.map((message) => message.id));
-      const previous = structuredClone(this.#state);
+      const previous = this.#stateBeforeRemoval();
       const previousChanges = this.#snapshotChanges();
       this.#state.messages = this.#state.messages.filter((candidate) => !removed.has(candidate));
       for (const id of removedIds) this.#changes.messageIds.add(id);
@@ -2885,7 +2885,7 @@ export class MailboxStore {
     channelThreadIds: readonly string[] = [],
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const previous = structuredClone(this.#state);
+      const previous = this.#stateBeforeRemoval();
       const removedMessageIds = new Set<string>();
       const channelThreads = new Set(channelThreadIds);
       const removedGenerated = this.#state.generatedAttachments.filter(
@@ -2946,7 +2946,7 @@ export class MailboxStore {
     threadIds: readonly string[] = [],
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const previous = structuredClone(this.#state);
+      const previous = this.#stateBeforeRemoval();
       const removedMessageIds = new Set(
         this.#state.messages.filter((message) => message.channelId === channelId).map((message) => message.id),
       );
@@ -4936,7 +4936,7 @@ export class MailboxStore {
     this.#stateGeneration += 1;
     const ownsTransaction = !this.#database.connection.isTransaction;
     const wrote = replaceAll
-      ? this.#database.replaceMailboxState(commandId, this.#state, eventType, fileDeletions, true)
+      ? this.#database.replaceMailboxState(commandId, this.#state, eventType, fileDeletions)
       : this.#database.applyMailboxChanges(
           commandId,
           this.#state,
@@ -4959,6 +4959,10 @@ export class MailboxStore {
     else this.#keptOpenDeliveries = undefined;
     for (const keys of Object.values(this.#changes)) keys.clear();
     this.#keptConversationIndex = undefined;
+  }
+
+  #stateBeforeRemoval(): StoredState {
+    return { ...this.#state, idempotency: { ...this.#state.idempotency } };
   }
 
   #snapshotChanges(): MailboxChangesSnapshot {

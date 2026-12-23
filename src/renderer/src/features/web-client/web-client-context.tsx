@@ -95,6 +95,7 @@ import {
   reorderQueueEdit,
   steerQueueEdit,
 } from "../../queue-optimistic";
+import { sameData } from "../agents/agent-runtime-snapshot";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -258,6 +259,47 @@ interface WebWorkspaceState {
   agentVoices: AgentVoiceEntry[];
   chatColors: ChatColors;
   reads: Record<string, ConversationReadState>;
+}
+
+function clearLiveRequests(draft: WebWorkspaceState): void {
+  draft.approvals = [];
+  draft.approvalsComplete = false;
+  draft.contextStates = {};
+  draft.backgroundWork = {};
+  draft.threadContextStates = {};
+  draft.takeovers = [];
+  draft.browserControlState = { sessions: [] };
+}
+
+function clearShownWorkspace(draft: WebWorkspaceState): void {
+  draft.agents = [];
+  draft.agentsLoaded = false;
+  draft.agentsFromFrame = false;
+  draft.frameChannels = [];
+  draft.selectedId = null;
+  draft.prompts = [];
+  draft.progress = {};
+  draft.browserTabs = [];
+  draft.activeBrowserTabId = null;
+  draft.sidebarLayout = defaultSidebarLayout();
+  draft.userHiddenAgents = [];
+  draft.agentColors = [];
+  draft.agentVoices = [];
+  draft.reads = {};
+  draft.chatColors = { agents: [], members: [] };
+  draft.duplicatingAgentIds = [];
+  draft.capabilities = [];
+  draft.presence = null;
+}
+
+function resetWorkspace(draft: WebWorkspaceState): void {
+  draft.workspaceLoaded = false;
+  draft.synced = false;
+  draft.restartReady = false;
+  draft.conversations = {};
+  draft.queues = {};
+  clearLiveRequests(draft);
+  clearShownWorkspace(draft);
 }
 
 export type WebRuntimeFactory = (
@@ -520,21 +562,18 @@ export function createWebWorkspace(
         if (again && !disposed) readListedPrompts();
       });
   }
-  function readWholeApprovals(): void {
+  function readWholeApprovals(cut: readonly Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[]): void {
     const read = runtime.readPendingApproval;
     if (!read) return;
     const current = generation;
-    for (const approval of state.approvals.filter(approvalIsCut)) {
-      const key = JSON.stringify([hostId, approval.agentId, approval.turnId, approval.requestId]);
+    for (const approval of cut) {
+      const key = JSON.stringify([current, approval.agentId, approval.turnId, approval.requestId]);
       if (wholeApprovalReads.has(key)) continue;
       wholeApprovalReads.add(key);
       void read({ agentId: approval.agentId, requestId: approval.requestId }).then(
         (whole) => {
-          if (disposed) return;
-          if (!whole || current !== generation) {
-            wholeApprovalReads.delete(key);
-            return;
-          }
+          wholeApprovalReads.delete(key);
+          if (disposed || !whole || current !== generation) return;
           setState((draft) => {
             draft.approvals = [...withWholeApproval(draft.approvals, whole)];
           });
@@ -642,16 +681,10 @@ export function createWebWorkspace(
               reference,
             };
           if (update.state !== "online") {
-            draft.approvals = [];
-            draft.approvalsComplete = false;
-            draft.contextStates = {};
-            draft.backgroundWork = {};
-            draft.threadContextStates = {};
+            clearLiveRequests(draft);
             if (update.code) draft.prompts = [];
             else keepPromptsUnconfirmed(draft.prompts);
             draft.progress = {};
-            draft.takeovers = [];
-            draft.browserControlState = { sessions: [] };
             draft.duplicatingAgentIds = [];
           }
         });
@@ -710,6 +743,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
+          let cutApprovals: Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[] = [];
           setState((draft) => {
             draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
@@ -717,6 +751,9 @@ export function createWebWorkspace(
               keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
               attentionComplete,
             );
+            cutApprovals = draft.approvals
+              .filter(approvalIsCut)
+              .map(({ agentId, turnId, requestId }) => ({ agentId, turnId, requestId }));
             draft.prompts = reconcilePendingRequests(
               draft.prompts,
               keepWholePrompts(
@@ -752,7 +789,7 @@ export function createWebWorkspace(
               ]),
             );
           });
-          readWholeApprovals();
+          readWholeApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
         } else if (event.type === "prompt") {
           setState((draft) => {
@@ -775,6 +812,15 @@ export function createWebWorkspace(
           const { turnId, error } = event;
           const detail = cleanAgentMessageText(event.detail);
           setState((draft) => {
+            const shown = draft.progress[event.agentId];
+            if (
+              shown?.turnId === turnId &&
+              shown.detail === detail &&
+              shown.running === (event.running ? true : undefined) &&
+              shown.activity === (event.activity || undefined) &&
+              sameData(shown.retry, event.retry)
+            )
+              return;
             draft.progress[event.agentId] = {
               turnId,
               detail,
@@ -1269,41 +1315,16 @@ export function createWebWorkspace(
           hostLifecycle.endSleep();
           selectedId = null;
           setState((draft) => {
+            resetWorkspace(draft);
             draft.host = null;
-            draft.workspaceLoaded = false;
-            draft.synced = false;
             draft.memberId = null;
-            draft.selectedId = null;
-            draft.agents = [];
-            draft.agentsLoaded = false;
-            draft.conversations = {};
-            draft.queues = {};
-            draft.approvals = [];
-            draft.approvalsComplete = false;
-            draft.contextStates = {};
-            draft.backgroundWork = {};
-            draft.threadContextStates = {};
-            draft.prompts = [];
-            draft.progress = {};
-            setStepLines({});
-            draft.takeovers = [];
-            draft.browserTabs = [];
-            draft.activeBrowserTabId = null;
-            draft.browserControlState = { sessions: [] };
-            draft.sidebarLayout = defaultSidebarLayout();
-            draft.userHiddenAgents = [];
-            draft.agentColors = [];
-            draft.agentVoices = [];
-            draft.reads = {};
-            draft.chatColors = { agents: [], members: [] };
-            draft.duplicatingAgentIds = [];
-            draft.capabilities = [];
             draft.status = "offline";
             draft.error =
               leftHostIds.has(refreshHostId) || refreshHostId === earlyHostId
                 ? null
                 : { message: currentText().t("webClient.error.accessEnded"), reference: null };
           });
+          setStepLines({});
           runtime.hosts?.setHosts(hosts);
           await runtime.disconnect().catch(() => undefined);
         }
@@ -1431,36 +1452,9 @@ export function createWebWorkspace(
     selectedId = null;
     setState((draft) => {
       draft.revocationRevision += 1;
-      draft.restartReady = false;
-      draft.workspaceLoaded = false;
-      draft.synced = false;
-      draft.agents = [];
-      draft.agentsLoaded = false;
-      draft.conversations = {};
-      draft.queues = {};
-      draft.selectedId = null;
-      draft.approvals = [];
-      draft.approvalsComplete = false;
-      draft.contextStates = {};
-      draft.backgroundWork = {};
-      draft.threadContextStates = {};
-      draft.prompts = [];
-      draft.progress = {};
-      setStepLines({});
-      draft.takeovers = [];
-      draft.browserTabs = [];
-      draft.activeBrowserTabId = null;
-      draft.browserControlState = { sessions: [] };
-      draft.sidebarLayout = defaultSidebarLayout();
-      draft.userHiddenAgents = [];
-      draft.agentColors = [];
-      draft.agentVoices = [];
-      draft.reads = {};
-      draft.chatColors = { agents: [], members: [] };
-      draft.capabilities = [];
-      draft.presence = null;
-      draft.duplicatingAgentIds = [];
+      resetWorkspace(draft);
     });
+    setStepLines({});
   }
   function blockAccess(error: unknown): boolean {
     if (
@@ -1562,41 +1556,14 @@ export function createWebWorkspace(
       draft.hostRestart = null;
       if (!sameHost) draft.restartReady = false;
       draft.memberId = sameHost ? draft.memberId : null;
-      if (!keepWorkspace) {
-        draft.agents = [];
-        draft.agentsLoaded = false;
-        draft.agentsFromFrame = false;
-        draft.frameChannels = [];
-        draft.selectedId = null;
-      }
       if (!sameHost) {
         draft.conversations = {};
         draft.queues = {};
         draft.hiddenIds = [];
       }
-      draft.approvals = [];
-      draft.approvalsComplete = false;
-      draft.contextStates = {};
-      draft.backgroundWork = {};
-      draft.threadContextStates = {};
-      draft.takeovers = [];
-      draft.browserControlState = { sessions: [] };
+      clearLiveRequests(draft);
       if (keepWorkspace) keepPromptsUnconfirmed(draft.prompts);
-      if (!keepWorkspace) {
-        draft.prompts = [];
-        draft.progress = {};
-        draft.browserTabs = [];
-        draft.activeBrowserTabId = null;
-        draft.sidebarLayout = defaultSidebarLayout();
-        draft.userHiddenAgents = [];
-        draft.agentColors = [];
-        draft.agentVoices = [];
-        draft.reads = {};
-        draft.chatColors = { agents: [], members: [] };
-        draft.duplicatingAgentIds = [];
-        draft.capabilities = [];
-        draft.presence = null;
-      }
+      else clearShownWorkspace(draft);
       draft.error = null;
       draft.incompatibility = null;
     });

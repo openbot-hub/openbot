@@ -90,8 +90,6 @@ export const messages = {
     "Le renouvellement automatique reprendra pour ce serveur. Ses agents, conversations et fichiers sont conservés.",
   "billing.lifecycle.dataStays": "Le renouvellement est désactivé. Vos données sont conservées à la fin de l’offre.",
   "billing.lifecycle.deleteServer": "Supprimer le serveur…",
-  "billing.lifecycle.plansDescription":
-    "Gérez chaque serveur séparément. Annuler le renouvellement conserve ses données.",
   "billing.lifecycle.actions": "Actions pour {name}",
   "billing.lifecycle.serverLabel": "Serveur",
   "billing.lifecycle.renewalLabel": "Prochain renouvellement",
@@ -114,8 +112,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Supprimer {name} ?",
   "billing.lifecycle.saving": "Enregistrement…",
   "billing.lifecycle.failed": "La modification n’a pas pu être confirmée. Actualisez la facturation et réessayez.",
-  "billing.lifecycle.label": "Aperçu de conception · Actions fictives uniquement",
-  "billing.lifecycle.reset": "Réinitialiser l’aperçu",
   "billing.license.title": "Licence",
   "billing.license.description": "Pour le travail en entreprise. Elle n’inclut pas de serveur.",
   "billing.license.loadFailed": "Impossible de charger la licence.",

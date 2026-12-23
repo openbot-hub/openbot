@@ -175,6 +175,7 @@ async function exchange<T extends string | Uint8Array>(
       ),
     );
   signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
   try {
     const headers: Record<string, string> = { Accept: "*/*" };
     if (init.contentType) headers["Content-Type"] = init.contentType;

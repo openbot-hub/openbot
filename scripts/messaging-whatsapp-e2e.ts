@@ -4152,8 +4152,74 @@ async function run() {
   );
 }
 
+const unhandled: string[] = [];
+process.on("unhandledRejection", (error) => {
+  unhandled.push(error instanceof Error ? error.message : String(error));
+});
+
+async function checkConnectFailures(): Promise<void> {
+  const linkedStore = (name: string) => {
+    const store = WhatsAppAuthStore.open({ path: join(root, name), key: newStoreKey() });
+    store.creds.me = { id: `${OWNER}:9@s.whatsapp.net` };
+    store.saveCreds();
+    return store;
+  };
+  const makeSignalRepository = () => {
+    throw new Error("Not used by the fake socket.");
+  };
+
+  await step("a WhatsApp link cancelled during the version request leaves its closed store alone", async () => {
+    const version = Promise.withResolvers<[number, number, number]>();
+    const store = linkedStore("cancelled.db");
+    const session = new WhatsAppSession({
+      store,
+      createSocket: phone.create,
+      makeSignalRepository,
+      fetchVersion: () => version.promise,
+    });
+    const sockets = phone.sockets.length;
+    session.start();
+    await runCauseEffect(session.stop());
+    store.close();
+    version.resolve([2, 3000, 1]);
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual(unhandled, [], "The cancelled link wrote to its closed store.");
+    assert.equal(phone.sockets.length, sockets);
+    return { unhandled };
+  });
+
+  await step("a WhatsApp connection attempt that fails is tried again", async () => {
+    const store = linkedStore("retried.db");
+    let attempts = 0;
+    const session = new WhatsAppSession({
+      store,
+      createSocket: (config) => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("socket refused");
+        return phone.create(config);
+      },
+      makeSignalRepository,
+      fetchVersion: async () => null,
+    });
+    const states: string[] = [];
+    session.onState((state) => states.push(state));
+    try {
+      session.start();
+      await until(() => session.state === "open", "the second attempt open", 20_000);
+      assert.deepEqual(unhandled, []);
+      assert.deepEqual(states, ["connecting", "reconnecting", "open"]);
+      return { attempts, states };
+    } finally {
+      await runCauseEffect(session.stop());
+      store.close();
+    }
+  });
+}
+
 try {
+  await checkConnectFailures();
   await run();
+  assert.deepEqual(unhandled, []);
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

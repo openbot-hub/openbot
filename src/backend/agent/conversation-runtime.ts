@@ -246,7 +246,7 @@ export class ConversationRuntime {
       try {
         this.evictIdleSnapshots();
       } catch {
-        this.dispose();
+        this.#stopEvictionTimer();
       }
     }, CONVERSATION_SNAPSHOT_IDLE_MS);
     this.#evictionTimer.unref?.();
@@ -401,12 +401,16 @@ export class ConversationRuntime {
       this.#snapshotUsedAt.delete(agentId);
       this.#evictedSnapshots.set(agentId, evictedSnapshot(snapshot.threadId, snapshot, cached));
     }
-    if (this.#snapshots.size === 0) this.dispose();
+    if (this.#snapshots.size === 0) this.#stopEvictionTimer();
+  }
+
+  #stopEvictionTimer(): void {
+    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
+    this.#evictionTimer = null;
   }
 
   dispose(): void {
-    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
-    this.#evictionTimer = null;
+    this.#stopEvictionTimer();
     for (const snapshot of [...this.#replacedMessageEmits.keys()]) this.#takeReplacedMessageEmit(snapshot);
   }
 

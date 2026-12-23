@@ -780,9 +780,8 @@ export class OpenBotDatabase {
     state: MailboxProjectionState,
     eventType: string,
     fileDeletions: string[] = [],
-    rebaseHistory = false,
   ): boolean {
-    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions, rebaseHistory);
+    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions);
   }
 
   applyMailboxChanges(

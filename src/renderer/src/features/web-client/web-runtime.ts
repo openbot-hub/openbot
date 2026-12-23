@@ -1232,7 +1232,10 @@ export function createWebWorkspaceRuntime(
           isString(value.base64)
             ? `data:${value.mimeType};base64,${value.base64}`
             : null,
-        () => null,
+        () => {
+          if (channelPictures.get(channelId) === picture) channelPictures.delete(channelId);
+          return null;
+        },
       ),
     };
     void picture.read.then((url) => {

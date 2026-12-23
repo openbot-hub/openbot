@@ -90,8 +90,6 @@ export const messages = {
     "Automatische verlenging wordt hervat voor deze server. De agents, gesprekken en bestanden blijven bewaard.",
   "billing.lifecycle.dataStays": "Verlenging staat uit. Je gegevens blijven bewaard als het abonnement eindigt.",
   "billing.lifecycle.deleteServer": "Server verwijderen…",
-  "billing.lifecycle.plansDescription":
-    "Beheer elke server apart. Als je de verlenging opzegt, blijven de gegevens bewaard.",
   "billing.lifecycle.actions": "Acties voor {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Volgende verlenging",
@@ -113,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "{name} verwijderen?",
   "billing.lifecycle.saving": "Opslaan…",
   "billing.lifecycle.failed": "De wijziging kan niet worden bevestigd. Vernieuw Facturering en probeer het opnieuw.",
-  "billing.lifecycle.label": "Ontwerpvoorbeeld · Alleen nepacties",
-  "billing.lifecycle.reset": "Voorbeeld resetten",
   "billing.license.title": "Licentie",
   "billing.license.description": "Voor werk bij een bedrijf. Er is geen server bij inbegrepen.",
   "billing.license.loadFailed": "Kan de licentie niet laden.",

@@ -201,6 +201,7 @@ interface PendingApproval {
   accept: string;
   decline: string;
   posting: boolean;
+  resolved: boolean;
 }
 
 const FATAL_STATES = new Set<MessagingConnectionState>(["invalid_token", "removed"]);
@@ -217,6 +218,7 @@ const SETTLE_RETRY_MS = 60_000;
 const FINAL_POST_ATTEMPTS = 5;
 const RECEIVE_NAME_DEADLINE_MS = 5_000;
 const RECEIVE_CONTEXT_DEADLINE_MS = 5_000;
+const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 
@@ -1903,6 +1905,7 @@ export class MessagingService {
   ) {
     const paths: string[] = [];
     const skipped = new Map<InboundFile, string>();
+    const deadline = Date.now() + DOWNLOAD_DEADLINE_MS;
     let total = 0;
     for (const [index, file] of files.entries()) {
       if (paths.length >= INPUT_LIMITS.attachments) {
@@ -1919,7 +1922,13 @@ export class MessagingService {
           const destination = join(staging, String(index), basename(file.name) || "file");
           yield* adapter
             .download(file, destination, Math.min(ATTACHMENT_LIMITS.fileBytes, ATTACHMENT_LIMITS.totalBytes - total))
-            .pipe(toMessagingOperationFailed);
+            .pipe(
+              toMessagingOperationFailed,
+              Effect.timeoutOrElse({
+                duration: Math.max(0, deadline - Date.now()),
+                orElse: () => Effect.fail(new MessagingOperationFailed({ cause: new Error("download_timeout") })),
+              }),
+            );
           return destination;
         }),
       );
@@ -2702,6 +2711,7 @@ export class MessagingService {
       accept,
       decline,
       posting: false,
+      resolved: false,
     };
     this.#approvals.set(accept, pending);
     this.#approvals.set(decline, pending);
@@ -2747,6 +2757,7 @@ export class MessagingService {
           }),
         ),
       );
+    if (pending.resolved) yield* this.#showAnsweredOnHost(pending);
   });
 
   readonly #approvalResolved = Effect.fn("MessagingService.approvalResolved")(function* (
@@ -2757,11 +2768,18 @@ export class MessagingService {
     const pending = entries[0]?.[1];
     for (const [key] of entries) this.#approvals.delete(key);
     if (!pending || pending.answered) return;
+    pending.resolved = true;
+    yield* this.#showAnsweredOnHost(pending);
+  });
+
+  readonly #showAnsweredOnHost = Effect.fn("MessagingService.showAnsweredOnHost")(function* (
+    this: MessagingService,
+    pending: PendingApproval,
+  ) {
     const live = this.#live.get(pending.connectionId);
-    const messageId = pending.messageId;
-    if (!messageId || !live) return;
+    if (!pending.messageId || !live) return;
     yield* live.adapter
-      .edit(pending.target, messageId, {
+      .edit(pending.target, pending.messageId, {
         text: `${pending.text}\n${this.#translate("status.messaging.answeredOnHost")}`,
       })
       .pipe(toMessagingOperationFailed);

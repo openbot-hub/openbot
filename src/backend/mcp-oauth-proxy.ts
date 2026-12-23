@@ -47,6 +47,7 @@ import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 const logger = createOpenBotLogger("mcp-oauth-proxy");
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_DISCARDED_BODY_BYTES = 64 * 1024 * 1024;
 const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
@@ -759,13 +760,10 @@ const readBody = Effect.fn("McpOAuthProxy.readBody")(function* (request: Incomin
     for await (const chunk of request) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       size += buffer.length;
-      if (size > MAX_BODY_BYTES) {
-        request.destroy();
-        return "too-large" as const;
-      }
-      chunks.push(buffer);
+      if (size > MAX_DISCARDED_BODY_BYTES) break;
+      if (size <= MAX_BODY_BYTES) chunks.push(buffer);
     }
-    return Buffer.concat(chunks);
+    return size > MAX_BODY_BYTES ? ("too-large" as const) : Buffer.concat(chunks);
   });
 });
 

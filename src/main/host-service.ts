@@ -18,7 +18,6 @@ import type {
   CreateTeamInviteInput,
   DirectConversationPage,
   DirectConversationPageAnchor,
-  DirectConversationSnapshot,
   DirectMessageRealtimeEvent,
   DirectThreadSummary,
   DirectTypingInput,
@@ -1542,10 +1541,6 @@ export class HostService extends EventEmitter<HostEvents> {
     if (!this.#options.store.configured) return [];
     const memberId = this.#findCurrentMemberId();
     return memberId ? this.#api.listDirectThreads(memberId) : [];
-  }
-
-  readDirectConversation(memberId: string): DirectConversationSnapshot {
-    return this.#api.readDirectConversation(this.#currentMemberId(), memberId);
   }
 
   readDirectConversationPage(

@@ -159,10 +159,6 @@ export function isDashboardPageStoreAction(action: DashboardPageAction): action 
   return action.type === "remove" || action.type === "set-main" || action.type === "set-icon";
 }
 
-export function dashboardPageBody(page: DashboardPageContent): string {
-  return page.html ?? page.markdown ?? "";
-}
-
 export type DashboardPageRefusalReason = "changed" | "page-limit" | "unknown-page" | "content";
 
 export class DashboardPageRefusal extends Error {

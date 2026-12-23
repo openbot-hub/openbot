@@ -91,8 +91,6 @@ export const messages = {
     "Il rinnovo automatico riprenderà per questo server. I suoi agenti, le sue conversazioni e i suoi file restano.",
   "billing.lifecycle.dataStays": "Il rinnovo è spento. Alla fine del piano i tuoi dati restano.",
   "billing.lifecycle.deleteServer": "Elimina server…",
-  "billing.lifecycle.plansDescription":
-    "Gestisci ogni server separatamente. Annullare il rinnovo conserva i suoi dati.",
   "billing.lifecycle.actions": "Azioni disponibili per {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Rinnovo successivo",
@@ -114,8 +112,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Vuoi eliminare {name}?",
   "billing.lifecycle.saving": "Sto salvando…",
   "billing.lifecycle.failed": "Non è stato possibile confermare la modifica. Aggiorna Fatturazione e riprova.",
-  "billing.lifecycle.label": "Anteprima del design · Solo azioni simulate",
-  "billing.lifecycle.reset": "Reimposta anteprima",
   "billing.license.title": "Licenza",
   "billing.license.description": "Per il lavoro in un'azienda. Non include un server.",
   "billing.license.loadFailed": "Impossibile caricare la licenza.",

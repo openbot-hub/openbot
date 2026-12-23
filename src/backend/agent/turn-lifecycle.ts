@@ -2853,6 +2853,7 @@ export class TurnLifecycle {
         this.#compaction.threadTurnEnded(threadId);
         if (this.#compaction.isCompactionTurn(threadId, turnId)) {
           this.#runningTurns.delete(turnId);
+          this.#forgetItemTurns(turnId);
           this.#compaction.finish(agentId, threadId, status);
           return;
         }
@@ -4037,6 +4038,7 @@ export class TurnLifecycle {
             },
           );
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
+        this.#forgetItemTurns(turnId);
         return;
       }
       const answeredBeforeRefusal = runsAgainAfterRefusal
@@ -4193,7 +4195,7 @@ export class TurnLifecycle {
         markIncompleteMediaGeneration(message, message.status);
       }
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
-      for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+      this.#forgetItemTurns(turnId);
       if (resumed) {
         const steps = running?.acted ? (yield* continuedWork).workSteps : "";
         if (steps)
@@ -4969,7 +4971,8 @@ export class TurnLifecycle {
         origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
       });
     }).pipe(Effect.catchCause(report));
-    for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+    this.#forgetItemTurns(turnId);
+    this.#forgetTurnState(turnId);
     this.#skippedWelcomes.delete(turnId);
     if (runningThreadId && this.#conversation.isRoutineSession(runningThreadId))
       yield* this.#closeRoutineSession(runningThreadId, !this.#subagentsWork(agentId, turnId));
@@ -5041,6 +5044,23 @@ export class TurnLifecycle {
     });
     yield* this.#hooks.dropRefusedSession(agentId, threadId, images);
   });
+
+  #forgetItemTurns(turnId: string): void {
+    for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+  }
+
+  #forgetTurnState(turnId: string): void {
+    this.#turnErrors.delete(turnId);
+    this.#turnCauses.delete(turnId);
+    this.#freshSessionTurns.delete(turnId);
+    this.#limitedTurns.delete(turnId);
+    this.#backupWaitTurns.delete(turnId);
+    this.#failoverTurns.delete(turnId);
+    this.#compactionFailures.delete(turnId);
+    this.#contextFullTurns.delete(turnId);
+    this.#noUpdateTurns.delete(turnId);
+    this.#taskStartTurns.delete(turnId);
+  }
 
   #markEnded(turnId: string): void {
     this.#endedTurns.add(turnId);

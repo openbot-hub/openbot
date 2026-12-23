@@ -195,7 +195,6 @@ export const messages = {
     "Claude 无法在 Mac 上保存登录信息。请重启运行 OpenBot 的 Mac，然后重新连接 Claude。",
   "error.provider.cliBusyRetry": "{provider} CLI 正在处理一轮。请等它完成，然后重试。",
   "error.provider.cliSigningIn": "{provider} CLI 正在登录。请完成或取消登录，然后更新。",
-  "error.provider.cliBusyUpdate": "{provider} CLI 正在处理一轮。请等它完成，然后更新。",
   "error.provider.cliSelectFailed": "OpenBot 无法选用已安装的托管 CLI。",
   "error.provider.noAuthenticatedAccount": "{provider} 没有返回已认证的账户。",
   "error.provider.codexModelProvider":

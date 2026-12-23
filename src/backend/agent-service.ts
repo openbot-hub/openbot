@@ -810,6 +810,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     profileClients: this.#profileClients,
   });
   #scope = Scope.makeUnsafe();
+  readonly #failedDeltaTurns = new Map<string, string>();
   readonly #notificationQueues = new WeakMap<
     AgentClient,
     Map<string, { tail: Deferred.Deferred<void>; pending: number; abandoned: boolean }>
@@ -1441,7 +1442,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               try {
                 this.#turn.handleStreamingDelta(notification);
               } catch (error) {
-                Effect.runFork(Effect.logError(Cause.die(error)));
+                this.#reportNotificationFailure(notification, error);
               }
               return;
             }
@@ -1471,6 +1472,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.runFork(
               Deferred.await(previousDone).pipe(
                 Effect.andThen(Effect.suspend(() => (queue.abandoned ? Effect.void : work))),
+                Effect.catchCause((cause) =>
+                  Cause.hasInterruptsOnly(cause)
+                    ? Effect.failCause(cause)
+                    : reportOriginalFailure(cause, (failure) => this.#reportNotificationFailure(notification, failure)),
+                ),
                 Effect.ensuring(Effect.andThen(releaseQueue, Deferred.succeed(notificationDone, undefined))),
                 Effect.forkIn(this.#scope, { startImmediately: true }),
               ),
@@ -10482,6 +10488,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       message: shortenDiagnostic(message),
     });
     return message;
+  }
+
+  #reportNotificationFailure(notification: AppServerNotification, failure: unknown): void {
+    const threadId = getString(notification.params, "threadId");
+    const agentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
+    const turnId = getString(notification.params, "turnId");
+    if (isStreamingDelta(notification.method)) {
+      const thread = threadId ?? "__global__";
+      const turn = turnId ?? "";
+      if (this.#failedDeltaTurns.get(thread) === turn) return;
+      this.#failedDeltaTurns.set(thread, turn);
+    }
+    logger.warn("A provider notification was not handled.", { agentId: agentId ?? null, method: notification.method });
+    try {
+      this.#reportFailure("agent_notification_failed", failure, agentId, { severity: "warning", turnId });
+    } catch {
+      logger.warn("The failure of a provider notification was not reported.", { method: notification.method });
+    }
   }
 
   #emitRuntimeSnapshot(): void {
