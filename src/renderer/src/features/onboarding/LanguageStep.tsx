@@ -29,7 +29,7 @@ export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onD
     >
       <LanguageWheel
         scene={() => <SignInScene />}
-        signedIn={props.signedIn}
+        signedIn={props.signedIn ?? false}
         systemLocale={navigator.language}
         language={language()}
         onChange={setChosen}

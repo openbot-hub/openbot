@@ -1,6 +1,6 @@
 import type { CentralAuthState } from "@openbot/contracts/ipc";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { REDUCED_MOTION_QUERY } from "../../utils";
+import { motionDuration, prefersReducedMotion } from "../../utils";
 
 type SignInView = "connecting" | "unavailable" | "company" | "code" | "verified" | "email";
 
@@ -24,7 +24,10 @@ export function createSignInTransition(state: () => CentralAuthState) {
     () => (leaving() ? view() : null),
     (next) => {
       if (!next) return;
-      const timer = window.setTimeout(() => setArrivedView(next), leaveDuration());
+      const timer = window.setTimeout(
+        () => setArrivedView(next),
+        motionDuration(LEAVE_DURATION_TOKEN, DEFAULT_LEAVE_DURATION_MS),
+      );
       return () => window.clearTimeout(timer);
     },
   );
@@ -42,13 +45,4 @@ export function signInView(state: CentralAuthState): SignInView {
   if (state.status === "company_sign_in") return "company";
   if (state.status === "code_sent") return "code";
   return state.status === "signed_in" ? "verified" : "email";
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia !== "function" || window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
-function leaveDuration(): number {
-  const value = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(LEAVE_DURATION_TOKEN));
-  return Number.isFinite(value) ? value : DEFAULT_LEAVE_DURATION_MS;
 }
