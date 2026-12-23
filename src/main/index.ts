@@ -77,6 +77,7 @@ import { tintDevelopmentIcon } from "./development-worktree-icon";
 import { removeDevinDesktopShellEnvironment } from "./devin-desktop-environment";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { filePreviewPages } from "./file-preview-pages";
+import { watchGpuInfo } from "./gpu-compositing";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
 import { takeHostingDeveloperKey } from "./hosted-server-service";
@@ -465,6 +466,7 @@ if (hasSingleInstanceLock) {
   if (startedOnXWayland === "software-rendering")
     logger.info("Software rendering is on, so OpenBot uses XWayland: on Wayland its window can stay empty.");
 }
+watchGpuInfo();
 configureLinuxGpu({
   userDataPath: app.getPath("userData"),
   ownsInstance: hasSingleInstanceLock,
