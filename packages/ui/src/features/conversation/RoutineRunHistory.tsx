@@ -171,6 +171,8 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
 const ROUTINE_STOP_KEYS: ReadonlySet<string> = new Set([
   "error.agent.routineProviderStopped",
   "error.agent.routineRestarted",
+  "error.provider.lowMemoryStopped",
+  "error.provider.lowMemoryStoppedHosted",
 ]);
 
 export function isRoutineStopReason(error: string): boolean {

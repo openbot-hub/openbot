@@ -81,7 +81,7 @@ export interface BootRecoveryHooks {
   turnFailed?(agentId: string, turnId: string): void;
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart?(deliveryId: string): boolean;
-  startedRoutineRun?(deliveryId: string): boolean;
+  openRoutineRun?(deliveryId: string): boolean;
   questionsClosed?(agentId: string, threadId: string, titles: readonly string[]): void;
 }
 
@@ -514,15 +514,16 @@ export class BootRecovery {
         ),
     );
     const routineIds = yield* recoveryStep(
-      () => new Set(deliveryIds.filter((id) => this.#hooks.startedRoutineRun?.(id) === true)),
+      () => new Set(deliveryIds.filter((id) => this.#hooks.openRoutineRun?.(id) === true)),
     );
     const routineStopReason =
       terminal !== "interrupted" || target === null || routineIds.size === 0
         ? null
         : stoppedByProviderExit
-          ? sourceText("error.agent.routineProviderStopped", {
+          ? (lowMemoryStop ??
+            sourceText("error.agent.routineProviderStopped", {
               provider: agentProviderDescriptor(providerForAgent(target.agent)).displayName,
-            })
+            }))
           : sourceText("error.agent.routineRestarted");
     const requeued = new Set<string>();
     for (const id of deliveryIds) {
