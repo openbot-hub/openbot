@@ -12,7 +12,7 @@ import { ErrorReference } from "../../error-reference";
 import { X } from "../../icons";
 import { useText } from "../../text";
 import { toast } from "../../toast";
-import { AppLoadingScreen } from "../account/AppLoadingScreen";
+import { AppLoadingScreen, type LoadingScene } from "../account/AppLoadingScreen";
 import type { AppWindowView } from "../account/window-drawing";
 import { ServerStatusDialog } from "./ServerStatusDialog";
 import { formatElapsed } from "./server-steps";
@@ -77,7 +77,7 @@ export interface ServerConnectionNoticeProps {
   onExited?: (() => void) | undefined;
   onMountViews?: (() => void) | undefined;
   screen?: boolean;
-  loadingScene?: "layers" | "pile" | "quiet";
+  loadingScene?: LoadingScene;
   appWindow?: AppWindowView | undefined;
   hideDetails?: boolean;
   onRetry: () => void;

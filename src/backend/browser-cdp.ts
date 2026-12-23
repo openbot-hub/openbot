@@ -121,7 +121,13 @@ import {
 import { BrowserPageRequests } from "./browser-page-requests";
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
-import { probeSettle, SETTLE_BUSY_WAIT_MS, SETTLE_RESERVE_MS, waitForSettle } from "./browser-settle";
+import {
+  PAGE_SCRIPTS_DISABLED,
+  probeSettle,
+  SETTLE_BUSY_WAIT_MS,
+  SETTLE_RESERVE_MS,
+  waitForSettle,
+} from "./browser-settle";
 import { elementBody } from "./browser-snapshot-delivery";
 import { CLICK_READ_TIMEOUT_MS, readClickTarget } from "./browser-user-click";
 import { BROWSER_VALUE_TOO_LARGE } from "./model-text-limit";
@@ -4833,11 +4839,18 @@ function domQuietScript(mode: DomQuietMode, deadlineMs: number, floorMs: number)
     globalThis[key] = created;
     watch = created;
   }
+  const timersRun = !${PAGE_SCRIPTS_DISABLED};
   clearTimeout(watch.expiry);
-  watch.expiry = setTimeout(watch.stop, ${DOM_WATCH_LIFETIME_MS});
+  if (timersRun) watch.expiry = setTimeout(watch.stop, ${DOM_WATCH_LIFETIME_MS});
   if (${JSON.stringify(mode)} === 'watch') return true;
   if (${JSON.stringify(mode)} === 'fresh') watch.last = performance.now();
   const started = performance.now();
+  if (!timersRun) {
+    const left = Math.max(${DOM_QUIET_MS} - (started - watch.last), ${floorMs});
+    if (left > 0 && left <= ${deadlineMs}) return left;
+    watch.stop();
+    return left <= 0;
+  }
   return new Promise(resolve => {
     let quietTimer;
     let deadlineTimer;
@@ -4859,24 +4872,34 @@ function domQuietScript(mode: DomQuietMode, deadlineMs: number, floorMs: number)
 })()`;
 }
 
-const evaluateDomQuiet = (
+const evaluateDomQuiet = Effect.fn("Browser.evaluateDomQuiet")(function* (
   send: SendCommand,
   sessionId: string | undefined,
   contextId: number,
   mode: DomQuietMode,
   deadlineMs: number,
   floorMs = 0,
-) =>
-  send(
-    "Runtime.evaluate",
-    {
-      expression: domQuietScript(mode, deadlineMs, Math.max(0, Math.round(floorMs))),
-      contextId,
-      awaitPromise: mode !== "watch",
-      returnByValue: true,
-    },
-    sessionId,
-  );
+) {
+  const started = Date.now();
+  let nextMode = mode;
+  while (true) {
+    const elapsedMs = Date.now() - started;
+    const result = yield* send(
+      "Runtime.evaluate",
+      {
+        expression: domQuietScript(nextMode, deadlineMs - elapsedMs, Math.max(0, Math.round(floorMs - elapsedMs))),
+        contextId,
+        awaitPromise: nextMode !== "watch",
+        returnByValue: true,
+      },
+      sessionId,
+    );
+    const waitMs = recordValue(result.result)?.value;
+    if (!isNumber(waitMs)) return result;
+    yield* Effect.sleep(Math.ceil(waitMs));
+    nextMode = "wait";
+  }
+});
 
 const watchDomAcrossTargets = Effect.fn("Browser.watchDomAcrossTargets")(function* (
   send: SendCommand,

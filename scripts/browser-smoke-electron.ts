@@ -280,6 +280,14 @@ const server = createServer((request, response) => {
     );
     return;
   }
+  if (url.pathname === "/frame-without-scripts" || url.pathname === "/page-without-scripts") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    if (url.pathname === "/page-without-scripts") response.setHeader("content-security-policy", "sandbox");
+    response.end(
+      `<!doctype html><title>No scripts</title><h1>Report</h1>${url.pathname === "/frame-without-scripts" ? '<iframe sandbox="" srcdoc="<p>Static text</p>"></iframe>' : ""}`,
+    );
+    return;
+  }
   if (url.pathname.startsWith("/file-input-")) {
     const hidden = '<input type="file" hidden><input type="file" hidden>';
     const pages: Record<string, string> = {
@@ -704,6 +712,7 @@ const SCENARIOS = [
   "select-postback",
   "file-input-pages",
   "hidden-code-field",
+  "no-scripts",
 ];
 
 void main().catch((error) => {
@@ -817,6 +826,8 @@ async function main(): Promise<void> {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
         } else if (scenario === "hidden-code-field") {
           await runHiddenCodeFieldScenario(browser, origin);
+        } else if (scenario === "no-scripts") {
+          await runNoScriptsScenario(browser, origin);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -848,6 +859,7 @@ async function main(): Promise<void> {
     await runTypingFocusScenario(browser, origin);
     await runTypingAtFocusScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
+    await runNoScriptsScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -5263,6 +5275,24 @@ function toolTextPayload(result: DynamicToolResult): DynamicRecord | undefined {
 function toolError(result: DynamicToolResult): string {
   const item = result.contentItems.find((candidate) => candidate.type === "inputText");
   return item?.type === "inputText" ? item.text : "unknown browser tool error";
+}
+
+async function runNoScriptsScenario(browser: BrowserHost, origin: string): Promise<void> {
+  for (const path of ["/frame-without-scripts", "/page-without-scripts"]) {
+    const tab = await runCauseEffect(browser.open(`${origin}${path}`, "smoke-thread", "smoke-bot"));
+    try {
+      const evaluated = await callBrowserTool(browser, "evaluate", { tabId: tab.id, expression: "document.title" });
+      if (!evaluated.success) throw new Error(`Evaluate failed on ${path}: ${toolError(evaluated)}`);
+      const quiet = await callBrowserTool(browser, "wait_for", { tabId: tab.id, state: "dom-quiet", timeoutMs: 5_000 });
+      if (!quiet.success) throw new Error(`DOM-quiet wait failed on ${path}: ${toolError(quiet)}`);
+      const output = JSON.stringify([evaluated.contentItems, quiet.contentItems]);
+      if (path === "/frame-without-scripts" && output.includes("Blocked script execution")) {
+        throw new Error("The browser reported its own blocked timer as a page error.");
+      }
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
 }
 
 async function runIdentityScenario(browser: BrowserHost, origin: string): Promise<void> {

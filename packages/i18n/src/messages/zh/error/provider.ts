@@ -470,6 +470,8 @@ export const messages = {
     "Claude 服务拦截了这个请求。这通常是 Claude 方面的短暂问题，不是你的账号问题。请过几分钟再发送一次消息。",
   "error.provider.foreignReasoning":
     "{provider} 不接受该对话中之前的推理内容，因为它是由另一个账户或 API 密钥收到的。OpenBot 已带着对话历史开启了新的 {provider} 会话。请重试。",
+  "error.provider.pinnedReasoning":
+    "{provider} 无法将该对话发送到你的 {provider} 设置所允许的模型服务商，因为该对话中之前的推理内容只有生成它的服务商才能读取。请重新发送消息，以带着对话历史开启新的 {provider} 会话。",
   "error.provider.blankHistoryText":
     "已保存的历史记录中有一条空消息，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
   "error.provider.duplicateToolResult":

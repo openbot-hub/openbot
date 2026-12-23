@@ -480,6 +480,37 @@ async function refreshSavedHistory() {
     "a shorter refresh cannot restore a deleted row from a cache without counts",
     previous.cachedPage(AGENT)?.messages[0]?.id === "77",
   );
+  const long = new MobileConversationStore(createFrames().schedule);
+  const closeLong = long.subscribe(AGENT, () => {});
+  const recent = Array.from({ length: 40 }, (_, index) => ({ ...userMessage, id: `recent-${index}` }));
+  const past = Array.from({ length: 40 }, (_, index) => ({ ...userMessage, id: `past-${index}` }));
+  const [quoted, oldQuoted] = ["quoted", "old-quoted"].map((id) => ({ ...userMessage, id }));
+  if (!quoted || !oldQuoted) throw new Error("The replied messages are missing.");
+  long.applyPage(
+    decodeConversationPage({
+      ...page(1, [{ ...userMessage, id: "reply", replyToMessageId: quoted.id }, ...recent]),
+      references: { quoted },
+      pageInfo: { hasOlder: true, olderCount: 41, olderCursor: "older" },
+    }),
+  );
+  await long.loadOlder(
+    AGENT,
+    async () => ({
+      ...page(1, [{ ...userMessage, id: "old-reply", replyToMessageId: oldQuoted.id }, ...past]),
+      references: { "old-quoted": oldQuoted },
+    }),
+    () => true,
+  );
+  const openReferences = Object.keys(long.get(AGENT)?.references ?? {}).sort();
+  closeLong();
+  const closedReferences = Object.keys(long.get(AGENT)?.references ?? {});
+  check(
+    "a closed long chat keeps only the replied messages that its kept rows show",
+    openReferences.join(",") === "old-quoted,quoted" &&
+      closedReferences.join(",") === "quoted" &&
+      long.get(AGENT)?.messages.length === 41,
+    { openReferences, closedReferences },
+  );
 }
 
 async function failedLoads() {

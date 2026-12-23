@@ -214,7 +214,7 @@ each read of a picked file, and the check refuses `fileSystem`: it cannot tell a
 that a site saved before, so it must not permit the read. The handle that the page gets holds only the
 picked file: it refuses to write, and a site cannot save it. The agent's `upload_files` also works on
 such a button. With no user input, and in a frame from another site, Chromium's own function answers.
-The check is `bun run test:browser-file-picker`. A blank frame that the page
+A blank frame that the page
 reaches only by index or name (`frames[0]`) is not covered. Each replaced function is a Proxy that
 reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` as a native function
 does, because V8 stops that check at a Proxy and bot checks find a Proxy that way. CDP calls do not
@@ -404,6 +404,10 @@ document younger than 2.5 seconds with no controls waits for its first change: f
 while it loads, and only until 500 ms after its load event once it has loaded. A loaded static page
 without controls, or a document that already waited for its first change, does not wait. Each
 wait ends 1 second before the read's timeout.
+Chromium blocks timers in a document that cannot run scripts, such as `<iframe sandbox="">` or a page
+with the header `Content-Security-Policy: sandbox`. `matchMedia('(scripting: none)')` finds it. There,
+this wait is skipped, and the DOM-quiet wait after an action (`domQuietScript`) returns the time that
+is left, so that OpenBot waits outside the page.
 Without this wait, the agent read the placeholders and took a second snapshot. Chromium already
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.
@@ -769,8 +773,7 @@ The address bar offers "Switch to tab" only for tabs in the profile of the curre
 (`browserTabsInProfile`). A page that is open only in another profile shows as a normal page, and opens
 in the current tab. "Only this agent" tabs all have the same empty name, so they must also have the same
 owner agent. With no current tab, the profile is not known, so the address bar offers no open tabs. The
-tab bar still shows the tabs of all profiles. `bun scripts/browser-address-profiles-e2e.ts` checks this
-in Chromium; `--browser-executable=<path>` selects the browser.
+tab bar still shows the tabs of all profiles.
 
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs

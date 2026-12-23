@@ -223,6 +223,8 @@ export function channelHandoffSenderTaskId(request: ChannelMessage): string | nu
     : null;
 }
 
+type AcceptedChannelText = DeliveredChannelText & { sessionId: string };
+
 export class ChannelService {
   readonly store: ChannelStore;
   readonly memories: ChannelMemoryStore;
@@ -249,7 +251,7 @@ export class ChannelService {
   readonly #assignmentTerminalWaiters = new Map<string, Set<() => void>>();
   readonly #activeAssignments = new Map<string, string>();
   readonly #deltas = new Map<string, { sessionId: string; text: string }>();
-  readonly #acceptedContexts = new Map<string, DeliveredChannelText>();
+  readonly #acceptedContexts = new Map<string, Map<string, AcceptedChannelText>>();
   readonly #preparedChanges = new Map<string, number>();
   readonly #preparedFacts = new Map<string, DeliveredChannelText>();
   readonly #resumedDeliveries = new Set<string>();
@@ -683,6 +685,7 @@ export class ChannelService {
           yield* this.hooks.removeFromSidebar?.(channelId) ?? Effect.void;
           yield* this.images.removeAll(channelId);
           this.#pumps.delete(channelId);
+          this.#acceptedContexts.delete(channelId);
           this.#wakeAgain.delete(channelId);
           this.#waitingForAgents.delete(channelId);
           yield* this.#releaseHeldAgents(agentIds);
@@ -724,6 +727,45 @@ export class ChannelService {
         }),
       ),
   );
+
+  expiredMessages(channelId: string, before: string, after: number): { ids: string[]; next: number | null } {
+    const open = this.store.tasks(channelId).filter((task) => !terminal(task));
+    const openTasks = new Set(open.map((task) => task.id));
+    const openMessages = new Set(open.flatMap((task) => [task.requestMessageId, ...task.sourceMessageIds]));
+    const { messages, next } = this.store.messagesBefore(channelId, before, after);
+    return {
+      ids: messages
+        .filter(({ id, taskId }) => !openMessages.has(id) && !(taskId !== null && openTasks.has(taskId)))
+        .map(({ id }) => id),
+      next,
+    };
+  }
+
+  readonly expireMessages = Effect.fn("ChannelService.expireMessages")(function* (
+    this: ChannelService,
+    channelId: string,
+    before: string,
+    after: number,
+    allowed: () => boolean,
+  ): Effect.fn.Return<{ count: number; next: number | null }, ChannelOperationError> {
+    let expired: { count: number; next: number | null } = { count: 0, next: null };
+    yield* this.#serialize(
+      channelId,
+      Effect.gen({ self: this }, function* () {
+        if (this.#deletedChannels.has(channelId) || !(yield* channelSync(() => this.store.exists(channelId)))) return;
+        if (!allowed()) return;
+        const { ids, next } = yield* channelSync(() => this.expiredMessages(channelId, before, after));
+        const removed = yield* channelSync(() => this.store.expireMessages(channelId, ids));
+        expired = { count: removed.length, next };
+        const contexts = new Map(this.store.contexts(channelId).map(({ agentId, threadId }) => [agentId, threadId]));
+        yield* this.mailbox
+          .deleteChannelMessageCopies(channelId, removed, `mailbox:channel-messages-expired:${channelId}`, contexts)
+          .pipe(Effect.mapError(channelFailure));
+      }).pipe(Effect.uninterruptible),
+    );
+    if (expired.count > 0) this.publish(channelId);
+    return expired;
+  });
 
   private readonly apply = Effect.fn("ChannelService.apply")(function* (
     this: ChannelService,
@@ -2789,21 +2831,21 @@ export class ChannelService {
     context: ChannelContext,
     agent: AgentSummary,
   ): (DeliveredChannelContext & { sessionId: string }) | null {
+    const delivered = this.#acceptedContexts.get(channelId)?.get(agent.id);
     if (
       !context.sessionId ||
       context.throughSequence <= 0 ||
-      !this.#acceptedContexts.has(JSON.stringify([channelId, agent.id, context.sessionId])) ||
+      delivered?.sessionId !== context.sessionId ||
       !this.hooks.reportsCompactions?.(agent.id)
     )
       return null;
     const session = this.store.database.activeProviderSession(context.threadId, agent.provider);
-    const delivered = this.#acceptedContexts.get(JSON.stringify([channelId, agent.id, context.sessionId]));
     return session?.externalSessionId === context.sessionId
       ? {
           sessionId: context.sessionId,
           throughSequence: context.throughSequence,
-          channelFacts: delivered?.channelFacts ?? null,
-          channelMemories: delivered?.channelMemories ?? null,
+          channelFacts: delivered.channelFacts,
+          channelMemories: delivered.channelMemories,
         }
       : null;
   }
@@ -2817,7 +2859,9 @@ export class ChannelService {
     delivered: DeliveredChannelText,
   ): void {
     this.store.acceptContext(channelId, agentId, sessionId, throughSequence, summaryVersion);
-    this.#acceptedContexts.set(JSON.stringify([channelId, agentId, sessionId]), delivered);
+    const accepted = this.#acceptedContexts.get(channelId) ?? new Map<string, AcceptedChannelText>();
+    accepted.set(agentId, { ...delivered, sessionId });
+    this.#acceptedContexts.set(channelId, accepted);
   }
 
   delta(deliveryId: string): { sessionId: string; text: string } | undefined {

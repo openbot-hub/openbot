@@ -109,6 +109,7 @@ import {
   withCompactDiscoveryTools,
 } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
+import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   AgentProcessExitError,
   type AgentProvider,
@@ -484,11 +485,23 @@ interface AcpTurn {
 
 type AcpSessionRestore = Omit<LoadSessionRequest, "sessionId">;
 
-interface SharedStdioRelay {
+interface StdioRelayGeneration {
   launch: string;
-  relay: Deferred.Deferred<StdioMcpRelay, ProviderClientOperationError>;
-  replaced: Deferred.Deferred<StdioMcpRelay, ProviderClientOperationError>[];
+  readonly relay: Deferred.Deferred<StdioMcpRelay, ProviderClientOperationError>;
   users: number;
+}
+
+type SharedStdioRelay = StdioRelayGeneration[];
+
+interface UsedStdioRelay {
+  key: string | null;
+  entry: SharedStdioRelay;
+  generation: StdioRelayGeneration;
+}
+
+function takeUnusedGenerations(entry: SharedStdioRelay): StdioRelayGeneration[] {
+  const firstUsed = entry.findIndex((generation) => generation.users > 0);
+  return entry.splice(0, firstUsed < 0 ? entry.length : firstUsed);
 }
 
 interface RelayedMcpServers {
@@ -2938,15 +2951,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     servers: readonly AcpMcpServer[],
     cwd: string,
   ) {
-    const used: Array<{ key: string | null; entry: SharedStdioRelay }> = [];
-    const release = ({ key, entry }: { key: string | null; entry: SharedStdioRelay }) =>
+    const used: UsedStdioRelay[] = [];
+    const release = ({ key, entry, generation }: UsedStdioRelay) =>
       Effect.suspend(() => {
-        entry.users -= 1;
-        if (entry.users > 0) return Effect.void;
-        if (key !== null && this.#sharedRelays.get(key) === entry) this.#sharedRelays.delete(key);
+        generation.users -= 1;
+        const unused = takeUnusedGenerations(entry);
+        if (key !== null && !entry.length && this.#sharedRelays.get(key) === entry) this.#sharedRelays.delete(key);
         return Effect.forEach(
-          [entry.relay, ...entry.replaced],
-          (relay) =>
+          unused,
+          ({ relay }) =>
             Deferred.await(relay).pipe(
               Effect.flatMap((started) => started.close()),
               Effect.ignore,
@@ -2969,17 +2982,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const key = this.#flavor.mcpServersPerDirectory ? JSON.stringify([cwd, server.name]) : null;
         const launch = JSON.stringify([server.command, server.args, server.env, server.cwd]);
         const shared = key === null ? undefined : this.#sharedRelays.get(key);
-        const entry: SharedStdioRelay = shared ?? { launch, relay: Deferred.makeUnsafe(), replaced: [], users: 0 };
-        entry.users += 1;
-        used.push({ key, entry });
+        const entry: SharedStdioRelay = shared ?? [];
+        const newest = entry.at(-1);
+        const reused = newest?.launch === launch ? newest : null;
+        const generation: StdioRelayGeneration = reused ?? { launch, relay: Deferred.makeUnsafe(), users: 0 };
+        generation.users += 1;
+        used.push({ key, entry, generation });
         if (key !== null && !shared) this.#sharedRelays.set(key, entry);
-        if (!shared || entry.launch !== launch) {
-          if (shared) {
-            entry.replaced.push(entry.relay);
-            entry.relay = Deferred.makeUnsafe();
-            entry.launch = launch;
-          }
-          const relay = entry.relay;
+        if (!reused) {
+          entry.push(generation);
           yield* Effect.exit(
             startStdioMcpRelay({
               command: server.command,
@@ -2996,13 +3007,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             }),
           ).pipe(
             Effect.flatMap((started) => {
-              if (Exit.isFailure(started) && entry.relay === relay) entry.launch = "";
-              return Deferred.done(relay, started);
+              if (Exit.isFailure(started)) generation.launch = "";
+              return Deferred.done(generation.relay, started);
             }),
             Effect.uninterruptible,
           );
         }
-        const relay = yield* Deferred.await(entry.relay);
+        const relay = yield* Deferred.await(generation.relay);
         byName.set(server.name, relay);
         return {
           type: "http" as const,
@@ -6467,6 +6478,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ) ??
         detail;
       const causeCode = turn.failureCause ?? acpFailureCause(error, this.#flavor, message, answer, endpoint);
+      if (this.#flavor.planLimit?.(error))
+        this.emit("notification", {
+          method: USAGE_LIMIT_METHOD,
+          params: { threadId: thread.id, turnId: turn.id, resetsAt: null },
+        });
       this.emit("notification", {
         method: "error",
         params: {
@@ -7038,7 +7054,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 }
 
-export function isDynamicToolNamespace(value: unknown): value is DynamicToolNamespace {
+function isDynamicToolNamespace(value: unknown): value is DynamicToolNamespace {
   return (
     isRecord(value) &&
     value.type === "namespace" &&
