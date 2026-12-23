@@ -27,7 +27,9 @@ export function imageGenerationAspectRatio(item: ThreadItem) {
 export function imageGenerationFailure(item: ThreadItem): string | null {
   const failure = getRecord(item, "failure");
   const reasons = [getString(failure, "message"), getString(item, "error"), getString(item, "failure")];
-  return reasons.find((reason) => reason?.trim()) ?? null;
+  const reason = reasons.find((candidate) => candidate?.trim());
+  if (reason) return reason;
+  return imageGenerationUsageLimited(item) ? sourceText("error.provider.usageLimitReached") : null;
 }
 
 export function imageGenerationUsageLimited(item: ThreadItem): boolean {
