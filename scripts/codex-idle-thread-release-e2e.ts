@@ -112,13 +112,29 @@ const answer = (message) => {
       };
       return send();
     }
-    case "thread/turns/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/turns/list": {
+      const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
+      return write({ id: message.id, result: { data: last ? [{ id: last.turnId, items: [] }] : [], nextCursor: null } });
+    }
     case "turn/start": {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (control().subagent) {
+        const child = "child-of-" + params.threadId;
+        const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+        write({ method: "turn/started", params: { threadId: child, turn: { id: "child-" + turnId } } });
+        const endChild = () => {
+          if (control().subagent) return setTimeout(endChild, 25);
+          write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
+          log({ sent: "turn/completed", threadId: child });
+        };
+        setTimeout(endChild, 25);
+      }
       const complete = () => {
         if (control().holdTurns) return setTimeout(complete, 25);
         fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId }]));
@@ -188,10 +204,13 @@ interface Report {
     archivedWhileAgentWorks: boolean;
     keptWithTerminal: boolean;
     archivedAfterTerminal: boolean;
+    keptWithSubagent: boolean;
+    archivedAfterSubagent: boolean;
     restored: { sameSession: boolean; unarchived: boolean; archivedAgain: boolean };
     refused: boolean;
     restoredAfterRefusedArchive: { sameSession: boolean; archivedAgain: boolean };
     archivedAfterCodexStart: boolean;
+    restoredBeforeCodexStartKept: boolean;
     openThreadKept: boolean;
   };
   errors?: { agentId: string; code: string; message: string }[];
@@ -241,8 +260,13 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-const control = (value: { terminals?: boolean; holdList?: boolean; holdTurns?: boolean; otherWriter?: boolean }) =>
-  writeFileSync(controlPath, JSON.stringify(value));
+const control = (value: {
+  terminals?: boolean;
+  holdList?: boolean;
+  holdTurns?: boolean;
+  otherWriter?: boolean;
+  subagent?: boolean;
+}) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
     .slice(from)
@@ -393,6 +417,19 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   control({});
   await waitFor("the archive after the terminal ended", () => archives(terminal.thread) === 1);
 
+  control({ subagent: true });
+  const delegating = await startThread("Use a subagent.");
+  const child = `child-of-${delegating.thread}`;
+  await close(delegating);
+  const mainFrom = protocol().length;
+  const main = app.store.activeProviderSession(agentId)?.externalSessionId ?? "";
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Work after the archive." }));
+  await waitFor("the later idle release of the main chat", () => count("thread/unsubscribe", main, mainFrom) > 0);
+  const keptWithSubagent =
+    archives(delegating.thread) === 0 && !protocol().some((line) => line.sent && line.threadId === child);
+  control({});
+  await waitFor("the archive after the subagent ended", () => archives(delegating.thread) === 1);
+
   const restored = await restore(first);
 
   control({ otherWriter: true });
@@ -404,6 +441,7 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   const restoredAfterRefusedArchive = await restore(first);
 
   const later = await startThread("Archive later.");
+  const kept = await startThread("Restore before Codex starts.");
   await runCauseEffect(app.agents.stop());
   app.database.close();
   app = await startApp({ releaseAfterMs: 1_000, idleLimit: 1 }, { afterMs: 300, checkMs: 100 });
@@ -413,6 +451,10 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   const laterFrom = protocol().length;
   await close(later);
   await waitFor("the saved archive of a stopped Codex", () => pendingArchives().includes(later.thread));
+  await close(kept);
+  await waitFor("the second saved archive", () => pendingArchives().includes(kept.thread));
+  app.agents.reopenTask({ agentId, taskId: kept.taskId });
+  await waitFor("the drop of the second saved archive", () => !pendingArchives().includes(kept.thread));
   await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start Codex." }));
   await waitFor("the archive after the Codex start", () => archives(later.thread, laterFrom) === 1);
   await waitFor("the last turn to end", () => idle(app, agentId));
@@ -421,10 +463,13 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     archivedWhileAgentWorks,
     keptWithTerminal,
     archivedAfterTerminal: true,
+    keptWithSubagent,
+    archivedAfterSubagent: true,
     restored,
     refused,
     restoredAfterRefusedArchive,
     archivedAfterCodexStart: true,
+    restoredBeforeCodexStartKept: archives(kept.thread) === 0,
     openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
   };
 }
@@ -596,6 +641,8 @@ try {
     report.archivedThreads.archivedWhileAgentWorks &&
     report.archivedThreads.keptWithTerminal &&
     report.archivedThreads.archivedAfterTerminal &&
+    report.archivedThreads.keptWithSubagent &&
+    report.archivedThreads.archivedAfterSubagent &&
     report.archivedThreads.restored.sameSession &&
     report.archivedThreads.restored.unarchived &&
     !report.archivedThreads.restored.archivedAgain &&
@@ -603,6 +650,7 @@ try {
     report.archivedThreads.restoredAfterRefusedArchive.sameSession &&
     !report.archivedThreads.restoredAfterRefusedArchive.archivedAgain &&
     report.archivedThreads.archivedAfterCodexStart &&
+    report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.openThreadKept &&
     errors.length === 0;
 } catch (error) {

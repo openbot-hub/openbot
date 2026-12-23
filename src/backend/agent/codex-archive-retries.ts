@@ -6,8 +6,6 @@ import { isCodexThreadInUse, isMissingProviderSessionError } from "./thread-item
 
 const logger = createOpenBotLogger("codex-archive-retries");
 
-const UNREAD_TURN = "unread";
-
 const PendingArchivesFile = Schema.fromJsonString(Schema.Record(Schema.String, Schema.NullOr(Schema.String)));
 
 export interface CodexArchiveRetriesOptions {
@@ -39,8 +37,8 @@ export class CodexArchiveRetries {
     yield* this.#remember(threadId, newest.success);
   });
 
-  archiveLater(threadId: string): Effect.Effect<void> {
-    return this.#remember(threadId, UNREAD_TURN);
+  archiveLater(threadId: string, lastTurnId: string | null): Effect.Effect<void> {
+    return this.#remember(threadId, lastTurnId);
   }
 
   readonly keepOpen = Effect.fn("CodexArchiveRetries.keepOpen")(function* (
@@ -80,15 +78,16 @@ export class CodexArchiveRetries {
     if (!client.newestTurnId) return false;
     const newest = yield* Effect.result(client.newestTurnId(threadId));
     if (Result.isFailure(newest)) return isMissingProviderSessionError(newest.failure.cause, client.provider);
-    if (turnId !== UNREAD_TURN && newest.success !== turnId) {
+    if (newest.success !== turnId) {
       logger.info("Kept a replaced Codex session that has new turns from another Codex app.");
       return true;
     }
+    const work = yield* Effect.result(client.archiveEndsWork?.(threadId) ?? Effect.succeed(false));
+    if (Result.isFailure(work) || work.success) return false;
     if (!(yield* this.#load()).has(threadId)) return true;
     const failure = yield* this.#tryArchive(client, threadId);
     if (failure === null || isMissingProviderSessionError(failure, client.provider)) return true;
     if (!isCodexThreadInUse(failure)) this.#logFailure(client.provider, failure);
-    else if (turnId === UNREAD_TURN) yield* this.#remember(threadId, newest.success);
     return false;
   });
 

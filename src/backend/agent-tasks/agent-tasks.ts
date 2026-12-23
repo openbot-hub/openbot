@@ -143,6 +143,7 @@ export interface AgentTasksHooks {
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
   closed?: (task: AgentThreadRecord) => void;
+  reopened?: (task: AgentThreadRecord) => void;
   fork(work: Effect.Effect<void>): void;
 }
 
@@ -761,6 +762,7 @@ export class AgentTasks implements TaskLanes {
   reopen(task: AgentThreadRecord): void {
     if (task.closedAt !== null) this.#requireRoom(task.agentId, task.routineId);
     this.#store.reopen(task.taskId);
+    this.#hooks.reopened?.(task);
     this.#conversation.registerTaskThread(task.agentId, task.threadId);
     this.changed(task.agentId);
   }

@@ -185,6 +185,10 @@ function notificationTurnKey(params: unknown): string | null {
   return isString(turnId) ? JSON.stringify([params.threadId, turnId]) : null;
 }
 
+function isCodexThreadNotLoaded(error: unknown): boolean {
+  return error instanceof AppServerError && error.code === -32600 && error.message.startsWith("thread not found:");
+}
+
 export class AppServerError extends Error {
   constructor(
     message: string,
@@ -516,6 +520,32 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     );
     return terminals.data.length > 0;
   });
+
+  readonly archiveEndsWork = Effect.fn("CodexAppServer.archiveEndsWork")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    if (this.#subtreeRunsTurn(threadId)) return true;
+    const subagents = [...this.#subagentParents.keys()].filter((child) => this.#isSubagentOf(child, threadId));
+    const checks = yield* Effect.forEach(
+      [threadId, ...subagents],
+      (thread) =>
+        this.holdsBackgroundWork(thread).pipe(
+          Effect.catch((failure) =>
+            isCodexThreadNotLoaded(failure.cause) ? Effect.succeed(false) : Effect.fail(failure),
+          ),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return checks.some(Boolean) || this.#subtreeRunsTurn(threadId);
+  });
+
+  #subtreeRunsTurn(threadId: string): boolean {
+    return [...this.#liveTurns].some((key) => {
+      const [running] = JSON.parse(key);
+      return isString(running) && this.#isSubagentOf(running, threadId);
+    });
+  }
 
   readonly stopTurnCommands = Effect.fn("CodexAppServer.stopTurnCommands")(function* (
     this: CodexAppServerClient,

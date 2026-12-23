@@ -757,17 +757,30 @@ export class ThreadLifecycle {
     const before = this.#idleSessionState(externalThreadId, client, held);
     if (before !== "idle") return before;
     if (!client.holdsBackgroundWork || !client.releaseThread) return "held";
-    const background = yield* Effect.result(client.holdsBackgroundWork(externalThreadId));
+    const archives = this.#sessionOfArchivedThread(externalThreadId);
+    const background = yield* Effect.result(
+      archives && client.archiveEndsWork
+        ? client.archiveEndsWork(externalThreadId)
+        : client.holdsBackgroundWork(externalThreadId),
+    );
     if (Result.isFailure(background) || background.success) return "held";
     const after = this.#idleSessionState(externalThreadId, client, held);
     if (after !== "idle") return after;
-    const agentId = this.#conversation.agentForThread(externalThreadId);
-    const archives =
-      agentId !== undefined &&
-      this.#hooks.isArchivedThread(this.#conversation.publicThreadId(agentId, externalThreadId));
-    yield* this.#releaseOpenSession(externalThreadId, client, archives);
+    yield* this.#releaseOpenSession(
+      externalThreadId,
+      client,
+      archives && this.#sessionOfArchivedThread(externalThreadId),
+    );
     return "released";
   }, Effect.uninterruptible).bind(this);
+
+  #sessionOfArchivedThread(externalThreadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(externalThreadId);
+    return (
+      agentId !== undefined &&
+      this.#hooks.isArchivedThread(this.#conversation.publicThreadId(agentId, externalThreadId))
+    );
+  }
 
   readonly #releaseOpenSession = Effect.fn("ThreadLifecycle.releaseOpenSession")(function* (
     this: ThreadLifecycle,
@@ -797,13 +810,17 @@ export class ThreadLifecycle {
     if (releasing) yield* Deferred.await(releasing);
     const openClient = this.#conversation.openClientFor(externalThreadId);
     const client = openClient ?? agentClient;
-    if (!client?.running) {
-      if (this.#hooks.isArchivedThread(publicThreadId)) yield* this.#archiveRetries.archiveLater(externalThreadId);
+    const work = client?.running
+      ? yield* Effect.result(client.archiveEndsWork?.(externalThreadId) ?? Effect.succeed(false))
+      : null;
+    if (!client || !work || Result.isFailure(work) || work.success) {
+      if (openClient?.running || !this.#hooks.isArchivedThread(publicThreadId)) return;
+      const { messages } = yield* threadStep(() =>
+        this.#store.database.readLatestConversation(agentId, publicThreadId),
+      );
+      const lastTurnId = messages.findLast((message) => message.turnId)?.turnId ?? null;
+      yield* this.#archiveRetries.archiveLater(externalThreadId, lastTurnId);
       return;
-    }
-    if (openClient?.holdsBackgroundWork) {
-      const background = yield* Effect.result(openClient.holdsBackgroundWork(externalThreadId));
-      if (Result.isFailure(background) || background.success) return;
     }
     if (
       !this.#hooks.isArchivedThread(publicThreadId) ||
@@ -812,6 +829,14 @@ export class ThreadLifecycle {
     )
       return;
     yield* this.#releaseOpenSession(externalThreadId, client, true);
+  }, Effect.uninterruptible).bind(this);
+
+  readonly keepCodexSession = Effect.fn("ThreadLifecycle.keepCodexSession")(function* (
+    this: ThreadLifecycle,
+    publicThreadId: string,
+  ) {
+    const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
+    if (session) yield* this.#archiveRetries.keepOpen(session.externalSessionId);
   }, Effect.uninterruptible).bind(this);
 
   #idleSessionState(

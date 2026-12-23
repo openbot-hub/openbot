@@ -437,7 +437,7 @@ import {
   providerLabel,
   type ToolUsageSignal,
 } from "./agent/thread-items";
-import { type RuntimeRefreshTiming, ThreadLifecycle } from "./agent/thread-lifecycle";
+import { type RuntimeRefreshTiming, ThreadLifecycle, type ThreadOperationFailed } from "./agent/thread-lifecycle";
 import { cleanThreadTitle, THREAD_TITLE_DEADLINE, ThreadTitleResult, threadTitlePrompt } from "./agent/thread-title";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -1215,6 +1215,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnAnswer: (agentId, threadId, turnId) => this.#turnAnswer(agentId, turnId, threadId),
         closeTask: (agentId, taskId) => this.#closeTask({ agentId, taskId }, false),
         closed: (task) => this.#archiveCodexSession(task),
+        reopened: (task) => this.#runCodexArchive(this.#threads.keepCodexSession(task.threadId)),
         fork: (work) => {
           Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
         },
@@ -9455,12 +9456,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #archiveCodexSession(task: AgentThreadRecord): void {
     const agent = this.#store.get(task.agentId);
     const client = agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : null;
+    this.#runCodexArchive(this.#threads.archiveCodexSession(task.agentId, task.threadId, client));
+  }
+
+  #runCodexArchive(work: Effect.Effect<void, ThreadOperationFailed>): void {
     Effect.runFork(
-      this.#threads.archiveCodexSession(task.agentId, task.threadId, client).pipe(
+      work.pipe(
         Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("Could not archive the Codex session of an archived thread.", { error: failure.cause }),
-          ),
+          Effect.sync(() => logger.warn("Could not update the Codex archive of a thread.", { error: failure.cause })),
         ),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
