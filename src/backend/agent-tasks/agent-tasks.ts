@@ -142,6 +142,7 @@ export interface AgentTasksHooks {
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
+  closed?: (task: AgentThreadRecord) => void;
   fork(work: Effect.Effect<void>): void;
 }
 
@@ -749,6 +750,7 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
+    this.#hooks.closed?.(task);
   }
 
   restore(task: AgentThreadRecord): void {
@@ -833,6 +835,11 @@ export class AgentTasks implements TaskLanes {
 
   isBranchThread(threadId: string): boolean {
     return Boolean(this.#store.taskForThread(threadId)?.branch);
+  }
+
+  isArchivedThread(threadId: string): boolean {
+    const task = this.#store.taskForThread(threadId);
+    return Boolean(task && task.closedAt !== null && this.#finished(task));
   }
 
   isRoutineThreadId(threadId: string): boolean {

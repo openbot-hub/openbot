@@ -6,6 +6,8 @@ import { isCodexThreadInUse, isMissingProviderSessionError } from "./thread-item
 
 const logger = createOpenBotLogger("codex-archive-retries");
 
+const UNREAD_TURN = "unread";
+
 const PendingArchivesFile = Schema.fromJsonString(Schema.Record(Schema.String, Schema.NullOr(Schema.String)));
 
 export interface CodexArchiveRetriesOptions {
@@ -30,15 +32,25 @@ export class CodexArchiveRetries {
     threadId: string,
   ) {
     const failure = yield* this.#tryArchive(client, threadId);
-    if (failure === null) return;
+    if (failure === null || isMissingProviderSessionError(failure, client.provider)) return;
     if (!isCodexThreadInUse(failure) || !client.newestTurnId) return this.#logFailure(client.provider, failure);
     const newest = yield* Effect.result(client.newestTurnId(threadId));
     if (Result.isFailure(newest)) return this.#logFailure(client.provider, newest.failure.cause);
+    yield* this.#remember(threadId, newest.success);
+  });
+
+  archiveLater(threadId: string): Effect.Effect<void> {
+    return this.#remember(threadId, UNREAD_TURN);
+  }
+
+  readonly keepOpen = Effect.fn("CodexArchiveRetries.keepOpen")(function* (
+    this: CodexArchiveRetries,
+    threadId: string,
+  ) {
     yield* this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {
         const pending = yield* this.#load();
-        pending.set(threadId, newest.success);
-        yield* this.#save(pending);
+        if (pending.delete(threadId)) yield* this.#save(pending);
       }),
     );
   });
@@ -68,14 +80,30 @@ export class CodexArchiveRetries {
     if (!client.newestTurnId) return false;
     const newest = yield* Effect.result(client.newestTurnId(threadId));
     if (Result.isFailure(newest)) return isMissingProviderSessionError(newest.failure.cause, client.provider);
-    if (newest.success !== turnId) {
+    if (turnId !== UNREAD_TURN && newest.success !== turnId) {
       logger.info("Kept a replaced Codex session that has new turns from another Codex app.");
       return true;
     }
+    if (!(yield* this.#load()).has(threadId)) return true;
     const failure = yield* this.#tryArchive(client, threadId);
     if (failure === null || isMissingProviderSessionError(failure, client.provider)) return true;
     if (!isCodexThreadInUse(failure)) this.#logFailure(client.provider, failure);
+    else if (turnId === UNREAD_TURN) yield* this.#remember(threadId, newest.success);
     return false;
+  });
+
+  readonly #remember = Effect.fn("CodexArchiveRetries.remember")(function* (
+    this: CodexArchiveRetries,
+    threadId: string,
+    turnId: string | null,
+  ) {
+    yield* this.#writes.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const pending = yield* this.#load();
+        pending.set(threadId, turnId);
+        yield* this.#save(pending);
+      }),
+    );
   });
 
   readonly #tryArchive = Effect.fn("CodexArchiveRetries.tryArchive")(function* (

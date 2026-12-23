@@ -247,6 +247,7 @@ const CAPTURE_READ_TIMEOUT_MS = 10_000;
 
 export interface ThreadLifecycleHooks {
   isRoutineThread(threadId: string): boolean;
+  isArchivedThread(threadId: string): boolean;
   shortRoutineCache(agentId: string): boolean;
   logRecovery(agentId: string, provider: AgentProvider, outcome: "resumed" | "replaced"): void;
   logReleaseFailure(provider: AgentProvider, error: unknown): void;
@@ -760,13 +761,57 @@ export class ThreadLifecycle {
     if (Result.isFailure(background) || background.success) return "held";
     const after = this.#idleSessionState(externalThreadId, client, held);
     if (after !== "idle") return after;
+    const agentId = this.#conversation.agentForThread(externalThreadId);
+    const archives =
+      agentId !== undefined &&
+      this.#hooks.isArchivedThread(this.#conversation.publicThreadId(agentId, externalThreadId));
+    yield* this.#releaseOpenSession(externalThreadId, client, archives);
+    return "released";
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #releaseOpenSession = Effect.fn("ThreadLifecycle.releaseOpenSession")(function* (
+    this: ThreadLifecycle,
+    externalThreadId: string,
+    client: AgentClient,
+    archives: boolean,
+  ) {
     const released = Deferred.makeUnsafe<void>();
     this.#idleReleases.set(externalThreadId, released);
     this.#conversation.unloadThread(externalThreadId);
     yield* this.#releaseProviderSession(externalThreadId, client, true);
+    if (archives) yield* this.#archiveSession(client, externalThreadId);
     this.#idleReleases.delete(externalThreadId);
     yield* Deferred.succeed(released, undefined);
-    return "released";
+  }, Effect.uninterruptible);
+
+  readonly archiveCodexSession = Effect.fn("ThreadLifecycle.archiveCodexSession")(function* (
+    this: ThreadLifecycle,
+    agentId: string,
+    publicThreadId: string,
+    agentClient: AgentClient | null,
+  ) {
+    const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
+    if (!session) return;
+    const externalThreadId = session.externalSessionId;
+    const releasing = this.#idleReleases.get(externalThreadId);
+    if (releasing) yield* Deferred.await(releasing);
+    const openClient = this.#conversation.openClientFor(externalThreadId);
+    const client = openClient ?? agentClient;
+    if (!client?.running) {
+      if (this.#hooks.isArchivedThread(publicThreadId)) yield* this.#archiveRetries.archiveLater(externalThreadId);
+      return;
+    }
+    if (openClient?.holdsBackgroundWork) {
+      const background = yield* Effect.result(openClient.holdsBackgroundWork(externalThreadId));
+      if (Result.isFailure(background) || background.success) return;
+    }
+    if (
+      !this.#hooks.isArchivedThread(publicThreadId) ||
+      this.#idleReleases.has(externalThreadId) ||
+      this.#sessionWorks(agentId, publicThreadId, externalThreadId)
+    )
+      return;
+    yield* this.#releaseOpenSession(externalThreadId, client, true);
   }, Effect.uninterruptible).bind(this);
 
   #idleSessionState(
@@ -780,15 +825,23 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const session = this.#store.database.activeProviderSession(publicThreadId, client.provider);
     if (session?.externalSessionId !== externalThreadId) return "gone";
+    if (this.#sessionWorks(agentId, publicThreadId, externalThreadId)) return "held";
+    if (this.#hooks.isArchivedThread(publicThreadId)) return "idle";
     if (
       held(agentId) ||
       this.#pendingStarts.has(agentId) ||
       !this.#compaction.mayDrain(agentId) ||
-      this.#mailbox.startingDeliveriesForAgent(agentId).length > 0 ||
-      this.#activeTurnOf(agentId, publicThreadId) !== null
+      this.#mailbox.startingDeliveriesForAgent(agentId).length > 0
     )
       return "held";
     return "idle";
+  }
+
+  #sessionWorks(agentId: string, publicThreadId: string, externalThreadId: string): boolean {
+    return (
+      this.#activeTurnOf(agentId, publicThreadId) !== null ||
+      this.#compaction.heldThreads(agentId).includes(externalThreadId)
+    );
   }
 
   readonly startProviderThread = Effect.fn("ThreadLifecycle.startProviderThread")(function* (
@@ -1797,6 +1850,7 @@ export class ThreadLifecycle {
   ) {
     const releasing = this.#idleReleases.get(externalThreadId);
     if (releasing) yield* Deferred.await(releasing);
+    if (client.provider === "codex") yield* this.#archiveRetries.keepOpen(externalThreadId);
     this.#conversation.bindThread(externalThreadId, agent.id);
     const givenContext = yield* this.#turnContextKey(agent, client);
     const threadParams = yield* this.threadParams(agent, client, externalThreadId);

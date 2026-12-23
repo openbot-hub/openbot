@@ -1214,6 +1214,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }).bind(this),
         turnAnswer: (agentId, threadId, turnId) => this.#turnAnswer(agentId, turnId, threadId),
         closeTask: (agentId, taskId) => this.#closeTask({ agentId, taskId }, false),
+        closed: (task) => this.#archiveCodexSession(task),
         fork: (work) => {
           Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
         },
@@ -2117,6 +2118,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : { asksFirst: (agentId: string) => !approvalAutomation.autoApproves(agentId) }),
       hooks: {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
+        isArchivedThread: (threadId) => this.#tasks.isArchivedThread(threadId),
         shortRoutineCache: (agentId) => this.#routines.runsTooFarApartForLongCache(agentId),
         logRecovery: (agentId, provider, outcome) =>
           logger.warn("Recovered an unavailable provider session.", { agentId, provider, outcome }),
@@ -9449,6 +9451,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } else if (byUser) yield* this.#tasks.releaseAfterLostWork(task.taskId);
     this.#tasks.changed(task.agentId);
   }).bind(this);
+
+  #archiveCodexSession(task: AgentThreadRecord): void {
+    const agent = this.#store.get(task.agentId);
+    const client = agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : null;
+    Effect.runFork(
+      this.#threads.archiveCodexSession(task.agentId, task.threadId, client).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not archive the Codex session of an archived thread.", { error: failure.cause }),
+          ),
+        ),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
 
   closeTask(input: AgentTaskInput): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#closeTask(input, true);
