@@ -1518,7 +1518,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const left = thread.mcpSentAt + limit - Date.now();
     if (left > 0)
       yield* Effect.raceFirst(Deferred.await(started), Effect.raceFirst(Effect.sleep(left), turnStopped(turn)));
-    thread.mcpStartup = null;
+    if (!turn.stopped) thread.mcpStartup = null;
     return true;
   });
 
@@ -3500,7 +3500,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     try {
       if (yield* this.#awaitMcpStartup(thread, turn)) {
         if (thread.activeTurn !== turn || turn.completing) return;
-        if (turn.stopped) return yield* this.#completeTurn(thread, turn, "interrupted", null);
+        if (turn.stopped) {
+          thread.instructionsSent = null;
+          this.#turnContext.resend(thread.id);
+          return yield* this.#completeTurn(thread, turn, "interrupted", null);
+        }
       }
       let promptedAgain = false;
       const send = () =>

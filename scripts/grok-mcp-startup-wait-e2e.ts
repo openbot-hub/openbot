@@ -16,6 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-mcp-startup-wai
 const NL = String.fromCharCode(10);
 const CONNECTING_NOTE = "MCP servers currently connecting";
 const STARTUP_WAIT_MS = 10_000;
+const INSTRUCTIONS = "Always answer in one sentence.";
 
 interface CaseReport {
   name: string;
@@ -26,6 +27,7 @@ interface CaseReport {
   status: string | null;
   connectingNoteSent: boolean;
   steerRefusal?: string | null;
+  afterStop?: { status: string | null; instructionsSent: boolean; connectingNoteSent: boolean };
 }
 
 interface Report {
@@ -186,7 +188,7 @@ async function runCase(
   });
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: workspace });
+  const thread = await startThread(client, { cwd: workspace, developerInstructions: INSTRUCTIONS });
   const startedAt = Date.now();
   const stopped = action === "stop" ? stopWhenStarted(client, thread) : Promise.resolve();
   const steered = action === "steer" ? steerWhenStarted(client, thread) : Promise.resolve(undefined);
@@ -205,6 +207,14 @@ async function runCase(
     connectingNoteSent: modelRequests.some((request) => request.body.includes(CONNECTING_NOTE)),
     ...(steerRefusal === undefined ? {} : { steerRefusal }),
   };
+  if (action === "stop") {
+    const next = await runTurn(client, thread, { text: "Try again.", timeoutMs: 60_000 });
+    result.afterStop = {
+      status: next.status,
+      instructionsSent: modelRequests.some((request) => request.body.includes(INSTRUCTIONS)),
+      connectingNoteSent: modelRequests.some((request) => request.body.includes(CONNECTING_NOTE)),
+    };
+  }
   report.cases.push(result);
   await stopClients([client]);
   return result;
@@ -273,10 +283,15 @@ try {
   );
   assert.equal(stalled.connectingNoteSent, true, "Grok still tells the model about a server that is not ready.");
 
-  const interrupted = await runCase("Stop while the server connects", 30_000, cli, [server], workspace, "stop");
+  const interrupted = await runCase("Stop while the server connects", 3_000, cli, [server], workspace, "stop");
   assert.equal(interrupted.status, "interrupted");
-  assert.ok(interrupted.turnMs < STARTUP_WAIT_MS, "Stop ends the wait at once.");
+  assert.ok(interrupted.turnMs < 2_000, "Stop ends the wait at once.");
   assert.equal(interrupted.firstModelRequestAfterMs, null, "A stopped message is not sent to the model.");
+  assert.deepEqual(
+    interrupted.afterStop,
+    { status: "completed", instructionsSent: true, connectingNoteSent: false },
+    "The message after Stop carries the instructions and waits for the server.",
+  );
 
   const steered = await runCase("Steer while the server connects", 3_000, cli, [server], workspace, "steer");
   assert.equal(steered.status, "completed");
