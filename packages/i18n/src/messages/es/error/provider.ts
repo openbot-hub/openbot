@@ -641,9 +641,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "El servicio del modelo rechazó la solicitud: {reason}. Elige otro modelo o comprueba tu acceso a este modelo en el servicio.",
   "error.provider.openrouterGuardrailBlocked":
-    "La protección de OpenRouter contra inyección de prompts bloqueó la solicitud. Tu clave funciona. En openrouter.ai, pon Prompt injection detection en Flag u Off. Este chat guarda el texto bloqueado: inicia un Nuevo chat en los ajustes del agente.",
+    "La protección de OpenRouter contra inyección de prompts bloqueó la solicitud. Tu clave funciona. En openrouter.ai, pon Prompt injection detection en Flag u Off. Este chat o hilo guarda el texto bloqueado. Si no puedes cambiar este ajuste, sigue en uno nuevo.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "La protección de OpenRouter contra inyección de prompts bloqueó la solicitud. Tu clave funciona. En openrouter.ai, pon Prompt injection detection en Flag u Off. Este chat guarda el texto bloqueado: inicia un Nuevo chat en los ajustes del agente.\nPatrones: {patterns}",
+    "La protección de OpenRouter contra inyección de prompts bloqueó la solicitud. Tu clave funciona. En openrouter.ai, pon Prompt injection detection en Flag u Off. Este chat o hilo guarda el texto bloqueado. Si no puedes cambiar este ajuste, sigue en uno nuevo.\nPatrones: {patterns}",
   "error.provider.messageTooLarge": "OpenBot detuvo {provider} porque envió un mensaje de más de {limit} MB.",
   "error.provider.customAgentIdInvalid":
     "Un ID de agente debe contener letras minúsculas, dígitos o `-`, y no puede ser el ID de un proveedor integrado.",

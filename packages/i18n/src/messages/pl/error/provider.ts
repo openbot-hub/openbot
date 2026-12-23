@@ -629,9 +629,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "Usługa modelu odrzuciła żądanie: {reason}. Wybierz inny model albo sprawdź swój dostęp do tego modelu w usłudze.",
   "error.provider.openrouterGuardrailBlocked":
-    "Ochrona OpenRouter przed wstrzykiwaniem promptów zablokowała to żądanie. Twój klucz działa. Na openrouter.ai ustaw Prompt injection detection na Flag lub Off. Ten czat zachowuje zablokowany tekst, więc rozpocznij Nowy czat w ustawieniach agenta.",
+    "Ochrona OpenRouter przed wstrzykiwaniem promptów zablokowała to żądanie. Twój klucz działa. Na openrouter.ai ustaw Prompt injection detection na Flag lub Off. Ten czat lub wątek zachowuje zablokowany tekst. Jeśli nie możesz zmienić tego ustawienia, kontynuuj w nowym.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "Ochrona OpenRouter przed wstrzykiwaniem promptów zablokowała to żądanie. Twój klucz działa. Na openrouter.ai ustaw Prompt injection detection na Flag lub Off. Ten czat zachowuje zablokowany tekst, więc rozpocznij Nowy czat w ustawieniach agenta.\nWzorce: {patterns}",
+    "Ochrona OpenRouter przed wstrzykiwaniem promptów zablokowała to żądanie. Twój klucz działa. Na openrouter.ai ustaw Prompt injection detection na Flag lub Off. Ten czat lub wątek zachowuje zablokowany tekst. Jeśli nie możesz zmienić tego ustawienia, kontynuuj w nowym.\nWzorce: {patterns}",
   "error.provider.messageTooLarge":
     "OpenBot zatrzymał {provider}, ponieważ wysłał on wiadomość większą niż {limit} MB.",
   "error.provider.customAgentIdInvalid":

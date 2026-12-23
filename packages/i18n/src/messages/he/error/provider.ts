@@ -606,9 +606,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "שירות המודל דחה את הבקשה: {reason}. יש לבחור מודל אחר, או לבדוק את הגישה שלך למודל הזה בשירות.",
   "error.provider.openrouterGuardrailBlocked":
-    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט הזה שומר את הטקסט החסום, לכן התחל צ'אט חדש בהגדרות הסוכן.",
+    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט או השרשור הזה שומר את הטקסט החסום. אם אי אפשר לשנות את ההגדרה הזו, המשך בצ'אט או בשרשור חדש.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט הזה שומר את הטקסט החסום, לכן התחל צ'אט חדש בהגדרות הסוכן.\nדפוסים: {patterns}",
+    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט או השרשור הזה שומר את הטקסט החסום. אם אי אפשר לשנות את ההגדרה הזו, המשך בצ'אט או בשרשור חדש.\nדפוסים: {patterns}",
   "error.provider.messageTooLarge": "OpenBot עצר את {provider} כי הוא שלח הודעה גדולה מ-{limit} MB.",
   "error.provider.customAgentIdInvalid":
     "מזהה סוכן חייב להכיל אותיות קטנות באנגלית, ספרות או `-`, ולא יכול להיות המזהה של ספק מובנה.",

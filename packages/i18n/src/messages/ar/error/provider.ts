@@ -604,9 +604,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "رفضت خدمة النموذج الطلب: {reason}. اختر نموذجًا آخر، أو تحقق من صلاحية وصولك إلى هذا النموذج لدى الخدمة.",
   "error.provider.openrouterGuardrailBlocked":
-    "حظر حاجز حقن الأوامر في OpenRouter هذا الطلب. مفتاحك يعمل. في openrouter.ai، اضبط Prompt injection detection على Flag أو Off. تحتفظ هذه الدردشة بالنص المحظور، لذا ابدأ دردشة جديدة من إعدادات الوكيل.",
+    "حظر حاجز حقن الأوامر في OpenRouter هذا الطلب. مفتاحك يعمل. في openrouter.ai، اضبط Prompt injection detection على Flag أو Off. تحتفظ هذه الدردشة أو السلسلة بالنص المحظور. إذا تعذّر عليك تغيير هذا الإعداد، فتابع في دردشة أو سلسلة جديدة.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "حظر حاجز حقن الأوامر في OpenRouter هذا الطلب. مفتاحك يعمل. في openrouter.ai، اضبط Prompt injection detection على Flag أو Off. تحتفظ هذه الدردشة بالنص المحظور، لذا ابدأ دردشة جديدة من إعدادات الوكيل.\nالأنماط: {patterns}",
+    "حظر حاجز حقن الأوامر في OpenRouter هذا الطلب. مفتاحك يعمل. في openrouter.ai، اضبط Prompt injection detection على Flag أو Off. تحتفظ هذه الدردشة أو السلسلة بالنص المحظور. إذا تعذّر عليك تغيير هذا الإعداد، فتابع في دردشة أو سلسلة جديدة.\nالأنماط: {patterns}",
   "error.provider.messageTooLarge": "أوقف OpenBot {provider} لأنه أرسل رسالة أكبر من {limit} MB.",
   "error.provider.customAgentIdInvalid":
     "يجب أن يتكوّن معرّف الوكيل من أحرف صغيرة أو أرقام أو `-`، ولا يمكن أن يكون معرّف مزوّد مدمج.",

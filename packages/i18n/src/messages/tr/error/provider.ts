@@ -637,9 +637,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "Model hizmeti isteği reddetti: {reason}. Başka bir model seçin veya hizmette bu modele erişiminizi kontrol edin.",
   "error.provider.openrouterGuardrailBlocked":
-    "OpenRouter'ın istem enjeksiyonu koruması bu isteği engelledi. Anahtarınız çalışıyor. openrouter.ai üzerinde Prompt injection detection ayarını Flag veya Off yapın. Bu sohbet engellenen metni tutar: Ajan ayarlarından Yeni sohbet başlatın.",
+    "OpenRouter'ın istem enjeksiyonu koruması bu isteği engelledi. Anahtarınız çalışıyor. openrouter.ai üzerinde Prompt injection detection ayarını Flag veya Off yapın. Bu sohbet veya konu engellenen metni tutar. Bu ayarı değiştiremiyorsanız yeni bir sohbette veya konuda devam edin.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "OpenRouter'ın istem enjeksiyonu koruması bu isteği engelledi. Anahtarınız çalışıyor. openrouter.ai üzerinde Prompt injection detection ayarını Flag veya Off yapın. Bu sohbet engellenen metni tutar: Ajan ayarlarından Yeni sohbet başlatın.\nKalıplar: {patterns}",
+    "OpenRouter'ın istem enjeksiyonu koruması bu isteği engelledi. Anahtarınız çalışıyor. openrouter.ai üzerinde Prompt injection detection ayarını Flag veya Off yapın. Bu sohbet veya konu engellenen metni tutar. Bu ayarı değiştiremiyorsanız yeni bir sohbette veya konuda devam edin.\nKalıplar: {patterns}",
   "error.provider.messageTooLarge":
     "OpenBot, {limit} MB'tan büyük bir mesaj gönderdiği için {provider} sağlayıcısını durdurdu.",
   "error.provider.customAgentIdInvalid":

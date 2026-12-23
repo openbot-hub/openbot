@@ -638,9 +638,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "Layanan model menolak permintaan: {reason}. Pilih model lain atau periksa akses Anda ke model ini di layanan tersebut.",
   "error.provider.openrouterGuardrailBlocked":
-    "Perlindungan OpenRouter terhadap injeksi prompt memblokir permintaan ini. Kunci Anda berfungsi. Di openrouter.ai, atur Prompt injection detection ke Flag atau Off. Obrolan ini menyimpan teks yang diblokir, jadi mulai Obrolan baru di pengaturan agen.",
+    "Perlindungan OpenRouter terhadap injeksi prompt memblokir permintaan ini. Kunci Anda berfungsi. Di openrouter.ai, atur Prompt injection detection ke Flag atau Off. Obrolan atau utas ini menyimpan teks yang diblokir. Jika tidak bisa mengubah setelan ini, lanjutkan di yang baru.",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "Perlindungan OpenRouter terhadap injeksi prompt memblokir permintaan ini. Kunci Anda berfungsi. Di openrouter.ai, atur Prompt injection detection ke Flag atau Off. Obrolan ini menyimpan teks yang diblokir, jadi mulai Obrolan baru di pengaturan agen.\nPola: {patterns}",
+    "Perlindungan OpenRouter terhadap injeksi prompt memblokir permintaan ini. Kunci Anda berfungsi. Di openrouter.ai, atur Prompt injection detection ke Flag atau Off. Obrolan atau utas ini menyimpan teks yang diblokir. Jika tidak bisa mengubah setelan ini, lanjutkan di yang baru.\nPola: {patterns}",
   "error.provider.messageTooLarge":
     "OpenBot menghentikan {provider} karena mengirim pesan berukuran lebih dari {limit} MB.",
   "error.provider.customAgentIdInvalid":
