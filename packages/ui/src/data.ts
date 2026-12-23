@@ -1,4 +1,5 @@
 import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
   AgentAccess,
@@ -39,6 +40,7 @@ import type {
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import type { MeetTranscript } from "@openbot/team-client/meet-transcript";
+import type { JSX } from "@solidjs/web";
 
 export type MessageKind =
   | "text"
@@ -217,6 +219,7 @@ export type ChatActionMarkerModel =
       number: number;
       url: string;
       withdrawn: boolean;
+      outcome?: FeedbackOutcome | null;
       timestamp: string;
     }
   | { kind: "context-reset"; timestamp: string }
@@ -258,6 +261,7 @@ export interface AgentMessage {
   meetSpeaker?: string;
   id: string;
   turnId?: string | undefined;
+  turnStartedAt?: string | undefined;
   author: "you" | "agent";
   body: string;
   time: string;
@@ -271,6 +275,7 @@ export interface AgentMessage {
   senderMember?: ConversationMessageSender | undefined;
   replyToMessageId?: string | null | undefined;
   steered?: true | undefined;
+  channelHandoff?: true | undefined;
   attachments?: AttachmentSummary[] | undefined;
   voiceRecording?: AttachmentSummary | undefined;
   imageGeneration?: ImageGenerationInfo | undefined;
@@ -304,6 +309,7 @@ export interface AgentMessage {
 
 export interface AgentProfile {
   id: string;
+  setupGuide?: true;
   name: string;
   title: string;
   description: string;
@@ -358,6 +364,14 @@ export type ComposerMcpServer = Pick<
   McpServerConfig,
   "id" | "name" | "enabled" | "transport" | "command" | "args" | "url"
 >;
+
+export interface ComposerApp {
+  id: string;
+  name: string;
+  description: string;
+  iconUrl: string | null;
+  mark?: (() => JSX.Element) | undefined;
+}
 
 export type ComposerBrowserTab = Pick<BrowserTab, "id" | "title" | "url">;
 

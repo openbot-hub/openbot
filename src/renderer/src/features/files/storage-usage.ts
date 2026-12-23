@@ -6,15 +6,16 @@ import {
   type StorageUsage,
 } from "@openbot/contracts/ipc";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { RETENTION_CAPABILITY } from "@openbot/contracts/team-protocol/retention-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { currentText } from "@openbot/ui/text";
-import { type Accessor, createEffect, createSignal, createStore, untrack } from "solid-js";
+import { type Accessor, createEffect, createSignal, createStore, reconcile, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentProfile } from "../../app-message-projection";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { type FilesPort, filesPort } from "./files-port";
 
 export function serverHasStorage(server: ServerSummary | undefined): server is ServerSummary {
@@ -26,6 +27,10 @@ export function serverHasBackgroundProcesses(server: ServerSummary | undefined):
     serverHasStorage(server) &&
     (server.kind === "local" || serverSupportsCapability(server, BACKGROUND_PROCESSES_CAPABILITY))
   );
+}
+
+export function serverHasRetention(server: ServerSummary | undefined): server is ServerSummary {
+  return serverHasStorage(server) && serverCanAdminister(server, RETENTION_CAPABILITY);
 }
 
 export function serverHasChannelStorage(server: ServerSummary | undefined): server is ServerSummary {
@@ -156,7 +161,10 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
       if (key) rememberUsage(key, usage);
       const unchanged = sameFiles(state.usage, usage);
       setState((draft) => {
-        if (!unchanged) draft.usage = usage;
+        if (!unchanged) {
+          if (draft.usage && usage) reconcile(usage, "id")(draft.usage);
+          else draft.usage = usage;
+        }
         draft.loaded = true;
         draft.loading = false;
       });
@@ -170,14 +178,18 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
     }
   }
 
+  let shownKey: string | null | undefined;
   createEffect(
     () => targetKey(target()),
     (key) => {
-      const cached = key ? usageCache.get(key) : undefined;
-      setState((draft) => {
-        draft.usage = cached ?? null;
-        draft.loaded = cached !== undefined;
-      });
+      if (key !== shownKey) {
+        shownKey = key;
+        const cached = key ? usageCache.get(key) : undefined;
+        setState((draft) => {
+          draft.usage = cached ?? null;
+          draft.loaded = cached !== undefined;
+        });
+      }
       void untrack(() => refresh());
     },
   );

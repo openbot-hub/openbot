@@ -21,6 +21,8 @@ const BUSY_FUNCTION = `() => [...document.querySelectorAll(${JSON.stringify(BUSY
   return rect.width > 0 && rect.height > 0;
 })`;
 
+export const PAGE_SCRIPTS_DISABLED = "matchMedia('(scripting: none)').matches";
+
 interface SettleProbe {
   busy: boolean;
   emptyWaitMs: number;
@@ -41,6 +43,7 @@ export const probeSettle = Effect.fn("Browser.probeSettle")(function* (send: Sen
   const value = yield* evaluateMain(
     send,
     `(() => {
+  if (${PAGE_SCRIPTS_DISABLED}) return { busy: false, emptyWaitMs: 0, document: performance.timeOrigin };
   const now = performance.now();
   const loadEnd = performance.getEntriesByType("navigation")[0]?.loadEventEnd ?? 0;
   const emptyWaitMs = now >= ${SETTLE_YOUNG_DOCUMENT_MS}
