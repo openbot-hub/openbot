@@ -572,7 +572,8 @@ export class McpOAuth implements McpOAuthAuthority {
           const serverLookup = stored?.neededScope === undefined && !refusedAccount ? lookup : "this-server-or-origin";
           return yield* withTimeout(
             Effect.gen(function* () {
-              if (!(yield* namesAuthorizationServer(resource, fetchFn, serverLookup))) return false;
+              const signedInBefore = stored?.tokens !== undefined && stored.replacedAppScope !== undefined;
+              if (!signedInBefore && !(yield* namesAuthorizationServer(resource, fetchFn, serverLookup))) return false;
               return (yield* mcpCall(() => auth(provider, { serverUrl: resource, fetchFn }))) === "REDIRECT";
             }),
             this.#options.refreshTimeoutMs ?? MCP_TOKEN_TIMEOUT_MS,

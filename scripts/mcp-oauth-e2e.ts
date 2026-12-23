@@ -628,7 +628,11 @@ async function main() {
     return { warnings: warnings().length, status: "http 503", credentialsInLog: false };
   });
 
-  const appScopeChange = await appScopeChangeCase(auth);
+  const appScopeChange = {
+    wellKnownMetadata: await appScopeChangeCase(auth, "well-known"),
+    refusalOnlyMetadata: await appScopeChangeCase(auth, "refusal-only"),
+    noMetadata: await appScopeChangeCase(auth, "absent"),
+  };
   const proxy = await proxyCases(auth);
   const network = await networkCases(auth);
   await auth.close();
@@ -666,7 +670,10 @@ interface ResourceHit {
   userAgent: string | undefined;
 }
 
-async function startResourceServer(authorizationServer: string) {
+type MetadataPlace = "well-known" | "refusal-only" | "absent";
+const REFUSAL_ONLY_METADATA_PATH = "/sign-in-metadata";
+
+async function startResourceServer(authorizationServer: string, metadataPlace: MetadataPlace = "well-known") {
   const hits: ResourceHit[] = [];
   const waiters: Array<() => void> = [];
   const valid = new Set(["access-on-file"]);
@@ -685,7 +692,9 @@ async function startResourceServer(authorizationServer: string) {
       userAgent: request.headers["user-agent"],
     });
     for (const waiter of waiters.splice(0)) waiter();
-    const metadata = /^\/\.well-known\/oauth-protected-resource(\/.*)$/u.exec(url.pathname)?.[1];
+    const wellKnown = /^\/\.well-known\/oauth-protected-resource(\/.*)$/u.exec(url.pathname)?.[1];
+    const refusalOnly = url.pathname === REFUSAL_ONLY_METADATA_PATH ? "/mcp" : undefined;
+    const metadata = { "well-known": wellKnown, "refusal-only": refusalOnly, absent: undefined }[metadataPlace];
     if (metadata)
       return json(response, 200, { resource: `${base}${metadata}`, authorization_servers: [authorizationServer] });
     if (url.pathname === "/moved") {
@@ -904,10 +913,13 @@ function asTransport(inner: {
   return transport;
 }
 
-async function appScopeChangeCase(auth: Awaited<ReturnType<typeof startAuthorizationServer>>) {
+async function appScopeChangeCase(
+  auth: Awaited<ReturnType<typeof startAuthorizationServer>>,
+  metadataPlace: MetadataPlace,
+) {
   auth.setTokenMode("rotate");
   auth.reset();
-  const resource = await startResourceServer(auth.base);
+  const resource = await startResourceServer(auth.base, metadataPlace);
   resource.valid.add("access-rotated");
   const root = await mkdtemp(join(tmpdir(), "openbot-mcp-oauth-scope-"));
   const database = new OpenBotDatabase(root);
@@ -964,6 +976,12 @@ async function appScopeChangeCase(auth: Awaited<ReturnType<typeof startAuthoriza
       config.url,
       mcpOAuthRecordSchema.parse({
         ...freshRecord(auth.base, config.url),
+        discovery: {
+          authorizationServerUrl: auth.base,
+          ...(metadataPlace === "refusal-only"
+            ? { resourceMetadataUrl: `${resource.base}${REFUSAL_ONLY_METADATA_PATH}` }
+            : {}),
+        },
         app: { clientId: "own-app", clientSecret: "own-secret", scope: "chat:write chat:list", issuer: auth.base },
       }),
     );
@@ -998,7 +1016,10 @@ async function appScopeChangeCase(auth: Awaited<ReturnType<typeof startAuthoriza
       pageOpened = done;
     });
     const staleSignIn = signIn();
-    await opened;
+    await Promise.race([
+      opened,
+      staleSignIn.then(() => assert.fail(`Sign in opened no page. Sign-in metadata: ${metadataPlace}.`)),
+    ]);
     assert.equal(pages.at(-1)?.searchParams.get("scope"), "chat:read");
     await saveScope("chat:read chat:spaces");
     assert.equal((await staleSignIn).error, sourceText("error.backend.mcpSignInCancelled"));
