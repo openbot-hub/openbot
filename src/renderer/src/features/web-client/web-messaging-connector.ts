@@ -131,6 +131,7 @@ export function webHostMessaging(
       if (address && platform !== "telegram" && page.nonce !== null) remember(platform, page.nonce, serverId);
       if (address) tab.location.href = address;
       else tab.close();
+      return address;
     } catch (error) {
       tab.close();
       throw error;
@@ -144,11 +145,14 @@ export function webHostMessaging(
           ? run(serverId, (target) => messagingStatusMessages(target, input))
           : Promise.resolve(null),
       hostOverview: (input, serverId) => run(serverId, (target) => messagingConnectorOverview(target, input)),
-      hostConnect: (input, serverId) =>
-        withTab(serverId, input.platform, (target) => messagingConnectorConnect(target, input)),
+      hostConnect: async (input, serverId) => {
+        const address = await withTab(serverId, input.platform, (target) => messagingConnectorConnect(target, input));
+        return input.platform === "telegram" ? address : null;
+      },
       hostDisconnect: (input, serverId) => run(serverId, (target) => messagingConnectorDisconnect(target, input)),
-      hostReconnect: (input, serverId) =>
-        withTab(serverId, input.platform, (target) => messagingConnectorReconnect(target, input)),
+      hostReconnect: async (input, serverId) => {
+        await withTab(serverId, input.platform, (target) => messagingConnectorReconnect(target, input));
+      },
       hostSetEnabled: (input, serverId) => run(serverId, (target) => messagingConnectorSetEnabled(target, input)),
       hostAddOrchestrator: (input, serverId) =>
         run(serverId, (target) => messagingConnectorAddOrchestrator(target, input)),

@@ -75,6 +75,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Esta página dice",
   "browser.liveView.dialog.waiting": "La página espera tu respuesta.",
   "browser.liveView.dialog.ok": "Aceptar",
+  "browser.liveView.files.site": "Subir a {site}",
+  "browser.liveView.files.page": "Subir a esta página",
+  "browser.liveView.files.choose": "Elegir de este ordenador…",
+  "browser.liveView.files.failed": "No se pudieron añadir los archivos a esta página. Inténtalo de nuevo.",
   "browser.previews.label": "Vistas previas del navegador",
   "browser.previews.resize": "Cambiar tamaño del panel derecho",
   "browser.previews.empty": "No hay pestañas del navegador",
@@ -269,7 +273,12 @@ export const messages = {
   "browser.location.block": "Bloquear",
   "browser.location.allow": "Permitir",
   "browser.location.allowAlways": "Permitir siempre",
-  "browser.location.unavailable": "No se pudo obtener la ubicación de este dispositivo.",
+  "browser.location.retry":
+    "No se pudo obtener la ubicación de este dispositivo. Haz clic en Permitir para volver a intentarlo, o en Bloquear.",
+  "browser.location.denied":
+    "Este dispositivo no compartió su ubicación. Activa la ubicación para OpenBot en los ajustes de este dispositivo o del navegador y vuelve a hacer clic en Permitir. Para detener la solicitud, haz clic en Bloquear.",
+  "browser.location.deniedMac":
+    "Este Mac no compartió su ubicación. Abre Ajustes del Sistema > Privacidad y seguridad > Localización, activa la localización y OpenBot, y vuelve a hacer clic en Permitir. Para detener la solicitud, haz clic en Bloquear.",
   "browser.location.answerFailed": "No se pudo responder a la solicitud de ubicación.",
   "browser.elementNotes.pick": "Comentar elementos",
   "browser.elementNotes.list": "Notas sobre elementos de la página",
