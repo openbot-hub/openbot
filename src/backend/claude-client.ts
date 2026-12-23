@@ -103,6 +103,7 @@ import {
   ProviderModelLimitedError,
   ProviderStoppedError,
   ProviderTurnActiveError,
+  type QuietBackgroundRelease,
   RequestTimeoutError,
   reportsMissingClaudeSession,
 } from "./agent-client";
@@ -537,6 +538,7 @@ interface LostThreadWork {
   runtime: ThreadRuntime;
   work: LostBackgroundWork;
   joinsNextTurn?: true;
+  lowMemory?: true;
 }
 
 interface ThreadRuntime {
@@ -777,10 +779,13 @@ function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
   return `- Background task "${label}" (task ${task.id}).`;
 }
 
-function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[]): string {
+function lostBackgroundWorkNote({ work: { tasks }, lowMemory }: LostThreadWork): string {
+  const cause = lowMemory
+    ? "OpenBot closed your Claude Code process while this chat was idle, because this computer was low on memory."
+    : "Your Claude Code process exited unexpectedly while this chat was idle.";
   return [
     `<${LOST_BACKGROUND_WORK_TAG}>`,
-    "OpenBot note, not a message from the user. Your Claude Code process exited unexpectedly while this chat was idle. This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:",
+    `OpenBot note, not a message from the user. ${cause} This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:`,
     ...tasks.map(lostBackgroundTaskLine),
     "Tell the user in one short line what stopped. Then resume or restart only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
     USER_LANGUAGE_LINE,
@@ -1286,18 +1291,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   readonly releaseQuietBackgroundThreads = Effect.fn("ClaudeAgentClient.releaseQuietBackgroundThreads")(function* (
     this: ClaudeAgentClient,
-    quietForMs = CLAUDE_BACKGROUND_QUIET_RELEASE_MS,
+    {
+      quietForMs = CLAUDE_BACKGROUND_QUIET_RELEASE_MS,
+      tellAgent = false,
+    }: QuietBackgroundRelease & { quietForMs?: number | undefined } = {},
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const now = Date.now();
     const closed = yield* this.#threads.releaseWhere(
       (runtime) => claudeReleasePolicy(runtime) === "quiet-background" && now - runtime.lastOutputAt >= quietForMs,
     );
-    for (const runtime of closed)
+    for (const runtime of closed) {
+      const lost = tellAgent ? lostBackgroundWork(runtime) : null;
+      if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost, joinsNextTurn: true, lowMemory: true });
       queryLogger.warn("Closed a Claude thread with quiet background work, because memory is low.", {
         threadId: runtime.id,
         backgroundTasks: runtime.backgroundTasks,
         quietForMinutes: Math.floor((now - runtime.lastOutputAt) / 60_000),
       });
+    }
   });
 
   readonly stopBackgroundWork = Effect.fn("ClaudeAgentClient.stopBackgroundWork")(function* (
@@ -1399,7 +1410,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #claimsLostWork(runtime: ThreadRuntime): boolean {
     const lost = this.#lostWork.get(runtime.id);
     if (lost && lost.runtime !== runtime) this.#lostWork.delete(runtime.id);
-    return lost?.runtime === runtime;
+    return lost?.runtime === runtime && !lost.lowMemory;
   }
 
   wakesAfterBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -1444,7 +1455,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: lostBackgroundWorkNote(lost.work.tasks) },
+      message: { role: "user", content: lostBackgroundWorkNote(lost) },
       parent_tool_use_id: null,
       uuid: turnId,
       session_id: threadId,
@@ -1461,7 +1472,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     resumes = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#threads.forget(threadId);
-    this.#lostWork.delete(threadId);
+    if (!this.#lostWork.get(threadId)?.lowMemory) this.#lostWork.delete(threadId);
     this.#sandboxlessThreads.delete(threadId);
     if (!resumes) {
       this.#turnContext.forget(threadId);
@@ -3027,7 +3038,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const lost = dropsNotes ? undefined : this.#lostWork.get(threadId);
     if (lost) this.#lostWork.delete(threadId);
     const context = [
-      ...(lost ? [lostBackgroundWorkNote(lost.work.tasks)] : []),
+      ...(lost ? [lostBackgroundWorkNote(lost)] : []),
       ...this.#turnContext.take(threadId, params, dropsNotes),
     ];
     takePrompt(runtime, turnId);

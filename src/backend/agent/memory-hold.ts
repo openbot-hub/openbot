@@ -62,12 +62,7 @@ export class MemoryHold {
   }).bind(this);
 
   mayDrain(_agentId: string): boolean {
-    return !this.#holdsTurns();
-  }
-
-  #holdsTurns(): boolean {
-    const level = this.#memory?.level() ?? "ok";
-    return level === "critical" || (level === "low" && this.#memory?.host !== "computer");
+    return (this.#memory?.level() ?? "ok") === "ok";
   }
 
   held(agentId: string): void {
@@ -114,7 +109,7 @@ export class MemoryHold {
       ).pipe(Effect.ensuring(Effect.sync(() => (this.#releasing = false))));
     }
     if (level === "ok") this.#releaseFailed = false;
-    if (!this.#holdsTurns() && this.#told.size > 0) {
+    if (level === "ok" && this.#told.size > 0) {
       this.#told.clear();
       this.#hooks.scheduleAll();
     }

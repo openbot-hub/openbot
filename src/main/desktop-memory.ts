@@ -4,7 +4,6 @@ import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
 
 const SAMPLE_INTERVAL_MS = 5_000;
 const SYSCTL_TIMEOUT_MS = 2_000;
-const WARNING_LOW_MS = 30_000;
 const CRITICAL_RECOVERY_MS = 30_000;
 const SHORTAGE_WINDOW_MS = 60_000;
 const SYSCTL = "/usr/sbin/sysctl";
@@ -26,7 +25,6 @@ export class DesktopMemory implements HostMemory {
   #timer: ReturnType<typeof setInterval> | null = null;
   #pending: Fiber.Fiber<void> | null = null;
   #level: HostMemoryLevel = "ok";
-  #warningSince: number | null = null;
   #shortAt: number | null = null;
   #readErrorLogged = false;
 
@@ -102,18 +100,16 @@ export class DesktopMemory implements HostMemory {
 
   #nextLevel(pressure: number): HostMemoryLevel {
     const now = this.#now();
-    if (pressure < PRESSURE_WARNING) {
-      this.#warningSince = null;
-      return "ok";
-    }
-    this.#warningSince ??= now;
     if (pressure >= PRESSURE_CRITICAL) {
       this.#shortAt = now;
       return "critical";
     }
-    if (this.#level === "critical" && this.#shortAt !== null && now - this.#shortAt < CRITICAL_RECOVERY_MS)
-      return "critical";
-    return this.#level !== "ok" || now - this.#warningSince >= WARNING_LOW_MS ? "low" : "ok";
+    const recovers =
+      pressure >= PRESSURE_WARNING &&
+      this.#level === "critical" &&
+      this.#shortAt !== null &&
+      now - this.#shortAt < CRITICAL_RECOVERY_MS;
+    return recovers ? "critical" : "ok";
   }
 
   #now(): number {

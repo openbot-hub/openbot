@@ -53,7 +53,13 @@ import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from 
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
-import { type AgentClient, AgentProcessExitError, type AgentProvider, knownProcessExitText } from "./../agent-client";
+import {
+  type AgentClient,
+  AgentProcessExitError,
+  type AgentProvider,
+  knownProcessExitText,
+  type QuietBackgroundRelease,
+} from "./../agent-client";
 import { CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
@@ -1259,11 +1265,12 @@ export class ProviderRuntime implements ProviderPort {
 
   readonly releaseQuietBackgroundThreads = Effect.fn("ProviderRuntime.releaseQuietBackgroundThreads")(function* (
     this: ProviderRuntime,
+    options: QuietBackgroundRelease,
   ) {
     for (const client of this.#clients.values())
-      if (client.releaseQuietBackgroundThreads) yield* client.releaseQuietBackgroundThreads();
+      if (client.releaseQuietBackgroundThreads) yield* client.releaseQuietBackgroundThreads(options);
     for (const { client } of this.#confined.values())
-      if (client.releaseQuietBackgroundThreads) yield* client.releaseQuietBackgroundThreads();
+      if (client.releaseQuietBackgroundThreads) yield* client.releaseQuietBackgroundThreads(options);
   }).bind(this);
 
   listModels(): AgentModelOption[] {

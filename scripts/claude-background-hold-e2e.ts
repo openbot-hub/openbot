@@ -9,7 +9,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
+import type { AgentClient, DiagnosticOrigin, QuietBackgroundRelease } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import { lowMemoryStopText } from "../src/backend/host-memory";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
@@ -78,7 +78,7 @@ const turn = (background) => {
   const text = background ? "Started." : "Done.";
   answer(text);
   if (background)
-    write({ type: "system", subtype: "background_tasks_changed", tasks: [{ id: "bg-" + process.pid, type: "local_bash" }],
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "bg-" + process.pid, task_type: "local_bash" }],
       session_id: sessionId, uuid: randomUUID() });
   result(text);
 };
@@ -114,7 +114,10 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(line);
     if (message.type === "control_request")
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(!line.includes("without background work"));
+    else if (message.type === "user") {
+      log({ event: "user", line });
+      turn(!line.includes("without background work"));
+    }
   }
 });
 process.stdin.on("end", () => exit("stdin"));
@@ -172,9 +175,9 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     return this.#real.releaseIdleThreads();
   }
 
-  releaseQuietBackgroundThreads() {
+  releaseQuietBackgroundThreads(options?: QuietBackgroundRelease) {
     return this.#real
-      .releaseQuietBackgroundThreads(quietForMs ?? undefined)
+      .releaseQuietBackgroundThreads({ ...options, quietForMs: quietForMs ?? undefined })
       .pipe(Effect.ensuring(Effect.sync(() => quietReleases++)));
   }
 
@@ -275,7 +278,8 @@ async function waitFor<T>(
 
 interface ProcessEntry {
   pid: number;
-  event: "start" | "exit" | "task-ended" | "answered";
+  event: "start" | "exit" | "task-ended" | "answered" | "user";
+  line?: string;
   resume?: string | null;
   sessionId?: string;
 }
@@ -370,27 +374,8 @@ try {
     assert.deepEqual(live(), [first.pid]);
   });
 
-  await sample("warning");
-  await sample("warning", 25);
-  step("a memory warning of less than 30 seconds changes nothing", () => {
-    assert.equal(memory.level(), "ok");
-    assert.equal(quietReleases, 0);
-  });
-
-  await sample("warning");
-  await waitFor("the first low sample's quiet release", () => quietReleases === 1);
-  step("work quiet for less than 30 minutes stays", () => {
-    assert.deepEqual(live(), [first.pid], "Recent background work must keep its process.");
-  });
-
   quietForMs = 0;
   await sample("warning");
-  await waitFor("the second low sample's quiet release", () => quietReleases === 2);
-  await waitFor("the stand-in to exit", () => live().length === 0);
-  step("quiet background work closes at low memory", () => {
-    assert.equal(starts().length, 1, "The release starts no process.");
-  });
-
   await sample("warning", 8 * 60 * 60);
   const warned = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on at a warning." }));
   const warnedId = warned.deliveries[0]?.id;
@@ -399,14 +384,26 @@ try {
     "the turn at a warning to end",
     () => mailbox.getDelivery(warnedId)?.delivery.status === "completed" && idle(agent.id),
   );
-  step("a message starts at a memory warning of 8 hours", () => {
-    assert.equal(memory.level(), "low");
+  step("a memory warning of 8 hours stops no work and holds no message", () => {
+    assert.equal(quietReleases, 0);
     assert.deepEqual(notices, []);
-    assert.equal(starts().length, 2, "The turn starts one new process.");
+    assert.deepEqual(live(), [first.pid]);
   });
 
+  quietForMs = null;
   await sample("critical");
-  await waitFor("the critical sample to close the quiet process", () => live().length === 0);
+  await waitFor("the first critical sample's quiet release", () => quietReleases === 1);
+  step("work quiet for less than 30 minutes stays", () => {
+    assert.deepEqual(live(), [first.pid], "Recent background work must keep its process.");
+  });
+
+  quietForMs = 0;
+  await sample("critical");
+  await waitFor("the stand-in to exit", () => live().length === 0);
+  step("quiet background work closes at critical memory and starts no turn", () => {
+    assert.equal(starts().length, 1, "The release starts no process.");
+  });
+
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on." }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, "No delivery for the next message.");
@@ -414,7 +411,7 @@ try {
   step("a message waits at critical memory and the notice names this computer", () => {
     assert.deepEqual(notices, [sourceText("error.agent.lowMemoryComputer")]);
     assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued");
-    assert.equal(starts().length, 2, "No process starts while memory is critical.");
+    assert.equal(starts().length, 1, "No process starts while memory is critical.");
     assert.equal(
       lowMemoryStopText(memory, "Claude"),
       sourceText("error.provider.lowMemoryStoppedComputer", { provider: "Claude" }),
@@ -435,11 +432,17 @@ try {
   assert.equal(status, "completed", mailbox.getDelivery(deliveryId)?.delivery.error ?? status);
   const resumed = starts().at(-1);
   step("the next turn resumes the session", () => {
-    assert.equal(memory.level(), "low", "The message starts at a warning, before memory is normal.");
-    assert.equal(starts().length, 3, "The next turn starts one new process.");
+    assert.equal(memory.level(), "ok", "The message starts at a warning, before memory is normal.");
+    assert.equal(starts().length, 2, "The next turn starts one new process.");
     assert.equal(resumed?.resume, first.sessionId, "The new process resumes the saved session.");
   });
   if (resumed?.resume) report.resumedSession = resumed.resume;
+  step("the next message tells the agent which work stopped, and why", () => {
+    const line = entries().find((entry) => entry.pid === resumed?.pid && entry.event === "user")?.line ?? "";
+    assert.ok(line.includes("because this computer was low on memory"), line);
+    assert.ok(line.includes(`bg-${first.pid}`), "The note must name the stopped command.");
+    assert.ok(line.includes("Go on."), "The note must join the user's message.");
+  });
 
   const worker = resumed?.pid;
   assert.ok(worker, "The resumed process has no pid.");
@@ -454,7 +457,7 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor("the second agent's process", () => starts().length === 4);
+  await waitFor("the second agent's process", () => starts().length === 3);
   await waitFor("the second agent's first turn to end", () => idle(other.id));
   writeFileSync(join(root, `finish-${worker}`), "");
   await waitFor("the background task to end", () =>
@@ -493,7 +496,7 @@ try {
     assert.equal(memory.level(), "ok");
   });
   await sample("warning");
-  step("a new warning after normal memory is a short warning", () => {
+  step("a warning after normal memory does not bring the hold back", () => {
     assert.equal(memory.level(), "ok");
   });
   await sample("normal", 61);
