@@ -505,10 +505,15 @@ export function fieldText(node: WorkflowNode, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-export function inputText(inputs: readonly string[], limit: number = INPUT_LIMITS.workflowStepInput): string {
+export function inputText(inputs: readonly string[]): string {
   const parts = inputs.map((input) => input.trim()).filter(Boolean);
-  if (parts.length <= 1) return shortenedText(parts[0] ?? "", limit);
-  return shortenedParts(parts, limit, (part, index) => `Input ${index + 1}:\n\n${part}`, "\n\n");
+  if (parts.length <= 1) return shortenedText(parts[0] ?? "", INPUT_LIMITS.workflowStepInput);
+  return shortenedParts(
+    parts,
+    INPUT_LIMITS.workflowStepInput,
+    (part, index) => `Input ${index + 1}:\n\n${part}`,
+    "\n\n",
+  );
 }
 
 const NAMED_INPUT_KINDS: ReadonlySet<WorkflowNodeKind> = new Set<WorkflowNodeKind>(["agent", "llm"]);
