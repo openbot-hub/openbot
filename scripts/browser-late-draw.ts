@@ -19,6 +19,7 @@ const START = page("<button type='button'>Start</button>", "");
 const PAGES: Record<string, string> = {
   start: START,
   fetch: afterFetch(1_200, DRAW_ORDERS),
+  "same-address-twice": afterFetch(700, `fetch("${ROOT}data-700").then(() => { ${DRAW_ORDERS}; })`),
   "style-first": page(
     "",
     `setTimeout(() => document.head.append(document.createElement("style")), 200);
@@ -34,14 +35,20 @@ const PAGES: Record<string, string> = {
   ),
   "after-limit": afterFetch(6_000, DRAW_ORDERS),
   redirect: afterFetch(1_100, `location.replace("${ROOT}slow-start")`),
-  "redirect-twice": afterFetch(600, `location.replace("${ROOT}redirect-next")`),
-  "redirect-next": afterFetch(600, `location.replace("${ROOT}start")`),
+  "redirect-twice": afterFetch(1_000, `location.replace("${ROOT}redirect-next")`),
+  "redirect-next": afterFetch(1_000, `location.replace("${ROOT}start")`),
+  "late-check": afterFetch(
+    1_000,
+    `document.querySelector("main").innerHTML = "<iframe src='${ROOT}hcaptcha.com/checkbox' style='width:300px;height:80px'></iframe>"`,
+  ),
+  "hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
   empty: page("", ""),
   "text-only": page("Only text", `fetch("${ROOT}data-20000").catch(() => undefined);`),
 };
 
 const DRAWN: Record<string, string> = {
   fetch: "Orders",
+  "same-address-twice": "Orders",
   "style-first": "Orders",
   "late-script": "Orders",
   redirect: "Start",
@@ -54,6 +61,7 @@ const snapshotSchema = z.object({
   text: z.string(),
   elements: z.array(z.object({ name: z.string() })),
   emptyPageNote: z.string().optional(),
+  challenge: z.object({ status: z.string() }).optional(),
 });
 
 export function answerLateDraw(pathname: string, response: ServerResponse): boolean {
@@ -128,6 +136,10 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
     const drawn = await read("wait_for", { tabId, text: "Orders", timeoutMs: 15_000 });
     assert.deepEqual(drawn.names, ["Orders"]);
     assert.equal(drawn.emptyPageNote, undefined, "The note stayed after the page was drawn.");
+
+    const check = await navigate("late-check");
+    assert.equal(check.challenge?.status, "needs-user", "A bot check that a page draws late was not reported.");
+    assert.equal(check.emptyPageNote, undefined, "A bot check has the empty page note.");
 
     const idle = await navigate("empty");
     assert(idle.emptyPageNote, "An idle empty page has no note.");

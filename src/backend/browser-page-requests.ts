@@ -76,9 +76,9 @@ export class BrowserPageRequests {
   }
 
   loadsContent(webContentsId: number, since: number): boolean {
-    if (this.state(webContentsId, since).pending > 0) return true;
-    const scripts = this.#contents.get(webContentsId)?.scripts.values() ?? [];
-    return [...scripts].some((script) => script.startedAt >= since);
+    const requests = this.#contents.get(webContentsId);
+    if (!requests) return false;
+    return [...requests.open.values(), ...requests.scripts.values()].some((request) => request.startedAt >= since);
   }
 
   #requestsOf(webContentsId: number): ContentsRequests {

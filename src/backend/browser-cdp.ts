@@ -14,7 +14,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } fr
 import { BROWSER_VIEW_MAX_CLIPBOARD_TEXT } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
@@ -165,8 +165,8 @@ const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
 const REQUEST_POLL_MS = 25;
-const EMPTY_PAGE_REDIRECTS = 2;
-const EMPTY_PAGE_REDIRECT_WAIT_MS = 5_000;
+const SNAPSHOT_REDIRECTS = 2;
+const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
@@ -1260,21 +1260,24 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     context: SnapshotContext,
   ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
-    for (let redirect = 0; redirect < EMPTY_PAGE_REDIRECTS; redirect += 1) {
-      const result = yield* this.#readSnapshot(context, true);
-      if (result !== null) return result;
-      const waitMs = Math.min(EMPTY_PAGE_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
+    for (let redirect = 0; redirect < SNAPSHOT_REDIRECTS; redirect += 1) {
+      const started = this.#documentGeneration;
+      const committed = this.#committedDocument;
+      const read = yield* Effect.result(this.#readSnapshot(context, true));
+      if (Result.isSuccess(read)) return read.success;
+      if (started === this.#documentGeneration && committed === this.#committedDocument)
+        return yield* Effect.fail(read.failure);
+      const waitMs = Math.min(SNAPSHOT_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
       if (waitMs > 0) yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady());
     }
-    const result = yield* this.#readSnapshot(context, false);
-    return result ?? (yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE)));
+    return yield* this.#readSnapshot(context, false);
   });
 
   readonly #readSnapshot = Effect.fn("BrowserCdp.readSnapshot")(function* (
     this: BrowserCdpEngine,
     context: SnapshotContext,
     waitsForDraw: boolean,
-  ): Effect.fn.Return<SnapshotReadResult | null, BrowserOperationError> {
+  ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         let navigationGeneration = this.#navigationGeneration;
@@ -1332,9 +1335,11 @@ export class BrowserCdpEngine {
             loadsContent,
             wasReplaced: () => documentGeneration !== this.#documentGeneration,
           });
-          if (documentGeneration !== this.#documentGeneration) return null;
+          if (documentGeneration !== this.#documentGeneration)
+            return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
           navigationGeneration = this.#navigationGeneration;
           if (drawn && !drawn[0].controlsIncomplete) [parsed, focus] = drawn;
+          challenge = yield* detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]);
         }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
