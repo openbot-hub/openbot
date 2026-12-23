@@ -109,9 +109,9 @@ tool call comes before the new text, `claude-client.ts` closes the ended reply a
 `<turn>:narration:reply:narration:<n>`, and the Natural and Classic styles show it. The id keeps the start that the
 history import reads and the end that released clients show. When only text follows, both texts stay one reply with an
 empty line between them, so chat apps, teammates, workflows and routines get the full text, and the history import
-finds that reply by the same separator. A follow-up that is only `NO_REPLY` is left out of that reply, because this
-token on the last line would keep a chat app from posting the answer. An ended reply that is only a silent marker
-(`NO_REPLY`, `[SILENT]` or `[[no-update]]`) stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
+finds that reply by the same separator. A follow-up that is only a silent marker (`NO_REPLY`, `[SILENT]` or
+`[[no-update]]`) is left out of that reply, because this marker on the last line would keep a chat app from posting
+the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
@@ -682,8 +682,10 @@ the number of turns that supplied a value. A zero count means the value is unkno
 ## Compaction ownership
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
-response. Claude manages compaction natively. OpenCode also uses turn events: `thread/compact/start`
-sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
+response. Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
+thrashing", OpenBot shows its own text, drops that Claude session, and the next message starts a new
+session with the history handoff (`scripts/claude-autocompact-stop-e2e.ts`). OpenCode also uses turn
+events: `thread/compact/start` sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
 ends it. OpenCode 1 (checked on 1.19.6) sends no marker. It sends the summary as answer text, then the
 token count of the summary request, and it ends the turn with `end_turn` also when the summary failed.
 Without a marker, the compaction is complete when there is summary text and that count is not 0; a
@@ -2491,7 +2493,16 @@ Two holds move an agent:
   messages go back to the queue and `UsageLimitGate.failed` passes over that model for 10 minutes.
   The next drain moves the agent, and the turn runs again on the backup with no error banner. The
   hold also ends when a turn on the model completes. A restart clears the holds, so the first drain
-  after it goes back. The return is marked `cause: "provider-error"`, so the notes read
+  after it goes back. An account error holds the model for every agent on that provider account: a
+  limit, `billing`, `rate_limit`, `authentication`, a missing model or license, and an error with a
+  reset time. An error of one turn (`TURN_FAILURE_CAUSES`: `provider_unavailable`,
+  `provider_internal_error`, `network`, `timeout`, `invalid_request`, `empty_answer` and
+  `provider_exited`) holds it only
+  for the agent whose turn failed (#20140). Only a completed turn of that agent ends such a hold early,
+  and `failedModels` does not list it, because that list has no agent. The optional `agentFailedModels`
+  lists it with the agent, so the Backup models page of that agent only shows the model as skipped.
+  After an `empty_answer` the note
+  reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
 
 An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
@@ -2504,8 +2515,8 @@ whose Claude session still runs background work. It does not go back to a backup
 is reset or its sign-in changes (`UsageLimitGate.refused`). The same applies when a move up fails for
 `authentication` or `model_not_found`, and for that agent only when it fails for `invalid_request`. After
 another failed move up, the next one waits 20 minutes, then 40 and up to 4 hours, until a turn on that
-backup completes. All agents share this wait, and the agents that moved up before it started do not make
-it longer. These holds are not saved, so a restart allows one try. When a turn does not start or fails
+backup completes. After an account error, all agents share this wait, and the agents that moved up before
+it started do not make it longer. After another error, the wait is only for the agent that failed. These holds are not saved, so a restart allows one try. When a turn does not start or fails
 right after a move up, also for a channel or a chat app, its messages go back to the queue under the same
 rules as another failover, and the agent goes back down (`#leavesMoveUp` in `DrainScheduler`, `movedUp`
 in `TurnLifecycle`). When the message cannot run again, the next message goes back down. In an account pool, the position in the order is the provider and the model, not the account,

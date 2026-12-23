@@ -768,6 +768,10 @@ export class AgentTasks implements TaskLanes {
     return this.#stoppedTurns.get(taskId) ?? null;
   }
 
+  userStoppedTurn(taskId: string): string | null {
+    return this.#userStops.get(taskId) ?? null;
+  }
+
   executionThreads(): Array<{ id: string; threadId: string }> {
     return this.#store.executionThreads();
   }

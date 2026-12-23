@@ -88,6 +88,7 @@ export function ConversationThread() {
     channel,
     canTeachBrowserTask,
     openBrowserTeach,
+    typedPromptAnswersOf,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
@@ -257,6 +258,7 @@ export function ConversationThread() {
     agents: () => props.agents,
     onSelectAgent: (agentId) => props.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    typedAnswers: typedPromptAnswersOf,
   });
   const attention = () => {
     if (!hasAttention()) return undefined;
