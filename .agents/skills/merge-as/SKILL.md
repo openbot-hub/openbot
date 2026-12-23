@@ -38,7 +38,8 @@ when they approve the sign-in. Never ask for their password or token.
 In the commands below, write the real values in place of `<...>`. Do not keep
 them in shell variables: a later command does not see them.
 
-- `<branch>`: `git branch --show-current`. Stop when it is `main`.
+- `<branch>`: `git branch --show-current`. Stop when it is `main`, but not for
+  `/merge-as logout`.
 - `<account>`: the second account. Step 1 finds it.
 - `<folder>`: `~/.config/gh-merge-as/<account>`, the saved sign-in.
 - `<new-folder>`: `~/.config/gh-merge-as/.new-<branch>`, with `-` for each `/`
@@ -82,8 +83,11 @@ GH_CONFIG_DIR=<new-folder> BROWSER=true gh auth login --hostname github.com \
    - the sign-in stays on this computer for all branches until
      `/merge-as logout`. When the account belongs to a different person, that
      person must agree to this.
-6. When the sign-in is not possible or expires, delete `<new-folder>`, stop and
-   give the reason. Change nothing else.
+6. When the command ends, also when it fails, `gh api user --jq .login` must
+   still print the default account. If not, run
+   `gh auth switch --user <default account>` and check again. Then, when the
+   sign-in was not possible or expired, delete `<new-folder>`, stop and give the
+   reason. Change nothing else.
 7. Write down `<account>`: `GH_CONFIG_DIR=<new-folder> gh api user --jq .login`.
    When it is the default account, or not the account that item 2 selected,
    delete `<new-folder>`, tell the user to select the correct account in the
@@ -96,9 +100,8 @@ mkdir -p <folder> && chmod 700 <folder>
 mv -f <new-folder>/*.yml <folder>/ && rmdir <new-folder>
 ```
 
-8. `gh api user --jq .login` must still print the default account. If not, run
-   `gh auth switch --user <default account>` and check again. When `<account>`
-   is the default account, there is nothing to switch: tell the user and stop.
+8. When `<account>` is the default account, there is nothing to switch: tell the
+   user and stop.
 9. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
    must print `write` or `admin`. If not, tell the user that `<account>` has no
    write access and that `/merge-as new` adds a different account, and stop.
@@ -220,8 +223,9 @@ account to its commands.
 Do this after the merge, or when the user asks for it. Delete the account line in
 `TASKS.md`. Keep `<folder>`: other branches use the same sign-in.
 
-When the line names a folder `~/.config/gh-merge-as-<branch>`, an older version of
-this skill made it for this branch only. Delete that folder too.
+An older version of this skill made a folder for each branch. When
+`~/.config/gh-merge-as-<branch>` exists, with `-` for each `/` in the branch name,
+delete it too.
 
 ## Sign out
 
@@ -230,7 +234,9 @@ Do this only for `/merge-as logout`, or when the user asks to sign out:
 1. Select the account: the one in the command, or the only saved one. When there
    is more than one, ask.
 2. Delete its folder with `rm -r <folder>`. Never run `gh auth logout`. It also
-   deletes the tokens in the system keychain, which other sessions use.
+   deletes the tokens in the system keychain, which other sessions use. Also
+   delete the folder of the older version for `<branch>`, as the section above
+   says.
 3. Delete the account line in `TASKS.md` when it names this account.
 4. Tell the user that other branches on this computer cannot use the account now,
    and that the token stays valid on GitHub. To end it there, the owner revokes
