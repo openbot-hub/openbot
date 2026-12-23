@@ -371,6 +371,8 @@ export class QueueControls {
                 context.delivery.sender.kind === "routine" ? this.#routines.workflowRunSource(input.deliveryId) : null,
               workflowStepFeedsWork:
                 context.delivery.sender.kind === "routine" && this.#routines.workflowStepFeedsWork(input.deliveryId),
+              feedsNextAgent:
+                context.delivery.sender.kind === "routine" && this.#routines.feedsNextAgent(input.deliveryId),
               wokenWaits: context.delivery.sender.kind === "routine" ? this.#routines.wokenWaits(input.deliveryId) : [],
               continuesWait:
                 context.delivery.sender.kind === "routine" && this.#routines.continuesWait(input.deliveryId),

@@ -177,6 +177,10 @@ export class OpenBotDatabase {
     return this.#core.dispatch(commandId, events, project);
   }
 
+  deleteEventsAndReceipt(commandId: string): void {
+    this.#core.deleteEventsAndReceipt(commandId);
+  }
+
   commandResult(commandId: string): unknown | undefined {
     return this.#core.commandResult(commandId);
   }

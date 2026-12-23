@@ -286,6 +286,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "此訊息不在聊天中。",
   "error.backend.messagePinLimit": "此聊天已有 50 條置頂訊息。請先取消置頂一條，再置頂其他訊息。",
   "error.backend.routineFlowHandoffFailed": "該自動化任務無法把工作交給這個助手。",
+  "error.backend.routineFlowNoReport": "前一個助手結束時沒有提交報告，因此這個助手沒有開始工作。",
+  "error.backend.routineFlowEarlierAgentEnded": "前一個助手沒有完成工作，因此這個助手沒有開始工作。",
   "error.backend.mcpServerLimit": "OpenBot 最多可儲存 {limit} 個 MCP 伺服器。",
   "error.backend.mcpServerNameTaken": "已有名為 {name} 的 MCP 伺服器。",
   "error.backend.mcpServerInvalid": "OpenBot 無法儲存此 MCP 伺服器配置。",

@@ -1317,6 +1317,8 @@ export class DrainScheduler {
                 item.delivery.sender.kind === "routine" ? this.#routines.workflowRunSource(item.delivery.id) : null,
               workflowStepFeedsWork:
                 item.delivery.sender.kind === "routine" && this.#routines.workflowStepFeedsWork(item.delivery.id),
+              feedsNextAgent:
+                item.delivery.sender.kind === "routine" && this.#routines.feedsNextAgent(item.delivery.id),
               wokenWaits: item.delivery.sender.kind === "routine" ? this.#routines.wokenWaits(item.delivery.id) : [],
               continuesWait: item.delivery.sender.kind === "routine" && this.#routines.continuesWait(item.delivery.id),
               routineTimezone:
