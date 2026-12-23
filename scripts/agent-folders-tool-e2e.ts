@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,6 +45,7 @@ const CALL_MARK = "FOLDERS-CALL";
 const PERSON = { id: "local", name: "Alex" };
 const MEMBER = { id: "member-remote", name: "Sam" };
 const ADMIN = { id: "admin-remote", name: "Robin" };
+const SIGNED_IN = { id: "local-user:account-1", name: "Alex" };
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -229,6 +231,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
+  sentFromThisApp: (sender) => sender.id === SIGNED_IN.id,
   channelRemotePerson: (personId) => personId === MEMBER.id || personId === ADMIN.id,
   personCanAdminister: (personId) => personId !== MEMBER.id,
   agentFolders: () => folderGrants,
@@ -690,6 +693,90 @@ try {
       pinnedIds(MEMBER.id).join() === chief.id &&
       pinnedIds(OWNER_PIN_KEY).join() === [editor.id, chief.id].join(),
     memberMove.text,
+  );
+
+  await runCauseEffect(sidebarPins.set(MEMBER.id, [chiefPin, editorPin]));
+  const keptPins = () => pinnedIds(OWNER_PIN_KEY).includes(editor.id) && pinnedIds(MEMBER.id).includes(editor.id);
+  const channelId = randomUUID();
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "Planning",
+          title: "",
+          instructions: "",
+          members: [{ agentId: chief.id }],
+          leadAgentId: chief.id,
+        },
+      },
+      PERSON,
+    ),
+  );
+  const beforeChannel = toolLogs().length;
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: callText(assignEditor(sectionId("Acme"))),
+        recipientAgentId: chief.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      MEMBER,
+    ),
+  );
+  const channelMove = await logged("a member asks in a channel", beforeChannel);
+  await idle(chief.id);
+  pass(
+    "A move that a member asks for in a channel removes no pin",
+    channelMove.success && sidebar.getSnapshot().agentAssignments[editor.id] === sectionId("Acme") && keptPins(),
+    channelMove.text,
+  );
+
+  const routineMove = await callFromRoutine("move from a routine run", chief.id, assignEditor(sectionId("Support")));
+  pass(
+    "A move in a routine run removes no pin",
+    routineMove.success && sidebar.getSnapshot().agentAssignments[editor.id] === sectionId("Support") && keptPins(),
+    routineMove.text,
+  );
+
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  const beforeOutside = toolLogs().length;
+  const received = await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: chief.id,
+      platformChannelId: "folders@g.us",
+      threadKey: "folders",
+      isDirect: false,
+      title: "Group",
+      text: callText(assignEditor(sectionId("Acme"))),
+      sourcePaths: [],
+      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "folders-message" },
+      idempotencyKey: "whatsapp:folders",
+    }),
+  );
+  assert.equal(received.status, "queued");
+  await logged("a person asks in an outside chat", beforeOutside);
+  await idle(chief.id);
+  pass("A request from an outside chat removes no pin", keptPins());
+
+  const signedInMove = await callFromChat(
+    "a signed-in person moves a pinned agent in this app",
+    chief.id,
+    assignEditor(sectionId("Clients")),
+    SIGNED_IN,
+  );
+  pass(
+    "A move that a signed-in person asks for in this app removes the pin of this app",
+    signedInMove.success && pinnedIds(OWNER_PIN_KEY).join() === chief.id && pinnedIds(MEMBER.id).includes(editor.id),
+    signedInMove.text,
   );
 
   const reopened = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

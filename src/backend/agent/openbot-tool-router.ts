@@ -3324,7 +3324,7 @@ export class OpenBotToolRouter {
       this.#sidebarLayout,
       () => new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
       () => new Set(this.#channels.store.ids()),
-      this.#sidebarUnpinForTurn(senderAgentId, params.turnId),
+      this.#sidebarUnpinForTurn(senderAgentId, params.turnId, params.threadId),
     );
     if (sidebarResult) return sidebarResult;
 
@@ -4574,11 +4574,18 @@ export class OpenBotToolRouter {
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
   }
 
-  #sidebarUnpinForTurn(agentId: string, turnId: string): SidebarChatUnpin | null {
+  #sidebarUnpinForTurn(agentId: string, turnId: string, threadId: string): SidebarChatUnpin | null {
     const unpin = this.#sidebarUnpin;
-    if (!unpin) return null;
+    if (
+      !unpin ||
+      !this.#requestedInPersonChat(agentId, turnId, threadId) ||
+      this.#mailbox.turnServesExternalChat(agentId, turnId)
+    )
+      return null;
     return (chat) => {
-      const [requester, ...others] = this.#turnRequesters(agentId, turnId);
+      const [requester, ...others] = this.#allSentHere(agentId, turnId)
+        ? [SIGNED_OUT_CHANNEL_MEMBER_ID]
+        : this.#turnRequesters(agentId, turnId);
       return requester !== undefined && others.length === 0 ? unpin(requester, chat) : Effect.void;
     };
   }

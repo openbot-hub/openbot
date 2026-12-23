@@ -109,7 +109,7 @@ import {
 } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { memberAuditChanges, memberAuditName, type ServerAuditStore } from "./server-audit-store";
-import { OWNER_PIN_KEY, type SidebarPinStore } from "./sidebar-pin-store";
+import { OWNER_PIN_KEY, type SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import type {
   TeamApiAgentNotificationLevels,
   TeamApiNotificationRules,
@@ -1762,7 +1762,7 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #sidebarPinKey(memberId: string): string {
-    return memberId === this.#options.store.getOwnerMemberId() ? OWNER_PIN_KEY : memberId;
+    return sidebarPinKeyForPerson(memberId, this.#options.store.getOwnerMemberId());
   }
 
   #sidebarPins(store: SidebarPinStore): TeamApiSidebarPins {
