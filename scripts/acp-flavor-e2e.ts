@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, PLAN_CONTINUATION_ITEM_TYPE, TURN_FAILURE_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type ConversationMessage,
+  PLAN_CONTINUATION_ITEM_TYPE,
+  TURN_FAILURE_NOTICE_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import { turnAnswerOrNextStepNote } from "../src/backend/agent/next-step-note";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -27,6 +34,13 @@ import {
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
+
+const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
+const {
+  toAgentMessages,
+}: { toAgentMessages(messages: readonly ConversationMessage[]): { kind: string; body: string }[] } = await import(
+  DESKTOP_PROJECTION_MODULE
+);
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
@@ -212,6 +226,17 @@ interface HermesCase {
   error: string | null;
 }
 
+interface NextStepNotes {
+  kind: string;
+  desktop: string[];
+  phone: string[];
+  notes: string[];
+  checked: string[];
+  history: string[];
+  preview: string;
+  hiddenNotes: number;
+}
+
 interface RelayPlanContinuation {
   status: string | null;
   prompts: number;
@@ -219,6 +244,7 @@ interface RelayPlanContinuation {
   notes: string[];
   unansweredErrors: string[];
   teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
+  nextSteps: NextStepNotes[];
 }
 
 interface Report {
@@ -366,12 +392,55 @@ async function runRelayPlanContinuation(
       return teammate;
     };
     const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
+    const readNotesTurns = async (kind: string): Promise<NextStepNotes> => {
+      const reader = await createAgent(`Reader ${kind}`);
+      const readerThread = store.list().find((item) => item.id === reader.id)?.threadId ?? "";
+      const readerPrompts = (await prompts()).length;
+      const text = `READ ${kind}`;
+      await runCauseEffect(agents.sendMessage({ agentId: reader.id, text }));
+      if (kind === "LATER") {
+        await waitForProvider("the reader to continue", async () =>
+          (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30"),
+        );
+        await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
+        await writeFile(release, "");
+      }
+      await waitForProvider(`the request "${text}" to settle`, () => {
+        const found = agents.listQueue(reader.id).deliveries.find((item) => item.text === text);
+        return found?.status === "completed" && idle(reader.id);
+      });
+      const messages = () => {
+        const page = database.readConversationPage(reader.id, readerThread, { type: "latest" }, 200).messages;
+        return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === text) + 1);
+      };
+      const saved = messages();
+      return {
+        kind,
+        desktop: toAgentMessages(saved).flatMap((row) => (row.kind === "text" ? [row.body] : [])),
+        phone: projectChatMessages(saved).flatMap((row) => (row.kind === "message" ? [row.body] : [])),
+        notes: saved.flatMap((message) => (message.itemType === "commentary" ? [message.text] : [])),
+        checked: [...new Set(saved.flatMap((message) => message.turnId ?? []))].flatMap(
+          (turnId) => turnAnswerOrNextStepNote(saved, turnId)?.text ?? [],
+        ),
+        history: database
+          .readAgentHistory(reader.id, readerThread, { limit: 50, progressNotes: true })
+          .messages.map((row) => row.message.text),
+        preview: store.list().find((item) => item.id === reader.id)?.preview ?? "",
+        hiddenNotes: (await prompts())
+          .slice(readerPrompts)
+          .filter((prompt) => prompt.text?.includes("The user did not see your last message")).length,
+      };
+    };
+    const nextSteps: NextStepNotes[] = [];
+    if (provider === "acp")
+      for (const kind of ["NOTES", "RESULT", "EMPTY", "LATER"]) nextSteps.push(await readNotesTurns(kind));
     return {
       status: delivery.status,
       prompts: promptCount,
       errors: errors.slice(errorsBefore, errorsAfterPlan),
       unansweredErrors,
       teammateResult,
+      nextSteps,
       notes: shown
         .slice(turnStart + 1)
         .filter(
@@ -652,6 +721,37 @@ try {
     { status: "completed", teammateWorks: true, errors: [] },
     "Cursor: an empty turn for a teammate result ends quietly while another teammate still works.",
   );
+
+  const announced = (part: number) => `The user wants the notes. Now I will check part ${part} of the file.`;
+  const results = [1, 2, 3, 4].map((part) => `Part ${part} costs 42 EUR. Now I will check the next part.`);
+  const nextSteps = new Map(report.relayPlanContinuation.nextSteps.map((found) => [found.kind, found]));
+  for (const [kind, shown, hiddenNotes] of [
+    ["NOTES", ["The notes say hello."], 4],
+    ["RESULT", [...results, "The notes say hello."], 0],
+    ["EMPTY", [announced(5)], 4],
+    ["LATER", [announced(3), "ANSWER this first", "Done."], 1],
+  ] as const) {
+    const found = nextSteps.get(kind);
+    assert.ok(found, `${kind}: the case ran.`);
+    const rows = (texts: readonly string[]) => (kind === "LATER" ? texts.toSorted() : texts);
+    assert.deepEqual(rows(found.desktop), rows(shown), `${kind}: the messages of the desktop chat.`);
+    assert.deepEqual(rows(found.phone), rows(shown), `${kind}: the messages of the phone chat.`);
+    assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages the user did not see.`);
+    assert.ok(kind === "EMPTY" || found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
+  }
+  const announcements = [2, 3, 4, 5].map(announced);
+  const kept = nextSteps.get("NOTES");
+  assert.deepEqual(
+    kept?.notes.filter((note) => note.startsWith("The user")),
+    announcements,
+    "The announcements are step notes.",
+  );
+  assert.deepEqual(
+    kept?.checked,
+    [...announcements, "The notes say hello."],
+    "The finish check gets the announcements.",
+  );
+  for (const note of announcements) assert.ok(kept?.history.includes(note), "The agent can read its announcements.");
 
   report.passed = true;
 } finally {

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type AcpParams, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpParams, type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write(`${process.env.FAKE_VERSION ?? "1.0.0"}\n`);
@@ -50,6 +50,30 @@ function whenReleased(run: () => void): void {
   else setTimeout(() => whenReleased(run), RELEASE_POLL_MS);
 }
 
+const FILE_PARTS = 4;
+const readers = new Map<string, { kind: string; part: number }>();
+
+function readNotes(peer: AcpPeer, sessionId: string, text: string): string | null {
+  const [, asked] = /READ (\w+)/u.exec(text) ?? [];
+  const reader = readers.get(sessionId) ?? (asked ? { kind: asked, part: 0 } : undefined);
+  if (!reader || !(asked || text.includes("Automatic continuation"))) return null;
+  reader.part = asked ? 1 : reader.part + 1;
+  readers.set(sessionId, reader);
+  const last = reader.part > FILE_PARTS;
+  if (last && reader.kind === "EMPTY") return "";
+  peer.say(sessionId, `Opening part ${reader.part}.`);
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: `read-${reader.part}-${text.length}`,
+    title: `Read part ${reader.part}`,
+    kind: "read",
+    status: "completed",
+  });
+  if (last) return "The notes say hello.";
+  if (reader.kind === "RESULT") return `Part ${reader.part} costs 42 EUR. Now I will check the next part.`;
+  return `The user wants the notes. Now I will check part ${reader.part + 1} of the file.`;
+}
+
 let sessions = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
@@ -84,6 +108,16 @@ serveFakeAcpAgent({
         sessionUpdate: "plan",
         entries: [{ content: "Wait for the webhook result", priority: "medium", status: "in_progress" }],
       });
+    const notes = sessionId ? readNotes(peer, sessionId, text) : null;
+    if (notes !== null) {
+      const endTurn = () => {
+        if (notes) peer.say(sessionId, notes);
+        peer.reply(request, { stopReason: "end_turn" });
+      };
+      if (sessionId && readers.get(sessionId)?.kind === "LATER" && !text.includes("READ")) whenReleased(endTurn);
+      else endTurn();
+      return;
+    }
     const [, quick, slow] = /TEAM (\S+) (\S+)/u.exec(text) ?? [];
     const finish = () => {
       if (text.includes("ANSWER") || (quick && slow)) peer.say(sessionId, "Done.");

@@ -75,6 +75,7 @@ import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-a
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
 import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
+import { showLastNextStepNote } from "./next-step-note";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
@@ -1013,6 +1014,7 @@ export class DrainScheduler {
               ? this.#conversation.executionSnapshot(taskThreadId)
               : undefined;
         if (!snapshot) continue;
+        showLastNextStepNote(snapshot.messages, this.#mailbox.getDelivery(deliveryId)?.planContinuation?.turnIds ?? []);
         this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
         this.#conversation.emitConversation(snapshot);
       }

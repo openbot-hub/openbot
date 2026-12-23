@@ -113,6 +113,7 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
+import { canBeNextStepNote, showLastNextStepNote, turnAnswerOrNextStepNote } from "./next-step-note";
 import {
   continuationPlan,
   earlierPlanOf,
@@ -1526,7 +1527,7 @@ export class TurnLifecycle {
     );
     const earlierAnswers = [...earlierTurnIds]
       .flatMap((id) => {
-        const message = latestTurnAnswer(snapshot.messages, id);
+        const message = turnAnswerOrNextStepNote(snapshot.messages, id);
         return message && message.text.trim().length > 0 ? [message] : [];
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
@@ -4999,6 +5000,7 @@ export class TurnLifecycle {
           this.#heldNoAnswerNotices.delete(id);
           this.#unshownTraces.delete(id);
         }
+        if (outcome === "completed" && !requestShowsResult) showLastNextStepNote(snapshot.messages, requestTurnIds);
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
@@ -5115,7 +5117,17 @@ export class TurnLifecycle {
           else this.#lastResults.delete(resultsKey);
         }
       }
-      if (latestAssistant && !markerAnswer) {
+      const announcement =
+        continuation?.kind === "nextStep" &&
+        latestAssistant !== undefined &&
+        canBeNextStepNote(latestAssistant, running?.client.provider)
+          ? latestAssistant
+          : undefined;
+      if (announcement) {
+        announcement.itemType = "commentary";
+        this.#planContinuation.hideAnswer(agentId, laneTaskId);
+      }
+      if (latestAssistant && !announcement && !markerAnswer) {
         if (!this.#conversation.isExecutionThread(snapshot.threadId)) {
           yield* this.#store
             .updatePreview(agentId, withDashboardPageLinkTitles(latestAssistant.text))
