@@ -48,6 +48,7 @@ interface Recovery {
   strikes: number;
   needsProof: boolean;
   resetAt: number | null;
+  windowResetAt: number | null;
   check: "reading" | "spent" | "waiting" | null;
   spent: boolean;
   unknownReads: number;
@@ -79,12 +80,18 @@ export class ModelRecovery {
       strikes: holding && previous ? previous.strikes : recent && previous ? previous.strikes + 1 : 1,
       needsProof: needsProof || previous?.needsProof === true,
       resetAt: resetAt ?? null,
+      windowResetAt: null,
       check: null,
       spent: false,
       unknownReads: 0,
       trial: false,
       timer: null,
     });
+  }
+
+  windowRead(key: string, resetsAt: number): void {
+    const state = this.#states.get(key);
+    if (state) state.windowResetAt = resetsAt * 1_000 + RESET_GRACE_MS;
   }
 
   untimedHoldMs(key: string): number {
@@ -131,6 +138,7 @@ export class ModelRecovery {
         strikes: 1,
         needsProof: true,
         resetAt: null,
+        windowResetAt: null,
         check: null,
         spent: false,
         unknownReads: 0,
@@ -183,9 +191,12 @@ export class ModelRecovery {
       this.#unknown(key, state);
       return;
     }
-    const resetsAt = this.#resetPassed(state)
-      ? spentWindowReset(usage)
-      : refusedWindowReset(state.limit.provider, usage);
+    const knownResetAt = state.resetAt ?? state.windowResetAt;
+    const resetsAt = refusedWindowReset(
+      state.limit.provider,
+      usage,
+      knownResetAt === null ? null : (knownResetAt - RESET_GRACE_MS) / 1_000,
+    );
     if (resetsAt === null && usage.modelWindowUnknown) {
       this.#unknown(key, state);
       return;
@@ -234,18 +245,31 @@ function untimedHoldMs(strikes: number): number {
   return Math.min(UNTIMED_HOLD_MAX_MS, UNTIMED_HOLD_MS * 2 ** (strikes - 1));
 }
 
-export function refusedWindowReset(provider: AgentProvider, usage: AccountUsage): number | null {
-  return spentWindowReset(usage, provider === "antigravity" ? ANTIGRAVITY_REFUSED_WINDOW_PERCENT : FULL_WINDOW_PERCENT);
+export function refusedWindowReset(
+  provider: AgentProvider,
+  usage: AccountUsage,
+  knownReset: number | null,
+): number | null {
+  const fullReset = spentWindowReset(usage);
+  if (fullReset !== null || provider !== "antigravity") return fullReset;
+  const nearlyFullResets = futureResets(usage, ANTIGRAVITY_REFUSED_WINDOW_PERCENT);
+  if (nearlyFullResets.length === 0) return null;
+  if (knownReset === null) return Math.min(...nearlyFullResets);
+  return knownReset * 1_000 + RESET_GRACE_MS > Date.now() ? knownReset : null;
 }
 
-export function spentWindowReset(usage: AccountUsage, spentPercent = FULL_WINDOW_PERCENT): number | null {
+export function spentWindowReset(usage: AccountUsage): number | null {
+  const fullResets = futureResets(usage, FULL_WINDOW_PERCENT);
+  return fullResets.length === 0 ? null : Math.max(...fullResets);
+}
+
+function futureResets(usage: AccountUsage, usedPercent: number): number[] {
   const now = Date.now() / 1_000;
-  let latest: number | null = null;
-  for (const limit of usage.limits) {
-    for (const window of [limit.primary, limit.secondary]) {
-      if (!window || window.usedPercent < spentPercent || window.resetsAt === null || window.resetsAt <= now) continue;
-      latest = Math.max(latest ?? window.resetsAt, window.resetsAt);
-    }
-  }
-  return latest;
+  return usage.limits
+    .flatMap((limit) => [limit.primary, limit.secondary])
+    .flatMap((window) =>
+      window && window.usedPercent >= usedPercent && window.resetsAt !== null && window.resetsAt > now
+        ? [window.resetsAt]
+        : [],
+    );
 }

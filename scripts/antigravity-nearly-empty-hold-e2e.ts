@@ -16,13 +16,14 @@ const geminiHome = join(home, ".gemini");
 const install = join(root, "antigravity", "1.5.20", "bin");
 const fakeAgy = join(install, "antigravity");
 const logPath = join(root, "agy.jsonl");
-const remainingPath = join(root, "remaining-fraction");
+const quotaPath = join(root, "quota.json");
 const MAIN = "gemini-main";
 const BACKUP = "gemini-flash";
 const MINUTE_MS = 60_000;
 const NEARLY_EMPTY = 0.003;
-const LIMIT_TEXT =
-  "Agent execution error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h0m0s";
+const UNTIMED_LIMIT_TEXT =
+  "Agent execution error: Individual quota reached. Please upgrade your subscription to increase your limits.";
+const LIMIT_TEXT = `${UNTIMED_LIMIT_TEXT} Resets in 1h0m0s`;
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = geminiHome;
@@ -72,10 +73,9 @@ if (process.argv[2] === "--version") {
   process.exit(0);
 }
 if (process.argv[2] === "-p") {
-  const remaining = Number(fs.readFileSync(${JSON.stringify(remainingPath)}, "utf8"));
-  log({ event: "usage", remaining });
-  const bucket = { id: "gemini-weekly", window: "weekly", remaining_fraction: remaining, reset_time: "2099-01-01T00:00:00Z" };
-  process.stdout.write(JSON.stringify({ status: "SUCCESS", num_turns: 0, conversation_id: "", command: { name: "usage", data: { groups: [{ name: "Gemini Models", buckets: [bucket] }] } } }) + NL);
+  const buckets = JSON.parse(fs.readFileSync(${JSON.stringify(quotaPath)}, "utf8"));
+  log({ event: "usage", buckets });
+  process.stdout.write(JSON.stringify({ status: "SUCCESS", num_turns: 0, conversation_id: "", command: { name: "usage", data: { groups: [{ name: "Gemini Models", buckets }] } } }) + NL);
   process.exit(0);
 }
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
@@ -105,9 +105,9 @@ function handle(message) {
         update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: '{"title":"Work"}' } });
         return write({ id: message.id, result: { stopReason: "end_turn" } });
       }
-      const failed = model === ${JSON.stringify(MAIN)} && text.includes("QUOTA-NOW");
+      const failed = model === ${JSON.stringify(MAIN)} && text.includes("QUOTA-");
       log({ event: "prompt", model, failed });
-      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: failed ? NL + "\\u26A0 " + ${JSON.stringify(LIMIT_TEXT)} : "Done." } });
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: failed ? NL + "\\u26A0 " + (text.includes("QUOTA-UNTIMED") ? ${JSON.stringify(UNTIMED_LIMIT_TEXT)} : ${JSON.stringify(LIMIT_TEXT)}) : "Done." } });
       return write({ id: message.id, result: { stopReason: "end_turn" } });
     }
     default:
@@ -134,7 +134,6 @@ interface LogEntry {
   event: "prompt" | "usage";
   model?: string;
   failed?: boolean;
-  remaining?: number;
 }
 
 interface Check {
@@ -212,14 +211,23 @@ function logEntries(): LogEntry[] {
     .map((line): LogEntry => JSON.parse(line));
 }
 
+interface Quota {
+  week: number;
+  fiveHours?: number;
+}
+
 interface LimitedAgent {
   runs(model: string, returnNotes: number): Promise<void>;
   passUntil(minute: number): Promise<void>;
-  setRemaining(fraction: number): void;
+  setQuota(quota: Quota): void;
   restartApp(): Promise<void>;
 }
 
-async function limitedAgentCase(name: string, steps: (agent: LimitedAgent) => Promise<void>) {
+async function limitedAgentCase(
+  name: string,
+  steps: (agent: LimitedAgent) => Promise<void>,
+  { quota = { week: NEARLY_EMPTY }, message = "QUOTA-NOW" }: { quota?: Quota; message?: string } = {},
+) {
   const caseReport: CaseReport = { name, checks: [], prompts: [] };
   report.cases.push(caseReport);
   const userData = await mkdtemp(join(root, "user-data-"));
@@ -238,7 +246,18 @@ async function limitedAgentCase(name: string, steps: (agent: LimitedAgent) => Pr
     return started;
   };
   writeFileSync(logPath, "");
-  writeFileSync(remainingPath, String(NEARLY_EMPTY));
+  const fiveHourReset = new Date(Date.now() + 50 * MINUTE_MS).toISOString();
+  const setQuota = ({ week, fiveHours }: Quota) =>
+    writeFileSync(
+      quotaPath,
+      JSON.stringify([
+        { id: "gemini-weekly", window: "weekly", remaining_fraction: week, reset_time: "2099-01-01T00:00:00Z" },
+        ...(fiveHours === undefined
+          ? []
+          : [{ id: "gemini-5h", window: "5h", remaining_fraction: fiveHours, reset_time: fiveHourReset }]),
+      ]),
+    );
+  setQuota(quota);
   let service = await startApp();
   try {
     const { id: agentId } = await runCauseEffect(
@@ -265,7 +284,7 @@ async function limitedAgentCase(name: string, steps: (agent: LimitedAgent) => Pr
     );
     clockParks = true;
     const limitedAt = Date.now();
-    const receipt = await runCauseEffect(service.sendMessage({ agentId, text: "QUOTA-NOW" }));
+    const receipt = await runCauseEffect(service.sendMessage({ agentId, text: message }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, "The message has a delivery.");
     await waitFor(
@@ -289,7 +308,7 @@ async function limitedAgentCase(name: string, steps: (agent: LimitedAgent) => Pr
         check.passed = true;
       },
       passUntil: (minute) => passTime(limitedAt + minute * MINUTE_MS - Date.now()),
-      setRemaining: (fraction) => writeFileSync(remainingPath, String(fraction)),
+      setQuota,
       restartApp: async () => {
         clockParks = false;
         await runCauseEffect(service.stop());
@@ -321,14 +340,14 @@ try {
     await agent.runs(MAIN, 1);
   });
   await limitedAgentCase("quota that comes back early ends the limit", async (agent) => {
-    agent.setRemaining(0.6);
+    agent.setQuota({ week: 0.6 });
     await agent.passUntil(14);
     await agent.runs(BACKUP, 0);
     await agent.passUntil(16);
     await agent.runs(MAIN, 1);
   });
   await limitedAgentCase("2% left ends the limit", async (agent) => {
-    agent.setRemaining(0.02);
+    agent.setQuota({ week: 0.02 });
     await agent.passUntil(16);
     await agent.runs(MAIN, 1);
   });
@@ -336,9 +355,31 @@ try {
     await agent.restartApp();
     await agent.passUntil(10);
     await agent.runs(BACKUP, 0);
-    agent.setRemaining(0.6);
+    agent.setQuota({ week: 0.6 });
     await agent.passUntil(30);
     await agent.runs(MAIN, 1);
+  });
+  const spentFiveHours = { week: 0.005, fiveHours: 0 };
+  const waitsForFiveHours = async (agent: LimitedAgent) => {
+    await agent.passUntil(40);
+    await agent.runs(BACKUP, 0);
+    agent.setQuota({ week: 0.005, fiveHours: 1 });
+    await agent.passUntil(48);
+    await agent.runs(BACKUP, 0);
+    await agent.passUntil(53);
+    await agent.runs(MAIN, 1);
+  };
+  await limitedAgentCase(
+    "after a restart a nearly used week does not extend a 5-hour limit",
+    async (agent) => {
+      await agent.restartApp();
+      await waitsForFiveHours(agent);
+    },
+    { quota: spentFiveHours },
+  );
+  await limitedAgentCase("a nearly used week does not extend a limit with no stated reset", waitsForFiveHours, {
+    quota: spentFiveHours,
+    message: "QUOTA-UNTIMED",
   });
   report.passed = true;
 } catch (error) {

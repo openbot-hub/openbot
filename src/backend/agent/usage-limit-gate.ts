@@ -663,7 +663,7 @@ export class UsageLimitGate {
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
     if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
-    const resetsAt = refusedWindowReset(limit.provider, usage);
+    const resetsAt = refusedWindowReset(limit.provider, usage, limit.resetsAt);
     if (resetsAt === null) return usage.modelWindowUnknown ? undefined : null;
     if (named !== null) {
       this.#arm(key, limit);
@@ -672,6 +672,7 @@ export class UsageLimitGate {
     const changed = limit.resetsAt !== resetsAt;
     limit.resetsAt = resetsAt;
     limit.resetFromUsage = true;
+    this.#recovery.windowRead(key, resetsAt);
     this.#arm(key, limit);
     if (changed) this.#hooks.emitRuntimeSnapshot();
     return resetsAt;
