@@ -482,6 +482,29 @@ try {
       assert.deepEqual(taskState()?.queuedMessages, []);
       assert.deepEqual(taskState()?.queue, []);
     });
+    const queueMessage = async (text: string) => {
+      const receipt = await runCauseEffect(
+        mailbox.enqueue({ sender: { kind: "user" }, recipientAgentIds: [agentId], text, taskId: task.id }),
+      );
+      return receipt.deliveries[0]?.id ?? "";
+    };
+    const [hidden = ""] = mailbox.laneQueuedIds(agentId, task.id);
+    const first = await queueMessage("First.");
+    const second = await queueMessage("Second.");
+    const reordered = await runCauseEffect(
+      agents.reorderQueue({ agentId, taskId: task.id, deliveryIds: [second, first] }),
+    ).then(
+      () => "done",
+      (error) => String(error),
+    );
+    verify("side thread: reorder while it waits", () => {
+      assert.equal(reordered, "done");
+      assert.deepEqual(mailbox.laneQueuedIds(agentId, task.id), [hidden, second, first]);
+      assert.deepEqual(
+        taskState()?.queuedMessages.map((message) => message.text),
+        ["Second.", "First."],
+      );
+    });
   }
 
   report.passed = failures.length === 0;
@@ -507,7 +530,10 @@ try {
       assert.deepEqual(desktopBubbles([saved], idleAgentId), [], "the bubble shows after a restart");
       const work = reopenedMailbox.taskWork(idleAgentId).get(waitingTaskId);
       assert.equal(work?.queuedTakeoverAnswer, true, "the waiting text lost its mark");
-      assert.deepEqual(work?.queuedMessages, [], "the waiting text shows after a restart");
+      assert.ok(
+        !work?.queuedMessages.some((message) => TAKEOVER_TEXT.test(message.text)),
+        "the waiting text shows after a restart",
+      );
     });
     reopened.close();
   }

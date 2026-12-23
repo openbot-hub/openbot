@@ -241,7 +241,9 @@ export class QueueControls {
       const left = [...thread].filter((id) => !moved.has(id));
       if (
         input.deliveryIds.some((id) => !thread.has(id)) ||
-        left.some((id) => !this.#mailbox.getDelivery(id)?.delivery.editing)
+        left.some(
+          (id) => !this.#mailbox.getDelivery(id)?.delivery.editing && !this.#mailbox.isTakeoverAnswerDelivery(id),
+        )
       )
         return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.queueOrderStale")) });
       let next = 0;
