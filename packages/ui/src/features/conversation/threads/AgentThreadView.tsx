@@ -839,9 +839,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   function messageActions(message: AgentMessage, steps: () => MessageStepsMenu | undefined): JSX.Element | undefined {
     const onCopy = props.onCopyMessage;
     if (message.streaming || message.itemType === "commentary") return undefined;
+    const hasSteps = createMemo(() => steps() !== undefined);
+    const items = stepsItems(steps);
     if (!onCopy) {
       return (
-        <Show when={steps()}>
+        <Show when={hasSteps()}>
           <MessageActions
             message={message}
             authorName={author(message).name}
@@ -851,7 +853,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onTogglePicker={() => undefined}
             onExpandEmoji={() => undefined}
             onReact={() => undefined}
-            menu={stepsItems(steps)}
+            menu={items}
           />
         </Show>
       );
@@ -874,7 +876,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onCopy={() => onCopy(message)}
             onBranch={branchAction(message)}
             branchDisabled={branchBusy()}
-            menu={steps() ? stepsItems(steps) : undefined}
+            menu={hasSteps() ? items : undefined}
           />
         }
       >

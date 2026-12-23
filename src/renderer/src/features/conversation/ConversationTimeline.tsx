@@ -1895,10 +1895,14 @@ export function ConversationTimeline() {
                   steps: stepsMenu(),
                   onDelete: deleteAction(message() ?? initialMessage),
                 });
+                const hasStepsMenu = createMemo(() => stepsMenu() !== undefined);
+                const compactItems = () => <MessageMenuItems {...menuItems()} />;
+                const stepsItems = () => (
+                  <Show when={stepsMenu()}>{(steps) => <MessageStepsMenuItems steps={steps()} />}</Show>
+                );
                 const rowMenu = () => {
-                  if (compactActions()) return () => <MessageMenuItems {...menuItems()} />;
-                  if (!stepsMenu()) return undefined;
-                  return () => <Show when={stepsMenu()}>{(steps) => <MessageStepsMenuItems steps={steps()} />}</Show>;
+                  if (compactActions()) return compactItems;
+                  return hasStepsMenu() ? stepsItems : undefined;
                 };
                 const rowCopy = () => (compactActions() ? undefined : messageActions.onCopy);
                 const rowCopied = () => !compactActions() && copiedMessageId() === message()?.id;
