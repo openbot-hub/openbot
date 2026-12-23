@@ -1,9 +1,11 @@
+import { insideCodeFence } from "@openbot/contracts/markdown-lists";
+
 export type InventedPromptMatch = "whole" | "partial" | "none";
 
 export class InventedPromptFilter {
+  #shown = "";
+  #atLineStart = true;
   #held = "";
-  #line = "";
-  #fence = "";
   #cut = false;
 
   constructor(private readonly match: (text: string) => InventedPromptMatch) {}
@@ -18,43 +20,35 @@ export class InventedPromptFilter {
     let shown = "";
     this.#held = "";
     while (rest) {
-      if (!this.#line && !this.#fence) {
-        const match = this.match(rest);
-        if (match === "whole") {
-          this.#cut = true;
-          return shown;
-        }
-        if (match === "partial") {
-          this.#held = rest;
-          return shown;
-        }
+      const match = this.#atLineStart ? this.#matchOutsideCode(rest, shown) : "none";
+      if (match !== "none") {
+        this.#cut = match === "whole";
+        this.#held = this.#cut ? "" : rest;
+        break;
       }
-      const end = rest.indexOf("\n") + 1;
-      const part = end ? rest.slice(0, end) : rest;
-      this.#line += part;
-      if (end) this.#endLine();
-      shown += part;
-      rest = rest.slice(part.length);
+      const end = rest.indexOf("\n") + 1 || rest.length;
+      shown += rest.slice(0, end);
+      this.#atLineStart = rest[end - 1] === "\n";
+      rest = rest.slice(end);
     }
+    this.#shown += shown;
     return shown;
   }
 
   end(): { rest: string; cut: boolean } {
     const cut = this.#cut || this.match(`${this.#held}\n`) === "whole";
     const rest = cut ? "" : this.#held;
+    this.#shown = "";
+    this.#atLineStart = true;
     this.#held = "";
-    this.#line = "";
-    this.#fence = "";
     this.#cut = false;
     return { rest, cut };
   }
 
-  #endLine(): void {
-    const [, fence, info = ""] = /^ {0,3}(`{3,}|~{3,})([^\n]*)/u.exec(this.#line) ?? [];
-    this.#line = "";
-    if (!fence) return;
-    if (!this.#fence) this.#fence = fence;
-    else if (fence.startsWith(this.#fence) && !info.trim()) this.#fence = "";
+  #matchOutsideCode(text: string, before: string): InventedPromptMatch {
+    const match = this.match(text);
+    if (match === "none") return match;
+    return insideCodeFence(this.#shown + before + text.charAt(0)) ? "none" : match;
   }
 }
 
