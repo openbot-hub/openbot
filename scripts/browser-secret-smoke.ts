@@ -682,8 +682,8 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       <label>Password<input id="password" type="password"></label>
       <label>Code<input id="code" inputmode="numeric"></label>
       ${
-        url.pathname === "/combined"
-          ? `<label>Authenticator code<input id="combined-code" autocomplete="one-time-code" inputmode="numeric"></label>
+        url.pathname.startsWith("/combined")
+          ? `<label>Authenticator code<input id="combined-code" ${url.pathname === "/combined-masked" ? 'type="password"' : 'autocomplete="one-time-code"'} inputmode="numeric"></label>
       <button id="combined-submit" onclick="if (document.querySelector('#password').value && /^[0-9]{6}$/.test(document.querySelector('#combined-code').value)) location.href = '/complete'">Sign in with code</button>`
           : ""
       }
@@ -712,6 +712,12 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       <section><p>Use an authenticator app</p><div role="dialog"><p>Enter the code</p><input id="plain-dialog-code" aria-label="Code" type="text"></div></section>
       <section><p>Use an authenticator app</p><div><p>We emailed you a code.</p><input id="emailed-page-code" aria-label="Code" type="text"></div></section>
       <div><section><h2>Two-step verification</h2><p>Enter the code.</p><input id="headed-code" aria-label="Code" type="text"></section><p>Use an authenticator app instead</p></div>
+      <form><p>Use your authenticator app</p><label for="sign_in_totp_code">Authenticator code</label><input id="sign_in_totp_code" name="user[totp_code]" type="password" maxlength="6" autocomplete="off"></form>
+      <form><label>One-time password<input id="masked-otp" type="password"></label></form>
+      <form><label>Backup code<input id="masked-backup" name="otp_backup" type="password"></label></form>
+      <form><p>Open your authenticator app</p><label>Code<input id="masked-plain-code" type="password"></label></form>
+      <form><label>Password for two-factor account<input id="two-factor-password" type="password"></label></form>
+      <form><label>Secret<input id="mfa-login" type="password" autocomplete="current-password"></label></form>
       <form method="post" action="/session"><label>Post password<input id="post-password" type="password"></label></form>
       <form method="post" action="/session"><label>Masked password<input id="masked-password" type="text" style="-webkit-text-security: disc"></label></form>
       <form action="/search" onsubmit="event.preventDefault(); location.href = '/complete'"><label>Script password<input id="script-password" name="password" type="password"></label></form>
@@ -884,9 +890,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     }
     const combinedPassword = "fixture-combined-password-418";
     const combinedCode = "604213";
-    {
+    for (const path of ["combined", "combined-masked"]) {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/combined", "secret-thread", "secret-agent"),
+        browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
       );
       try {
         const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
@@ -1038,6 +1044,13 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         ["#plain-dialog-code", false],
         ["#emailed-page-code", false],
         ["#headed-code", false],
+        ["#sign_in_totp_code", true],
+        ["#masked-otp", true],
+        ["#masked-backup", false],
+        ["#masked-plain-code", false],
+        ["#two-factor-password", false],
+        ["#mfa-login", false],
+        ["#post-password", false],
       ] as const) {
         const handoff = await runCauseEffect(
           browser.prepareSecret({
