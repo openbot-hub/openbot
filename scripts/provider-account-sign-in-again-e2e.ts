@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
@@ -24,6 +24,7 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const OWN_LOGIN = "own@example.com";
 const EXPIRED_LOGIN = "work@example.com";
 const OTHER_LOGIN = "other@example.com";
+const FEWER_MODELS_LOGIN = "fewer-models@example.com";
 const root = await mkdtemp(join(tmpdir(), "openbot-account-sign-in-again-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -32,6 +33,7 @@ const accountsRoot = join(root, "provider-accounts");
 const fakeCodex = join(root, "codex");
 const nextLogin = join(root, "next-login");
 const approved = join(root, "code-approved");
+const modelReads = join(root, "model-reads");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = codexHome;
@@ -102,6 +104,7 @@ const account = () => {
   return { type: "chatgpt", email: JSON.parse(fs.readFileSync(signInFile, "utf8")).email };
 };
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
+const models = ["gpt-6-luna", ...(account()?.email === ${JSON.stringify(EXPIRED_LOGIN)} ? ["gpt-6-work"] : [])];
 let buffer = "";
 let turns = 0;
 process.stdout.on("error", () => process.exit(0));
@@ -113,7 +116,9 @@ const answer = (message) => {
     case "initialize": return result({});
     case "account/read": return result({ account: account(), requiresOpenaiAuth: true });
     case "account/rateLimits/read": return result({ rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
-    case "model/list": return result({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
+    case "model/list":
+      fs.appendFileSync(${JSON.stringify(modelReads)}, JSON.stringify({ pid: process.pid, home, turns, models: models.length }) + "\\n");
+      return result({ data: models.map((model) => ({ model, displayName: model })) });
     case "plugin/list": return result({ marketplaces: [] });
     case "config/read": return result(config);
     case "config/batchWrite": return result({});
@@ -469,6 +474,31 @@ try {
   const delivery = await send(agent.id, "Work again.");
   await waitFor("a turn on the renewed account", () => mailbox.getDelivery(delivery)?.delivery.status === "completed");
   pass("Sign in again connects the same row, and its agent works on it", row(expired.id));
+
+  const ownModels = () => row(expired.id)?.models?.map((model) => model.id);
+  assert.deepEqual(ownModels(), ["gpt-6-work"]);
+  assert.equal(await signInOnHostPage(FEWER_MODELS_LOGIN, expired.id), null);
+  assert.deepEqual(ownModels(), [], "the new login has no model of its own");
+  await runCauseEffect(
+    agents.createAgent({
+      name: "New login",
+      description: "New login",
+      avatarSeed: "new-login",
+      avatarHue: null,
+      provider: "codex",
+      model: "gpt-6-luna",
+      providerAccountId: expired.id,
+      initialMessage: "Hi.",
+    }),
+  );
+  await waitFor("the model list of the new agent process", async () => {
+    const reads = (await readFile(modelReads, "utf8")).trim().split("\n");
+    return reads
+      .map((line) => JSON.parse(line))
+      .some((read) => read.home === accountStore.home(expired) && read.models === 1 && read.turns === 1);
+  });
+  assert.deepEqual(ownModels(), [], "an agent process of the earlier login adds no model");
+  pass("Sign in again with a login that has fewer models keeps the list of the new login", ownModels());
 
   const languages: Record<string, string> = {};
   for (const locale of TRANSLATED_LOCALES) {

@@ -212,7 +212,12 @@ interface Report {
   remove?: { folderLeft: boolean; rows: number };
   signInAgain?: { googleRequests: string[]; stored: number; accountState: string | undefined };
   unreadAccount?: { accountState: string | undefined; limit: AccountUsageLimit | null; otherReading: boolean };
-  agentModels?: { afterShortCheck: string[]; afterAgentStart: string[]; afterShortAgentStart: string[] };
+  agentModels?: {
+    afterShortCheck: string[];
+    afterAgentStart: string[];
+    afterShortAgentStart: string[];
+    afterRestart?: string[];
+  };
   firstAccountTokens?: { legacyUnchanged: boolean; importedUnchanged: boolean };
   noSecondImport?: { tokenAtStart: boolean | undefined; tokenFile: boolean; legacyUnchanged: boolean };
   otherSignIn?: { tokenFile: boolean; marker: boolean; legacyUnchanged: boolean; started: boolean };
@@ -765,6 +770,33 @@ try {
     "the agent process adds the model, also when a newer one lists less",
   );
   assert.deepEqual(report.agentModels.afterShortAgentStart, ["gemini-fake-pro"], "a short list removes no model");
+
+  await writeFile(fullHomes, JSON.stringify([store.home(unread)]));
+  await startAgent("before-restart", unread.id);
+  await writeFile(fullHomes, "[]");
+  await rm(log, { force: true });
+  const nowBeforeRestart = Date.now;
+  Date.now = () => nowBeforeRestart() + 6 * 60_000;
+  try {
+    await runCauseEffect(runtime.restartProviderWhenIdle("antigravity"));
+    await until("the account check after a restart", async () => {
+      const row = accountRows(accountsRuntime)?.find((entry) => entry.id === unread.id);
+      const checks = (await entries()).filter((entry) => entry.home === store.home(unread) && entry.event === "start");
+      return row?.state === "connected" && checks.length > 0 && checks.every(({ pid }) => !isRunning(pid));
+    });
+    await rm(log, { force: true });
+    await startAgent("after-restart", unread.id);
+    await until("the agent process after the restart to list its models again", async () => {
+      const own = (await entries()).filter((entry) => entry.home === store.home(unread));
+      const newest = own.findLast((entry) => entry.event === "start")?.pid;
+      const count = (event: string) => own.filter((entry) => entry.pid === newest && entry.event === event).length;
+      return count("session/new") > 1 && count("session/close") === count("session/new");
+    });
+  } finally {
+    Date.now = nowBeforeRestart;
+  }
+  report.agentModels.afterRestart = ownModels(unread.id);
+  assert.deepEqual(report.agentModels.afterRestart, [], "a process from before the restart adds no lost model");
 
   report.firstAccountTokens = {
     legacyUnchanged: (await readFile(join(defaultData, LEGACY_TOKEN_FILE), "utf8")) === defaultLegacy,

@@ -188,6 +188,8 @@ export class ProviderAccounts {
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
+  readonly #agentGenerations = new Map<string, number>();
+  readonly #clientGenerations = new WeakMap<AgentClient, number>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -1028,6 +1030,7 @@ export class ProviderAccounts {
     addedFromBrowserAccount = false,
   ) {
     const provider = account.provider;
+    if (afterSignIn) this.#outdateAgents(account.id);
     const cli = this.#host.cli(provider);
     if (!cli)
       return yield* accountFailure(
@@ -1160,7 +1163,20 @@ export class ProviderAccounts {
     });
   }
 
-  agentStarted(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
+  agentGeneration(accountId: string): number {
+    return this.#agentGenerations.get(accountId) ?? 0;
+  }
+
+  providerRestarted(provider: AgentProviderId): void {
+    for (const account of this.#store.list(provider)) this.#outdateAgents(account.id);
+  }
+
+  #outdateAgents(accountId: string): void {
+    this.#agentGenerations.set(accountId, this.agentGeneration(accountId) + 1);
+  }
+
+  agentStarted(account: StoredProviderAccount, client: AgentClient, generation: number): Effect.Effect<void> {
+    this.#clientGenerations.set(client, generation);
     if (!relistsAgentModels(account.provider)) return Effect.void;
     return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
       Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
@@ -1171,11 +1187,14 @@ export class ProviderAccounts {
 
   readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const runs = (client: AgentClient) => this.#host.agentClients(provider, accountId).includes(client);
-      const client = started ?? this.#host.agentClients(provider, accountId).at(-1);
-      if (!client || !runs(client)) return;
+      const current = () =>
+        this.#host
+          .agentClients(provider, accountId)
+          .filter((client) => this.#clientGenerations.get(client) === this.agentGeneration(accountId));
+      const client = started ?? current().at(-1);
+      if (!client || !current().includes(client)) return;
       const models = yield* this.#host.readModels(client);
-      if (!models?.length || !runs(client)) return;
+      if (!models?.length || !current().includes(client)) return;
       const known = this.#models.get(accountId) ?? [];
       if (!this.#states.has(accountId) || models.length < known.length || isDeepStrictEqual(known, models)) return;
       this.#modelsRevision += 1;
@@ -1466,6 +1485,7 @@ export class ProviderAccounts {
     this.#codeResults.delete(accountId);
     this.#forgetUsage(accountId);
     this.#usageGates.delete(accountId);
+    this.#agentGenerations.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 

@@ -3396,6 +3396,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #countActivation(provider: AgentProvider): void {
     this.#activations.set(provider, (this.#activations.get(provider) ?? 0) + 1);
+    this.#providerAccounts?.providerRestarted(provider);
   }
 
   #ownProcessFor(agent: AgentSummary): OwnProcess | null {
@@ -3447,6 +3448,7 @@ export class ProviderRuntime implements ProviderPort {
       });
     const disposals = this.#disposals;
     const accountEnvironment = own.account ? this.#providerAccounts?.environment(own.account) : undefined;
+    const generation = own.account ? (this.#providerAccounts?.agentGeneration(own.account.id) ?? 0) : 0;
     const { client } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
       ...(own.confinement ? { confinement: own.confinement } : {}),
@@ -3478,7 +3480,8 @@ export class ProviderRuntime implements ProviderPort {
       confined: own.confinement !== undefined,
       account: own.account !== undefined,
     });
-    if (own.account && this.#providerAccounts) yield* this.#providerAccounts.agentStarted(own.account, client);
+    if (own.account && this.#providerAccounts)
+      yield* this.#providerAccounts.agentStarted(own.account, client, generation);
     return client;
   }, Effect.uninterruptible);
 
