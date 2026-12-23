@@ -206,8 +206,13 @@ function RouteLines(props: RoutesProps) {
           const locked = () => props.disabled || !available();
           const setOn = (next: boolean) =>
             props.setRoutes((routes) => {
-              if (speech) routes.speech = next;
-              else routes.dictation = next;
+              if (speech) {
+                routes.speech = next;
+                routes.speechModel ??= models()[0] ?? null;
+              } else {
+                routes.dictation = next;
+                routes.transcriptionModel ??= models()[0] ?? null;
+              }
             });
           const setModel = (next: string) =>
             props.setRoutes((routes) => {

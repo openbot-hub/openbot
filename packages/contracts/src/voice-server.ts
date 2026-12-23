@@ -74,10 +74,8 @@ export function voiceServerModelChoices(
 
 export function fitVoiceServerRoutes(routes: VoiceServerRoutes, models: VoiceServerModels): VoiceServerRoutes {
   const known = (list: readonly string[], value: string | null) => (value && list.includes(value) ? value : null);
-  const pick = (route: VoiceServerRoute, value: string | null) => {
-    const { options } = voiceServerModelChoices(models, route);
-    return known(options, value) ?? options[0] ?? null;
-  };
+  const pick = (route: VoiceServerRoute, value: string | null) =>
+    known(voiceServerModelChoices(models, route).options, value) ?? models[route][0] ?? null;
   const transcriptionModel = pick("transcription", routes.transcriptionModel);
   const speechModel = pick("speech", routes.speechModel);
   const voice = known(models.voices, routes.voice) ?? models.voices[0] ?? null;

@@ -247,7 +247,12 @@ export function VoiceServerScreen() {
                 disabled={disabled || choices("transcription").options.length === 0}
                 label={t("mobile.settings.voice.server.dictation")}
                 dark={dark}
-                onValueChange={(dictation) => setRoute({ dictation })}
+                onValueChange={(dictation) =>
+                  setRoute({
+                    dictation,
+                    transcriptionModel: routes.transcriptionModel ?? choices("transcription").options[0] ?? null,
+                  })
+                }
               />
             </SettingsRow>
             {routes.dictation ? (
@@ -267,7 +272,9 @@ export function VoiceServerScreen() {
                 disabled={disabled || choices("speech").options.length === 0 || models.voices.length === 0}
                 label={t("mobile.settings.voice.server.speech")}
                 dark={dark}
-                onValueChange={(speech) => setRoute({ speech })}
+                onValueChange={(speech) =>
+                  setRoute({ speech, speechModel: routes.speechModel ?? choices("speech").options[0] ?? null })
+                }
               />
             </SettingsRow>
             {routes.speech ? (
