@@ -1762,6 +1762,10 @@ The check also answers two yes/no questions apart from its verdict: whether the 
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
+The check gets each question and form that the user answered in the request, with the option that the user
+chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
+see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
+forms, are not in this list.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the

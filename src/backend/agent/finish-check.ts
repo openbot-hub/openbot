@@ -1,4 +1,5 @@
 import {
+  type AgentPromptQuestion,
   type AttachmentSummary,
   type ConversationMessage,
   type ConversationPlan,
@@ -29,6 +30,7 @@ const MISSING_CHARACTERS = 600;
 const EARLIER_ANSWERS = 3;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const FORM_LINES = 10;
+const FORM_CHARACTERS = 800;
 const SHOWN_FILES = 20;
 
 export const FinishCheckResult = Schema.Struct({
@@ -214,6 +216,16 @@ function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): 
   ];
 }
 
+function chosenOptions(question: AgentPromptQuestion, answers: readonly string[]): string {
+  if (question.isSecret) return "";
+  const labels = new Set(question.options?.map((option) => option.label.trim()));
+  const chosen = answers
+    .flatMap((answer) => answer.split("\n"))
+    .map((answer) => answer.trim())
+    .filter((answer) => labels.has(answer));
+  return chosen.length > 0 ? `: ${chosen.map((label) => `"${oneLine(label)}"`).join(", ")}` : "";
+}
+
 export function completedFormLine(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
   const resolution = message.questionPrompt?.resolution;
   const block = message.uiBlock;
@@ -248,7 +260,14 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
               ? "secure form"
               : "form";
   const title = block && "title" in block.spec && block.spec.title ? ` "${oneLine(block.spec.title)}"` : "";
-  const fields = answered.map((question) => oneLine(question.header)).join(", ");
+  const hidesAnswers = block?.apiKey || block?.vault || block?.location || block?.health;
+  const fields = answered
+    .map((question) => {
+      const response = resolution.responses[question.id];
+      const answers = response?.status === "answered" && !hidesAnswers ? (response.answers ?? []) : [];
+      return `${oneLine(question.header)}${chosenOptions(question, answers)}`;
+    })
+    .join(", ");
   return `${status}: ${kind}${title} (${fields})`;
 }
 
@@ -282,9 +301,9 @@ function completedFormLines(forms: readonly string[]): string[] {
   if (forms.length === 0) return [];
   return [
     "",
-    "Forms of this request that the user already completed in the chat. OpenBot keeps the values private and gave the result to the agent:",
+    "Forms and questions of this request that the user already answered in the chat, with the option that the user chose. OpenBot does not show typed or secret answers here, and it gave each answer to the agent:",
     "<completed-forms>",
-    ...forms.slice(-FORM_LINES).map((form) => `- ${clip(oneLine(form), STEP_CHARACTERS)}`),
+    ...forms.slice(-FORM_LINES).map((form) => `- ${clip(oneLine(form), FORM_CHARACTERS)}`),
     "</completed-forms>",
   ];
 }
@@ -541,6 +560,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(forms.length > 0
       ? [
           "A form in <completed-forms> is done. Do not tell the agent to show it again or to ask the user again for the same key, answer, or item, also not in different words, unless a tool step shows that the given value was refused.",
+          'An answer is not always the information itself. When the user chose to give the information later, or the agent tells the user that it still needs the information, do not tell the agent to use it: only that part waits for the user. When the agent does not say that it needs the information from the user, a typed answer has it, and the agent must use it. When another part of the request is not done and the agent can do it now, choose "continue" and name only that part.',
         ]
       : []),
     ...(attached.length > 0
