@@ -354,7 +354,7 @@ export function ServerRail(props: ServerRailProps) {
               onSetMuted={props.onSetMuted}
               onOpenNotificationSettings={props.onOpenNotificationSettings}
               deleteAt={props.planDeletesAt?.(server().id) ?? null}
-              thisComputer={server().thisComputer === true || serverMarkedThisComputer(server(), props.servers)}
+              thisComputer={serverMarkedThisComputer(server(), props.servers)}
             />
           )}
         </For>
@@ -410,7 +410,7 @@ export function ServerRail(props: ServerRailProps) {
                     onSetMuted={props.onSetMuted}
                     onOpenNotificationSettings={props.onOpenNotificationSettings}
                     deleteAt={props.planDeletesAt?.(server().id) ?? null}
-                    thisComputer={server().thisComputer === true || serverMarkedThisComputer(server(), props.servers)}
+                    thisComputer={server().thisComputer === true}
                     onMove={(direction) => moveServer(server().id, direction)}
                   />
                 </li>
