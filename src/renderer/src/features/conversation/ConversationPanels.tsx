@@ -140,7 +140,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
   const ownerId = untrack(() => conversationOwnerId(props));
   const usesOwnVoice = createMemo<boolean>(
-    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId) !== null),
+    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId)),
   );
   const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
@@ -192,7 +192,6 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const ports = untrack(() => paneProps.ports);
   const providers = untrack(() => props.agentStatus.providers);
   const downloadProvider = untrack(() => props.onDownloadProvider);
-  const startMuted = untrack(() => controller.voiceSessions.ownVoice(agentId)?.muted === true);
   const switchToOwnVoice = (muted: boolean) => {
     rememberCodexMissing(serverId, providers, downloadProvider);
     controller.voiceSessions.switchToOwnVoice(agentId, muted);
@@ -204,7 +203,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     agentName: () => pillAgent()?.name,
     end: () => controller.voiceSessions.stop(agentId),
   };
-  const conversation = controller.voiceSessions.open(agentId, kind, () => {
+  const conversation = controller.voiceSessions.open(agentId, kind, (startMuted) => {
     if (kind === "codex-live")
       return createCodexLiveConversation(
         ports?.codex ? { ...live, port: ports.codex } : { ...live, onCodexMissing: switchToOwnVoice },
