@@ -99,6 +99,7 @@ export const messages = {
   "mcp.panel.notTested": "還沒有測試過。",
   "mcp.panel.signIn": "登入",
   "mcp.panel.signOut": "登出",
+  "mcp.panel.alreadySignedIn": "OpenBot 已登入 {name}。如需重新登入，請先選擇「登出」，再選擇「登入」。",
   "mcp.panel.cancelSignIn": "放棄登入",
   "mcp.panel.useAddress": "使用此地址",
   "mcp.panel.signInTo": "登入到 {name}",

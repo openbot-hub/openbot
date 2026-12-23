@@ -267,4 +267,10 @@ export const messages = {
   "customProvider.list.confirmTitle": "Remover {name}?",
   "customProvider.list.confirmDescription":
     "A chave de API dele é descartada, os modelos dele somem do seletor e qualquer agente que use um deles volta para um modelo padrão.",
+  "customProvider.unreadable.unnamed": "Endpoint sem nome",
+  "customProvider.unreadable.summary": "Não é possível ler: {names}",
+  "customProvider.unreadable.description":
+    "O OpenBot não consegue ler este endpoint salvo, então os agentes não podem usar os modelos dele. Remova-o e adicione-o de novo.",
+  "customProvider.unreadable.confirmDescription":
+    "O endereço, os modelos e a chave de API salvos são excluídos. Você não pode desfazer isso.",
 } as const satisfies PartialTranslation<typeof source>;

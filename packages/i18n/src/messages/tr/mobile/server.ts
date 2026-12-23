@@ -814,6 +814,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Bilgisayarınızı kullanmak için onu OpenBot masaüstü uygulamasında paylaşın.",
   "mobile.server.vault.importFailedTitle": "Parolalar içe aktarılamadı",
+  "mobile.server.vault.payWithoutAsking": "Sormadan öde",
+  "mobile.server.vault.cardLimitPayment": "Ödeme başına limit (USD)",
+  "mobile.server.vault.cardLimitDay": "Günlük limit (USD)",
+  "mobile.server.vault.cardLimitInvalid": "0'dan büyük bir tutar girin, örneğin 50 veya 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Bu, günlük limitten fazla.",
+  "mobile.server.vault.cardSpent": "Bugün {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "Ajanlar her ödemeden önce sorar",
+  "mobile.server.vault.fillSitesFooter": "Aracılar bu kartı başka bir sitede kullanmadan önce sahibine sorar.",
   "mobile.server.route.connectors": "Bağlayıcılar",
   "mobile.server.connectors.unavailable":
     "Bağlayıcılarını yönetmek için bu sunucuya sahip veya yönetici olarak bağlanın.",
@@ -1483,6 +1491,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Çalışma zamanı kaldırılamadı",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kurulum iptal edilemedi",
   "mobile.server.customProviders.removeFailedTitle": "Uç nokta kaldırılamadı",
+  "mobile.server.customProviders.unreadableUnnamed": "Adsız uç nokta",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Kayıtlı adresi, modelleri ve API anahtarı silinir. Bunu geri alamazsınız.",
   "mobile.server.mcp.unsupported": "MCP sunucularını burada yönetmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.mcp.accessUnsupported":
     "MCP sunucularını kimin alacağını seçmek için bu sunucudaki OpenBot'u güncelleyin.",
@@ -1885,6 +1898,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} içe aktar",
   "mobile.server.import.importBoth": "{agents} ve {channels} içe aktar",
   "mobile.server.import.importing": "İçe aktarılıyor…",
+  "mobile.server.import.waitForResult":
+    "OpenBot dosyaları, becerileri, bellekleri ve kanalları içe aktarmayı tamamlamadan önce ajanlar görünebilir. Sonucu bekleyin. İçe aktarmayı yeniden başlatmayın.",
   "mobile.server.import.applyFailed": "İçe aktarma tamamlanamadı.",
   "mobile.server.import.duplicatesTitle": "Yinelenen ajanlar içe aktarılsın mı?",
   "mobile.server.import.duplicatesBody":

@@ -19,6 +19,8 @@ export const messages = {
   "error.provider.acpServerLost": "{provider} heeft de verbinding verloren. Stuur je bericht opnieuw.",
   "error.provider.acpServerLostEnded":
     "{provider} heeft de verbinding verloren, dus OpenBot heeft het proces beëindigd.",
+  "error.provider.acpModelLimited":
+    "{provider} kan dit model nu niet uitvoeren. Probeer het zo opnieuw, of kies een ander model.",
   "error.provider.acpSettingsTimedOut": "{provider} reageerde niet op tijd. Probeer het zo opnieuw.",
   "error.provider.acpPlanUsedUp":
     "{provider} meldt dat je abonnement op is. Kies een ander model of upgrade je {provider}-abonnement.",
@@ -229,7 +231,6 @@ export const messages = {
     "De {provider} CLI werkt aan een beurt. Wacht tot die klaar is en probeer het opnieuw.",
   "error.provider.cliSigningIn":
     "De {provider} CLI is bezig met inloggen. Rond het inloggen af of annuleer het, en werk dan bij.",
-  "error.provider.cliBusyUpdate": "De {provider} CLI werkt aan een beurt. Wacht tot die klaar is en werk dan bij.",
   "error.provider.cliSelectFailed": "OpenBot kon de geïnstalleerde beheerde CLI niet selecteren.",
   "error.provider.noAuthenticatedAccount": "{provider} gaf geen geverifieerd account terug.",
   "error.provider.codexModelProvider":
@@ -321,6 +322,8 @@ export const messages = {
     "OpenCode kon de redenering van dit model bij dit denkniveau niet lezen. Kies een lager denkniveau of een ander model en stuur je bericht dan opnieuw.",
   "error.provider.opencodeModelNotServed":
     "De modelaanbieder biedt dit model nu niet aan je account aan. Kies een ander model en stuur je bericht daarna opnieuw.",
+  "error.provider.opencodeToolFormatRefused":
+    "Dit model kan het invoerformaat van een tool uit een van je apps niet lezen, dus deze agent heeft niet geantwoord. Kies een ander model, of zet in Marktplaats, Apps steeds één app uit en stuur je bericht opnieuw. De tool kan ook van een MCP-server in je eigen OpenCode-instellingen komen.",
   "error.provider.opencodeSafetyBlocked":
     "De modelaanbieder heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. Stuur je verzoek opnieuw met andere woorden. Als hij ook je volgende berichten blokkeert, start dan een nieuwe chat of kies een ander model.",
   "error.provider.opencodeNetwork":
@@ -364,6 +367,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} stopte zonder antwoord. Stuur het bericht opnieuw.",
   "error.provider.channelNoAnswer":
     "{provider} beëindigde de beurt zonder antwoord. Klik in het kanaal op Doorgaan om de taak opnieuw uit te voeren, of op Opnieuw toewijzen om hem aan een ander lid te geven.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} voerde enkele stappen uit, maar gaf geen antwoord. Met Doorgaan kunnen deze stappen worden herhaald.",
   "error.provider.acpProcessStopped": "{provider} stopte voordat het antwoordde. Stuur het bericht opnieuw.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} stopte voordat het antwoordde. Stuur het bericht opnieuw. Het schreef: {detail}",
@@ -443,6 +448,10 @@ export const messages = {
     "Cursor heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden bij Cursor. Blijft dit bericht staan, controleer dan of je Cursor-abonnement modellen bevat.",
   "error.provider.geminiNoModels":
     "Gemini heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden met Google. Blijft dit bericht staan, controleer dan of je Google-account Gemini kan gebruiken.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Meld je met dit account aan bij de app Google Antigravity en rond de stappen voor de verificatie af. Kies daarna 'Verbinden'.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google laat dit Google-account Gemini niet gebruiken. Opnieuw aanmelden met dit account helpt niet. Kies 'Verbinden' en meld je aan met een ander Google-account.",
   "error.provider.clineArchivePath": "Het Cline-archief heeft een onverwacht pad.",
   "error.provider.clinePackageMismatch": "Het Cline-pakket komt niet overeen met de runtimecatalogus.",
   "error.provider.clineChecksum": "Checksum van de Cline-runtime komt niet overeen.",
@@ -493,6 +502,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Het account heeft de gebruikslimiet bereikt.",
   "error.provider.claudeContextFull":
     "Deze chat is te lang geworden voor Claude. OpenBot heeft een nieuwe Claude Code-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.claudeCompactionStopped":
+    "Claude heeft deze chat steeds gecomprimeerd, maar die bleef te vol. Je volgende bericht start een nieuwe Claude-sessie. De agent kan details vergeten, dus herhaal wat belangrijk is. Gebeurt dit opnieuw en kan het model het aan, verhoog dan ‘Chats comprimeren bij’ in Serverinstellingen → Aanbieders.",
   "error.provider.codexContextFull":
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. Stuur je bericht opnieuw. Als deze melding terugkomt, open dan de instellingen van de agent en start een nieuwe chat.",
   "error.provider.codexContextRestarted":
@@ -621,6 +632,8 @@ export const messages = {
     "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Klik in het eerste Antigravity-tabblad in je browser op “Verify” en rond de stappen van Google af. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInAccountRefused":
     "Google laat dit Google-account Gemini niet gebruiken. Het eerste Antigravity-tabblad in je browser toont de reden. Los het probleem op die pagina op of gebruik een ander Google-account. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini kon Google niet bereiken om de aanmelding te controleren. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de VPN of proxy als die er een gebruikt. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google heeft het inloggen geaccepteerd, maar daarna kon Gemini Google niet bereiken. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de proxy als die er een gebruikt. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInSetupFailed":
@@ -635,6 +648,10 @@ export const messages = {
     "De modeldienst heeft het verzoek geweigerd. Kies een ander model of controleer je toegang tot dit model bij de dienst.",
   "error.provider.modelServiceRefusedReason":
     "De modeldienst heeft het verzoek geweigerd: {reason}. Kies een ander model of controleer je toegang tot dit model bij de dienst.",
+  "error.provider.openrouterGuardrailBlocked":
+    "De promptinjectiebeveiliging van OpenRouter heeft dit verzoek geblokkeerd. Je sleutel werkt. Zet op openrouter.ai Prompt injection detection op Flag of Off. Deze chat of thread bewaart de geblokkeerde tekst. Kun je dit niet wijzigen, ga dan verder in een nieuwe.",
+  "error.provider.openrouterGuardrailBlockedPatterns":
+    "De promptinjectiebeveiliging van OpenRouter heeft dit verzoek geblokkeerd. Je sleutel werkt. Zet op openrouter.ai Prompt injection detection op Flag of Off. Deze chat of thread bewaart de geblokkeerde tekst. Kun je dit niet wijzigen, ga dan verder in een nieuwe.\nPatronen: {patterns}",
   "error.provider.messageTooLarge":
     "OpenBot heeft {provider} gestopt, omdat het een bericht groter dan {limit} MB stuurde.",
   "error.provider.customAgentIdInvalid":
@@ -705,6 +722,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "De opgeslagen accounts van aanbieders kunnen niet worden gelezen. Werk OpenBot bij voordat je ze wijzigt.",
   "error.provider.accountSignedOut": "Dit {provider}-account is uitgelogd. Log opnieuw in.",
+  "error.provider.poolSignedOut": "Account 1 van {provider} is uitgelogd. {reason}",
+  "error.provider.poolSignedOutNamed": "Het {provider}-account “{account}” is uitgelogd. {reason}",
+  "error.provider.poolLeftOut":
+    "Alle andere accounts zijn uit de pool gehaald. Log opnieuw in of zet een account terug in de pool bij Serverinstellingen > Aanbieders.",
+  "error.provider.poolLimited":
+    "Alle andere accounts hebben hun gebruikslimiet bereikt. Log opnieuw in bij Serverinstellingen > Aanbieders of stuur het bericht opnieuw nadat een limiet is gereset.",
+  "error.provider.poolLimitedUntil":
+    "Alle andere accounts hebben hun gebruikslimiet bereikt. Log opnieuw in bij Serverinstellingen > Aanbieders of stuur het bericht opnieuw na {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "De andere accounts zijn uit de pool gehaald of hebben hun gebruikslimiet bereikt. Log opnieuw in of zet een account terug in de pool bij Serverinstellingen > Aanbieders.",
+  "error.provider.poolNoneReady":
+    "Geen ander account in de pool is klaar. Log opnieuw in of controleer de accounts bij Serverinstellingen > Aanbieders.",
   "error.provider.sessionSettingUnavailable":
     "Deze instelling is niet beschikbaar in de huidige sessie van de aanbieder.",
   "error.provider.sessionSettingInvalid": "Deze waarde is niet beschikbaar voor de instelling.",

@@ -812,6 +812,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
+  "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
+  "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",
+  "mobile.server.vault.cardLimitDay": "1 日の上限 (USD)",
+  "mobile.server.vault.cardLimitInvalid": "0 より大きい金額を入力してください (例: 50、12.50)。",
+  "mobile.server.vault.cardLimitOverDay": "1 日の上限を超えています。",
+  "mobile.server.vault.cardSpent": "今日 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "エージェントは支払いのたびに確認します",
+  "mobile.server.vault.fillSitesFooter": "ほかのサイトでこのカードを使う前に、エージェントは所有者に確認します。",
   "mobile.server.route.connectors": "コネクター",
   "mobile.server.connectors.unavailable":
     "コネクターを管理するには、オーナーまたは管理者としてこのサーバーに接続してください。",
@@ -1468,6 +1476,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "ランタイムを削除できませんでした",
   "mobile.server.acpRegistry.cancelFailedTitle": "インストールをキャンセルできませんでした",
   "mobile.server.customProviders.removeFailedTitle": "エンドポイントを削除できませんでした",
+  "mobile.server.customProviders.unreadableUnnamed": "名前のないエンドポイント",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの OpenBot を更新してください。",
@@ -1878,6 +1891,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents}をインポート",
   "mobile.server.import.importBoth": "{agents}と{channels}をインポート",
   "mobile.server.import.importing": "インポート中…",
+  "mobile.server.import.waitForResult":
+    "ファイル、スキル、メモリー、チャンネルのインポートが完了する前に、エージェントが表示されることがあります。インポートをやり直さずに、結果が表示されるまでお待ちください。",
   "mobile.server.import.applyFailed": "インポートは完了しませんでした。",
   "mobile.server.import.duplicatesTitle": "重複するエージェントをインポートしますか？",
   "mobile.server.import.duplicatesBody":

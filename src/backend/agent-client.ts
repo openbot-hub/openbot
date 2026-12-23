@@ -45,6 +45,11 @@ export type CommandWaitTarget = { readonly newCommands: number } | { readonly se
 
 export type ThreadMcpTools = readonly string[] | "pending" | "unreadable";
 
+export interface UnsentPrompt {
+  readonly handoff: string | undefined;
+  readonly sent: Effect.Effect<void> | null;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -74,6 +79,7 @@ export interface AgentClient {
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
@@ -110,6 +116,7 @@ export interface AgentClient {
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  deleteSessionHistory?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   newestTurnId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   nameThread?(externalThreadId: string, name: string): Effect.Effect<void, ProviderClientOperationError>;
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
@@ -201,6 +208,8 @@ export class ProviderStoppedError extends Error {
     this.name = "ProviderStoppedError";
   }
 }
+
+export class ProviderSignInUnreachableError extends ProviderStoppedError {}
 
 export class ProviderExitedBeforeStartError extends ProviderStoppedError {
   constructor(

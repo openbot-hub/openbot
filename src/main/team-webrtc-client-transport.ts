@@ -17,6 +17,7 @@ import {
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
@@ -585,24 +586,44 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         const checked = this.#active.get(hostId);
         if (checked) this.#checkHostHomeOnRetry(hostId, checked);
         this.#inlineCompatibility.delete(hostId);
-        if (checked?.connected) {
-          const answer = yield* this.requestResponse(
-            hostId,
-            "/v1/compatibility",
-            probeTimeoutMs === undefined ? {} : { timeoutMs: probeTimeoutMs },
-          ).pipe(Effect.result);
-          if (Result.isSuccess(answer)) return;
-          const timedOut =
-            answer.failure.cause instanceof TeamWebRtcRequestError && answer.failure.cause.code === "remote_timeout";
-          if (timedOut && checked.connected && this.#active.get(hostId) === checked) {
-            this.#onDisconnected(hostId);
-            yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.ignore);
-          }
-        }
+        if (checked?.connected && (yield* this.#probeLink(hostId, checked, probeTimeoutMs))) return;
         yield* this.#ensureConnected(hostId, true);
       }),
     );
   }
+
+  checkLink(hostId: string): Effect.Effect<boolean, RemoteWorkflowError> {
+    return this.#owned(
+      Effect.gen({ self: this }, function* () {
+        const checked = this.#active.get(hostId);
+        if (!checked?.connected) return false;
+        this.#inlineCompatibility.delete(hostId);
+        const answered = yield* this.#probeLink(hostId, checked);
+        return answered && checked.connected && this.#active.get(hostId) === checked;
+      }),
+    );
+  }
+
+  readonly #probeLink = Effect.fn("TeamWebRtcClient.probeLink")(function* (
+    this: TeamWebRtcClientTransport,
+    hostId: string,
+    checked: ActiveHost,
+    timeoutMs?: number,
+  ) {
+    const answer = yield* this.requestResponse(
+      hostId,
+      "/v1/compatibility",
+      timeoutMs === undefined ? {} : { timeoutMs },
+    ).pipe(Effect.result);
+    if (Result.isSuccess(answer)) return true;
+    const timedOut =
+      answer.failure.cause instanceof TeamWebRtcRequestError && answer.failure.cause.code === "remote_timeout";
+    if (timedOut && checked.connected && this.#active.get(hostId) === checked) {
+      this.#onDisconnected(hostId);
+      yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.ignore);
+    }
+    return false;
+  });
 
   isConnected(hostId: string): boolean {
     return this.#active.get(hostId)?.connected === true;
@@ -875,6 +896,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         if (this.#sendsWireExtensions(hostId)) {
           addSkillSuggestionNames(body, wire.body);
           addPromptQuestionDetails(body, wire.body);
+          addPromptCloseReasons(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addReplySteps(body, wire.body);
         }
@@ -2065,6 +2087,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         if (this.#sendsWireExtensions(hostId)) {
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
+          addPromptCloseReasons(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
         }

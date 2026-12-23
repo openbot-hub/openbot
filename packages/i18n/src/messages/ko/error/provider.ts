@@ -18,6 +18,8 @@ export const messages = {
     "{provider}이(가) 메시지를 거부하여 OpenBot이 프로세스를 종료했습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLost": "{provider}의 연결이 끊겼습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLostEnded": "{provider}의 연결이 끊겨 OpenBot이 프로세스를 종료했습니다.",
+  "error.provider.acpModelLimited":
+    "{provider}에서 지금 이 모델을 실행할 수 없습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.",
   "error.provider.acpSettingsTimedOut": "{provider}가 제시간에 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
   "error.provider.acpPlanUsedUp":
     "{provider} 요금제 사용량을 모두 사용했습니다. 다른 모델을 선택하거나 {provider} 요금제를 업그레이드하세요.",
@@ -228,7 +230,6 @@ export const messages = {
     "Claude가 Mac에 로그인 정보를 저장하지 못했어요. OpenBot이 실행 중인 Mac을 재시동한 다음 Claude를 다시 연결하세요.",
   "error.provider.cliBusyRetry": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 다시 시도해 주세요.",
   "error.provider.cliSigningIn": "{provider} CLI가 로그인하는 중이에요. 로그인을 마치거나 취소한 후 업데이트하세요.",
-  "error.provider.cliBusyUpdate": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 업데이트하세요.",
   "error.provider.cliSelectFailed": "OpenBot이 설치된 관리형 CLI를 선택할 수 없었어요.",
   "error.provider.noAuthenticatedAccount": "{provider}이(가) 인증된 계정을 반환하지 않았어요.",
   "error.provider.codexModelProvider":
@@ -319,6 +320,8 @@ export const messages = {
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":
     "모델 제공자가 지금 이 모델을 계정에 제공하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeToolFormatRefused":
+    "이 모델이 앱 중 하나에 있는 도구의 입력 형식을 읽을 수 없어 이 에이전트가 답하지 않았어요. 다른 모델을 선택하거나, 마켓플레이스의 앱에서 앱을 하나씩 끄고 메시지를 다시 보내 주세요. 내 OpenCode 설정에 있는 MCP 서버의 도구일 수도 있어요.",
   "error.provider.opencodeSafetyBlocked":
     "모델 제공자가 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. 다음 메시지도 차단되면 새 채팅을 시작하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeNetwork":
@@ -361,6 +364,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. '계속'을 누르면 이 단계들이 반복될 수 있어요.",
   "error.provider.acpProcessStopped": "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요. 출력: {detail}",
@@ -439,6 +444,10 @@ export const messages = {
     "Cursor가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Cursor에 다시 로그인하세요. 이 메시지가 계속 표시되면 Cursor 요금제에 모델이 포함되어 있는지 확인하세요.",
   "error.provider.geminiNoModels":
     "Gemini가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Google로 다시 로그인하세요. 이 메시지가 계속 표시되면 Google 계정에서 Gemini를 사용할 수 있는지 확인하세요.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 이 계정으로 Google Antigravity 앱에 로그인하고 확인 단계를 완료하세요. 그런 다음 '연결'을 선택하세요.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 이 계정으로 다시 로그인해도 해결되지 않아요. '연결'을 선택하고 다른 Google 계정으로 로그인하세요.",
   "error.provider.clineArchivePath": "Cline 아카이브에 예상하지 못한 경로가 있어요.",
   "error.provider.clinePackageMismatch": "Cline 패키지가 런타임 카탈로그와 일치하지 않아요.",
   "error.provider.clineChecksum": "Cline 런타임 체크섬이 일치하지 않아요.",
@@ -490,6 +499,8 @@ export const messages = {
   "error.provider.usageLimitReached": "계정이 사용 한도에 도달했어요.",
   "error.provider.claudeContextFull":
     "이 채팅이 Claude가 처리하기에 너무 길어졌어요. OpenBot이 채팅 기록으로 새 Claude Code 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.claudeCompactionStopped":
+    "Claude가 이 채팅을 계속 압축했지만 여전히 너무 가득 차 있었어요. 다음 메시지는 여기에서 새 Claude 세션을 시작해요. 에이전트가 세부 정보를 잊을 수 있으니 중요한 내용은 다시 알려 주세요. 다시 발생하고 모델이 지원한다면 서버 설정 → 제공자의 “채팅 압축 크기”에서 더 큰 크기를 선택하세요.",
   "error.provider.codexContextFull":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
   "error.provider.codexContextRestarted":
@@ -618,6 +629,8 @@ export const messages = {
     "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 브라우저의 첫 번째 Antigravity 탭에서 ‘Verify’를 클릭하고 Google 단계를 완료하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInAccountRefused":
     "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 브라우저의 첫 번째 Antigravity 탭에 이유가 표시돼요. 그 페이지에서 문제를 해결하거나 다른 Google 계정을 사용하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini가 Google에 연결하지 못해 로그인을 확인할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, VPN이나 프록시를 사용한다면 그것도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google에서 로그인을 승인했지만, 그 후 Gemini가 Google에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, 프록시를 사용한다면 프록시도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInSetupFailed":
@@ -632,6 +645,10 @@ export const messages = {
     "모델 서비스가 요청을 거부했어요. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
   "error.provider.modelServiceRefusedReason":
     "모델 서비스가 요청을 거부했어요: {reason}. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
+  "error.provider.openrouterGuardrailBlocked":
+    "OpenRouter의 프롬프트 인젝션 방지 기능이 이 요청을 차단했습니다. 키는 정상입니다. openrouter.ai에서 Prompt injection detection을 Flag 또는 Off로 설정하세요. 이 채팅이나 스레드에는 차단된 텍스트가 남아 있습니다. 이 설정을 바꿀 수 없으면 새 채팅이나 스레드에서 계속하세요.",
+  "error.provider.openrouterGuardrailBlockedPatterns":
+    "OpenRouter의 프롬프트 인젝션 방지 기능이 이 요청을 차단했습니다. 키는 정상입니다. openrouter.ai에서 Prompt injection detection을 Flag 또는 Off로 설정하세요. 이 채팅이나 스레드에는 차단된 텍스트가 남아 있습니다. 이 설정을 바꿀 수 없으면 새 채팅이나 스레드에서 계속하세요.\n패턴: {patterns}",
   "error.provider.messageTooLarge":
     "{provider}이(가) {limit}MB보다 큰 메시지를 보내서 OpenBot이 {provider}을(를) 중지했어요.",
   "error.provider.customAgentIdInvalid":
@@ -698,6 +715,18 @@ export const messages = {
   "error.provider.accountInUse": "이 계정을 사용하는 에이전트가 작업 중이에요. 에이전트가 멈춘 후 다시 시도해 주세요.",
   "error.provider.accountsReadOnly": "저장된 제공자 계정을 읽을 수 없어요. 변경하기 전에 OpenBot을 업데이트하세요.",
   "error.provider.accountSignedOut": "이 {provider} 계정은 로그아웃되었어요. 다시 로그인하세요.",
+  "error.provider.poolSignedOut": "{provider} 계정 1이 로그아웃되었어요. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} 계정 "{account}"이(가) 로그아웃되었어요. {reason}',
+  "error.provider.poolLeftOut":
+    "다른 계정은 모두 풀에서 제외되어 있어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolLimited":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 한도가 초기화된 후 메시지를 다시 보내세요.",
+  "error.provider.poolLimitedUntil":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 {time} 이후에 메시지를 다시 보내세요.",
+  "error.provider.poolLeftOutOrLimited":
+    "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolNoneReady":
+    "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",

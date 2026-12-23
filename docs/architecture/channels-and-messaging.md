@@ -393,8 +393,12 @@ them. A lead change does not move a task that already has an owner. The member p
 Channel tools retrieve history, assign a child task, transfer ownership, and report results. The
 runtime supplies channel and caller identity. A child keeps its parent owner; a transfer changes it.
 Only assignments and awaited results start turns. Completed child results are combined before the
-owner returns. `channel_assign` and `channel_transfer` refuse a member that answers the same request in a root
-task of its own: another task made it post the same answer again (#11082). The limit is eight automatic assignments per root request and, by default, two active assignments
+owner returns. `channel_assign` and `channel_transfer` refuse a member whose own root task for the same
+request is queued, running or waiting: another task made it post the same answer again (#11082). When
+that root task is completed, a call is refused too, and the refusal gives the member's answer and the id of
+that task, because the caller's packet leaves the answer out. A call with that id in `dependencies` starts
+a later step, such as a deploy after a merge (#36362). After the member has completed such a step, more
+steps need no id. The packet of the step tells the member not to write its earlier answer again. The limit is eight automatic assignments per root request and, by default, two active assignments
 per channel (`CHANNEL_PARALLEL_LIMIT`). A person who can chat with every member sets 1 to 8 for one
 channel in Channel settings > Agents at once (command `set-parallel-limit`, stored as
 `parallelLimit`). A higher limit starts queued work at once; a lower limit lets running work finish.
@@ -418,6 +422,16 @@ message. Inside a channel task, `send_to_channel` is refused; use `channel_assig
 `channel_transfer`. It is also refused in an external chat thread and in a turn that answers a
 teammate request from one (`answersMessagingRequest`): the channel result comes back to the agent,
 not to the external chat, so the person would get no answer (#6160).
+
+With `note: true`, `send_to_channel` posts a note, not a request (`ChannelService.postAgentNote`,
+#29803): a progress update or a notice that needs no work. A note is a finished message of the agent
+(author kind `agent`, no task), so the clients show it as a reply of that agent, and a member who
+cannot see the agent does not get it. It starts no task and no turn, also not for an @mention, and
+no result comes back. The text gets the same mask as a chat reply (`redactModelText`). The refusals
+in a channel task and an external chat apply to a note too. `recipientAgentIds`, `paths` and
+`historyScope` are refused with it. The packet of a continued channel session leaves out the agent's
+own messages, because the session has them; it keeps the agent's notes, because they come from
+another conversation (`isAgentNote`).
 
 `send_to_channel` takes an optional `historyScope` (#26050): `after` and `before` (UTC times, `after`
 included, `before` not), `taskIds` and `excludeTaskIds` (task ids or request message ids, at most

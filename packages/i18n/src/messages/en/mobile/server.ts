@@ -966,8 +966,14 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.billingContact": "Billing address",
   "mobile.server.vault.billingNone": "None",
   "mobile.server.vault.fillSites": "Approved sites",
-  "mobile.server.vault.fillSitesFooter":
-    "Agents fill this card on these sites with no approval. Remove a site to ask the owner again.",
+  "mobile.server.vault.payWithoutAsking": "Pay without asking",
+  "mobile.server.vault.cardLimitPayment": "Limit per payment (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit per day (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Enter an amount more than 0, such as 50 or 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "This is more than the daily limit.",
+  "mobile.server.vault.cardSpent": "{spent} of {limit} today",
+  "mobile.server.vault.cardAsks": "Agents ask before each payment",
+  "mobile.server.vault.fillSitesFooter": "Agents ask the owner before they use this card on another site.",
   "mobile.server.vault.remove": "Remove",
   "mobile.server.vault.removeSite": "Remove {site}",
   "mobile.server.vault.fullName": "Full name",
@@ -1890,6 +1896,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.removeBody": "Agents on this server can no longer use its models.",
   "mobile.server.customProviders.removeFailed": "OpenBot could not remove this endpoint.",
   "mobile.server.customProviders.removeFailedTitle": "Could not remove the endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint with no name",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "This deletes its saved address, models and API key. You cannot undo this.",
   "mobile.server.mcp.unsupported": "Update OpenBot on this server to manage its MCP servers here.",
   "mobile.server.mcp.accessUnsupported": "Update OpenBot on this server to choose who gets its MCP servers.",
   "mobile.server.mcp.loading": "Loading MCP servers…",
@@ -2287,6 +2298,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.import.importAgents": "Import {agents}",
   "mobile.server.import.importBoth": "Import {agents} and {channels}",
   "mobile.server.import.importing": "Importing…",
+  "mobile.server.import.waitForResult":
+    "Agents can appear before OpenBot finishes importing files, skills, memories and channels. Wait for the result. Do not start the import again.",
   "mobile.server.import.applyFailed": "The import did not finish.",
   "mobile.server.import.duplicatesTitle": "Import duplicate agents?",
   "mobile.server.import.duplicatesBody":

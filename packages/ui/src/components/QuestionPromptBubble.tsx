@@ -602,9 +602,10 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   }
 
   const statusTitle = () => {
-    const status = resolution()?.status;
-    if (status === "cancelled") return t("prompt.question.cancelled");
-    if (status === "expired") return t("prompt.question.expired");
+    const closed = resolution();
+    if (closed?.status === "cancelled")
+      return t(closed.closedBy === "message" ? "status.agent.uiBlockClosedByMessage" : "prompt.question.cancelled");
+    if (closed?.status === "expired") return t("prompt.question.expired");
     return t("prompt.question.answersSent");
   };
 

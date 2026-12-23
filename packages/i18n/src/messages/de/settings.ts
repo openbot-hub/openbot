@@ -926,7 +926,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
-    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex-Live-Sprache erkennt das Ende selbst.",
+    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex- und Gemini-Live-Sprache erkennen das Ende selbst.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Eigene Zeit",
   "settings.voice.pause.range": "Gib einen Wert von {min} bis {max} Sekunden ein.",
@@ -1204,6 +1204,12 @@ export const messages = {
     "{server} hat bereits Agenten mit diesen Namen: {names}. Die Kopie fügt jeweils einen zweiten Agenten hinzu. Jede Kopie ist ein eigener Agent mit eigenen Chats, Dateien und Erinnerungen.",
   "settings.transfer.copy.duplicatesConfirm": "Duplikate kopieren",
   "settings.transfer.copy.copying": "Wird kopiert…",
+  "settings.transfer.copy.preparing": "Agenten werden auf {server} vorbereitet…",
+  "settings.transfer.copy.downloading": "Agenten werden von {server} empfangen…",
+  "settings.transfer.copy.uploading": "Agenten werden an {server} gesendet…",
+  "settings.transfer.copy.installing": "Agenten werden zu {server} hinzugefügt…",
+  "settings.transfer.copy.stalled":
+    "Seit 30 Sekunden kommen keine Daten. OpenBot versucht es erneut. Antwortet der Server nicht, stoppt die Kopie mit einem Fehler.",
   "settings.transfer.copy.done": {
     one: "{count} Agent auf {server} kopiert.",
     other: "{count} Agenten auf {server} kopiert.",

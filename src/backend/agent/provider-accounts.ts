@@ -231,6 +231,12 @@ export class ProviderAccounts {
     };
   }
 
+  homeEnvironments(provider: AgentProviderId): Array<Readonly<Record<string, string>>> {
+    const support = ProviderAccounts.support(provider);
+    if (!support || isKeyAccountSupport(support)) return [];
+    return this.#store.list(provider).map((account) => ({ [support.homeVariable]: this.#store.home(account) }));
+  }
+
   supported(provider: AgentProviderId): boolean {
     return this.#support(provider) !== undefined;
   }
@@ -435,7 +441,10 @@ export class ProviderAccounts {
           return yield* login.done;
         }
         const loginClient = this.#host.loginClient?.bind(this.#host);
-        if (loginClient && command.pageFromAppServerOn?.includes(process.platform))
+        const pageFromAppServer =
+          command.pageFromAppServerOn?.includes(process.platform) ||
+          (onHost && command.hostPageFromAppServerOn?.includes(process.platform));
+        if (loginClient && pageFromAppServer)
           return yield* signInCodexAccountWithAppServer(
             () => loginClient(provider, cli, this.environment(account)),
             openExternal,

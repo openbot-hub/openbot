@@ -827,6 +827,15 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Pour utiliser votre ordinateur, partagez-le dans l’application de bureau OpenBot.",
   "mobile.server.vault.importFailedTitle": "Impossible d’importer les mots de passe",
+  "mobile.server.vault.payWithoutAsking": "Payer sans demander",
+  "mobile.server.vault.cardLimitPayment": "Limite par paiement (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite par jour (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Saisissez un montant supérieur à 0, par exemple 50 ou 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "C’est plus que la limite quotidienne.",
+  "mobile.server.vault.cardSpent": "{spent} sur {limit} aujourd’hui",
+  "mobile.server.vault.cardAsks": "Les agents demandent avant chaque paiement",
+  "mobile.server.vault.fillSitesFooter":
+    "Les agents demandent au propriétaire avant d'utiliser cette carte sur un autre site.",
   "mobile.server.route.connectors": "Connecteurs",
   "mobile.server.connectors.unavailable":
     "Connectez-vous à ce serveur en tant que propriétaire ou administrateur pour gérer ses connecteurs.",
@@ -1512,6 +1521,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Impossible de supprimer le runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossible d’annuler l’installation",
   "mobile.server.customProviders.removeFailedTitle": "Impossible de supprimer le point de terminaison",
+  "mobile.server.customProviders.unreadableUnnamed": "Point de terminaison sans nom",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot ne peut pas lire ce point de terminaison enregistré, donc les agents ne peuvent pas utiliser ses modèles. Supprimez-le, puis ajoutez-le de nouveau.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Son adresse, ses modèles et sa clé API enregistrés sont supprimés. Vous ne pouvez pas annuler cette action.",
   "mobile.server.mcp.unsupported": "Mettez à jour OpenBot sur ce serveur pour gérer ses serveurs MCP ici.",
   "mobile.server.mcp.accessUnsupported":
     "Mettez à jour OpenBot sur ce serveur pour choisir qui reçoit ses serveurs MCP.",
@@ -1918,6 +1932,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importer {agents}",
   "mobile.server.import.importBoth": "Importer {agents} et {channels}",
   "mobile.server.import.importing": "Import…",
+  "mobile.server.import.waitForResult":
+    "Les agents peuvent apparaître avant la fin de l’importation des fichiers, des compétences, des souvenirs et des canaux. Attendez le résultat. Ne relancez pas l’importation.",
   "mobile.server.import.applyFailed": "L’import ne s’est pas terminé.",
   "mobile.server.import.duplicatesTitle": "Importer des agents en double ?",
   "mobile.server.import.duplicatesBody":

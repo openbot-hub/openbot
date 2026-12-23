@@ -92,6 +92,16 @@ export const messages = {
     "モデルが混雑しています。プロバイダーは数分後に再試行します。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
   "error.backend.providerRetrying":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingNetwork":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーへの接続に失敗しました。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingTimeout":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーが時間内に応答しませんでした。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingRateLimited":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。プロバイダーが現在リクエスト数を制限しているため、数分かかることがあります。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
+  "error.backend.providerRetryingServerError":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーのサーバーが混雑していたか、エラーが発生しました。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingSignIn":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーがサインインを受け付けませんでした。エージェントが続かない場合は、ターンを停止してください。",
   "error.backend.providerRetryingLargeContext":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。このチャットはモデルのコンテキストウィンドウの{percent}%を使っています。エージェントが続かない場合は、ターンを停止してください。OpenBotは次のメッセージの前にチャットを圧縮します。",
   "error.backend.sharedDataUnavailable": "共有データを使用できません。",
@@ -128,6 +138,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "この依頼はルーティングのコンテキスト上限を超えています。メンバーを選択するか、短い依頼を送信してください。",
   "error.backend.channelTaskMemberRequired": "このタスクのメンバーを選択してください。",
+  "error.backend.channelPromptBlocked":
+    "タスクの開始前に Codex がリクエストをブロックしました。リクエストを変更するか、タスクを再割り当てしてください。",
   "error.backend.channelTaskStopped": "停止しました。このタスクを続行するか、再割り当てしてください。",
   "error.backend.channelSteerUnconfirmed":
     "エージェントは新しいメッセージを受け取ったことを確認していません。最後の返信を確認してから、このタスクを続行するか再割り当てしてください。",
@@ -156,6 +168,8 @@ export const messages = {
     "チャンネルリードのモデルが利用上限に達しました。メンバーを選択するか、リードに別のモデルを選択してください。",
   "error.backend.channelLeadBlocked":
     "チャンネルリードのプロバイダーがこのリクエストをブロックしました。リクエストを変更するか、メンバーを選択してください。",
+  "error.backend.channelLeadSafetyBlocked":
+    "チャンネルリードのモデルが安全ルールによりこのリクエストをブロックしました。このチャンネルの以前のメッセージが原因の場合もあります。続けるには、このタスクをメンバーに再割り当てしてください。または、「タスクを中止」を選択し、チャンネル設定で新しい会話を始めてから、別の言葉でリクエストをもう一度送信してください。",
   "error.backend.channelLeadNoAnswer":
     "チャンネルリードのモデルから回答がありませんでした。もう一度お試しいただくか、メンバーを選択してください。",
   "error.backend.channelLeadProviderError":
@@ -334,6 +348,8 @@ export const messages = {
     "サーバーがサインインを受け付けませんでした。もう一度サインインしてください。問題が続く場合は、アカウントがこのアプリと同じサイトまたはリージョンにあることを確認してください。",
   "error.backend.mcpSignInAccountRefused":
     "サーバーは、サインインに使ったアカウントを拒否しました。このアカウントがサービスを使えるか確認してください。別のアカウントを使うには、サインアウトしてからもう一度サインインしてください。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "サーバーがこのアカウントを拒否しました。アクセス権を確認するか、ブラウザーでアカウントを切り替えてから、もう一度お試しください。",
   "error.backend.mcpSignInClientRefused":
     "サインインの完了時に、サインインサーバーが OpenBot を受け付けませんでした。もう一度サインインしてください。OpenBot はサーバーに再登録します。",
   "error.backend.googleSignInNeedsAccount":
@@ -346,11 +362,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} を停止しました: このサーバーは Google アプリの月間クレジット上限に達しました。オーナーまたは管理者が「サーバー設定 > Google アプリ」で上限を変更できます。",
   "error.backend.googleAppsNoCredits":
-    "{service} を停止しました: このサーバーには Google アプリをさらに呼び出すためのクレジットが足りません。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot は現在 {service} の呼び出しに使うクレジットを取得できません。後でもう一度お試しください。",
   "error.backend.googleAppsMonthlyLimit":
     "このサーバーには今月の有料の Google アプリ呼び出しが残っていません。クレジットを追加してから、もう一度お試しください。",
+  "error.backend.googleCalendarWithheld":
+    "Google がこのリクエストを拒否しました。Google のデータ保護ルールが、含まれるカレンダーまたは予定の一部を保護しています。OpenBot はこのルールを変更できません。予定を読むには、メインのカレンダーだけ、または短い期間でもう一度お試しください。",
   "error.backend.mcpSignInAppRefused":
     "サインインサーバーがこのサーバーのサインインアプリを受け付けませんでした。サインインアプリのクライアント ID とクライアントシークレットを確認してから、もう一度サインインしてください。",
   "error.backend.mcpSignInAppSecretMissing":
@@ -392,6 +410,9 @@ export const messages = {
   "error.backend.mcpServerExited":
     "サーバーは応答する前に停止しました。ターミナルでコマンドを実行してエラーを確認してください。",
   "error.backend.mcpServerExitedWithOutput": "サーバーは応答する前に停止しました。出力: {detail}",
+  "error.backend.mcpServerExitedWithCode": "サーバーは終了コード {code} で、応答する前に停止しました。出力: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "サーバーは終了コード {code} で、応答する前に停止し、エラーテキストを出力しませんでした。OpenBot はターミナルより少ない環境変数でサーバーを起動し、ターミナルのフォルダーでは起動しません。API キーなどの変数が必要な場合は、「引き継ぐ環境変数」にその名前を追加してください。サーバーは OpenBot を実行しているコンピューターから値を受け取ります。フォルダーのファイルを読む場合は、「作業ディレクトリ」をそのフォルダーに設定してください。その場合、このサーバーを使えるのは Claude と Codex のエージェントだけです。",
   "error.backend.mcpServerDownloadFailed":
     "ダウンロードに失敗したため、サーバーが起動しませんでした。インターネット接続を確認してから、もう一度お試しください。",
   "error.backend.mcpServerFailedToStart": "サーバーが起動しませんでした: {reason}",
@@ -408,6 +429,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP サーバーがこの呼び出しに応答する前に停止しました。",
   "error.backend.mcpToolSchemaRefused":
     "このサーバーのツール {tool} の入力形式を、このプロバイダーは読み取れません。ほかのプロバイダーのエージェントは引き続きこのサーバーを使えます。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "OpenCode エージェントのモデルが {name} のツール {tool} の入力形式を読み取れないため、エージェントはそのチャットでは {name} なしで動作します。{name} を使うには、別のモデルを選んで新しいチャットを始めてください。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} は MCP サーバー {name} を使用できませんでした。サーバーがサインインを求めています。マーケットプレイス、アプリで {name} を開いて「サインイン」を選択してください。",
   "error.backend.mcpServerKeyForProvider":
@@ -520,6 +543,8 @@ export const messages = {
   "error.backend.steerQueuedOnly": "ターンの方向を変えられるのはキュー内のメッセージだけです。",
   "error.backend.promptInactive": "この質問はもう有効ではありません。",
   "error.backend.promptAnswerMismatch": "回答が有効な質問と一致しません。",
+  "error.backend.promptChoiceOnly":
+    "この質問には、表示されている選択肢でのみ回答できます。いずれか1つで回答してください。",
   "error.backend.approvalInactive": "この承認はもう有効ではありません。",
   "error.backend.feedbackNeedsPhone":
     "このレポートを送信できるのは OpenBot のスマートフォンアプリだけです。スマートフォンのバージョンとサポートログを追加するためです。スマートフォンでこのチャットを開いてください。そこでもこのメッセージが表示される場合は、スマートフォンアプリを更新してください。",

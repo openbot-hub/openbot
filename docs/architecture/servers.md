@@ -208,6 +208,17 @@ fails, the user can try again. A deletion through the host's site settings also 
 Agent removal saves outstanding site IDs in `pendingDeletes` in the same file write that removes
 the pages. The host retries these deletions at startup, at sign-in and on page changes.
 
+Codex cuts the middle out of a tool result of more than about 48,000 bytes before its model sees it. A
+`read` with `offset` returns one part of the page in `part`, with `totalLength`, `nextOffset` and
+`updatedAt`, and at most 32,000 bytes of JSON for each reply. The host masks secrets in the full page
+before it splits the page. A `read` without `offset` always returns the full page in `html` or
+`markdown`, so `html` never holds only a part. On a long page, its `next` text tells the agent to use
+`offset`. A `write` with `offset` is refused, because a write replaces the full content.
+A model does not send a long page again for a small change. A `write` with `replace` holds the exact old
+text there and the new text in `html` or `markdown`, and the host changes only that text. It refuses an
+old text that is not in the page or is there more than once, and a change that touches masked text. The
+store refuses the change if the content is no longer the content that the replacement was made in.
+
 The `dashboard_page` tool also has `show`, `publish` and `unpublish`. `show` posts a
 `dashboard-page:shown:<pageId>` card in the agent's own chat for a visible page. The tool uses
 the access of all requesters, including for delegated work. Channels and external chats have no
@@ -304,14 +315,14 @@ stays the accountable owner, for abuse reports, blocks and account deletion. The
 `OpenBot-Host-Id` and `OpenBot-Host-Token` (the machine token of `/v2/remote/hosts/register`) on each
 `/v1/sites` request when it is a registered server. The Worker checks the hash and that the host owner
 is the request user; a wrong token is refused with 401, never counted as unlinked. A server with a
-custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 3, Standard 10, Pro 50) has its
+custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 5, Standard 10, Pro 50) has its
 own active-site limit. The other servers of the account share one pool: 3 sites for each user of an
-entitled license (`LICENSE_SITES_PER_USER`), else 1 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
+entitled license (`LICENSE_SITES_PER_USER`), else 3 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
 the account, not for each server, so more self-hosted servers do not give more sites. An account has at
 most 300 active sites on its pool and plan servers (`HOSTED_SITE_LIMITS.accountSites`); sites on a
 custom-limit server do not count, so staff can lift the cap for one customer with a custom row. A
 license that lapses gives the free pool again and deletes nothing. A request with no server headers creates only into the account's
-unlinked bucket (limit 1, `server_id IS NULL`); with no `?scope=unlinked`, it still lists and deletes every site of the account,
+unlinked bucket (limit 3, `HOSTED_SITE_UNLINKED_LIMIT`, `server_id IS NULL`); with no `?scope=unlinked`, it still lists and deletes every site of the account,
 the released meaning of `/v1/sites`. Replace and delete in a server scope refuse a site of another
 bucket with 409 `site_other_server`. Every slot count is one SQL condition (`bucketHasRoomSql`,
 `holdsSiteSlotSql`) inside the insert or update that creates or activates the site, so two requests
@@ -322,7 +333,12 @@ list. The optional `limitReason` tells why that limit can be lower than the buck
 `shared` for a server in the shared pool, `account` when the account cap is full. The desktop uses it
 only for the text of a `site_limit` error; the Team API list does not send it. A server that adopts unlinked sites at registration takes only the free slots of its bucket.
 A downgrade deletes nothing: a server above its limit cannot
-create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope.
+create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
+revokes the machine token, but the sites keep their `server_id`. So with no token, `HostedSiteDesktopService.list` first reads
+the account's list. Only when a site there has this server's own ID, it registers the host again (`HostService.register`,
+`automatic`: sharing stays off, and a removed server stays removed) and lists in the server scope. When a step fails, it lists the
+unlinked sites. When an agent replaces or deletes a site that is not in the list, it gets the possible reasons
+(`error.site.notListedHere`), with no data of another server.
 
 A row in the D1 table `server_site_limits` (`0048`) replaces the plan's site limit for one server, such
 as an enterprise customer's, from 1 to 1000. It has the rules of `server_member_limits` (see
@@ -407,6 +423,14 @@ workspace when the agent has no workspace limit, so a phone can open a file that
 `~/Desktop`. A missing path answers 404 with a
 message that names the path and the workspace. A client without the capability shows the file preview
 error. The desktop lists a local folder without the containment when the agent has no workspace limit.
+
+`workspace-path-find-v1` adds `POST /v1/workspace-path/find` with `{ agentId, path }`. Any member who can
+see the agent can send it. The host searches the subfolders of the agent workspace for a relative path
+that a chat message names, such as `report.md` or `october/report.md`, and answers `{ path }`: the path
+from the workspace, or null when no file or more than one file matches. A client sends it only after a
+click on a file that was not found, and then opens the answered path. A read, a list and a cell edit
+never search, so an open file cannot change to another file with the same name. An older host does not
+have the capability, and the client keeps the message that the file is missing.
 
 ### Conversation files
 
@@ -1225,6 +1249,16 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+### Prompt close reason
+
+`prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an
+agent question (see `team-protocol/prompt-close-reason-v1.ts`). The host saves it when a new chat message
+closes the card (`#closeForUserMessage` in `attention-registry.ts`). Without it, the resolution is the
+same as after the user's own X. The frozen codecs leave it out. The host adds it back, and each client
+copies it, in the same places as `prompt-detail-v1`, for the message with the same id. A client shows
+"Closed by a new message" for it. It ignores any other value, and without the capability it shows the
+text of a cancelled card as before.
+
 ### Reasoning efforts
 
 `reasoning-efforts-v1` lets an agent `reasoningEffort`, a model `defaultReasoningEffort` and each of
@@ -1552,6 +1586,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `custom-provider-edit-v1` | List, add, edit and remove custom endpoints. A list names each endpoint's harness and header names. An edit changes the name, address, models, key and headers; no key keeps the saved key, and `value: null` keeps a saved header value. The host keeps the harness and the limits of each kept model. Protocol 9 only | `providerAdmin` |
 | `custom-provider-harness-choice-v1` | The routes of `custom-provider-edit-v1`, and a save or an edit names the harness (`opencode` or `pi`). A save runs the new endpoint on that harness; an edit moves the endpoint and the agents on each kept model to it. The host keeps the limits of each kept model. Protocol 9 only | `providerAdmin` |
 | `custom-provider-model-settings-v1` | The routes of `custom-provider-harness-choice-v1` under `/v1/admin/providers/custom-model-settings/`, and each model also has `contextWindow`, `maxOutput`, `reasoningEfforts` and `inputs`. In an edit, a value sets the field, `null` clears it, and an absent field keeps the saved value. The released routes still send `{ id, name }` for each model. A client of a host without it hides the model fields. Protocol 10 only | `providerAdmin` |
+| `custom-provider-unreadable-v1` | List and remove the saved custom endpoints that the host cannot read. Each has a `key`, which is new at each host start, and a `name` or `null`. The other custom endpoint routes never list them, and a save with the ID of one is refused. A client of a host without it shows none. Protocol 10 only | `providerAdmin` |
 | `custom-agents-v1` | List, add, replace and remove the host's custom ACP agents. The host starts each command on its computer. An environment value goes only in a save body; a response names the variables only, and `value: null` keeps a saved value. Protocol 9 only | `providerAdmin` |
 | `claude-api-key-v1` | No routes. The host saves an Anthropic API key for Claude through the `providers-v1` key routes | `providerAdmin` |
 | `codex-api-key-v1` | No routes. The host logs Codex in with an OpenAI API key sent through the `apiKeySet` route of `providers-v1`, `-v5` or `-v8` | `providerAdmin` |
@@ -1604,6 +1639,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `server-recap-v1` | Read the Your Year with OpenBot recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
 | `routine-calendar-v1` | Read the routine calendar of a range in one request (see the Team API notes). Every member, with the visibility of the agent and channel lists. Protocol 10 only | `agent` |
 | `routine-calendar-pages-v1` | Read local day counts, upcoming runs and pages of calendar records or runs. The host checks agent and channel access on each page. Protocol 10 only | `agent` |
+| `agent-delete-provider-history-v1` | No route or field of its own. When the client has it, the agent `DELETE` route also deletes the provider history of the agent's chats; for a client without it, the host keeps that history, as the released dialog text says. A client shows the new text only when the host has it. Protocol 10 only | `agent` |
 | `routine-calendar-workflows-v1` | Read the next runs of the workflows with a schedule trigger in a range (see the Team API notes). Every member, with the visibility of the workflow list. Protocol 10 only | `agent` |
 | `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |
@@ -1617,6 +1653,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `vault-v1` | The host's Vault: list, add, change and delete logins, cards and contact info; show one saved password, card number or security code; reset a Vault that the host cannot read. No CSV import. A change sends `vault-changed` with no data, so a client reads the list again | `vault` |
 | `vault-v2` | All of `vault-v1`, under `/v1/admin/vault/v2/`, and API keys as a fourth item kind: list each key's variable name and notes, add, change and delete keys, and show one saved key. The host leaves API keys out of every `vault-v1` answer, and `vault-v1` cannot delete or show one, so an older client keeps a valid list. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-v3` | All of `vault-v2`, under `/v1/admin/vault/v3/`, and a two-step (TOTP) key on a login: list items carry `hasTwoStep`, save adds, replaces or removes the key (absent keeps it, empty removes it), and `codes` answers the current code of each login with a key. No route answers with a key. `vault-v1` and `vault-v2` lists leave out `hasTwoStep`, and their save keeps the saved key. It uses the `vault-changed` event of `vault-v1` | `vault` |
+| `vault-v5` | All of `vault-v4`, under `/v1/admin/vault/v5/`, and the limits of a card: list items carry `limit` and `spentTodayCents`, save sets or removes `limit` (absent keeps it), and the list answers `cardPayments`, the open card payment approvals. Older versions leave these fields out, and their save keeps the saved limit. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-import-v1` | A CSV password export that an owner or admin sends as text, at most 256 KiB, below the JSON body limit. The host adds its logins as from its own file dialog and answers only the counts. The iPhone app uses it; the phone never calls the `vault-v1` reveal or reset | none: only the mobile app sends it |
 | `vault-member-save-v1` | No route or field of its own. The host takes a password save on `browser-secret-vault-v1` and a `request_vault_item` or API key card answer from any member, not only from an owner or admin. The item goes to all agents of the host | `agent` |
 
@@ -2567,7 +2604,11 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - When the owner of a full license creates an invite, the members section asks to add 1 user and
   shows the extra price, then adds the user and creates the invite. A 1-user license changes to Team
   monthly for 5 users in place of the added user. At 25 users it shows "Contact
-  us" and creates no invite. Admins get no step; the join tells the person that the license is full.
+  us" and creates no invite. An email invite to a person whom the license already counts skips this
+  step. A link invite cannot know who accepts, so its step also offers "Create link only": it makes
+  the link with no license change. People whom the license counts join with it; a new person gets
+  `license_users_full` while the license is full. Admins get no step; the join tells the person that
+  the license is full.
 - Desktop calls the `license` IPC group; the web client calls the browser routes. Both render
   `@openbot/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
 
@@ -2695,7 +2736,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
 - **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
-  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  (`send_feedback`, its follow-up question, and Withdraw) use the desktop
   app's session through `LocalServerMarketplace`: the child writes
   `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
   only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`

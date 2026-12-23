@@ -243,6 +243,10 @@ export const PersistedCancelled: Story = {
   args: { questions: multipleQuestions, resolution: { status: "cancelled" } },
 };
 
+export const PersistedClosedByMessage: Story = {
+  args: { questions: multipleQuestions, resolution: { status: "cancelled", closedBy: "message" } },
+};
+
 export const PersistedExpired: Story = {
   args: { questions: multipleQuestions, resolution: { status: "expired" } },
 };

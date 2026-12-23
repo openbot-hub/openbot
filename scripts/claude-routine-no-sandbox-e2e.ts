@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultProviderModel } from "@openbot/contracts/ipc";
+import { defaultProviderModel, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
 import { teeLogLines } from "@openbot/logging";
 import { ProviderStoppedError } from "../src/backend/agent-client";
@@ -111,6 +111,38 @@ const stoppedTurnStart = await isRetryableStop("turn/start");
 const stoppedSteer = await isRetryableStop("turn/steer");
 await runCauseEffect(otherClient.stop());
 
+const app: McpServerConfig = {
+  id: "reports",
+  name: "reports",
+  transport: "http",
+  enabled: true,
+  command: "",
+  args: [],
+  env: [],
+  envPassthrough: [],
+  workingDirectory: "",
+  url: "http://127.0.0.1:9/mcp",
+  headers: [],
+};
+const appClient = new ClaudeAgentClient(
+  { executable: otherClaude, version: VERSION },
+  undefined,
+  undefined,
+  30_000,
+  () => [app],
+);
+const appExit = new Promise<string>((done) => appClient.once("exit", (error) => done(error.message)));
+appClient.start();
+const appStartFailure = await startThread(appClient, false)
+  .then(async (threadId) => {
+    await appExit;
+    await startTurn(appClient, threadId);
+    return null;
+  })
+  .catch((error: unknown) => error);
+const appExitMessage = await appExit;
+await runCauseEffect(appClient.stop());
+
 stopTee();
 await rm(root, { recursive: true, force: true });
 
@@ -122,6 +154,8 @@ const checks = {
   otherStartupFailureStopsClient: !otherClientRunning && otherExitMessage.length > 0,
   stoppedBeforeStartCanRetry: stoppedThreadStart && stoppedThreadResume && stoppedTurnStart,
   stoppedSteerCannotRetry: !stoppedSteer,
+  stoppedBeforeStartWithAppCanRetry: appStartFailure instanceof ProviderStoppedError,
+  startupFailureWithAppIsReported: appExitMessage.includes(OTHER_ERROR),
 };
 const report = { routineError, chatError, releasedError, otherExitMessage, checks };
 await mkdir(OUT, { recursive: true });

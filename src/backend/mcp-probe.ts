@@ -1,6 +1,6 @@
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 import {
@@ -10,7 +10,6 @@ import {
 import { getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   AccessDeniedError,
@@ -19,13 +18,19 @@ import {
   InvalidGrantError,
   UnauthorizedClientError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+import {
+  deserializeMessage,
+  STDIO_DEFAULT_MAX_BUFFER_SIZE,
+  serializeMessage,
+} from "@modelcontextprotocol/sdk/shared/stdio.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { type CallToolRequest, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { type CallToolRequest, ErrorCode, type JSONRPCMessage, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { causeHelpers } from "./effect-boundary";
@@ -107,6 +112,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   oauth?: Pick<McpOAuthAuthority, "accessToken" | "signIn">,
   signInPlace: McpSignInPlace | null = null,
   recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
+  onRefusedAccount?: (token: string) => void,
 ) {
   clearMcpCommandCache();
   return yield* Effect.acquireUseRelease(
@@ -123,7 +129,14 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
                   .pipe(Effect.map((authorization) => ({ url: subject.url, authorization, proxied: false })))
             : undefined,
         );
-        return yield* probeMcpServerEffect(server, timeoutMs, signIn, signInPlace, recordScopeRefusal);
+        return yield* probeMcpServerEffect(
+          server,
+          timeoutMs,
+          signIn,
+          signInPlace,
+          recordScopeRefusal,
+          onRefusedAccount,
+        );
       }),
     (signIn) => Effect.sync(() => signIn?.abandon()),
   );
@@ -436,6 +449,7 @@ export class McpToolSessions {
 
 interface McpChallenge {
   status: number;
+  refusedToken?: string;
   bearer: boolean;
   resourceMetadata: boolean;
   keyOnly?: boolean;
@@ -450,6 +464,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   signIn: McpSignIn | null,
   signInPlace: McpSignInPlace | null,
   recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
+  onRefusedAccount?: (token: string) => void,
 ): Effect.fn.Return<McpProbeOutcome, McpShapeFailed> {
   const { config } = server;
   if (server.reason === "command_not_found" && isPaperDesktopServer(config))
@@ -461,6 +476,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   };
   const failure = (error: unknown, signedIn = false): McpProbeOutcome => {
     const accountRefused = refusesSignedInAccount(error, server, signIn, seen.challenge, signedIn);
+    if (accountRefused && signedIn && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
     return {
       toolCount: 0,
@@ -476,6 +492,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     needs: null,
   });
   const afterSignIn = Effect.fnUntraced(function* (active: McpSignIn) {
+    seen.challenge = null;
     const retry = yield* Effect.result(
       active
         .complete()
@@ -533,8 +550,14 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   if (!signIn) return failure(first.failure.cause);
   if (first.failure.cause instanceof UnauthorizedError) return yield* afterSignIn(signIn);
   if (httpStatus(first.failure.cause) !== 403 || hasMcpCredentialHeader(config)) return failure(first.failure.cause);
-  const begun = yield* Effect.result(signIn.begin("this-server"));
-  if (Result.isFailure(begun)) return failure(begun.failure.cause);
+  const refused = seen.challenge?.refusedToken;
+  const begun = yield* Effect.result(
+    signIn.begin("this-server", refused === server.authorization ? refused : undefined),
+  );
+  if (Result.isFailure(begun)) {
+    seen.challenge = null;
+    return failure(begun.failure.cause);
+  }
   return begun.success ? yield* afterSignIn(signIn) : failure(first.failure.cause);
 });
 
@@ -691,15 +714,16 @@ const explainWithOutputEffect = Effect.fnUntraced(function* (
   failure: McpProbeFailure,
   transport: Pick<Transport, "close">,
 ): Effect.fn.Return<never, McpProbeFailure> {
-  const silent = failure.cause instanceof McpTimeout || isConnectionClosed(failure.cause);
-  if (!(transport instanceof TailedStdioTransport) || !silent) return yield* Effect.fail(failure);
-  const output = yield* transport.output();
-  if (!output.text) return yield* Effect.fail(failure);
-  const cause =
-    failure.cause instanceof McpTimeout
-      ? new McpTimeout(failure.cause.timeoutMs, { output: output.text, cut: output.cut })
-      : new McpServerExit(output.text, output.cut);
-  return yield* Effect.fail(new McpProbeFailure({ cause }));
+  const timedOut = failure.cause instanceof McpTimeout ? failure.cause : null;
+  if (!(transport instanceof TailedStdioTransport) || !(timedOut || isConnectionClosed(failure.cause)))
+    return yield* Effect.fail(failure);
+  const { stderr, stdout, code } = yield* transport.output();
+  if (timedOut) {
+    if (!stderr.output) return yield* Effect.fail(failure);
+    return yield* Effect.fail(new McpProbeFailure({ cause: new McpTimeout(timedOut.timeoutMs, stderr) }));
+  }
+  const written = stderr.output ? stderr : stdout;
+  return yield* Effect.fail(new McpProbeFailure({ cause: new McpServerExit(written.output, written.cut, code) }));
 });
 
 const MCP_STDERR_SHOWN = 1_000;
@@ -708,46 +732,170 @@ const MCP_STDERR_KEPT = 8_000;
 
 const MCP_STDERR_SETTLE_MS = 250;
 
-class TailedStdioTransport extends StdioClientTransport {
-  #output = "";
-  #cut = false;
-  #source: Readable | null = null;
-  readonly #ended: Promise<void>;
+const MCP_STOP_WAIT_MS = 2_000;
 
-  constructor(server: StdioServerParameters) {
-    super({ ...server, stderr: "pipe" });
-    const stream = this.stderr;
-    const decoder = new StringDecoder("utf8");
-    const keep = (text: string) => {
-      const output = this.#output + text;
-      this.#cut ||= output.length > MCP_STDERR_KEPT;
-      this.#output = output.slice(-MCP_STDERR_KEPT);
-    };
+interface StdioServer {
+  command: string;
+  args: string[];
+  cwd?: string;
+  env: Record<string, string>;
+}
+
+class OutputTail {
+  #text = "";
+  #cut = false;
+  readonly #decoder = new StringDecoder("utf8");
+
+  keep(chunk: Buffer | string) {
+    const text = this.#text + (typeof chunk === "string" ? chunk : this.#decoder.write(chunk));
+    this.#cut ||= text.length > MCP_STDERR_KEPT;
+    this.#text = text.slice(-MCP_STDERR_KEPT);
+  }
+
+  end() {
+    this.keep(this.#decoder.end());
+  }
+
+  clear() {
+    this.#text = "";
+    this.#cut = false;
+  }
+
+  read(): ServerOutput {
+    return { output: stripVTControlCharacters(this.#text).trim(), cut: this.#cut };
+  }
+}
+
+function stopWait(closed: Promise<void>) {
+  return Promise.race([closed, new Promise<void>((resolve) => setTimeout(resolve, MCP_STOP_WAIT_MS).unref())]);
+}
+
+class TailedStdioTransport implements Transport {
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: (message: JSONRPCMessage) => void;
+  readonly #server: StdioServer;
+  readonly #stderr = new OutputTail();
+  readonly #stdout = new OutputTail();
+  readonly #ended: Promise<void>;
+  #markEnded: () => void = () => undefined;
+  #child: ChildProcess | undefined;
+  #started = false;
+  #pending: Buffer = Buffer.alloc(0);
+  #exitCode: number | null = null;
+
+  constructor(server: StdioServer) {
+    this.#server = server;
     this.#ended = new Promise((resolve) => {
-      if (!stream) return resolve();
-      stream.on("pipe", (source: Readable) => {
-        this.#source = source;
+      this.#markEnded = resolve;
+    });
+  }
+
+  start(): Promise<void> {
+    if (this.#started) return Promise.reject(new Error("The MCP server process is already started."));
+    this.#started = true;
+    return new Promise((resolve, reject) => {
+      const child = crossSpawn(this.#server.command, this.#server.args, {
+        env: this.#server.env,
+        stdio: ["pipe", "pipe", "pipe"],
+        shell: false,
+        windowsHide: process.platform === "win32",
+        cwd: this.#server.cwd,
       });
-      stream.on("data", (chunk: Buffer) => keep(decoder.write(chunk)));
-      stream.once("end", () => {
-        keep(decoder.end());
-        resolve();
+      this.#child = child;
+      child.on("error", (error) => {
+        reject(error);
+        this.#markEnded();
+        this.onerror?.(error);
       });
-      stream.once("close", () => resolve());
-      stream.on("error", () => resolve());
+      child.on("spawn", () => resolve());
+      child.once("exit", (code) => {
+        this.#exitCode = code;
+      });
+      child.on("close", (code) => {
+        this.#exitCode = code ?? this.#exitCode;
+        this.#child = undefined;
+        this.#keepUnendedLine();
+        this.#stderr.end();
+        this.#markEnded();
+        this.onclose?.();
+      });
+      child.stdin?.on("error", (error) => this.onerror?.(error));
+      child.stdout?.on("data", (chunk: Buffer) => this.#read(chunk));
+      child.stdout?.on("error", (error) => this.onerror?.(error));
+      child.stderr?.on("data", (chunk: Buffer) => this.#stderr.keep(chunk));
+    });
+  }
+
+  #read(chunk: Buffer) {
+    this.#pending = this.#pending.length === 0 ? chunk : Buffer.concat([this.#pending, chunk]);
+    if (this.#pending.length > STDIO_DEFAULT_MAX_BUFFER_SIZE) {
+      this.#pending = Buffer.alloc(0);
+      this.onerror?.(new Error(`ReadBuffer exceeded maximum size of ${STDIO_DEFAULT_MAX_BUFFER_SIZE} bytes`));
+      this.close().catch(() => undefined);
+      return;
+    }
+    for (let newline = this.#pending.indexOf(10); newline !== -1; newline = this.#pending.indexOf(10)) {
+      const line = this.#pending.toString("utf8", 0, newline).replace(/\r$/u, "");
+      this.#pending = this.#pending.subarray(newline + 1);
+      this.#receive(line);
+    }
+  }
+
+  #keepUnendedLine() {
+    const rest = this.#pending.toString("utf8");
+    this.#pending = Buffer.alloc(0);
+    if (rest.trim()) this.#stdout.keep(rest);
+  }
+
+  #receive(line: string) {
+    let message: JSONRPCMessage;
+    try {
+      message = deserializeMessage(line);
+    } catch (error) {
+      if (line.trim()) this.#stdout.keep(`${line}\n`);
+      this.onerror?.(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    this.#stdout.clear();
+    this.onmessage?.(message);
+  }
+
+  send(message: JSONRPCMessage): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const stdin = this.#child?.stdin;
+      if (!stdin) return reject(new Error("Not connected"));
+      if (stdin.write(serializeMessage(message))) resolve();
+      else stdin.once("drain", resolve);
     });
   }
 
   output() {
     return Effect.promise(() => this.#ended).pipe(
       Effect.timeoutOption(MCP_STDERR_SETTLE_MS),
-      Effect.map(() => ({ text: stripVTControlCharacters(this.#output).trim(), cut: this.#cut })),
+      Effect.map(() => ({ stderr: this.#stderr.read(), stdout: this.#stdout.read(), code: this.#exitCode })),
     );
   }
 
-  override async close() {
-    await super.close();
-    this.#source?.destroy();
+  async close() {
+    const child = this.#child;
+    this.#child = undefined;
+    this.#pending = Buffer.alloc(0);
+    if (!child) return;
+    const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+    try {
+      child.stdin?.end();
+    } catch {}
+    await stopWait(closed);
+    for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+      if (child.exitCode !== null || child.signalCode !== null) break;
+      try {
+        child.kill(signal);
+      } catch {}
+      if (signal === "SIGTERM") await stopWait(closed);
+    }
+    child.stdout?.destroy();
+    child.stderr?.destroy();
   }
 }
 
@@ -817,14 +965,7 @@ function createTransport(
     const headers = authProvider
       ? Object.fromEntries(config.headers.map(({ key, value }) => [key, value]))
       : mcpHandoffHeaders(server);
-    const transportFetch = signIn
-      ? signIn.watchRegistration(
-          withMicrosoftGraphMcpFetch(
-            botProtectionRefusingFetch(secureOAuthFetch({ resource: config.url, mcpTraffic: true })),
-            config.url,
-          ),
-        )
-      : challengeRecordingFetch(onChallenge, config.url);
+    const transportFetch = challengeRecordingFetch(onChallenge, config, signIn);
     return new StreamableHTTPClientTransport(new URL(authProvider ? config.url : handoffUrl(server)), {
       fetch: transportFetch,
       ...(authProvider ? { authProvider } : {}),
@@ -846,16 +987,38 @@ function handoffUrl(server: ResolvedMcpServer): string {
   return server.proxied ? server.url : server.config.url;
 }
 
-function challengeRecordingFetch(onChallenge: (challenge: McpChallenge) => void, resource: string): FetchLike {
-  const run = withMicrosoftGraphMcpFetch(fetchAgainWhenNotConnected, resource);
+function challengeRecordingFetch(
+  onChallenge: (challenge: McpChallenge) => void,
+  config: McpServerConfig,
+  signIn: McpSignIn | null,
+): FetchLike {
+  const resource = config.url;
+  const request = signIn
+    ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
+    : fetchAgainWhenNotConnected;
+  const run = withMicrosoftGraphMcpFetch(request, resource);
+  const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
-    const response = await refuseBotProtection(await run(input, init), input);
+    const response = await send(input, init);
+    if (
+      signIn &&
+      (response.status !== 403 ||
+        init?.method !== "POST" ||
+        hasMcpCredentialHeader(config) ||
+        normalizeResource(String(input)) !== normalizeResource(resource))
+    )
+      return response;
     if (response.status === 401 || response.status === 403) {
       const challenge = response.headers.get("www-authenticate") ?? "";
       const bearer = /(?:^|,)\s*bearer\b/iu.test(challenge);
       const scope = response.status === 403 ? insufficientScopeChallenge(challenge) : undefined;
       const insufficientScope = scope !== undefined;
+      const refusedToken = signIn
+        ? new Headers(init?.headers).get("authorization")?.match(/^Bearer (\S+)$/iu)?.[1]
+        : undefined;
+      if (signIn && (insufficientScope || !refusedToken)) return response;
       onChallenge({
+        ...(refusedToken ? { refusedToken } : {}),
         status: response.status,
         bearer: (response.status === 401 && bearer) || insufficientScope,
         insufficientScope,
@@ -955,11 +1118,6 @@ const offersSignIn = Effect.fnUntraced(function* (url: string, remainingMs: numb
 const closeQuietlyEffect = Effect.fnUntraced(function* (client: ProbeClient, transport: Pick<Transport, "close">) {
   yield* probeIo(() => client.close()).pipe(Effect.catch(() => Effect.void));
   yield* probeIo(() => transport.close()).pipe(Effect.catch(() => Effect.void));
-  const pid = transport instanceof StdioClientTransport ? transport.pid : null;
-  if (pid === null) return;
-  yield* Effect.try({ try: () => process.kill(pid, "SIGKILL"), catch: (cause) => new McpProbeFailure({ cause }) }).pipe(
-    Effect.catch(() => Effect.void),
-  );
 });
 
 class McpTimeout extends Error {
@@ -992,6 +1150,7 @@ class McpServerExit extends Error {
   constructor(
     readonly output: string,
     readonly cut: boolean,
+    readonly code: number | null,
   ) {
     super("The MCP server stopped before it answered.");
   }
@@ -1001,6 +1160,18 @@ function serverOutput(error: ServerOutput, config: McpServerConfig): string {
   const output = redactMcpSecrets(error.output, config).trim();
   if (!error.cut && output.length <= MCP_STDERR_SHOWN) return output;
   return `…${output.slice(-MCP_STDERR_SHOWN).replace(/^[\uDC00-\uDFFF]/u, "")}`;
+}
+
+function serverExitText(error: McpServerExit, config: McpServerConfig): string {
+  const code = error.code === null ? null : String(error.code);
+  if (!error.output)
+    return code === null
+      ? sourceText("error.backend.mcpServerExited")
+      : sourceText("error.backend.mcpServerExitedSilentlyWithCode", { code });
+  const detail = serverOutput(error, config);
+  return code === null
+    ? sourceText("error.backend.mcpServerExitedWithOutput", { detail })
+    : sourceText("error.backend.mcpServerExitedWithCode", { code, detail });
 }
 
 function describeMcpError(error: unknown, config: McpServerConfig, host = mcpServerHost(config)): string {
@@ -1027,8 +1198,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
     return sourceText("error.backend.mcpServerBlocksNetwork", { host: error.host });
   if (error instanceof McpServerExit && isPackageDownloadFailure(error.output))
     return sourceText("error.backend.mcpServerDownloadFailed");
-  if (error instanceof McpServerExit)
-    return sourceText("error.backend.mcpServerExitedWithOutput", { detail: serverOutput(error, config) });
+  if (error instanceof McpServerExit) return serverExitText(error, config);
   if (config.transport === "stdio" && isConnectionClosed(error)) return sourceText("error.backend.mcpServerExited");
   if (config.transport === "http") {
     const described = describeConnectionFailure(error, config.url);

@@ -241,7 +241,9 @@ export class QueueControls {
       const left = [...thread].filter((id) => !moved.has(id));
       if (
         input.deliveryIds.some((id) => !thread.has(id)) ||
-        left.some((id) => !this.#mailbox.getDelivery(id)?.delivery.editing)
+        left.some(
+          (id) => !this.#mailbox.getDelivery(id)?.delivery.editing && !this.#mailbox.isTakeoverAnswerDelivery(id),
+        )
       )
         return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.queueOrderStale")) });
       let next = 0;
@@ -381,6 +383,7 @@ export class QueueControls {
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(providerForAgent(agent)),
+              provider: providerForAgent(agent),
               sharedComputers: this.#hooks.sharedComputers(this.#mailbox.senderMember(context.delivery.messageId)?.id),
               sender: this.#mailbox.senderMember(context.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(context.delivery.messageId)?.id),

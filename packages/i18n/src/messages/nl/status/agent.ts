@@ -34,6 +34,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
+  "status.agent.modelSwitchedForNoAnswer":
+    "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
   "status.agent.modelSwitchedForNoLicense":
@@ -67,8 +69,11 @@ export const messages = {
     "Het venster {name} vastleggen en de afbeelding naar het model van de agent sturen.",
   "status.agent.screenCaptureRegion":
     "Het schermgebied op {x}, {y}, {width} × {height} punten vastleggen en de afbeelding naar het model van de agent sturen.",
-  "status.agent.vaultCardFill":
-    "De opgeslagen kaart {card} invullen op {site}. Na je goedkeuring kunnen agents deze kaart op deze site invullen zonder goedkeuring. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardPayment":
+    "{amount} betalen aan {site} met de opgeslagen kaart {card}: {item}. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardFillNoAmount":
+    "De opgeslagen kaart {card} invullen op {site}. De pagina toont geen bedrag. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardUsed": "Kaart {card} ingevuld op {site} voor {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",
   "status.agent.reportProblem":
@@ -78,6 +83,10 @@ export const messages = {
   "status.agent.sendIdea": "Dit wordt een openbaar GitHub-issue. Je naam wordt niet getoond.",
   "status.agent.feedbackRecentErrors": "Recente fouten in de chat:",
   "status.agent.feedbackSameAs": "Wordt toegevoegd aan issue #{issue}",
+  "status.agent.feedbackKnown": "Naar het OpenBot-team gestuurd: {title}\nAl gemeld",
+  "status.agent.feedbackKnownIssue": "Naar het OpenBot-team gestuurd: {title}\nAl gevolgd in issue #{issue}",
+  "status.agent.feedbackDone": "Naar het OpenBot-team gestuurd: {title}\nKlaar",
+  "status.agent.feedbackDoneVersion": "Naar het OpenBot-team gestuurd: {title}\nKlaar in OpenBot {version}",
   "status.agent.feedbackSent": "Naar het OpenBot-team gestuurd: {title}",
   "status.agent.feedbackWithdrawn": "Verwijderd van GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Melding #{issue} van GitHub verwijderen",
@@ -101,6 +110,8 @@ export const messages = {
   "status.agent.feedbackSending": "Je feedback wordt naar het OpenBot-team gestuurd…",
   "status.agent.workflowDelete": "Verwijder de workflow {title} met zijn runs en versies. Zijn open stappen stoppen.",
   "status.agent.deleteAgents": "Verwijder {agents} met hun chats en bestanden. Je kunt dit niet ongedaan maken.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Verwijder {agents} met hun chats, bestanden en aanbiedersgeschiedenis. Codex archiveert zijn chats alleen, en een deel van de aanbiedersgeschiedenis kan blijven. Je kunt dit niet ongedaan maken.",
   "status.agent.vaultCardFillFrames": "De kaartvelden staan in frames van {origins}.",
   "status.agent.nearSignatureReceived": "OpenBot heeft de handtekening ontvangen. Je kunt dit tabblad sluiten.",
   "status.agent.nearSignatureUnknown": "OpenBot wacht niet op deze handtekening. Start het opnieuw in OpenBot.",
@@ -122,6 +133,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Agents kunnen weer uit deze wallet betalen, binnen je regels.",
   "status.agent.screenCaptureProgress": "Vraagt om het scherm vast te leggen…",
   "status.agent.screenCaptureReviewing": "Bekijkt de schermopname…",
+  "status.agent.meetSearchNotConnected":
+    "Ik kon niet op het web zoeken. Zoeken op het web tijdens gesprekken heeft ChatGPT nodig. Verbind het of zet het aan in Serverinstellingen → Aanbieders.",
+  "status.agent.meetSearchUsageLimit":
+    "Ik kon niet op het web zoeken. Het ChatGPT-account heeft de gebruikslimiet bereikt. Vraag het me opnieuw als de limiet is hersteld.",
+  "status.agent.meetSearchBusy":
+    "Ik kon niet op het web zoeken. Er lopen te veel zoekopdrachten. Vraag het me over een minuut opnieuw.",
+  "status.agent.meetSearchFailed":
+    "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
   "status.agent.browserOpening": "Opent een webpagina…",
   "status.agent.browserReading": "Leest de webpagina…",
   "status.agent.browserClicking": "Klikt op de webpagina…",
@@ -184,6 +203,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "De MCP-server {name} vraagt om in te loggen. Log in via Marktplaats, Apps, {name}.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
+  "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",

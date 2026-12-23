@@ -6,6 +6,7 @@ import { chatTagReferences, expandChatTagReferences } from "@openbot/contracts/c
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentProviderId,
   AgentSummary,
   AgentTaskHold,
   AgentWait,
@@ -26,7 +27,7 @@ import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
-import type { DeliveryContext } from "../mailbox-store";
+import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
@@ -146,6 +147,7 @@ export interface DeliveryPromptSources {
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
   sendsVoiceAudio?: boolean;
+  provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
@@ -316,6 +318,16 @@ const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
+const READ_PDF_FALLBACK_NOTE =
+  "If your own file reader cannot open an attached PDF, read its text with openbot.read_document.";
+const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = new Set<AgentProviderId>([
+  "codex",
+  "pi",
+  "inception",
+  "deepseek",
+  "openrouter",
+]);
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
@@ -623,6 +635,27 @@ function taskReportFraming(
   ];
 }
 
+const WORKFLOW_RUN_NEXT = {
+  done: "Read its output one time with openbot.read_workflow_runs, then give the user the result now.",
+  failed:
+    "Read it one time with openbot.read_workflow_runs. Tell the user which step failed, why, and what they can do. Do not run the workflow again unless the user asks.",
+  stopped:
+    "It was stopped before it finished. Tell the user in one sentence. Do not run the workflow again unless the user asks.",
+} as const satisfies Record<WorkflowRunReport["status"], string>;
+
+function workflowRunReportPrompt(run: WorkflowRunReport, skippable: boolean): string {
+  return [
+    `Workflow report from OpenBot, not a message from the user: run ${run.number} of workflow ${JSON.stringify(run.title)} (workflowId ${run.workflowId}, runId ${run.runId}), which you started with openbot.run_workflow, ended. Status: ${run.status}.`,
+    WORKFLOW_RUN_NEXT[run.status],
+    ...(skippable
+      ? [
+          `When you already gave the user the result of this run, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
+        ]
+      : []),
+    USER_LANGUAGE_LINE,
+  ].join("\n");
+}
+
 export const TASK_REPORT_CUT_MARK = "[…]";
 
 const FROM_CHROME_NOTE =
@@ -686,6 +719,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
+  } else if (context.workflowRunReport) {
+    text = workflowRunReportPrompt(context.workflowRunReport, sources.skippableTaskReport === true);
   } else if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
@@ -836,7 +871,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
       `A request to a teammate is not a failure: finish the parts that do not need its reply, then end this turn. The reply starts a turn that continues this task. Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. OpenBot shows your final answer to the user in this chat. openbot.send_message sends to other agents, not to the user.",
+      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. OpenBot shows only your final answer to the user in this chat: the text after your last tool call. Text that you write before a tool call is hidden, so put the whole report after it, and do not say that the report is already in the chat. openbot.send_message sends to other agents, not to the user.",
       testRun
         ? "This is a manual Test run. Report the action and result even when a normal scheduled run would suppress a notification because there is no change."
         : sources.workflowStepFeedsWork
@@ -878,6 +913,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
+    if (managedAttachments.some((item) => item.previewKind === "pdf"))
+      text += `\n${PROVIDERS_WITHOUT_PDF_READER.has(sources.provider) ? READ_PDF_NOTE : READ_PDF_FALLBACK_NOTE}`;
     text += pastedTextBlocks(context, sources);
   }
   const interrupted = context.resumeAfterUsageLimit;

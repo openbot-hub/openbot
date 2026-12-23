@@ -15,6 +15,7 @@ import {
   PLAN_CONTINUATION_ITEM_TYPE,
   routineReportMessageId,
 } from "@openbot/contracts/ipc";
+import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n";
 import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -61,6 +62,14 @@ const { VaultStore } = await import("../src/main/vault-store");
 
 type StepStatus = "pending" | "inProgress" | "completed";
 
+interface AskedQuestion {
+  id: string;
+  header: string;
+  question: string;
+  isSecret?: boolean;
+  options?: { label: string }[];
+}
+
 interface FakeTurn {
   steps: [string, StepStatus][];
   planUpdate?: "cleared" | "untracked";
@@ -79,7 +88,11 @@ interface FakeTurn {
   acpTools?: string[];
   screenshots?: string[];
   snapshots?: string[];
-  calls?: { namespace?: string; tool: string; arguments: Record<string, string | string[] | boolean> }[];
+  calls?: {
+    namespace?: string;
+    tool: string;
+    arguments: Record<string, string | string[] | boolean | AskedQuestion[] | UiBlockSpec>;
+  }[];
 }
 
 const plan = (...turns: FakeTurn[]) =>
@@ -4337,6 +4350,90 @@ try {
     return { results };
   });
 
+  await check("a Chinese promise or admission with no tool gets a finish check", async () => {
+    const unfinished = [
+      "先查一下创建定时任务的接口",
+      "先查一下建立定時任務的介面。",
+      "好的，我现在就创建每天早上9点的巡检任务。",
+      "讓我先查詢介面。",
+      "抱歉，定时任务还没有创建，我马上创建。",
+      "定時任務尚未建立。",
+      "正在创建定时任务……",
+      "请稍等，我马上创建。",
+      "下一步：用 Bash 创建任务。",
+      "接下来我会：\n- 查询接口\n- 创建任务",
+    ];
+    const ended = [
+      "不客气，有需要随时找我。",
+      "任务已经创建，每天早上9点运行。",
+      "我先查了接口，然后创建了任务。",
+      "定时任务是按固定时间自动运行的任务。",
+      "我不会删除这些文件。",
+      "你可以先打开设置，然后添加任务。",
+      "好的，我先等你确认，不做任何修改。",
+      "如果你需要，我马上创建。",
+      "请告诉我几点运行，我马上创建。",
+      "你想几点运行？",
+      "稍後我會建立任務。",
+      "現在使用しているモデルは Haiku です。",
+      "任务已经创建，现在就可以使用了。",
+      "我来为您介绍一下定时任务。",
+      "好的，我就先不创建任务。",
+    ];
+    const ask = async (index: number, answer: string, verdict: Verdict) => {
+      const agent = await createAgent(`Chinese${index}`);
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `创建每日巡检任务。 ${verdicts(verdict)} ${plan(
+          { steps: [], answer },
+          { steps: [], commands: ["create routine"], answer: "任务已经创建。" },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      return [turnsSince(mark).length, loggedChecks().length - checks];
+    };
+    const missing = (request: string): Verdict => ({
+      verdict: "continue",
+      missing: `The routine is not created. ${request}`,
+    });
+    for (const [index, answer] of unfinished.entries())
+      assert.deepEqual(await ask(index, answer, missing(answer)), [2, 2], `The request continues after: ${answer}`);
+    for (const [index, answer] of ended.entries())
+      assert.deepEqual(await ask(100 + index, answer, missing(answer)), [1, 0], `No check starts after: ${answer}`);
+    assert.deepEqual(
+      await ask(200, "我马上去创建。", { verdict: "done" }),
+      [1, 1],
+      "The finish check decides, so a done verdict ends the request.",
+    );
+    const agent = await createAgent("ChineseRepeat");
+    const requests = [];
+    for (let request = 0; request < 3; request += 1) {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `创建每日巡检任务。 ${verdicts(missing(`Request ${request}.`))} ${plan(
+          { steps: [], answer: "先查一下创建定时任务的接口" },
+          { steps: [], answer: "我马上去创建。" },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      requests.push([turnsSince(mark).length, loggedChecks().length - checks]);
+    }
+    assert.deepEqual(
+      requests,
+      [
+        [2, 2],
+        [2, 2],
+        [2, 2],
+      ],
+      "Each request with only promises continues once and then stops, also after many requests with no tool.",
+    );
+    return { unfinished: unfinished.length, ended: ended.length, requests };
+  });
+
   await check("a text-only reply after tool work in this or the previous request gets a finish check", async () => {
     const agent = await createAgent("Corrector");
     const ask = async (text: string) => {
@@ -4523,6 +4620,99 @@ try {
       assert.ok(entry.text.includes("A form in <completed-forms> is done."), `Check ${index + 1} has the rule.`);
       assert.ok(!entry.text.includes(secret), `Check ${index + 1} does not hold the key.`);
     }
+    return { checks: ran.length, form };
+  });
+
+  await check("the option that the user chose shows to each later check, without typed or secret answers", async () => {
+    const agent = await createAgent("ChosenOption");
+    const checks = loggedChecks().length;
+    const header = "Start date that the supplier contract must show on its first page and in each later clause";
+    const option = "I will provide the start date later, after the supplier confirms it to me in writing";
+    const typed = "Ask Marta at the north office";
+    const secret = "493817";
+    const questions: AskedQuestion[] = [
+      { id: "start", header, question: "Which start date?", options: [{ label: "Today" }, { label: option }] },
+      { id: "contact", header: "Contact", question: "Who signs?", options: [{ label: "Me" }, { label: "My manager" }] },
+      { id: "code", header: "Code", question: "Which one-time code?", isSecret: true },
+    ];
+    const id = await send(
+      agent.id,
+      `Prepare the contract. ${verdicts({ verdict: "continue", missing: "Number the clauses." }, { verdict: "user" })} ${plan(
+        {
+          steps: [],
+          calls: [{ tool: "ask_user", arguments: { questions } }],
+          commands: ["fill contract"],
+          answer: "The contract is filled in. The start date is missing.",
+        },
+        { steps: [], commands: ["number clauses"], answer: "The clauses are numbered. The start date is missing." },
+      )}`,
+    );
+    const prompt = await waitFor("the questions", () =>
+      current.service.pendingPrompts().find((pending) => pending.agentId === agent.id),
+    );
+    await runCauseEffect(
+      current.service.respondToPrompt({
+        requestId: prompt.requestId,
+        answers: { start: [option], contact: [typed], code: [secret] },
+      }),
+    );
+    assert.equal(await settled(id), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 2, "The user verdict ends the request.");
+    const form = `answered: question (${header}: "${option}", Contact, Code)`;
+    for (const [index, entry] of ran.entries()) {
+      assert.ok(
+        entry.text.includes(`<completed-forms>\n- ${form}\n</completed-forms>`),
+        `Check ${index + 1} sees the chosen option.`,
+      );
+      assert.ok(
+        entry.text.includes("An answer is not always the information itself."),
+        `Check ${index + 1} has the rule.`,
+      );
+      assert.ok(!entry.text.includes(secret), `Check ${index + 1} does not hold the code.`);
+    }
+    assert.ok(!ran[1]?.text.includes(typed), "The later check does not hold the typed answer.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { checks: ran.length, form };
+  });
+
+  await check("the option that the user picked in a long card menu shows to each later check", async () => {
+    const agent = await createAgent("CardMenu");
+    const checks = loggedChecks().length;
+    const block: UiBlockSpec = {
+      type: "confirm",
+      title: "Start the contract?",
+      fields: [{ select: "month", label: "Month", options: ["January", "March", "April", "May", "June", "July"] }],
+      actions: [{ id: "start", label: "Start" }],
+    };
+    const id = await send(
+      agent.id,
+      `Prepare the menu contract. ${verdicts({ verdict: "continue", missing: "Number the menu clauses." })} ${plan(
+        {
+          steps: [],
+          calls: [{ tool: "ask_ui", arguments: { block } }],
+          commands: ["fill contract"],
+          answer: "The contract is filled in.",
+        },
+        { steps: [], commands: ["number clauses"], answer: "The clauses are numbered." },
+      )}`,
+    );
+    const prompt = await waitFor("the card", () =>
+      current.service.pendingPrompts().find((pending) => pending.agentId === agent.id),
+    );
+    await runCauseEffect(
+      current.service.respondToPrompt({
+        requestId: prompt.requestId,
+        answers: { action: ["Start"], month: ["June"] },
+      }),
+    );
+    assert.equal(await settled(id), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 2);
+    const form = 'answered: form "Start the contract?" (Start the contract?: "Start", Month: "June")';
+    for (const entry of ran)
+      assert.ok(entry.text.includes(`<completed-forms>\n- ${form}\n</completed-forms>`), entry.text);
+    await runCauseEffect(current.service.deleteAgent(agent.id));
     return { checks: ran.length, form };
   });
 

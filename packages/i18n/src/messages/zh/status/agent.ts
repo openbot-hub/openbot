@@ -28,6 +28,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "已跳过：上一次运行在等待服务商启动",
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",
   "status.agent.modelSwitchedForNoLicense":
@@ -56,8 +57,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "截取窗口 {name}，并把图片发送给该助手的模型。",
   "status.agent.screenCaptureRegion":
     "截取位于 {x}, {y}、大小为 {width} × {height} 点的屏幕区域，并把图片发送给该助手的模型。",
-  "status.agent.vaultCardFill":
-    "在 {site} 上填写已保存的银行卡 {card}。你批准后，助手可以在此网站上填写此卡而无需再次批准。可在“服务器设置 > 保险库”中移除该网站。",
+  "status.agent.vaultCardPayment":
+    "使用已保存的银行卡 {card} 向 {site} 支付 {amount}：{item}。你批准后，助手可以在此卡的限额内在此网站上使用此卡。可在“服务器选项 > 保险库设置”中移除该网站。",
+  "status.agent.vaultCardFillNoAmount":
+    "在 {site} 上填写已保存的银行卡 {card}。页面未显示金额。你批准后，助手可以在此卡的限额内在此网站上使用此卡。可在“服务器选项 > 保险库设置”中移除该网站。",
+  "status.agent.vaultCardUsed": "已在 {site} 上填写银行卡 {card}，金额 {amount}：{item}",
   "status.agent.solveSecurityCheck":
     "允许此助手完成 {site} 的安全验证（CAPTCHA）。批准后，它在以后的任务和自动化任务中也会这样做。要停止，请在助手的设置中删除 {site} 的记忆。如果想自己完成此验证，请拒绝。",
   "status.agent.reportProblem": "这会成为一个公开的 GitHub issue，附带应用版本和你的系统信息。不会显示你的名字。",
@@ -66,6 +70,10 @@ export const messages = {
   "status.agent.sendIdea": "这会成为一个公开的 GitHub issue。不会显示你的名字。",
   "status.agent.feedbackRecentErrors": "聊天中的最近错误：",
   "status.agent.feedbackSameAs": "添加到 issue #{issue}",
+  "status.agent.feedbackKnown": "已发送给 OpenBot 团队：{title}\n已有人报告",
+  "status.agent.feedbackKnownIssue": "已发送给 OpenBot 团队：{title}\n已在 issue #{issue} 中跟踪",
+  "status.agent.feedbackDone": "已发送给 OpenBot 团队：{title}\n已完成",
+  "status.agent.feedbackDoneVersion": "已发送给 OpenBot 团队：{title}\n已在 OpenBot {version} 中完成",
   "status.agent.feedbackSent": "已发送给 OpenBot 团队：{title}",
   "status.agent.feedbackWithdrawn": "已从 GitHub 删除：{title}",
   "status.agent.feedbackWithdrawCommand": "从 GitHub 删除报告 #{issue}",
@@ -89,6 +97,8 @@ export const messages = {
   "status.agent.feedbackSending": "正在将你的反馈发送给 OpenBot 团队…",
   "status.agent.workflowDelete": "删除工作流 {title} 及其运行记录和版本。其未完成的步骤会停止。",
   "status.agent.deleteAgents": "删除 {agents} 及其聊天和文件。此操作无法撤销。",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "删除 {agents} 及其聊天、文件和服务商的历史记录。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。此操作无法撤销。",
   "status.agent.vaultCardFillFrames": "卡片字段位于来自 {origins} 的框架中。",
   "status.agent.nearSignatureReceived": "OpenBot 已收到签名。你可以关闭此标签页。",
   "status.agent.nearSignatureUnknown": "OpenBot 没有在等待此签名。请在 OpenBot 中重新开始。",
@@ -107,6 +117,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "助手可以再次按你的规则从此钱包付款。",
   "status.agent.screenCaptureProgress": "正在请求截取屏幕…",
   "status.agent.screenCaptureReviewing": "正在查看屏幕截图…",
+  "status.agent.meetSearchNotConnected":
+    "我无法搜索网页。通话中的网页搜索需要 ChatGPT。请在“服务器选项 > 提供商”中连接或开启它。",
+  "status.agent.meetSearchUsageLimit": "我无法搜索网页。ChatGPT 账户已达到使用上限。请在上限重置后再让我搜索。",
+  "status.agent.meetSearchBusy": "我无法搜索网页。正在运行的搜索过多。请一分钟后再让我搜索。",
+  "status.agent.meetSearchFailed":
+    "网页搜索未完成。请再让我搜索一次。如果仍然失败，请在“服务器选项 > 提供商”中检查 ChatGPT。",
   "status.agent.browserOpening": "正在打开网页…",
   "status.agent.browserReading": "正在读取网页…",
   "status.agent.browserClicking": "正在点击网页…",
@@ -166,6 +182,7 @@ export const messages = {
   "status.agent.mcpToolCall": "运行 MCP 服务器 {name} 的工具 {tool}。",
   "status.agent.mcpSignInRequested": "MCP 服务器 {name} 需要登录。请在 市场、应用、{name} 中登录。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",
+  "status.agent.emailClosedByMessage": "邮件未发送。因新消息而关闭。",
   "status.agent.vaultAdded": "已存入保险库：{name}",
   "status.agent.vaultUpdated": "保险库中已更改：{name}",
   "status.agent.vaultDeleted": "已从保险库中移除：{name}",

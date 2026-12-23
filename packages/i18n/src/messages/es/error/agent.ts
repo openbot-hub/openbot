@@ -163,6 +163,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "Detén el agente y cancela sus mensajes en cola antes de eliminarlo.",
   "error.agent.setupGuideProtected": "Puedes ocultar o mover el agente de OpenBot. No puedes eliminarlo.",
   "error.agent.deleteIncomplete": "No se pudieron eliminar todos los datos del agente. Intenta eliminarlo de nuevo.",
+  "error.agent.deleteDataDamaged":
+    "Los datos de OpenBot en el ordenador en el que funciona este agente están dañados, así que no se pudo eliminar el agente. Volver a intentarlo no servirá. Es posible que algunos archivos de este agente ya no estén. Guarda una copia de la carpeta de datos de OpenBot de ese ordenador.",
+  "error.agent.deleteRepairLater":
+    "Los datos de OpenBot en el ordenador en el que funciona este agente están dañados y OpenBot no pudo repararlos ahora. El agente no se eliminó, pero es posible que algunos de sus archivos ya no estén. Comprueba que el ordenador tenga espacio libre en el disco y no esté ocupado, y vuelve a eliminar el agente más tarde.",
   "error.agent.deleteFolderInUse":
     "El trabajo de otro agente todavía usa la carpeta de este agente. Vuelve a eliminarlo cuando ese trabajo termine o después de reiniciar OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -170,7 +174,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
   "error.agent.deleteWhenFolderFree":
-    "El trabajo de otro agente todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine.",
+    "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",
   "error.agent.waitBeforeDuplicate": "Espera a que el agente termine y vacía su cola antes de duplicarlo.",
   "error.agent.saveOtherAgent": "Este guardado pertenece a otro agente.",
@@ -216,6 +220,10 @@ export const messages = {
     "Solo espacio de trabajo requiere {tool}, que OpenBot no encontró. Instálalo o elige Acceso completo en los ajustes del agente.",
   "error.agent.codexSandboxUnavailable":
     "«Solo espacio de trabajo» necesita el sandbox de Codex, que Codex no puede iniciar en este ordenador, así que los comandos del agente fallan. Elige Preguntar antes o Acceso completo en los ajustes del agente.",
+  "error.agent.codexSandboxFolderRefused":
+    "«Solo espacio de trabajo» no puede usar la carpeta «{folder}»: Windows no dejó que Codex la protegiera. OpenBot la ha excluido, así que envía tu mensaje de nuevo. Para que el agente cambie archivos ahí, elige «Preguntar antes» o «Acceso completo» en los ajustes del agente.",
+  "error.agent.codexSandboxFoldersFailed":
+    "«Solo espacio de trabajo» no pudo preparar las carpetas de este agente, así que sus comandos fallan. En los ajustes del agente, quita las carpetas que no estén en el disco de este ordenador, o elige «Preguntar antes» o «Acceso completo».",
   "error.agent.codexSandboxLinkRefused":
     "«Solo espacio de trabajo» no puede usar una carpeta de este agente, porque su ruta pasa por un enlace que un agente con «Solo espacio de trabajo» puede cambiar. Quita ese enlace o elige «Preguntar antes» o «Acceso completo» en los ajustes del agente.",
   "error.agent.claudeSandboxUnavailable":
@@ -225,6 +233,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "«Solo espacio de trabajo» necesita el sandbox de Claude, que Claude no puede iniciar en este ordenador, así que los comandos del agente fallan. Elige Acceso completo u otro proveedor en los ajustes del agente.",
   "error.agent.claudeModelRestricted": "Tu organización no permite {requested}, así que Claude usa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "La configuración de Claude de tu organización no permite que este agente use sus habilidades en este ordenador. El agente puede seguir chateando y usar sus otras herramientas.",
   "error.agent.screenCaptureOff":
     "La captura de pantalla está desactivada para este agente. El usuario puede activar el uso del equipo en los ajustes del agente.",
   "error.agent.screenCaptureUnavailable": "La captura de pantalla no está disponible en este equipo.",

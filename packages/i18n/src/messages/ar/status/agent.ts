@@ -30,6 +30,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
   "status.agent.modelSwitchedForNoLicense":
@@ -60,8 +61,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "التقاط النافذة {name} وإرسال الصورة إلى نموذج الوكيل.",
   "status.agent.screenCaptureRegion":
     "التقاط منطقة الشاشة عند {x}، {y}، بحجم {width} × {height} نقطة وإرسال الصورة إلى نموذج الوكيل.",
-  "status.agent.vaultCardFill":
-    "تعبئة البطاقة المحفوظة {card} في {site}. بعد موافقتك، يمكن للوكلاء تعبئة هذه البطاقة في هذا الموقع دون موافقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardPayment":
+    "ادفع {amount} إلى {site} بالبطاقة المحفوظة {card}: {item}. بعد موافقتك، يمكن للوكلاء استخدام هذه البطاقة في هذا الموقع ضمن حدود البطاقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardFillNoAmount":
+    "تعبئة البطاقة المحفوظة {card} في {site}. لا تعرض الصفحة أي مبلغ. بعد موافقتك، يمكن للوكلاء استخدام هذه البطاقة في هذا الموقع ضمن حدود البطاقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardUsed": "تمت تعبئة البطاقة {card} في {site} مقابل {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "السماح لهذا الوكيل بحل اختبارات الأمان (CAPTCHA) على {site}. بعد موافقتك، سيفعل ذلك أيضًا في المهام والمهام الدورية اللاحقة. لإيقاف ذلك، احذف الذاكرة الخاصة بـ {site} من إعدادات الوكيل. ارفض لحل هذا الاختبار بنفسك.",
   "status.agent.reportProblem": "سيصبح هذا مشكلة عامة على GitHub، مع إصدار التطبيق ونظامك. لا يظهر اسمك.",
@@ -70,6 +74,10 @@ export const messages = {
   "status.agent.sendIdea": "يصبح هذا مشكلة عامة على GitHub. لا يظهر اسمك.",
   "status.agent.feedbackRecentErrors": "الأخطاء الأخيرة في المحادثة:",
   "status.agent.feedbackSameAs": "يُضاف إلى المشكلة #{issue}",
+  "status.agent.feedbackKnown": "أُرسل إلى فريق OpenBot: {title}\nسبق الإبلاغ عنه",
+  "status.agent.feedbackKnownIssue": "أُرسل إلى فريق OpenBot: {title}\nمتابَع بالفعل في المشكلة #{issue}",
+  "status.agent.feedbackDone": "أُرسل إلى فريق OpenBot: {title}\nتم",
+  "status.agent.feedbackDoneVersion": "أُرسل إلى فريق OpenBot: {title}\nتم في OpenBot {version}",
   "status.agent.feedbackSent": "أُرسل إلى فريق OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "أُزيل من GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "إزالة البلاغ #{issue} من GitHub",
@@ -93,6 +101,8 @@ export const messages = {
   "status.agent.feedbackSending": "جارٍ إرسال ملاحظاتك إلى فريق OpenBot…",
   "status.agent.workflowDelete": "احذف سير العمل {title} مع عمليات تشغيله وإصداراته. تتوقف خطواته المفتوحة.",
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "احذف {agents} مع محادثاتهم وملفاتهم وسجل المزوّد. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد. لا يمكنك التراجع عن ذلك.",
   "status.agent.vaultCardFillFrames": "حقول البطاقة موجودة في إطارات من {origins}.",
   "status.agent.linkCardFill":
     "تعبئة بطاقة Link لمرة واحدة {card} في {site}. وافقت على هذا الدفع في Link لصالح {merchant}.",
@@ -116,6 +126,13 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "يمكن للوكلاء الدفع من هذه المحفظة مرة أخرى، ضمن قواعدك.",
   "status.agent.screenCaptureProgress": "جارٍ طلب التقاط الشاشة…",
   "status.agent.screenCaptureReviewing": "جارٍ مراجعة لقطة الشاشة…",
+  "status.agent.meetSearchNotConnected":
+    "تعذّر عليّ البحث في الويب. يحتاج البحث في الويب أثناء المكالمات إلى ChatGPT. اربطه أو شغّله في إعدادات الخادم ← المزوّدون.",
+  "status.agent.meetSearchUsageLimit":
+    "تعذّر عليّ البحث في الويب. بلغ حساب ChatGPT حد الاستخدام. اسألني مرة أخرى بعد إعادة ضبط الحد.",
+  "status.agent.meetSearchBusy": "تعذّر عليّ البحث في الويب. تعمل عمليات بحث كثيرة جدًا. اسألني مرة أخرى بعد دقيقة.",
+  "status.agent.meetSearchFailed":
+    "لم يكتمل البحث في الويب. اسألني مرة أخرى. إذا فشل مجددًا، فتحقّق من ChatGPT في إعدادات الخادم ← المزوّدون.",
   "status.agent.browserOpening": "جارٍ فتح صفحة ويب…",
   "status.agent.browserReading": "جارٍ قراءة صفحة الويب…",
   "status.agent.browserClicking": "جارٍ النقر على صفحة الويب…",
@@ -180,6 +197,7 @@ export const messages = {
   "status.agent.mcpToolCall": "تشغيل الأداة {tool} من خادم MCP {name}.",
   "status.agent.mcpSignInRequested": "يحتاج خادم MCP {name} إلى تسجيل الدخول. سجّل الدخول من المتجر، التطبيقات، {name}.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",
+  "status.agent.emailClosedByMessage": "لم تُرسل الرسالة الإلكترونية. أُغلق برسالة جديدة.",
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",

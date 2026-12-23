@@ -89,7 +89,6 @@ export const messages = defineMessages("billing", {
     "Automatic renewal will resume for this server. Its agents, conversations and files stay.",
   "billing.lifecycle.dataStays": "Renewal is off. Your data stays when the plan ends.",
   "billing.lifecycle.deleteServer": "Delete server…",
-  "billing.lifecycle.plansDescription": "Manage each server separately. Cancelling renewal keeps its data.",
   "billing.lifecycle.actions": "Actions for {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Next renewal",
@@ -111,8 +110,6 @@ export const messages = defineMessages("billing", {
   "billing.lifecycle.deleteTitle": "Delete {name}?",
   "billing.lifecycle.saving": "Saving…",
   "billing.lifecycle.failed": "The change could not be confirmed. Refresh Billing and try again.",
-  "billing.lifecycle.label": "Design preview · Mock actions only",
-  "billing.lifecycle.reset": "Reset preview",
   "billing.license.title": "License",
   "billing.license.description": "For work at a company. It does not include a server.",
   "billing.license.loadFailed": "Could not load the license.",
@@ -276,6 +273,13 @@ export const messages = defineMessages("billing", {
   "billing.license.invite.title": "Add a user to the license?",
   "billing.license.invite.description": "This invite adds 1 user to your license: {price} more a month.",
   "billing.license.invite.confirm": "Add user and invite",
+  "billing.license.invite.linkDescription":
+    "To let a new person join with this link, add 1 user to your license: {price} more a month.",
+  "billing.license.invite.linkOneUser":
+    "Your license is for 1 user. To let a new person join with this link, change it to Team for {users} users: {price} more a month.",
+  "billing.license.invite.linkNote":
+    "People who already use your servers can join with the link at no extra cost. While your license is full, a new person cannot join with it.",
+  "billing.license.invite.linkOnly": "Create link only",
   "billing.license.invite.oneUser":
     "Your license is for 1 user. This invite changes it to Team for {users} users: {price} more a month.",
   "billing.license.invite.confirmTeam": "Change to Team and invite",

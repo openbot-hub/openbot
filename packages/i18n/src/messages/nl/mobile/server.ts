@@ -815,6 +815,15 @@ export const messages = {
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
+  "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
+  "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",
+  "mobile.server.vault.cardLimitDay": "Limiet per dag (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Voer een bedrag hoger dan 0 in, zoals 50 of 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Dit is meer dan de daglimiet.",
+  "mobile.server.vault.cardSpent": "{spent} van {limit} vandaag",
+  "mobile.server.vault.cardAsks": "Agents vragen het vóór elke betaling",
+  "mobile.server.vault.fillSitesFooter":
+    "Agents vragen het de eigenaar voordat ze deze kaart op een andere site gebruiken.",
   "mobile.server.route.connectors": "Connectors",
   "mobile.server.connectors.unavailable":
     "Maak verbinding met deze server als eigenaar of beheerder om de connectors te beheren.",
@@ -1466,6 +1475,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Kan de runtime niet verwijderen",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kan de installatie niet annuleren",
   "mobile.server.customProviders.removeFailedTitle": "Kan het endpoint niet verwijderen",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint zonder naam",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
   "mobile.server.mcp.unsupported": "Werk OpenBot bij op deze server om de MCP-servers hier te beheren.",
   "mobile.server.mcp.accessUnsupported": "Werk OpenBot bij op deze server om te kiezen wie de MCP-servers krijgt.",
   "mobile.server.mcp.loading": "MCP-servers laden…",
@@ -1869,6 +1883,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} importeren",
   "mobile.server.import.importBoth": "{agents} en {channels} importeren",
   "mobile.server.import.importing": "Importeren…",
+  "mobile.server.import.waitForResult":
+    "Agenten kunnen al verschijnen voordat OpenBot klaar is met het importeren van bestanden, vaardigheden, herinneringen en kanalen. Wacht op het resultaat. Start de import niet opnieuw.",
   "mobile.server.import.applyFailed": "Het importeren is niet voltooid.",
   "mobile.server.import.duplicatesTitle": "Dubbele agents importeren?",
   "mobile.server.import.duplicatesBody":

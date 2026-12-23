@@ -148,6 +148,28 @@ text is already in the field. The check also reads each frame element that holds
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
+call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
+line break goes in as one paste or one insert, as with a target. Otherwise a chat box would send each
+line as its own message. Google Sheets and xterm.js keep the focus in an editable field that is
+outside the page or has no size, so they still get Enter. Text with a tab also stays key by key,
+because Tab moves between fields and columns.
+
+Thai, Hindi, Arabic and other scripts with combining marks go to a rich-text field as one
+input-method composition for each run (`dispatchComposition`), not key by key. Google Sheets
+completes a cell from its column after each key. Its selection cannot start inside a visible
+character, so the mark of the suggestion stayed and the next key doubled it: `ติดขัด` became
+`ติิดขัด`. This applies to a visible field too, because an open cell has the same fault. Such a page
+gets composition events and no key press events for this text. Some editors, such as Draft.js, apply
+a composition a moment after it ends. The next Enter or Tab, or the end of the call, thus waits 50
+ms in the page. Without the wait, `submit` sent a message with no last word. Inputs, text areas and
+all other scripts keep one key for each character: xterm.js mixes up a composition with the keys
+that follow it. Sheets can still complete a short word to a longer one from the column, in all
+languages, as it does for a person.
+`bun run test:browser --scenario=typing-at-focus` covers it and writes
+`.openbot-build/browser-typing-at-focus.json`.
+
 The browser session and service-worker fallback remove the `OpenBot/` and `Electron/` user-agent
 tokens. They keep the installed Chromium major version and host platform, and give the other version
 parts as `0.0.0` (`Chrome/156.0.0.0`), as Chrome does: some bot checks refuse the full version that
@@ -186,7 +208,13 @@ system Print dialog over the app, also not for a person in takeover. In the same
 `navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
 workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
-macOS), and no web page must change it. A blank frame that the page
+macOS), and no web page must change it. `showOpenFilePicker()` opens the file window of an
+`<input type="file">` that is not in the document. Electron asks the session's permission check for
+each read of a picked file, and the check refuses `fileSystem`: it cannot tell a new pick from a handle
+that a site saved before, so it must not permit the read. The handle that the page gets holds only the
+picked file: it refuses to write, and a site cannot save it. The agent's `upload_files` also works on
+such a button. With no user input, and in a frame from another site, Chromium's own function answers.
+The check is `bun run test:browser-file-picker`. A blank frame that the page
 reaches only by index or name (`frames[0]`) is not covered. Each replaced function is a Proxy that
 reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` as a native function
 does, because V8 stops that check at a Proxy and bot checks find a Proxy that way. CDP calls do not
@@ -236,8 +264,14 @@ An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the 
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label
 refuses optional cookies ("Reject all", "Only necessary", and the same in some other languages)
-inside a dialog, a fixed or sticky box, or a consent container that shows the word "cookie". Text
-such as "consent" alone does not count, because sign-in and terms dialogs show it too. It also
+inside a dialog, a fixed or sticky box, or a consent container. That box must also prove that it is a
+cookie banner, in one of three ways: the button itself names cookies; the id, class or label of the
+box names cookies, consent or GDPR and its text has the word "cookie"; or the box has an accept
+button and one of its first three sentences is the cookie notice of the site ("we", "this site" or
+"your", and the word "cookie"). Links that stand alone and page footers do not count as text, so
+"Terms of use · Cookies" is not a notice. A box of about the size of the window counts only when it
+is an overlay around one card, and a box taller than the window never counts. So a "Reject" button in
+an action bar, a page shell or a candidate drawer is not clicked. It also
 looks in open shadow roots, because some platforms build the banner from web components. It clicks
 that button once and stops. It never accepts, so a banner with no reject button stays. A tab that a
 person opened keeps its banner, and so does a secret tab. A takeover, user control or secret entry
@@ -1135,3 +1169,35 @@ that the user approved, and to a message that names the same merchant and amount
 newest code once. Any other case, or a refused code, goes to takeover, or in a routine run to the report.
 `bun run bench:browser-tools --variants=S --tasks=checkout-3ds-inbox-tab,checkout-3ds,checkout-3ds-mismatch`
 checks these cases on a loopback shop, bank frame and inbox.
+
+## Card payments
+
+`openbot_browser.fill_card` fills a saved card. The agent gives the amount in US dollars (converted
+from another currency) and what the payment is for, or says that the page shows no amount. The host
+keeps two limits on a card, in cents: one for each payment and one for each local calendar day
+(`VaultCardLimit`). `checkVaultCardLimit` (`packages/contracts/src/ipc-vault.ts`) decides.
+
+The host fills with no approval only when the site and the card frames are approved, the card has
+limits, the agent gave an amount, and the amount is in both limits. Each other fill asks the owner in
+the chat. A card with no limits asks for each payment, also on an approved site.
+
+- **The amount is what the agent says.** OpenBot does not compare it with the page or with the bank
+  record. The limits stop an agent that follows its instructions; they are not a bank control. A
+  limit at the bank is the only hard limit.
+- The host counts an amount when it allows the fill, also when the shop then does not charge it. An
+  approved payment over the limits also counts to the day. The chat note of the payment comes at the
+  same time, so a fill that stops later also has its note.
+- A form can need more than one fill. The tab remembers the payment that it counted and the card number
+  field, so the same payment in the same field counts one time. A new fill counts again after a
+  navigation, after an address change in the page, and when the shop makes a new form. A fill with no
+  amount always asks.
+- The limits and the amount of the day are in the encrypted Vault file. A `save_vault_item` call of an
+  agent cannot change the limits. A client that saves a card with no `limit` field keeps them.
+
+The approval on the wire is a plain `permissions` approval with a reason text, so each released client
+can answer it. `VaultState.cardPayments` (`vault-v5`) gives the amount, the site and the card of each
+open approval, and the desktop app and the web client then show the payment card in the chat. "Always
+allow" there saves the limits on the card and then accepts the approval, which approves the site. Only
+the owner can answer the approval, so only the owner sees "Always allow". An admin can set the limits
+in the Vault, where an admin can also show, change and delete the card. The phone shows the plain
+approval, and sets the limits in the Vault item form.

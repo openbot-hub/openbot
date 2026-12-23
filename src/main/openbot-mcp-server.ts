@@ -166,10 +166,13 @@ export class OpenBotMcpServer {
     response.end(result.body);
   }).bind(this);
 
-  manage(input: McpManagementInput): Effect.Effect<McpManagementState, unknown> {
-    return this.#access.writes.withPermit(
+  manage(input: McpManagementInput, includeLinkIssues = true): Effect.Effect<McpManagementState, unknown> {
+    const managed = this.#access.writes.withPermit(
       this.#access.manage(input, () => this.start().pipe(Effect.map(() => (this.#server?.listening ? this.#port : 0)))),
     );
+    return includeLinkIssues
+      ? managed.pipe(Effect.flatMap((state) => this.#access.checkSavedLinks(state, input.action === "list")))
+      : managed;
   }
 
   readonly start = Effect.fn("OpenBotMcpServer.start")(function* (this: OpenBotMcpServer) {

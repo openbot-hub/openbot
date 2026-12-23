@@ -18,6 +18,8 @@ export const messages = {
     "{provider} отклонил сообщение, поэтому OpenBot завершил его процесс. Отправьте сообщение ещё раз.",
   "error.provider.acpServerLost": "{provider} потерял соединение. Отправьте сообщение ещё раз.",
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
+  "error.provider.acpModelLimited":
+    "{provider} сейчас не может запустить эту модель. Повторите попытку чуть позже или выберите другую модель.",
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":
     "{provider} сообщает, что лимит вашего тарифа исчерпан. Выберите другую модель или перейдите на более высокий тариф {provider}.",
@@ -224,7 +226,6 @@ export const messages = {
     "Claude не удалось сохранить вход на Mac. Перезапустите Mac, на котором работает OpenBot, и снова подключите Claude.",
   "error.provider.cliBusyRetry": "{provider} CLI выполняет ход. Дождитесь его завершения и повторите попытку.",
   "error.provider.cliSigningIn": "CLI {provider} выполняет вход. Завершите или отмените вход, затем обновите.",
-  "error.provider.cliBusyUpdate": "{provider} CLI выполняет ход. Дождитесь его завершения, затем обновите.",
   "error.provider.cliSelectFailed": "OpenBot не удалось выбрать установленный управляемый CLI.",
   "error.provider.noAuthenticatedAccount": "{provider} не вернул аутентифицированную учётную запись.",
   "error.provider.codexModelProvider":
@@ -315,6 +316,8 @@ export const messages = {
     "OpenCode не смог прочитать рассуждения этой модели при этом уровне усилий. Выберите меньший уровень усилий или другую модель, затем отправьте сообщение снова.",
   "error.provider.opencodeModelNotServed":
     "Провайдер модели сейчас не предоставляет эту модель вашему аккаунту. Выберите другую модель и отправьте сообщение ещё раз.",
+  "error.provider.opencodeToolFormatRefused":
+    "Эта модель не может прочитать формат входных данных инструмента из одного из ваших приложений, поэтому этот агент не ответил. Выберите другую модель или отключайте по одному приложению в разделе «Маркетплейс», «Приложения» и отправьте сообщение снова. Инструмент также может быть с MCP-сервера из ваших собственных настроек OpenCode.",
   "error.provider.opencodeSafetyBlocked":
     "Провайдер модели заблокировал это сообщение из-за своих правил безопасности. Отправьте запрос снова другими словами. Если он заблокирует и следующие сообщения, начните новый чат или выберите другую модель.",
   "error.provider.opencodeNetwork":
@@ -358,6 +361,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} остановился без ответа. Отправьте сообщение ещё раз.",
   "error.provider.channelNoAnswer":
     "{provider} завершил ход без ответа. В канале нажмите «Продолжить», чтобы снова запустить задачу, или «Переназначить», чтобы передать её другому участнику.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} выполнил несколько шагов, но не ответил. Кнопка «Далее» может повторить эти шаги.",
   "error.provider.acpProcessStopped": "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз. Он написал: {detail}",
@@ -436,6 +441,10 @@ export const messages = {
     "Cursor не прислал список моделей. Выберите «Подключить», чтобы снова войти в Cursor. Если это сообщение не исчезает, проверьте, что ваш тариф Cursor включает модели.",
   "error.provider.geminiNoModels":
     "Gemini не прислал список моделей. Выберите «Подключить», чтобы снова войти через Google. Если это сообщение не исчезает, проверьте, что ваш аккаунт Google может использовать Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google нужно подтвердить этот аккаунт Google, прежде чем Gemini сможет его использовать. Войдите в приложение Google Antigravity с этим аккаунтом и завершите шаги подтверждения. Затем выберите «Подключить».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google не разрешает этому аккаунту Google использовать Gemini. Повторный вход с этим аккаунтом не поможет. Выберите «Подключить» и войдите с другим аккаунтом Google.",
   "error.provider.clineArchivePath": "Архив Cline содержит неожиданный путь.",
   "error.provider.clinePackageMismatch": "Пакет Cline не совпадает с записью в каталоге сред выполнения.",
   "error.provider.clineChecksum": "Контрольная сумма среды выполнения Cline не совпала.",
@@ -487,6 +496,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Учётная запись достигла лимита использования.",
   "error.provider.claudeContextFull":
     "Этот чат стал слишком длинным для Claude. OpenBot начал новую сессию Claude Code с историей чата. Повторите попытку.",
+  "error.provider.claudeCompactionStopped":
+    "Claude снова и снова сжимал этот чат, но он оставался слишком полным. Следующее сообщение начнёт здесь новый сеанс Claude. Агент может забыть детали, поэтому повторите важное. Если это повторится и модель позволяет, увеличьте «Сжимать чаты при» в разделе Настройки сервера → Провайдеры.",
   "error.provider.codexContextFull":
     "Этот чат стал слишком длинным для {provider}. OpenBot начал новый сеанс {provider} с недавней историей чата. Отправьте сообщение ещё раз. Если это сообщение появится снова, откройте настройки агента и начните новый чат.",
   "error.provider.codexContextRestarted":
@@ -615,6 +626,8 @@ export const messages = {
     "Google нужно подтвердить этот аккаунт Google, прежде чем Gemini сможет его использовать. На первой вкладке Antigravity в браузере нажмите «Verify» и завершите шаги Google. Затем попробуйте снова.",
   "error.provider.geminiSignInAccountRefused":
     "Google не разрешает этому аккаунту Google использовать Gemini. Первая вкладка Antigravity в браузере показывает причину. Устраните проблему на этой странице или используйте другой аккаунт Google. Затем попробуйте снова.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini не смог связаться с Google, чтобы проверить вход. Проверьте подключение к сети компьютера, на котором работает OpenBot, и его VPN или прокси, если они используются. Затем попробуйте снова.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google принял вход, но после этого Gemini не смог связаться с Google. Проверьте подключение к сети компьютера, на котором работает OpenBot, и его прокси, если он используется. Затем попробуйте снова.",
   "error.provider.geminiSignInSetupFailed":
@@ -629,6 +642,10 @@ export const messages = {
     "Сервис модели отклонил запрос. Выберите другую модель или проверьте свой доступ к этой модели в сервисе.",
   "error.provider.modelServiceRefusedReason":
     "Сервис модели отклонил запрос: {reason}. Выберите другую модель или проверьте свой доступ к этой модели в сервисе.",
+  "error.provider.openrouterGuardrailBlocked":
+    "Защита OpenRouter от внедрения промптов заблокировала этот запрос. Ваш ключ работает. На openrouter.ai установите Prompt injection detection в Flag или Off. Этот чат или ветка хранит заблокированный текст. Если изменить параметр нельзя, продолжите в новом чате или ветке.",
+  "error.provider.openrouterGuardrailBlockedPatterns":
+    "Защита OpenRouter от внедрения промптов заблокировала этот запрос. Ваш ключ работает. На openrouter.ai установите Prompt injection detection в Flag или Off. Этот чат или ветка хранит заблокированный текст. Если изменить параметр нельзя, продолжите в новом чате или ветке.\nШаблоны: {patterns}",
   "error.provider.messageTooLarge": "OpenBot остановил {provider}: он отправил сообщение больше {limit} МБ.",
   "error.provider.customAgentIdInvalid":
     "ID агента может состоять только из строчных букв, цифр или `-` и не может совпадать с ID встроенного провайдера.",
@@ -698,6 +715,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Не удаётся прочитать сохранённые аккаунты провайдеров. Обновите OpenBot, прежде чем их менять.",
   "error.provider.accountSignedOut": "Выполнен выход из аккаунта {provider}. Войдите снова.",
+  "error.provider.poolSignedOut": "Выполнен выход из аккаунта 1 {provider}. {reason}",
+  "error.provider.poolSignedOutNamed": "Выполнен выход из аккаунта {provider} «{account}». {reason}",
+  "error.provider.poolLeftOut":
+    "Все остальные аккаунты исключены из пула. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
+  "error.provider.poolLimited":
+    "Все остальные аккаунты достигли лимита использования. Войдите снова (Параметры сервера > Провайдеры) или отправьте сообщение ещё раз после сброса лимита.",
+  "error.provider.poolLimitedUntil":
+    "Все остальные аккаунты достигли лимита использования. Войдите снова (Параметры сервера > Провайдеры) или отправьте сообщение ещё раз после этого времени: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Остальные аккаунты исключены из пула или достигли лимита использования. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
+  "error.provider.poolNoneReady":
+    "В пуле нет другого готового аккаунта. Войдите снова или проверьте аккаунты: Параметры сервера > Провайдеры.",
   "error.provider.sessionSettingUnavailable": "Этот параметр недоступен в текущей сессии провайдера.",
   "error.provider.sessionSettingInvalid": "Это значение недоступно для параметра.",
   "error.provider.sessionSettingsBusy": "Дождитесь окончания текущего хода, прежде чем менять параметр сессии.",

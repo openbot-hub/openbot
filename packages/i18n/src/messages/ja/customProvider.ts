@@ -263,4 +263,10 @@ export const messages = {
   "customProvider.list.confirmTitle": "{name} を削除しますか？",
   "customProvider.list.confirmDescription":
     "API キーは破棄され、モデルは選択肢から消えます。それを使っているエージェントはデフォルトのモデルに戻ります。",
+  "customProvider.unreadable.unnamed": "名前のないエンドポイント",
+  "customProvider.unreadable.summary": "読み取れません: {names}",
+  "customProvider.unreadable.description":
+    "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
+  "customProvider.unreadable.confirmDescription":
+    "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
 } as const satisfies PartialTranslation<typeof source>;

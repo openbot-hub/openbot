@@ -177,32 +177,40 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       equals: (previous, next) => previous === next || (!!previous && !!next && sameList(previous, next)),
     }),
   );
-  const shownMessages = createMemo(() => {
-    const progressUpdates = deps.props.responseStyle === "natural";
-    const narration = rowNarration();
-    const turnRowsList: AgentMessage[][] = [];
-    const listed = chatMessages().flatMap((message, index) => {
-      if (message.kind === "thinking") {
-        const rows = narration[index]?.() ?? shownProgressRows(message);
-        const showsSteps =
-          message.turnId &&
-          !thinkingRowHiddenTurns().has(message.turnId) &&
-          (message.items?.some((item) => item.trim()) || quietRunStepsRow(message));
-        const turnRows = showsSteps ? [...rows, message] : rows;
-        turnRowsList.push(turnRows);
-        return deps.props.channel ? [] : turnRows;
-      }
-      if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
-      return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
-    });
-    const shown = deps.props.channel
-      ? placeTurnRowsByTime(listed, turnRowsList)
-      : placeUpdatesAfterSteers(listed, turnRowsList);
-    const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
-    return summarizeHostedSiteMessages(
-      withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
-    );
-  });
+  const hasStepText = (message: AgentMessage): boolean => message.items?.some((item) => item.trim()) === true;
+  const rowStepText = mapArray(chatMessages, (message) =>
+    createMemo(() => message.kind === "thinking" && hasStepText(message)),
+  );
+  const shownMessages = createMemo(
+    () => {
+      const progressUpdates = deps.props.responseStyle === "natural";
+      const narration = rowNarration();
+      const stepText = rowStepText();
+      const turnRowsList: AgentMessage[][] = [];
+      const listed = chatMessages().flatMap((message, index) => {
+        if (message.kind === "thinking") {
+          const rows = narration[index]?.() ?? shownProgressRows(message);
+          const showsSteps =
+            message.turnId &&
+            !thinkingRowHiddenTurns().has(message.turnId) &&
+            ((stepText[index]?.() ?? hasStepText(message)) || quietRunStepsRow(message));
+          const turnRows = showsSteps ? [...rows, message] : rows;
+          turnRowsList.push(turnRows);
+          return deps.props.channel ? [] : turnRows;
+        }
+        if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
+        return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
+      });
+      const shown = deps.props.channel
+        ? placeTurnRowsByTime(listed, turnRowsList)
+        : placeUpdatesAfterSteers(listed, turnRowsList);
+      const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
+      return summarizeHostedSiteMessages(
+        withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
+      );
+    },
+    { equals: sameList },
+  );
   const routineRunTurns = createMemo(() => routineRunTurnMessages(chatMessages(), shownMessages()));
   const userRowSeenAt = new Map<string, number>();
   let waitingQuestion:

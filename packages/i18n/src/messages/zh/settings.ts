@@ -838,7 +838,7 @@ export const messages = {
   "settings.voice.language.automatic": "自动识别",
   "settings.voice.pause.title": "发送前的停顿",
   "settings.voice.pause.description":
-    "在语音对话中，如果你在这段时间内没有说话，OpenBot 会发送你的话。如果你说话较慢或会停下来思考，请选择更长的停顿。Codex 实时语音会自行判断结束。",
+    "在语音对话中，如果你在这段时间内没有说话，OpenBot 会发送你的话。如果你说话较慢或会停下来思考，请选择更长的停顿。Codex 和 Gemini 实时语音会自行判断结束。",
   "settings.voice.pause.seconds": "{seconds} 秒",
   "settings.voice.pause.custom": "自定义",
   "settings.voice.pause.range": "请输入 {min} 到 {max} 秒之间的时长。",
@@ -1099,6 +1099,11 @@ export const messages = {
     "{server} 上已有这些名称的助手：{names}。复制会为每个再添加一个助手，每份都是独立助手，拥有各自的对话、文件和记忆。",
   "settings.transfer.copy.duplicatesConfirm": "复制副本",
   "settings.transfer.copy.copying": "正在复制…",
+  "settings.transfer.copy.preparing": "正在 {server} 上准备助手…",
+  "settings.transfer.copy.downloading": "正在从 {server} 接收助手…",
+  "settings.transfer.copy.uploading": "正在向 {server} 发送助手…",
+  "settings.transfer.copy.installing": "正在将助手添加到 {server}…",
+  "settings.transfer.copy.stalled": "30 秒内没有收到数据。OpenBot 正在重试。如果服务器没有响应，复制会停止并显示错误。",
   "settings.transfer.copy.done": {
     one: "已将 {count} 个助手复制到 {server}。",
     other: "已将 {count} 个助手复制到 {server}。",
