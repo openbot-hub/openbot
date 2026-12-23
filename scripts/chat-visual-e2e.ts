@@ -122,6 +122,19 @@ async function selectInNote(page: FrameLocator, text: string): Promise<void> {
 
 const chipQuoteId = (chip: Locator) => chip.evaluate((element) => element.getAttribute("data-quote-message-id") ?? "");
 
+const runningAnimationsEnd = () =>
+  desktop.evaluate(async () => {
+    const ending = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === "running" &&
+          typeof animation.effect?.getComputedTiming().endTime === "number" &&
+          Number.isFinite(animation.effect.getComputedTiming().endTime),
+      );
+    await Promise.allSettled(ending.map((animation) => animation.finished));
+  });
+
 const inFullScreen = (frame: Locator) =>
   frame.evaluate((element) => element.closest("[popover]")?.matches(":popover-open") === true);
 
@@ -227,11 +240,11 @@ try {
   const page: FrameLocator = frame.contentFrame();
   const counter = page.getByRole("button", { name: /^Count: / });
   await counter.waitFor({ timeout: UI_WAIT_MS });
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await runningAnimationsEnd();
   const quoteAgain = await quoteButton.count();
   assert.equal(quoteAgain, 0, "Quote shows again for the quoted text after the side panel opens.");
   report.inline = { framesInChat, count: inlineCount, quoteId: inlineQuoteId, openedInPanel: true };
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await runningAnimationsEnd();
   for (let click = 0; click < 3; click += 1) await clickInPage(frame, counter);
   assert.equal(await counter.innerText(), "Count: 3");
   await shot("panel", desktop.locator("body"));
@@ -240,7 +253,7 @@ try {
   const closeViewer = desktop.getByRole("button", { name: english("chat.image.lightbox.close"), exact: true });
   await closeViewer.waitFor({ timeout: UI_WAIT_MS });
   report.imageViewer = true;
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await runningAnimationsEnd();
   await shot("image-viewer", desktop.locator("body"));
   await closeViewer.click();
   await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });
@@ -250,8 +263,9 @@ try {
     window.addEventListener(
       "message",
       (event) => {
-        if (event.data?.method !== "ui/open-link") return;
-        window.chatVisualE2eLinks?.push(String(event.data.params?.url));
+        const links = window.chatVisualE2eLinks;
+        if (!links || event.data?.method !== "ui/open-link") return;
+        links.push(String(event.data.params?.url));
         event.stopImmediatePropagation();
       },
       true,
@@ -268,6 +282,9 @@ try {
     UI_WAIT_MS,
   );
   assert.deepEqual(opened, [SITE_URL], "The page opened a link that it canceled, or did not open the ordinary link.");
+  await desktop.evaluate(() => {
+    delete window.chatVisualE2eLinks;
+  });
   report.links = { cancelledStayedInPage: true, opened };
 
   const messagesBefore = (await client.read(channel.id)).messages.length;
