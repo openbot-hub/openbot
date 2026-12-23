@@ -27,7 +27,7 @@ import { classifyUserError } from "@openbot/user-errors";
 import { flush, onSettled } from "solid-js";
 import { agentBackdropPages, showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
-import { playCompletionSoundForAgentEvent, prepareCompletionSound } from "../../completion-sound";
+import { playCompletionSoundForAgentEvent } from "../../completion-sound";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -57,6 +57,7 @@ import {
   agentErrorDetails,
   claimErrorToast,
   createTurnErrorBanners,
+  isCompactionRefusal,
   isRetryNotice,
   providerErrorTitle,
   readableAgentError,
@@ -147,6 +148,7 @@ export function AgentEventBridge() {
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
+    setAgentFailedModels,
     setWaitedUsageLimits,
     setContextStates,
     setThreadContextStates,
@@ -156,6 +158,7 @@ export function AgentEventBridge() {
     submittedPromptRequests,
     setSubmittedPromptRequests,
     setApprovals,
+    setApprovalsComplete,
     forgetApproval,
     completedTurnByAgent,
     queueSnapshotRequests,
@@ -354,7 +357,6 @@ export function AgentEventBridge() {
         setActiveTurns((current) =>
           current[event.agentId] === event.turnId ? current : { ...current, [event.agentId]: event.turnId },
         );
-        if (soundLevel(event.agentId) === "all" && !platform.secondaryWindow) prepareCompletionSound();
         return;
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
@@ -484,6 +486,7 @@ export function AgentEventBridge() {
           agentName: agent.name,
           model: event.model,
           reason: event.reason,
+          returnsInMinutes: event.returnsInMinutes,
         });
         return;
       }
@@ -522,9 +525,10 @@ export function AgentEventBridge() {
           const link = event.link;
           const details = agentErrorDetails(event.message, message);
           const notice = isRetryNotice(event.message);
+          const compactionRefusal = isCompactionRefusal(event.message);
           const retry = event.retry;
           setConversationErrorRuns((current) => {
-            if (run || link || details || notice || retry)
+            if (run || link || details || notice || compactionRefusal || retry)
               return {
                 ...current,
                 [key]: {
@@ -533,6 +537,7 @@ export function AgentEventBridge() {
                   ...(link ? { link } : {}),
                   ...(details ? { details } : {}),
                   ...(notice ? { notice } : {}),
+                  ...(compactionRefusal ? { compactionRefusal } : {}),
                   ...(retry ? { retry: { offer: retry, provider } } : {}),
                 },
               };
@@ -655,6 +660,7 @@ export function AgentEventBridge() {
     );
     setUsageLimitedModels((current) => keepEqualList(current, [...(snapshot.usageLimitedModels ?? [])]));
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
+    setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(
         current,
@@ -674,6 +680,7 @@ export function AgentEventBridge() {
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
     if (!snapshot.attentionComplete) readListedPrompts();
+    setApprovalsComplete(snapshot.attentionComplete);
     setApprovals((current) => {
       const next = reconcileAttentionApprovals(current, snapshot);
       return next.some(approvalIsCut) ? next : keepEqualList(current, next);
@@ -729,7 +736,6 @@ export function AgentEventBridge() {
   }
 
   onSettled(() => {
-    if (soundLevel(null) === "all" && !platform.secondaryWindow) prepareCompletionSound();
     setAgentSpeechVoices((serverId, agentId) =>
       serverId === activeServerId() ? agentList().find((agent) => agent.id === agentId)?.spokenVoice : undefined,
     );

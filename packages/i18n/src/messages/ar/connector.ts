@@ -388,6 +388,7 @@ export const messages = {
     "اربط رقم WhatsApp بهذا الخادم. يسأل WhatsApp Orchestrator الوكيل المناسب ويجيب.",
   "connector.whatsapp.statusConnected": "متصل",
   "connector.whatsapp.statusAttention": "يحتاج إلى انتباه",
+  "connector.whatsapp.statusReconnecting": "جارٍ إعادة الاتصال",
   "connector.whatsapp.summaryConnected": {
     zero: "لا أرقام · يجيب WhatsApp Orchestrator",
     one: "رقم واحد · يجيب WhatsApp Orchestrator",
@@ -404,6 +405,7 @@ export const messages = {
     many: "{count} رقمًا · لا يجيب أي وكيل بعد",
     other: "{count} رقم · لا يجيب أي وكيل بعد",
   },
+  "connector.whatsapp.summaryReconnecting": "يعيد OpenBot الاتصال بـ WhatsApp",
   "connector.whatsapp.attentionTitle": {
     zero: "لا أرقام تحتاج إلى انتباه",
     one: "رقم واحد يحتاج إلى انتباه",
@@ -425,6 +427,8 @@ export const messages = {
   "connector.whatsapp.helpLoggedOutHost": "أزال WhatsApp هذا الخادم من الأجهزة المرتبطة. اربط الرقم مرة أخرى.",
   "connector.whatsapp.helpError":
     "لا يستطيع OpenBot الوصول إلى WhatsApp على هذا الرقم. أعد الربط، أو اقطع اتصال الرقم.",
+  "connector.whatsapp.helpReconnecting":
+    "فقد OpenBot الاتصال بـ WhatsApp ويعيد الاتصال تلقائيًا. تنتظر منشورات الوكلاء بضع دقائق.",
   "connector.whatsapp.helpKeysUnreadable": "لا يستطيع OpenBot قراءة المفاتيح المحفوظة لهذا الرقم. اربط الرقم مرة أخرى.",
   "connector.whatsapp.retryAt": "طلب WhatsApp من OpenBot الانتظار. سيحاول مرة أخرى في {time}.",
   "connector.whatsapp.pause": "إيقاف مؤقت",
@@ -494,6 +498,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "رفض WhatsApp الربط. انتظر بضع دقائق، ثم أعد المحاولة.",
   "connector.whatsapp.failedBusy": "هناك عملية ربط أخرى قيد التنفيذ. انتظر حتى تنتهي، ثم أعد المحاولة.",
   "connector.whatsapp.failedUnavailable": "لا يستطيع OpenBot الوصول إلى WhatsApp. تحقق من اتصال الإنترنت.",
+  "connector.whatsapp.failedDeclined": "لم يقبل WhatsApp الاتصال من OpenBot. انتظر بضع دقائق، ثم أعد المحاولة.",
   "connector.whatsapp.tryAgain": "أعد المحاولة",
   "connector.whatsapp.agentStepTitle": "إضافة WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":

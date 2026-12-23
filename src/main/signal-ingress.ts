@@ -23,6 +23,11 @@ import {
   type IngressResumeRouteKind,
 } from "@openbot/contracts/signal-protocol/ingress-resume";
 import {
+  MCP_RELAY_CAPABILITY,
+  MCP_RELAY_CHUNK_BYTES_LIMIT,
+  type McpRelayHostStatus,
+} from "@openbot/contracts/signal-protocol/mcp-relay";
+import {
   INGRESS_ROUTES_CAPABILITY,
   SIGNAL_PROTOCOL_VERSION,
   type SignalClientMessage,
@@ -32,6 +37,7 @@ import {
 } from "@openbot/contracts/signal-protocol/messages";
 import {
   TELEGRAM_CAPABILITY,
+  type TelegramCallFailure,
   type TelegramCallMethod,
   type TelegramCallParams,
   type TelegramCallResult,
@@ -324,7 +330,7 @@ export interface GitHubRouteIssue {
 
 export interface GitHubIngressHandler {
   deliver(delivery: GitHubIngressDelivery): Effect.Effect<{ status: GitHubDeliveryStatus }, unknown>;
-  offline(from: number, to: number): Effect.Effect<void>;
+  ready(lostAt: number | null): Effect.Effect<void>;
 }
 
 export interface WatchIngressDelivery {
@@ -340,6 +346,19 @@ export interface WatchIngressAnswer {
 }
 
 export type WatchIngressHandler = (delivery: WatchIngressDelivery) => Effect.Effect<WatchIngressAnswer>;
+
+export interface McpIngressDelivery {
+  routeId: string;
+  token: string;
+  body: string;
+}
+
+export interface McpIngressAnswer {
+  status: McpRelayHostStatus;
+  body: string;
+}
+
+export type McpIngressHandler = (delivery: McpIngressDelivery) => Effect.Effect<McpIngressAnswer, unknown>;
 
 function ticketAuthEpoch(ticket: string): number | null {
   const epoch = Result.getOrNull(Result.try(() => decodeJwt(ticket).authEpoch));
@@ -382,6 +401,7 @@ export class SignalIngress implements MessagingIngress {
   #routeRequest: RouteRequest | null = null;
   #watchHolders = 0;
   #watchHandler: WatchIngressHandler | null = null;
+  #mcpHandler: McpIngressHandler | null = null;
   #authEpoch: number | null = null;
   #directNext = false;
   #signalUrl: string | null = null;
@@ -433,7 +453,7 @@ export class SignalIngress implements MessagingIngress {
   acquireWebhooks(): () => void {
     this.#webhookHolders += 1;
     if (this.#holderTotal() === 1) this.#run(this.#open());
-    else if (this.#webhookHolders === 1) this.reconnect();
+    else this.reconnect();
     let released = false;
     return () => {
       if (released) return;
@@ -473,6 +493,14 @@ export class SignalIngress implements MessagingIngress {
 
   handleWatch(handler: WatchIngressHandler | null): void {
     this.#watchHandler = handler;
+  }
+
+  handleMcp(handler: McpIngressHandler | null): void {
+    this.#mcpHandler = handler;
+  }
+
+  mcpReady(): boolean {
+    return this.#webhookReady && this.#capabilities.has(MCP_RELAY_CAPABILITY);
   }
 
   authEpoch(): number | null {
@@ -661,6 +689,7 @@ export class SignalIngress implements MessagingIngress {
     this.#githubHolders = 0;
     this.#watchHandler = null;
     this.#watchHolders = 0;
+    this.#mcpHandler = null;
     yield* Scope.close(this.#scope, Exit.void);
     yield* this.#runtime.disposeEffect;
   }, Effect.uninterruptible);
@@ -726,6 +755,7 @@ export class SignalIngress implements MessagingIngress {
         ...(queueKey ? { queueKey: queueKey.publicKey } : {}),
         webhookFormats: [...WEBHOOK_SIGNATURE_FORMATS],
         ...(watchRelay ? { watchRelay: true } : {}),
+        mcpRelay: true,
         ingressResume: true,
         largeSlackBodies: true,
         largeWebhookBodies: true,
@@ -987,7 +1017,7 @@ export class SignalIngress implements MessagingIngress {
       const lostAt = this.#githubLostAt;
       this.#githubLostAt = null;
       const handler = this.#githubHandler;
-      if (lostAt !== null && handler) yield* handler.offline(lostAt, Date.now());
+      if (handler) yield* handler.ready(lostAt);
       return;
     }
     if (message.type === "github-delivery") {
@@ -1025,6 +1055,10 @@ export class SignalIngress implements MessagingIngress {
         ...(answer.sealed === undefined ? {} : { sealed: answer.sealed }),
       };
       socket.send(JSON.stringify(result));
+      return;
+    }
+    if (message.type === "mcp-delivery") {
+      yield* this.#answerMcp(socket, message).pipe(Effect.interruptible, Effect.forkIn(this.#scope));
       return;
     }
     if (message.type === "error") {
@@ -1115,6 +1149,37 @@ export class SignalIngress implements MessagingIngress {
       ...body,
     };
     socket.send(JSON.stringify(result));
+  });
+
+  readonly #answerMcp = Effect.fn("SignalIngress.answerMcp")(function* (
+    this: SignalIngress,
+    socket: WebSocket,
+    message: Extract<SignalServerMessage, { type: "mcp-delivery" }>,
+  ) {
+    const handler = this.#mcpHandler;
+    const answer: McpIngressAnswer = handler
+      ? yield* handler({
+          routeId: message.routeId,
+          token: message.token,
+          body: Buffer.from(message.bodyBase64, "base64").toString("utf8"),
+        }).pipe(Effect.catchCause(() => Effect.succeed<McpIngressAnswer>({ status: 500, body: "" })))
+      : { status: 503, body: "" };
+    const body = Buffer.from(answer.body, "utf8");
+    let offset = 0;
+    do {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const chunk = body.subarray(offset, offset + MCP_RELAY_CHUNK_BYTES_LIMIT);
+      offset += MCP_RELAY_CHUNK_BYTES_LIMIT;
+      const result: SignalClientMessage = {
+        type: "mcp-delivery-result",
+        version: SIGNAL_PROTOCOL_VERSION,
+        requestId: message.requestId,
+        status: answer.status,
+        ...(chunk.byteLength > 0 ? { bodyBase64: chunk.toString("base64") } : {}),
+        ...(offset < body.byteLength ? { more: true } : {}),
+      };
+      socket.send(JSON.stringify(result));
+    } while (offset < body.byteLength);
   });
 
   #run(operation: Effect.Effect<void, never, SignalIngressAccount>): void {
@@ -1345,7 +1410,12 @@ export class SignalIngress implements MessagingIngress {
       );
       if (answer.ok) return answer.result;
       return yield* new MessagingAdapterError({
-        cause: new TelegramCallError(answer.errorCode, answer.description, answer.retryAfter ?? null),
+        cause: new TelegramCallError(
+          answer.errorCode,
+          answer.description,
+          answer.retryAfter ?? null,
+          answer.migratedTo ?? null,
+        ),
       });
     });
   }
@@ -1433,9 +1503,7 @@ export class SignalIngress implements MessagingIngress {
 
 const pongs = new WeakMap<WebSocket, boolean>();
 
-type TelegramCallAnswer =
-  | { ok: true; result: TelegramCallResult }
-  | { ok: false; errorCode: number; description: string; retryAfter?: number };
+type TelegramCallAnswer = { ok: true; result: TelegramCallResult } | ({ ok: false } & TelegramCallFailure);
 
 const TELEGRAM_UNAVAILABLE_ANSWER: TelegramCallAnswer = { ok: false, errorCode: 503, description: "relay_unavailable" };
 const TELEGRAM_TIMED_OUT: TelegramCallAnswer = { ok: false, errorCode: 504, description: "timeout" };

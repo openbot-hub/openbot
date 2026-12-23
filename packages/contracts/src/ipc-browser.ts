@@ -232,6 +232,7 @@ export interface BrowserSnapshot {
   elements: BrowserElement[];
   truncated: boolean;
   elementsNote?: string;
+  emptyPageNote?: string;
   focus: BrowserFocus | null;
   diagnostics: BrowserDiagnosticEntry[];
   actions: BrowserActionHistoryEntry[];
@@ -424,6 +425,8 @@ export interface BrowserVisibilityInput {
   visible: boolean;
   bounds?: BrowserBounds | undefined;
   target?: BrowserViewTarget;
+  focus?: boolean;
+  offersUserControl?: boolean;
 }
 
 export type BrowserLiveViewInput =
