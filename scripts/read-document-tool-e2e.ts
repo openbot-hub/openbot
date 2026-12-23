@@ -444,6 +444,17 @@ try {
   );
   pass("A split page shows no part of a secret", !/Q7fK2mXv|PkWrSy|sk-ant-api03-Q/u.test(masked));
 
+  const wrongOffset = await readFromChat("send an old offset for a short page", reader.id, null, {
+    path: long,
+    firstPage: 2,
+    offset: 30_000,
+  });
+  pass(
+    "An offset after the end of the page fails, and does not skip the page",
+    !wrongOffset.success && wrongOffset.output.includes("Page 2 has only"),
+    wrongOffset.output,
+  );
+
   const scanned = join(files, "scanned.pdf");
   await writeFile(scanned, pdfFile(["", ""]));
   const empty = await readFromChat("read a PDF with no text", reader.id, scanned, { path: "ATTACHED" });

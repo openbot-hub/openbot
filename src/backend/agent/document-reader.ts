@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Duration, Effect, Schema } from "effect";
 import { z } from "zod";
+import { splitsSurrogatePair } from "../model-text-limit";
 import type { PdfPages, PdfTextReply, PdfTextRequest } from "./pdf-text-worker";
 
 export const READ_DOCUMENT_MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -67,8 +68,7 @@ function startThatFits(text: string, bytes: number): string {
     if (excess <= 0) break;
     end -= Math.ceil(excess / MOST_BYTES_PER_UTF16_UNIT);
   }
-  const splitsPair = end < text.length && /[\uD800-\uDBFF]/u.test(text.charAt(end - 1));
-  return text.slice(0, splitsPair ? end - 1 : end);
+  return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
 }
 
 function readingNote(pagesWithLittleText: readonly number[], next: PdfPlace | null): string | null {
@@ -84,11 +84,7 @@ function readingNote(pagesWithLittleText: readonly number[], next: PdfPlace | nu
   return notes.join(" ") || null;
 }
 
-function pdfReading(
-  { pageCount, texts }: PdfPages,
-  { firstPage, offset }: PdfPlace,
-  redact: (text: string) => string,
-): PdfReading {
+function pdfReading({ pageCount, texts }: PdfPages, { firstPage, offset }: PdfPlace): PdfReading {
   const blocks: string[] = [];
   const pagesWithLittleText: number[] = [];
   let bytes = 0;
@@ -97,7 +93,7 @@ function pdfReading(
     const number = firstPage + index;
     const start = index === 0 ? offset : 0;
     const heading = `--- page ${number}${start > 0 ? ", continued" : ""} ---\n`;
-    const content = redact(text).slice(start);
+    const content = text.slice(start);
     const room = TEXT_BYTES - bytes - Buffer.byteLength(heading);
     const fits = Buffer.byteLength(content) <= room;
     if (!fits && blocks.length > 0) {
@@ -142,5 +138,11 @@ export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (
     }),
   );
   if ("failure" in reply) return yield* new DocumentReadFailed({ reason: reply.failure });
-  return pdfReading(reply.pages, place, redact);
+  const texts = reply.pages.texts.map(redact);
+  const firstLength = texts[0]?.length ?? 0;
+  if (place.offset > 0 && place.offset >= firstLength)
+    return yield* new DocumentReadFailed({
+      reason: `Page ${place.firstPage} has only ${firstLength} characters. Send offset only with the nextPage of the same result.`,
+    });
+  return pdfReading({ pageCount: reply.pages.pageCount, texts }, place);
 });
