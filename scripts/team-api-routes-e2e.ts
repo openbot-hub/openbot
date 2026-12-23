@@ -23545,6 +23545,7 @@ try {
                 { role: "user", text: "What is on my list?" },
                 { role: "assistant", text: "Let me ask." },
               ],
+              repeats: null,
             },
             senderId: bobId,
             privileged: false,

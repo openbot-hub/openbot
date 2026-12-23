@@ -541,9 +541,26 @@ The host starts a temporary voice thread with Codex-managed handoffs. OpenBot su
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice
 must ask the agent for tasks, chat history, files, tools, private or current information, and any
-request that names the agent as the one to answer. The host gives the agent recent lines from the
-call as context. It masks secrets in the request and the context before it sends them to the agent.
-Only the new request appears as the member's message.
+request that names the agent as the one to answer. The host gives the agent the lines of the call
+since the previous request. It masks secrets in the request and the lines before it sends them to the
+agent. Only the user's words after the last words of the voice appear as the member's message.
+
+The voice can speak in a pause of the user. The handoff then holds only the user's words after that
+(#36862). Thus, when the voice spoke between two lines of the user, the agent's prompt
+(`liveVoicePrompt` in `src/backend/agent/delivery-content.ts`) says that these earlier tasks belong
+to the request. It also says this when the transcript of the user's last words is late: the call
+then ends with a line of the voice, and the request has words that the last user line does not have.
+It leaves out work that the voice already answered or that the user changed or withdrew. In all
+other calls, the agent uses the user's words only for the details of the request, because the voice
+can split one sentence into two requests. Until the agent finishes and the voice says its answer,
+the host also remembers the user lines that it sent (`SentSpeech` in
+`src/backend/agent/sent-speech.ts`). When a later request is a different part of these lines, or has
+no new words after a request for all tasks, the prompt tells the agent not to do work again that it
+already did for an earlier message. When the words of a request were late, the prompt says that the
+next words can repeat them. All other requests have no such rule, because the user can ask for the
+same work again. The host keeps the newest 80 lines of a GPT live voice call. A Gemini live voice
+request has at most 40 lines (`GEMINI_LIVE_VOICE_LIMITS`). The prompt holds the newest 16,000
+characters of them.
 
 The host sends each new `handoff_request` directly to the selected agent through the usual chat
 queue. Codex also starts a short relay turn on the temporary voice thread for each handoff. The

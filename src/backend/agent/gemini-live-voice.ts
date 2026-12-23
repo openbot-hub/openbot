@@ -15,6 +15,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
 import type { LiveVoiceOwner, LiveVoiceRelayed, LiveVoiceReply } from "./live-voice";
 import { openBotVoicePersonality } from "./openbot-personality";
+import { isMostlyFrom, requestWords, SentSpeech } from "./sent-speech";
 
 const GEMINI_LIVE_MODEL = "gemini-4-live";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
@@ -24,7 +25,6 @@ const SESSION_TOKEN_MS = 30 * 60_000;
 const NEW_SESSION_TOKEN_MS = 60_000;
 const REASON_LIMIT = 160;
 const VOICE_NAME_LIMIT = 80;
-const HEARD_LINE_LIMIT = 20;
 const ANSWER_LIMIT = 100_000;
 const ASK_TOOL = "ask_agent";
 const RELAY_VERBATIM_BYTES = 600;
@@ -97,6 +97,8 @@ interface GeminiSession {
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
+  readonly sentSpeech: SentSpeech;
+  answer: string | null;
 }
 
 interface PendingAsk {
@@ -105,12 +107,6 @@ interface PendingAsk {
   deliveryId: string | null;
   readonly words: string;
 }
-
-const requestWords = (text: string) =>
-  text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
 
 export function geminiLiveSetup(agentName: string, turnEndDetection = true) {
   return {
@@ -190,7 +186,14 @@ export class GeminiLiveVoice {
       }),
     );
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
-    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set() };
+    const session: GeminiSession = {
+      id: randomUUID(),
+      agentId: agent.id,
+      owner,
+      calls: new Set(),
+      sentSpeech: new SentSpeech(),
+      answer: null,
+    };
     this.#sessions.set(session.id, session);
     return { sessionId: session.id, token, setup: JSON.stringify({ setup }) } satisfies GeminiLiveSession;
   });
@@ -220,10 +223,17 @@ export class GeminiLiveVoice {
     this.#asks.add(pending);
     const heard = heardLines(input.heard);
     const said = heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join("\n");
+    const { answer } = session;
+    const spoken = heard.map((line) => ({
+      ...line,
+      fromAnswer: line.role === "assistant" && answer !== null && isMostlyFrom(line.text, answer),
+    }));
+    if (spoken.some((line) => line.fromAnswer)) session.answer = null;
+    const repeats = session.sentSpeech.send(request, spoken);
     const sent = yield* this.#hooks
       .send(
         session.agentId,
-        { shown: said || request, request, heard },
+        { shown: said || request, request, heard, repeats },
         session.owner?.sender,
         session.owner?.privileged ?? true,
       )
@@ -270,6 +280,7 @@ export class GeminiLiveVoice {
 
   #answer(session: GeminiSession, callIds: readonly string[], reply: LiveVoiceReply): void {
     if (!this.#sessions.has(session.id)) return;
+    session.answer = reply.text;
     const text = toolText({ ...reply, text: this.#hooks.redact(reply.text) }).slice(0, ANSWER_LIMIT);
     for (const callId of callIds)
       this.#hooks.emit(
@@ -372,10 +383,7 @@ export class GeminiLiveVoice {
 }
 
 function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
-  return lines
-    .map((line) => ({ role: line.role, text: line.text.trim() }))
-    .filter((line) => line.text)
-    .slice(-HEARD_LINE_LIMIT);
+  return lines.map((line) => ({ role: line.role, text: line.text.trim() })).filter((line) => line.text);
 }
 
 function toolText(reply: LiveVoiceReply): string {
