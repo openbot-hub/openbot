@@ -560,7 +560,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(forms.length > 0
       ? [
           "A form in <completed-forms> is done. Do not tell the agent to show it again or to ask the user again for the same key, answer, or item, also not in different words, unless a tool step shows that the given value was refused.",
-          'An answer is not always the information itself. When the user chose to give the information later, or the agent tells the user that it still needs the information, do not tell the agent to use it: only that part waits for the user. When the agent does not say that it needs the information from the user, a typed answer has it, and the agent must use it. When another part of the request is not done and the agent can do it now, choose "continue" and name only that part.',
+          'An answer is not always the information itself. The user can choose or type that the information comes later. When the option that the user chose is the information, the agent must use it. OpenBot does not show you typed answers in <completed-forms>, so you do not know what they say: "I do not know yet" also shows as answered. When the agent tells the user that the information is still missing and asks for it, the agent read the answer and is right: that part waits for the user, so never say that the user already gave it. When another part of the request is not done and the agent can do it now, choose "continue" and name only that part.',
         ]
       : []),
     ...(attached.length > 0
