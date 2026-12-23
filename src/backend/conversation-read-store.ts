@@ -172,6 +172,52 @@ export class ConversationReadStore {
     return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, throughMessageId), options);
   }
 
+  markTurnRead(threadId: string, turnId: string, skipsMember: (memberId: string) => boolean): string[] {
+    const throughMessageId = this.#lastMessageOfTurn(threadId, turnId);
+    if (!throughMessageId) return [];
+    return this.#memberIds().filter((memberId) => {
+      if (skipsMember(memberId)) return false;
+      const stored = this.#storedCursor(threadId, memberId);
+      const cursor = stored === undefined ? this.#migrationCursor(threadId) : stored;
+      const { firstUnreadMessageId } = this.#stateFromDatabase(threadId, cursor);
+      if (!firstUnreadMessageId || this.#turnOfMessage(threadId, firstUnreadMessageId) !== turnId) return false;
+      this.#saveCursor(threadId, memberId, throughMessageId, "marked");
+      return true;
+    });
+  }
+
+  #memberIds(): string[] {
+    return cachedStatement(this.database.connection, "SELECT DISTINCT member_id FROM projection_thread_reads")
+      .all()
+      .map((row) => {
+        if (!isDynamicRecord(row) || !isString(row.member_id)) {
+          throw new Error("The conversation read member is malformed.");
+        }
+        return row.member_id;
+      });
+  }
+
+  #turnOfMessage(threadId: string, messageId: string): string | null {
+    const row = cachedStatement(
+      this.database.connection,
+      "SELECT turn_id FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+    ).get(threadId, messageId);
+    return isDynamicRecord(row) && isString(row.turn_id) ? row.turn_id : null;
+  }
+
+  #lastMessageOfTurn(threadId: string, turnId: string): string | null {
+    const row = cachedStatement(
+      this.database.connection,
+      `${ORDERED_THREAD_MESSAGES}
+         SELECT message_id FROM ordered
+         WHERE message_id IN (
+           SELECT message_id FROM projection_thread_messages WHERE thread_id = ? AND turn_id = ?
+         )
+         ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+    ).get(threadId, threadId, turnId);
+    return isDynamicRecord(row) && isString(row.message_id) ? row.message_id : null;
+  }
+
   #withSupportedCursor(
     threadId: string,
     state: ConversationReadState,

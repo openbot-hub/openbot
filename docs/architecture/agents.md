@@ -193,7 +193,14 @@ keeps the newest quiet turns and the newest such turns in memory only, so after 
 shows.
 
 A completed turn that a teammate's message started (`origin: "agent"`: a request from another agent,
-or its answer) is work between agents. Its answer shows in the chat and counts as unread, but the
+or its answer) is work between agents. When its result goes back to the agent that asked, the host
+moves the read mark of each person over the turn (`ConversationReader.keepTurnRead`), so the chat
+shows the work but gets no unread badge: only the agent that the person asked has a new message. The
+host follows each delivery of the turn back, also through answers and the results of side threads
+(`MailboxStore.worksForTeammate`). The turn stays unread when one of them leads to a person or a
+routine, when the message was an update (`expectsReply: false`), when the turn failed or stopped, when
+the person had an earlier unread message, or when the person marked the chat as unread during the
+turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
 approval, a browser step and a failed turn still notify. So does the result of a task: its turn has

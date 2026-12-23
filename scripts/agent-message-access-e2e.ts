@@ -87,6 +87,10 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
       if (step === "mcp-wait") return;
+      if (step === "reads-two-parts") {
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "part-" + turnId, text: "First part.", phase: "final_answer" } } });
+        return setTimeout(() => finish(params.threadId, turnId), 500);
+      }
       if (step === "mcp-redact") return finish(params.threadId, turnId, "Result: mcp-test-private-value");
       if (step === "quiet-preview") return finish(params.threadId, turnId, "[[no-update]]");
       if (step === "fail-preview") {
@@ -414,6 +418,96 @@ async function checkDeletedPreviews() {
   pass("A quiet routine marker stays out of the preview", preview()?.preview === repeat);
 }
 
+async function checkTeammateReads() {
+  const coordinator = await create("Coordinator");
+  const worker = await create("Worker");
+  const scout = await runCauseEffect(
+    store.createAgent({ name: "Scout", description: "Finds sources.", avatarSeed: "scout", avatarHue: null }),
+  );
+  const request = (recipientId: string, text: string, expectsReply = true) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [recipientId], text, expectsReply },
+  });
+  const plan = JSON.parse(readFileSync(planFile, "utf8"));
+  writeFileSync(
+    planFile,
+    JSON.stringify({
+      ...plan,
+      "reads-delegate": request(worker.id, "Read the notes."),
+      "reads-chain": request(worker.id, "STEP:reads-ask-scout"),
+      "reads-ask-scout": request(scout.id, "Find the source."),
+      "reads-marked": request(worker.id, "STEP:reads-two-parts"),
+      "reads-update": request(worker.id, "The notes moved.", false),
+    }),
+  );
+  const unread = (agentId: string) =>
+    database.connection
+      .prepare("SELECT 1 FROM projection_thread_reads WHERE thread_id = ? AND member_id = ?")
+      .get(store.get(agentId)?.threadId ?? "", PERSON.id) === undefined
+      ? null
+      : (agents.listConversationReads(PERSON.id)[agentId]?.unreadCount ?? null);
+  const answers = async (agentId: string) =>
+    (await runCauseEffect(agents.readConversation(agentId))).messages.filter((item) => item.author === "assistant");
+  const markRead = async (agentId: string) => {
+    const last = (await runCauseEffect(agents.readConversation(agentId))).messages.at(-1);
+    await runCauseEffect(agents.markConversationRead(agentId, PERSON.id, last?.id ?? null));
+  };
+  const settle = async () => {
+    for (let quiet = 0; quiet < 4; quiet += 1) {
+      for (const agent of [coordinator, worker, scout]) await idle(agent.id);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  const ask = async (agentId: string, text: string) => {
+    await runCauseEffect(agents.sendMessage({ agentId, text }, PERSON));
+    if (text.startsWith("STEP:")) await stepResult(text.slice("STEP:".length));
+    await settle();
+  };
+  for (const agent of [coordinator, worker]) await markRead(agent.id);
+
+  const before = (await answers(worker.id)).length;
+  await ask(coordinator.id, "STEP:reads-delegate");
+  pass(
+    "The result that a teammate gave to the asking agent stays read",
+    unread(worker.id) === 0 && (await answers(worker.id)).length === before + 1,
+    String(unread(worker.id)),
+  );
+  pass("The asking agent's result for the person is unread", (unread(coordinator.id) ?? 0) > 0);
+
+  await markRead(coordinator.id);
+  await ask(coordinator.id, "STEP:reads-chain");
+  const scoutUnread = unread(scout.id);
+  pass(
+    "A chain of teammates leaves only the asked agent unread, also for an agent that the person never opened",
+    unread(worker.id) === 0 &&
+      scoutUnread === 0 &&
+      (await answers(scout.id)).length === 1 &&
+      (unread(coordinator.id) ?? 0) > 0,
+    `${unread(worker.id)} ${scoutUnread} ${unread(coordinator.id)}`,
+  );
+
+  await ask(coordinator.id, "STEP:reads-update");
+  pass("The answer to an update that nobody else receives is unread", unread(worker.id) === 1);
+
+  await markRead(worker.id);
+  await ask(worker.id, "Say hello.");
+  pass("The answer to a direct message is unread", unread(worker.id) === 1);
+  await ask(coordinator.id, "STEP:reads-delegate");
+  pass("Work for a teammate keeps an earlier unread answer unread", (unread(worker.id) ?? 0) > 0);
+
+  await markRead(worker.id);
+  await runCauseEffect(agents.sendMessage({ agentId: coordinator.id, text: "STEP:reads-marked" }, PERSON));
+  const threadId = store.get(worker.id)?.threadId ?? "";
+  const part = await waitFor("the first part of the answer", () =>
+    database
+      .readConversationPage(worker.id, threadId, { type: "latest" }, 20)
+      .messages.find((item) => item.text === "First part."),
+  );
+  await runCauseEffect(agents.markConversationUnread(worker.id, PERSON.id, part.id));
+  await settle();
+  pass("An answer that the person marked unread during the turn stays unread", (unread(worker.id) ?? 0) > 0);
+}
+
 const hiddenDeliveries = (agentId: string) =>
   agents.listQueue(agentId).deliveries.filter((delivery) => delivery.sender.kind === "agent").length;
 
@@ -639,6 +733,7 @@ try {
     `${personToHelper.text} ${personChain.text}`,
   );
 
+  await checkTeammateReads();
   await checkDeletedPreviews();
   await checkPreviewOutsideSnapshot();
   await import("./openbot-mcp-remote-e2e");

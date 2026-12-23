@@ -3119,6 +3119,35 @@ export class MailboxStore {
     return stopped ? null : request;
   }
 
+  worksForTeammate(
+    agentId: string,
+    messageId: string,
+    briefs: ReportBriefs,
+    checkedTurns = new Set<string>(),
+  ): boolean {
+    const message = this.#messageById(messageId);
+    if (message?.sender.kind !== "agent" || message.channelId) return false;
+    if (message.sender.agentId !== agentId && !message.replyToMessageId) return message.expectsReply !== false;
+    const turnId = this.#turnBehind(agentId, messageId, briefs);
+    if (turnId === null) return false;
+    if (checkedTurns.has(turnId)) return true;
+    checkedTurns.add(turnId);
+    const started = this.#deliveriesOfTurn(agentId, turnId);
+    return (
+      started.length > 0 &&
+      started.every((delivery) => this.worksForTeammate(agentId, delivery.messageId, briefs, checkedTurns))
+    );
+  }
+
+  #deliveriesOfTurn(agentId: string, turnId: string): StoredDelivery[] {
+    return this.#deliveriesFor(agentId).filter(
+      (delivery) =>
+        delivery.turnId === turnId ||
+        delivery.planContinuation?.turnIds.includes(turnId) === true ||
+        delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
+    );
+  }
+
   #turnBehind(agentId: string, messageId: string, briefs: ReportBriefs | undefined): string | null {
     const message = this.#messageById(messageId);
     if (!message) return null;
@@ -3135,14 +3164,8 @@ export class MailboxStore {
     const seen = new Set<string>();
     let turnId = firstTurnId;
     while (turnId && !seen.has(turnId)) {
-      const current = turnId;
-      seen.add(current);
-      const started = this.#deliveriesFor(agentId).filter(
-        (delivery) =>
-          delivery.turnId === current ||
-          delivery.planContinuation?.turnIds.includes(current) === true ||
-          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
-      );
+      seen.add(turnId);
+      const started = this.#deliveriesOfTurn(agentId, turnId);
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));

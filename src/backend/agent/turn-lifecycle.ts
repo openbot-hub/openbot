@@ -517,6 +517,7 @@ export interface TurnHooks {
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
   reportBriefs(agentId: string): ReportBriefs;
+  keepTurnRead(agentId: string, turnId: string): void;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -1387,6 +1388,12 @@ export class TurnLifecycle {
     });
     const first = origins[0] ?? null;
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
+  }
+
+  #answersOnlyTeammates(agentId: string, outcome: string, deliveries: readonly DeliveryContext[]): boolean {
+    if (outcome !== "completed" || deliveries.length === 0) return false;
+    const briefs = this.#hooks.reportBriefs(agentId);
+    return deliveries.every(({ delivery }) => this.#mailbox.worksForTeammate(agentId, delivery.messageId, briefs));
   }
 
   #answersUser(agentId: string, outcome: string, deliveries: readonly DeliveryContext[]): boolean {
@@ -5229,6 +5236,8 @@ export class TurnLifecycle {
         if (answer) reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, answer, snapshot);
       }
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
+      if (ownLane && !quiet && this.#answersOnlyTeammates(agentId, outcome, deliveries))
+        this.#hooks.keepTurnRead(agentId, turnId);
       if (deliveries.length > 0) {
         try {
           this.#mailboxSync.emitQueue(agentId);
