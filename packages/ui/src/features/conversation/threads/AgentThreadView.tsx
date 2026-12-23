@@ -1,3 +1,4 @@
+import type { PlacedChatPages } from "@openbot/contracts/chat-page-links";
 import { limitedQuoteText } from "@openbot/contracts/chat-tag-references";
 import type {
   AgentApproval,
@@ -9,6 +10,7 @@ import type {
   QueueDelivery,
   ResponseStyle,
 } from "@openbot/contracts/ipc";
+import { latestTurnFailureNotice } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { Button, CopyButton, toast } from "@openbot/ui";
@@ -40,12 +42,14 @@ import {
 import { AwaitingReplies, type AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { type ChangeMarkerActions, ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
 import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
   type ComposerPendingImage,
+  type ComposerUploadFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
   ComposerEditor,
@@ -59,13 +63,17 @@ import { ComposerSendControl } from "@openbot/ui/features/conversation/ComposerS
 import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
 import { ContextUsageMeter, type ContextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
 import {
-  CHAT_TIME_GAP_MS,
   continuesSenderRun,
   groupedMessageIds,
   groupRoutineCards,
+  timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
+import {
+  CHAT_ROOM_RELEASE_DELAY_MS,
+  type ChatLengthHold,
+  createChatLengthHold,
+} from "@openbot/ui/features/conversation/chat-length-hold";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -88,6 +96,11 @@ import {
 } from "@openbot/ui/features/conversation/SelectionActions";
 import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
 import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
+import {
+  localizeTeammateAnswer,
+  localizeTeammateReply,
+  teammateTurnIds,
+} from "@openbot/ui/features/conversation/teammate-reply-labels";
 import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
@@ -106,8 +119,9 @@ import {
 } from "solid-js";
 import { ChatRunDock, createChatRunDock } from "../ChatRunDock";
 import { createComposerRowsResize } from "../createComposerRowsResize";
+import type { MessagePages } from "../MarkdownMessageText";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
-import { canSendToThread, MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
+import { MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
 
 const HOLD_TEXT = {
   "agent-restarting": "conversation.threads.hold.agentRestarting",
@@ -233,6 +247,10 @@ export interface AgentThreadViewProps {
   draftAttachments?: DraftAttachment[] | undefined;
   rowAttachments?: readonly DraftAttachment[] | undefined;
   pendingImages?: readonly ComposerPendingImage[] | undefined;
+  uploads?: readonly ComposerUploadFile[] | undefined;
+  uploadFailed?: boolean | undefined;
+  onRemoveUpload?: ((uploadId: string) => void) | undefined;
+  onRetryUpload?: ((uploadId: string) => void) | undefined;
   onRemoveAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
   imageCopies?: ImageCopies | undefined;
@@ -255,7 +273,13 @@ export interface AgentThreadViewProps {
   onStop: () => void;
   onOpenLink: (url: string) => void;
   onOpenFile?:
-    | ((kind: "shared" | "workspace", agentId: string | undefined, path: string, asWritten?: string) => void)
+    | ((
+        kind: "shared" | "workspace",
+        agentId: string | undefined,
+        path: string,
+        asWritten?: string,
+        cutPath?: string,
+      ) => void)
     | undefined;
   onSelectAgent?: ((agentId: string, tabId?: string) => void) | undefined;
   changeMarkerActions?: ChangeMarkerActions | undefined;
@@ -276,6 +300,7 @@ export interface AgentThreadViewProps {
   messageCard?:
     | ((message: AgentMessage, quote: (messageId: string, text: string) => void) => JSX.Element | undefined)
     | undefined;
+  placedPages?: PlacedChatPages | undefined;
   stepsAbove?: ((messageId: string) => AgentStep[] | undefined) | undefined;
   factsAbove?: ((messageId: string) => AgentStepsFacts | undefined) | undefined;
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
@@ -323,8 +348,8 @@ export interface AgentThreadSelectionActions {
 }
 
 export function AgentThreadView(props: AgentThreadViewProps) {
-  const { t, format, errorMessage } = useText();
-  const canSend = () => canSendToThread(props.task, props.readOnly);
+  const { t, format, errorMessage, sourceText } = useText();
+  const canSend = () => !props.readOnly;
   const attention = children(() => !props.readOnly && props.attention);
   const [sending, setSending] = createSignal(false);
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
@@ -336,6 +361,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;
+  let lengthHold: ChatLengthHold | undefined;
+  let turnRuns = false;
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
@@ -354,7 +381,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
   }
   function firstMessageInView(element: HTMLElement): HTMLElement | undefined {
-    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]");
+    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]:not(.message-markdown-page *)");
     const viewTop = element.getBoundingClientRect().top;
     let low = 0;
     let high = messages.length;
@@ -461,6 +488,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     ({ taskId, place }) => {
       if (taskId === shownTaskId) return;
       shownTaskId = taskId;
+      lengthHold?.reset();
       placeToRestore = place;
       atEnd = place === undefined;
       olderAnchor = undefined;
@@ -527,16 +555,23 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
+    const threadHold = createChatLengthHold(element, list);
+    lengthHold = threadHold;
+    const onClick = () => {
+      threadHold.noteReaderAction();
+    };
     const onScroll = () => {
       const { scrollTop } = element;
       if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
+      threadHold.noteScroll(atEnd);
       lastTop = scrollTop;
       rememberPlace(element);
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
+      threadHold.keep(turnRuns && atEnd && !placeToRestore);
       const anchor = olderAnchor;
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
@@ -556,6 +591,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     element.addEventListener("touchend", onTouchEnd);
     element.addEventListener("touchcancel", onTouchEnd);
     element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("click", onClick, true);
     window.addEventListener("pointerdown", onUserPointerDown, true);
     window.addEventListener("keydown", onUserKeyDown, true);
     window.addEventListener("pointermove", onPointerMove, true);
@@ -570,6 +606,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       element.removeEventListener("touchend", onTouchEnd);
       element.removeEventListener("touchcancel", onTouchEnd);
       element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener("click", onClick, true);
       window.removeEventListener("pointerdown", onUserPointerDown, true);
       window.removeEventListener("keydown", onUserKeyDown, true);
       window.removeEventListener("pointermove", onPointerMove, true);
@@ -617,7 +654,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (showMessage(focus.messageId)) focusedNonce = focus.nonce;
     },
   );
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
+  const shownTeammateAnswer = (message: AgentMessage | undefined) =>
+    message && localizeTeammateAnswer(message, teammateTurns(), t);
   const messagesById = createMemo(() => new Map(props.messages.map((message) => [message.id, message])));
+  const placedPage = (messageId: string) => {
+    const page = untrack(messagesById).get(messageId);
+    return page && props.messageCard?.(page, quoteSelection);
+  };
   const referenced = (message: AgentMessage) => {
     const id = message.replyToMessageId;
     return id ? messagesById().get(id) : undefined;
@@ -655,7 +699,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const voicePhase = () => props.voice?.phase ?? "idle";
   const recording = () => voicePhase() === "recording";
-  const voiceBusy = () => voicePhase() !== "idle" && !recording();
+  const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
+  const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -663,8 +708,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       return;
     }
     const text = props.draft.trim();
-    if (draftEmpty() || sending() || voiceBusy()) return;
+    if (draftEmpty() || sending() || voiceBusy() || props.uploadFailed) return;
     setSending(true);
+    if (voiceDownloading()) props.voice?.onCancel();
     try {
       await props.onSend(text);
     } finally {
@@ -710,7 +756,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const sharedFileOpener = (agentId: string | undefined) => {
     const open = props.onOpenFile;
-    return open ? (path: string, asWritten?: string) => open("shared", agentId, path, asWritten) : undefined;
+    return open
+      ? (path: string, asWritten?: string, cutPath?: string) => open("shared", agentId, path, asWritten, cutPath)
+      : undefined;
   };
   const workspaceFileOpener = (agentId: string | undefined) => {
     const open = props.onOpenFile;
@@ -727,7 +775,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             message={{
               id: current().id,
               author: "agent",
-              body: current().body,
+              body: localizeTeammateReply(current().body, t),
               time: current().time,
               ...(current().createdAt === undefined ? {} : { createdAt: current().createdAt }),
               kind: "text",
@@ -821,7 +869,19 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
-  const shownRows = createMemo(() => groupRoutineCards(props.messages.filter(shownRow)));
+  const failed = () => (props.task?.state === "idle" && props.task.outcome === "failed" ? props.task : undefined);
+  const composerFailure = createMemo(() => {
+    if (!failed() || !canSend()) return undefined;
+    const notice = latestTurnFailureNotice(props.messages);
+    if (notice?.actionMarker?.kind !== "no-answer") return undefined;
+    const text = notice.actionMarker.text;
+    return sourceText(props.failureText?.(text) ?? text);
+  });
+  const shownRows = createMemo(() => {
+    const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
+    const placed = props.placedPages?.replyByPage;
+    return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
+  });
   const runDock = createChatRunDock({
     rows: shownRows,
     routineTasks: () => props.routineTasks,
@@ -849,15 +909,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   });
   const timeMarkers = createMemo(() => {
     const labels = new Map<string, string>();
-    const gap = props.compactMessageActions === false ? {} : { gapMs: CHAT_TIME_GAP_MS };
+    const showGaps = props.compactMessageActions !== false;
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
-      const label =
-        message.createdAt === undefined
-          ? previous === undefined
-            ? (message.time ?? t("chat.day.now"))
-            : null
-          : dayMarkerLabel(previous?.createdAt, message.createdAt, { t, format, ...gap });
+      const label = timeMarkerLabel(previous, message, { t, format, showGaps });
       if (label !== null) labels.set(message.id, label);
       previous = message;
     }
@@ -869,7 +924,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
       if (
-        holdsSenderRun(message) &&
+        (holdsSenderRun(message) || message.questionPrompt !== undefined) &&
         continuesSenderRun(previous && senderRunRow(previous), senderRunRow(message), {
           previousDrawsTime: previous !== undefined && holdsSenderRun(previous),
           startsDay: markers.has(message.id),
@@ -894,7 +949,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   function branchDividerAfter(messageId: string): AgentThreadBranchSource | undefined {
     return branchDividerId() === messageId ? props.branchSource : undefined;
   }
-  const failed = () => (props.task?.state === "idle" && props.task.outcome === "failed" ? props.task : undefined);
   const failure = (error: string | null) => {
     const reason = error?.trim() ?? "";
     if (!reason) return { body: t("conversation.threads.view.failedBody"), details: null };
@@ -904,8 +958,33 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const running = () =>
     props.task?.state === "running" && !props.approval && !props.waitsForAnswer ? props.task : undefined;
+  const loadedPage = createMemo(() => `${props.newerMessages !== undefined}:${props.messages[0]?.id ?? ""}`);
+  createEffect(loadedPage, () => {
+    lengthHold?.notePageChange();
+  });
+  createEffect(
+    () => props.task?.state === "running",
+    (runs) => {
+      if (runs) {
+        turnRuns = true;
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        turnRuns = false;
+        lengthHold?.release();
+      }, CHAT_ROOM_RELEASE_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    },
+  );
   const queued = () => (props.task && props.task.queuedMessages.length > 0 ? props.task : undefined);
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
+  const liveCardContinuesRun = createMemo(() => {
+    const last = shownRows().at(-1);
+    if (last?.author !== "agent" || last.meetSpeaker || !holdsSenderRun(last)) return false;
+    if (branchDividerAfter(last.id) || running() || backgroundWorkSince() || props.readOnly) return false;
+    if (props.approval) return props.approval.turnId === last.turnId;
+    return props.waitsForAnswer === true && attention.toArray().length > 0;
+  });
   const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
   const editingQueued = () => Boolean(props.queue?.editingDeliveryId);
   const sendLabel = () =>
@@ -951,19 +1030,21 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const draftRows = createComposerRowsResize(() => props.task?.id ?? "");
   const hasRow = () =>
     Boolean(props.onRemoveAttachment) &&
-    ((props.rowAttachments?.length ?? 0) > 0 || (props.pendingImages?.length ?? 0) > 0);
+    ((props.rowAttachments?.length ?? 0) > 0 ||
+      (props.pendingImages?.length ?? 0) > 0 ||
+      (props.uploads?.length ?? 0) > 0);
   const draftEmpty = () => props.draft.trim().length === 0 && (props.rowAttachments?.length ?? 0) === 0;
   const sendButton = () => (
     <ComposerSendControl
       stop={active() && draftEmpty() && !recording()}
       onStop={() => props.onStop()}
       label={sendLabel()}
-      disabled={sending() || voiceBusy() || (!recording() && draftEmpty())}
+      disabled={sending() || voiceBusy() || (!recording() && (draftEmpty() || Boolean(props.uploadFailed)))}
       busy={sending()}
     />
   );
   return (
-    <>
+    <CardAgent agent={props.agent}>
       <Show when={canSend() && props.selectionActions}>
         {(actions) => (
           <MessageSelectionActions
@@ -1044,10 +1125,21 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <For each={shownRows()} keyed={(message) => message.id}>
             {(message, index) => {
               const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
+              const pages = createMemo((): MessagePages | undefined => {
+                const ids = props.placedPages?.pagesByReply.get(message().id);
+                return ids && { ids, render: placedPage };
+              });
               const subagentGroup = () =>
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
+              const cardJoinsBelow = () => {
+                const next = shownRows()[index() + 1];
+                return next
+                  ? next.questionPrompt !== undefined && continuesRunIds().has(next.id)
+                  : liveCardContinuesRun();
+              };
               const actionsBeside = () =>
                 author(message()).kind === "you" ||
+                cardJoinsBelow() ||
                 (props.traceAbove !== undefined &&
                   !props.stepsOpenByDefault &&
                   message().questionPrompt === undefined &&
@@ -1065,9 +1157,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   )}
                 </Show>
               );
+              const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
               const opensRun = createMemo((): "agent" | "user" | undefined => {
                 const current = message();
-                if (card() || !continuesRunIds().has(current.id)) return undefined;
+                if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
                 if (props.stepsAbove?.(current.id)) return undefined;
                 return author(current).kind === "agent" ? "agent" : "user";
               });
@@ -1086,12 +1179,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               );
               const nextOpensRun = () => {
                 const next = shownRows()[index() + 1];
-                return next ? runOpeners[next.id] : undefined;
+                if (next) return runOpeners[next.id];
+                return liveCardContinuesRun() ? "agent" : undefined;
               };
               return (
                 <div
                   class="virtual-chat-row"
-                  data-grouped={!card() && continuesRunIds().has(message().id) ? "sender" : undefined}
+                  data-grouped={!separateCard() && continuesRunIds().has(message().id) ? "sender" : undefined}
                   data-next-grouped={nextOpensRun()}
                 >
                   <Show when={timeMarkers().get(message().id)}>
@@ -1169,7 +1263,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       when={card()}
                       fallback={
                         <ChatMessageRow
-                          message={message()}
+                          message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                           author={author(message())}
                           showAuthor={message().meetSpeaker ? true : undefined}
                           showFull={props.showFullMessage?.(message())}
@@ -1188,7 +1282,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
                           macWindowControls={props.macWindowControls}
                           remoteContent={props.remoteContent}
-                          referencedMessage={referenced(message())}
+                          pages={pages()}
+                          referencedMessage={shownTeammateAnswer(referenced(message()))}
                           referencedAuthorName={referenced(message())?.meetSpeaker}
                           onOpenReference={() => {
                             const id = message().replyToMessageId;
@@ -1240,7 +1335,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </Show>
           <Show keyed when={!props.readOnly && props.approval}>
             {(approval) => (
-              <div class="virtual-chat-row">
+              <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
                 {props.approvalCard?.(approval) ?? (
                   <ApprovalCard
                     approval={approval}
@@ -1254,7 +1349,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </Show>
           <Show when={attention.toArray().length > 0}>
-            <div class="virtual-chat-row">{attention()}</div>
+            <div
+              class="virtual-chat-row"
+              data-grouped={!props.approval && liveCardContinuesRun() ? "sender" : undefined}
+            >
+              {attention()}
+            </div>
           </Show>
           <Show when={hold()}>
             {(text) => (
@@ -1285,7 +1385,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                 <ComposerNotice
                   tone="danger"
                   title={t("conversation.threads.view.failed")}
-                  body={shown().body}
+                  body={composerFailure() ?? shown().body}
                   action={
                     <Show when={shown().details}>
                       {(details) => (
@@ -1360,7 +1460,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <ComposerStackCard when={props.replyTo}>
             {(message) => (
               <ComposerReplyPreview
-                message={message()}
+                message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                 agents={props.agents}
                 skills={props.skills}
                 disabled={sending() || voicePhase() === "transcribing"}
@@ -1384,6 +1484,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <ComposerAttachmentRow
                 attachments={props.rowAttachments ?? []}
                 pending={props.pendingImages}
+                uploads={props.uploads}
+                onRemoveUpload={props.onRemoveUpload}
+                onRetryUpload={props.onRetryUpload}
                 removeDisabled={sending() || voicePhase() === "transcribing"}
                 onRemove={(attachment) => remove()(attachment)}
                 macWindowControls={props.macWindowControls}
@@ -1459,6 +1562,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         onDelete={deleteMessage}
         onClose={() => setDeleteTargetId(null)}
       />
-    </>
+    </CardAgent>
   );
 }

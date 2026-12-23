@@ -344,10 +344,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Привязка чата Telegram",
   "connector.telegram.connectDescription":
     "Добавьте бота OpenBot в группу или откройте с ним личный чат. Один бот обслуживает все ваши чаты.",
-  "connector.telegram.connectStepBrowser": "Telegram откроется в браузере",
+  "connector.telegram.connectStepBrowser": "Браузер откроет ссылку Telegram",
   "connector.telegram.connectStepPick": "Выберите группу или нажмите «Старт» в личном чате",
   "connector.telegram.connectStepReturn": "Это окно продолжит работу, когда чат будет привязан",
   "connector.telegram.connectWaiting": "Ожидание Telegram. Выберите чат в Telegram.",
+  "connector.telegram.qrLabel": "QR-код ссылки Telegram",
+  "connector.telegram.linkScan": "Telegram не открылся? Отсканируйте этот код в приложении Telegram на телефоне.",
+  "connector.telegram.copyLink": "Копировать ссылку",
+  "connector.telegram.openAgain": "Открыть снова",
+  "connector.telegram.linkExpired": "Срок действия ссылки истёк. Нажмите кнопку ниже, чтобы получить новую ссылку.",
   "connector.telegram.agentStepTitle": "Добавьте Оркестратора Telegram",
   "connector.telegram.agentStepDescription":
     "Этот новый агент отвечает на сообщения для OpenBot в {chat} и в каждом чате, который вы привяжете позже.",
@@ -375,6 +380,7 @@ export const messages = {
     "Привяжите номер WhatsApp к этому серверу. Оркестратор WhatsApp спрашивает нужного агента и отвечает.",
   "connector.whatsapp.statusConnected": "Подключено",
   "connector.whatsapp.statusAttention": "Требует внимания",
+  "connector.whatsapp.statusReconnecting": "Переподключение",
   "connector.whatsapp.summaryConnected": {
     one: "{count} номер · отвечает Оркестратор WhatsApp",
     few: "{count} номера · отвечает Оркестратор WhatsApp",
@@ -387,6 +393,7 @@ export const messages = {
     many: "{count} номеров · пока никто не отвечает",
     other: "{count} номера · пока никто не отвечает",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot снова подключается к WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} номер требует внимания",
     few: "{count} номера требуют внимания",
@@ -407,6 +414,8 @@ export const messages = {
   "connector.whatsapp.helpLoggedOutHost": "WhatsApp удалил этот сервер из связанных устройств. Привяжите номер заново.",
   "connector.whatsapp.helpError":
     "OpenBot не может связаться с WhatsApp на этом номере. Переподключите или отключите номер.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot потерял связь с WhatsApp и сам подключается снова. Сообщения агентов ждут несколько минут.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot не может прочитать сохранённые ключи этого номера. Привяжите номер заново.",
   "connector.whatsapp.retryAt": "WhatsApp попросил OpenBot подождать. Следующая попытка в {time}.",
@@ -479,6 +488,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp отклонил привязку. Подождите несколько минут и повторите попытку.",
   "connector.whatsapp.failedBusy": "Уже идёт другая привязка. Дождитесь её завершения и повторите попытку.",
   "connector.whatsapp.failedUnavailable": "OpenBot не может связаться с WhatsApp. Проверьте подключение к интернету.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp не принял подключение от OpenBot. Подождите несколько минут и повторите попытку.",
   "connector.whatsapp.tryAgain": "Повторить",
   "connector.whatsapp.agentStepTitle": "Добавьте Оркестратора WhatsApp",
   "connector.whatsapp.agentStepDescription":

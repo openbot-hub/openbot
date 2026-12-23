@@ -1,13 +1,17 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
+import { languageCatalogsOnDisk } from "./packages/i18n/src/disk-catalogs-plugin";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
+import { holdElectronUntilServicesReady } from "./scripts/dev-services-ready-vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
+
+delete process.env.MIMALLOC_PURGE_DELAY;
 
 const devWatch = { exclude: ["**/node_modules/**"] };
 
@@ -27,6 +31,8 @@ export default defineConfig({
     define: perfProbesDefine,
     plugins: [
       benchBuildMarker(),
+      pdfCMapFiles(),
+      languageCatalogsOnDisk(),
       externalizeDepsPlugin({
         exclude: [
           "@openbot/brand",
@@ -55,6 +61,7 @@ export default defineConfig({
           "conversation-search-worker": resolve("src/backend/database/conversation-search-worker.ts"),
           "main-stall-stack-worker": resolve("src/main/main-stall-stack-worker.ts"),
           "spreadsheet-cell-worker": resolve("src/main/spreadsheet-cell-worker.ts"),
+          "pdf-text-worker": resolve("src/backend/agent/pdf-text-worker.ts"),
         },
       },
     },
@@ -88,6 +95,7 @@ export default defineConfig({
       tailwindcss({ optimize: false }),
       lazyLanguageCatalogs(),
       devWorktree(resolve(".")),
+      holdElectronUntilServicesReady(process.env.OPENBOT_DEV_SERVICES_READY_FILE),
     ],
     optimizeDeps: {
       exclude: ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
@@ -95,7 +103,10 @@ export default defineConfig({
     resolve: {
       dedupe: ["solid-js", "@solidjs/web"],
     },
-    ...(rendererPort ? { server: { port: rendererPort, strictPort: true } } : {}),
+    server: {
+      warmup: { clientFiles: ["./src/index.tsx"] },
+      ...(rendererPort ? { port: rendererPort, strictPort: true } : {}),
+    },
     build: {
       rollupOptions: {
         input: {
@@ -125,6 +136,22 @@ function benchBuildMarker(): Plugin {
         resolve(options.dir, "bench-build.json"),
         `${JSON.stringify({ perfProbes: true, solidObserve: true, builtAt: new Date().toISOString() })}\n`,
       );
+    },
+  };
+}
+
+function pdfCMapFiles(): Plugin {
+  const directory = resolve("node_modules/pdfjs-dist/cmaps");
+  return {
+    name: "openbot-pdf-cmap-files",
+    apply: "build",
+    generateBundle() {
+      for (const name of readdirSync(directory))
+        this.emitFile({
+          type: "asset",
+          fileName: `pdf-cmaps/${name}`,
+          source: readFileSync(resolve(directory, name)),
+        });
     },
   };
 }
