@@ -14,6 +14,7 @@ import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runti
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
+import { shownFailureDetail } from "../acp-flavor";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
@@ -379,9 +380,14 @@ export function refusedSessionFailure(
   return null;
 }
 
+const REFUSED_REQUEST_REASON_LIMIT = 150;
+
 export function refusedRequestFailure(message: string): string {
   const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
-  const detail = reason.replace(/^RequestError:\s*Internal error:\s*/u, "");
+  const detail = shownFailureDetail(
+    reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),
+    REFUSED_REQUEST_REASON_LIMIT,
+  );
   return sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
