@@ -2977,11 +2977,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (this.#threads.get(threadId) !== runtime) return yield* this.#stoppedBeforeStart();
     const turn = this.#beginTurn(runtime, turnId, false);
     this.#warnSkillsLeftOut(runtime, turn.id);
-    const lost = this.#lostWork.get(threadId);
-    this.#lostWork.delete(threadId);
+    const dropsNotes = command ? isCompactCommand(text) : text.startsWith("/");
+    const lost = dropsNotes ? undefined : this.#lostWork.get(threadId);
+    if (lost) this.#lostWork.delete(threadId);
     const context = [
       ...(lost ? [lostBackgroundWorkNote(lost.work.tasks)] : []),
-      ...this.#turnContext.take(threadId, params, command ? isCompactCommand(text) : text.startsWith("/")),
+      ...this.#turnContext.take(threadId, params, dropsNotes),
     ];
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
