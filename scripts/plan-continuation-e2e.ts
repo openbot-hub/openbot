@@ -2710,52 +2710,64 @@ try {
     return { checks: ran.length };
   });
 
-  await check("a report of a task that waits for an event does not continue the request", async () => {
-    const lead = await createAgent("Dispatcher");
-    const routine = current.service.createRoutine(
+  const waitRoutine = (agentId: string, name: string, instruction = "Report the job result.") =>
+    current.service.createRoutine(
       {
-        agentId: lead.id,
-        name: "Job done",
-        instruction: "Report the job result.",
+        agentId,
+        name,
+        instruction,
         active: false,
         timezone: "UTC",
         schedule: { kind: "custom", expression: "0 * * * *" },
+        runIn: "chat",
       },
       { recordConversationEvent: false },
     );
-    const mark = loggedTurns().length;
-    const checks = loggedChecks().length;
-    const waiting = `The job runs. I wait for it. ${plan(...checksJobAgain(4))}`;
-    const id = await send(
-      lead.id,
-      `Run the long job in a task. ${verdicts({ verdict: "waiting" })} ${plan({
-        steps: [],
-        answer: "The job runs in a task.",
-        calls: [
-          {
-            tool: "start_task",
-            arguments: {
-              title: "Long job",
-              brief: plan({
-                steps: [],
-                commands: ["start job"],
-                calls: [{ tool: "await_event", arguments: { note: "Wait for the job.", routineId: routine.id } }],
-                answer: waiting,
-              }),
-            },
+  const startWaitingTask = (routineId: string, report: string) =>
+    plan({
+      steps: [],
+      answer: "The job runs in a task.",
+      calls: [
+        {
+          tool: "start_task",
+          arguments: {
+            title: "Long job",
+            brief: plan({
+              steps: [],
+              commands: ["start job"],
+              calls: [{ tool: "await_event", arguments: { note: "Wait for the job.", routineId } }],
+              answer: `The job runs. I wait for it. ${report}`,
+            }),
           },
-        ],
-      })}`,
-    );
-    assert.equal(await settled(id), "completed");
-    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Run the long job"))?.threadId;
-    await waitFor("the lead's turn on the task report", () =>
-      chatMessages(lead.id).some((message) => message.text.startsWith("The job still runs.")),
+        },
+      ],
+    });
+  const mainTurnsAfter = async (agentId: string, mark: number, text: string) => {
+    await waitFor("the main chat's turn", () =>
+      chatMessages(agentId).some((message) => message.text.startsWith("The job still runs.")),
     );
     await waitFor("the queue to end", () =>
-      current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+      current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
     );
-    assert.equal(current.service.listWaits(lead.id).waits.length, 1, "The task keeps its wait open.");
+    assert.equal(current.service.listWaits(agentId).waits.length, 1, "The task keeps its wait open.");
+    const turns = turnsSince(mark);
+    const first = turns.findIndex((turn) => turn.text.includes(text) && !turn.text.includes("await_event"));
+    return turns
+      .slice(first)
+      .filter((turn) => turn.threadId === turns[first]?.threadId)
+      .map((turn) => turn.note);
+  };
+
+  await check("a report of a task that waits for an event does not continue the request", async () => {
+    const lead = await createAgent("Dispatcher");
+    const routine = waitRoutine(lead.id, "Job done");
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const task = startWaitingTask(routine.id, plan(...checksJobAgain(4)));
+    const id = await send(lead.id, `Run the long job in a task. ${verdicts({ verdict: "waiting" })} ${task}`);
+    assert.equal(await settled(id), "completed");
+    await mainTurnsAfter(lead.id, mark, "The job runs. I wait for it.");
+    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Run the long job"))?.threadId;
     assert.deepEqual(
       turnsSince(mark)
         .filter((turn) => turn.threadId === leadThread)
@@ -2768,6 +2780,41 @@ try {
       .find((entry) => entry.text.includes("<task-reports>"));
     assert.ok(reportCheck?.text.includes("the event that the agent waits for"), "The check can answer waiting.");
     return { checks: loggedChecks().length - checks };
+  });
+
+  await check("a report of a waiting task that a routine started does not continue in the main chat", async () => {
+    const agent = await createAgent("Nightshift");
+    const event = waitRoutine(agent.id, "Job done");
+    const mark = loggedTurns().length;
+    const report = `${verdicts({ verdict: "waiting" })} ${plan(...checksJobAgain(4))}`;
+    const starter = waitRoutine(agent.id, "Start job", `Start the job. ${startWaitingTask(event.id, report)}`);
+    const run = await runCauseEffect(current.service.testRoutine({ agentId: agent.id, routineId: starter.id }));
+    assert.ok(run.deliveryId);
+    assert.equal(await settled(run.deliveryId), "completed");
+    const notes = await mainTurnsAfter(agent.id, mark, "The job runs. I wait for it.");
+    assert.ok(!notes.includes(true), "The main chat does not continue while the routine's task waits.");
+    return { turns: notes.length };
+  });
+
+  await check("after a restart, a status question does not continue while a task has an open wait", async () => {
+    const agent = await createAgent("Restarter");
+    const routine = waitRoutine(agent.id, "Job done");
+    const id = await send(
+      agent.id,
+      `Run it in a task. ${startWaitingTask(routine.id, plan({ steps: [], answer: "Noted." }))}`,
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the task report", () => chatMessages(agent.id).some((message) => message.text === "Noted."));
+    await runCauseEffect(current.service.stop());
+    current.database.close();
+    current = openService();
+    await runCauseEffect(current.service.initialize());
+    const mark = loggedTurns().length;
+    const status = await send(agent.id, `Status? ${verdicts({ verdict: "waiting" })} ${plan(...checksJobAgain(4))}`);
+    assert.equal(await settled(status), "completed");
+    const notes = await mainTurnsAfter(agent.id, mark, "Status?");
+    assert.deepEqual(notes, [false], "The status turn does not continue while the task waits.");
+    return { turns: notes.length };
   });
 
   await check("open plan steps of another request in a chat with an open wait still continue", async () => {

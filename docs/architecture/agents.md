@@ -1830,8 +1830,8 @@ look at the same job again. Work that does not need the event continues on a "co
 check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
 recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
-`start_task` task counts for the chat that started the task (`AgentTasks.briefedTaskIds`), because the task
-reports to that chat when its turn ends on the wait.
+`start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
+reports there when its turn ends on the wait, also when a routine started the task.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it

@@ -884,6 +884,10 @@ export class AgentTasks implements TaskLanes {
     return yield* this.#starts.withPermit(this.#start(params, caller, parsed.data));
   });
 
+  reportsToMainChat(agentId: string, taskId: string): boolean {
+    return this.#startedBy(agentId, taskId) !== null;
+  }
+
   #startedBy(agentId: string, taskId: string): AgentThreadRecord | null {
     const task = this.#store.task(taskId);
     return task && isStartedTask(task) && task.agentId === agentId ? task : null;
@@ -1389,12 +1393,6 @@ export class AgentTasks implements TaskLanes {
       if (task && !this.#finished(task)) return true;
     }
     return false;
-  }
-
-  briefedTaskIds(agentId: string, laneTaskId: string | null): string[] {
-    return [...this.#briefTurns].flatMap(([taskId, brief]) =>
-      brief.laneTaskId === laneTaskId && this.#startedBy(agentId, taskId) ? [taskId] : [],
-    );
   }
 
   #briefedIn(taskId: string, brief: TaskBrief): void {

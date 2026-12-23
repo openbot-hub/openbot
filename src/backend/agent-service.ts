@@ -2832,8 +2832,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         workflowRunWorks: (agentId, taskId, turnIds) =>
           this.#workflowTools?.().agentRunWorks(agentId, taskId, turnIds) === true,
         waitOpenInChat: (agentId, taskId) =>
-          [taskId, ...this.#tasks.briefedTaskIds(agentId, taskId)].some((chat) =>
-            this.#waits.openInChat(agentId, chat),
+          this.#waits.openInChat(
+            agentId,
+            (chat) =>
+              chat === taskId || (taskId === null && chat !== null && this.#tasks.reportsToMainChat(agentId, chat)),
           ),
         waitServesRequests: (agentId, deliveryIds) => this.#waits.servesDeliveries(agentId, deliveryIds),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
