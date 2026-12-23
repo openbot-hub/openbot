@@ -54,6 +54,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Tutti i nomi dei file nell’esportazione sono percorsi completi del computer, quindi non si può importare nulla. Rifai l’esportazione con l’agente di esportazione OpenBot.",
+  "error.import.transferFoldersLeftOut":
+    "Le cartelle come node_modules, .venv e .git sono escluse dai file del workspace.",
   "error.import.empty": "L’esportazione è vuota.",
   "error.import.remoteZipTooLarge":
     "Per importare in un server a cui sei collegato, l’esportazione deve essere un .zip sotto i 100 MB.",

@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Özel yanıt",
   "prompt.question.copyUnsent": "Gönderilmeyen yanıtı kopyala",
   "prompt.question.next": "İleri",
-  "prompt.question.cancel": "Sorulardan vazgeç",
   "prompt.question.privatePlaceholder": "Özel bir yanıt girin",
   "prompt.question.customAnswerFor": "Şu soru için özel yanıt: {question}",
   "prompt.question.skip": "Geç",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "Ajan başka bir karara ihtiyaç duyduğunda devam edecek.",
   "prompt.approval.answerFailed": "Bu onay talebi cevaplanamadı. Yeniden deneyin.",
   "prompt.approval.grantFailed": "Kalıcı izin kaydedilemedi. Yeniden deneyin.",
-  "prompt.approval.label": "Ajanın onay talebi",
   "prompt.approval.files": "Dosya listesi",
   "prompt.approval.agentWorkspace": "Ajanın çalışma alanı",
   "prompt.approval.allow": "Kabul et",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "İnternet erişimi",
   "prompt.approval.read": "{path} oku",
   "prompt.approval.write": "{path} yaz",
-  "prompt.browser.title.complete": "{host} üzerindeki adım tamamlandı",
-  "prompt.browser.title.cancelled": "{host} üzerindeki adım iptal edildi",
   "prompt.browser.title.pending": "{host} üzerindeki adımı tamamlayın",
   "prompt.browser.cancelled": "Vazgeçildi",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} sunucudan oturum açmayı kabul etmiyor. Bu sohbeti bilgisayarınızdaki OpenBot masaüstü uygulamasında açın ve orada oturum açın. Ardından {name} devam eder.",
   "prompt.browser.signInBlocked.cancelledBody": "Oturum açma iptal edildi.",
-  "prompt.browser.signInBlocked.waiting": "Oturum açma bekleniyor",
   "prompt.browser.signInBlocked.waitingButton": "Oturum açma bekleniyor…",
   "prompt.browser.signInBlocked.page": "{server} üzerinde {host}",
   "prompt.inputRequiredAnnouncement": "Sizden bilgi bekleniyor. {question}",

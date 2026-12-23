@@ -61,6 +61,8 @@ import {
 import { AmbientMotion, useAmbientMotion } from "../../ambient-motion";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { agentTint } from "../agents/agent-tint";
+import { agentAccentStyle } from "../conversation/CardAgent";
 import { StopIcon } from "../conversation/ConversationIcons";
 import { playIdleGreetingMotion } from "./idle-greeting-motion";
 import {
@@ -1464,10 +1466,15 @@ function QuestionContent(props: {
     questionAnimations = [];
   }
 
+  const accentStyle = () => agentAccentStyle(agentTint(props.item.agent));
   return (
     <div
-      class="dynamic-island-surface-panel dynamic-island-surface-question-panel"
+      class={[
+        "dynamic-island-surface-panel dynamic-island-surface-question-panel",
+        { "agent-accent": accentStyle() !== undefined },
+      ]}
       data-long-question={hasRoomForLongQuestion() ? "" : undefined}
+      style={accentStyle()}
     >
       <DynamicIslandIdentity
         name={props.item.agent.name}
