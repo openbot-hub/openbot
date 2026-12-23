@@ -855,6 +855,16 @@ holds for callers that never reach `AgentService` -- the view gateway and remote
 refusal in `AgentService` stays beside it rather than being folded in: it also covers `open` and
 `list_tabs`, which name no tab, and it answers with a refusal instead of an error.
 
+An agent can give a tab a page size that is larger than the panel (`set_environment`). While the user
+holds the shown tab, in a takeover or after "Take over", the host draws the page smaller, so the whole
+page is in the panel (`BrowserHost.#fitHeldPage`, `BrowserCdpEngine.setUserPanel`). A popup that the
+held page opens gets the same until an agent step uses it. The page keeps its layout, the scale is never more than 1, and nothing
+is saved. The scale goes back to 1 before the next agent step. A press on the page that holds it does
+not change the scale, because the page would move under the pointer. While a live view is open, the
+page keeps its full size: a live view frame of a scaled page shows it small in a corner. The first
+capture after a scale change waits for the new frame. `bun scripts/browser-takeover-fit-e2e.ts` covers
+it.
+
 | Event | Tabs |
 | --- | --- |
 | Turn succeeds | Stay open unless the agent called `close_tab`. |

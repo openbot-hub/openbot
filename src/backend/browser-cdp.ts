@@ -166,6 +166,9 @@ const REQUEST_POLL_MS = 25;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
+const NEXT_FRAME_SCRIPT =
+  "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))";
+const NEXT_FRAME_WAIT_MS = 500;
 const DROP_FRAME_SCRIPT = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))";
 const NEW_PAGE_MS = 1_500;
 const NEW_PAGE_FRAME_SCRIPT = `performance.now() - (performance.getEntriesByType("navigation")[0]?.responseStart ?? 0) < ${NEW_PAGE_MS} && ${DROP_FRAME_SCRIPT}`;
@@ -565,6 +568,10 @@ export class BrowserCdpEngine {
   #location: BrowserLocation | null = null;
   #locationApplied = false;
   readonly #viewViewports: Array<{ width: number; height: number }> = [];
+  #userPanel: { width: number; height: number } | null = null;
+  #liveViews = 0;
+  #sentScale = 1;
+  #sentScaleDrawn = true;
   #navigationGeneration = 0;
   #documentGeneration = 0;
   #readyDocument = -1;
@@ -2970,9 +2977,10 @@ export class BrowserCdpEngine {
       cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
     }
     return yield* Effect.gen({ self: this }, function* () {
+      yield* this.#waitForPageScale(send);
       let image = this.#tabRecording
         ? yield* this.#recordingCaptureEffect(send, clip)
-        : yield* browserCall(() => this.#contents.capturePage(clip));
+        : yield* browserCall(() => this.#contents.capturePage(clip ?? this.#fittedArea()));
       if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
       const viewport = cssSize;
       if (environment && !fill && !clip && !this.#tabRecording && !sameShape(image.getSize(), viewport)) {
@@ -3058,6 +3066,14 @@ export class BrowserCdpEngine {
       this.#viewViewports.splice(this.#viewViewports.indexOf(viewport), 1);
       return true;
     };
+    this.#liveViews += 1;
+    let countsAsLiveView = true;
+    const releaseLiveView = () => {
+      if (!countsAsLiveView) return false;
+      countsAsLiveView = false;
+      this.#liveViews -= 1;
+      return this.pageScale !== 1;
+    };
     let watchesDialogs = options.watchDialogs === true;
     if (watchesDialogs) this.#viewDialogWatches += 1;
     const releaseDialogWatch = () => {
@@ -3118,7 +3134,8 @@ export class BrowserCdpEngine {
                         this.#contents.debugger.off("detach", onDetach);
                         if (!stopRequested) return;
                         yield* send("Page.stopScreencast").pipe(Effect.ignore);
-                        if (!releaseViewport()) return;
+                        const viewportReleased = releaseViewport();
+                        if (!releaseLiveView() && !viewportReleased) return;
                         const environment = this.#appliedEnvironment(this.#environment);
                         yield* (
                           environment
@@ -3137,6 +3154,7 @@ export class BrowserCdpEngine {
             Effect.sync(() => {
               pacer.stop();
               releaseViewport();
+              releaseLiveView();
               releaseDialogWatch();
             }),
           ),
@@ -4651,6 +4669,11 @@ export class BrowserCdpEngine {
     send: SendCommand,
     environment: BrowserEnvironment,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    const scale = this.#panelScale(environment);
+    if (scale !== this.#sentScale) {
+      this.#sentScale = scale;
+      this.#sentScaleDrawn = false;
+    }
     if (environment.viewport.mode === "fill") {
       yield* send("Emulation.clearDeviceMetricsOverride");
     } else {
@@ -4661,6 +4684,7 @@ export class BrowserCdpEngine {
         mobile: false,
         screenWidth: environment.viewport.width,
         screenHeight: environment.viewport.height,
+        scale,
       });
     }
     const features: Array<{ name: string; value: string }> = [];
@@ -4678,6 +4702,46 @@ export class BrowserCdpEngine {
     yield* send("Emulation.clearDeviceMetricsOverride");
     yield* send("Emulation.setEmulatedMedia", { features: [] });
   });
+
+  setUserPanel(panel: { width: number; height: number } | null): boolean {
+    const before = this.pageScale;
+    this.#userPanel = panel;
+    return this.pageScale !== before;
+  }
+
+  readonly refreshEnvironment = Effect.fn("BrowserCdp.refreshEnvironment")(function* (this: BrowserCdpEngine) {
+    yield* this.#leaseEffect(() => Effect.void, false);
+  });
+
+  readonly #waitForPageScale = Effect.fn("BrowserCdp.waitForPageScale")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    if (this.#sentScaleDrawn) return;
+    const contextId = yield* automationContextId(send);
+    yield* send("Runtime.evaluate", { expression: NEXT_FRAME_SCRIPT, contextId, awaitPromise: true }).pipe(
+      Effect.timeoutOption(NEXT_FRAME_WAIT_MS),
+    );
+    this.#sentScaleDrawn = true;
+  });
+
+  #fittedArea(): Electron.Rectangle | undefined {
+    const scale = this.pageScale;
+    const viewport = this.#appliedEnvironment(this.#environment)?.viewport;
+    if (scale === 1 || !viewport) return undefined;
+    return { x: 0, y: 0, width: Math.floor(viewport.width * scale), height: Math.floor(viewport.height * scale) };
+  }
+
+  get pageScale(): number {
+    const environment = this.#appliedEnvironment(this.#environment);
+    return environment ? this.#panelScale(environment) : 1;
+  }
+
+  #panelScale({ viewport }: BrowserEnvironment): number {
+    const panel = this.#userPanel;
+    if (!panel || this.#liveViews > 0 || viewport.mode === "fill") return 1;
+    return Math.min(1, panel.width / viewport.width, panel.height / viewport.height);
+  }
 
   #appliedEnvironment(environment: BrowserEnvironment | null): BrowserEnvironment | null {
     const viewport = this.#viewViewports.at(-1);
