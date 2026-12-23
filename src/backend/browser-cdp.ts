@@ -4718,9 +4718,12 @@ export class BrowserCdpEngine {
     send: SendCommand,
   ) {
     if (this.#sentScaleDrawn) return;
-    const contextId = yield* automationContextId(send);
-    yield* send("Runtime.evaluate", { expression: NEXT_FRAME_SCRIPT, contextId, awaitPromise: true }).pipe(
+    yield* automationContextId(send).pipe(
+      Effect.flatMap((contextId) =>
+        send("Runtime.evaluate", { expression: NEXT_FRAME_SCRIPT, contextId, awaitPromise: true }),
+      ),
       Effect.timeoutOption(NEXT_FRAME_WAIT_MS),
+      Effect.ignore,
     );
     this.#sentScaleDrawn = true;
   });

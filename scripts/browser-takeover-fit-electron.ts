@@ -186,6 +186,26 @@ async function main(): Promise<void> {
     assert.deepEqual(await takeHits(contents), ["submit"]);
     recordCases("take-over-shows-the-whole-page", "agent-click-after-release-lands");
 
+    phase("busy-agent");
+    let stepEnded = false;
+    const step = tool(
+      "wait_for",
+      { tabId: id, target: { kind: "css", selector: "#never" }, timeoutMs: 20_000 },
+      { onUserControl: () => Effect.succeed({ success: true, contentItems: [] }) },
+    ).finally(() => {
+      stepEnded = true;
+    });
+    await until("the agent step to start", () => host.getControlState().sessions.length > 0);
+    const taken = runCauseEffect(host.takeUserControl(id, { kind: "local" }));
+    await untilClicked(contents, fitIn(PANEL));
+    assert.equal(stepEnded, false, "The page was fitted only after the agent step.");
+    await contents.executeJavaScript(
+      "document.body.append(Object.assign(document.createElement('p'), { id: 'never', textContent: 'Now' }))",
+    );
+    await Promise.all([step, taken]);
+    host.releaseUserControl(id);
+    recordCases("take-over-during-an-agent-step-scales-at-once");
+
     phase("press");
     press(contents, { x: 100, y: 100 }, 1);
     await until("the press to hold the page", () => host.listTabs().some((tab) => tab.id === id && tab.userControl));

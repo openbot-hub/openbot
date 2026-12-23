@@ -1971,22 +1971,24 @@ export class BrowserHost {
     tabId: string,
     holder: BrowserUserControlHolder,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    yield* this.#holdTab(tabId, holder);
-    this.#fitHeldPage();
+    yield* this.#holdTab(tabId, holder, null);
   }).bind(this);
 
   readonly #holdTab = Effect.fn("BrowserHost.holdTab")(function* (
     this: BrowserHost,
     tabId: string,
     holder: BrowserUserControlHolder,
+    pressedDuring: ReadonlyMap<string, string> | null,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
     this.#pressHolds.delete(tabId);
-    if (this.#userControlTabIds.has(tabId)) return;
+    if (this.#userControlTabIds.has(tabId)) return this.#fitHeldPage();
     tab.engine.invalidateReferences();
     this.#userControlTabIds.set(tabId, holder);
+    if (pressedDuring) this.#pressHolds.set(tabId, new Map(pressedDuring));
+    this.#fitHeldPage();
     stopCookieBanners(tab.contents);
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
@@ -2158,8 +2160,7 @@ export class BrowserHost {
       this.#userControlTabIds.has(tab.id)
     )
       return;
-    void runCauseEffect(this.#holdTab(tab.id, { kind: "local" })).catch(() => undefined);
-    if (this.#userControlTabIds.has(tab.id)) this.#pressHolds.set(tab.id, new Map(turns));
+    void runCauseEffect(this.#holdTab(tab.id, { kind: "local" }, turns)).catch(() => undefined);
   }
 
   #releasePressHoldsOutOfView(): void {
@@ -5317,34 +5318,13 @@ export class BrowserHost {
     const tab = this.#shownHeldTab();
     const previous = this.#fittedTab;
     this.#fittedTab = tab;
-    if (previous && previous !== tab && !previous.closing && previous.engine.setUserPanel(null))
-      this.#refreshPageScale(previous, previous.engine.refreshEnvironment());
-    if (!tab || tab.panelFitQueued) return;
-    tab.panelFitQueued = true;
-    this.#refreshPageScale(
-      tab,
-      enqueueTabOperation(
-        tab,
-        (_tab, keepQueueBlocked) => {
-          tab.panelFitQueued = false;
-          const { width, height } = tab.view.getBounds();
-          if (!tab.engine.setUserPanel(this.#shownHeldTab() === tab ? { width, height } : null)) return Effect.void;
-          return boundEngineOperation(
-            tab,
-            tab.engine.refreshEnvironment(),
-            10_000,
-            "Browser environment change timed out.",
-            keepQueueBlocked,
-          );
-        },
-        true,
-      ),
-    );
+    if (previous && previous !== tab) this.#fitPageTo(previous, null);
+    if (tab) this.#fitPageTo(tab, tab.view.getBounds());
   }
 
-  #refreshPageScale(tab: BrowserHostTab, work: Effect.Effect<void, BrowserOperationError>): void {
-    void runCauseEffect(work).catch((error) => {
-      tab.panelFitQueued = false;
+  #fitPageTo(tab: BrowserHostTab, panel: Rectangle | null): void {
+    if (tab.closing || !tab.engine.setUserPanel(panel)) return;
+    void runCauseEffect(tab.engine.refreshEnvironment()).catch((error) => {
       if (!tab.closing) logger.warn("Unable to fit the browser page to its panel", { error: toLogValue(error) });
     });
   }

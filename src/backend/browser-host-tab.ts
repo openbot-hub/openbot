@@ -61,7 +61,6 @@ export interface BrowserHostTab {
   queue: Deferred.Deferred<void>;
   scope: Scope.Closeable;
   pendingOperations: number;
-  panelFitQueued?: boolean;
   opening?: boolean;
   crashes?: number;
   endingSilentPage?: boolean;
