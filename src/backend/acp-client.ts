@@ -312,6 +312,8 @@ const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
 const idleStoppedSessions = new Set<string>();
 
+const unsentPrompts = new Map<string, ContentBlock[]>();
+
 type StoppedSessionPrompts = Pick<AcpThread, "instructionsSent" | "contextUsed" | "promptsSinceInstructions">;
 
 const STOPPED_SESSION_PROMPTS_LIMIT = 200;
@@ -1343,7 +1345,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#threads.forget(sessionId);
     this.#turnContext.forget(sessionId);
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
-    if (!resumes) this.#answeredModels.delete(sessionId);
+    if (!resumes) {
+      this.#answeredModels.delete(sessionId);
+      unsentPrompts.delete(sessionId);
+    }
     const thread = this.#threads.get(sessionId);
     if (thread) {
       this.#showCommandWait(thread, false);
@@ -1381,6 +1386,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #forgetMissingSession(sessionId: string): void {
     this.#threads.forget(sessionId);
     this.#turnContext.forget(sessionId);
+    unsentPrompts.delete(sessionId);
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
     this.#answeredModels.delete(sessionId);
     idleStoppedSessions.delete(sessionId);
@@ -3291,6 +3297,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       thread.instructionsSent = thread.developerInstructions;
       thread.promptsSinceInstructions = 1;
     }
+    if (!command) {
+      blocks.unshift(...(unsentPrompts.get(thread.id) ?? []));
+      unsentPrompts.delete(thread.id);
+    }
     thread.wakesAfterCommands = isRecord(params) && params.wakeAfterCommands === true;
     const turn = this.#beginTurn(thread, turnId, {
       unprompted: false,
@@ -3501,8 +3511,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (yield* this.#awaitMcpStartup(thread, turn)) {
         if (thread.activeTurn !== turn || turn.completing) return;
         if (turn.stopped) {
-          thread.instructionsSent = null;
-          this.#turnContext.resend(thread.id);
+          const first = prompt[0];
+          if (first?.type !== "text" || !isSlashCommand(first.text)) unsentPrompts.set(thread.id, prompt);
           return yield* this.#completeTurn(thread, turn, "interrupted", null);
         }
       }

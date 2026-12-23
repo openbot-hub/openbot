@@ -16,6 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-mcp-startup-wai
 const NL = String.fromCharCode(10);
 const CONNECTING_NOTE = "MCP servers currently connecting";
 const STARTUP_WAIT_MS = 10_000;
+const FIRST_MESSAGE = "Does Notion work?";
 const INSTRUCTIONS = "Always answer in one sentence.";
 
 interface CaseReport {
@@ -27,7 +28,12 @@ interface CaseReport {
   status: string | null;
   connectingNoteSent: boolean;
   steerRefusal?: string | null;
-  afterStop?: { status: string | null; instructionsSent: boolean; connectingNoteSent: boolean };
+  afterStop?: {
+    status: string | null;
+    instructionsSent: boolean;
+    stoppedMessageSent: boolean;
+    connectingNoteSent: boolean;
+  };
 }
 
 interface Report {
@@ -176,7 +182,7 @@ async function runCase(
   cli: AgentCliInfo,
   servers: McpServerConfig[],
   workspace: string,
-  action: "none" | "stop" | "steer" = "none",
+  action: "none" | "stop" | "stop then other chat" | "steer" = "none",
 ): Promise<CaseReport> {
   mcpDelayMs = delayMs;
   mcpReadyAt = null;
@@ -190,9 +196,10 @@ async function runCase(
   client.start();
   const thread = await startThread(client, { cwd: workspace, developerInstructions: INSTRUCTIONS });
   const startedAt = Date.now();
-  const stopped = action === "stop" ? stopWhenStarted(client, thread) : Promise.resolve();
+  const stops = action === "stop" || action === "stop then other chat";
+  const stopped = stops ? stopWhenStarted(client, thread) : Promise.resolve();
   const steered = action === "steer" ? steerWhenStarted(client, thread) : Promise.resolve(undefined);
-  const turn = await runTurn(client, thread, { text: "Does Notion work?", timeoutMs: 60_000 });
+  const turn = await runTurn(client, thread, { text: FIRST_MESSAGE, timeoutMs: 60_000 });
   await stopped;
   const steerRefusal = await steered;
   const turnMs = Date.now() - startedAt;
@@ -207,11 +214,17 @@ async function runCase(
     connectingNoteSent: modelRequests.some((request) => request.body.includes(CONNECTING_NOTE)),
     ...(steerRefusal === undefined ? {} : { steerRefusal }),
   };
-  if (action === "stop") {
+  if (stops) {
+    if (action === "stop then other chat") {
+      const other = await startThread(client, { cwd: workspace });
+      assert.equal((await runTurn(client, other, { text: "Hello.", timeoutMs: 60_000 })).status, "completed");
+      modelRequests.length = 0;
+    }
     const next = await runTurn(client, thread, { text: "Try again.", timeoutMs: 60_000 });
     result.afterStop = {
       status: next.status,
       instructionsSent: modelRequests.some((request) => request.body.includes(INSTRUCTIONS)),
+      stoppedMessageSent: modelRequests.some((request) => request.body.includes(FIRST_MESSAGE)),
       connectingNoteSent: modelRequests.some((request) => request.body.includes(CONNECTING_NOTE)),
     };
   }
@@ -287,11 +300,23 @@ try {
   assert.equal(interrupted.status, "interrupted");
   assert.ok(interrupted.turnMs < 2_000, "Stop ends the wait at once.");
   assert.equal(interrupted.firstModelRequestAfterMs, null, "A stopped message is not sent to the model.");
-  assert.deepEqual(
-    interrupted.afterStop,
-    { status: "completed", instructionsSent: true, connectingNoteSent: false },
-    "The message after Stop carries the instructions and waits for the server.",
+  const nothingLost = {
+    status: "completed",
+    instructionsSent: true,
+    stoppedMessageSent: true,
+    connectingNoteSent: false,
+  };
+  assert.deepEqual(interrupted.afterStop, nothingLost, "The next message carries all of the unsent prompt and waits.");
+
+  const closed = await runCase(
+    "Stop, then a turn in another chat closes this one",
+    2_000,
+    cli,
+    [server],
+    workspace,
+    "stop then other chat",
   );
+  assert.deepEqual(closed.afterStop, nothingLost, "The unsent prompt stays when the idle session closes.");
 
   const steered = await runCase("Steer while the server connects", 3_000, cli, [server], workspace, "steer");
   assert.equal(steered.status, "completed");
