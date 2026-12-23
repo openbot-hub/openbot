@@ -737,6 +737,7 @@ export interface AcpProviderOptions {
   hostedPlan?: boolean | undefined;
   signInMessage: string;
   servesModel?: ((modelId: string) => boolean) | undefined;
+  siblingsWork?: () => boolean;
   mcpServers?: McpServerSource | undefined;
   fitImage?: ImageFitter | null | undefined;
   turnStallMs?: number;
@@ -1332,6 +1333,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const thread = this.#threads.get(id);
       return thread && (thread.workHold || this.#heldByBackgroundSubagent(thread) || this.#watchesBackground(thread));
     });
+  }
+
+  worksOnTurn(): boolean {
+    return (
+      this.#startingThreads.size > 0 ||
+      this.#openingTurns.size > 0 ||
+      [...this.#threads.ids()].some((id) => this.#threads.get(id)?.activeTurn)
+    );
   }
 
   runsTurn(externalThreadId: string, turnId: string): boolean {
@@ -3943,6 +3952,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         provider: this.provider,
         refusals: stopped.refusals,
       });
+      if (this.options.siblingsWork?.()) return Effect.void;
       return this.#endFailingProcess(
         threadId,
         sourceText("error.provider.acpStopUnfinished", { provider: this.#label }),

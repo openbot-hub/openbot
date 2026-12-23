@@ -9,11 +9,12 @@ import { requireProviderDriver } from "../src/backend/provider-drivers";
 const out = resolve(import.meta.dirname, "../.openbot-build/hermes-stop-busy-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-hermes-stop-busy-"));
 const logPath = join(root, "hermes.jsonl");
+const releasePath = join(root, "release");
 
 const fixtureSource = String.raw`
 const fs = require("node:fs");
 const readline = require("node:readline");
-const [logPath] = process.argv.slice(2);
+const [logPath, releasePath] = process.argv.slice(2);
 const log = (entry) => fs.appendFileSync(logPath, JSON.stringify({ pid: process.pid, ...entry }) + "\n");
 const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 let opened = 0;
@@ -45,6 +46,17 @@ function handle(message) {
       log({ event: "hang", sessionId: message.params.sessionId });
       return;
     }
+    if (text.includes("Work until the release.")) {
+      log({ event: "sibling-work", sessionId: message.params.sessionId });
+      const timer = setInterval(() => {
+        if (!fs.existsSync(releasePath)) return;
+        clearInterval(timer);
+        reply({ stopReason: "end_turn" });
+      }, 50);
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: message.params.sessionId,
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done" } } } });
+      return;
+    }
     send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: message.params.sessionId,
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } });
     log({ event: "answer", sessionId: message.params.sessionId });
@@ -66,7 +78,7 @@ lines.on("line", (line) => {
 
 interface LogEntry {
   pid: number;
-  event: "start" | "session" | "busy" | "load" | "hang" | "answer" | "cancel-ignored";
+  event: "start" | "session" | "busy" | "load" | "hang" | "sibling-work" | "answer" | "cancel-ignored";
   sessionId?: string;
 }
 
@@ -83,6 +95,7 @@ const report: {
   stoppedStatus: string | null;
   refusals: Refusal[];
   stuckPid: number | null;
+  siblingTurnStatus: string | null;
   stuckProcessEnded: boolean;
   exitMessage: string | null;
   recoveryPid: number | null;
@@ -95,6 +108,7 @@ const report: {
   stoppedStatus: null,
   refusals: [],
   stuckPid: null,
+  siblingTurnStatus: null,
   stuckProcessEnded: false,
   exitMessage: null,
   recoveryPid: null,
@@ -155,14 +169,22 @@ async function startTurn(client: AgentClient, threadId: string, model: string, t
   );
 }
 
+async function openThread(client: AgentClient, model: string): Promise<string> {
+  const opened = await runCauseEffect(client.request("thread/start", { cwd: root, model }, (value) => value));
+  const threadId = isRecord(opened) ? getString(opened.thread, "id") : null;
+  if (!threadId) throw new Error("thread/start did not return an id.");
+  return threadId;
+}
+
 const model = "hermes/default";
+const siblingModel = "sibling/default";
 const clients: AgentClient[] = [];
 try {
   await writeFile(join(root, "fixture.cjs"), fixtureSource);
   const folder = join(root, "hermes-agent");
   await mkdir(folder);
   const command = join(folder, "hermes");
-  const args = [process.execPath, join(root, "fixture.cjs"), logPath];
+  const args = [process.execPath, join(root, "fixture.cjs"), logPath, releasePath];
   await writeFile(command, `#!/bin/sh\nexec ${args.map(shellQuote).join(" ")}\n`);
   await chmod(command, 0o700);
   const startClient = () => {
@@ -173,7 +195,8 @@ try {
         apiKey: () => null,
         customProviders: () => [],
         mcpServers: () => [],
-        customAgents: () => [{ id: "hermes", name: "hermes", command, args: [], env: [], usagePrompt: null }],
+        customAgents: () =>
+          ["hermes", "sibling"].map((id) => ({ id, name: id, command, args: [], env: [], usagePrompt: null })),
       },
       undefined,
     );
@@ -186,9 +209,7 @@ try {
     report.exitMessage = error.message;
   });
 
-  const opened = await runCauseEffect(agentClient.request("thread/start", { cwd: root, model }, (value) => value));
-  const threadId = isRecord(opened) ? getString(opened.thread, "id") : null;
-  if (!threadId) throw new Error("thread/start did not return an id.");
+  const threadId = await openThread(agentClient, model);
   report.threadId = threadId;
 
   const stopped = turnEnd(agentClient, threadId, 30_000);
@@ -202,8 +223,11 @@ try {
   await runCauseEffect(agentClient.request("turn/interrupt", { threadId }, (value) => value));
   report.stoppedStatus = await stopped;
   const stoppedAt = Date.now();
+  const siblingThread = await openThread(agentClient, siblingModel);
+  const siblingEnd = turnEnd(agentClient, siblingThread, 90_000).catch((failure: unknown) => String(failure));
+  await startTurn(agentClient, siblingThread, siblingModel, "Work until the release.");
 
-  for (let attempt = 1; attempt <= 4; attempt += 1) {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
     if (attempt === 4) await new Promise((resolveWait) => setTimeout(resolveWait, stoppedAt + 41_000 - Date.now()));
     const busyBefore = (await readLog()).filter((entry) => entry.event === "busy").length;
     const error = await startTurn(agentClient, threadId, model, "Hello again.").then(
@@ -215,13 +239,17 @@ try {
       async () => ((await readLog()).filter((entry) => entry.event === "busy").length > busyBefore ? true : null),
       10_000,
     );
-    if (attempt === 4) await waitFor("Stuck process end", () => (running(hang.pid) ? null : true), 10_000);
+    if (attempt === 5) await waitFor("Stuck process end", () => (running(hang.pid) ? null : true), 10_000);
     report.refusals.push({
       attempt,
       error,
       secondsAfterStop: Math.round((Date.now() - stoppedAt) / 1000),
       processRunningAfter: running(hang.pid),
     });
+    if (attempt === 4) {
+      await writeFile(releasePath, "");
+      report.siblingTurnStatus = await siblingEnd;
+    }
   }
   report.stuckProcessEnded = !running(hang.pid);
 
@@ -250,11 +278,13 @@ try {
   report.passed =
     report.errors.length === 0 &&
     report.stoppedStatus === "interrupted" &&
-    report.refusals.length === 4 &&
+    report.refusals.length === 5 &&
     report.refusals.every((refusal) => refusal.error !== "turn started") &&
     report.refusals[0]?.processRunningAfter === true &&
     report.refusals[1]?.processRunningAfter === true &&
     report.refusals[2]?.processRunningAfter === true &&
+    report.refusals[3]?.processRunningAfter === true &&
+    report.siblingTurnStatus === "completed" &&
     report.stuckProcessEnded &&
     report.exitMessage === "hermes did not finish a stopped turn, so OpenBot ended its process." &&
     report.recoveryTurnStatus === "completed" &&
