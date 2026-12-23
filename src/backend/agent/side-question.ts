@@ -53,7 +53,7 @@ export function chatTranscript(
     characters += text.length;
     const from =
       message.author === "user"
-        ? routineSender && message.source === "routine"
+        ? routineSender && (message.source === "routine" || message.itemType === "routine")
           ? routineSender
           : (message.senderMember?.name ?? "User")
         : message.senderAgentId
