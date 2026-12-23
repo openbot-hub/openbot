@@ -153,6 +153,10 @@ export const messages = defineMessages("error.agent", {
   "error.agent.stopBeforeDelete": "Stop the agent and cancel its queued messages before deleting it.",
   "error.agent.setupGuideProtected": "You can hide or move the OpenBot agent. You cannot delete it.",
   "error.agent.deleteIncomplete": "The agent data could not be removed completely. Retry deleting the agent.",
+  "error.agent.deleteDataDamaged":
+    "The OpenBot data on the computer that runs this agent is damaged, so the agent could not be deleted. Trying again will not help. Some files of this agent may already be gone. Keep a copy of the OpenBot data folder on that computer.",
+  "error.agent.deleteRepairLater":
+    "The OpenBot data on the computer that runs this agent is damaged, and OpenBot could not repair it now. The agent was not deleted, but some of its files may already be gone. Make sure that the computer has free disk space and is not busy, then delete the agent again later.",
   "error.agent.deleteFolderInUse":
     "Work of another agent still uses this agent's folder. Delete this agent again when that work ends, or after you restart OpenBot.",
   "error.agent.deleteFolderLocked":

@@ -178,6 +178,10 @@ export const messages = {
     "Du kannst den OpenBot-Agenten ausblenden oder verschieben. Du kannst ihn nicht löschen.",
   "error.agent.deleteIncomplete":
     "Die Agentendaten konnten nicht vollständig entfernt werden. Versuche erneut, den Agenten zu löschen.",
+  "error.agent.deleteDataDamaged":
+    "Die OpenBot-Daten auf dem Computer, auf dem dieser Agent läuft, sind beschädigt. Deshalb konnte der Agent nicht gelöscht werden. Ein neuer Versuch hilft nicht. Einige Dateien dieses Agenten sind vielleicht schon entfernt. Bewahre eine Kopie des OpenBot-Datenordners auf diesem Computer auf.",
+  "error.agent.deleteRepairLater":
+    "Die OpenBot-Daten auf dem Computer, auf dem dieser Agent läuft, sind beschädigt, und OpenBot konnte sie jetzt nicht reparieren. Der Agent wurde nicht gelöscht, aber einige seiner Dateien sind vielleicht schon entfernt. Stelle sicher, dass der Computer freien Speicherplatz hat und nicht ausgelastet ist, und lösche den Agenten später erneut.",
   "error.agent.deleteFolderInUse":
     "Die Arbeit eines anderen Agenten nutzt noch den Ordner dieses Agenten. Lösche den Agenten erneut, wenn diese Arbeit endet, oder nach einem Neustart von OpenBot.",
   "error.agent.deleteFolderLocked":

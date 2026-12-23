@@ -153,6 +153,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "Silmeden önce ajanı durdurun ve sıradaki mesajlarını iptal edin.",
   "error.agent.setupGuideProtected": "OpenBot ajanını gizleyebilir veya taşıyabilirsiniz. Silemezsiniz.",
   "error.agent.deleteIncomplete": "Ajan verileri tamamen kaldırılamadı. Ajanı silmeyi yeniden deneyin.",
+  "error.agent.deleteDataDamaged":
+    "Bu ajanın çalıştığı bilgisayardaki OpenBot verileri hasarlı, bu yüzden ajan silinemedi. Yeniden denemek işe yaramaz. Bu ajanın bazı dosyaları zaten silinmiş olabilir. O bilgisayardaki OpenBot veri klasörünün bir kopyasını saklayın.",
+  "error.agent.deleteRepairLater":
+    "Bu ajanın çalıştığı bilgisayardaki OpenBot verileri hasarlı ve OpenBot bunları şu anda onaramadı. Ajan silinmedi, ancak bazı dosyaları zaten silinmiş olabilir. Bilgisayarda boş disk alanı olduğundan ve bilgisayarın yoğun olmadığından emin olun, sonra ajanı daha sonra tekrar silin.",
   "error.agent.deleteFolderInUse":
     "Başka bir ajanın işi bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde veya OpenBot'u yeniden başlattıktan sonra ajanı tekrar silin.",
   "error.agent.deleteFolderLocked":

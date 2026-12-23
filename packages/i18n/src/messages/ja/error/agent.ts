@@ -166,6 +166,10 @@ export const messages = {
   "error.agent.setupGuideProtected": "OpenBot エージェントは非表示にしたり移動したりできます。削除はできません。",
   "error.agent.deleteIncomplete":
     "エージェントのデータを完全には削除できませんでした。エージェントの削除を再試行してください。",
+  "error.agent.deleteDataDamaged":
+    "このエージェントが動いているコンピューターの OpenBot のデータが破損しているため、エージェントを削除できませんでした。もう一度試しても解決しません。このエージェントの一部のファイルはすでに削除されている可能性があります。そのコンピューターの OpenBot のデータフォルダーのコピーを保管してください。",
+  "error.agent.deleteRepairLater":
+    "このエージェントが動いているコンピューターの OpenBot のデータが破損しており、OpenBot は今それを修復できませんでした。エージェントは削除されていませんが、一部のファイルはすでに削除されている可能性があります。そのコンピューターのディスクに空き容量があり、負荷が高くないことを確認してから、後でもう一度エージェントを削除してください。",
   "error.agent.deleteFolderInUse":
     "別のエージェントの作業がまだこのエージェントのフォルダを使っています。その作業が終わったとき、または OpenBot を再起動したあとに、もう一度削除してください。",
   "error.agent.deleteFolderLocked":
