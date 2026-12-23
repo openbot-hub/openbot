@@ -59,6 +59,9 @@ the [root changelog](../../CHANGELOG.md).
 ### Changed
 
 - New Claude agents use Claude Sonnet 5.6 by default. Agents that you have keep their model.
+- When you delete an agent, the app now says that the server also deletes the provider's history of its
+  chats, when the server does this. Codex only archives its chats. The server must also be on the new
+  version.
 - Android: Google Play now lets you install the app on devices that do not have a rear camera, a
   microphone, location or Bluetooth, such as some tablets and Chromebooks.
 - Connect Google and Outlook apps without copying an address. Before, the browser stopped on a
