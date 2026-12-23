@@ -31,6 +31,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { MACOS_UNRESOLVED_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -77,9 +78,6 @@ const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in in
 const BACKGROUND_REFUSAL_RULE =
   " After background_unavailable, read the window again. If the action did not happen, do only that action again with delivery_mode foreground: turning on Computer Use allows this. Do not say that an app is unavailable before this.";
 
-const MACOS_UNRESOLVED_WINDOW_RULE =
-  " When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
-
 const MACOS_IPHONE_MIRRORING_RULE =
   " iPhone Mirroring ignores clicks and scrolls sent to its window, in both delivery modes, and still answers unverifiable. To tap or scroll on the mirrored iPhone, use scope desktop, which reaches only the main display: when the mirror window is on another display, move it to the main display with set_window_frame, or ask the user in one plain sentence to drag it there. Before each click or scroll, call bring_to_front with the mirror's pid and window_id, because desktop input goes to the window in front. Then take x,y from get_desktop_state, use click or scroll with scope desktop and no pid or window_id, and read the window again.";
 
@@ -95,7 +93,7 @@ function browserTakeoverExample(platform: NodeJS.Platform) {
 
 function inputRefusalRules(platform: NodeJS.Platform, onWayland: boolean, foregroundInput: boolean): string {
   if (platform === "darwin")
-    return MACOS_UNRESOLVED_WINDOW_RULE + MACOS_IPHONE_MIRRORING_RULE + BACKGROUND_REFUSAL_RULE;
+    return ` ${MACOS_UNRESOLVED_WINDOW_RULE}${MACOS_IPHONE_MIRRORING_RULE}${BACKGROUND_REFUSAL_RULE}`;
   if (foregroundInput) return X11_FOREGROUND_RULE;
   return onWayland ? BACKGROUND_REFUSAL_RULE + WAYLAND_FOREGROUND_REFUSAL_RULE : BACKGROUND_REFUSAL_RULE;
 }
