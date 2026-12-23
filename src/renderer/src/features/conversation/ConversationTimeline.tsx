@@ -1245,7 +1245,7 @@ export function ConversationTimeline() {
                   messageId: message()?.id ?? initialMessage.id,
                   agentId: workspaceAgentId(),
                 });
-                const attachedByAgentInTurn = (path: string) => {
+                const attachedElsewhereInTurn = (path: string) => {
                   const turnId = message()?.turnId;
                   const name = linkedFileName(path);
                   return (
@@ -1253,6 +1253,7 @@ export function ConversationTimeline() {
                     timelineMessages().some(
                       (candidate) =>
                         candidate.turnId === turnId &&
+                        candidate.id !== message()?.id &&
                         candidate.author === "agent" &&
                         !candidate.exchange &&
                         (candidate.attachments ?? []).some((attachment) => attachment.name === name),
@@ -1260,7 +1261,7 @@ export function ConversationTimeline() {
                   );
                 };
                 const loadImageFile = (file: MessageImageFile) =>
-                  turnAttachmentsNamed(decodedPath(file.path)).length > 0 || attachedByAgentInTurn(file.path)
+                  turnAttachmentsNamed(decodedPath(file.path)).length > 0 || attachedElsewhereInTurn(file.path)
                     ? Promise.resolve(null)
                     : (messageImageFiles?.load(file, imageScope()) ?? Promise.resolve(null));
                 const writtenFile = (asWritten: string | undefined, path: string) => {
