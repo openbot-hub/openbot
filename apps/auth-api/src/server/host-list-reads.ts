@@ -29,10 +29,15 @@ interface HostListStart {
   readonly bookmark: D1SessionBookmark | null;
   readonly unbookmarked: D1SessionConstraint;
   readonly settles: boolean;
-  readonly noRecentWrites?: true;
+  readonly noRecentWrites: boolean;
 }
 
-const PRIMARY: HostListStart = { bookmark: null, unbookmarked: "first-primary", settles: true };
+const PRIMARY: HostListStart = {
+  bookmark: null,
+  unbookmarked: "first-primary",
+  settles: true,
+  noRecentWrites: false,
+};
 const UNCHANGED_REPLICA: HostListStart = {
   bookmark: null,
   unbookmarked: "first-unconstrained",
@@ -98,9 +103,11 @@ export class HostListReads {
         bookmark: newerAccountBookmark(this.#bookmark, client?.host ?? null),
         unbookmarked: "first-unconstrained",
         settles: true,
+        noRecentWrites: false,
       };
     if (client === null || this.#changedRecently()) return PRIMARY;
-    if (client.host !== null) return { bookmark: client.host, unbookmarked: "first-unconstrained", settles: true };
+    if (client.host !== null)
+      return { bookmark: client.host, unbookmarked: "first-unconstrained", settles: true, noRecentWrites: false };
     return client.main === null ? UNCHANGED_REPLICA : PRIMARY;
   }
 
