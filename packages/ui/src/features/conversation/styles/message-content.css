@@ -983,7 +983,7 @@
 }
 
 .message-code-line {
-  min-height: 20px;
+  min-height: 1lh;
   display: flex;
 }
 

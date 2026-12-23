@@ -10,6 +10,8 @@ import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 
+delete process.env.MIMALLOC_PURGE_DELAY;
+
 const devWatch = { exclude: ["**/node_modules/**"] };
 
 const benchBuild = process.env.OPENBOT_BENCH_BUILD === "1";

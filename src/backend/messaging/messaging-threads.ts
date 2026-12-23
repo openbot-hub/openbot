@@ -1235,7 +1235,7 @@ export class MessagingThreads {
 
   #turnMessages(link: MessagingLink, turnId: string): ConversationMessage[] {
     return this.#database
-      .readConversation(link.agentId, link.threadId)
+      .readTurnConversation(link.agentId, link.threadId, turnId)
       .messages.filter((message) => message.turnId === turnId);
   }
 

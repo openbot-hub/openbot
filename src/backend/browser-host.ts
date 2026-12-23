@@ -338,6 +338,7 @@ const IDLE_TAB_SWEEP_MS = 60_000;
 const MAX_IDLE_AWAKE_TABS = 3;
 const AWAKE_TAB_GRACE_MS = 2 * 60_000;
 const IDLE_TAB_FREEZE_MS = 2 * 60_000;
+const TURN_END_TAB_FREEZE_MS = 15_000;
 const IDLE_TAB_CLOSE_MS = 60 * 60_000;
 const ROOM_TAB_IDLE_MS = 2 * 60_000;
 const UNSENT_TEXT_CHECK_MS = 2_000;
@@ -728,6 +729,8 @@ export class BrowserHost {
   readonly #awakeTabGraceMs: number;
   readonly #lowMemoryTabSleepMs: number;
   readonly #idleTabFreezeMs: number;
+  readonly #turnEndTabFreezeMs: number;
+  readonly #turnEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #idleTabCloseMs: number;
   readonly #roomTabIdleMs: number;
   readonly #runningThreadIds: () => ReadonlySet<string>;
@@ -761,6 +764,7 @@ export class BrowserHost {
         sweepMs: number;
         awakeGraceMs: number;
         freezeMs?: number;
+        turnEndFreezeMs?: number;
         lowMemoryMs?: number;
         closeMs?: number;
         roomMs?: number;
@@ -783,6 +787,10 @@ export class BrowserHost {
       window.on("restore", syncBackgroundWindow);
       window.once("closed", () => this.#closeBackgroundWindow());
     }
+    const wakeSeenTabs = () => this.#wakeSeenTabs();
+    window.on("show", wakeSeenTabs);
+    window.on("restore", wakeSeenTabs);
+    window.on("focus", wakeSeenTabs);
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
@@ -790,6 +798,7 @@ export class BrowserHost {
     this.#awakeTabGraceMs = options.tabSleep?.awakeGraceMs ?? AWAKE_TAB_GRACE_MS;
     this.#lowMemoryTabSleepMs = options.tabSleep?.lowMemoryMs ?? LOW_MEMORY_TAB_SLEEP_MS;
     this.#idleTabFreezeMs = options.tabSleep?.freezeMs ?? IDLE_TAB_FREEZE_MS;
+    this.#turnEndTabFreezeMs = options.tabSleep?.turnEndFreezeMs ?? TURN_END_TAB_FREEZE_MS;
     this.#idleTabCloseMs = options.tabSleep?.closeMs ?? IDLE_TAB_CLOSE_MS;
     this.#roomTabIdleMs = options.tabSleep?.roomMs ?? ROOM_TAB_IDLE_MS;
     this.#runningThreadIds = options.runningThreadIds ?? (() => new Set());
@@ -1063,13 +1072,58 @@ export class BrowserHost {
 
   #throttleHiddenTabs(now: number): void {
     for (const tab of this.#tabs.values()) {
-      if (tab.closing || tab.contents.isDestroyed() || this.#viewShown(tab.view) || this.#tabBusy(tab)) continue;
-      if (!tab.contents.getBackgroundThrottling()) {
-        tab.contents.setBackgroundThrottling(true);
-        this.#setIdleFocus(tab, false);
+      if (tab.closing || tab.contents.isDestroyed()) continue;
+      if (this.#viewSeen(tab.view)) {
+        if (tab.unseenSince !== undefined) this.#unthrottle(tab);
+        continue;
       }
-      if (this.#mayFreeze(tab) && now - tab.lastUsedAt >= this.#idleTabFreezeMs) this.#freeze(tab);
+      if (this.#tabBusy(tab)) continue;
+      const shown = this.#viewShown(tab.view);
+      if (shown && tab.contents.isCurrentlyAudible()) continue;
+      if (shown) tab.unseenSince ??= now;
+      this.#throttle(tab);
+      const idleSince = shown ? (tab.unseenSince ?? now) : tab.lastUsedAt;
+      if (this.#mayFreeze(tab) && now - idleSince >= this.#idleTabFreezeMs) this.#freeze(tab);
     }
+  }
+
+  #freezeTabsAfterTurn(threadId: string): void {
+    clearTimeout(this.#turnEndTimers.get(threadId));
+    const timer = setTimeout(() => {
+      this.#turnEndTimers.delete(threadId);
+      const now = Date.now();
+      const running = this.#runningThreadIds();
+      for (const tab of this.#tabs.values()) {
+        const threadIds = [tab.ownerThreadId, ...(tab.sharedThreadIds ?? [])];
+        if (
+          !threadIds.includes(threadId) ||
+          threadIds.some((id) => id !== null && running.has(id)) ||
+          tab.closing ||
+          tab.contents.isDestroyed() ||
+          tab.contents.isLoading() ||
+          this.#viewShown(tab.view) ||
+          this.#tabBusy(tab) ||
+          tab.activeToolTurns?.size ||
+          now - tab.lastUsedAt < this.#turnEndTabFreezeMs ||
+          !this.#mayFreeze(tab)
+        )
+          continue;
+        this.#throttle(tab);
+        this.#freeze(tab);
+      }
+    }, this.#turnEndTabFreezeMs);
+    timer.unref();
+    this.#turnEndTimers.set(threadId, timer);
+  }
+
+  #wakeSeenTabs(): void {
+    for (const tab of this.#tabs.values()) if (this.#viewSeen(tab.view)) this.#unthrottle(tab);
+  }
+
+  #throttle(tab: BrowserHostTab): void {
+    if (tab.contents.getBackgroundThrottling()) return;
+    tab.contents.setBackgroundThrottling(true);
+    this.#setIdleFocus(tab, false);
   }
 
   #freeze(tab: BrowserHostTab): void {
@@ -1082,7 +1136,7 @@ export class BrowserHost {
       this.#checkUnsentText(tab).pipe(
         Effect.flatMap((answer) =>
           Effect.sync(() => {
-            if (Option.isNone(answer) || this.#viewShown(tab.view) || this.#tabBusy(tab) || !this.#mayFreeze(tab))
+            if (Option.isNone(answer) || this.#viewSeen(tab.view) || this.#tabBusy(tab) || !this.#mayFreeze(tab))
               return;
             this.#setFrozen(tab, true);
           }),
@@ -1115,6 +1169,7 @@ export class BrowserHost {
   });
 
   #unthrottle(tab: BrowserHostTab): void {
+    tab.unseenSince = undefined;
     if (tab.contents.isDestroyed()) return;
     this.#thaw(tab);
     if (!tab.contents.getBackgroundThrottling()) return;
@@ -1280,6 +1335,7 @@ export class BrowserHost {
 
   endControl(threadId: string, turnId: string): void {
     this.#controls.end(threadId, turnId);
+    this.#freezeTabsAfterTurn(threadId);
     for (const tab of this.#tabs.values()) {
       if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
       const turns = this.#pressHolds.get(tab.id);
@@ -4125,6 +4181,8 @@ export class BrowserHost {
     const done = Deferred.makeUnsafe<void, BrowserOperationError>();
     this.#destroying = done;
     clearInterval(this.#idleTabSweep);
+    for (const timer of this.#turnEndTimers.values()) clearTimeout(timer);
+    this.#turnEndTimers.clear();
     for (const timer of this.#downloadStallTimers) clearTimeout(timer);
     this.#downloadStallTimers.clear();
     this.#stopPageChanges();
@@ -5314,6 +5372,14 @@ export class BrowserHost {
   #viewShown(view: WebContentsView): boolean {
     if (this.#callWindows.has(view)) return false;
     return SHOWS_VIEWS_IN_BACKGROUND ? view === this.#attachedView && this.#attachedViewShown : view.getVisible();
+  }
+
+  #viewSeen(view: WebContentsView): boolean {
+    if (!this.#viewShown(view)) return false;
+    const window = this.#window;
+    if (this.#mountedViews.get(view) !== window) return true;
+    if (process.platform === "darwin" && app.isHidden()) return false;
+    return !window.isDestroyed() && window.isVisible() && !window.isMinimized();
   }
 
   #raisePictureInPictureOverlay(): void {
