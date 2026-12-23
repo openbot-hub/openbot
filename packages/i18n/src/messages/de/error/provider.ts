@@ -21,6 +21,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} hat die Verbindung verloren, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpModelLimited":
     "{provider} kann dieses Modell gerade nicht ausführen. Versuche es gleich noch einmal, oder wähle ein anderes Modell.",
+  "error.provider.acpStopUnfinished":
+    "{provider} hat einen gestoppten Durchgang nicht beendet, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpSettingsTimedOut": "{provider} hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
   "error.provider.acpPlanUsedUp":
     "{provider} meldet, dass dein Tarif aufgebraucht ist. Wähle ein anderes Modell oder wechsle zu einem höheren {provider}-Tarif.",
@@ -245,6 +247,10 @@ export const messages = {
     "Codex verwendet auf diesem Computer einen anderen Modellanbieter, und dieser Anbieter verwendet keine ChatGPT-Anmeldung und keinen OpenAI-API-Schlüssel. ChatGPT-Agenten können diesen Anbieter jetzt verwenden. Um dein ChatGPT-Konto zu verwenden, stelle den Modellanbieter von Codex wieder auf OpenAI.",
   "error.provider.signInExpired":
     "Deine Anmeldung bei {provider} ist abgelaufen. Melde dich erneut an, um fortzufahren.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude kann seine Anmeldung nicht erneuern, weil sein Ordner {path} nicht verfügbar ist. Verbinde das Laufwerk mit diesem Ordner oder benenne den Link um, damit Claude einen neuen Ordner anlegen kann. Versuche es dann erneut.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude kann seine Anmeldung nicht erneuern, weil es nicht in seinen Ordner {path} schreiben kann. Gib deinem Benutzerkonto Schreibzugriff auf diesen Ordner und sende deine Nachricht dann erneut.",
   "error.provider.cliActivateFailed": "OpenBot konnte die verwaltete CLI nicht aktivieren.",
   "error.provider.noMainlandChinaSignIn": "{provider} hat keine Anmeldung für Festlandchina.",
   "error.provider.cliNewVersionNotStarted": "Die neue Version ist nicht gestartet.",
@@ -374,6 +380,8 @@ export const messages = {
     "{provider} hat einige Schritte ausgeführt und den Durchgang dann ohne Antwort beendet. Frag den Agenten, was er getan hat, bevor du dieselbe Anfrage noch einmal sendest.",
   "error.provider.stepsWithoutAnswer":
     "{provider} hat einige Schritte ausgeführt, aber nicht geantwortet. Frag den Agenten, was er getan hat, bevor du es noch einmal versuchst.",
+  "error.provider.routineNoReport":
+    "{provider} hat einige Schritte ausgeführt, aber keinen Bericht gesendet. Öffne den Lauf, um zu sehen, was der Agent getan hat, bevor du die Routine noch einmal startest.",
   "error.provider.acpRefusedNoReason": "{provider} hat ohne Antwort aufgehört. Sende die Nachricht erneut.",
   "error.provider.channelNoAnswer":
     "{provider} hat den Durchlauf ohne Antwort beendet. Klicke im Kanal auf „Weiter“, um die Aufgabe erneut auszuführen, oder auf „Neu zuweisen“, um sie einem anderen Mitglied zu geben.",
@@ -596,6 +604,8 @@ export const messages = {
     "OpenCode hat die Anfrage abgelehnt und keinen Grund genannt. Das kann in einem langen Chat oder nach einem Modellwechsel passieren. OpenBot hat eine neue OpenCode-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut. Wenn der Fehler bleibt, wähle ein anderes Modell oder einen niedrigeren Aufwand.",
   "error.provider.opencodeInputRefused":
     "Das Modell hat den Inhalt dieses Chats abgelehnt und keinen Grund genannt. Eine Datei im Chat, etwa ein PDF oder ein Bild, kann die Ursache sein. OpenBot hat eine neue OpenCode-Sitzung mit dem Chatverlauf gestartet. Sende deine Nachricht ohne die Datei erneut oder wähle ein anderes Modell.",
+  "error.provider.opencodeImageRequestCancelled":
+    "Der Modellanbieter hat die Anfrage mit deinem Bild abgebrochen und keinen Grund genannt. OpenBot setzt diesen Chat ohne das Bild fort. Sende deine Nachricht ohne das Bild erneut oder wähle ein Modell, das Bilder lesen kann.",
   "error.provider.opencodeCompactionFailed":
     "Das Modell konnte diesen langen Chat nicht zusammenfassen, um Platz im Kontextfenster zu schaffen. OpenBot hat eine neue OpenCode-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut. Wenn der Fehler bleibt, wähle ein stärkeres Modell.",
   "error.provider.museMcpStartupFault":
