@@ -653,6 +653,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpSignInAppNoServer": "Save this MCP server as a URL server before you add a sign-in app.",
   "error.backend.mcpSignInAppUnavailable": "This computer cannot keep a sign-in app.",
   "error.backend.taskMoveRefused": "Only a message that you sent to this agent alone can run as a task.",
+  "error.backend.archiveThreadsInUse": "These threads are in use again, so they stay open.",
   "error.backend.taskNotFound": "This task is not available.",
   "error.backend.taskClosed": "This task is closed. Open it again to send a message.",
   "error.backend.taskStillRunning": "This task still runs. Wait until it stops, then close it.",

@@ -656,6 +656,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Deze computer kan geen inlogapp bewaren.",
   "error.backend.taskMoveRefused":
     "Alleen een bericht dat je alleen naar deze agent hebt gestuurd, kan als taak draaien.",
+  "error.backend.archiveThreadsInUse": "Deze threads zijn weer in gebruik en blijven dus open.",
   "error.backend.taskNotFound": "Deze taak is niet beschikbaar.",
   "error.backend.taskClosed": "Deze taak is gesloten. Open de taak opnieuw om een bericht te sturen.",
   "error.backend.taskStillRunning": "Deze taak draait nog. Wacht tot de taak stopt en sluit hem dan.",

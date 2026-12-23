@@ -659,6 +659,7 @@ export const messages = {
     "Enregistrez ce serveur MCP comme serveur URL avant d’ajouter une app de connexion.",
   "error.backend.mcpSignInAppUnavailable": "Cet ordinateur ne peut pas conserver d’app de connexion.",
   "error.backend.taskMoveRefused": "Seul un message envoyé uniquement à cet agent peut s’exécuter comme tâche.",
+  "error.backend.archiveThreadsInUse": "Ces fils sont de nouveau utilisés, ils restent donc ouverts.",
   "error.backend.taskNotFound": "Cette tâche n’est pas disponible.",
   "error.backend.taskClosed": "Cette tâche est fermée. Rouvrez-la pour envoyer un message.",
   "error.backend.taskStillRunning": "Cette tâche est toujours en cours. Attendez qu’elle s’arrête, puis fermez-la.",

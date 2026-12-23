@@ -553,6 +553,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "添加登录应用之前，请先把此 MCP 服务器保存为 URL 服务器。",
   "error.backend.mcpSignInAppUnavailable": "这台电脑无法保存登录应用。",
   "error.backend.taskMoveRefused": "只有你单独发给此智能体的消息才能作为任务运行。",
+  "error.backend.archiveThreadsInUse": "这些话题又在使用中，因此保持打开。",
   "error.backend.taskNotFound": "此任务不可用。",
   "error.backend.taskClosed": "该任务已关闭。请重新打开它，再发送消息。",
   "error.backend.taskStillRunning": "此任务仍在运行。请等它停止后再关闭。",

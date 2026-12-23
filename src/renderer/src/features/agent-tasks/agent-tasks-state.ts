@@ -901,6 +901,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  async function reopenTasks(agentId: string, taskIds: readonly string[]): Promise<void> {
+    for (const taskId of taskIds) if (!(await reopenTask(agentId, taskId))) return;
+  }
+
   async function renameTask(agentId: string, taskId: string, title: string): Promise<boolean> {
     const done = await runAction(
       () => port().renameTask({ agentId, taskId, title }),
@@ -1100,6 +1104,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     reorderQueue,
     closeTask,
     reopenTask,
+    reopenTasks,
     renameTask,
     deleteTask,
     canDeleteMessage,

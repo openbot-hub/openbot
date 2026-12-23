@@ -1220,6 +1220,14 @@ desktop, the web client and the mobile app turn these buttons off for a member a
 transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
 on; the host refuses the answer, and the card shows the reason.
 
+`ui-block-archive-threads-v1` (`team-protocol/ui-block-archive-threads-v1.ts`, protocol 10 only) adds
+`archiveThreads` (the ID, title and last activity of each thread) to the confirm block of `archive_threads`
+in the same way (`withUiBlockArchiveThreads`, `addUiBlockArchiveThreads`). The desktop and the web client
+show these rows, and after the approval Undo, which reopens the threads through `agent-tasks-v1`. One
+payload has at most 64 KiB of them, and the newest cards keep theirs. The mobile app, and a client that
+gets no rows, show the plain confirm block with the titles as its preview; it can approve too. A member who
+can chat with the agent may approve, as with Archive in the thread menu.
+
 `reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
 agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
 turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same

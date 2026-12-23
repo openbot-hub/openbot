@@ -593,6 +593,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "יש לשמור את שרת ה-MCP הזה כשרת URL לפני הוספת אפליקציית התחברות.",
   "error.backend.mcpSignInAppUnavailable": "המחשב הזה אינו יכול לשמור אפליקציית התחברות.",
   "error.backend.taskMoveRefused": "רק הודעה ששלחת לסוכן הזה לבדו יכולה לרוץ כמשימה.",
+  "error.backend.archiveThreadsInUse": "השרשורים האלה שוב בשימוש, ולכן הם נשארים פתוחים.",
   "error.backend.taskNotFound": "המשימה הזו אינה זמינה.",
   "error.backend.taskClosed": "המשימה הזו סגורה. יש לפתוח אותה שוב כדי לשלוח הודעה.",
   "error.backend.taskStillRunning": "המשימה הזו עדיין רצה. יש להמתין עד שתיעצר ואז לסגור אותה.",

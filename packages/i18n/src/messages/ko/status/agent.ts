@@ -221,6 +221,8 @@ export const messages = {
   "status.agent.compactionContinues": "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겼어요. 에이전트가 계속해요.",
   "status.agent.providerExitContinues": "에이전트가 답변을 끝내기 전에 멈췄어요. 에이전트가 계속해요.",
   "status.agent.branchTitle": "분기된 채팅",
+  "status.agent.archiveThreads.title": { other: "완료된 스레드 {count}개를 보관할까요?" },
+  "status.agent.archiveThreads.archive": "보관",
   "status.agent.gmailSend.title": "이 이메일을 보낼까요?",
   "status.agent.gmailSend.from": "보낸 사람",
   "status.agent.gmailSend.to": "받는 사람",

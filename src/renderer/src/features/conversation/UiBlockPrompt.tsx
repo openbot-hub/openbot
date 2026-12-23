@@ -12,7 +12,8 @@ import {
   uiBlockOutcomeText,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
-import { localizeGmailSendCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source";
+import { ArchiveThreadsCard } from "@openbot/ui/features/conversation/ArchiveThreadsCard";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { UiBlockingBlock } from "@openbot/ui/features/conversation/ui-blocks/UiBlockingBlock";
@@ -21,11 +22,12 @@ import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
-import type { ConversationProps, PromptAnswer } from "./conversation-types";
+import type { ConversationProps, ConversationThreads, PromptAnswer } from "./conversation-types";
 
 export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   block: ConversationUiBlock;
   agentId?: string | undefined;
+  threads?: Pick<ConversationThreads, "tasks" | "onRestoreThreads"> | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onAnswer?: PromptAnswer | undefined;
@@ -134,9 +136,9 @@ function createSubmission(props: UiBlockPromptProps) {
 }
 
 export function UiBlockPrompt(props: UiBlockPromptProps) {
-  const { format, sourceText, locale } = useText();
+  const { t, format, sourceText, locale } = useText();
   const shownSpec = createMemo(() =>
-    props.block.spec.type === "confirm" ? localizeGmailSendCard(props.block.spec, locale()) : props.block.spec,
+    props.block.spec.type === "confirm" ? localizeHostCard(props.block.spec, locale()) : props.block.spec,
   );
   const { current, busy, error, send } = createSubmission(props);
   const register = (element: HTMLElement | undefined) => {
@@ -218,6 +220,15 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
   const vaultRequest = (): VaultItemKind | undefined =>
     props.block.vault?.kind ?? (apiKeyRequest() ? "apiKey" : undefined);
 
+  const archiveUndone = () => {
+    const open = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [] : [task.id])));
+    return state().response?.actionId === "archive" && props.block.archiveThreads?.every(({ id }) => open.has(id));
+  };
+  const archivedThreadIds = () => {
+    const closed = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [task.id] : [])));
+    return (props.block.archiveThreads ?? []).flatMap(({ id }) => (closed.has(id) ? [id] : []));
+  };
+
   return (
     <Show when={props.block.health} fallback={vaultOrBlockCard()}>
       {(health) => (
@@ -237,7 +248,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
 
   function vaultOrBlockCard() {
     return (
-      <Show when={vaultRequest()} fallback={uiBlockCard()}>
+      <Show when={vaultRequest()} fallback={archiveOrBlockCard()}>
         {(kind) => (
           <VaultRequestCard
             kind={kind()}
@@ -256,6 +267,29 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
             onSave={props.onAnswer ? saveVaultItem : undefined}
             onSkip={decline()}
             onUnsavedKeyChange={props.onUnsavedKeyChange}
+            elementRef={register}
+          />
+        )}
+      </Show>
+    );
+  }
+
+  function archiveOrBlockCard() {
+    return (
+      <Show when={props.block.archiveThreads} fallback={uiBlockCard()}>
+        {(threads) => (
+          <ArchiveThreadsCard
+            title={shownSpec().title ?? ""}
+            threads={threads()}
+            status={state().status}
+            outcome={archiveUndone() ? t("conversation.threads.archiveCard.undone") : state().outcome}
+            archivedCount={state().response?.actionId === "archive" ? archivedThreadIds().length : 0}
+            busy={busy()}
+            disabled={!props.onAnswer}
+            error={error()}
+            onArchive={() => void respond({ actionId: "archive" })}
+            onCancel={() => void respond({ actionId: "cancel" })}
+            onUndo={props.threads?.onRestoreThreads && (() => props.threads?.onRestoreThreads?.(archivedThreadIds()))}
             elementRef={register}
           />
         )}

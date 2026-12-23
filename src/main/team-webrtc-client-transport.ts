@@ -30,6 +30,7 @@ import {
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
+import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import {
   type TeamProtocolV1CurrentEventControl,
   toWireTeamProtocolV1ClientEvent,
@@ -907,6 +908,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptCloseReasons(body, wire.body);
           addPromptAnsweringAgents(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
+          addUiBlockArchiveThreads(body, wire.body);
           addReplySteps(body, wire.body);
         }
         addVoiceRecordings(body, wire.body);
@@ -2141,6 +2143,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptCloseReasons(decoded.event, frame.payload);
           addPromptAnsweringAgents(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
+          addUiBlockArchiveThreads(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);

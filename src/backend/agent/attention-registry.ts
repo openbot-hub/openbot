@@ -40,6 +40,7 @@ import {
   UI_BLOCK_LIMITS,
   UI_BLOCK_TEXT_ACTION_ID,
   UI_BLOCK_VERSION,
+  type UiArchiveThread,
   type UiBlockAutoAnswer,
   type UiBlockResponse,
   type UiBlockSpec,
@@ -320,8 +321,9 @@ export interface SurfacedUiBlock {
   note?: string;
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
+  archiveThreads?: UiArchiveThread[];
   confirmed?: {
-    sendsEmail: true;
+    sendsEmail?: true;
     actionId: string;
     members?: true;
     run: (responder: PromptResponder | undefined) => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
@@ -4330,7 +4332,7 @@ function adminActionIds({ spec, confirmed }: SurfacedUiBlock): string[] {
 }
 
 function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) {
-  const { blockId, spec, location, vault, health, apiKey } = block;
+  const { blockId, spec, location, vault, health, apiKey, archiveThreads } = block;
   const state: UiBlockState = { status: "pending" };
   if (autoAnswer) state.autoAnswer = autoAnswer;
   const visible: ConversationUiBlock = { blockId, spec, state, version: UI_BLOCK_VERSION };
@@ -4338,6 +4340,7 @@ function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) 
   if (location) visible.location = true;
   if (vault) visible.vault = { kind: vault.kind };
   if (apiKey?.vault) visible.apiKey = true;
+  if (archiveThreads) visible.archiveThreads = archiveThreads;
   const adminOnly = adminActionIds(block);
   if (adminOnly.length > 0) visible.adminActionIds = adminOnly;
   return normalizeConversationUiBlock(visible);

@@ -1648,7 +1648,12 @@ teammate request, has no live side session and waits for no answer, approval or 
 the user (`AgentTasks.#archiveOldestToFreeAPlace`, `AgentTasks.restore`, `waitsForUser` hook). Only when no thread qualifies
 does the start or restore fail. At start and then each hour, the host also archives each such thread with no activity for 14 days (the data retention policy can change this period, see [servers](servers.md))
 (`AgentTasks.archiveIdleThreads`, `IDLE_THREAD_ARCHIVE_MS`); a turn start, a turn end and a restore
-count as activity, reading does not. Routine threads are not part of either. A message to a
+count as activity, reading does not. Routine threads are not part of either. When the user asks, the agent can
+also archive its finished threads with `archive_threads`, also the ones that the user or a routine started
+(#20455). The host keeps only the threads that pass the same idle check, and shows a confirm card with them
+(`OpenBotToolRouter.#archiveThreads`, `archiveThreadsCardSpec`). On approval it checks again and archives
+the ones that are still idle (`AgentTasks.archiveIdle`). The tool does not work in a channel or in an external
+chat, because other people read the titles there. A message to a
 running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
 and the provider steers natively, as in the main chat. Stop interrupts the task turn; close moves
 the task to "Closed" on the phone and to "Archived" on desktop and the web when no message of it waits, starts or runs, and reopen moves it back. Boot recovery registers the task threads and

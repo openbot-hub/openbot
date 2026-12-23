@@ -255,6 +255,11 @@ export const messages = {
     "De verbinding viel weg terwijl de agent zijn context comprimeerde. De agent gaat verder.",
   "status.agent.providerExitContinues": "De agent stopte voordat zijn antwoord klaar was. De agent gaat verder.",
   "status.agent.branchTitle": "Afgetakte chat",
+  "status.agent.archiveThreads.title": {
+    one: "{count} afgeronde thread archiveren?",
+    other: "{count} afgeronde threads archiveren?",
+  },
+  "status.agent.archiveThreads.archive": "Archiveren",
   "status.agent.gmailSend.title": "Deze e-mail versturen?",
   "status.agent.gmailSend.from": "Van",
   "status.agent.gmailSend.to": "Aan",

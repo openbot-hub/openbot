@@ -219,6 +219,8 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れました。エージェントは続行します。",
   "status.agent.providerExitContinues": "エージェントは回答を終える前に停止しました。エージェントは続行します。",
   "status.agent.branchTitle": "分岐したチャット",
+  "status.agent.archiveThreads.title": { other: "完了したスレッド {count} 件をアーカイブしますか?" },
+  "status.agent.archiveThreads.archive": "アーカイブ",
   "status.agent.gmailSend.title": "このメールを送信しますか？",
   "status.agent.gmailSend.from": "差出人",
   "status.agent.gmailSend.to": "宛先",

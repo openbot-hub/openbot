@@ -667,6 +667,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Komputer ini tidak dapat menyimpan aplikasi masuk.",
   "error.backend.taskMoveRefused":
     "Hanya pesan yang Anda kirim khusus kepada agen ini yang dapat dijalankan sebagai tugas.",
+  "error.backend.archiveThreadsInUse": "Utas ini sedang dipakai lagi, jadi tetap terbuka.",
   "error.backend.taskNotFound": "Tugas ini tidak tersedia.",
   "error.backend.taskClosed": "Tugas ini ditutup. Buka kembali untuk mengirim pesan.",
   "error.backend.taskStillRunning": "Tugas ini masih berjalan. Tunggu hingga berhenti, lalu tutup.",

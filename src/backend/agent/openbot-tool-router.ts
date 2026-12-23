@@ -121,7 +121,8 @@ import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-
 import type { AgentClient, AgentProvider, CommandWaitResult } from "../agent-client";
 import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
-import type { AgentTasks } from "../agent-tasks/agent-tasks";
+import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
+import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
@@ -1462,6 +1463,11 @@ export class OpenBotToolRouter {
               if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
               return;
             }
+            if (toolRequest.params.tool === ARCHIVE_THREADS_TOOL) {
+              const result = this.#archiveThreads(client, toolRequest, toolRequest.params);
+              if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
+              return;
+            }
             if (toolRequest.params.tool === "send_gmail_draft") {
               const result = yield* this.#sendGmailDraft(client, toolRequest, toolRequest.params);
               if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
@@ -1853,6 +1859,52 @@ export class OpenBotToolRouter {
     );
     return null;
   });
+
+  #archiveThreads(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams) {
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+    if (this.#channels.store.channelForThread(this.#conversation.publicThreadId(agentId, params.threadId)))
+      return openBotToolFailure(
+        "archive_threads does not work in a channel, because all members read it. Ask the user to request it in your own chat.",
+      );
+    const parsed = archiveThreadsToolSchema.safeParse(params.arguments);
+    if (!parsed.success)
+      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
+    const ids = threads.map((thread) => thread.taskId);
+    const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
+    if (threads.length === 0)
+      return openBotToolFailure(
+        "None of these threads can be archived. Each one is unknown, already archived, still working, or waits for an answer.",
+      );
+    const spec = archiveThreadsCardSpec(threads);
+    if (!spec) return openBotToolFailure("OpenBot could not show this card. Send fewer taskIds and retry.");
+    this.#attention.surfaceUiBlock(client, request, {
+      blockId: randomUUID(),
+      spec,
+      archiveThreads: threads.map(({ taskId, title, updatedAt }) => ({ id: taskId, title, updatedAt })),
+      ...(notShown.length > 0
+        ? { note: `Not on the card, because they are unknown, archived or in use: ${notShown.join(", ")}` }
+        : {}),
+      confirmed: {
+        actionId: ARCHIVE_THREADS_ACTION_ID,
+        members: true,
+        run: () =>
+          Effect.suspend(() => {
+            const archived = this.#tasks.archiveIdle(agentId, ids).map((thread) => thread.taskId);
+            if (archived.length === 0)
+              return Effect.fail({ cause: new Error(sourceText("error.backend.archiveThreadsInUse")) });
+            const stayedOpen = [...notShown, ...ids.filter((id) => !archived.includes(id))];
+            return Effect.succeed({
+              status: "archived",
+              count: String(archived.length),
+              ...(stayedOpen.length > 0 ? { notArchived: stayedOpen.join(", ") } : {}),
+            });
+          }),
+      },
+    });
+    return null;
+  }
 
   readonly #sendGmailDraft = Effect.fn("OpenBotToolRouter.sendGmailDraft")(function* (
     this: OpenBotToolRouter,

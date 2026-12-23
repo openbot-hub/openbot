@@ -275,6 +275,7 @@ export function ConversationThread() {
   );
   const questionCard = createThreadQuestionCard({
     agents: () => props.agents,
+    threads: () => props.threads,
     onSelectAgent: (agentId) => props.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
     typedAnswers: typedPromptAnswersOf,

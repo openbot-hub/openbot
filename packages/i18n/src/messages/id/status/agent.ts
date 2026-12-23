@@ -359,6 +359,8 @@ export const messages = {
   "status.agent.compactionContinues": "Koneksi terputus saat agen memadatkan konteksnya. Agen melanjutkan pekerjaan.",
   "status.agent.providerExitContinues": "Agen berhenti sebelum menyelesaikan jawabannya. Agen melanjutkan pekerjaan.",
   "status.agent.branchTitle": "Cabang obrolan",
+  "status.agent.archiveThreads.title": { other: "Arsipkan {count} utas yang selesai?" },
+  "status.agent.archiveThreads.archive": "Arsipkan",
   "status.agent.gmailSend.title": "Kirim email ini?",
   "status.agent.gmailSend.from": "Dari",
   "status.agent.gmailSend.to": "Ke",

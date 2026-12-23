@@ -235,6 +235,13 @@ export const messages = {
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.branchTitle": "Odgałęziony czat",
+  "status.agent.archiveThreads.title": {
+    one: "Zarchiwizować {count} zakończony wątek?",
+    few: "Zarchiwizować {count} zakończone wątki?",
+    many: "Zarchiwizować {count} zakończonych wątków?",
+    other: "Zarchiwizować zakończone wątki ({count})?",
+  },
+  "status.agent.archiveThreads.archive": "Archiwizuj",
   "status.agent.gmailSend.title": "Wysłać ten e-mail?",
   "status.agent.gmailSend.from": "Od",
   "status.agent.gmailSend.to": "Do",

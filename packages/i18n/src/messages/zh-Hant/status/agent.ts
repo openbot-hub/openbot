@@ -232,6 +232,8 @@ export const messages = {
   "status.agent.compactionContinues": "助手壓縮上下文時連線中斷。助手將繼續工作。",
   "status.agent.providerExitContinues": "助手在完成回答前停止了。助手將繼續工作。",
   "status.agent.branchTitle": "分支聊天",
+  "status.agent.archiveThreads.title": { other: "歸檔 {count} 個已完成的討論串？" },
+  "status.agent.archiveThreads.archive": "歸檔",
   "status.agent.gmailSend.title": "傳送此郵件？",
   "status.agent.gmailSend.from": "發件人",
   "status.agent.gmailSend.to": "收件人",

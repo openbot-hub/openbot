@@ -346,6 +346,11 @@ export const messages = defineMessages("status.agent", {
     "The connection stopped while the agent compacted its context. The agent continues.",
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.branchTitle": "Branched chat",
+  "status.agent.archiveThreads.title": {
+    one: "Archive {count} finished thread?",
+    other: "Archive {count} finished threads?",
+  },
+  "status.agent.archiveThreads.archive": "Archive",
   "status.agent.gmailSend.title": "Send this email?",
   "status.agent.gmailSend.from": "From",
   "status.agent.gmailSend.to": "To",

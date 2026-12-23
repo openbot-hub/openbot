@@ -650,6 +650,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Questo computer non può conservare un’app di accesso.",
   "error.backend.taskMoveRefused":
     "Solo un messaggio che hai inviato soltanto a questo agente può essere eseguito come attività.",
+  "error.backend.archiveThreadsInUse": "Questi thread sono di nuovo in uso, quindi restano aperti.",
   "error.backend.taskNotFound": "Questa attività non è disponibile.",
   "error.backend.taskClosed": "Questa attività è chiusa. Riaprila per inviare un messaggio.",
   "error.backend.taskStillRunning": "Questa attività è ancora in corso. Attendi che si fermi, poi chiudila.",
