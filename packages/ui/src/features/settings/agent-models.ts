@@ -9,6 +9,7 @@ import {
   type ClientAgentSummary,
   type CustomProviderSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isReasoningEffort,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -92,12 +93,29 @@ export function effortChoices(option: ClientAgentModelOption | undefined): Agent
   return option.supportedReasoningEfforts.length > 1 ? option.supportedReasoningEfforts : [];
 }
 
+function modelIdEffort(option: ClientAgentModelOption | undefined): AgentReasoningEffort | null {
+  const fixed = fixedModelSettings(option)?.effort;
+  if (fixed) return fixed;
+  if (option?.provider !== "opencode") return null;
+  const effort = option.id.slice(option.id.lastIndexOf("/") + 1);
+  return isReasoningEffort(effort) && option.name.endsWith(` (${effort})`) ? effort : null;
+}
+
+function shownEffort(agent: AgentModelsAgent, catalog: AgentModelsCatalog): AgentReasoningEffort | null {
+  const { provider, model, reasoningEffort } = nextAgentRuntime(agent);
+  const option = modelOptionOf(catalog, provider, model);
+  return modelIdEffort(option) ?? (effortChoices(option).length > 0 ? reasoningEffort : null);
+}
+
 export function bulkTargetFor(
   agent: AgentModelsAgent,
   { provider, model, reasoningEffort }: AgentBulkTarget,
   catalog: AgentModelsCatalog,
 ): AgentModelTarget {
-  const effort = reasoningEffort === "keep" ? nextAgentRuntime(agent).reasoningEffort : reasoningEffort;
+  const effort =
+    reasoningEffort === "keep"
+      ? (shownEffort(agent, catalog) ?? nextAgentRuntime(agent).reasoningEffort)
+      : reasoningEffort;
   return { provider, model, reasoningEffort: supportedEffort(modelOptionOf(catalog, provider, model), effort) };
 }
 
@@ -142,7 +160,8 @@ export function splitByTarget(
     else if (blocksFolderAgents && workspaceAccessEnforced(agent) && current.provider !== target.provider) blocked++;
     else {
       changing.push(agent);
-      if (keepsEffort && next.reasoningEffort !== current.reasoningEffort) effortReplaced++;
+      const shown = keepsEffort ? shownEffort(agent, catalog) : null;
+      if (shown && next.reasoningEffort !== shown) effortReplaced++;
     }
   }
   return { changing, unchanged, blocked, effortReplaced };
