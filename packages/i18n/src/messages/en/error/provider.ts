@@ -491,6 +491,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.usageLimitReached": "The account reached its usage limit.",
   "error.provider.claudeContextFull":
     "This chat became too long for Claude. OpenBot started a new Claude Code session with the chat history. Try again.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kept compacting this chat, but it stayed too full. Your next message starts a fresh Claude session here. The agent can forget details, so repeat what is important. If this happens again and the model allows it, choose a larger “Compact chats at” size in Server settings → Providers.",
   "error.provider.codexContextFull":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":

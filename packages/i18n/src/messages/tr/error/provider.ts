@@ -506,6 +506,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Hesap kullanım sınırına ulaştı.",
   "error.provider.claudeContextFull":
     "Bu sohbet Claude için çok uzun hale geldi. OpenBot sohbet geçmişiyle yeni bir Claude Code oturumu başlattı. Tekrar deneyin.",
+  "error.provider.claudeCompactionStopped":
+    "Claude bu sohbeti defalarca sıkıştırdı ama sohbet çok dolu kaldı. Bir sonraki mesajınız yeni bir Claude oturumu başlatır. Ajan ayrıntıları unutabilir, önemli olanı tekrarlayın. Yeniden olursa ve model izin veriyorsa Sunucu ayarları → Sağlayıcılar bölümünde “Sohbetleri sıkıştırma boyutu”nu artırın.",
   "error.provider.codexContextFull":
     "Bu sohbet {provider} için fazla uzun hâle geldi. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı. Mesajınızı yeniden gönderin. Bu mesaj yeniden görünürse temsilcinin ayarlarını açın ve yeni bir sohbet başlatın.",
   "error.provider.codexContextRestarted":

@@ -119,6 +119,16 @@ const ReminderReference = Schema.Struct({
 export type ReminderReference = typeof ReminderReference.Type;
 const isReminderReference = Schema.is(ReminderReference);
 
+const WorkflowRunReport = Schema.Struct({
+  workflowId: Schema.NonEmptyString,
+  runId: Schema.NonEmptyString,
+  number: Schema.Number,
+  title: Schema.String,
+  status: Schema.Literals(["done", "failed", "stopped"]),
+});
+export type WorkflowRunReport = typeof WorkflowRunReport.Type;
+const isWorkflowRunReport = Schema.is(WorkflowRunReport);
+
 const FAILED_HANDOFF_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
 
 interface StoredMessage {
@@ -146,6 +156,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  workflowRunReport?: WorkflowRunReport;
   createdAt: string;
 }
 
@@ -331,6 +342,7 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
   sourcePaths?: string[];
@@ -369,6 +381,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedTurnId?: string;
   turnStarts?: DeliveryTurnStarts;
   takeoverAnswer?: true;
+  workflowRunReport?: WorkflowRunReport;
 }
 
 const EMPTY_STATE: StoredState = {
@@ -950,6 +963,7 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -3101,7 +3115,8 @@ export class MailboxStore {
       delivery !== undefined &&
       ((this.#plainOwnTaskReport(delivery, this.#messagesById()) &&
         this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)) ||
-        this.isShownTaskReport(deliveryId))
+        this.isShownTaskReport(deliveryId) ||
+        this.#messageById(delivery.messageId)?.workflowRunReport?.status === "done")
     );
   }
 
@@ -4188,9 +4203,9 @@ export class MailboxStore {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);
     const key = `${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`;
-    const teammateResult =
+    const resultForAgent =
       message?.sender.kind === "agent" &&
-      message.replyToMessageId !== null &&
+      (message.replyToMessageId !== null || message.workflowRunReport !== undefined) &&
       message.expectsReply === false &&
       !message.channelId;
     if (
@@ -4201,7 +4216,7 @@ export class MailboxStore {
         ? message.sender.kind === "routine"
         : personRetry
           ? message.sender.kind === "user" && !message.channelId
-          : teammateResult) ||
+          : resultForAgent) ||
       this.#state.idempotency[key] !== undefined
     )
       return false;
@@ -4769,6 +4784,7 @@ export class MailboxStore {
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+      ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
       managedAttachments: message.attachments.map((attachment) => ({
         ...toAttachmentSummary(attachment),
         path: attachment.path,
@@ -5175,7 +5191,11 @@ function conversationEntry(
   const deliveries = deliveriesByMessage.get(message.id) ?? [];
   if (message.taskId && (!ownMessage || !deliveries.some((delivery) => delivery.recipientAgentId !== agentId)))
     return undefined;
-  if ((message.messagingReturn || message.senderTaskId || message.senderChannelId) && ownMessage) return undefined;
+  if (
+    ownMessage &&
+    (message.messagingReturn || message.senderTaskId || message.senderChannelId || message.workflowRunReport)
+  )
+    return undefined;
   const counted = ownMessage ? deliveries : deliveries.filter((delivery) => delivery.recipientAgentId === agentId);
   if (!ownMessage && counted.length === 0) return undefined;
   return { message, ownMessage, counted };
@@ -5490,6 +5510,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
   );
 }

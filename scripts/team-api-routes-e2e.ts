@@ -270,7 +270,9 @@ import {
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
+  AGENT_USAGE_LIMIT_CODECS,
   AGENT_USAGE_LIMIT_ROUTES,
+  isAgentUsageLimits,
 } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_VOICES_CAPABILITY, AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
@@ -2280,6 +2282,11 @@ const fakeAgents: TeamApiAgents = {
       { provider: "pi", model: "anthropic/claude-sonnet-4-5" },
     ],
     failedModels: [{ provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" }],
+    agentFailedModels: [
+      { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5" },
+      { agentId: "agent-ada", provider: "pi", model: "anthropic/claude-sonnet-4-5" },
+      { agentId: "agent-pi", provider: "claude", model: "claude-sonnet-4-5" },
+    ],
   }),
   getUsage: () =>
     Effect.succeed({
@@ -25534,8 +25541,23 @@ try {
         ]) &&
         isDeepStrictEqual(field(listed.body, "failedModels"), [
           { provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" },
+        ]) &&
+        isDeepStrictEqual(field(listed.body, "agentFailedModels"), [
+          { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5" },
         ]),
       [summary(listed)],
+    );
+    const olderHostAnswer = Object.fromEntries(
+      Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),
+    );
+    const listCodec = AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list);
+    check(
+      "a client reads the usage limits of a host that does not send the models that failed for one agent",
+      isAgentUsageLimits(olderHostAnswer) &&
+        isDeepStrictEqual(listCodec?.response(200, olderHostAnswer), olderHostAnswer) &&
+        isAgentUsageLimits(listed.body) &&
+        !isAgentUsageLimits({ ...olderHostAnswer, agentFailedModels: [{ provider: "claude", model: "claude" }] }),
+      [Object.keys(olderHostAnswer)],
     );
     const moved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, { token: bobToken, ...v9, json: move });
     const adminMoved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, {
