@@ -85,6 +85,7 @@ import {
   naturalThreadRows,
   placeTurnRowsByTime,
   questionContextRows,
+  sameRow,
 } from "../conversation/narration-rows";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { withQuestionContext } from "../conversation/stores/scroll-store";
@@ -1301,23 +1302,11 @@ function keepNoteIdentity(
   const kept = rows.map((row) => {
     if (source.has(row)) return row;
     const known = previous.get(row.id);
-    const note = known && sameNote(known, row) ? known : row;
+    const note = known && sameRow(known, row) ? known : row;
     notes.set(row.id, note);
     return note;
   });
   return { kept, notes };
-}
-
-function sameNote(left: AgentMessage, right: AgentMessage): boolean {
-  return (
-    left.body === right.body &&
-    left.streaming === right.streaming &&
-    left.time === right.time &&
-    left.createdAt === right.createdAt &&
-    left.turnId === right.turnId &&
-    left.senderAgentId === right.senderAgentId &&
-    left.animate === right.animate
-  );
 }
 
 const stepNotes = new WeakMap<AgentMessage, { count: number; note: AgentMessage | undefined }>();
