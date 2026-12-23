@@ -22,6 +22,7 @@ import { type ElevenLabsVoice, readElevenLabsKey, useVoiceSettings } from "./voi
 
 const SUPERTONIC_THREADS = 4;
 const SYNTHESIS_LEAD_CHARACTERS = 320;
+const STALLED_PLAYBACK_MS = 30_000;
 
 export type ReplyVoiceFailure =
   | "not-ready"
@@ -223,11 +224,19 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
   }
 
   async function untilLeadIsShort(index: number): Promise<void> {
-    while (!ended && parts.slice(lastDone + 2, index).join("").length >= SYNTHESIS_LEAD_CHARACTERS) {
+    const leadIsLong = () => parts.slice(lastDone + 2, index).join("").length >= SYNTHESIS_LEAD_CHARACTERS;
+    if (!leadIsLong()) return;
+    let stalled = false;
+    const timer = setTimeout(() => {
+      stalled = true;
+      wake?.();
+    }, STALLED_PLAYBACK_MS);
+    while (!ended && !stalled && leadIsLong()) {
       await new Promise<void>((resolve) => {
         wake = resolve;
       });
     }
+    clearTimeout(timer);
   }
 
   async function playElevenLabs(): Promise<void> {

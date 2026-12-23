@@ -9,6 +9,8 @@ import { isAndroid } from "@/shared/lib/platform";
 import { createRestingClock, useRestingClock } from "@/shared/lib/resting-clock";
 
 const SWEEP_EASING = Easing.bezierFn(0.25, 0.1, 0.25, 1);
+const BAND_START = -2.1;
+const BAND_TRAVEL = 2.2;
 const sweepClock = createRestingClock({ steps: 24, stepMs: 60, restMs: 1_500 });
 
 export function ThinkingTextGradient({
@@ -34,7 +36,7 @@ export function ThinkingTextGradient({
   const reducedMotion = useReducedMotion();
   const progress = useRestingClock(sweepClock, enabled && !reducedMotion);
   const bandStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: -2 * width * (1 - SWEEP_EASING(progress.get())) }],
+    transform: [{ translateX: width * (BAND_START + BAND_TRAVEL * SWEEP_EASING(progress.get())) }],
   }));
   const copy = (color: ColorValue) => (
     <Typography.Paragraph
