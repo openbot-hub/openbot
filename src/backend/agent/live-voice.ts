@@ -62,6 +62,7 @@ const VOICE_ROUTING =
   "delegate the entire request to the backend. This includes requests to put anything in the chat. " +
   "You cannot do this work yourself. Never promise to do it, acknowledge it or guess the result. " +
   "Wait silently for the backend response. If in doubt, delegate. " +
+  "When the user only says goodbye or asks to end this call, say one short goodbye in the user's language and do not delegate. OpenBot then ends the call. " +
   "Only answer directly for small talk and simple questions you can answer from general knowledge or this call alone. " +
   "Give one brief answer without a preamble.";
 const VOICE_INSTRUCTIONS =

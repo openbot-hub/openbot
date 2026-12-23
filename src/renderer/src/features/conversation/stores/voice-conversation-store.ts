@@ -10,6 +10,7 @@ import {
   type VoiceModelId,
   type VoiceModelStatus,
 } from "@openbot/contracts/ipc";
+import { GOODBYE_LIMIT_MS, type VoiceCallEnding, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { encodePcm16, isDigitallySilent, recordingToSamples, recordingToWav } from "@openbot/ui/voice-recording";
@@ -23,6 +24,7 @@ import {
   noteDictatedMessage,
   onDictatedReplyEnd,
   onDictatedReplyStart,
+  sayGoodbye,
 } from "../../speech/speech-replies";
 import { EMPTY_DRAFT } from "../composer-draft";
 import type { ConversationRuntime } from "../conversation-runtime";
@@ -96,6 +98,8 @@ export interface VoiceConversationDeps {
   progressUpdate: (message: ConversationMessage) => boolean;
   keepsRecording: boolean;
   inChannel: boolean;
+  agentName: () => string | undefined;
+  end: () => void;
 }
 
 interface Recording {
@@ -147,6 +151,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let sending = 0;
   const startedAt = performance.now();
   let sentTurns = 0;
+  let leaving = false;
   const serverKind = deps.serverId === LOCAL_SERVER_ID ? "local" : "remote";
   let ownServer = false;
   const downloadListeners: Array<() => void> = [];
@@ -164,6 +169,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     },
     pressed() {
       releaseWhenListening = false;
+      if (leaving) return;
       if (step === "waiting" && sending === 0) holdReply();
       if (muted) applyMute(false);
     },
@@ -420,6 +426,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   function resumeListening(): void {
+    if (leaving) return;
     if (!turn) {
       void listen();
       return;
@@ -478,7 +485,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   async function openTurn(own: number): Promise<void> {
-    if (muted || disposed || !online) return;
+    if (muted || disposed || !online || leaving) return;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -747,6 +754,18 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       return;
     }
     if (held) interruptByVoice();
+    const ending = voiceCallEnding(text, deps.agentName());
+    if (ending) {
+      discardRecording(heardId);
+      analytics.track("voice_turn", {
+        ...turnProperties,
+        result: "succeeded",
+        duration_ms: transcribedMs,
+        recording_kept: false,
+      });
+      await leave(text, ending);
+      return;
+    }
     setStep("waiting");
     waitingSend = own;
     sentHeard = text;
@@ -798,6 +817,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     }
     discardRecording(recordingId);
     notSent();
+  }
+
+  async function leave(text: string, ending: VoiceCallEnding): Promise<void> {
+    leaving = true;
+    generation += 1;
+    releaseTurn();
+    dropReply();
+    setStep("waiting");
+    setState((draft) => {
+      draft.heard = text;
+      draft.error = null;
+      draft.levels = quietLevels();
+    });
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      sayGoodbye(target, ending),
+      new Promise<void>((resolve) => {
+        limit = setTimeout(resolve, GOODBYE_LIMIT_MS);
+      }),
+    ]);
+    clearTimeout(limit);
+    if (!disposed) deps.end();
   }
 
   async function heardRecording(recording: Blob): Promise<string | undefined> {

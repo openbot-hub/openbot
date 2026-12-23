@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AgentSummary, GeminiLiveAsk, GeminiLiveEvent, GeminiLiveSession } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
@@ -221,7 +222,13 @@ const port = {
 
 let disposeConversation: () => void = () => undefined;
 interface GeminiLiveStoreModule {
-  createGeminiLiveConversation(deps: { agentId: string; serverId: string; port: typeof port }): unknown;
+  createGeminiLiveConversation(deps: {
+    agentId: string;
+    serverId: string;
+    agentName: () => string;
+    end: () => void;
+    port: typeof port;
+  }): unknown;
 }
 function isGeminiLiveStoreModule(value: unknown): value is GeminiLiveStoreModule {
   return isDynamicRecord(value) && typeof value.createGeminiLiveConversation === "function";
@@ -232,15 +239,29 @@ function geminiLiveStoreModule(value: unknown): GeminiLiveStoreModule {
 }
 const { createGeminiLiveConversation } = geminiLiveStoreModule(await import(pathToFileURL(GEMINI_LIVE_STORE).href));
 
-const socket = await new Promise<SocketStub>((resolveSocket) => {
-  socketOpened = resolveSocket;
-  createRoot((dispose) => {
-    createGeminiLiveConversation({ agentId: agent.id, serverId: "local", port });
-    disposeConversation = dispose;
+let endings = 0;
+async function startCall(): Promise<SocketStub> {
+  const opened = await new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+    createRoot((dispose) => {
+      createGeminiLiveConversation({
+        agentId: agent.id,
+        serverId: "local",
+        agentName: () => agent.name,
+        end: () => {
+          endings += 1;
+          dispose();
+        },
+        port,
+      });
+      disposeConversation = dispose;
+    });
   });
-});
-socket.open();
-socket.receive({ setupComplete: {} });
+  opened.open();
+  opened.receive({ setupComplete: {} });
+  return opened;
+}
+const socket = await startCall();
 check(
   "the call sends the turn-end setting to Google",
   field(JSON.parse(socket.sent[0] ?? "null"), "setup", "realtimeInputConfig", "automaticActivityDetection") !==
@@ -361,6 +382,69 @@ check(
   "the call stops after the host has the last request, and the request goes once",
   asks.length === 8 && stops.length === 1 && stops[0] === session.sessionId,
   { asks: asks.length, stops },
+);
+
+const endingPhrases = [
+  "Bye!",
+  "Okay, bye Ada.",
+  "Hang up",
+  "End the call, please.",
+  "That's all, thanks.",
+  "Tschüss!",
+  "Do widzenia",
+];
+const otherPhrases = [
+  "Thanks",
+  "Thanks for the help.",
+  "Say bye to Tom in the chat",
+  "Hang up the poster in the plan",
+  "Bye the way, check the build",
+  "Don't hang up",
+  "",
+];
+check(
+  "a clear goodbye ends the call",
+  endingPhrases.every((phrase) => voiceCallEnding(phrase, agent.name) !== null),
+  endingPhrases.filter((phrase) => !voiceCallEnding(phrase, agent.name)),
+);
+check(
+  "thanks alone and a request with a goodbye word do not end the call",
+  otherPhrases.every((phrase) => voiceCallEnding(phrase, agent.name) === null),
+  otherPhrases.filter((phrase) => voiceCallEnding(phrase, agent.name)),
+);
+
+const goodbyeSocket = await startCall();
+goodbyeSocket.receive(transcript("thanks for the help"));
+goodbyeSocket.receive(turnComplete);
+advance(10_000);
+check("thanks alone keeps the call and the microphone on", endings === 0 && track.enabled, endings);
+goodbyeSocket.receive(transcript("okay, "));
+goodbyeSocket.receive(toolCall("call-9", "end the call"));
+goodbyeSocket.receive(transcript("bye Ada"));
+advance(700);
+check(
+  "a spoken goodbye is not sent to the agent and turns the microphone off",
+  asks.length === 8 && !track.enabled && goodbyeSocket.sent.some((message) => message.includes("call-9")),
+  { asks: asks.length, microphone: track.enabled },
+);
+advance(10_000);
+await Bun.sleep(0);
+check(
+  "the call ends once after the goodbye",
+  endings === 1 && stops.length === 2 && timers.size === 0 && goodbyeSocket.readyState === 3,
+  { endings, stops, timers: timers.size },
+);
+
+track.enabled = true;
+const failingSocket = await startCall();
+failingSocket.receive(transcript("hang up"));
+failingSocket.receive(turnComplete);
+failingSocket.emit("close");
+await Bun.sleep(0);
+check(
+  "a connection that closes during the goodbye ends the call without an error",
+  endings === 2 && stops.length === 3 && timers.size === 0,
+  { endings, stops, timers: timers.size },
 );
 
 await mkdir(OUT, { recursive: true });
