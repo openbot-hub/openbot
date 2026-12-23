@@ -27,6 +27,7 @@ const SITE_URL = "https://example.com/";
 const CARD_URL = "https://example.com/card";
 const TRACKED_URL = "https://example.com/tracked";
 const POPUP_URL = "https://example.com/popup";
+const REPORT_PATH = "report.html";
 const FIRST_URL = "https://example.com/first";
 const SECOND_URL = "https://example.com/second";
 const PAGE = `<!doctype html><html><body>
@@ -41,6 +42,7 @@ const PAGE = `<!doctype html><html><body>
 <a id="card" href="${CARD_URL}">Card</a>
 <a id="tracked" href="${TRACKED_URL}">Tracked</a>
 <a id="popup" href="${POPUP_URL}">Popup</a>
+<a id="report" href="${REPORT_PATH}">Report</a>
 <a id="next" href="${FIRST_URL}">Next</a>
 <p id="gallery" hidden>Gallery open</p>
 <p id="player" hidden>Player open</p>
@@ -59,6 +61,7 @@ document.getElementById("video").onclick = (event) => { document.getElementById(
 document.getElementById("card").onclick = (event) => event.stopPropagation();
 document.getElementById("tracked").onclick = () => document.getElementById("note").click();
 document.getElementById("popup").onclick = (event) => { window.open(event.currentTarget.href); return false; };
+document.getElementById("report").onclick = (event) => { window.open(event.currentTarget.href); return false; };
 document.getElementById("next").onclick = (event) => { event.stopPropagation(); event.currentTarget.href = "${SECOND_URL}"; };
 </script></body></html>`;
 const VISUAL_PROMPT = `Call the html_render tool once with the title "${TITLE}" and exactly this HTML, with no change: ${PAGE} Then reply with DONE only.`;
@@ -144,10 +147,16 @@ const keepLinksInScript = () =>
     window.chatVisualE2eLinks = [];
     window.addEventListener("message", (event) => {
       const links = window.chatVisualE2eLinks;
-      if (!links || event.data?.method !== "ui/open-link") return;
-      links.push(String(event.data.params?.url));
+      const { method, params } = event.data ?? {};
+      if (!links || (method !== "ui/open-link" && method !== "openbot/open-file")) return;
+      links.push(String(params?.url ?? params?.path));
       event.stopImmediatePropagation();
     });
+  });
+
+const releaseLinks = () =>
+  desktop.evaluate(() => {
+    delete window.chatVisualE2eLinks;
   });
 
 const runningAnimationsEnd = () =>
@@ -298,6 +307,7 @@ try {
     ["Card", CARD_URL],
     ["Tracked", TRACKED_URL],
     ["Popup", POPUP_URL],
+    ["Report", REPORT_PATH],
     ["Next", FIRST_URL],
     ["Next", SECOND_URL],
   ] as const) {
@@ -314,9 +324,7 @@ try {
   const opened = await sentLinks();
   assert.deepEqual(opened, expected, "The page opened a link that it canceled, or opened another link wrongly.");
   assert.equal(await counter.innerText(), "Count: 3", "A link replaced the page.");
-  await desktop.evaluate(() => {
-    delete window.chatVisualE2eLinks;
-  });
+  await releaseLinks();
   report.links = { cancelledStayedInPage: true, opened };
 
   const messagesBefore = (await client.read(channel.id)).messages.length;
@@ -408,6 +416,7 @@ try {
 
   report.passed = true;
 } finally {
+  await releaseLinks().catch(() => undefined);
   await client.cleanup();
   if (restore)
     await client.update(restore.id, { provider: restore.provider, model: restore.model }).catch(() => undefined);

@@ -491,6 +491,12 @@ if(!event.defaultPrevented&&src)send({method:"${CHAT_VISUAL_OPEN_IMAGE}",params:
 });
 });
 const framed=parentWindow!==window,nativeOpen=window.open;
+const resolved=(address)=>{try{return new URL(address,document.baseURI);}catch{return null;}};
+const isWeb=(url)=>url!==null&&(url.protocol==="http:"||url.protocol==="https:");
+const sendAddress=(url,path)=>{
+if(isWeb(url))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
+else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path}});
+};
 const jump=(fragment)=>{
 const target=document.getElementById(decodeURIComponent(fragment.slice(1)));
 if(target)target.scrollIntoView();
@@ -507,21 +513,18 @@ jump(href);
 return;
 }
 if(!event.isTrusted)return;
-let url=null;
-try{url=new URL(href,document.baseURI);}catch{}
+const url=resolved(href);
 if(url&&url.hash&&url.href.split("#")[0]===location.href.split("#")[0]){
 event.preventDefault();
 jump(url.hash);
 return;
 }
-const web=url&&(url.protocol==="http:"||url.protocol==="https:");
-if(!web&&${NOT_FILE_LINK}.test(href))return;
-let sent=false,popup=null,restoreTarget=null;
+if(!isWeb(url)&&${NOT_FILE_LINK}.test(href))return;
+let sent=false,popup="",restoreTarget=null;
 const sendLink=()=>{
 if(sent)return;
 sent=true;
-if(web)send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
-else send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
+sendAddress(url,href);
 };
 const open=()=>{
 if(event.defaultPrevented)return;
@@ -529,7 +532,7 @@ event.preventDefault();
 sendLink();
 };
 const late=(next)=>{if(next===event)open();};
-const takePopup=(address)=>{try{popup=new URL(address,document.baseURI);}catch{}return null;};
+const takePopup=(address)=>{popup=String(address||"");return null;};
 const blockNavigation=()=>{
 if(restoreTarget||event.defaultPrevented)return;
 const target=link.getAttribute("target");
@@ -550,7 +553,10 @@ if(window.open===takePopup)window.open=nativeOpen;
 if(restoreTarget)restoreTarget();
 if(!framed)return;
 open();
-if(!sent&&popup&&(popup.protocol==="http:"||popup.protocol==="https:"))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:popup.href}});
+if(sent||!popup)return;
+const popupUrl=resolved(popup);
+if(url&&popupUrl&&popupUrl.href===url.href)sendLink();
+else sendAddress(popupUrl,popup);
 });
 },true);
 let selected="",reported="",selectionFrame=0;
