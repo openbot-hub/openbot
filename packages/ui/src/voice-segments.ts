@@ -52,7 +52,7 @@ export function steadyLiveText(shown: string, previous: string, next: string): s
     ...matchingWords(shownWords, nextWords),
     [shownWords.length, nextWords.length] as const,
   ]) {
-    const changeable = shownIndex >= shownWords.length - CHANGEABLE_LIVE_WORDS;
+    const changeable = shownIndex === shownWords.length || shownAt >= shownWords.length - CHANGEABLE_LIVE_WORDS;
     steady.push(
       ...(changeable || givenTwice(nextAt, nextIndex)
         ? nextWords.slice(nextAt, nextIndex)
