@@ -201,7 +201,10 @@ the CLI data. The phone shows the connector with no action.
 
 The GitHub connector is built in and has no SQLite row. `src/main/github-connector-service.ts` signs
 in to the `openbotgit` GitHub App with the device flow, which needs only the public Client ID, and keeps
-the tokens in `openbot-github-connector-v1.json`, encrypted with `safeStorage`. While it is
+the tokens in `openbot-github-connector-v1.json`, encrypted with `safeStorage`. GitHub accepts each
+refresh token one time. For a token that was already used, it answers `incorrect_client_credentials`,
+not `bad_refresh_token`, so both answers to a renewal end the connection and show Reconnect. At quit, a
+renewal that already started can finish and save its new tokens. While it is
 connected, `McpGateway.enabled()` adds the `openbot-github` server (`api.githubcopilot.com/mcp/`),
 and `mcpAuthorization()` gives it a fresh bearer at each hand-off. An enabled server that the user added
 with the name `github` wins. For `gh` and `git`, the service writes the token to
