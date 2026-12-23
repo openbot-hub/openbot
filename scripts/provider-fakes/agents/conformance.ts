@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
   type AcpError,
   type AcpParams,
@@ -101,6 +105,27 @@ function promptText(params: AcpParams): string {
   return (params.prompt ?? []).map((block) => block.text ?? "").join("");
 }
 
+const GEMINI_STEPS = "gemini-steps ";
+const flagValue = (name: string) =>
+  process.argv.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+
+function sayGeminiSteps(sessionId: string, steps: [type: number, status: number, text?: string][], peer: AcpPeer) {
+  const folder = join(flagValue("--gemini-dir"), flagValue("--app-data-dir"), "conversations");
+  mkdirSync(folder, { recursive: true });
+  const database = new DatabaseSync(join(folder, `${sessionId}.db`));
+  database.exec("CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER)");
+  const insert = database.prepare("INSERT INTO steps VALUES (?, ?, ?)");
+  for (const [index, [type, status]] of steps.entries()) insert.run(index, type, status);
+  database.close();
+  for (const [index, [, , text]] of steps.entries())
+    if (text)
+      peer.update(sessionId, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: `step-${index}`,
+        content: { type: "text", text },
+      });
+}
+
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
@@ -133,7 +158,7 @@ serveFakeAcpAgent(
         return;
       }
       count += 1;
-      peer.reply(request, setup(`s-${process.pid}-${count}`));
+      peer.reply(request, setup(antigravity ? randomUUID() : `s-${process.pid}-${count}`));
     },
     "session/load": restore,
     "session/resume": restore,
@@ -169,7 +194,9 @@ serveFakeAcpAgent(
         waiting.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
         return;
       }
-      peer.say(sessionId, `ok ${models.get(sessionId) ?? ""}`);
+      const steps = text.split(GEMINI_STEPS)[1];
+      if (steps) sayGeminiSteps(sessionId, JSON.parse(steps), peer);
+      else peer.say(sessionId, `ok ${models.get(sessionId) ?? ""}`);
       peer.reply(request, { stopReason: "end_turn" });
     },
   },

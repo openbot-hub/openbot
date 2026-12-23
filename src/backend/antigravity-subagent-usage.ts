@@ -10,7 +10,7 @@ const MAX_CHILDREN = 200;
 const MAX_REMEMBERED_CHILDREN = 10_000;
 const UNREADABLE = "unreadable";
 const IDLE_STATUS = "CASCADE_RUN_STATUS_IDLE";
-const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+export const ANTIGRAVITY_CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const childStates = new Map<string, string>();
 
 function rememberChild(key: string, state: string): void {
@@ -110,7 +110,7 @@ function addTokens(total: UsageTokens, call: UsageTokens): void {
     total[key] = (total[key] ?? 0) + (call[key] ?? 0);
 }
 
-function readOnly<A>(path: string, read: (database: DatabaseSync) => A): A {
+export function readAntigravityDatabase<A>(path: string, read: (database: DatabaseSync) => A): A {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
     database.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
@@ -134,18 +134,20 @@ LIMIT ${MAX_CHILDREN}`;
 function descendants(root: string, sessionId: string): ChildSummary[] {
   const summaries = join(root, "conversation_summaries.db");
   if (!existsSync(summaries)) return [];
-  const rows = readOnly(summaries, (database) => database.prepare(DESCENDANTS).all(sessionId));
+  const rows = readAntigravityDatabase(summaries, (database) => database.prepare(DESCENDANTS).all(sessionId));
   return rows.flatMap((row): ChildSummary[] => {
     const id = row.conversation_id;
     const modifiedAt = row.last_modified_time;
-    if (typeof id !== "string" || typeof modifiedAt !== "string" || !CONVERSATION_ID.test(id)) return [];
+    if (typeof id !== "string" || typeof modifiedAt !== "string" || !ANTIGRAVITY_CONVERSATION_ID.test(id)) return [];
     const finished = (row.status === IDLE_STATUS && !row.not_fully_idle) || Boolean(row.killed);
     return [{ id, modifiedAt, finished }];
   });
 }
 
 function childUsage(path: string): Map<string, UsageTokens> {
-  const rows = readOnly(path, (database) => database.prepare("SELECT data FROM gen_metadata ORDER BY idx").all());
+  const rows = readAntigravityDatabase(path, (database) =>
+    database.prepare("SELECT data FROM gen_metadata ORDER BY idx").all(),
+  );
   const calls = new Set<string>();
   const byModel = new Map<string, UsageTokens>();
   for (const [index, row] of rows.entries()) {
@@ -173,7 +175,7 @@ function childUsage(path: string): Map<string, UsageTokens> {
 }
 
 export function readAntigravitySubagentUsage(root: string, sessionId: string): AntigravitySubagentUsage[] {
-  if (!CONVERSATION_ID.test(sessionId)) return [];
+  if (!ANTIGRAVITY_CONVERSATION_ID.test(sessionId)) return [];
   let children: ChildSummary[];
   try {
     children = descendants(root, sessionId);

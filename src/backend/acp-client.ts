@@ -5076,7 +5076,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (update.content.text) this.#completeThought(thread, turn);
       const messageId = contentMessageId(update);
+      const startsMessage = received !== "" && messageId !== turn.textMessageId;
       let text = received;
+      if (startsMessage && this.#dropRetriedReply(thread, turn) && !turn.text) text = text.replace(/^\n+/u, "");
+      if (startsMessage && this.#flavor.replyRetried) turn.textMessageStart = turn.text.length;
       if (turn.steerCut === "closed") {
         text = text.replace(/^\n+/u, "");
         if (text) turn.steerCut = "none";
@@ -5162,6 +5165,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.receivedOutput = true;
       if (update.sessionUpdate === "tool_call") {
         this.#completeThought(thread, turn);
+        this.#dropRetriedReply(thread, turn);
         this.#completeAnswerBeforeWake(thread, turn);
         this.#completeMessage(thread, turn, "commentary");
       }
@@ -5338,6 +5342,33 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.messages.some((item) => item.id === cutItemId)) turn.retriedAttemptItemId = cutItemId;
     else this.#showRetryNote(thread, turn);
     turn.repeatedTexts.delete("commentary");
+  }
+
+  #dropRetriedReply(thread: AcpThread, turn: AcpTurn): boolean {
+    const { textMessageId, textMessageStart, lastResponse } = turn;
+    if (textMessageId === null || turn.stopped || turn.sdkFailureAt !== null) return false;
+    if (!turn.text.slice(textMessageStart).trim()) return false;
+    if (!this.#flavor.replyRetried?.(this.options.argv, thread.id, textMessageId)) return false;
+    const finished = turn.text.slice(0, textMessageStart);
+    if (!finished.trim()) {
+      turn.attemptText = true;
+      this.#closeRetriedAttempt(thread, turn);
+      this.#replaceRetriedAttempt(thread, turn);
+      return true;
+    }
+    turn.text = finished;
+    turn.textMessageId = null;
+    lastResponse.start = Math.min(lastResponse.start, finished.length);
+    lastResponse.end = Math.min(lastResponse.end, finished.length);
+    this.emit("notification", {
+      method: "item/started",
+      params: {
+        threadId: thread.id,
+        turnId: turn.id,
+        item: { id: turn.itemId, type: "agentMessage", phase: "final_answer", text: finished },
+      },
+    });
+    return true;
   }
 
   #completeWaitText(thread: AcpThread, turn: AcpTurn): void {

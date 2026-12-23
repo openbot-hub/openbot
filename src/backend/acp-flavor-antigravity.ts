@@ -17,6 +17,7 @@ import {
   GOOGLE_RESET_FIELDS,
   GOOGLE_TIMED_QUOTA,
 } from "./agent/provider-diagnostics";
+import { antigravityStepRetried } from "./antigravity-retried-step";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
 import { getRecord, getString, isRecord } from "./protocol";
@@ -548,10 +549,18 @@ function antigravitySubagentUsage(argv: readonly string[], sessionId: string): D
   return readAntigravitySubagentUsage(join(home, appData), sessionId).map((usage) => ({ ...usage }));
 }
 
+function antigravityReplyRetried(argv: readonly string[], sessionId: string, messageId: string): boolean {
+  const home = flagValue(argv, GEMINI_DIR_FLAG);
+  const appData = flagValue(argv, APP_DATA_DIR_FLAG);
+  if (!home || !appData) return false;
+  return antigravityStepRetried(join(home, appData), sessionId, messageId);
+}
+
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
   subagentUsage: antigravitySubagentUsage,
+  replyRetried: antigravityReplyRetried,
   relayStdioMcpServers: "unconfined",
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,

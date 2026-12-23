@@ -233,6 +233,7 @@ export interface AcpFlavor {
   modelRetryUpdate?: (update: SessionUpdate) => boolean;
   modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;
+  replyRetried?(argv: readonly string[], sessionId: string, messageId: string): boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
   turnStallMs?: number;
   openToolStallMs?: number;

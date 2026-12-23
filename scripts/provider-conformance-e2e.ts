@@ -4,11 +4,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { decodeAccountReadResult, decodeModelListResponse } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  decodeAccountReadResult,
+  decodeModelListResponse,
+  getRecord,
+  getString,
+} from "../src/backend/protocol";
 import {
   NO_PROVIDER_CREDENTIALS,
   type ProviderClientContext,
@@ -64,7 +71,44 @@ interface DriverResult {
   resume: { restored: boolean; status: string | null };
   missingSession: boolean;
   signInRequired: boolean | string;
+  retriedReplies?: Record<string, string[]>;
 }
+
+const GEMINI_USER = [14, 3];
+const GEMINI_ERROR = [17, 3];
+const GEMINI_CONTINUES = [101, 3];
+const RETRY_NOTE = sourceText("status.provider.modelAttemptRetried", { provider: "Gemini" });
+const GEMINI_RETRIES = [
+  {
+    name: "dropped reply",
+    steps: [GEMINI_USER, [15, 7, "PARTIAL"], GEMINI_ERROR, [15, 3, "\n\nFULL"]],
+    shown: [`commentary: ${RETRY_NOTE}`, "final_answer: FULL"],
+  },
+  {
+    name: "dropped reply after finished text",
+    steps: [
+      GEMINI_USER,
+      [15, 3, "One"],
+      GEMINI_CONTINUES,
+      [15, 7, "\n\nPARTIAL"],
+      GEMINI_ERROR,
+      [15, 3, "\n\nTwo"],
+      GEMINI_CONTINUES,
+      [15, 3, "\n\nThree"],
+    ],
+    shown: ["final_answer: One\n\nTwo\n\nThree"],
+  },
+  {
+    name: "retry fails",
+    steps: [
+      GEMINI_USER,
+      [15, 7, "PARTIAL"],
+      GEMINI_ERROR,
+      [17, 3, "\n⚠ agent executor error: generating and executing: Error 400, Message: Bad, Status: INVALID\n"],
+    ],
+    shown: ["final_answer: PARTIAL"],
+  },
+];
 
 interface Report {
   passed: boolean;
@@ -76,6 +120,7 @@ interface Report {
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-conformance-e2e-"));
 const report: Report = { passed: false, drivers: [], notCovered: NOT_COVERED };
 const clients: AgentClient[] = [];
+process.env.GEMINI_HOME = join(root, "gemini");
 
 async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -115,6 +160,25 @@ async function driverSetup(
     },
     agentModel,
   };
+}
+
+async function retriedReplies(client: AgentClient, cwd: string): Promise<Record<string, string[]>> {
+  const replies: Record<string, string[]> = {};
+  for (const { name, steps, shown } of GEMINI_RETRIES) {
+    const thread = await startThread(client, { cwd, model: "fake-alpha" });
+    const items = new Map<string, string>();
+    const collect = ({ method, params }: AppServerNotification) => {
+      const item = getRecord(params, "item");
+      if (method !== "item/completed" || getString(params, "threadId") !== thread) return;
+      items.set(getString(item, "id") ?? "", `${getString(item, "phase")}: ${getString(item, "text")}`);
+    };
+    client.on("notification", collect);
+    await runTurn(client, thread, { model: "fake-alpha", text: `gemini-steps ${JSON.stringify(steps)}` });
+    client.off("notification", collect);
+    replies[name] = [...items.values()];
+    assert.deepEqual(replies[name], shown, `antigravity: ${name}`);
+  }
+  return replies;
 }
 
 async function conform(driver: DriverCase): Promise<DriverResult> {
@@ -166,6 +230,8 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(cancel.cancelSent, true, `${label}: the agent gets session/cancel.`);
   assert.equal(cancel.next, "completed", `${label}: a turn after the cancel completes.`);
 
+  const retried = driver.provider === "antigravity" ? await retriedReplies(client, workspace) : undefined;
+
   await runCauseEffect(client.stop());
   client = setup.open();
   await runCauseEffect(client.request("thread/resume", { threadId: thread, cwd: workspace, model: beta }, (v) => v));
@@ -211,6 +277,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     resume,
     missingSession,
     signInRequired,
+    ...(retried ? { retriedReplies: retried } : {}),
   };
 }
 
