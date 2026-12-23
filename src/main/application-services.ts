@@ -5536,11 +5536,14 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
-  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
+  const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
+  const onlyWhisperTurboDownloaded =
+    hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory) &&
+    !hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
     const chosen = language.preference.language;
     const defaults = defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
-    return defaults.modelId === "qwen3-asr-0.6b" && whisperTurboDownloaded
+    return defaults.modelId === "qwen3-asr-0.6b" && onlyWhisperTurboDownloaded
       ? { ...defaults, modelId: "whisper-turbo" }
       : defaults;
   });
@@ -5566,7 +5569,7 @@ export async function createApplicationServices({
       "whisper-turbo": whisperTurboDirectory,
       "cohere-transcribe-03-2026": voiceModelDirectory(COHERE_TRANSCRIBE_MODEL_DIRECTORY),
       "parakeet-ultra": voiceModelDirectory(PARAKEET_ULTRA_MODEL_DIRECTORY),
-      "qwen3-asr-0.6b": voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY),
+      "qwen3-asr-0.6b": qwen3AsrDirectory,
       "sense-voice-small": voiceModelDirectory(SENSE_VOICE_MODEL_DIRECTORY),
       "zipformer-thai": voiceModelDirectory(ZIPFORMER_THAI_MODEL_DIRECTORY),
       "lomasub-open": voiceModelDirectory(LOMASUB_OPEN_MODEL_DIRECTORY),
