@@ -2756,6 +2756,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnAccount: (agentId, turnId) => this.#drain.accountForTurn(agentId, turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         runsOnBackup: (agentId, model) => this.#runsOnBackup(agentId, model),
+        automaticBackupReady: (agentId) => this.#usageLimitBackup(agentId) !== undefined,
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         blockedBackups: (agentId) => this.#blockedBackups(agentId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),

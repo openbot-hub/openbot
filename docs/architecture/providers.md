@@ -2544,9 +2544,9 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
-A turn that wrote text or ran a tool continues on the backup after a usage limit or a
-`CONTINUE_CAUSES` error (`turn-lifecycle.ts`). After another provider error, it fails with its error, as
-with no backup.
+A turn that wrote text or ran a tool continues on the backup after a usage limit, a
+`CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
+#22756). After another provider error, it fails with its error, as with no backup.
 
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the

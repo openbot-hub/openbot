@@ -407,6 +407,7 @@ interface HeldProviderError {
   quiet?: boolean;
   link?: string;
   movesToBackup?: true;
+  continuesAfterWork?: true;
 }
 
 interface ImageLimitChat {
@@ -476,6 +477,7 @@ export interface TurnHooks {
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string): boolean;
   runsOnBackup(agentId: string, model: string | null): boolean;
+  automaticBackupReady(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
   blockedBackups(agentId: string): BlockedBackups | null;
   poolHasOtherAccount(agentId: string): boolean;
@@ -3540,7 +3542,12 @@ export class TurnLifecycle {
             isRefusedGeminiToken(source.provider, message) ||
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
-          this.#failoverTurns.set(errorTurnId, { message: shownMessage, context, ...(link ? { link } : {}) });
+          this.#failoverTurns.set(errorTurnId, {
+            message: shownMessage,
+            context,
+            ...(link ? { link } : {}),
+            ...(isRecord(params) && params.continuesAfterWork === true ? { continuesAfterWork: true as const } : {}),
+          });
           return;
         }
         if (
@@ -4180,7 +4187,10 @@ export class TurnLifecycle {
       const stoppedAfterWork =
         failedOnProvider && (sentMessages.length > 0 || this.#carriesWork(agentId, turnId, running));
       const spentAfterWork = stoppedAfterWork && failover.context.causeCode === "usage_limit";
-      const failedAfterWork = stoppedAfterWork && CONTINUE_CAUSES.has(failover.context.causeCode);
+      const failedAfterWork =
+        stoppedAfterWork &&
+        (CONTINUE_CAUSES.has(failover.context.causeCode) ||
+          (failover.continuesAfterWork === true && this.#hooks.automaticBackupReady(agentId)));
       const mayContinue = spentAfterWork || failedAfterWork;
       const freshAfterLoop = this.#loopRestartTurns.delete(turnId) && compactionFailure?.loop === true;
       const failingSession =
