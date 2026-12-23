@@ -1437,6 +1437,11 @@ async function run() {
         const dedicated = await prompt();
         assert.ok(dedicated.includes("Place: a direct message to you."), "A dedicated number lost its own framing.");
         assert.ok(!dedicated.includes("message from the OpenBot user"), "A dedicated number answers as the owner.");
+        assert.ok(
+          dedicated.includes("unless you post it to them with openbot.messaging_post"),
+          "A dedicated number lost the rule for a message that the agent passes on.",
+        );
+        assert.ok(!dedicated.includes("asks for a human"), "A dedicated number stays quiet for a human request.");
         await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
         try {
           const personal = await prompt();
@@ -1449,6 +1454,14 @@ async function run() {
             "The agent does not know that its answer shows as the owner.",
           );
           assert.ok(!personal.includes("Place: a direct message to you."), "The personal number kept the bot framing.");
+          assert.ok(
+            personal.includes("asks for a human in place of an assistant"),
+            "The agent does not stay quiet when a contact asks for a human (#21535).",
+          );
+          assert.ok(
+            !personal.includes("unless you post it to them with openbot.messaging_post"),
+            "A note in the owner's own chat still permits a hand-off claim (#21535).",
+          );
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
         }
