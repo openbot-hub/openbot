@@ -4243,7 +4243,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       });
       return false;
     }
-    if (turnEnded(thread, turn)) return false;
     this.options.reportMcpDrops?.(
       this.provider,
       apps.map(({ name, tool }) => ({
@@ -4264,7 +4263,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const transport = yield* this.#startSessionProcess(() => thread);
     this.#openingSessionProcesses.delete(transport);
-    if (this.#threads.get(thread.id) !== thread) return yield* transport.stop(Effect.void);
+    if (this.#threads.get(thread.id) !== thread) {
+      yield* transport.stop(Effect.void);
+      return yield* providerFailure(this.#stoppedBeforeStart());
+    }
     const stale = thread.transport;
     thread.transport = transport;
     const closeStale = stale

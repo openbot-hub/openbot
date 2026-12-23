@@ -220,12 +220,11 @@ async function runCase(name: Case): Promise<Report> {
         assert.deepEqual([third?.reply, third?.error], ["OK", null], "A chat that opens again also recovers.");
         assert.equal(refusals, 2, "The model refuses one request each time the chat opens.");
       } else if (name === "slow-app") assert.equal(refusals, 1, "Only the first request has the looping tool.");
-      if (name !== "stop")
-        assert.deepEqual(
-          report.drops.map((drop) => [drop.name, drop.detail]),
-          Array.from({ length: refusals }, () => ["looper", alert]),
-          "Each recovery names the app and the tool.",
-        );
+      assert.deepEqual(
+        report.drops.map((drop) => [drop.name, drop.detail]),
+        Array.from({ length: name === "stop" ? 1 : refusals }, () => ["looper", alert]),
+        "Each recovery names the app and the tool.",
+      );
     }
     report.passed = true;
   } catch (error) {
