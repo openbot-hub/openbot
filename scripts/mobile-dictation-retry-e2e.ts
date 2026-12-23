@@ -191,8 +191,13 @@ mock.module(join(mobile, "shared/lib/text.ts"), () => ({ currentText: () => engl
 mock.module(join(mobile, "features/analytics/mobile-analytics.ts"), () => ({ mobileAnalytics: { track: () => {} } }));
 const {
   presentFailureSheet,
-}: { presentFailureSheet: (sheet: { title: string; message?: string; buttons?: SheetButton[] }) => void } =
-  await import(join(mobile, "shared/lib/state-feedback.ts"));
+}: {
+  presentFailureSheet: (sheet: {
+    title: string;
+    message?: string | undefined;
+    buttons?: SheetButton[] | undefined;
+  }) => void;
+} = await import(join(mobile, "shared/lib/state-feedback.ts"));
 mock.module(join(mobile, "features/analytics/failure-reports.ts"), () => ({
   reportMobileNotification: () => {},
   showFailureAlert: (_error: unknown, _operation: string, title: string, message?: string, buttons?: SheetButton[]) =>
