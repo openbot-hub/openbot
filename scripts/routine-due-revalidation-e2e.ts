@@ -468,6 +468,29 @@ async function startWithClockBehind(repair: "start" | "recheck", evidence: "crea
   }
 }
 
+async function ranBeforeWrongClockMiss(repair: "start" | "recheck"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId } = fixture;
+    const routine = runs.create({ ...weekly, agentId, missedPolicy: "skip" }, new Date("2026-12-15T15:00:00Z"));
+    await runCauseEffect(scheduler.processDue(WRONG_CLOCK));
+    const [wrongRun] = runs.activeRuns(agentId, routine.id);
+    assert.equal(wrongRun?.scheduledFor, "2038-02-15T12:00:00.000Z");
+    runs.updateRunStatus(wrongRun.id, "succeeded");
+    scheduler.skipMissed(new Date("2038-03-10T15:00:00Z"));
+    assert.equal(runs.listRuns(agentId, routine.id, 50, true).filter((run) => run.missed).length, 1);
+    const corrected = new Date("2026-12-21T11:00:00Z");
+    if (repair === "start") scheduler.skipMissed(corrected);
+    else scheduler.clockMovedBack(corrected);
+    assert.equal(runs.get(agentId, routine.id)?.trigger.nextRunAt, WEEKLY_DUE);
+    await runCauseEffect(scheduler.processDue(new Date("2026-12-21T12:00:30Z")));
+    assert.equal(deliveryCount(fixture, routine), 2, "The real run starts after a run at the wrong time.");
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
 async function oneTimerAfterCorrection(): Promise<void> {
   await withClock(async (setClock) => {
     const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
@@ -1036,9 +1059,11 @@ async function verify() {
     await runCase("wrong clock, edit before the next start", editAfterWrongClock);
     await runCase("clock correction while OpenBot stays open", correctedWhileOpen);
     await runCase("one timer after a clock correction", oneTimerAfterCorrection);
-    for (const repair of ["start", "recheck"] as const)
+    for (const repair of ["start", "recheck"] as const) {
+      await runCase(`wrong clock, a run before the miss, ${repair}`, () => ranBeforeWrongClockMiss(repair));
       for (const evidence of ["created", "last run"] as const)
         await runCase(`clock behind the ${evidence} time, ${repair}`, () => startWithClockBehind(repair, evidence));
+    }
     await runCase("a reactivated one-time trigger finishes at its recorded time", reactivatedOnce);
     await runCase("clock correction with grouped skips", () => groupedSkips("skip"));
     await runCase("one catch-up run after grouped skips", () => groupedSkips("run-once"));
@@ -1063,7 +1088,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 41 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 43 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);

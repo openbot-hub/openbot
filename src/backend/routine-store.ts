@@ -921,7 +921,6 @@ export class RoutineStore {
     for (const stored of this.#scheduledRoutines(true)) {
       if (stored.trigger.schedule.kind === "once") continue;
       const firstMissed = missesAhead.get(stored.trigger.id);
-      if (firstMissed && this.#clockIsBehind(stored, firstMissed, now)) continue;
       const routine = this.#undoMissAhead(stored, firstMissed, now);
       const due = Date.parse(routine.trigger.nextRunAt);
       const late = firstMissed !== undefined && due < now.getTime() - CLOCK_RECHECK_GRACE_MS;
