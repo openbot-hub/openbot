@@ -13,6 +13,7 @@ import {
   type AttachmentImportEvent,
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
+  type DraftAttachment,
   isCustomProviderHarness,
   type McpSignInRelayPage,
   type RetryTurnInput,
@@ -2231,7 +2232,19 @@ export function createConversationViewScope(props: ConversationProps) {
       }
     };
     const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
-    for (const event of resources.threadImportHold.take()) settleImport(event);
+    const heldFiles = new Map<string, { serverId: string; attachments: DraftAttachment[] }>();
+    for (const event of resources.threadImportHold.take()) {
+      if (event.type === "error") {
+        settleImport(event);
+        continue;
+      }
+      attachmentUploads.remove(event.requestId);
+      const key = threadComposer.releaseImport(event.requestId);
+      if (key === undefined) continue;
+      const attachments = [...(heldFiles.get(key)?.attachments ?? []), ...event.attachments];
+      heldFiles.set(key, { serverId: event.serverId, attachments });
+    }
+    for (const [key, { serverId, attachments }] of heldFiles) threadComposer.addFiles(key, serverId, attachments);
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
       setOpenReactionMessageId(null);
