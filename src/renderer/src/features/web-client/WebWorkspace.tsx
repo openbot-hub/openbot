@@ -728,6 +728,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setConversationErrors({});
       controller.setChannelDrafts({});
       controller.setThreadDrafts({});
+      controller.clearTypedPromptAnswers();
       const editAgentId = untrack(controller.editingAgentId);
       const editServerId = untrack(controller.editingServerId);
       if (!revoked && editAgentId && editServerId) {

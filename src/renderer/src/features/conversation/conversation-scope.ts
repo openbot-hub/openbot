@@ -45,7 +45,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  createStore,
   flush,
   onCleanup,
   onSettled,
@@ -187,8 +186,6 @@ interface PreviewThreadTarget {
   draftKey: string;
   panelThreadId?: string;
 }
-
-const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 
 export function createConversationViewScope(props: ConversationProps) {
   const controller = useConversationController();
@@ -1566,21 +1563,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
-  const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
   const typedPromptAnswersKey = (promptKey: string) =>
     JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
-  const keepTypedPromptAnswers = (key: string, answers: Record<string, string> | undefined) => {
-    setTypedPromptAnswers((kept) => {
-      if (!answers) {
-        delete kept[key];
-        return;
-      }
-      kept[key] = answers;
-      for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
-    });
-  };
   const typedPromptAnswersOf = (promptKey: string | null) =>
-    promptKey === null ? undefined : typedPromptAnswers[typedPromptAnswersKey(promptKey)];
+    promptKey === null ? undefined : controller.typedPromptAnswers[typedPromptAnswersKey(promptKey)];
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
@@ -3640,7 +3626,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setRequiredInteractionElement,
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
-    keepTypedPromptAnswers,
+    keepTypedPromptAnswers: controller.keepTypedPromptAnswers,
     typedPromptAnswersKey,
     typedPromptAnswersOf,
     keepConfirmingAction,
