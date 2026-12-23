@@ -70,6 +70,8 @@ export const messages = {
   "error.backend.browserSiteDataUnsupported": "Host jarak jauh ini tidak dapat menghapus data situs.",
   "error.backend.browserSiteDataUnavailable":
     "Tab ini tidak menampilkan situs web, jadi tidak ada data situs untuk dihapus.",
+  "error.backend.browserSiteDataMoved":
+    "Tab ini sekarang menampilkan situs lain, jadi tidak ada yang dihapus. Buka lagi menu tab.",
   "error.backend.browserLocationFailed": "Gagal menetapkan lokasi untuk halaman ini.",
   "error.backend.browserPermissionsUnsupported": "Host jarak jauh ini tidak dapat menjawab permintaan lokasi.",
   "error.backend.browserLocationRequired": "Kirim lokasi perangkat untuk mengizinkan permintaan ini.",

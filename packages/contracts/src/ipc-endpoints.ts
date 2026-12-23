@@ -881,6 +881,7 @@ import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
+import type { BrowserSiteDataClear } from "./team-protocol/browser-site-data-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
 import type { FollowUpControls, FollowUpControlsChange } from "./team-protocol/follow-up-controls-v1";
 import type {
@@ -2258,7 +2259,7 @@ export const IPC_ENDPOINTS = {
     navigate: request<BrowserNavigateInput, void>()("browser:navigate"),
     reload: request<string, void>()("browser:reload"),
     stop: request<string, void>()("browser:stop"),
-    clearSiteData: request<string, void>()("browser:clear-site-data"),
+    clearSiteData: request<BrowserSiteDataClear, void>()("browser:clear-site-data"),
     close: request<string, void>()("browser:close"),
     takeControl: request<string, void>()("browser:take-control"),
     releaseControl: request<string, void>()("browser:release-control"),

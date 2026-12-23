@@ -3230,8 +3230,8 @@ const browser: TeamApiBrowser = {
   reload: () =>
     Effect.fail(pageLoadFailure(browserFailure(new Error("Navigation failed (-102): ERR_CONNECTION_REFUSED")))),
   stop: unused("stop"),
-  clearSiteData: (tabId) => {
-    record("clearSiteData", tabId);
+  clearSiteData: (tabId, origin) => {
+    record("clearSiteData", tabId, origin);
     return Effect.void;
   },
   answerPermission: (answer) => {
@@ -12496,7 +12496,7 @@ try {
     const clearsBefore = callsOf("clearSiteData").length;
     const unsupported = await call("POST", BROWSER_SITE_DATA_ROUTES.clear, {
       token: bobToken,
-      json: { tabId: "tab-site" },
+      json: { tabId: "tab-site", origin: "https://files.example.com" },
       protocol: TEAM_PROTOCOL_V10,
     });
     check(
@@ -12506,7 +12506,7 @@ try {
     );
     const hidden = await call("POST", BROWSER_SITE_DATA_ROUTES.clear, {
       token: bobToken,
-      json: { tabId: "tab-private" },
+      json: { tabId: "tab-private", origin: "https://private.example.com" },
       ...v10,
     });
     check(
@@ -12514,16 +12514,26 @@ try {
       errorIs(hidden, 404, sourceText("error.backend.browserTabNotFound")),
       summary(hidden),
     );
-    const cleared = await call("POST", BROWSER_SITE_DATA_ROUTES.clear, {
+    const noOrigin = await call("POST", BROWSER_SITE_DATA_ROUTES.clear, {
       token: bobToken,
       json: { tabId: "tab-site" },
+      ...v10,
+    });
+    check(
+      "clearing site data without the expected origin gets 400 and clears nothing",
+      noOrigin.status === 400 && callsOf("clearSiteData").length === clearsBefore,
+      summary(noOrigin),
+    );
+    const cleared = await call("POST", BROWSER_SITE_DATA_ROUTES.clear, {
+      token: bobToken,
+      json: { tabId: "tab-site", origin: "https://files.example.com" },
       ...v10,
     });
     check(
       "a member clears the site data of a tab they can see",
       cleared.status === 200 &&
         isDeepStrictEqual(cleared.body, {}) &&
-        isDeepStrictEqual(callsOf("clearSiteData").slice(clearsBefore), [["tab-site"]]),
+        isDeepStrictEqual(callsOf("clearSiteData").slice(clearsBefore), [["tab-site", "https://files.example.com"]]),
       summary(cleared),
     );
   }
