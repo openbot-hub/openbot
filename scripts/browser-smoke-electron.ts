@@ -716,6 +716,7 @@ const SCENARIOS = [
   "controls",
   "typing-focus",
   "typing-at-focus",
+  "rich-text-replace",
   "tool-boundary",
   "evaluation",
   "wait-deadlines",
@@ -836,6 +837,8 @@ async function main(): Promise<void> {
           await runTypingFocusScenario(browser, origin);
         } else if (scenario === "typing-at-focus") {
           await runTypingAtFocusScenario(browser, origin);
+        } else if (scenario === "rich-text-replace") {
+          await runRichTextReplaceScenario(browser, origin);
         } else if (scenario === "takeover-stuck-page") {
           await runStuckPageTakeoverScenario(browser, origin);
         } else if (scenario === "slow-script-page") {
@@ -887,6 +890,7 @@ async function main(): Promise<void> {
     await trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin));
     await runTypingFocusScenario(browser, origin);
     await runTypingAtFocusScenario(browser, origin);
+    await runRichTextReplaceScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
     await runNoScriptsScenario(browser, origin);
     await runLateDrawScenario(browser, origin);
@@ -2672,7 +2676,11 @@ function typingTrials(surface: TypingSurface) {
   }
   const blocked = { value: "alpha", keys: [], inputs: 0, error: before };
   add("normal append", "none", { submit: false });
-  add("normal replace submit", "none", { mode: "replace", value: "X", keys: ["X", "Enter"] });
+  add("normal replace submit", "none", {
+    mode: "replace",
+    value: "X",
+    keys: [...(surface === "contenteditable" ? [SELECT_ALL_MODIFIER, "a"] : []), "X", "Enter"],
+  });
   add("redirected focus append", "focus", blocked);
   add("redirected focus replace", "focus", { ...blocked, mode: "replace" });
   add("redirected input", "input", { error: after });
@@ -3113,6 +3121,211 @@ async function focusAppWindow(window: BrowserWindow): Promise<void> {
   window.focus();
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus");
+}
+
+const SELECT_ALL_MODIFIER = process.platform === "darwin" ? "Meta" : "Control";
+
+const MODEL_EDITOR_SCRIPT = `(() => {
+  const params = new URL(location.href).searchParams;
+  const select = params.get('select');
+  const outer = document.createElement('div');
+  outer.innerHTML = '<p>Page text outside the editor</p><div id="model" contenteditable="true" role="textbox" aria-label="Model editor"></div><div contenteditable="true"><div id="inner" role="textbox" aria-label="Inner part" tabindex="0">inner old</div></div><div contenteditable="true"><p id="around">Text around the picture</p><div contenteditable="false"><div id="caption" contenteditable="true" role="textbox" aria-label="Caption">old caption</div></div><p>Text after the picture</p></div><div contenteditable="true" role="textbox" aria-label="Hinted"><span contenteditable="false" style="position:absolute;opacity:.5">Hint</span>old note</div><div contenteditable="true" role="textbox" aria-label="Pictured"><figure contenteditable="false"><figcaption contenteditable="true">Caption</figcaption></figure><p>old story</p></div><div class="ProseMirror" contenteditable="true" role="textbox" aria-label="Prose">old prose</div><div contenteditable="true" role="textbox" aria-label="Quotes">“new”</div><p id="report">Existing report</p><div contenteditable="true" role="textbox" aria-label="Key catcher" style="position:absolute;width:1px;height:1px;overflow:hidden"></div>';
+  document.body.append(outer);
+  const host = document.querySelector('#model');
+  let text = { label: '', redraw: 'old item that is much longer than the new one' }[select] ?? 'old item';
+  let caret = select === 'middle' ? [4, 4] : [text.length, text.length];
+  globalThis.pageKeys = [];
+  document.addEventListener('keydown', (event) => globalThis.pageKeys.push(event.key), true);
+  globalThis.modelSubmitted = false;
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    globalThis.modelSubmitted = true;
+  }, true);
+  globalThis.modelText = () => text;
+  const render = () => {
+    host.innerHTML = (select === 'label' ? '<span contenteditable="false">To: Anna</span>' : '') + '<ol><li></li></ol>';
+    host.querySelector('li').textContent = text;
+  };
+  const insert = (value) => {
+    text = text.slice(0, caret[0]) + value + text.slice(caret[1]);
+    caret = [caret[0] + value.length, caret[0] + value.length];
+    if (select.startsWith('redraw')) setTimeout(render, 100);
+    else render();
+  };
+  render();
+  host.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      if (select === 'model' || select === 'redraw') caret = [0, text.length];
+      if (select === 'page') {
+        const range = document.createRange();
+        range.selectNodeContents(document.body);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        caret = [0, text.length];
+      }
+      return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      insert(event.key);
+    }
+  });
+  host.addEventListener('beforeinput', (event) => {
+    event.preventDefault();
+    insert(event.data ?? event.dataTransfer?.getData('text/plain') ?? '');
+  });
+  if (select === 'late') document.addEventListener('selectionchange', () => {
+    const selected = getSelection().toString().trim() === text;
+    setTimeout(() => { caret = selected ? [0, text.length] : [text.length, text.length]; }, 100);
+  });
+  const quotes = document.querySelector('[aria-label="Quotes"]');
+  quotes.addEventListener('input', () => { quotes.textContent = quotes.textContent.replace(/"(.*?)"/, '“$1”'); });
+  const catcher = document.querySelector('[aria-label="Key catcher"]');
+  const report = document.querySelector('#report');
+  let reportSelected = false;
+  catcher.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') reportSelected = true;
+  });
+  catcher.addEventListener('beforeinput', (event) => {
+    event.preventDefault();
+    report.textContent = (reportSelected ? '' : report.textContent) + event.data;
+    reportSelected = false;
+  });
+  return true;
+})()`;
+
+async function runRichTextReplaceScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const cases: Array<{ name: string; passed: boolean; detail: unknown }> = [];
+  const kept = { expectSuccess: false, expectError: "kept its old text" };
+  const replaced = { expectSuccess: true, expectError: "", expectText: "new item" };
+  const model = { target: "Model editor", text: "new item", submit: true, selectAll: true };
+  const field = { select: "model", text: "new item", submit: true };
+  for (const { name, select, target, text, submit, selectAll, expectSuccess, expectError, expectText } of [
+    { ...model, ...replaced, name: "editor that takes its own select-all", select: "model" },
+    { ...model, ...replaced, name: "editor that applies a selection late", select: "late" },
+    { ...model, ...replaced, name: "editor that shows the new text late", select: "redraw" },
+    {
+      ...model,
+      ...kept,
+      name: "editor that ignores select-all and shows one insert late",
+      select: "redraw-ignored",
+      text: "新しい項目",
+      expectText: "old item新しい項目",
+    },
+    { ...model, ...kept, name: "editor that ignores select-all", select: "none", expectText: "old itemnew item" },
+    {
+      ...model,
+      ...kept,
+      name: "editor with its cursor in the old text",
+      select: "middle",
+      expectText: "old new itemitem",
+    },
+    { ...model, ...replaced, name: "empty editor with a fixed label", select: "label", selectAll: false },
+    {
+      ...model,
+      name: "select-all that leaves the editor",
+      select: "page",
+      expectSuccess: false,
+      expectError: "Nothing was typed",
+      expectText: "old item",
+    },
+    {
+      ...field,
+      name: "target inside an editor keeps the earlier steps",
+      target: "Inner part",
+      selectAll: false,
+      expectSuccess: false,
+      expectError: "Nothing was typed",
+      expectText: "inner old",
+    },
+    { ...field, ...replaced, name: "caption in a fixed part of an editor", target: "Caption", selectAll: false },
+    { ...field, ...replaced, name: "ProseMirror follows the script selection", target: "Prose", selectAll: false },
+    {
+      ...field,
+      ...kept,
+      name: "editor that starts with a fixed hint",
+      target: "Hinted",
+      selectAll: false,
+      expectText: "old notenew item",
+    },
+    {
+      ...field,
+      ...kept,
+      name: "editor that starts with a captioned picture",
+      target: "Pictured",
+      selectAll: false,
+      expectText: "old storynew item",
+    },
+    {
+      ...field,
+      ...replaced,
+      name: "editor that changes the typed quotes to the old ones",
+      target: "Quotes",
+      text: '"new" item',
+      selectAll: true,
+      expectText: "“new” item",
+    },
+    {
+      ...field,
+      ...replaced,
+      name: "hidden key field of a document keeps the document",
+      target: "Key catcher",
+      selectAll: false,
+      expectText: "Existing reportnew item",
+    },
+  ]) {
+    const { tab, contents } = await openTabWithContents(
+      browser,
+      `${origin}/blocking-frame?typing-focus&select=${select}`,
+      "smoke-thread",
+      "smoke-bot",
+    );
+    try {
+      await waitForKeyInput(browser, tab.id, contents);
+      await contents.executeJavaScript(MODEL_EDITOR_SCRIPT, true);
+      const result = await callBrowserTool(browser, "type", {
+        tabId: tab.id,
+        target: { kind: "role", role: "textbox", name: target, exact: true },
+        text,
+        mode: "replace",
+        submit,
+      });
+      const field = target === "Key catcher" ? "#report" : `[aria-label="${target}"]`;
+      const observed = await contents.executeJavaScript(
+        `({
+          text: ${target === "Model editor" ? "globalThis.modelText()" : `document.querySelector('${field}').textContent.replace(/^(Hint|Caption)/, "")`},
+          around: document.querySelector('#around').textContent,
+          keys: globalThis.pageKeys,
+          submitted: globalThis.modelSubmitted,
+          page: document.querySelector('p').textContent,
+        })`,
+        true,
+      );
+      const error = result.success ? "" : toolError(result);
+      const passed =
+        result.success === expectSuccess &&
+        error.includes(expectError) &&
+        observed.text === expectText &&
+        observed.submitted === (expectSuccess && submit) &&
+        observed.page === "Page text outside the editor" &&
+        observed.around === "Text around the picture" &&
+        observed.keys.includes(SELECT_ALL_MODIFIER) === selectAll;
+      cases.push({ name, passed, detail: { success: result.success, error, observed } });
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(
+    ".openbot-build/browser-rich-text-replace.json",
+    JSON.stringify({ status: cases.every((item) => item.passed) ? "passed" : "issues_found", cases }, null, 2),
+  );
+  assert(
+    cases.every((item) => item.passed),
+    JSON.stringify(cases.filter((item) => !item.passed)),
+  );
 }
 
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {

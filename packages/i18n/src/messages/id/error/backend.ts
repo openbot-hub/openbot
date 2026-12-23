@@ -656,6 +656,10 @@ export const messages = {
     "Tangkapan layar tidak dapat menampilkan seluruh viewport yang diemulasikan, karena ukuran tampilan browser berubah selama pengambilan. Ambil tangkapan layar lagi.",
   "error.backend.browserTypingSubmitSkipped":
     "Teks sudah ada di kolom, tetapi halaman memindahkan fokus sehingga Enter tidak dikirim. Jangan ketik ulang teks. Ambil snapshot baru.",
+  "error.backend.browserTypingSelectAllOutside":
+    "Tidak ada teks yang diketik. Pilih semua di editor ini juga memilih konten di luar target, sehingga pengetikan dapat menggantinya. Ambil snapshot baru dan ketik di bagian editor yang lebih kecil.",
+  "error.backend.browserTypingKeptOldText":
+    "Editor mempertahankan teks lama, sehingga kolom sekarang berisi teks lama dan teks baru. Teks tidak dikirim. Ambil snapshot baru, lalu tekan Control+A (Meta+A di macOS) dan Backspace di kolom sebelum mengetik lagi.",
   "error.backend.mcpServerHttpCredentials":
     "Server merespons dengan status {status}. Periksa kunci API atau kredensial lain.",
   "error.backend.mcpServerHttpUrl":
