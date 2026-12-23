@@ -113,7 +113,7 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
-import { canBeNextStepNote, moveAnnouncementsToSteps, turnAnswerOrNextStepNote } from "./next-step-note";
+import { isAnnouncement, moveAnnouncementsToSteps, turnAnswerOrAnnouncement } from "./next-step-note";
 import {
   continuationPlan,
   earlierPlanOf,
@@ -1525,9 +1525,10 @@ export class TurnLifecycle {
     const earlierTurnIds = new Set(
       deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []).filter((id) => id !== turnId),
     );
+    const provider = this.#store.get(agentId)?.provider;
     const earlierAnswers = [...earlierTurnIds]
       .flatMap((id) => {
-        const message = turnAnswerOrNextStepNote(snapshot.messages, id);
+        const message = turnAnswerOrAnnouncement(snapshot.messages, id, provider);
         return message && message.text.trim().length > 0 ? [message] : [];
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
@@ -4944,6 +4945,13 @@ export class TurnLifecycle {
                 step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
               ),
             });
+      const provider = running?.client.provider;
+      if (outcome === "completed" && latestAssistant)
+        moveAnnouncementsToSteps(
+          snapshot.messages,
+          requestTurnIds.filter((id) => id !== turnId),
+          provider,
+        );
       const doneBeforeCheck =
         proposed?.kind === "check" &&
         proposed.replaces !== "plan" &&
@@ -5008,10 +5016,7 @@ export class TurnLifecycle {
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
       }
-      const provider = running?.client.provider;
-      if (outcome === "completed" && latestAssistant)
-        moveAnnouncementsToSteps(snapshot.messages, requestTurnIds.slice(1), provider);
-      if (continuation?.kind === "nextStep" && latestAssistant && canBeNextStepNote(latestAssistant, provider))
+      if (continuation && latestAssistant && isAnnouncement(latestAssistant, provider))
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
       if (deliveries.length > 0) {

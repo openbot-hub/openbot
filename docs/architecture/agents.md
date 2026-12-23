@@ -2018,10 +2018,11 @@ An ACP agent can also end a turn with only an announcement, such as "Now I will 
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.
 The last announcement stays a message, so a request never ends with no text, also after a failure, Stop or a
 restart. When a later turn of the request completes with an answer, `TurnLifecycle` changes the earlier
-announcements to step notes (`moveAnnouncementsToSteps`), as for text before a tool step. An answer with a result,
-a file or more than 400 characters stays a message (`onlyAnnouncesNextStep`). The note for the next turn says that
-the text does not stay in the chat, and the finish check still gets it as an earlier answer.
-`scripts/acp-flavor-e2e.ts` checks these paths.
+announcements to step notes (`moveAnnouncementsToSteps`), as for text before a tool step. This applies to each
+turn that OpenBot continued: for a named next step, an open plan or the finish check. An answer with a result, a
+file or more than 400 characters stays a message. In `onlyAnnouncesNextStep`, each part of the text must announce
+a step or repeat the request with no second fact. The note for the next turn asks for the complete result, and the
+finish check still gets the text as an earlier answer. `scripts/acp-flavor-e2e.ts` checks these paths.
 
 A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
 as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report

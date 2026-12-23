@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
-import { turnAnswerOrNextStepNote } from "../src/backend/agent/next-step-note";
+import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -248,6 +248,17 @@ interface RelayPlanContinuation {
   chatAppAnswers: (string | null)[];
 }
 
+const NOTHING_CONTINUED: RelayPlanContinuation = {
+  status: null,
+  prompts: 0,
+  errors: [],
+  notes: [],
+  unansweredErrors: [],
+  teammateResult: null,
+  nextSteps: [],
+  chatAppAnswers: [],
+};
+
 interface Report {
   passed: boolean;
   cases: CaseResult[];
@@ -257,6 +268,7 @@ interface Report {
   hermesReasoningBlocks: HermesBlockCase[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
+  checkedRelay: RelayPlanContinuation | null;
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -292,8 +304,9 @@ async function runRelayPlanContinuation(
   parent: string,
   provider: "acp" | "cursor",
   model: string,
+  finishCheck = false,
 ): Promise<RelayPlanContinuation> {
-  const root = join(parent, `${provider}-relay`);
+  const root = join(parent, `${provider}-relay${finishCheck ? "-check" : ""}`);
   const executable = join(root, "bin", "relay");
   const log = join(root, "relay.jsonl");
   const release = join(root, "release");
@@ -325,6 +338,7 @@ async function runRelayPlanContinuation(
       customAgents: () => customAgents.configs(),
     },
     cacheExpiryCompaction: () => false,
+    finishCheck,
   });
   const errors: string[] = [];
   agents.on("event", (event) => {
@@ -356,6 +370,58 @@ async function runRelayPlanContinuation(
       );
       return created;
     };
+    const readNotesTurns = async (kind: string): Promise<NextStepNotes> => {
+      const reader = await createAgent(`Reader ${kind}`);
+      const readerThread = store.list().find((item) => item.id === reader.id)?.threadId ?? "";
+      const readerPrompts = (await prompts()).length;
+      const text = `READ ${kind}`;
+      await runCauseEffect(agents.sendMessage({ agentId: reader.id, text }));
+      if (kind === "LATER" || kind === "STOP") {
+        const turnId = await waitForProvider(
+          "the reader to continue",
+          async () =>
+            (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30") &&
+            database.readActiveTurnId(reader.id, readerThread),
+        );
+        if (kind === "STOP") await runCauseEffect(agents.interrupt(reader.id, turnId));
+        else {
+          await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
+          await writeFile(release, "");
+        }
+      }
+      const messages = () => {
+        const page = database.readConversationPage(reader.id, readerThread, { type: "latest" }, 200).messages;
+        return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === text) + 1);
+      };
+      if (finishCheck)
+        await waitForProvider("the final answer", () => messages().some(({ text }) => text === "The notes say hello."));
+      await waitForProvider(`the request "${text}" to settle`, () => {
+        const found = agents.listQueue(reader.id).deliveries.find((item) => item.text === text);
+        return found && SETTLED.includes(found.status) && idle(reader.id);
+      });
+      const saved = messages();
+      return {
+        kind,
+        desktop: toAgentMessages(saved).flatMap((row) => (row.kind === "text" ? [row.body] : [])),
+        phone: projectChatMessages(saved).flatMap((row) => (row.kind === "message" ? [row.body] : [])),
+        notes: saved.flatMap((message) => (message.itemType === "commentary" ? [message.text] : [])),
+        checked: [...new Set(saved.flatMap((message) => message.turnId ?? []))].flatMap(
+          (turnId) => turnAnswerOrAnnouncement(saved, turnId, provider)?.text ?? [],
+        ),
+        history: database
+          .readAgentHistory(reader.id, readerThread, { limit: 50, progressNotes: true })
+          .messages.map((row) => row.message.text),
+        preview: store.list().find((item) => item.id === reader.id)?.preview ?? "",
+        hiddenNotes: (await prompts())
+          .slice(readerPrompts)
+          .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
+      };
+    };
+    const nextSteps: NextStepNotes[] = [];
+    if (finishCheck) {
+      for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
+      return { ...NOTHING_CONTINUED, nextSteps };
+    }
     const agent = await createAgent("Relay");
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
     if (!threadId) throw new Error("The relay agent has no chat thread.");
@@ -393,52 +459,6 @@ async function runRelayPlanContinuation(
       return teammate;
     };
     const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
-    const readNotesTurns = async (kind: string): Promise<NextStepNotes> => {
-      const reader = await createAgent(`Reader ${kind}`);
-      const readerThread = store.list().find((item) => item.id === reader.id)?.threadId ?? "";
-      const readerPrompts = (await prompts()).length;
-      const text = `READ ${kind}`;
-      await runCauseEffect(agents.sendMessage({ agentId: reader.id, text }));
-      if (kind === "LATER" || kind === "STOP") {
-        const turnId = await waitForProvider(
-          "the reader to continue",
-          async () =>
-            (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30") &&
-            database.readActiveTurnId(reader.id, readerThread),
-        );
-        if (kind === "STOP") await runCauseEffect(agents.interrupt(reader.id, turnId));
-        else {
-          await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
-          await writeFile(release, "");
-        }
-      }
-      await waitForProvider(`the request "${text}" to settle`, () => {
-        const found = agents.listQueue(reader.id).deliveries.find((item) => item.text === text);
-        return found && SETTLED.includes(found.status) && idle(reader.id);
-      });
-      const messages = () => {
-        const page = database.readConversationPage(reader.id, readerThread, { type: "latest" }, 200).messages;
-        return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === text) + 1);
-      };
-      const saved = messages();
-      return {
-        kind,
-        desktop: toAgentMessages(saved).flatMap((row) => (row.kind === "text" ? [row.body] : [])),
-        phone: projectChatMessages(saved).flatMap((row) => (row.kind === "message" ? [row.body] : [])),
-        notes: saved.flatMap((message) => (message.itemType === "commentary" ? [message.text] : [])),
-        checked: [...new Set(saved.flatMap((message) => message.turnId ?? []))].flatMap(
-          (turnId) => turnAnswerOrNextStepNote(saved, turnId)?.text ?? [],
-        ),
-        history: database
-          .readAgentHistory(reader.id, readerThread, { limit: 50, progressNotes: true })
-          .messages.map((row) => row.message.text),
-        preview: store.list().find((item) => item.id === reader.id)?.preview ?? "",
-        hiddenNotes: (await prompts())
-          .slice(readerPrompts)
-          .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
-      };
-    };
-    const nextSteps: NextStepNotes[] = [];
     if (provider === "acp")
       for (const kind of ["NOTES", "RESULT", "EMPTY", "FAIL", "STOP", "LATER"])
         nextSteps.push(await readNotesTurns(kind));
@@ -506,6 +526,7 @@ const report: Report = {
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
+  checkedRelay: null,
 };
 const clients: AgentClient[] = [];
 
@@ -737,6 +758,7 @@ try {
   }
 
   report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);
+  report.checkedRelay = await runRelayPlanContinuation(root, "acp", RELAY_MODEL, true);
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
   for (const [provider, plan] of [
     ["Relay", report.relayPlanContinuation],
@@ -765,6 +787,7 @@ try {
 
   const announced = (part: number) => `The user wants the notes. Now I will check part ${part} of the file.`;
   const results = [1, 2, 3, 4].map((part) => `Part ${part} costs 42 EUR. Now I will check the next part.`);
+  const checkedSteps = new Map(report.checkedRelay.nextSteps.map((found) => [found.kind, found]));
   const nextSteps = new Map(report.relayPlanContinuation.nextSteps.map((found) => [found.kind, found]));
   for (const [kind, shown, hiddenNotes] of [
     ["NOTES", ["The notes say hello."], 4],
@@ -781,6 +804,19 @@ try {
     assert.deepEqual(rows(found.phone), rows(shown), `${kind}: the messages of the phone chat.`);
     assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages do not stay in the chat.`);
     assert.ok(found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
+  }
+  const prices = [1, 2, 3, 4].map(
+    (part) => `The user asked for the price of part ${part} and it is 42 EUR. Now I will check the next part.`,
+  );
+  for (const [kind, shown] of [
+    ["NOTES", ["The notes say hello."]],
+    ["QUOTE", ["The notes say hello."]],
+    ["PLAN", ["The notes say hello."]],
+    ["PRICE", [...prices, "The notes say hello."]],
+  ] as const) {
+    const found = checkedSteps.get(kind);
+    assert.deepEqual(found?.desktop, shown, `${kind} with a finish check: the messages of the desktop chat.`);
+    assert.deepEqual(found?.phone, shown, `${kind} with a finish check: the messages of the phone chat.`);
   }
   const announcements = [2, 3, 4, 5].map(announced);
   const kept = nextSteps.get("NOTES");

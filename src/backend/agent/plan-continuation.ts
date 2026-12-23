@@ -192,26 +192,42 @@ const STARTS_WITH_ANNOUNCEMENT = new RegExp(
   "iu",
 );
 const RESTATES_REQUEST =
-  /^(?:(?:so|ok(?:ay)?|now)[,:]?\s+)*(?:the\s+user|[oa]\s+usuári[oa])\s+(?:(?:now|also|just|only|agora|também|só)\s+)?(?:says?|said|asks?|asked|wants?|wanted|needs?|needed|would\s+like|requests?|requested|diz|disse|pede|pediu|quer|queria|precisa)(?!\p{L})/iu;
+  /^(?:(?:so|ok(?:ay)?|now)[,:]?\s+)*(?:the\s+user|[oa]\s+usuári[oa])\s+(?:(?:now|also|just|only|agora|também|só)\s+)?(?:says?|said|asks?|asked|wants?|wanted|would\s+like|requests?|requested|diz|disse|pede|pediu|quer|queria)(?!\p{L})/iu;
+const QUOTED_REQUEST = /(\s(?:says?|said|asks?|asked|diz|disse|pede|pediu))[,:]?\s*["“][^"“”\n]*["”]/giu;
 const ACKNOWLEDGES =
   /^(?:ok(?:ay)?|sure|got it|great|good|alright|perfect|understood|now|next|first|then|so|certo|beleza|entendi|agora|então|primeiro)$/iu;
 const CLAUSE_BREAK = /[,:;()–—]|\s-\s|\s(?:but|because|since|although|however|while|mas|porque|pois|embora)\s/iu;
+const SECOND_FACT = new RegExp(
+  String.raw`\s(?:and|or|which|who|that|e|ou|que)\s|(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão|foi|foram|tem|têm)(?![\p{L}'’])`,
+  "iu",
+);
+const JOINED_FACT = new RegExp(
+  String.raw`\s(?:and|e)\s.*(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão)(?![\p{L}'’])`,
+  "iu",
+);
+
+function announcesStep(clause: string): boolean {
+  return STARTS_WITH_ANNOUNCEMENT.test(clause) && !JOINED_FACT.test(clause) && nextStepTiming(clause) === "now";
+}
 
 export function onlyAnnouncesNextStep(answer: string): boolean {
-  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer) || nextStepTiming(answer) === null)
-    return false;
-  return answer
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
+  const clauses = answer
+    .replace(QUOTED_REQUEST, "$1")
     .replace(/[*_`>#]/g, "")
     .split(/(?<=[.!?…])\s+|\n+/u)
     .flatMap((sentence) => sentence.replace(/[.!…:]+\s*$/u, "").split(CLAUSE_BREAK))
     .map((clause) => clause.trim())
-    .filter((clause) => clause.length > 0)
-    .every(
+    .filter((clause) => clause.length > 0);
+  return (
+    clauses.some(announcesStep) &&
+    clauses.every(
       (clause) =>
         ACKNOWLEDGES.test(clause) ||
-        RESTATES_REQUEST.test(clause) ||
-        (STARTS_WITH_ANNOUNCEMENT.test(clause) && nextStepTiming(clause) !== null),
-    );
+        (RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""))) ||
+        announcesStep(clause),
+    )
+  );
 }
 
 const PROMISES_WORK =
@@ -693,13 +709,14 @@ export class PlanContinuation {
       return null;
     }
     const briefed = chain.briefedThread === true;
+    const answerShown = chain.answerHidden !== true;
     if (chain.kind === "compaction") return compactionContinuationPrompt(briefed);
     if (chain.kind === "providerExit") return providerExitContinuationPrompt();
     if (chain.kind === "finishCheck" && chain.gap !== null)
-      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, chain.answer.length > 0);
+      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, answerShown && chain.answer.length > 0);
     return chain.kind === "plan" && chain.plan
-      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed)
-      : nextStepContinuationPrompt(chain.shown, briefed, chain.answerHidden !== true);
+      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed, answerShown)
+      : nextStepContinuationPrompt(chain.shown, briefed, answerShown);
   }
 
   hideAnswer(agentId: string, taskId: string | null): void {

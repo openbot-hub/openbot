@@ -69,7 +69,15 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
     kind: "read",
     status: "completed",
   });
+  if (reader.kind === "PLAN")
+    peer.update(sessionId, {
+      sessionUpdate: "plan",
+      entries: [{ content: "Read all parts", priority: "medium", status: last ? "completed" : "in_progress" }],
+    });
   if (last) return "The notes say hello.";
+  if (reader.kind === "QUOTE") return `The user says part ${reader.part}, so let me check the next part.`;
+  if (reader.kind === "PRICE")
+    return `The user asked for the price of part ${reader.part} and it is 42 EUR. Now I will check the next part.`;
   if (reader.kind === "RESULT") return `Part ${reader.part} costs 42 EUR. Now I will check the next part.`;
   return `The user wants the notes. Now I will check part ${reader.part + 1} of the file.`;
 }
@@ -102,6 +110,12 @@ serveFakeAcpAgent({
       .filter((block) => block.type === "text")
       .map((block) => block.text ?? "")
       .join(" ");
+    if (text.includes("OpenBot finish check")) {
+      const verdict = text.includes("The notes say hello.") ? "done" : "continue";
+      peer.say(sessionId, JSON.stringify({ verdict, missing: "Read the next part." }));
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
     logEntry({ method: "session/prompt", text });
     if (text.includes("DISPATCH"))
       peer.update(sessionId, {
