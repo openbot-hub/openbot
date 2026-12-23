@@ -394,7 +394,9 @@ function estimatedRebuildMs(database: DatabaseSync, table: string): number {
 }
 
 function estimatedLookupsMs(database: DatabaseSync, table: string): number {
-  const rows = Number(database.prepare(`SELECT count(*) AS total FROM ${quoteName(table)}`).get()?.total ?? 0);
+  const rows = Number(
+    database.prepare(`SELECT count(*) AS total FROM ${quoteName(table)} NOT INDEXED`).get()?.total ?? 0,
+  );
   const indexes = Number(
     database.prepare("SELECT count(*) AS total FROM sqlite_schema WHERE type = 'index' AND tbl_name = ?").get(table)
       ?.total ?? 0,

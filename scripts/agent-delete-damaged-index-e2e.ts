@@ -42,6 +42,7 @@ const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const FILLER_ROWS = 400;
 const MANY_ROWS = 300_000;
+const LOST_ENTRY_ROWS = 200_000;
 const PAGE_BYTES = 4_096;
 const SHORT_CHECK_DEADLINE_MS = 700;
 const DAMAGED_TEXT = sourceText("error.agent.deleteDataDamaged");
@@ -485,6 +486,28 @@ await check("A damaged table that takes too long to check: no repair, and a text
   assert.equal(repairLines(from).length, 0);
   assert.ok(listed(work.host, work.one.id));
   await work.host.stop();
+});
+
+await check("An index that lost its entries: the expected time counts the rows of the table", async () => {
+  const estimate = async (name: string, wrongSql: string) => {
+    const path = join(root, name);
+    sqlite(path, [
+      {
+        exec: `CREATE TABLE rows(id INTEGER PRIMARY KEY, flag INTEGER, body TEXT);
+          CREATE INDEX rows_flag ON rows(flag);
+          ${[1, 2, 3, 4].map((n) => `CREATE INDEX rows_body_${n} ON rows(body, id);`).join(" ")}
+          WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ${LOST_ENTRY_ROWS}) INSERT INTO rows SELECT n, n % 2, hex(randomblob(12)) FROM seq`,
+      },
+      { damage: "rows_flag", wrongSql },
+    ]);
+    const damage = await Effect.runPromise(findDamagedIndexesInHost(path));
+    assert.deepEqual(damage?.names, ["rows_flag"]);
+    return damage.estimatedMs;
+  };
+  const allEntries = await estimate("wrong-entries.db", "CREATE INDEX rows_flag ON rows(id)");
+  const noEntries = await estimate("lost-entries.db", "CREATE INDEX rows_flag ON rows(flag) WHERE id < 0");
+  assert.ok(noEntries * 3 > allEntries, `Expected ${allEntries} ms with entries, ${noEntries} ms with none`);
+  return { allEntries, noEntries };
 });
 
 await check("Many small rows: the expected time of the repair agrees with the real time", async () => {
