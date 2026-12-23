@@ -412,6 +412,17 @@ Without this wait, the agent read the placeholders and took a second snapshot. C
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.
 
+A web page with no controls and no text (and no canvas or video) waits longer while it still works
+(`waitForFirstDraw`): a document, frame, fetch or script request is open, or the DOM still changes.
+A change that draws nothing, such as a new `<style>`, does not end this wait. It ends when the page
+shows text or a control, when the page is idle, or 2 seconds after its load event. A page that
+loaded earlier gets 1 second. An idle empty page waits no longer than before. When an empty page
+goes to its next page during the wait, the snapshot reads the next page. `BrowserPageRequests` keeps
+script requests apart, so they do not make the settle wait after an action longer. When the loaded
+page is still empty, the snapshot has `emptyPageNote`, which tells the agent to use `wait_for`
+before it decides that the page failed or that a sign-in is missing (#36878). A bot check has its
+own `challenge` field and gets no note. `bun run test:browser --scenario=late-draw` covers these rules.
+
 `bun run bench:browser-tools --tasks=spa-skeleton` opens a page that shows a skeleton for 1.5 seconds.
 Before, `navigate` returned only the heading, and the agent took a second snapshot in all 5 runs:
 3 calls and 101k input tokens. After, `navigate` returned the prices: 2 calls and 75k tokens in all

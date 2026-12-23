@@ -22,6 +22,7 @@ interface OpenRequest {
 interface ContentsRequests {
   readonly open: Map<number, OpenRequest>;
   readonly finished: Map<string, number>;
+  readonly scripts: Map<number, OpenRequest>;
   changedAt: number;
 }
 
@@ -29,9 +30,16 @@ export class BrowserPageRequests {
   readonly #contents = new Map<number, ContentsRequests>();
 
   started(details: PageRequestDetails): void {
-    if (details.webContentsId === undefined || !PAGE_WORK.has(details.resourceType)) return;
+    if (details.webContentsId === undefined) return;
+    const isScript = details.resourceType === "script";
+    if (!isScript && !PAGE_WORK.has(details.resourceType)) return;
     const requests = this.#requestsOf(details.webContentsId);
     const now = Date.now();
+    if (isScript) {
+      if (requests.scripts.size > FINISHED_PRUNE_SIZE) pruneOpen(requests.scripts, now);
+      requests.scripts.set(details.id, { url: details.url, startedAt: now });
+      return;
+    }
     if (requests.open.size > FINISHED_PRUNE_SIZE) pruneOpen(requests.open, now);
     requests.open.set(details.id, { url: details.url, startedAt: now });
     requests.changedAt = now;
@@ -40,6 +48,7 @@ export class BrowserPageRequests {
   ended(details: PageRequestDetails): void {
     if (details.webContentsId === undefined) return;
     const requests = this.#contents.get(details.webContentsId);
+    if (requests?.scripts.delete(details.id)) return;
     const request = requests?.open.get(details.id);
     if (!requests || !request) return;
     const now = Date.now();
@@ -66,10 +75,16 @@ export class BrowserPageRequests {
     return { pending, changedAt: requests.changedAt };
   }
 
+  loadsContent(webContentsId: number, since: number): boolean {
+    if (this.state(webContentsId, since).pending > 0) return true;
+    const scripts = this.#contents.get(webContentsId)?.scripts.values() ?? [];
+    return [...scripts].some((script) => script.startedAt >= since);
+  }
+
   #requestsOf(webContentsId: number): ContentsRequests {
     const existing = this.#contents.get(webContentsId);
     if (existing) return existing;
-    const created: ContentsRequests = { open: new Map(), finished: new Map(), changedAt: 0 };
+    const created: ContentsRequests = { open: new Map(), finished: new Map(), scripts: new Map(), changedAt: 0 };
     this.#contents.set(webContentsId, created);
     return created;
   }

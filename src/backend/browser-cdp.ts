@@ -69,6 +69,7 @@ import {
   pageContainsText,
   type SemanticMatch,
   SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE,
+  SNAPSHOT_EMPTY_PAGE_NOTE,
   type SnapshotTarget,
   semanticAxMatches,
   type TargetCandidateText,
@@ -126,6 +127,7 @@ import {
   probeSettle,
   SETTLE_BUSY_WAIT_MS,
   SETTLE_RESERVE_MS,
+  waitForFirstDraw,
   waitForSettle,
 } from "./browser-settle";
 import { elementBody } from "./browser-snapshot-delivery";
@@ -163,6 +165,8 @@ const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
 const REQUEST_POLL_MS = 25;
+const EMPTY_PAGE_REDIRECTS = 2;
+const EMPTY_PAGE_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
@@ -1256,6 +1260,21 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     context: SnapshotContext,
   ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
+    for (let redirect = 0; redirect < EMPTY_PAGE_REDIRECTS; redirect += 1) {
+      const result = yield* this.#readSnapshot(context, true);
+      if (result !== null) return result;
+      const waitMs = Math.min(EMPTY_PAGE_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
+      if (waitMs > 0) yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady());
+    }
+    const result = yield* this.#readSnapshot(context, false);
+    return result ?? (yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE)));
+  });
+
+  readonly #readSnapshot = Effect.fn("BrowserCdp.readSnapshot")(function* (
+    this: BrowserCdpEngine,
+    context: SnapshotContext,
+    waitsForDraw: boolean,
+  ): Effect.fn.Return<SnapshotReadResult | null, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         let navigationGeneration = this.#navigationGeneration;
@@ -1287,8 +1306,39 @@ export class BrowserCdpEngine {
           ],
           { concurrency: "unbounded" },
         );
+        const isBlank = (page: typeof parsed) =>
+          page.pageElementCount === 0 &&
+          !page.text &&
+          page.hasRoot &&
+          !page.hasVisualSurface &&
+          !page.controlsIncomplete &&
+          /^https?:/u.test(this.#contents.getURL());
+        const blank = waitsForDraw && isBlank(parsed);
+        const loadsContent = () =>
+          settle !== null && this.#pageRequests.loadsContent(this.#contents.id, settle.document);
+        const drawWait =
+          blank &&
+          challenge === null &&
+          settle !== null &&
+          !settle.busy &&
+          settle.document !== this.#emptyWaitedDocument &&
+          (settle.emptyWaitMs > 0 || loadsContent());
+        const drawBudget = context.deadline - Date.now() - SETTLE_RESERVE_MS;
+        if (drawWait && drawBudget > 0 && navigationGeneration === this.#navigationGeneration) {
+          this.#emptyWaitedDocument = settle.document;
+          const drawn = yield* waitForFirstDraw(send, settle, drawBudget, {
+            read: collect,
+            isBlank: ([page]) => isBlank(page),
+            loadsContent,
+            wasReplaced: () => documentGeneration !== this.#documentGeneration,
+          });
+          if (documentGeneration !== this.#documentGeneration) return null;
+          navigationGeneration = this.#navigationGeneration;
+          if (drawn && !drawn[0].controlsIncomplete) [parsed, focus] = drawn;
+        }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
+          !blank &&
           settle !== null &&
           !settle.busy &&
           (parsed.pageElementCount === 0 || parsed.fallback) &&
@@ -1318,17 +1368,20 @@ export class BrowserCdpEngine {
           return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
         }
         const viewport = readViewport(metrics, context.environment);
+        const loading = this.#contents.isLoading();
+        const emptyPage = !loading && isBlank(parsed);
         const snapshot: BrowserSnapshot = {
           tabId: context.tabId,
           revision: context.revision,
           title: this.#contents.getTitle().slice(0, 500),
           url: this.#contents.getURL(),
-          loading: this.#contents.isLoading(),
+          loading,
           viewport,
           text: parsed.text,
           elements: parsed.elements,
           truncated: parsed.truncated,
           ...(parsed.controlsIncomplete ? { elementsNote: SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } : {}),
+          ...(emptyPage && challenge === null ? { emptyPageNote: SNAPSHOT_EMPTY_PAGE_NOTE } : {}),
           focus,
           diagnostics: context.diagnostics,
           actions: context.actions,
@@ -1350,12 +1403,6 @@ export class BrowserCdpEngine {
         );
         if (!this.#lastSnapshot) this.#referenceFloor = context.revision;
         this.#lastSnapshot = snapshot;
-        const emptyPage =
-          parsed.pageElementCount === 0 &&
-          !parsed.text &&
-          parsed.hasRoot &&
-          !snapshot.loading &&
-          /^https?:/u.test(snapshot.url);
         const lowCoverage =
           !parsed.controlsIncomplete && ((parsed.pageElementCount < 3 && parsed.text.length > 200) || emptyPage);
         const recommendImage = parsed.hasVisualSurface || parsed.hasFrame || lowCoverage;
