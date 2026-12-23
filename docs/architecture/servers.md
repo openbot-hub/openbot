@@ -1800,6 +1800,10 @@ On a server, main sets `TZ` to the chosen zone before the app is ready (`applySe
 because Chromium reads the zone of its pages only when a renderer starts: the agent browser, the
 agent processes and main use it after the next restart (#8935). "Automatic" still shows and uses the
 zone of the computer from before that change.
+Chromium lists some zones by their old name, such as `Asia/Calcutta` and `Europe/Kiev`. Ubuntu 24.04,
+Ubuntu 26.04 and Debian 13 have these names only in `tzdata-legacy`, so `scripts/hosting/packages.txt` installs it;
+without it, the shell and Python of an agent use UTC with no error (#37299). A local server on a Linux
+desktop does not use that list.
 
 `host-turn-limits-v1` reads and sets the turn limits of the host (`openbot-host-turn-limits-v1.json`).
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
