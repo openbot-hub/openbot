@@ -1,8 +1,9 @@
 import type { WithdrawFeedbackStatus } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Badge, Button, buttonVariants, Check, ExternalLink, Pencil, Trash2 } from "@openbot/ui";
+import { Button, buttonVariants, ExternalLink, MessageSquareText, Pencil, Trash2 } from "@openbot/ui";
 import { createSignal, createUniqueId, Show } from "solid-js";
 import { useText } from "../../text";
+import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 const WITHDRAW_FAILURES = {
   signedOut: "chat.feedbackSent.removeSignedOut",
@@ -66,27 +67,50 @@ export function FeedbackSentCard(props: {
   };
 
   return (
-    <section
-      class="approval-card conversation-interaction-card feedback-sent"
-      aria-label={t(withdrawn() ? "chat.feedbackWithdrawn.title" : "chat.feedbackSent.title")}
-    >
-      <header class="conversation-interaction-header">
-        <strong>{t(withdrawn() ? "chat.feedbackWithdrawn.title" : "chat.feedbackSent.title")}</strong>
-        <Show
-          when={withdrawn()}
-          fallback={
-            <Badge variant="success-light" class="conversation-interaction-status feedback-sent-badge">
-              <Check data-icon="inline-start" aria-hidden="true" />
-              {t("chat.feedbackSent.badge")}
-            </Badge>
-          }
-        >
-          <Badge variant="secondary" class="conversation-interaction-status">
-            {t("chat.feedbackWithdrawn.badge")}
-          </Badge>
+    <UiBlockCard
+      class="approval-card feedback-sent"
+      status="pending"
+      report
+      icon={<MessageSquareText />}
+      title={t(withdrawn() ? "chat.feedbackWithdrawn.title" : "chat.feedbackSent.title")}
+      subtitle={t(withdrawn() ? "chat.feedbackWithdrawn.body" : "chat.feedbackSent.body")}
+      actions={
+        <Show when={!withdrawn()}>
+          <Show when={canChange()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={step() === "closed" ? "false" : "true"}
+              aria-controls={step() === "closed" ? undefined : panelId}
+              disabled={removing()}
+              onClick={() => {
+                setFailure(null);
+                setComposerFilled(false);
+                setStep(step() === "closed" ? "choosing" : "closed");
+              }}
+            >
+              {t("chat.feedbackSent.fixOrRemove")}
+            </Button>
+          </Show>
+          <a
+            class={buttonVariants({ variant: "ghost", size: "sm" })}
+            href={props.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => {
+              if (!props.onOpenLink) return;
+              event.preventDefault();
+              props.onOpenLink(props.url);
+            }}
+            aria-label={t("chat.feedbackSent.openNamed", { number: String(props.number) })}
+          >
+            #{props.number}
+            <ExternalLink data-icon="inline-end" aria-hidden="true" />
+          </a>
         </Show>
-      </header>
-      <p class="feedback-sent-body">{t(withdrawn() ? "chat.feedbackWithdrawn.body" : "chat.feedbackSent.body")}</p>
+      }
+    >
+      <Show when={props.title}>{(title) => <p class="feedback-sent-title">{title()}</p>}</Show>
       <Show when={composerFilled() && !withdrawn()}>
         <p class="feedback-sent-note" role="status">
           {t("chat.feedbackSent.composerFilled")}
@@ -149,45 +173,6 @@ export function FeedbackSentCard(props: {
           </Show>
         </div>
       </Show>
-      <footer class="feedback-sent-footer">
-        <Show when={props.title}>{(title) => <span class="feedback-sent-title">{title()}</span>}</Show>
-        <Show when={!withdrawn()}>
-          <span class="feedback-sent-actions">
-            <Show when={canChange()}>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="feedback-sent-change"
-                aria-expanded={step() === "closed" ? "false" : "true"}
-                aria-controls={step() === "closed" ? undefined : panelId}
-                disabled={removing()}
-                onClick={() => {
-                  setFailure(null);
-                  setComposerFilled(false);
-                  setStep(step() === "closed" ? "choosing" : "closed");
-                }}
-              >
-                {t("chat.feedbackSent.fixOrRemove")}
-              </Button>
-            </Show>
-            <a
-              class={buttonVariants({ variant: "outline", size: "sm" })}
-              href={props.url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(event) => {
-                if (!props.onOpenLink) return;
-                event.preventDefault();
-                props.onOpenLink(props.url);
-              }}
-              aria-label={t("chat.feedbackSent.openNamed", { number: String(props.number) })}
-            >
-              #{props.number}
-              <ExternalLink data-icon="inline-end" aria-hidden="true" />
-            </a>
-          </span>
-        </Show>
-      </footer>
-    </section>
+    </UiBlockCard>
   );
 }

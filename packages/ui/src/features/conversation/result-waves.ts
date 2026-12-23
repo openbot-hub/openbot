@@ -10,7 +10,7 @@ export interface ResultWaveTransition {
 
 const PRIMARY_BUTTON = ".ui-block-actions > .ui-button:last-child";
 const SECONDARY_BUTTON = ".ui-block-actions > .ui-button:first-child";
-const CARD_ICON = ".ui-block-icon";
+const CARD_ICON = ".ui-block-header > .ui-block-mark";
 export const MEDIA_STAGE = ":is(.image-generation-stage, .media-generation-stage)";
 
 const RESULT_RING: WaveStyleInput = {

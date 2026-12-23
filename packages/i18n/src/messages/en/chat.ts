@@ -586,7 +586,6 @@ export const messages = defineMessages("chat", {
   "chat.reference.open.tab": "Show browser tab {name}",
   "chat.reference.open.thread": "Open thread {name}",
   "chat.feedbackSent.title": "Thank you for your feedback 🙏",
-  "chat.feedbackSent.badge": "Sent",
   "chat.feedbackSent.body": "The OpenBot team will read it and take care of it 💜",
   "chat.feedbackSent.openNamed": "Open issue #{number} on GitHub",
   "chat.feedbackSent.remove": "Remove",
@@ -613,7 +612,6 @@ export const messages = defineMessages("chat", {
   "chat.feedbackSent.removeMoved":
     "OpenBot cannot remove this report. It moved to another place on GitHub. Ask the OpenBot team to remove it.",
   "chat.feedbackWithdrawn.title": "Report removed",
-  "chat.feedbackWithdrawn.badge": "Removed",
   "chat.feedbackWithdrawn.body": "Your report is not on GitHub anymore. To send a corrected report, ask the agent.",
   "chat.remoteContent.pictureNotLoaded":
     "Picture from {host}. It was not loaded, because remote content is off on this server.",

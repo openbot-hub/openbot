@@ -62,7 +62,6 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
       <UiBlockCard
         class="marketplace-suggestion"
         status="pending"
-        inlineActions={!props.fullDescription}
         title={
           <Show when={props.onOpenDetails} fallback={props.name}>
             <Button
@@ -84,11 +83,11 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
               <PluginIcon
                 iconUrl={props.iconUrl}
                 fallback={props.kind === "skill" ? "skill" : "plugin"}
-                class="ui-block-icon marketplace-suggestion-icon"
+                class="ui-block-logo"
               />
             }
           >
-            {(mark) => <span class="ui-block-icon skills-marketplace-icon marketplace-suggestion-icon">{mark()}</span>}
+            {(mark) => <span class="skills-marketplace-icon ui-block-logo">{mark()}</span>}
           </Show>
         }
         actions={
@@ -104,7 +103,7 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
                 </span>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
                   class="ui-block-skip marketplace-suggestion-dismiss"
                   aria-describedby={nameId}
@@ -117,9 +116,11 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
                   {t("uiBlock.skip")}
                 </Button>
               </Show>
-              <span class="marketplace-suggestion-action" role="status">
-                <SuggestionAction {...props} onStart={() => setMoving(true)} />
-              </span>
+              <Show when={suggestionActionShown(props)}>
+                <span class="marketplace-suggestion-action" role="status">
+                  <SuggestionAction {...props} onStart={() => setMoving(true)} />
+                </span>
+              </Show>
             </span>
           </Show>
         }
@@ -144,7 +145,6 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
   const done = () => props.state === "connected";
   const busy = () => props.state === "busy";
   const startable = () => props.state === "available" || props.state === "attention";
-  const shown = () => suggestionActionShown(props);
   const variant = () => (props.state === "attention" ? "outline" : "default");
   const skillAction = () => props.skillAction ?? "install";
   const label = () => {
@@ -195,48 +195,46 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
     return width > 0 ? { width: `${width}px` } : undefined;
   };
   return (
-    <Show when={shown()}>
-      <Button
-        type="button"
-        variant={variant()}
-        size="sm"
-        class="marketplace-suggestion-button"
-        data-state={props.state}
-        data-cuelume-tap={tapCue()}
-        data-disabled={busy() ? "" : undefined}
-        aria-busy={busy() ? "true" : undefined}
-        aria-disabled={busy() || done() ? "true" : undefined}
-        aria-label={label()}
-        onClick={() => {
-          if (!startable()) return;
-          props.onStart();
-          props.onConnect?.();
-        }}
-      >
-        <span class="marketplace-suggestion-stage" style={stageStyle()}>
-          <span
-            class="marketplace-suggestion-layer"
-            data-layer="start"
-            ref={measure("start")}
-            aria-hidden={done() ? "true" : undefined}
-          >
-            <span class="marketplace-suggestion-spinner">
-              <Spinner size="sm" />
-            </span>
-            {text()}
+    <Button
+      type="button"
+      variant={variant()}
+      size="sm"
+      class="marketplace-suggestion-button"
+      data-state={props.state}
+      data-cuelume-tap={tapCue()}
+      data-disabled={busy() ? "" : undefined}
+      aria-busy={busy() ? "true" : undefined}
+      aria-disabled={busy() || done() ? "true" : undefined}
+      aria-label={label()}
+      onClick={() => {
+        if (!startable()) return;
+        props.onStart();
+        props.onConnect?.();
+      }}
+    >
+      <span class="marketplace-suggestion-stage" style={stageStyle()}>
+        <span
+          class="marketplace-suggestion-layer"
+          data-layer="start"
+          ref={measure("start")}
+          aria-hidden={done() ? "true" : undefined}
+        >
+          <span class="marketplace-suggestion-spinner">
+            <Spinner size="sm" />
           </span>
-          <span
-            class="marketplace-suggestion-layer"
-            data-layer="done"
-            ref={measure("done")}
-            aria-hidden={done() ? undefined : "true"}
-          >
-            <Check aria-hidden="true" />
-            {doneText()}
-          </span>
+          {text()}
         </span>
-      </Button>
-    </Show>
+        <span
+          class="marketplace-suggestion-layer"
+          data-layer="done"
+          ref={measure("done")}
+          aria-hidden={done() ? undefined : "true"}
+        >
+          <Check aria-hidden="true" />
+          {doneText()}
+        </span>
+      </span>
+    </Button>
   );
 }
 

@@ -583,7 +583,6 @@ export const messages = {
   "chat.reference.open.tab": "Mostrar aba do navegador {name}",
   "chat.reference.open.thread": "Abrir tópico {name}",
   "chat.feedbackSent.title": "Obrigado pelo seu feedback 🙏",
-  "chat.feedbackSent.badge": "Enviado",
   "chat.feedbackSent.body": "A equipe do OpenBot vai ler e cuidar disso 💜",
   "chat.feedbackSent.openNamed": "Abrir a issue #{number} no GitHub",
   "chat.feedbackSent.remove": "Remover",
@@ -609,7 +608,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "O OpenBot não pode remover este relato. Ele foi movido para outro lugar no GitHub. Peça à equipe do OpenBot para removê-lo.",
   "chat.feedbackWithdrawn.title": "Relato removido",
-  "chat.feedbackWithdrawn.badge": "Removido",
   "chat.feedbackWithdrawn.body": "Seu relato não está mais no GitHub. Para enviar um relato corrigido, peça ao agente.",
   "chat.remoteContent.pictureNotLoaded":
     "Imagem de {host}. Não foi carregada porque o conteúdo remoto está desativado neste servidor.",

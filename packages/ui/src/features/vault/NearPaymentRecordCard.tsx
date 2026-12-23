@@ -45,7 +45,7 @@ function PaymentSubtitle(props: { text: string }) {
   });
   return (
     <LabelTooltip content={props.text} disabled={!cut()}>
-      <LabelTooltipTrigger as="span" class="near-payment-subtitle" ref={setElement}>
+      <LabelTooltipTrigger as="span" ref={setElement}>
         {props.text}
       </LabelTooltipTrigger>
     </LabelTooltip>
@@ -82,10 +82,8 @@ function PaymentRecord(props: NearPaymentRecordCardProps & { state: NearPaymentS
   };
   return (
     <UiBlockCard
-      class="near-chat-card near-payment-record"
       status={CARD_STATUS[props.state]}
       outcome={outcome()}
-      outcomeBadge
       waiting={props.state === "sending"}
       waitingLabel={t("vault.near.sending")}
       outcomeIcon={
@@ -93,7 +91,7 @@ function PaymentRecord(props: NearPaymentRecordCardProps & { state: NearPaymentS
           <CircleAlert class="near-payment-alert" data-icon="inline-start" aria-hidden="true" />
         </Show>
       }
-      icon={<SiteIcon domain={props.payment.domain} class="ui-block-icon" />}
+      icon={<SiteIcon domain={props.payment.domain} class="ui-block-logo" />}
       title={
         <span class="near-payment-title">
           {t(TITLE[props.state], { amount: `${props.payment.amount} ${props.payment.symbol}` })}

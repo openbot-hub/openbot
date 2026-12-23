@@ -40,6 +40,7 @@ import {
 import { AwaitingReplies, type AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { type ChangeMarkerActions, ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
 import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
@@ -879,7 +880,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
       if (
-        holdsSenderRun(message) &&
+        (holdsSenderRun(message) || message.questionPrompt !== undefined) &&
         continuesSenderRun(previous && senderRunRow(previous), senderRunRow(message), {
           previousDrawsTime: previous !== undefined && holdsSenderRun(previous),
           startsDay: markers.has(message.id),
@@ -916,6 +917,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     props.task?.state === "running" && !props.approval && !props.waitsForAnswer ? props.task : undefined;
   const queued = () => (props.task && props.task.queuedMessages.length > 0 ? props.task : undefined);
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
+  const liveCardContinuesRun = createMemo(() => {
+    const last = shownRows().at(-1);
+    if (last?.author !== "agent" || last.meetSpeaker || !holdsSenderRun(last)) return false;
+    if (branchDividerAfter(last.id) || running() || backgroundWorkSince() || props.readOnly) return false;
+    if (props.approval) return props.approval.turnId === last.turnId;
+    return props.waitsForAnswer === true && attention.toArray().length > 0;
+  });
   const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
   const editingQueued = () => Boolean(props.queue?.editingDeliveryId);
   const sendLabel = () =>
@@ -973,7 +981,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     />
   );
   return (
-    <>
+    <CardAgent agent={props.agent}>
       <Show when={canSend() && props.selectionActions}>
         {(actions) => (
           <MessageSelectionActions
@@ -1056,8 +1064,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
               const subagentGroup = () =>
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
+              const cardJoinsBelow = () => {
+                const next = shownRows()[index() + 1];
+                return next
+                  ? next.questionPrompt !== undefined && continuesRunIds().has(next.id)
+                  : liveCardContinuesRun();
+              };
               const actionsBeside = () =>
                 author(message()).kind === "you" ||
+                cardJoinsBelow() ||
                 (props.traceAbove !== undefined &&
                   !props.stepsOpenByDefault &&
                   message().questionPrompt === undefined &&
@@ -1075,9 +1090,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   )}
                 </Show>
               );
+              const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
               const opensRun = createMemo((): "agent" | "user" | undefined => {
                 const current = message();
-                if (card() || !continuesRunIds().has(current.id)) return undefined;
+                if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
                 if (props.stepsAbove?.(current.id)) return undefined;
                 return author(current).kind === "agent" ? "agent" : "user";
               });
@@ -1096,12 +1112,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               );
               const nextOpensRun = () => {
                 const next = shownRows()[index() + 1];
-                return next ? runOpeners[next.id] : undefined;
+                if (next) return runOpeners[next.id];
+                return liveCardContinuesRun() ? "agent" : undefined;
               };
               return (
                 <div
                   class="virtual-chat-row"
-                  data-grouped={!card() && continuesRunIds().has(message().id) ? "sender" : undefined}
+                  data-grouped={!separateCard() && continuesRunIds().has(message().id) ? "sender" : undefined}
                   data-next-grouped={nextOpensRun()}
                 >
                   <Show when={timeMarkers().get(message().id)}>
@@ -1250,7 +1267,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </Show>
           <Show keyed when={!props.readOnly && props.approval}>
             {(approval) => (
-              <div class="virtual-chat-row">
+              <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
                 {props.approvalCard?.(approval) ?? (
                   <ApprovalCard
                     approval={approval}
@@ -1264,7 +1281,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </Show>
           <Show when={attention.toArray().length > 0}>
-            <div class="virtual-chat-row">{attention()}</div>
+            <div
+              class="virtual-chat-row"
+              data-grouped={!props.approval && liveCardContinuesRun() ? "sender" : undefined}
+            >
+              {attention()}
+            </div>
           </Show>
           <Show when={hold()}>
             {(text) => (
@@ -1469,6 +1491,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         onDelete={deleteMessage}
         onClose={() => setDeleteTargetId(null)}
       />
-    </>
+    </CardAgent>
   );
 }

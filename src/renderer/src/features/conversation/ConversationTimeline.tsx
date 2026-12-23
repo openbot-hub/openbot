@@ -23,6 +23,7 @@ import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCar
 import { agentActivityExitDelay, agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { UsageLimitAskCard } from "@openbot/ui/features/conversation/BackupModels";
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
 import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ChatRowBoundary } from "@openbot/ui/features/conversation/ChatRowBoundary";
@@ -260,6 +261,7 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    browserTakeoverResolution,
   } = useConversationViewScope();
   const ChannelMessageStatus = channel?.MessageStatus;
   function promptHistory(
@@ -858,7 +860,7 @@ export function ConversationTimeline() {
     });
   };
   const nextRowGroupedEntry = (current: AgentMessage, next: AgentMessage): "agent" | "user" | undefined => {
-    if (next.actionMarker || next.questionPrompt || next.id === compactionBefore()) return undefined;
+    if (next.actionMarker || next.id === compactionBefore()) return undefined;
     if (
       next.kind === "plan" ||
       next.kind === "subagents" ||
@@ -870,10 +872,23 @@ export function ConversationTimeline() {
       return undefined;
     if (!rowContinuesRun(next, current, rowDayMarker(next, current) !== null)) return undefined;
     const agentEntry = next.author !== "you";
-    const stepsInRow = agentEntry && Boolean(channel);
+    const stepsInRow = agentEntry && !next.questionPrompt && Boolean(channel);
     if (!stepsInRow && turnSteps.stepsAbove(next.id)) return undefined;
     return agentEntry ? "agent" : "user";
   };
+  const agentRequest = () => props.approval ?? heldFeedback() ?? answeredApproval() ?? props.browserTakeover;
+  const liveCard = () => props.prompt ?? (channel ? undefined : (agentRequest() ?? browserTakeoverResolution()));
+  const liveCardContinuesRun = createMemo(() => {
+    const card = liveCard();
+    const last = timelineMessages().at(-1);
+    if (!card || !last || (compaction() && !compactionBefore())) return false;
+    const author = !channel && card.agentId === props.agent?.id ? "agent" : `agent:${card.agentId}`;
+    return continuesSenderRun(
+      senderRunRow(last),
+      { author, turnId: card.turnId },
+      { previousDrawsTime: rowDrawsTime(last), startsDay: false },
+    );
+  });
   const bubbleStyle = useChatBubbleStyle();
   const turnTrace = useTurnTrace({ turnSteps, agentName: () => props.agent?.name, agents: () => props.agents });
   const traceAbove = (messageId: string | undefined, agentName?: string): AgentStepsTrace => ({
@@ -1052,6 +1067,7 @@ export function ConversationTimeline() {
           <div
             ref={setVirtualRootElement}
             class={["virtual-chat-list", { "virtual-chat-list-static": !messageVirtualizer.isVirtualized() }]}
+            data-authors={channel ? "true" : undefined}
             style={{ height: messageVirtualizer.isVirtualized() ? `${messageVirtualizer.getTotalSize()}px` : "auto" }}
           >
             <For each={virtualMessageRows()}>
@@ -1088,8 +1104,10 @@ export function ConversationTimeline() {
                 const nextGroupedEntry = createMemo(() => {
                   const current = message();
                   const currentIndex = index();
-                  const next = currentIndex === undefined ? undefined : timelineMessages()[currentIndex + 1];
-                  return current && next ? nextRowGroupedEntry(current, next) : undefined;
+                  if (!current || currentIndex === undefined) return undefined;
+                  const next = timelineMessages()[currentIndex + 1];
+                  if (next) return nextRowGroupedEntry(current, next);
+                  return liveCardContinuesRun() ? "agent" : undefined;
                 });
                 const author = createMemo((): ChatMessageAuthor => {
                   const current = message();
@@ -1109,6 +1127,7 @@ export function ConversationTimeline() {
                     agent: props.agent,
                   };
                 });
+                const channelRowAgent = () => (channel && message()?.author === "agent" ? author().agent : undefined);
                 const referencedMessage = createMemo(() => {
                   const replyToMessageId = message()?.replyToMessageId;
                   if (!replyToMessageId) return undefined;
@@ -1239,7 +1258,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article
                           data-chat-search-message={message()?.id}
                           data-chat-search-group={groupedMessageIds(message())}
@@ -1494,7 +1513,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article
                           data-chat-search-message={message()?.id}
                           class={{ "message-entry-animated": animateEntrance }}
@@ -1546,7 +1565,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article
                           data-chat-search-message={message()?.id}
                           data-chat-search-group={groupedMessageIds(message())}
@@ -1609,7 +1628,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article
                           data-chat-search-message={message()?.id}
                           class={{ "message-entry-animated": animateEntrance }}
@@ -1648,7 +1667,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article data-chat-search-message={message()?.id}>
                           <AgentStepsDisclosure
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
@@ -1691,7 +1710,7 @@ export function ConversationTimeline() {
                           }}
                         />
                       </Show>
-                      <ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>
                         <article
                           data-chat-search-message={message()?.id}
                           aria-label={(message() ?? initialMessage).body}
@@ -1739,8 +1758,14 @@ export function ConversationTimeline() {
                   },
                 };
                 const stepsInRow = () => author().kind === "agent" && !message()?.questionPrompt && Boolean(channel);
+                const cardJoinsBelow = () => {
+                  if (nextGroupedEntry() !== "agent") return false;
+                  const next = timelineMessages()[(index() ?? 0) + 1];
+                  return !next || next.questionPrompt !== undefined;
+                };
                 const actionsBeside = () =>
                   author().kind === "you" ||
+                  cardJoinsBelow() ||
                   (author().kind === "agent" && !message()?.questionPrompt && (Boolean(channel) || !showAgentSteps()));
                 const stepsDisclosure = () => (
                   <Show when={turnSteps.stepsAbove(message()?.id)}>
@@ -1814,9 +1839,9 @@ export function ConversationTimeline() {
                       />
                     </Show>
                     <Show when={!stepsInRow() && turnSteps.stepsAbove(message()?.id)}>
-                      <ChatRowBoundary>{stepsDisclosure()}</ChatRowBoundary>
+                      <ChatRowBoundary agent={channelRowAgent()}>{stepsDisclosure()}</ChatRowBoundary>
                     </Show>
-                    <ChatRowBoundary>
+                    <ChatRowBoundary agent={channelRowAgent()}>
                       <Show
                         when={message()?.questionPrompt}
                         keyed
@@ -1988,7 +2013,11 @@ export function ConversationTimeline() {
               }}
             </For>
           </div>
-          <div class="conversation-live">
+          <div
+            class="conversation-live"
+            data-grouped={liveCardContinuesRun() ? "sender" : undefined}
+            data-authors={channel ? "true" : undefined}
+          >
             <Show when={!compactionBefore()}>
               <CompactionMarker />
             </Show>
@@ -2006,18 +2035,20 @@ export function ConversationTimeline() {
                 const payment = heldNearPayment(approval);
                 return (
                   <Loading>
-                    <Show when={payment()} fallback={approvalCard(approval)}>
-                      {(pending) => (
-                        <NearPaymentCard
-                          payment={pending()}
-                          status={nearWallet.state.status}
-                          actions={nearWallet.actions}
-                          onApprove={() => approve(approval)}
-                          onReject={() => props.onRespondToApproval("decline")}
-                          onHold={holdAnswered(approval)}
-                        />
-                      )}
-                    </Show>
+                    <CardAgent agent={props.agents.find((agent) => agent.id === approval.agentId)}>
+                      <Show when={payment()} fallback={approvalCard(approval)}>
+                        {(pending) => (
+                          <NearPaymentCard
+                            payment={pending()}
+                            status={nearWallet.state.status}
+                            actions={nearWallet.actions}
+                            onApprove={() => approve(approval)}
+                            onReject={() => props.onRespondToApproval("decline")}
+                            onHold={holdAnswered(approval)}
+                          />
+                        )}
+                      </Show>
+                    </CardAgent>
                   </Loading>
                 );
               }}

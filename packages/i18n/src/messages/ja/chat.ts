@@ -547,7 +547,6 @@ export const messages = {
   "chat.reference.open.tab": "ブラウザーのタブ {name} を表示",
   "chat.reference.open.thread": "スレッド {name} を開く",
   "chat.feedbackSent.title": "フィードバックありがとうございます 🙏",
-  "chat.feedbackSent.badge": "送信済み",
   "chat.feedbackSent.body": "OpenBot チームが確認して対応します 💜",
   "chat.feedbackSent.openNamed": "GitHub で issue #{number} を開く",
   "chat.feedbackSent.remove": "削除",
@@ -573,7 +572,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot はこのレポートを削除できません。GitHub の別の場所に移動されました。OpenBot チームに削除を依頼してください。",
   "chat.feedbackWithdrawn.title": "レポートを削除しました",
-  "chat.feedbackWithdrawn.badge": "削除済み",
   "chat.feedbackWithdrawn.body":
     "レポートはもう GitHub にありません。修正したレポートを送信するには、エージェントに依頼してください。",
   "chat.remoteContent.pictureNotLoaded":

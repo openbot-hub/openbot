@@ -585,7 +585,6 @@ export const messages = {
   "chat.reference.open.tab": "הצגת לשונית הדפדפן {name}",
   "chat.reference.open.thread": "פתיחת השרשור {name}",
   "chat.feedbackSent.title": "תודה על המשוב 🙏",
-  "chat.feedbackSent.badge": "נשלח",
   "chat.feedbackSent.body": "צוות OpenBot יקרא ויטפל בזה 💜",
   "chat.feedbackSent.openNamed": "פתיחת issue #{number} ב-GitHub",
   "chat.feedbackSent.remove": "הסרה",
@@ -610,7 +609,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot לא יכול להסיר את הדיווח הזה. הוא הועבר למקום אחר ב-GitHub. בקשו מצוות OpenBot להסיר אותו.",
   "chat.feedbackWithdrawn.title": "הדיווח הוסר",
-  "chat.feedbackWithdrawn.badge": "הוסר",
   "chat.feedbackWithdrawn.body": "הדיווח שלך כבר לא ב-GitHub. כדי לשלוח דיווח מתוקן, בקשו זאת מהסוכן.",
   "chat.remoteContent.pictureNotLoaded": "תמונה מ-{host}. היא לא נטענה כי תוכן מרוחק כבוי בשרת הזה.",
   "chat.remoteContent.loadPicture": "טען תמונה",

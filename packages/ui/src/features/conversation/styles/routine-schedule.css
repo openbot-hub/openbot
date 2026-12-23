@@ -858,3 +858,7 @@ code.routine-webhook-secret {
 :dir(rtl) svg[class~="openbot-icon-chevron-right"].routine-webhook-disclosure-icon {
   transform: scaleX(-1);
 }
+
+.routine-webhook-card .routine-webhook-filter-link.ui-button {
+  margin-inline-start: calc(-1 * var(--openbot-space-2));
+}

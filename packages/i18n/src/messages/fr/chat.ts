@@ -576,7 +576,6 @@ export const messages = {
   "chat.reference.open.tab": "Afficher l’onglet du navigateur {name}",
   "chat.reference.open.thread": "Ouvrir le fil {name}",
   "chat.feedbackSent.title": "Merci pour votre retour 🙏",
-  "chat.feedbackSent.badge": "Envoyé",
   "chat.feedbackSent.body": "L'équipe OpenBot va le lire et s'en occuper 💜",
   "chat.feedbackSent.openNamed": "Ouvrir l'issue #{number} sur GitHub",
   "chat.feedbackSent.remove": "Supprimer",
@@ -604,7 +603,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot ne peut pas supprimer ce rapport. Il a été déplacé ailleurs sur GitHub. Demandez à l'équipe OpenBot de le supprimer.",
   "chat.feedbackWithdrawn.title": "Rapport supprimé",
-  "chat.feedbackWithdrawn.badge": "Supprimé",
   "chat.feedbackWithdrawn.body":
     "Votre rapport n’est plus sur GitHub. Pour envoyer un rapport corrigé, demandez-le à l’agent.",
   "chat.remoteContent.pictureNotLoaded":

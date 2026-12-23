@@ -741,7 +741,6 @@ export const messages = {
   "chat.reference.open.tab": "إظهار علامة تبويب المتصفح {name}",
   "chat.reference.open.thread": "فتح السلسلة {name}",
   "chat.feedbackSent.title": "شكرًا على ملاحظاتك 🙏",
-  "chat.feedbackSent.badge": "تم الإرسال",
   "chat.feedbackSent.body": "سيقرأها فريق OpenBot ويتولى أمرها 💜",
   "chat.feedbackSent.openNamed": "فتح المشكلة #{number} على GitHub",
   "chat.feedbackSent.remove": "إزالة",
@@ -767,7 +766,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "لا يستطيع OpenBot إزالة هذا البلاغ. لقد نُقل إلى مكان آخر على GitHub. اطلب من فريق OpenBot إزالته.",
   "chat.feedbackWithdrawn.title": "أُزيل البلاغ",
-  "chat.feedbackWithdrawn.badge": "أُزيل",
   "chat.feedbackWithdrawn.body": "لم يعد بلاغك على GitHub. لإرسال بلاغ مصحَّح، اطلب ذلك من الوكيل.",
   "chat.remoteContent.pictureNotLoaded": "صورة من {host}. لم يتم تحميلها لأن المحتوى البعيد متوقف على هذا الخادم.",
   "chat.remoteContent.loadPicture": "تحميل الصورة",

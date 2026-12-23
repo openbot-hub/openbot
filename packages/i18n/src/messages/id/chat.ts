@@ -580,7 +580,6 @@ export const messages = {
   "chat.reference.open.tab": "Tampilkan tab browser {name}",
   "chat.reference.open.thread": "Buka utas {name}",
   "chat.feedbackSent.title": "Terima kasih atas masukan Anda 🙏",
-  "chat.feedbackSent.badge": "Terkirim",
   "chat.feedbackSent.body": "Tim OpenBot akan membaca dan menindaklanjutinya 💜",
   "chat.feedbackSent.openNamed": "Buka isu #{number} di GitHub",
   "chat.feedbackSent.remove": "Hapus",
@@ -607,7 +606,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot tidak dapat menghapus laporan ini karena sudah dipindahkan ke lokasi lain di GitHub. Minta tim OpenBot menghapusnya.",
   "chat.feedbackWithdrawn.title": "Laporan dihapus",
-  "chat.feedbackWithdrawn.badge": "Dihapus",
   "chat.feedbackWithdrawn.body":
     "Laporan Anda sudah tidak ada di GitHub. Untuk mengirim laporan yang dikoreksi, minta bantuan agen.",
   "chat.remoteContent.pictureNotLoaded":

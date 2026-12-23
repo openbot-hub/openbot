@@ -574,7 +574,6 @@ export const messages = {
   "chat.reference.open.tab": "Browsertabblad {name} tonen",
   "chat.reference.open.thread": "Thread {name} openen",
   "chat.feedbackSent.title": "Bedankt voor je feedback 🙏",
-  "chat.feedbackSent.badge": "Verzonden",
   "chat.feedbackSent.body": "Het OpenBot-team leest het en pakt het op 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} openen op GitHub",
   "chat.feedbackSent.remove": "Verwijderen",
@@ -602,7 +601,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot kan deze melding niet verwijderen. Hij is naar een andere plek op GitHub verplaatst. Vraag het OpenBot-team om hem te verwijderen.",
   "chat.feedbackWithdrawn.title": "Melding verwijderd",
-  "chat.feedbackWithdrawn.badge": "Verwijderd",
   "chat.feedbackWithdrawn.body":
     "Je melding staat niet meer op GitHub. Vraag de agent om een verbeterde melding te sturen.",
   "chat.remoteContent.pictureNotLoaded":

@@ -554,7 +554,6 @@ export const messages = {
   "chat.reference.open.tab": "브라우저 탭 {name} 표시",
   "chat.reference.open.thread": "스레드 {name} 열기",
   "chat.feedbackSent.title": "피드백 감사합니다 🙏",
-  "chat.feedbackSent.badge": "보냄",
   "chat.feedbackSent.body": "OpenBot 팀이 읽고 처리합니다 💜",
   "chat.feedbackSent.openNamed": "GitHub에서 이슈 #{number} 열기",
   "chat.feedbackSent.remove": "삭제",
@@ -579,7 +578,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot이 이 보고서를 삭제할 수 없습니다. GitHub의 다른 위치로 옮겨졌습니다. OpenBot 팀에 삭제를 요청하세요.",
   "chat.feedbackWithdrawn.title": "보고서 삭제됨",
-  "chat.feedbackWithdrawn.badge": "삭제됨",
   "chat.feedbackWithdrawn.body": "보고서가 더 이상 GitHub에 없어요. 수정한 보고서를 보내려면 에이전트에게 요청하세요.",
   "chat.remoteContent.pictureNotLoaded":
     "{host}의 그림입니다. 이 서버에서 원격 콘텐츠가 꺼져 있어 불러오지 않았습니다.",

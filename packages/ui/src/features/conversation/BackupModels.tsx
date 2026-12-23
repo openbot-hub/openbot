@@ -23,6 +23,7 @@ import {
   ChevronDown,
   ChevronUp,
   ErrorReference,
+  Gauge,
   IconButton,
   Plus,
   SearchSelect,
@@ -456,6 +457,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
     <UiBlockCard
       class="usage-limit-ask-card"
       status="pending"
+      icon={<Gauge />}
       title={
         props.model
           ? t("chat.usageLimit.modelTitle", { model: props.model })
@@ -490,7 +492,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       }
       actions={
         <>
-          <Button type="button" variant="secondary" size="sm" disabled={sending()} onClick={() => props.onWait()}>
+          <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => props.onWait()}>
             {t("chat.usageLimit.wait")}
           </Button>
           <Show when={picked()}>

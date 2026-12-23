@@ -8,10 +8,10 @@
   --task-list-stagger: 28ms;
 
   box-sizing: border-box;
-  width: min(100%, 448px);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-canvas);
+  width: min(100%, 440px);
+  border: 1px solid transparent;
+  border-radius: var(--openbot-radius-bubble);
+  background: var(--openbot-bg-surface);
   color: var(--openbot-text-primary);
 }
 
@@ -22,12 +22,12 @@
   height: auto;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-card);
+  gap: calc(20px + var(--openbot-space-2) - var(--task-list-glyph));
+  border-radius: inherit;
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
   font-weight: var(--openbot-weight-regular);
-  padding: var(--openbot-space-3);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
   text-align: start;
 }
 
@@ -148,7 +148,7 @@
   overflow: hidden;
   min-height: 0;
   margin: 0;
-  padding: 0 var(--openbot-space-3);
+  padding: 0 var(--openbot-space-4);
   list-style: none;
   transition: padding var(--task-list-close) var(--task-list-close-ease);
 }
@@ -162,7 +162,7 @@
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
+  gap: calc(20px + var(--openbot-space-2) - var(--task-list-glyph));
   padding: var(--openbot-space-0-5) 0;
   filter: blur(var(--task-list-blur));
   opacity: 0;

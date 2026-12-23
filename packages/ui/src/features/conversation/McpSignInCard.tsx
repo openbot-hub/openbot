@@ -85,11 +85,9 @@ function SignInCard(props: McpSignInCardProps) {
       class="marketplace-suggestion"
       status={status()}
       outcome={outcome()}
-      outcomeBadge
-      inlineActions
       title={props.name}
       subtitle={props.address}
-      icon={<PluginIcon iconUrl={null} fallback="plugin" class="ui-block-icon marketplace-suggestion-icon" />}
+      icon={<PluginIcon iconUrl={null} fallback="plugin" class="ui-block-logo" />}
       actions={actionButtons()}
     >
       <Show when={props.state === "unavailable" && props.unavailableText}>

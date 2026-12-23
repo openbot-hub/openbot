@@ -33,7 +33,48 @@
 }
 
 .virtual-chat-row[data-grouped="sender"] {
+  --chat-card-gap: 0px;
+
   padding-top: var(--openbot-chat-sender-gap);
+}
+
+.conversation-live[data-grouped="sender"] {
+  --chat-card-gap: var(--openbot-chat-sender-gap);
+}
+
+.conversation-live[data-grouped="sender"] :is(.ui-block-card, .question-prompt-bubble) > .ui-bubble-content,
+.virtual-chat-row[data-grouped="sender"] > .ui-block-card:first-child > .ui-bubble-content,
+.virtual-chat-row[data-grouped="sender"]
+  > :is(.question-prompt-history-entry, .result-wave-stack):first-child
+  :is(.ui-block-card, .question-prompt-bubble)
+  > .ui-bubble-content {
+  border-start-start-radius: var(--openbot-radius-sm);
+}
+
+.virtual-chat-list[data-authors]
+  > .virtual-chat-row
+  > :is(
+    .question-prompt-history-entry,
+    .result-wave-stack,
+    .ui-block-card,
+    article:has(> :is(.ui-block-card, .result-wave-stack, .task-list, .subagents-group, .meet-transcript-card))
+  ),
+.conversation-live[data-authors] > :is(.ui-block-card, .result-wave-stack) {
+  max-width: calc(100% - var(--message-author-column) - var(--openbot-space-2));
+  margin-inline-start: calc(var(--message-author-column) + var(--openbot-space-2));
+}
+
+.virtual-chat-row[data-next-grouped="agent"]
+  > .message-entry-agent.message-entry-actions-beside
+  .message-shell:not(:has(.message-steps)) {
+  flex-wrap: nowrap;
+}
+
+.virtual-chat-row[data-next-grouped="agent"]
+  > .message-entry-agent.message-entry-actions-beside
+  .message-shell:not(:has(.message-steps))
+  > .ui-bubble {
+  min-width: 0;
 }
 
 .virtual-chat-row-activity {

@@ -575,7 +575,6 @@ export const messages = {
   "chat.reference.open.tab": "{name} tarayıcı sekmesini göster",
   "chat.reference.open.thread": "{name} mesaj dizisini aç",
   "chat.feedbackSent.title": "Geri bildirimin için teşekkürler 🙏",
-  "chat.feedbackSent.badge": "Gönderildi",
   "chat.feedbackSent.body": "OpenBot ekibi okuyup ilgilenecek 💜",
   "chat.feedbackSent.openNamed": "GitHub'da #{number} numaralı issue'yu aç",
   "chat.feedbackSent.remove": "Kaldır",
@@ -601,7 +600,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot bu raporu kaldıramıyor. Rapor GitHub'da başka bir yere taşındı. OpenBot ekibinden kaldırmasını isteyin.",
   "chat.feedbackWithdrawn.title": "Rapor kaldırıldı",
-  "chat.feedbackWithdrawn.badge": "Kaldırıldı",
   "chat.feedbackWithdrawn.body":
     "Raporunuz artık GitHub'da değil. Düzeltilmiş bir rapor göndermek için ajandan isteyin.",
   "chat.remoteContent.pictureNotLoaded":

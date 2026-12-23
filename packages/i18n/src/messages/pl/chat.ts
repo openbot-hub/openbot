@@ -678,7 +678,6 @@ export const messages = {
   "chat.reference.open.tab": "Pokaż kartę przeglądarki {name}",
   "chat.reference.open.thread": "Otwórz wątek {name}",
   "chat.feedbackSent.title": "Dziękujemy za opinię 🙏",
-  "chat.feedbackSent.badge": "Wysłano",
   "chat.feedbackSent.body": "Zespół OpenBot przeczyta to i się tym zajmie 💜",
   "chat.feedbackSent.openNamed": "Otwórz zgłoszenie #{number} na GitHubie",
   "chat.feedbackSent.remove": "Usuń",
@@ -703,7 +702,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot nie może usunąć tego zgłoszenia. Zostało przeniesione w inne miejsce na GitHubie. Poproś zespół OpenBot o jego usunięcie.",
   "chat.feedbackWithdrawn.title": "Zgłoszenie usunięte",
-  "chat.feedbackWithdrawn.badge": "Usunięte",
   "chat.feedbackWithdrawn.body":
     "Twojego zgłoszenia nie ma już na GitHubie. Aby wysłać poprawione zgłoszenie, poproś o to agenta.",
   "chat.remoteContent.pictureNotLoaded":

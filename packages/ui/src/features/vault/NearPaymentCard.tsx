@@ -72,10 +72,10 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
     return status;
   }
 
-  const icon = () => <SiteIcon domain={props.payment.domain} class="ui-block-icon" />;
+  const icon = () => <SiteIcon domain={props.payment.domain} class="ui-block-logo" />;
   const signingButtons = () => (
     <>
-      <Button type="button" variant="secondary" size="sm" onClick={() => void props.actions.cancelSigning()}>
+      <Button type="button" variant="ghost" size="sm" onClick={() => void props.actions.cancelSigning()}>
         {t("common.cancel")}
       </Button>
       <Button type="button" size="sm" onClick={() => void props.actions.openSigning()}>
@@ -87,7 +87,7 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
     <Show when={!waiting()} fallback={signingButtons()}>
       <Button
         type="button"
-        variant="secondary"
+        variant="ghost"
         size="sm"
         disabled={submitting()}
         onClick={() => void answer(props.onReject, "declined")}
@@ -95,7 +95,7 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
         {t("vault.near.reject")}
       </Button>
       <Show when={canAllow()}>
-        <Button type="button" variant="secondary" size="sm" disabled={submitting()} onClick={() => setAllowing(true)}>
+        <Button type="button" variant="ghost" size="sm" disabled={submitting()} onClick={() => setAllowing(true)}>
           {t("prompt.approval.alwaysAllow")}
         </Button>
       </Show>
@@ -108,7 +108,6 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
   const title = () => t("vault.near.payment", { amount: props.payment.amount, symbol: props.payment.symbol });
   const pendingCard = () => (
     <UiBlockCard
-      class="near-chat-card"
       status="pending"
       icon={icon()}
       title={title()}
@@ -116,16 +115,13 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
       busy={submitting() && !waiting()}
       waiting={waiting()}
       waitingLabel={t("vault.near.waitingShort")}
-      inlineActions
       actions={buttons()}
     />
   );
   const answeredCard = (accepted: boolean) => (
     <UiBlockCard
-      class="near-chat-card"
       status={accepted ? "answered" : "closed"}
       outcome={t(accepted ? "vault.near.approved" : "vault.near.rejected")}
-      outcomeBadge
       icon={icon()}
       title={title()}
       subtitle={subtitle()}

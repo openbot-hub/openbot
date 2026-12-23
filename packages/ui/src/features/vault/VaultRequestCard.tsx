@@ -52,21 +52,19 @@ const text = (values: Readonly<Record<string, UiBlockValue>> | undefined, key: s
   return typeof value === "string" ? value.trim() : "";
 };
 
-function KindTile(props: { kind: VaultItemKind }) {
+function KindIcon(props: { kind: VaultItemKind }) {
   return (
-    <span class="vault-logo integration-logo-tile" aria-hidden="true">
-      <Switch>
-        <Match when={props.kind === "card"}>
-          <CreditCard />
-        </Match>
-        <Match when={props.kind === "contact"}>
-          <UserRound />
-        </Match>
-        <Match when={props.kind === "login" || props.kind === "apiKey"}>
-          <KeyRound />
-        </Match>
-      </Switch>
-    </span>
+    <Switch>
+      <Match when={props.kind === "card"}>
+        <CreditCard aria-hidden="true" />
+      </Match>
+      <Match when={props.kind === "contact"}>
+        <UserRound aria-hidden="true" />
+      </Match>
+      <Match when={props.kind === "login" || props.kind === "apiKey"}>
+        <KeyRound aria-hidden="true" />
+      </Match>
+    </Switch>
   );
 }
 
@@ -83,7 +81,7 @@ function SavedLogo(props: { kind: VaultItemKind; saved: UiVaultSavedItem; values
         <VaultSiteLogo website={text(props.values, "website") || props.saved.name} />
       </Match>
       <Match when={props.kind === "apiKey"}>
-        <KindTile kind="apiKey" />
+        <KindIcon kind="apiKey" />
       </Match>
     </Switch>
   );
@@ -236,15 +234,15 @@ export function VaultRequestCard(props: VaultRequestCardProps) {
       title={props.saved?.name || props.title}
       subtitle={subtitle()}
       icon={
-        <span class="ui-block-icon vault-request-logo" aria-hidden="true">
-          <Show when={props.saved} fallback={<KindTile kind={props.kind} />}>
-            {(saved) => <SavedLogo kind={props.kind} saved={saved()} values={props.values} />}
-          </Show>
-        </span>
+        <Show when={props.saved} fallback={<KindIcon kind={props.kind} />}>
+          {(saved) => (
+            <span class="ui-block-logo" aria-hidden="true">
+              <SavedLogo kind={props.kind} saved={saved()} values={props.values} />
+            </span>
+          )}
+        </Show>
       }
       outcome={saved() ? t("vault.request.saved") : props.status === "closed" ? props.closedOutcome : undefined}
-      outcomeBadge
-      inlineActions={!keyForm()}
       busy={props.busy}
       error={props.error ?? saveFailure()}
       onSkip={props.onSkip}

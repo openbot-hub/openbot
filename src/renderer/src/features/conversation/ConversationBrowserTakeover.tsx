@@ -1,6 +1,7 @@
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { BrowserTakeoverCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { useText } from "@openbot/ui/text";
-import { Loading, Show } from "solid-js";
+import { createMemo, Loading, Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { browserSecretVault } from "./browser-secret-vault";
@@ -48,8 +49,13 @@ export function ConversationBrowserTakeover() {
     );
   const agentName = () =>
     (channel ? channel.interactionAgentName() : props.agent?.name) ?? t("chat.message.agentFallback");
+  let takeoverAgentId: string | undefined;
+  const takeoverAgent = createMemo(() => {
+    takeoverAgentId = props.browserTakeover?.agentId ?? takeoverAgentId;
+    return props.agents.find((agent) => agent.id === takeoverAgentId);
+  });
   return (
-    <>
+    <CardAgent agent={takeoverAgent()}>
       <Show when={props.browserTakeover}>
         <Loading>
           <BrowserTakeoverCard
@@ -86,6 +92,6 @@ export function ConversationBrowserTakeover() {
           />
         )}
       </Show>
-    </>
+    </CardAgent>
   );
 }

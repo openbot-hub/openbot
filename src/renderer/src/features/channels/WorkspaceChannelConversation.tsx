@@ -209,7 +209,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
         ...view.mediaApproval,
         setDefault: desktopMediaApprovalDefault(activeServerId),
         hold: creditsHoldControls({
-          agents: agentList,
           credits: windowPage.creditsMenu,
           walletId: () =>
             activeServer()?.kind === "local" ? (windowPage.creditsMenu().localServerId ?? null) : activeServerId(),

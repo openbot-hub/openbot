@@ -66,13 +66,14 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
   return { card, state, frozen, locked, respond };
 }
 
-const shortcuts = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const LAST_SHORTCUT = 9;
 
-export function optionLetter(index: number) {
-  return shortcuts[index] ?? String.fromCharCode("A".charCodeAt(0) + index);
+export function lastOptionShortcut(count: number) {
+  return Math.min(LAST_SHORTCUT, count);
 }
 
 export function optionIndexForKey(key: string) {
-  if (!/^[a-z]$/iu.test(key)) return -1;
-  return shortcuts.indexOf(key.toUpperCase());
+  if (/^[1-9]$/u.test(key)) return Number(key) - 1;
+  if (/^[a-z]$/iu.test(key)) return key.toLowerCase().charCodeAt(0) - "a".charCodeAt(0);
+  return -1;
 }

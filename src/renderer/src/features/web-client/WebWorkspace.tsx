@@ -3383,7 +3383,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
       setDefault: setMediaApprovalDefault,
       hold: creditsHoldControls({
-        agents: workspace.profiles,
         credits: creditsMenu,
         walletId: () => server()?.id ?? null,
         serverId: () => server()?.id,
@@ -5055,7 +5054,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             ...channelView.mediaApproval,
                             setDefault: setMediaApprovalDefault,
                             hold: creditsHoldControls({
-                              agents: workspace.profiles,
                               credits: creditsMenu,
                               walletId: () => server()?.id ?? null,
                               serverId: () => server()?.id,

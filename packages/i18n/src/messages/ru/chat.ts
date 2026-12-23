@@ -673,7 +673,6 @@ export const messages = {
   "chat.reference.open.tab": "Показать вкладку браузера {name}",
   "chat.reference.open.thread": "Открыть ветку {name}",
   "chat.feedbackSent.title": "Спасибо за отзыв 🙏",
-  "chat.feedbackSent.badge": "Отправлено",
   "chat.feedbackSent.body": "Команда OpenBot прочитает и займётся этим 💜",
   "chat.feedbackSent.openNamed": "Открыть issue #{number} на GitHub",
   "chat.feedbackSent.remove": "Удалить",
@@ -698,7 +697,6 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot не может удалить этот отчёт. Он перемещён в другое место на GitHub. Попросите команду OpenBot удалить его.",
   "chat.feedbackWithdrawn.title": "Отчёт удалён",
-  "chat.feedbackWithdrawn.badge": "Удалён",
   "chat.feedbackWithdrawn.body":
     "Вашего отчёта больше нет на GitHub. Чтобы отправить исправленный отчёт, попросите агента.",
   "chat.remoteContent.pictureNotLoaded":

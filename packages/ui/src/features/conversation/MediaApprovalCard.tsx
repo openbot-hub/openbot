@@ -18,7 +18,9 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
+  Film,
   Gift,
+  Image,
   Input,
   Listbox,
   Lock,
@@ -467,13 +469,21 @@ function SettingChips(props: {
   );
 }
 
+function MediaMark(props: { kind: CreditMediaGenerationKind }) {
+  return (
+    <Show when={props.kind === "image"} fallback={<Film />}>
+      <Image />
+    </Show>
+  );
+}
+
 function DefaultButton(props: { isDefault: boolean; disabled: boolean; onClick: () => void }) {
   const { t } = useText();
   const pressed = () => (props.isDefault ? "true" : "false");
   const text = () => (props.isDefault ? t("prompt.mediaApproval.default") : t("prompt.mediaApproval.setDefault"));
   return (
     <Button
-      variant="secondary"
+      variant="ghost"
       size="sm"
       type="button"
       aria-pressed={pressed()}
@@ -579,8 +589,9 @@ export function MediaApprovalCard(props: {
   const durations = () => picked()?.durations ?? [];
   return (
     <UiBlockCard
-      class="approval-card media-approval-card"
+      class="approval-card"
       status="pending"
+      icon={<MediaMark kind={props.offer.kind} />}
       title={title()}
       subtitle={props.offer.prompt}
       busy={props.submitting}
@@ -588,7 +599,7 @@ export function MediaApprovalCard(props: {
       actions={
         <>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             type="button"
             disabled={props.submitting}
