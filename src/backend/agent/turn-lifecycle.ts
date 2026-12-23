@@ -4434,6 +4434,7 @@ export class TurnLifecycle {
           undefined,
           resumed.continuations,
         );
+        releaseTaskQueue();
         yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused);
         this.#hooks.scheduleDrain(agentId);
         return;

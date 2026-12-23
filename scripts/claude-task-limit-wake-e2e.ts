@@ -24,6 +24,7 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const BACKGROUND = "START-BACKGROUND-WORK";
 const HOLD = "HOLD-TURN-OPEN";
 const FOLLOW_UP = "FOLLOW-UP-";
+const LIMIT_END_TIMEOUT_MS = 60_000;
 const CONTINUATION = "OpenBot note, not a message from the user. Your last turn ended before the next step";
 
 process.env.HOME = home;
@@ -69,6 +70,18 @@ const answer = (text, steered = []) => {
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] });
 };
+const refuse = () => {
+  const text = "You've hit your 5-hour limit";
+  const info = { status: "rejected", rateLimitType: "five_hour", resetsAt: Math.floor(Date.now() / 1000) + 1 };
+  write({ type: "rate_limit_event", rate_limit_info: info, session_id: sessionId, uuid: randomUUID() });
+  write({ type: "assistant", error: "rate_limit", api_error: "usage_limit_reached", api_error_params: { rate_limit_info: info },
+    message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
+      content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
+    parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  write({ type: "result", subtype: "success", is_error: true, result: text, session_id: sessionId, uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
+    permission_denials: [] });
+};
 let background = 0;
 let held = false;
 let openWake = false;
@@ -85,6 +98,9 @@ setInterval(() => {
     if (background === 2) {
       answer("Build step done.");
       log({ event: "wake-ended" });
+    } else if (background === 4) {
+      refuse();
+      log({ event: "wake-refused" });
     } else {
       openWake = true;
       say("Build step done. I check it.");
@@ -122,6 +138,9 @@ process.stdin.on("data", (chunk) => {
     }
     const followUps = line.match(/${FOLLOW_UP}\\d/g) ?? [];
     log({ event: "prompt", followUps });
+    if (followUps.includes("${FOLLOW_UP}3"))
+      write({ type: "system", subtype: "task_started", task_id: "bg-" + process.pid + "-" + background, description: "Build step",
+        session_id: sessionId, uuid: randomUUID() });
     if (content.startsWith(${JSON.stringify(HOLD)})) {
       held = true;
       log({ event: "hold-started" });
@@ -258,6 +277,7 @@ interface ProcessEntry {
     | "hold-ended"
     | "wake-open"
     | "steered"
+    | "wake-refused"
     | "continued";
   followUps?: string[];
 }
@@ -291,7 +311,7 @@ function entries(): ProcessEntry[] {
     .map((line) => JSON.parse(line));
 }
 
-const deliveredFollowUps = () => entries().flatMap((entry) => entry.followUps ?? []);
+const deliveredFollowUps = () => [...new Set(entries().flatMap((entry) => entry.followUps ?? []))];
 const count = (event: ProcessEntry["event"]) => entries().filter((entry) => entry.event === event).length;
 
 function step(name: string, check: () => unknown): void {
@@ -401,11 +421,32 @@ try {
 
   await waitFor("the task to go idle", () => taskRow()?.state !== "running" && taskRow()?.queuedMessages.length === 0);
   await sendToTask(4);
+  await waitFor("the fourth follow-up to wait for a free thread", () => taskRow()?.hold === "task-limit");
+  writeFileSync(join(root, `finish-${entries().findLast((entry) => entry.event === "steered")?.pid}`), "");
+  await waitFor("the third wake turn to hit the usage limit", () => count("wake-refused") >= 1);
+  await waitFor("the fourth follow-up to reach the task", () => deliveredFollowUps().length >= 4, LIMIT_END_TIMEOUT_MS);
+  step(
+    "work that a wake turn lost to the usage limit continues when the limit ends, and the next follow-up starts",
+    () => {
+      assert.deepEqual(deliveredFollowUps(), [`${FOLLOW_UP}1`, `${FOLLOW_UP}2`, `${FOLLOW_UP}3`, `${FOLLOW_UP}4`]);
+      assert.equal(count("hold-ended"), 0, "The other tasks ended before the follow-up started.");
+      return deliveredFollowUps();
+    },
+  );
+
+  await waitFor("the task to go idle", () => taskRow()?.state !== "running" && taskRow()?.queuedMessages.length === 0);
+  await sendToTask(5);
   await waitFor("the last follow-up to wait for a free thread", () => taskRow()?.hold === "task-limit");
   writeFileSync(join(root, "release-holds"), "");
-  await waitFor("the last follow-up to reach the task", () => deliveredFollowUps().length >= 4);
+  await waitFor("the last follow-up to reach the task", () => deliveredFollowUps().length >= 5);
   step("the last follow-up starts when a thread is free", () => {
-    assert.deepEqual(deliveredFollowUps(), [`${FOLLOW_UP}1`, `${FOLLOW_UP}2`, `${FOLLOW_UP}3`, `${FOLLOW_UP}4`]);
+    assert.deepEqual(deliveredFollowUps(), [
+      `${FOLLOW_UP}1`,
+      `${FOLLOW_UP}2`,
+      `${FOLLOW_UP}3`,
+      `${FOLLOW_UP}4`,
+      `${FOLLOW_UP}5`,
+    ]);
     return deliveredFollowUps();
   });
   report.passed = report.steps.every((entry) => entry.passed);
