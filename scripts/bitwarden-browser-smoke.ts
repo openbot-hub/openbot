@@ -187,6 +187,17 @@ export async function runBitwardenBrowserSmoke(browser: BrowserHost): Promise<vo
     checks.push(
       "an http:// Bitwarden login fills on its http:// page and on HTTPS pages of its hostname, not on another host or port",
     );
+    savedUris = [{ uri: "http://intranet.openbot.test:8080/", match: 1 }];
+    for (const page of [HTTP_PAGE, "https://intranet.openbot.test:8080/login"])
+      if ((await runCauseEffect(vault.secretFor(login.id, page, "password"))) !== PASSWORD)
+        throw new Error("An http:// Bitwarden login with the Host rule did not fill on its host and port.");
+    for (const page of ["https://intranet.openbot.test/login", "https://intranet.openbot.test:9443/login"])
+      if (
+        (await runCauseEffect(vault.loginsFor(page)))?.length ||
+        (await runCauseEffect(vault.secretFor(login.id, page, "password")))
+      )
+        throw new Error("An http:// Bitwarden login with the Host rule was offered on another port.");
+    checks.push("an http:// Bitwarden login with the Host rule fills only on its host and port");
     for (const uri of ["https://intranet.openbot.test:8080/", "intranet.openbot.test:8080"]) {
       savedUris = [{ uri, match: null }];
       if (
