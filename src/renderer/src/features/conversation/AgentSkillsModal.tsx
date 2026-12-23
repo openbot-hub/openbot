@@ -167,11 +167,16 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       return;
     }
     try {
-      const [marketplace, local] = await Promise.allSettled([
-        catalogPort.list({ limit: 50 }),
-        localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]),
-      ]);
-      setLocalSkillCount(local.status === "fulfilled" ? local.value.length : 0);
+      const localSkills = localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]);
+      void localSkills.then(
+        (local) => {
+          setLocalSkillCount(local.length);
+        },
+        () => {
+          setLocalSkillCount(0);
+        },
+      );
+      const [marketplace, local] = await Promise.allSettled([catalogPort.list({ limit: 50 }), localSkills]);
       const page = {
         skills: [
           ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
