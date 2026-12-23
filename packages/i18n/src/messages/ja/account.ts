@@ -57,6 +57,9 @@ export const messages = {
   "account.update.downloadLabel": "アップデートをダウンロードします。新しいアップデートがあります。",
   "account.update.available": "新しいアップデートがあります",
   "account.update.ready": "アップデートの準備ができました",
+  "account.update.waiting": "アップデート待機中",
+  "account.update.details": "詳細",
+  "account.update.detailsLabel": "詳細。エージェントがアイドル状態になるまで、アップデートは待機します。",
   "account.update.notInstalled": "インストール失敗",
   "account.update.progress": "アップデートのダウンロードの進行状況",
   "account.login.connectingTitle": "OpenBot に接続しています",
@@ -68,6 +71,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot は現在アカウントサービスに接続できません。",
   "account.login.signInDescription":
     "メールアドレスでサインイン、またはアカウントを作成できます。ワンタイムコードをお送りします。",
+  "account.login.emailStepDescription": "メールアドレスでサインイン、またはアカウントを作成できます。",
   "account.login.keyringChangedDescription":
     "システムのキーリングが前回のサインインを失いました。OpenBot は今後、このコンピューター上の専用ファイルにサインインを保存します。もう一度サインインしてください。",
   "account.login.codeAccepted": "コードが承認されました。",
@@ -98,7 +102,6 @@ export const messages = {
   "account.login.resendFailed": "新しいコードの送信中に問題が発生しました。もう一度お試しください。",
   "account.login.stillUnreachable": "OpenBot はまだアカウントサービスに接続できません。",
   "account.login.resetFailed": "OpenBot はサインインをやり直せませんでした。もう一度お試しください。",
-  "account.login.codeHint": "続行するには 8 文字をすべて入力してください。",
   "account.login.verified": "確認しました。OpenBot を開いています…",
   "account.login.developmentCode": "開発用コード: {code}",
   "account.login.sendNewCode": "新しいコードを送信",

@@ -16,6 +16,7 @@ import {
   GROK_BOT_EXPORT_URL,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
+import { appLanguageOption } from "@openbot/i18n/languages";
 import { analyticsOnByDefault } from "@openbot/telemetry";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
@@ -43,6 +44,7 @@ import { isTailscaleConnected } from "../private-network-detection";
 import type { RemoteNetworkRoutePreferenceStore } from "../remote-network-route-preference-store";
 import type { RemoteSessionCache } from "../remote-session-cache";
 import type { RemoteSessionReusePreferenceStore } from "../remote-session-reuse-preference-store";
+import { analyzeSetupHistory, setupHistoryPrompts } from "../setup-history";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
 import type { TelemetrySwitch } from "../telemetry-preference";
@@ -63,6 +65,7 @@ import {
   parseRemoteSessionReusePreference,
   parseRendererTimingReport,
   parseSetup,
+  parseSetupHistoryProvider,
   parseTelemetryPreference,
 } from "./app-inputs";
 import { stringPayload } from "./validation";
@@ -114,7 +117,13 @@ import { openHttpLink } from "../message-link-relay";
 import type { ResourceMonitor } from "../resource-monitor";
 import type { StartupTiming } from "../startup-timing";
 import type { TraceFile } from "../trace-file";
-import { eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import {
+  authorizedHandler,
+  eventPayloadHandler,
+  handler,
+  type IpcGroupHandlers,
+  payloadHandler,
+} from "./define-ipc-group";
 
 export interface AppIpcDependencies {
   service: AgentService;
@@ -221,6 +230,29 @@ export function appIpcHandlers({
         };
       }),
       getSetupState: handler(() => runCauseEffect(readSetupState(setupFile))),
+      analyzeSetupHistory: authorizedHandler(
+        (event) => {
+          if (!isMainWindow(event.sender)) throw new Error("Only the main window can request setup suggestions.");
+        },
+        parseSetupHistoryProvider,
+        (_event, provider) => runCauseEffect(analyzeSetupHistory(provider)),
+      ),
+      generateSetupAgents: authorizedHandler(
+        (event) => {
+          if (!isMainWindow(event.sender)) throw new Error("Only the main window can request setup agents.");
+        },
+        parseSetupHistoryProvider,
+        (_event, provider) =>
+          runCauseEffect(
+            setupHistoryPrompts(provider).pipe(
+              Effect.flatMap((prompts) =>
+                prompts?.length
+                  ? service.generateSetupAgents(provider, prompts, appLanguageOption(language.locale).label)
+                  : Effect.succeed(null),
+              ),
+            ),
+          ),
+      ),
       getAnalyticsPreference: handler(() =>
         runCauseEffect(
           readSetupState(setupFile).pipe(Effect.flatMap((setup) => analyticsPreferences.read(setup.completed))),
