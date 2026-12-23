@@ -52,6 +52,7 @@ import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   AUTO_RESULT_KEY_PREFIX,
   channelLane,
+  comesOnlyFrom,
   type DeliveryContext,
   type FailedTurnEvidence,
   type MailboxStore,
@@ -104,7 +105,7 @@ import {
 } from "./finish-check";
 import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
-import { markIncompleteMediaGeneration } from "./image-generation";
+import { generatedMediaKind, markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
@@ -166,6 +167,7 @@ import {
 } from "./subagent-updates";
 import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
+  isBookkeepingTool,
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
@@ -510,6 +512,12 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
+interface TurnResult {
+  text: string | undefined;
+  createdAt: string;
+  lastWorkAt: string | undefined;
+}
+
 type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" };
 
 const CHECK_ENDS: FinishCheckOutcome = { kind: "ends" };
@@ -569,6 +577,7 @@ interface RunningTurn {
   compacted: boolean;
   handoffCompactions: number;
   toolsSinceCompaction: Set<string>;
+  workItemIds: Set<string>;
   startedBackgroundWork: boolean;
   narration: string | null;
   lastNote: string | null;
@@ -633,6 +642,7 @@ export class TurnLifecycle {
     string,
     { turnIds: readonly string[]; requests: readonly DeliveryContext[]; interim?: true }
   >();
+  readonly #lastWorkAt = new Map<string, string>();
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   readonly #turnTimings = new Map<string, TurnTiming>();
   readonly #limitedTurns = new Map<string, number | null>();
@@ -769,6 +779,7 @@ export class TurnLifecycle {
       if (work.agentId === agentId) this.#waitingThreads.delete(threadId);
     this.#lastEventAt.delete(agentId);
     for (const key of this.#lastResults.keys()) if (key.startsWith(`${agentId}\u0000`)) this.#lastResults.delete(key);
+    for (const key of this.#lastWorkAt.keys()) if (key.startsWith(`${agentId}\u0000`)) this.#lastWorkAt.delete(key);
     for (const key of this.#imageLimitedChats.keys())
       if (key.startsWith(`${agentId}\u0000`)) this.#imageLimitedChats.delete(key);
     this.#loopRestartChats.delete(agentId);
@@ -1000,6 +1011,7 @@ export class TurnLifecycle {
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
     this.#lastResults.clear();
+    this.#lastWorkAt.clear();
     this.#quietTurns.clear();
     this.#followUpTurns.clear();
     this.#failoverTurns.clear();
@@ -2557,6 +2569,7 @@ export class TurnLifecycle {
           compacted: false,
           handoffCompactions: 0,
           toolsSinceCompaction: new Set(),
+          workItemIds: new Set(),
           startedBackgroundWork: false,
           narration: null,
           lastNote: null,
@@ -4344,10 +4357,11 @@ export class TurnLifecycle {
               : () => false,
         );
       }
-      const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
+      const writtenResult = this.#turnResult(agentId, snapshot, turnId);
+      const answerText = writtenResult.text;
       const resultSent = (delivery: QueueDelivery) =>
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
-        this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
+        this.#sendsResult(agentId, turnId, delivery, deliveries, writtenResult);
       const settles = outcome === "completed" && reportedFailure === undefined;
       if (routineRun && !settles) this.#hooks.forgetRoutineSource(threadId);
       const lateResult =
@@ -4594,7 +4608,8 @@ export class TurnLifecycle {
         }
         this.#mailbox.releaseMainLaneAfterFinishCheck(turnId);
         if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
-          const resultText = quiet ? answerText : latestAssistant?.text;
+          const result = quiet ? writtenResult : this.#turnResult(agentId, snapshot, turnId);
+          const resultText = result.text;
           const noResultFor = (withoutEvidence: string | null) =>
             resultText !== undefined
               ? ""
@@ -4614,7 +4629,7 @@ export class TurnLifecycle {
                 turnId,
                 delivery,
                 deliveries,
-                resultText,
+                result,
                 resultText === undefined && this.#unaskedTeammateMessage(agentId, delivery)
                   ? noResultFor(NO_REPLY_NOTE)
                   : noResult,
@@ -4623,11 +4638,18 @@ export class TurnLifecycle {
               resulted.push(delivery);
           yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
         }
-        if (resulted.length > 0)
+        const requests =
+          running?.startedBackgroundWork && !continuation && terminal === "completed"
+            ? deliveries.filter(
+                (delivery) =>
+                  resulted.includes(delivery) || this.#acknowledgedRequest(agentId, deliveries, delivery.delivery),
+              )
+            : resulted;
+        if (requests.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
             turnIds: [turnId],
-            requests: resulted,
-            ...(running?.startedBackgroundWork ? { interim: true as const } : {}),
+            requests,
+            ...(running?.startedBackgroundWork && resulted.length > 0 ? { interim: true as const } : {}),
           });
         else this.#lastResults.delete(resultsKey);
         if (!continuation && (terminal === "failed" || terminal === "interrupted")) {
@@ -4664,7 +4686,11 @@ export class TurnLifecycle {
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
           const kept: DeliveryContext[] = [];
           for (const request of last.requests)
-            if (yield* this.#relayLaterResult(agentId, turnId, request, answerText)) kept.push(request);
+            if (
+              (yield* this.#relayLaterResult(agentId, turnId, request, writtenResult, answerText)) ||
+              (running.startedBackgroundWork && this.#acknowledgedRequest(agentId, deliveries, request.delivery))
+            )
+              kept.push(request);
           if (kept.length > 0)
             this.#lastResults.set(resultsKey, {
               turnIds: [...last.turnIds, turnId],
@@ -5313,7 +5339,7 @@ export class TurnLifecycle {
     turnId: string,
     delivery: QueueDelivery,
     turnDeliveries: readonly DeliveryContext[],
-    text: string | undefined,
+    result: TurnResult,
   ): boolean {
     if (delivery.sender.kind !== "agent") return false;
     const messageId = delivery.messageId;
@@ -5334,11 +5360,50 @@ export class TurnLifecycle {
       !originAgentId ||
       originAgentId === agentId ||
       !this.#mailbox.expectsReply(messageId) ||
-      this.#mailbox.hasReplyFrom(agentId, messageId) ||
-      this.#mailbox.heldByTask(agentId, messageId) ||
+      this.#mailbox.workingTaskHolds(agentId, messageId) ||
       this.#mailbox.hasAgentReplyOrRequestFromTurnTo(agentId, turnId, recipientAgentId, requestIds) ||
-      (text === undefined && this.#mailbox.hasRequestFromTurn(agentId, turnId)) ||
-      this.#mailbox.steeredIntoOtherWork(delivery.id)
+      (result.text === undefined && this.#mailbox.hasRequestFromTurn(agentId, turnId)) ||
+      this.#mailbox.steeredIntoOtherWork(delivery.id) ||
+      (this.#mailbox.hasReplyFrom(agentId, messageId) &&
+        !(comesOnlyFrom(turnDeliveries, recipientAgentId) && this.#followsReply(agentId, turnId, messageId, result)))
+    );
+  }
+
+  #turnResult(agentId: string, snapshot: ConversationSnapshot, turnId: string): TurnResult {
+    const answer = latestTurnAnswer(snapshot.messages, turnId);
+    return {
+      text: answer?.text,
+      createdAt: answer?.createdAt ?? "",
+      lastWorkAt: this.#lastWorkAt.get(`${agentId}\u0000${snapshot.threadId}`),
+    };
+  }
+
+  #acknowledgedRequest(agentId: string, turnDeliveries: readonly DeliveryContext[], delivery: QueueDelivery): boolean {
+    return (
+      delivery.sender.kind === "agent" &&
+      teammateRequest(delivery) &&
+      comesOnlyFrom(turnDeliveries, delivery.sender.agentId) &&
+      !this.#mailbox.workingTaskHolds(agentId, delivery.messageId) &&
+      !this.#mailbox.steeredIntoOtherWork(delivery.id) &&
+      this.#mailbox.repliesFrom(agentId, delivery.messageId).at(-1)?.final === true
+    );
+  }
+
+  #followsReply(agentId: string, turnId: string, requestId: string, result: TurnResult): boolean {
+    const replies = this.#mailbox.repliesFrom(agentId, requestId);
+    const last = replies.at(-1);
+    const text = result.text?.trim();
+    return (
+      last?.final === true &&
+      text !== undefined &&
+      text !== "" &&
+      result.lastWorkAt !== undefined &&
+      result.lastWorkAt > last.createdAt &&
+      result.createdAt > last.createdAt &&
+      !isFillerAnswer(text) &&
+      !isNoUpdateAnswer(text) &&
+      !replies.some((reply) => reply.text.includes(text)) &&
+      !this.#mailbox.hasRequestFromTurn(agentId, turnId)
     );
   }
 
@@ -5348,17 +5413,17 @@ export class TurnLifecycle {
     turnId: string,
     delivery: DeliveryContext,
     turnDeliveries: readonly DeliveryContext[],
-    text: string | undefined,
+    result: TurnResult,
     noResult: string,
   ) {
-    if (!this.#sendsResult(agentId, turnId, delivery.delivery, turnDeliveries, text)) return false;
+    if (!this.#sendsResult(agentId, turnId, delivery.delivery, turnDeliveries, result)) return false;
     if (delivery.delivery.sender.kind !== "agent") return false;
     yield* this.#sendResult(
       agentId,
       turnId,
       delivery.delivery.messageId,
       delivery.delivery.sender.agentId,
-      text ?? noResult,
+      result.text ?? noResult,
     );
     return true;
   });
@@ -5368,9 +5433,17 @@ export class TurnLifecycle {
     agentId: string,
     turnId: string,
     { delivery }: DeliveryContext,
+    result: TurnResult,
     text: string,
   ) {
     if (delivery.sender.kind !== "agent" || !this.#store.has(delivery.sender.agentId)) return false;
+    const last = this.#mailbox.repliesFrom(agentId, delivery.messageId).at(-1);
+    if (
+      last &&
+      !this.#mailbox.isAutomaticResult(last.id) &&
+      !this.#followsReply(agentId, turnId, delivery.messageId, result)
+    )
+      return false;
     if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return false;
     yield* this.#sendResult(agentId, turnId, delivery.messageId, delivery.sender.agentId, text);
     return true;
@@ -5396,18 +5469,32 @@ export class TurnLifecycle {
     );
     const turnRequestIds = new Set(deliveries.map(({ delivery }) => delivery.messageId));
     for (const requestId of requestIds) {
+      if (this.#mailbox.workingTaskHolds(agentId, requestId, finishedTaskIds)) continue;
       const requesterId = this.#mailbox.requestSenderAgentId(requestId);
+      const replies = this.#mailbox.repliesFrom(agentId, requestId);
+      const reports = deliveries.filter(
+        ({ senderTaskId }) =>
+          senderTaskId !== undefined && this.#mailbox.requestsHeldByTask(agentId, senderTaskId).includes(requestId),
+      );
+      const joined = deliveries.filter((delivery) => !reports.includes(delivery));
+      const result =
+        replies.length > 0 && !comesOnlyFrom(joined, requesterId) ? this.#taskAnswers(agentId, requestId) : text;
       if (
-        !requesterId ||
-        !this.#store.has(requesterId) ||
-        this.#mailbox.hasReplyFrom(agentId, requestId) ||
-        this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds) ||
-        this.#mailbox.heldByTask(agentId, requestId, finishedTaskIds)
+        requesterId &&
+        this.#store.has(requesterId) &&
+        !this.#mailbox.hasTaskAnswer(agentId, requestId) &&
+        !replies.some((reply) => reply.text.includes(result.trim())) &&
+        !this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds)
       )
-        continue;
-      yield* this.#sendResult(agentId, turnId, requestId, requesterId, text);
+        yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
+      yield* this.#mailbox.endTaskHold(agentId, requestId).pipe(toTurnOperationFailed);
     }
   });
+
+  #taskAnswers(agentId: string, requestId: string): string {
+    const answers = new Map(this.#mailbox.taskAnswersFor(agentId, requestId).map(({ taskId, text }) => [taskId, text]));
+    return answers.size > 0 ? [...answers.values()].join("\n\n") : TASK_WITHOUT_RESULT_NOTE;
+  }
 
   readonly #sendResult = Effect.fn("TurnLifecycle.sendResult")(function* (
     this: TurnLifecycle,
@@ -5512,9 +5599,10 @@ export class TurnLifecycle {
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
+    const running = this.#runningTurns.get(turnId);
+    if (running) this.#noteWork(agentId, threadId, turnId, running, item);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
     const toolProgress = toolProgressText(item, completed);
-    const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
     let lastToolClosed = false;
     if (openTools && isToolItem(item) && isString(item.id)) {
@@ -5576,6 +5664,21 @@ export class TurnLifecycle {
     if (held) return;
     this.#conversation.emitConversation(snapshot);
   });
+
+  #noteWork(agentId: string, threadId: string, turnId: string, running: RunningTurn, item: ThreadItem): void {
+    if (!isString(item.id) || running.workItemIds.has(item.id)) return;
+    if (!generatedMediaKind(item)) {
+      if (!isToolItem(item)) return;
+      const requestIds = this.#mailbox.findDeliveriesByTurn(agentId, turnId).map(({ delivery }) => delivery.messageId);
+      if (isBookkeepingTool(item, requestIds)) return;
+    }
+    running.workItemIds.add(item.id);
+    keepBounded(
+      this.#lastWorkAt,
+      `${agentId}\u0000${this.#conversation.publicThreadId(agentId, threadId)}`,
+      new Date().toISOString(),
+    );
+  }
 
   #applyPlan(agentId: string, threadId: string, turnId: string, plan: ConversationPlan): void {
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
@@ -6265,6 +6368,13 @@ function subagentStates(subagents: readonly ConversationSubagent[]): string {
 }
 
 const ENDED_TASK_REPORT_REASON_LIMIT = 2_000;
+
+const TASK_WITHOUT_RESULT_NOTE = [
+  "Status: blocked",
+  "Result: OpenBot note, not written by this teammate: the task for this request ended with no written result. The requested work can be unfinished.",
+  "Evidence: none",
+  "Unblock: Check what is done, then finish the rest yourself or send the teammate a narrower request.",
+].join("\n");
 
 function endedTaskReportNote(reason: string | null, fallback: string): string {
   return [

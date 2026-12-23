@@ -35,6 +35,7 @@ import {
   reasoningText,
   type ThreadItem,
 } from "../protocol";
+import { executeCodeCalls } from "./execute-code-calls";
 import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_UNREADABLE_HISTORY,
@@ -619,6 +620,63 @@ const TOOL_LOADING_NAMES: ReadonlySet<string> = new Set(["toolsearch", "tool_sea
 function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
   const name = (getString(item, "name") ?? getString(item, "tool") ?? "").toLowerCase();
   return TOOL_LOADING_NAMES.has(name) || (openBot !== null && TOOL_LOADING_NAMES.has(openBot));
+}
+
+const BOOKKEEPING_OPENBOT_TOOLS: ReadonlySet<string> = new Set([
+  "acknowledge_request",
+  "forget_memory",
+  "pin_message",
+  "react_to_user_message",
+  "remember",
+  "routine_no_update",
+  "send_message",
+]);
+
+const PLAN_TOOLS: ReadonlySet<string> = new Set([
+  "taskcreate",
+  "taskget",
+  "tasklist",
+  "taskupdate",
+  "todowrite",
+  "updateplan",
+  "updatetodos",
+]);
+
+const OPENBOT_TOOL_TITLE = /^(?:Run )?(?:mcp_{1,2})?openbot(?:__|[._-])([a-z_]+)\??$/u;
+
+function titledOpenBotTool(item: ThreadItem): string | null {
+  if (item.type !== "toolCall") return null;
+  const [title = ""] = (getString(item, "name") ?? "").trim().split(": ", 1);
+  const tool = OPENBOT_TOOL_TITLE.exec(title)?.[1] ?? title;
+  if (tool !== "tool_call") return tool;
+  const input = getRecord(item, "arguments");
+  const called = getString(input, "name") ?? getString(input, "tool");
+  if (called === null) return JSON.stringify(input ?? null).includes('"replyToMessageId"') ? "send_message" : null;
+  return called.replace(/^openbot[._]/u, "");
+}
+
+function runsOnlyBookkeepingCode(item: ThreadItem, requestIds: readonly string[]): boolean {
+  if (item.type !== "toolCall" || getString(item, "name") !== "execute") return false;
+  const calls = executeCodeCalls(getString(getRecord(item, "arguments"), "code") ?? "");
+  const reply = calls.findLastIndex(
+    ({ name, text }) => name === "openbot.send_message" && requestIds.some((id) => text.includes(id)),
+  );
+  return (
+    calls.length > 0 &&
+    calls.slice(reply + 1).every(({ name }) => {
+      const tool = name?.startsWith("openbot.") ? name.slice("openbot.".length) : "";
+      return BOOKKEEPING_OPENBOT_TOOLS.has(tool) || TOOL_LOADING_NAMES.has(tool);
+    })
+  );
+}
+
+export function isBookkeepingTool(item: ThreadItem, requestIds: readonly string[]): boolean {
+  if (runsOnlyBookkeepingCode(item, requestIds)) return true;
+  const openBot = openBotTool(item) ?? titledOpenBotTool(item);
+  if (isToolLoading(item, openBot)) return true;
+  if (openBot !== null && BOOKKEEPING_OPENBOT_TOOLS.has(openBot)) return true;
+  const name = getString(item, "name") ?? getString(item, "tool") ?? "";
+  return PLAN_TOOLS.has(name.toLowerCase().replace(/[^a-z]/gu, ""));
 }
 
 function browserTool(item: ThreadItem): string | null {

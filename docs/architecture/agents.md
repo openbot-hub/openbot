@@ -126,6 +126,32 @@ request and a reply from a later turn do not count. The import also reads the st
 messages of the turn, because the provider history does not hold them. A reply to a message of the
 agent can hold the result that the user asked for, so it is never quiet.
 
+A reply that the agent sent does not always hold its result: it can be an acknowledgement, such as
+"On it." (#35627). OpenBot does not read the reply to decide this. When a tool step started after the
+last reply to the request, and the agent then wrote an answer, `#sendsResult` sends that answer too
+(`#followsReply`). Plan updates, `send_message` and other bookkeeping tools are not such a step
+(`isBookkeepingTool`), so a result and then a short
+line such as "Sent." stays one message. OpenCode runs OpenBot tools in its own `execute` step and reports
+the step after OpenBot stores the reply. For such a step OpenBot parses the code (`executeCodeCalls`): only a call
+after the reply to the request can be work, and code that it cannot read counts as work. Empty
+text, filler and text that an earlier reply already holds are not sent. The same check applies to a turn
+that the provider starts when background work ends (`#relayLaterResult`). When a message from someone
+else joined the turn, the answer can be for that person, so OpenBot does not send it after a reply
+(`comesOnlyFrom`).
+
+A task that the agent starts for the request holds it also after an acknowledgement: a reply from the
+turn that ran the request is not the answer of the task (`MailboxStore.hasTaskAnswer`). The brief of the
+task stores these requests in `openAfterReplyRequestIds`. A brief from an older version has no such list,
+so its answered requests stay answered. The report turn of the task ends the hold (`endTaskHold`), with or
+without a new result, so later work in the same task does not go to the asker. When a message from someone
+else joined the report turn, OpenBot sends the last answer of each task that holds the request, and not
+the answer of the turn; with no such answer
+(`reportsNoAnswer` on the report), it sends a note that the task ended without a result. When a
+person writes in the task before its result is sent, the request counts as answered. A cancelled message
+does not count. `hasReplyFrom` still
+counts each reply for the backup model, the restart and the failed request, so finished work does not
+run again.
+
 A quiet turn can start background work, such as a background command or subagent. When it ends while
 no turn runs, Claude starts a turn of its own to answer it, and no delivery started that turn. The
 Claude client keeps the turn that started each background task (`task_started`), and the turn that

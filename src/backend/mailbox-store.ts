@@ -129,6 +129,8 @@ interface StoredMessage {
   senderTaskId?: string;
   senderChannelId?: string;
   heldRequestIds?: string[];
+  openAfterReplyRequestIds?: string[];
+  reportsNoAnswer?: true;
   id: string;
   sender:
     | { kind: "user" }
@@ -147,6 +149,13 @@ interface StoredMessage {
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
   createdAt: string;
+}
+
+export interface TeammateReply {
+  id: string;
+  text: string;
+  createdAt: string;
+  final: boolean;
 }
 
 type QueueEditOutcome = "save" | "cancel";
@@ -319,6 +328,8 @@ interface EnqueueInput {
   senderTaskId?: string;
   senderChannelId?: string;
   heldRequestIds?: readonly string[];
+  openAfterReplyRequestIds?: readonly string[];
+  reportsNoAnswer?: boolean;
   sender: StoredMessage["sender"];
   senderMember?: ConversationMessageSender;
   requesterIds?: readonly string[];
@@ -931,6 +942,10 @@ export class MailboxStore {
         ...((input.taskId || input.senderTaskId) && input.heldRequestIds?.length
           ? { heldRequestIds: [...input.heldRequestIds] }
           : {}),
+        ...(input.openAfterReplyRequestIds?.length
+          ? { openAfterReplyRequestIds: [...input.openAfterReplyRequestIds] }
+          : {}),
+        ...(input.reportsNoAnswer ? { reportsNoAnswer: true as const } : {}),
         id: messageId,
         sender: storedSender(input.sender),
         ...(input.sender.kind === "user" && input.senderMember ? { senderMember: input.senderMember } : {}),
@@ -1600,16 +1615,36 @@ export class MailboxStore {
   }
 
   openTeammateRequestIds(agentId: string, turnId: string): string[] {
+    return this.teammateRequestIdsOfTurn(agentId, turnId).filter((requestId) => !this.hasReplyFrom(agentId, requestId));
+  }
+
+  teammateRequestIdsOfTurn(agentId: string, turnId: string): string[] {
     return this.findDeliveriesByTurn(agentId, turnId).flatMap(({ delivery, channelId }) =>
       delivery.sender.kind === "agent" &&
       delivery.sender.agentId !== agentId &&
       channelId === undefined &&
       delivery.replyToMessageId === null &&
-      this.expectsReply(delivery.messageId) &&
-      !this.hasReplyFrom(agentId, delivery.messageId)
+      this.expectsReply(delivery.messageId)
         ? [delivery.messageId]
         : [],
     );
+  }
+
+  requestsForNewTask(
+    agentId: string,
+    turnId: string,
+  ): { heldRequestIds: string[]; openAfterReplyRequestIds: string[] } {
+    const requestIds = this.teammateRequestIdsOfTurn(agentId, turnId);
+    const deliveries = this.findDeliveriesByTurn(agentId, turnId);
+    const openAfterReplyRequestIds = requestIds.filter((requestId) =>
+      comesOnlyFrom(deliveries, this.requestSenderAgentId(requestId)),
+    );
+    return {
+      heldRequestIds: requestIds.filter(
+        (requestId) => openAfterReplyRequestIds.includes(requestId) || !this.hasReplyFrom(agentId, requestId),
+      ),
+      openAfterReplyRequestIds,
+    };
   }
 
   requestsHeldByTask(agentId: string, taskId: string): string[] {
@@ -1621,15 +1656,97 @@ export class MailboxStore {
   }
 
   openRequestsHeldByTask(agentId: string, taskId: string): string[] {
-    return this.requestsHeldByTask(agentId, taskId).filter((requestId) => !this.hasReplyFrom(agentId, requestId));
+    return this.requestsHeldByTask(agentId, taskId).filter((requestId) => !this.hasTaskAnswer(agentId, requestId));
   }
+
+  hasTaskAnswer(agentId: string, requestId: string): boolean {
+    if (!this.hasReplyFrom(agentId, requestId)) return false;
+    const requestTurnIds = new Set(
+      this.#deliveriesOfMessage(requestId).flatMap((delivery) =>
+        delivery.recipientAgentId === agentId
+          ? [
+              ...(delivery.turnId === null ? [] : [delivery.turnId]),
+              ...(delivery.resumeAfterUsageLimit?.previousTurnIds ?? []),
+              ...(delivery.planContinuation?.turnIds ?? []),
+            ]
+          : [],
+      ),
+    );
+    const turnIds = this.#sourceTurnIds();
+    const openTaskIds = new Set<string>();
+    for (const message of this.#state.messages) {
+      if (
+        message.sender.kind === "user" &&
+        !message.reminder &&
+        message.taskId &&
+        openTaskIds.has(message.taskId) &&
+        this.#deliveriesOfMessage(message.id).some((delivery) => delivery.status !== "cancelled")
+      )
+        return true;
+      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) continue;
+      if (message.taskId && message.openAfterReplyRequestIds?.includes(requestId)) openTaskIds.add(message.taskId);
+      else if (
+        openTaskIds.size > 0 &&
+        message.replyToMessageId === requestId &&
+        !requestTurnIds.has(turnIds.get(message.id) ?? "")
+      )
+        return true;
+    }
+    return openTaskIds.size === 0;
+  }
+
+  taskAnswersFor(agentId: string, requestId: string): { taskId: string; text: string }[] {
+    return this.#state.messages.flatMap((message) =>
+      message.sender.kind === "agent" &&
+      message.sender.agentId === agentId &&
+      message.senderTaskId &&
+      !message.reportsNoAnswer &&
+      message.heldRequestIds?.includes(requestId)
+        ? [{ taskId: message.senderTaskId, text: message.text }]
+        : [],
+    );
+  }
+
+  endTaskHold = Effect.fn("MailboxStore.endTaskHold")(function* (
+    this: MailboxStore,
+    agentId: string,
+    requestId: string,
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      const previous = this.#state.messages;
+      const ended = previous.filter(
+        (message) =>
+          message.sender.kind === "agent" &&
+          message.sender.agentId === agentId &&
+          message.openAfterReplyRequestIds?.includes(requestId),
+      );
+      if (ended.length === 0) return;
+      this.#state.messages = previous.map((message) =>
+        ended.includes(message)
+          ? {
+              ...message,
+              openAfterReplyRequestIds: (message.openAfterReplyRequestIds ?? []).filter((id) => id !== requestId),
+            }
+          : message,
+      );
+      for (const message of ended) this.#changes.messageIds.add(message.id);
+      try {
+        this.#persist("mailbox.task-hold-ended", `mailbox:task-hold-ended:${requestId}:${randomUUID()}`);
+      } catch (error) {
+        this.#state.messages = previous;
+        throw error;
+      }
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
 
   requestsLeftByTask(agentId: string, taskId: string): string[] {
     if (this.#taskHasOwnWork(agentId, taskId)) return [];
     const holders = this.#requestHolders();
     return this.openRequestsHeldByTask(agentId, taskId).filter(
       (requestId) =>
-        !this.heldByTask(agentId, requestId, new Set([taskId]), holders) &&
+        !this.workingTaskHolds(agentId, requestId, new Set([taskId]), holders) &&
         !this.#answeredInReportTurn(agentId, taskId, requestId),
     );
   }
@@ -1672,14 +1789,19 @@ export class MailboxStore {
   heldByTask(
     agentId: string,
     requestId: string,
+    holders: ReadonlyMap<string, ReadonlySet<string>> = this.#requestHolders(),
+  ): boolean {
+    return !this.hasReplyFrom(agentId, requestId) && this.workingTaskHolds(agentId, requestId, undefined, holders);
+  }
+
+  workingTaskHolds(
+    agentId: string,
+    requestId: string,
     exceptTaskIds: ReadonlySet<string> = new Set(),
     holders: ReadonlyMap<string, ReadonlySet<string>> = this.#requestHolders(),
   ): boolean {
-    const taskIds = [...(holders.get(`${agentId}:${requestId}`) ?? [])].filter((taskId) => !exceptTaskIds.has(taskId));
-    return (
-      taskIds.length > 0 &&
-      !this.hasReplyFrom(agentId, requestId) &&
-      taskIds.some((taskId) => this.taskStillWorks(agentId, taskId))
+    return [...(holders.get(`${agentId}:${requestId}`) ?? [])].some(
+      (taskId) => !exceptTaskIds.has(taskId) && this.taskStillWorks(agentId, taskId),
     );
   }
 
@@ -3174,6 +3296,18 @@ export class MailboxStore {
     return this.#keptAgentReplyKeys.index.has(`${messageId}:${agentId}`);
   }
 
+  repliesFrom(agentId: string, requestId: string): TeammateReply[] {
+    return this.#state.messages.flatMap((message) =>
+      message.sender.kind === "agent" && message.sender.agentId === agentId && message.replyToMessageId === requestId
+        ? [{ id: message.id, text: message.text, createdAt: message.createdAt, final: message.expectsReply === false }]
+        : [],
+    );
+  }
+
+  isAutomaticResult(messageId: string): boolean {
+    return this.#queuedWithKeyPrefix(messageId, AUTO_RESULT_KEY_PREFIX);
+  }
+
   isFirstRequestSinceAsked(agentId: string, teammateId: string, messageId: string): boolean {
     const directRequest = (message: StoredMessage, senderId: string, recipientId: string) =>
       message.sender.kind === "agent" &&
@@ -3564,9 +3698,7 @@ export class MailboxStore {
   ): QueueDeliveryStatus {
     if (!expectsReply) return delivery.status;
     if (delivery.status === "completed")
-      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders)
-        ? "running"
-        : "completed";
+      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, holders) ? "running" : "completed";
     const working = delivery.status === "starting" || delivery.status === "running";
     return working && this.#answeredRequest(delivery.id) ? "completed" : delivery.status;
   }
@@ -5485,6 +5617,9 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (isString(value.replyToMessageId) || value.replyToMessageId === null) &&
     (value.expectsReply === undefined || value.expectsReply === false) &&
     (value.welcome === undefined || value.welcome === true) &&
+    (value.reportsNoAnswer === undefined || value.reportsNoAnswer === true) &&
+    (value.openAfterReplyRequestIds === undefined ||
+      (Array.isArray(value.openAfterReplyRequestIds) && value.openAfterReplyRequestIds.every(isString))) &&
     (value.agentSetup === undefined || value.agentSetup === true) &&
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
@@ -5597,6 +5732,12 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.channelId === undefined &&
     message.messaging === undefined &&
     message.messagingReturn === undefined
+  );
+}
+
+export function comesOnlyFrom(deliveries: readonly DeliveryContext[], requesterId: string | null): boolean {
+  return deliveries.every(
+    ({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === requesterId,
   );
 }
 
