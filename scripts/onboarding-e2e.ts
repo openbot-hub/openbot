@@ -15,7 +15,7 @@ import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, RAIL_PINS_STORAGE_KEY } from "../src/
 const out = resolve(import.meta.dirname, "../.openbot-build/onboarding-e2e");
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const storybook = option("storybook");
-assert.ok(storybook, "Pass --storybook=<url> with the URL from bun run storybook.");
+assert.ok(storybook, "Pass --storybook=<url> with the URL from bun run storybook:static.");
 const executablePath = option("browser-executable");
 const only = option("only");
 const [shard = 1, shards = 1] = (option("shard") ?? "1/1").split("/").map(Number);

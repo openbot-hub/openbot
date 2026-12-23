@@ -106,7 +106,7 @@ After you leave a call, use **Reconnect** on its transcript. If the original inv
 
 ## Check the meeting thread
 
-Run `bun run storybook --no-open` and use the local URL that it reports.
+Run `bun run storybook:static` and use the local URL that it reports.
 Run `bun scripts/meet-thread-e2e.ts --storybook=<url>` in a second terminal.
 The test uses sample meetings in the desktop renderer. It does not join a call or share files.
 It checks live thread protection, Retry, the archive, file previews, search and replies. It checks that the transcript has no file controls.

@@ -6,6 +6,7 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
 import { languageCatalogsOnDisk } from "./packages/i18n/src/disk-catalogs-plugin";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
+import { markDevActivityOnEdit } from "./scripts/dev-activity-vite-plugin";
 import { holdElectronUntilServicesReady } from "./scripts/dev-services-ready-vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 
@@ -95,6 +96,7 @@ export default defineConfig({
       tailwindcss({ optimize: false }),
       lazyLanguageCatalogs(),
       devWorktree(resolve(".")),
+      markDevActivityOnEdit(process.env.OPENBOT_DEV_ACTIVITY_FILE),
       holdElectronUntilServicesReady(process.env.OPENBOT_DEV_SERVICES_READY_FILE),
     ],
     optimizeDeps: {

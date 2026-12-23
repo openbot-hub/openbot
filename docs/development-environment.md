@@ -56,8 +56,18 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   seconds after its supervisor dies, also after `SIGKILL`. A dev profile does not use the Chromium
   HTTP disk cache, because the renderer loads thousands of Vite modules and each cache write
   causes file events that `fseventsd` and Spotlight must process. Storybook stops after 30 minutes
-  with no open page. A dev app stack does not stop by itself, because agents can work in it: stop it
-  with `bun run dev:stop`.
+  with no open page. A dev app stack stops after 4 hours without use; `OPENBOT_DEV_IDLE_MINUTES`
+  changes the time, and `0` keeps it running. Each of these is a use: an agent that works, a
+  connected client, input in a focused window, a `dev:automation` command, an open debugging
+  connection, or an edit of a file that the renderer loaded. Time in which the computer sleeps does
+  not count. A stack with `--slack` or `--tunnel` does not stop by itself. Its profile stays, so
+  `bun run dev` continues where it stopped. To stop a stack sooner, use `bun run dev:stop`.
+- **E2E scripts on Storybook are slow and use much CPU.** The Storybook dev server sends thousands of
+  modules for each page load, about 14 CPU-seconds. For a script with many page loads, use
+  `bun run storybook:static` and pass its URL as `--storybook=<url>`. It makes a static build in
+  `.openbot-build/storybook-static` and serves it. The next start uses the same build when no source
+  file changed. It does not follow edits: start it again after an edit, or use `bun run storybook`
+  while you edit.
 - **A dev server stops with `JavaScript heap out of memory`.** Storybook, the API server and
   `electron-vite` each have a heap limit of 1536 MB (`scripts/dev-server-command.ts`). Set
   `OPENBOT_DEV_SERVER_HEAP_MB` to a larger number and start the server again. The limit does not
