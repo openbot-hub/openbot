@@ -1845,6 +1845,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId && !this.#tasks.isRoutineThreadId(publicThreadId) ? { taskId } : null;
       },
+      userStoppedTurn: (agentId, publicThreadId, turnId) => {
+        if (store.get(agentId)?.threadId === publicThreadId) return this.#stopHolds(agentId, null, turnId);
+        const taskId = this.#tasks.taskForThread(publicThreadId);
+        return (
+          taskId !== null && this.#tasks.userStoppedTurn(taskId) === turnId && this.#stopHolds(agentId, taskId, turnId)
+        );
+      },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
       sendLateAnswer: (agentId, target, text, sender, kind = "answer") =>
         Effect.runFork(

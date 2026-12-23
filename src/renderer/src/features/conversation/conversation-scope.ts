@@ -45,6 +45,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createStore,
   flush,
   onCleanup,
   onSettled,
@@ -186,6 +187,8 @@ interface PreviewThreadTarget {
   draftKey: string;
   panelThreadId?: string;
 }
+
+const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 
 export function createConversationViewScope(props: ConversationProps) {
   const controller = useConversationController();
@@ -1563,21 +1566,21 @@ export function createConversationViewScope(props: ConversationProps) {
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
-  const typedPromptAnswers = new Map<string, Record<string, string>>();
-  const typedPromptAnswersKey = () => {
-    const key = openPromptKey();
-    return key === null ? null : JSON.stringify([openChatKey(), key]);
+  const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
+  const typedPromptAnswersKey = (promptKey: string) =>
+    JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
+  const keepTypedPromptAnswers = (key: string, answers: Record<string, string> | undefined) => {
+    setTypedPromptAnswers((kept) => {
+      if (!answers) {
+        delete kept[key];
+        return;
+      }
+      kept[key] = answers;
+      for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
+    });
   };
-  const keepTypedPromptAnswers = (drafts: Record<string, string> | undefined) => {
-    const key = typedPromptAnswersKey();
-    if (key === null) return;
-    if (drafts) typedPromptAnswers.set(key, drafts);
-    else typedPromptAnswers.delete(key);
-  };
-  const typedPromptAnswersOfOpenPrompt = () => {
-    const key = typedPromptAnswersKey();
-    return key === null ? undefined : typedPromptAnswers.get(key);
-  };
+  const typedPromptAnswersOf = (promptKey: string | null) =>
+    promptKey === null ? undefined : typedPromptAnswers[typedPromptAnswersKey(promptKey)];
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
@@ -3638,7 +3641,8 @@ export function createConversationViewScope(props: ConversationProps) {
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
-    typedPromptAnswersOfOpenPrompt,
+    typedPromptAnswersKey,
+    typedPromptAnswersOf,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
     keepUnsavedKey,
