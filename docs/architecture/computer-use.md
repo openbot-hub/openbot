@@ -317,7 +317,7 @@ in the new workspace, and starts no AI turn. Sunset Racer and Rocket Timer are 3
 tag of the 3D library, so the host writes it as `game.html` and builds `index.html` from it at once
 (see [3D browser games](#3d-browser-games)). They stay Three.js pages on each host, also on one with Godot. The words are the `starterApp.*` keys of
 `@openbot/i18n`. The next request of the user changes this file. The card pictures and their
-short motion pictures are in `packages/ui/src/features/game-studio/starter-*.webp`. Make them
+short motion pictures are in `packages/ui/src/assets/game-studio/starter-*.webp`. Make them
 again when the look of a starter changes.
 
 The pane, the history and the app window show an app with `standalone` of `ChatVisual`. The page then

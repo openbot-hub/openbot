@@ -30,14 +30,14 @@ const playtestSchema = z.strictObject({
     .max(20)
     .optional()
     .describe(
-      "Use press with a letter, digit, Arrow key, Space, Enter, Escape or Shift. withKey holds a second key. For click, move and drag use x and y in screenshot pixels from the top left. Give drag an endpoint toX, toY and duration ms. Hold, drag or wait for 1 to 3000 ms. The total limit is 8000 ms.",
+      "press: a letter, digit, Arrow key, Space, Enter, Escape or Shift; withKey holds a second key. click, move, drag: x and y in screenshot pixels from the top left. drag also needs toX, toY and ms. ms is 1 to 3000, 8000 in total.",
     ),
 });
 
 export const PLAYTEST_GAME_TOOL = {
   name: "playtest_game",
   description:
-    "Test the current App Studio app or game. Builds a Godot project or a game.html first, then starts a fresh, isolated copy at 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
+    "Build and test the current App Studio app in a fresh, isolated copy, 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
   shape: playtestSchema.shape,
 };
 

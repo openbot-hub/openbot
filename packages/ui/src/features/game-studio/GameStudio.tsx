@@ -19,11 +19,11 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
+import controller from "../../assets/game-studio/controller.webp";
 import { useText } from "../../text";
 import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { PageHeader } from "../window/PageHeader";
-import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
 import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";

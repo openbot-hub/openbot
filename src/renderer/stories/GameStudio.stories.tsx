@@ -22,7 +22,7 @@ import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/stud
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
-import rocketPicture from "@openbot/ui/features/game-studio/starter-rocket.webp?inline";
+import rocketPicture from "@openbot/ui/assets/game-studio/starter-rocket.webp?inline";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";

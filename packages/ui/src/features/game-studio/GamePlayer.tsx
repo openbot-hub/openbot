@@ -2,9 +2,9 @@ import type { GameProblem } from "@openbot/contracts/game-studio";
 import { AppWindow, Button, IconButton, Maximize2, Minimize2, Play, Progress, RotateCcw } from "@openbot/ui";
 import { Dynamic, Portal } from "@solidjs/web";
 import { Show, useContext } from "solid-js";
+import controller from "../../assets/game-studio/controller.webp";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
-import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
 import { UNFINISHED_IDEA } from "./starters";
 

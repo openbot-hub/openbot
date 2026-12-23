@@ -1,15 +1,15 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import { Button, Play } from "@openbot/ui";
 import { createSignal, For, Show } from "solid-js";
+import farm from "../../assets/game-studio/starter-farm.webp";
+import farmMotion from "../../assets/game-studio/starter-farm-motion.webp";
+import fox from "../../assets/game-studio/starter-fox.webp";
+import foxMotion from "../../assets/game-studio/starter-fox-motion.webp";
+import racer from "../../assets/game-studio/starter-racer.webp";
+import racerMotion from "../../assets/game-studio/starter-racer-motion.webp";
+import rocket from "../../assets/game-studio/starter-rocket.webp";
+import rocketMotion from "../../assets/game-studio/starter-rocket-motion.webp";
 import { useText } from "../../text";
-import farm from "./starter-farm.webp";
-import farmMotion from "./starter-farm-motion.webp";
-import fox from "./starter-fox.webp";
-import foxMotion from "./starter-fox-motion.webp";
-import racer from "./starter-racer.webp";
-import racerMotion from "./starter-racer-motion.webp";
-import rocket from "./starter-rocket.webp";
-import rocketMotion from "./starter-rocket-motion.webp";
 import { STARTER_APPS, STARTERS } from "./starters";
 
 const PICTURES: Readonly<Record<StudioStarterApp, { still: string; motion: string }>> = {

@@ -25,25 +25,14 @@ const logger = createOpenBotLogger("studio-history");
 const workers = Semaphore.makeUnsafe(2);
 
 const previousFileSchema = z.strictObject({
-  file: z
-    .string()
-    .min(1)
-    .max(1024)
-    .optional()
-    .describe("Game source or asset relative to this project, such as main.gd or index.html. Default index.html."),
-  versionsBack: z
-    .number()
-    .int()
-    .min(0)
-    .max(50)
-    .optional()
-    .describe("1 for the previous version, 0 for the latest saved version."),
+  file: z.string().min(1).max(1024).optional().describe("Project file, such as main.gd. Default index.html."),
+  versionsBack: z.number().int().min(0).max(50).optional().describe("1: previous version. 0: latest save."),
 });
 
 export const PREVIOUS_GAME_FILE_TOOL = {
   name: "previous_game_file",
   description:
-    "Only when the person asks about an earlier version of this App Studio app. Read an earlier project file in a temporary copy. It does not change the app. The copy expires when this turn ends. Never attach it or include it in a download.",
+    "Only when the person asks about an earlier version of this App Studio app: get a temporary copy of an earlier project file. The app does not change. The copy expires when this turn ends. Never attach it or put it in a download.",
   shape: previousFileSchema.shape,
 };
 

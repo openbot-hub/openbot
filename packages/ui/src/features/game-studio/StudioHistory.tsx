@@ -1,10 +1,10 @@
 import type { StudioHistoryInput, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { ArrowLeft, Button, IconButton, RotateCcw } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import controller from "../../assets/game-studio/controller.webp";
 import type { AgentMessage } from "../../data";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
-import controller from "./controller.webp";
 
 type HistoryPage = Extract<StudioHistoryResult, { kind: "versions" }>;
 type Preview = Extract<StudioHistoryResult, { kind: "web" | "unavailable" | "empty" }> | { kind: "page"; src: string };

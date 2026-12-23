@@ -95,7 +95,7 @@
     "./features/game-studio/GameStudio": "./src/features/game-studio/GameStudio.tsx",
     "./features/game-studio/game-studio.css": "./src/features/game-studio/game-studio.css",
     "./features/game-studio/starters": "./src/features/game-studio/starters.ts",
-    "./features/game-studio/starter-rocket.webp": "./src/features/game-studio/starter-rocket.webp",
+    "./assets/game-studio/starter-rocket.webp": "./src/assets/game-studio/starter-rocket.webp",
     "./features/agents/AgentAvatar": "./src/features/agents/AgentAvatar.tsx",
     "./features/agents/AgentPicker": "./src/features/agents/AgentPicker.tsx",
     "./features/agents/AgentSearchSelect": "./src/features/agents/AgentSearchSelect.tsx",
