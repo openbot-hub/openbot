@@ -284,10 +284,15 @@ export const messages = {
   "connector.telegram.connectTitle": "绑定 Telegram 聊天",
   "connector.telegram.connectDescription":
     "将 OpenBot 机器人添加到群组，或与它打开私聊。一个机器人为你所有的聊天服务。",
-  "connector.telegram.connectStepBrowser": "Telegram 会在你的浏览器中打开",
+  "connector.telegram.connectStepBrowser": "浏览器会打开 Telegram 链接",
   "connector.telegram.connectStepPick": "选取群组，或在私聊中按“开始”",
   "connector.telegram.connectStepReturn": "聊天关联完成后，此对话框会继续",
   "connector.telegram.connectWaiting": "正在等待 Telegram。请在 Telegram 中选择聊天。",
+  "connector.telegram.qrLabel": "Telegram 链接的二维码",
+  "connector.telegram.linkScan": "Telegram 没有打开？请用手机上的 Telegram 应用扫描此二维码。",
+  "connector.telegram.copyLink": "复制链接",
+  "connector.telegram.openAgain": "再次打开",
+  "connector.telegram.linkExpired": "链接已过期。请选择下方的按钮获取新链接。",
   "connector.telegram.agentStepTitle": "加入 Telegram 调度助手",
   "connector.telegram.agentStepDescription": "这个新助手会回答 {chat} 以及你之后关联的每个聊天中发给 OpenBot 的消息。",
   "connector.telegram.orchestratorName": "Telegram 调度助手",
@@ -311,6 +316,7 @@ export const messages = {
     "把一个 WhatsApp 号码关联到这台服务器。WhatsApp 调度助手会找到合适的助手来回答。",
   "connector.whatsapp.statusConnected": "已连接",
   "connector.whatsapp.statusAttention": "需要关注",
+  "connector.whatsapp.statusReconnecting": "正在重新连接",
   "connector.whatsapp.summaryConnected": {
     one: "{count} 个号码 · 由 WhatsApp 调度助手回答",
     other: "{count} 个号码 · 由 WhatsApp 调度助手回答",
@@ -319,6 +325,7 @@ export const messages = {
     one: "{count} 个号码 · 还没有助手回答",
     other: "{count} 个号码 · 还没有助手回答",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot 正在重新连接 WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} 个号码需要关注",
     other: "{count} 个号码需要关注",
@@ -335,6 +342,7 @@ export const messages = {
   "connector.whatsapp.helpLoggedOut": "WhatsApp 已把这台电脑从已关联的设备中移除。请重新关联该号码。",
   "connector.whatsapp.helpLoggedOutHost": "WhatsApp 已把这台服务器从已关联的设备中移除。请重新关联该号码。",
   "connector.whatsapp.helpError": "OpenBot 无法通过该号码连接 WhatsApp。请重新连接，或断开该号码。",
+  "connector.whatsapp.helpReconnecting": "OpenBot 与 WhatsApp 的连接已断开，正在自动重新连接。助手的消息会等待几分钟。",
   "connector.whatsapp.helpKeysUnreadable": "OpenBot 无法读取该号码已保存的密钥。请重新关联该号码。",
   "connector.whatsapp.retryAt": "WhatsApp 要求 OpenBot 等待，将于 {time} 重试。",
   "connector.whatsapp.pause": "暂停",
@@ -403,6 +411,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp 拒绝了关联。请等待几分钟后重试。",
   "connector.whatsapp.failedBusy": "另一个关联正在进行。请等待它结束后重试。",
   "connector.whatsapp.failedUnavailable": "OpenBot 无法连接 WhatsApp。请检查网络连接。",
+  "connector.whatsapp.failedDeclined": "WhatsApp 未接受来自 OpenBot 的连接。请等待几分钟后重试。",
   "connector.whatsapp.tryAgain": "重试",
   "connector.whatsapp.agentStepTitle": "添加 WhatsApp 调度助手",
   "connector.whatsapp.agentStepDescription":

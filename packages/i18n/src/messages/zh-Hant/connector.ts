@@ -286,10 +286,15 @@ export const messages = {
   "connector.telegram.connectTitle": "繫結 Telegram 聊天",
   "connector.telegram.connectDescription":
     "將 OpenBot 機器人新增到群組，或與它開啟私訊。一個機器人為你所有的聊天服務。",
-  "connector.telegram.connectStepBrowser": "Telegram 會在你的瀏覽器中開啟",
+  "connector.telegram.connectStepBrowser": "瀏覽器會開啟 Telegram 連結",
   "connector.telegram.connectStepPick": "選取群組，或在私訊中按「開始」",
   "connector.telegram.connectStepReturn": "聊天關聯完成後，此對話方塊會繼續",
   "connector.telegram.connectWaiting": "正在等待 Telegram。請在 Telegram 中選擇聊天。",
+  "connector.telegram.qrLabel": "Telegram 連結的QR 碼",
+  "connector.telegram.linkScan": "Telegram 沒有開啟？請用手機上的 Telegram 應用掃描此QR 碼。",
+  "connector.telegram.copyLink": "複製連結",
+  "connector.telegram.openAgain": "再次開啟",
+  "connector.telegram.linkExpired": "連結已過期。請選擇下方的按鈕取得新連結。",
   "connector.telegram.agentStepTitle": "加入 Telegram 排程助手",
   "connector.telegram.agentStepDescription": "這個新助手會回答 {chat} 以及你之後關聯的每個聊天中發給 OpenBot 的訊息。",
   "connector.telegram.orchestratorName": "Telegram 排程助手",
@@ -313,6 +318,7 @@ export const messages = {
     "把一個 WhatsApp 號碼關聯到這台伺服器。WhatsApp 排程助手會找到合適的助手來回答。",
   "connector.whatsapp.statusConnected": "已連線",
   "connector.whatsapp.statusAttention": "需要關注",
+  "connector.whatsapp.statusReconnecting": "正在重新連線",
   "connector.whatsapp.summaryConnected": {
     one: "{count} 個號碼 · 由 WhatsApp 排程助手回答",
     other: "{count} 個號碼 · 由 WhatsApp 排程助手回答",
@@ -321,6 +327,7 @@ export const messages = {
     one: "{count} 個號碼 · 還沒有助手回答",
     other: "{count} 個號碼 · 還沒有助手回答",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot 正在重新連線 WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} 個號碼需要關注",
     other: "{count} 個號碼需要關注",
@@ -337,6 +344,7 @@ export const messages = {
   "connector.whatsapp.helpLoggedOut": "WhatsApp 已把這台電腦從已關聯的裝置中移除。請重新關聯該號碼。",
   "connector.whatsapp.helpLoggedOutHost": "WhatsApp 已把這台伺服器從已關聯的裝置中移除。請重新關聯該號碼。",
   "connector.whatsapp.helpError": "OpenBot 無法透過該號碼連線 WhatsApp。請重新連線，或斷開該號碼。",
+  "connector.whatsapp.helpReconnecting": "OpenBot 與 WhatsApp 的連線已斷開，正在自動重新連線。助手的訊息會等待幾分鐘。",
   "connector.whatsapp.helpKeysUnreadable": "OpenBot 無法讀取該號碼已儲存的金鑰。請重新關聯該號碼。",
   "connector.whatsapp.retryAt": "WhatsApp 要求 OpenBot 等待，將於 {time} 重試。",
   "connector.whatsapp.pause": "暫停",
@@ -405,6 +413,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp 拒絕了關聯。請等待幾分鐘後重試。",
   "connector.whatsapp.failedBusy": "另一個關聯正在進行。請等待它結束後重試。",
   "connector.whatsapp.failedUnavailable": "OpenBot 無法連線 WhatsApp。請檢查網路連線。",
+  "connector.whatsapp.failedDeclined": "WhatsApp 未接受來自 OpenBot 的連線。請等待幾分鐘後重試。",
   "connector.whatsapp.tryAgain": "重試",
   "connector.whatsapp.agentStepTitle": "新增 WhatsApp 排程助手",
   "connector.whatsapp.agentStepDescription":

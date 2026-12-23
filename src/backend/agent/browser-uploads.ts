@@ -1,5 +1,5 @@
 import { type BigIntStats, createWriteStream } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -31,7 +31,7 @@ interface BrowserUploadRoot {
 interface BrowserUploadReservation {
   bytes: number;
   inputId: string;
-  documentId: string;
+  documentId: string | null;
   invalidated: boolean;
   root: string | null;
   reused: BrowserUploadRoot | null;
@@ -84,6 +84,13 @@ const MAX_BROWSER_UPLOAD_BYTES_PER_TAB = ATTACHMENT_LIMITS.totalBytes;
 const MAX_BROWSER_UPLOAD_BYTES_TOTAL = ATTACHMENT_LIMITS.totalBytes * 2;
 
 const REUSE_SETTLED_MS = 5_000;
+const PERSON_INPUT_ID = "person";
+
+export interface PersonUploadFile {
+  path: string;
+  name: string;
+  size: number;
+}
 
 function uploadKey(
   sources: readonly GeneratedAttachmentSource[],
@@ -312,6 +319,61 @@ export class BrowserUploads {
     );
   });
 
+  readonly assignPersonFiles = Effect.fn("BrowserUploads.assignPersonFiles")(function* (
+    this: BrowserUploads,
+    tabId: string,
+    files: readonly PersonUploadFile[],
+    assign: (paths: string[]) => Effect.Effect<void, BrowserOperationError>,
+  ): Effect.fn.Return<void, AttachmentOperationError> {
+    const reservationId = Symbol("person-upload");
+    const sizes = files.map((file) => file.size);
+    const bytes = sizes.reduce((total, size) => total + size, 0);
+    const reservation: BrowserUploadReservation = {
+      bytes,
+      inputId: PERSON_INPUT_ID,
+      documentId: null,
+      invalidated: false,
+      root: null,
+      reused: null,
+    };
+    yield* attachmentSync(() => this.#reserve(tabId, reservationId, reservation));
+    yield* Effect.gen({ self: this }, function* () {
+      const root = yield* attachmentCall(() => mkdtemp(join(tmpdir(), "openbot-browser-upload-")));
+      reservation.root = root;
+      const paths: string[] = [];
+      for (const [index, file] of files.entries()) {
+        const directory = join(root, String(index));
+        const path = join(directory, basename(file.name));
+        yield* attachmentCall(async () => {
+          await mkdir(directory, { mode: 0o700 });
+          await copyFile(file.path, path);
+          await chmod(path, 0o600);
+        });
+        paths.push(path);
+      }
+      if (reservation.invalidated || this.#isStopping())
+        return yield* attachmentFailure(new Error("The browser tab closed while files were being staged."));
+      yield* assign(paths).pipe(Effect.mapError((error) => attachmentFailure(error.cause)));
+      if (reservation.invalidated)
+        return yield* attachmentFailure(new Error("The browser tab closed while files were being staged."));
+      const roots = this.#roots.get(tabId) ?? new Map<string, BrowserUploadRoot[]>();
+      roots.set(PERSON_INPUT_ID, [
+        ...(roots.get(PERSON_INPUT_ID) ?? []),
+        { path: root, bytes, files: paths, sizes, key: null, holders: 1 },
+      ]);
+      this.#roots.set(tabId, roots);
+      reservation.root = null;
+    }).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          this.#releaseReservation(tabId, reservationId);
+          return reservation.root ? removeUploadRoot(reservation.root) : Effect.void;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  });
+
   readonly retainTabs = Effect.fn("BrowserUploads.retainTabs")(function* (
     this: BrowserUploads,
     tabs: readonly { id: string }[],
@@ -331,7 +393,7 @@ export class BrowserUploads {
     const reservations = this.#reservations.get(tabId);
     if (reservations) {
       for (const [id, reservation] of reservations) {
-        if (documentIds.has(reservation.documentId)) continue;
+        if (reservation.documentId === null || documentIds.has(reservation.documentId)) continue;
         reservations.delete(id);
         reservation.invalidated = true;
         if (reservation.root) yield* removeUploadRoot(reservation.root);

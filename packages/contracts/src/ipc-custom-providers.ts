@@ -147,6 +147,15 @@ export interface CustomProviderSummary {
   harness?: CustomProviderHarness;
 }
 
+export interface UnreadableCustomProvider {
+  key: string;
+  name: string | null;
+}
+
+export interface RemoveUnreadableCustomProviderInput {
+  key: string;
+}
+
 export const CUSTOM_PROVIDER_RESTARTS = ["restarted", "skipped-busy", "not-running"] as const;
 export type CustomProviderRestart = (typeof CUSTOM_PROVIDER_RESTARTS)[number];
 
@@ -186,6 +195,14 @@ export function isCustomProviderSummary(value: unknown): value is CustomProvider
   );
 }
 
+export function isUnreadableCustomProvider(value: unknown): value is UnreadableCustomProvider {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.key, INPUT_LIMITS.identifier) &&
+    (value.name === null || isBoundedString(value.name, INPUT_LIMITS.agentName))
+  );
+}
+
 function isHeaderNames(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
@@ -215,8 +232,8 @@ export function isCustomProviderResult(value: unknown): value is CustomProviderR
   );
 }
 
-const ESCAPED_MODEL_CHARACTERS = /[!#$%&()*+;<>?@^{|}~=]/g;
-const ESCAPABLE_MODEL_ID = /^[A-Za-z0-9._:/[\],!#$%&()*+;<>?@^{|}~=-]*$/;
+const ESCAPED_MODEL_CHARACTERS = /[ !#$%&()*+;<>?@^{|}~=]/g;
+const ESCAPABLE_MODEL_ID = /^[A-Za-z0-9._:/[\], !#$%&()*+;<>?@^{|}~=-]*$/;
 
 function escapedModelCharacter(character: string): string {
   return `=${character.charCodeAt(0).toString(16).toUpperCase()}`;
@@ -272,4 +289,12 @@ export function customProviderOfModel<T extends { readonly id: string }>(
 
 export function isCustomProviderHeaderName(value: unknown): value is string {
   return isString(value) && value.length > 0 && CUSTOM_PROVIDER_HEADER_NAME_PATTERN.test(value);
+}
+
+export function isCustomProviderApiKeyText(value: string): boolean {
+  return /^[\x21-\x7e]+$/u.test(value);
+}
+
+export function isCustomProviderHeaderValueText(value: string): boolean {
+  return /^[\t\x20-\x7e\x80-\xff]*$/u.test(value);
 }
