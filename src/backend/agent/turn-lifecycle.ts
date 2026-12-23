@@ -663,6 +663,7 @@ export class TurnLifecycle {
   readonly #loopRestartChats = new Map<string, Map<string, number>>();
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
+  readonly #reportChecks = new Map<string, string | null>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
   readonly #heldQuietAnswers = new Map<string, Map<string, HeldQuietAnswer>>();
   readonly #taskStartTurns = new Set<string>();
@@ -1020,6 +1021,7 @@ export class TurnLifecycle {
     this.#emptyAnswerRetries.clear();
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
+    this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
     this.#heldQuietAnswers.clear();
     this.#taskStartTurns.clear();
@@ -1572,11 +1574,13 @@ export class TurnLifecycle {
       notes: notes.map((note) => this.#hooks.redactMcpKeepingUnscanned(note.text)),
     };
     const stopped = () =>
+      !this.#reportChecks.has(turnId) ||
       this.#hooks.turnStopped(agentId, taskId, turnId) ||
       deliveries.some(({ delivery }) => {
         const status = this.#mailbox.getDelivery(delivery.id)?.delivery.status;
         return (status !== "starting" && status !== "running") || this.#hooks.routineRunCancelled(delivery.id);
       });
+    this.#reportChecks.set(turnId, taskId);
     const result = yield* Effect.raceFirst(
       Effect.suspend(() => check(agentId, input)).pipe(
         Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS),
@@ -1594,12 +1598,31 @@ export class TurnLifecycle {
         }),
       ),
     );
-    if (result === null || stopped()) return;
+    const ended = stopped();
+    this.#reportChecks.delete(turnId);
+    this.#takeMessagesOfReplacedSnapshot(agentId, turnId, snapshot);
+    if (result === null || ended) return;
     const chosen = chosenReportNotes(result, notes.length).flatMap((index) => notes[index]?.id ?? []);
     if (!addReportToAnswer(snapshot.messages, answer.id, new Set(chosen))) return;
     this.#conversation.emitConversation(snapshot, "routine.report-added", { turnId });
     logger.info("A routine run's hidden report became part of its answer.", { agentId, turnId, provider });
   }).bind(this);
+
+  endReportChecks(taskId: string): void {
+    for (const [turnId, checkedTaskId] of this.#reportChecks)
+      if (checkedTaskId === taskId) this.#reportChecks.delete(turnId);
+  }
+
+  #takeMessagesOfReplacedSnapshot(agentId: string, turnId: string, snapshot: ConversationSnapshot): void {
+    const live = this.#conversation.ensureSnapshot(agentId, snapshot.threadId);
+    if (live === snapshot || live.threadId !== snapshot.threadId) return;
+    snapshot.messages = [
+      ...live.messages.filter((message) => message.turnId !== turnId),
+      ...snapshot.messages.filter((message) => message.turnId === turnId),
+    ];
+    sortConversationMessages(snapshot.messages);
+    this.#conversation.emitConversation(snapshot);
+  }
 
   #continuationAfterCheck(agentId: string, taskId: string | null, checked: FinishCheckOutcome) {
     if (checked.kind === "gap") return this.#planContinuation.afterFinishCheck(agentId, taskId, checked.gap);

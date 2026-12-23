@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { type AcpParams, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
@@ -36,6 +37,8 @@ const SCRIPTS: Record<string, readonly (string | null)[]> = {
   "BROKEN-CASE": ["BROKEN-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "SLOW-CASE": ["SLOW-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "STOP-CASE": ["STOP-CASE report: one new threat, two advisories, all from today.", null, STUB],
+  "THREAD-STOP-CASE": ["THREAD-STOP-CASE report: one new threat, two advisories, all from today.", null, STUB],
+  "RELOAD-CASE": ["RELOAD-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "HANDOFF-CASE": ["HANDOFF-CASE report: one new threat, two advisories, all from today.", null, STUB],
 };
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
@@ -72,11 +75,15 @@ function checkAnswer(prompt: string): string | null {
   const texts = [...prompt.matchAll(/<earlier-text number="(\d+)">\n([\s\S]*?)\n<\/earlier-text>/gu)];
   const reports = texts.filter(([, , text]) => / (?:report|part one|part two): /u.test(text ?? ""));
   if (prompt.includes("BROKEN-CASE")) return "I cannot answer this.";
-  if (prompt.includes("SLOW-CASE") || prompt.includes("STOP-CASE")) return null;
+  if (["SLOW-CASE", "STOP-CASE"].some((name) => prompt.includes(name))) return null;
   return JSON.stringify({
     lastAnswerHoldsResult: reports.length === 0,
     reportTexts: reports.map(([, number]) => Number(number)),
   });
+}
+
+async function waitForGo(name: string): Promise<void> {
+  while (name === "RELOAD-CASE" && !existsSync(process.env.FAKE_GO ?? "")) await Bun.sleep(25);
 }
 
 function play(peer: AcpPeer, sessionId: string, script: readonly (string | null)[]): void {
@@ -114,12 +121,14 @@ serveFakeAcpAgent({
     const sessionId = request.params.sessionId ?? "";
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     if (text.includes("lastAnswerHoldsResult")) {
-      const name = Object.keys(SCRIPTS).find((candidate) => text.includes(candidate)) ?? "unknown";
+      const name = Object.keys(SCRIPTS).findLast((candidate) => text.includes(candidate)) ?? "unknown";
       const answer = checkAnswer(text);
       logEntry({ event: "check", name, answer });
       if (answer === null) return;
-      peer.say(sessionId, answer);
-      peer.reply(request, { stopReason: "end_turn" });
+      void waitForGo(name).then(() => {
+        peer.say(sessionId, answer);
+        peer.reply(request, { stopReason: "end_turn" });
+      });
       return;
     }
     const task = text.split("--- routine task ---").at(-1) ?? "";

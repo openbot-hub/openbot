@@ -20,6 +20,7 @@ const crashData = join(root, "crash-data");
 const home = join(root, "home");
 const executable = join(root, "bin", "cursor-agent");
 const logPath = join(root, "agent.jsonl");
+const goPath = join(root, "go");
 const PROVIDER = "cursor";
 const MODEL = "grok-fake";
 const STUB = "The briefing is already in this chat.";
@@ -28,7 +29,7 @@ const CHECK_LIMIT_MS = 30_000;
 process.env.HOME = home;
 process.env.OPENBOT_CURSOR_PATH = executable;
 mkdirSync(home, { recursive: true });
-await installFakeAgent(executable, "cursor-hidden-report", { FAKE_LOG: logPath });
+await installFakeAgent(executable, "cursor-hidden-report", { FAKE_LOG: logPath, FAKE_GO: goPath });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -168,6 +169,21 @@ try {
   check("a stop ends the check at once", Date.now() - stopAt < 5_000);
   check("a stopped run shows no report card", cardOf(stopped.agentId, stopped.run) === undefined);
 
+  const threadStopped = await start("THREAD-STOP-CASE");
+  await waitFor("the check before the thread stop", () =>
+    logged("check").some((entry) => entry.name === "THREAD-STOP-CASE"),
+  );
+  const task = app.agents.listTasks(threadStopped.agentId).tasks[0];
+  if (!task) throw new Error("The routine has no thread.");
+  const threadStopAt = Date.now();
+  await runCauseEffect(app.agents.stopTask({ agentId: threadStopped.agentId, taskId: task.id }));
+  await waitFor("the run stopped in its thread to end", () => ended(threadStopped.deliveryId), 35_000);
+  check("Stop in the routine thread ends the check at once", Date.now() - threadStopAt < 5_000);
+  check(
+    "Stop in the routine thread adds no hidden report",
+    !cardOf(threadStopped.agentId, threadStopped.run)?.text.includes("THREAD-STOP-CASE report"),
+  );
+
   const quick = await Promise.all(
     Object.keys(EXPECTED)
       .filter((name) => name !== "SLOW-CASE" && name !== "STUB-CASE")
@@ -244,6 +260,37 @@ try {
       .readTurnAssistantMessages(stub.agentId, handoffTurn)
       .findLast(isAgentAnswer)
       ?.text.startsWith("HANDOFF-CASE report") === true,
+  );
+  const live: ConversationMessage[][] = [];
+  app.agents.on("event", (event) => {
+    if (event.type === "conversation" && event.snapshot.threadId === chatOf(stub.agentId))
+      live.push([...event.snapshot.messages]);
+  });
+  const reloadId = await runCauseEffect(
+    app.agents.enqueueRoutineHandoff({
+      run: { id: "flow-run-2", routineId: "flow", routineName: "Flow", scheduledFor: new Date().toISOString() },
+      agentId: stub.agentId,
+      text: "RELOAD-CASE: write the briefing.",
+      idempotencyKey: "flow-run-2",
+    }),
+  );
+  await waitFor("the check of the reloaded chat", () => logged("check").some((entry) => entry.name === "RELOAD-CASE"));
+  await runCauseEffect(app.agents.readConversation(stub.agentId));
+  await runCauseEffect(app.agents.sendMessage({ agentId: stub.agentId, text: "Keep this message." }));
+  const shows = (messages: ConversationMessage[] | undefined, text: string) =>
+    messages?.filter((message) => message.text.includes(text)).length ?? 0;
+  await waitFor("the new message in the chat", () => shows(live.at(-1), "Keep this message.") === 1);
+  const before = live.length;
+  writeFileSync(goPath, "");
+  await waitFor("the reloaded workflow step", () => ended(reloadId));
+  await waitFor("the report in the live chat", () => shows(live.at(-1), "RELOAD-CASE report") > 0);
+  check(
+    "a message sent during the check stays in the live chat",
+    live.slice(before).every((messages) => shows(messages, "Keep this message.") === 1),
+  );
+  check(
+    "a chat reload during the check keeps the report one time",
+    shows(messagesOf(stub.agentId, chatOf(stub.agentId)), "RELOAD-CASE report") === 1,
   );
   check(
     "the routine prompt says that text before a tool call is hidden",
