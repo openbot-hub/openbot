@@ -1402,6 +1402,8 @@ command that runs in the background does the same when it ends (#7713). The flag
   has no limit, in a prompted turn also (`AcpFlavor.runsCommand`): OpenCode sends no update while a
   command prints, so a silent command and a working one look the same (#30073). This applies only
   while each open step is a started shell command, or an `execute` script that calls `tools.shell`.
+  A turn that OpenBot reads with `session/load` keeps the limit: its command can wait for an approval
+  that never comes (#28866).
   The user can stop it. Each other step, such as an app call, keeps the limit. A flavor with no open-step
   limit, or a turn with an OpenBot tool call in progress, still ends as completed after the stall
   limit. A step that writes for longer can split one turn in two; nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds

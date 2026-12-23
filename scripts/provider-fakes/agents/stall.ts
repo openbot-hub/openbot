@@ -224,6 +224,8 @@ serveFakeAcpAgent(
       if (text === "code-command") {
         const toolCallId = "code-command-1";
         peer.update(sessionId, openStep(toolCallId, "execute", "other", "in_progress", { code: CODE_COMMAND }));
+        peer.update(sessionId, openStep("refused-call", "shell", "execute", "pending"));
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "refused-call", status: "failed" });
         setTimeout(() => {
           peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
           peer.say(sessionId, "code done");
