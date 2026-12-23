@@ -1,6 +1,7 @@
 ### Fixed
 
-- Suggest a skill change only for a skill about the same task. Before, the card after a chat could
-  put a lesson in an unrelated skill, and show technical notes such as commands. Now the card names a
-  skill only when its topic matches, and explains the change in plain words. On a joined server, the
-  server must also be on the new version.
+- Keep a learned lesson out of a skill about another task. Before, the review after a chat often put a
+  lesson, such as how a page is published, in the skill that wrote the page, and the card showed
+  technical notes such as commands. Now the review suggests a new skill for such a lesson, or nothing
+  when the agent has no room for one, and the card explains the change in plain words. On a joined
+  server, the server must also be on the new version.
