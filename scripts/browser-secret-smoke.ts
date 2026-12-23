@@ -269,12 +269,22 @@ async function runStuckSubmitScenario(browser: BrowserHost): Promise<void> {
     throw new Error(`A tab stayed stuck after its sign-in page stopped answering: ${JSON.stringify(report)}`);
 }
 
+const PASSCODE_PAGES = [
+  { name: "newPageAtOnce", method: "password", moves: "new-page", after: 0, signsIn: true },
+  { name: "newPageAfter300ms", method: "password", moves: "new-page", after: 300, signsIn: true },
+  { name: "newPageAfter2500ms", method: "password", moves: "new-page", after: 2_500, signsIn: true },
+  { name: "inPagePassword", method: "password", moves: "in-page", after: 300, signsIn: true },
+  { name: "inPageCode", method: "authenticator", moves: "in-page", after: 300, signsIn: true },
+  { name: "inPageFieldStays", method: "password", moves: "address-only", after: 300, signsIn: false },
+] as const;
+
 async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
   const results: Record<string, { passed: boolean; outcome: string; url: string }> = {};
-  for (const delayMs of [0, 300, 2_500]) {
+  for (const { name, method, moves, after, signsIn } of PASSCODE_PAGES) {
+    const value = method === "password" ? "4821" : "482193";
     const tab = await runCauseEffect(
       browser.open(
-        `https://authentication.openbot.test/passcode-signs-in?after=${delayMs}`,
+        `https://authentication.openbot.test/passcode-signs-in?method=${method}&moves=${moves}&after=${after}&length=${value.length}`,
         "secret-thread",
         "secret-agent",
       ),
@@ -290,24 +300,32 @@ async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
           threadId: "secret-thread",
           ownerAgentId: "secret-agent",
           turnId: "secret-turn",
-          callId: `passcode-signs-in-${delayMs}`,
+          callId: `passcode-signs-in-${name}`,
           arguments: {
             tabId: tab.id,
-            method: "password",
+            method,
             targets: [{ kind: "css", selector: "#passcode" }],
             submission: "click",
             submitTarget: { kind: "css", selector: "#sign-in" },
           },
         }),
       );
-      const outcome = await runCauseEffect(handoff.submit("4821", true)).then(
-        (value) => value,
+      const outcome = await runCauseEffect(handoff.submit(value, true)).then(
+        (result) => result,
         (error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+      if (!signsIn) {
+        results[name] = { passed: outcome.startsWith("failed: "), outcome, url: contents.getURL() };
+        continue;
+      }
       const snapshot = await runCauseEffect(browser.snapshot(tab.id));
-      results[`after${delayMs}ms`] = {
+      const read = JSON.stringify(snapshot);
+      results[name] = {
         passed:
-          outcome === "submitted" && snapshot.url.endsWith("/complete") && !JSON.stringify(snapshot).includes("4821"),
+          outcome === "submitted" &&
+          snapshot.url.endsWith("/complete") &&
+          read.includes("Signed in") &&
+          !read.includes(value),
         outcome,
         url: snapshot.url,
       };
@@ -322,7 +340,7 @@ async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
   await mkdir(".openbot-build", { recursive: true });
   await writeFile(".openbot-build/browser-secret-passcode-signs-in.json", JSON.stringify(report, null, 2));
   if (report.status !== "passed")
-    throw new Error(`A page that signed in by itself after the fill went to the user: ${JSON.stringify(report)}`);
+    throw new Error(`A page that signed in by itself got the wrong result: ${JSON.stringify(report)}`);
 }
 
 async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
@@ -662,11 +680,19 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         { headers: { "Content-Type": "text/html" } },
       );
     if (url.pathname === "/passcode-signs-in") {
-      const signIn = "location.href = '/complete'";
-      const delayMs = Number(url.searchParams.get("after"));
+      const after = Number(url.searchParams.get("after"));
+      const moves = url.searchParams.get("moves");
+      const field =
+        url.searchParams.get("method") === "password"
+          ? 'type="password"'
+          : 'type="text" inputmode="numeric" autocomplete="one-time-code"';
+      const signIn =
+        moves === "new-page"
+          ? "location.href = '/complete'"
+          : `history.pushState({}, '', '/complete')${moves === "in-page" ? "; document.body.innerHTML = '<h1>Signed in</h1>'" : ""}`;
       return new Response(
         `<!doctype html><title>Passcode</title><body>
-        <label>Passcode<input id="passcode" type="password" maxlength="4" oninput="if (this.value.length === 4) ${delayMs === 0 ? signIn : `setTimeout(() => { ${signIn}; }, ${delayMs})`}"></label>
+        <label>Passcode<input id="passcode" ${field} oninput="if (this.value.length === ${url.searchParams.get("length")}) { ${after === 0 ? signIn : `setTimeout(() => { ${signIn}; }, ${after})`} }"></label>
         <button id="sign-in" type="button" disabled>Sign in</button></body>`,
         { headers: { "Content-Type": "text/html" } },
       );

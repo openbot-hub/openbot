@@ -591,6 +591,7 @@ export class BrowserCdpEngine {
       ) => Effect.Effect<void, BrowserOperationError>;
       clear: (secrets: readonly string[], keepPassword: boolean) => Effect.Effect<boolean, BrowserOperationError>;
       hide: (secret: string, shown: boolean) => void;
+      fieldsGone: () => Effect.Effect<boolean, BrowserOperationError>;
       kinds: Array<{ password: boolean; oneTimeCode: boolean }>;
       hiddenPasswordFill: boolean;
       keepsPassword: boolean;
@@ -995,10 +996,28 @@ export class BrowserCdpEngine {
         }),
       ).pipe(Effect.catch(() => Effect.succeed(false)));
     const hide = (secret: string, shown: boolean) => this.#cardScrub.addDocumentSecret(secret, shown);
+    const fieldsGone = () =>
+      this.#leaseEffect((send) =>
+        Effect.gen({ self: this }, function* () {
+          for (const [index, node] of nodes.inputs.entries()) {
+            const present = yield* this.#callOnNode(
+              send,
+              node.backendNodeId,
+              `function(startedHidden) { return this.isConnected && (startedHidden || this.checkVisibility({ visibilityProperty: true })); }`,
+              [nodes.hiddenPasswords[index] === true],
+              node.sessionId,
+              node.contextId,
+            ).pipe(Effect.catch(() => Effect.succeed(false)));
+            if (present !== false) return false;
+          }
+          return true;
+        }),
+      );
     return {
       enter,
       clear,
       hide,
+      fieldsGone,
       kinds: nodes.kinds,
       hiddenPasswordFill: nodes.companion !== undefined,
       keepsPassword: keptPasswordNodes().length > 0,
