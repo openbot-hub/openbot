@@ -10,6 +10,7 @@ const logger = createOpenBotLogger("voice-cloud-stream");
 const SCRIBE_REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 const SCRIBE_BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text";
 const SCRIBE_BATCH_MODEL = "scribe_v2";
+const SCRIBE_BATCH_REFUSALS = ["quota_exceeded", "insufficient_credits", "unaccepted_terms"] as const;
 const SAMPLE_RATE = 16_000;
 const OPEN_TIMEOUT_MS = 15_000;
 const FINAL_SEGMENT_TIMEOUT_MS = 10_000;
@@ -81,10 +82,7 @@ export async function transcribeScribeRecording(
   });
   const answer = await readScribeAnswer(response);
   if (!response.ok) {
-    const category =
-      answer.status === "quota_exceeded" || answer.status === "unaccepted_terms"
-        ? answer.status
-        : `http-${response.status}`;
+    const category = answer.refusal ?? `http-${response.status}`;
     logger.warn("ElevenLabs refused a voice conversation turn.", { category });
     throw failureFor(category);
   }
@@ -94,21 +92,22 @@ export async function transcribeScribeRecording(
 
 interface ScribeAnswer {
   text: string | null;
-  status: string | null;
+  refusal: string | null;
 }
 
 async function readScribeAnswer(response: Response): Promise<ScribeAnswer> {
   try {
     return scribeAnswer(JSON.parse(await response.text()));
   } catch {
-    return { text: null, status: null };
+    return { text: null, refusal: null };
   }
 }
 
 function scribeAnswer(body: unknown): ScribeAnswer {
-  if (!isDynamicRecord(body)) return { text: null, status: null };
-  const status = isDynamicRecord(body.detail) && typeof body.detail.status === "string" ? body.detail.status : null;
-  return { text: typeof body.text === "string" ? body.text : null, status };
+  if (!isDynamicRecord(body)) return { text: null, refusal: null };
+  const reasons = isDynamicRecord(body.detail) ? [body.detail.code, body.detail.status] : [];
+  const refusal = SCRIBE_BATCH_REFUSALS.find((known) => reasons.includes(known)) ?? null;
+  return { text: typeof body.text === "string" ? body.text : null, refusal };
 }
 
 export class VoiceStreamFailure extends Error {}
@@ -118,7 +117,7 @@ function failureFor(category: string): VoiceStreamFailure {
     return new VoiceStreamFailure(
       sourceText("error.voice.cloud.keyRejected", { provider: VOICE_KEY_PROVIDER_NAMES.elevenlabs }),
     );
-  if (category === "quota_exceeded")
+  if (category === "quota_exceeded" || category === "insufficient_credits" || category === "http-402")
     return new VoiceStreamFailure(
       sourceText("error.voice.cloud.quotaExceeded", { provider: VOICE_KEY_PROVIDER_NAMES.elevenlabs }),
     );
