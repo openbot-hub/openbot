@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "이 컴퓨터의 모든 에이전트가 내 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
+    "이 컴퓨터의 에이전트가 내 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
   "connector.github.connect": "GitHub 연결",
   "connector.github.pendingTitle": "GitHub에 이 코드를 입력하세요",
   "connector.github.pendingDescription": "브라우저에서 GitHub가 열렸어요. 연결하려면 그곳에 코드를 입력하세요.",
@@ -16,6 +16,8 @@ export const messages = {
   "connector.github.connectedAs": "@{login}(으)로 연결됨",
   "connector.github.repositoriesTitle": "저장소",
   "connector.github.repositoriesDescription": "에이전트는 OpenBot GitHub 앱이 설치된 저장소만 사용할 수 있어요.",
+  "connector.github.agentsNote":
+    "GitHub 도구, gh, git에 적용돼요. 에이전트가 실행되는 컴퓨터에 저장된 GitHub 로그인 정보는 여전히 찾을 수 있어요.",
   "connector.github.chooseRepositories": "저장소 선택",
   "connector.github.repositoriesLoading": "GitHub에서 저장소를 읽는 중",
   "connector.github.repositoriesFailed": "OpenBot이 GitHub에서 저장소를 읽지 못했어요.",
@@ -43,7 +45,7 @@ export const messages = {
   "connector.github.failedTitle": "GitHub에 연결하지 못했어요",
   "connector.github.cancelConnecting": "GitHub 연결 취소",
   "connector.github.connectedSummary": {
-    other: "저장소 {count}개 · 이 컴퓨터의 모든 에이전트",
+    other: "저장소 {count}개",
   },
   "connector.github.done": "완료",
   "connector.github.later": "나중에",
@@ -53,10 +55,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "그다음 GitHub가 열리면 OpenBot의 접근 권한을 취소할 수 있어요.",
   "connector.github.disconnectEffectKept": "채팅, 파일, 에이전트 메모리는 이 컴퓨터에 그대로 남아요.",
   "connector.github.descriptionHost":
-    "{host}의 모든 에이전트가 내 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
-  "connector.github.connectedSummaryHost": {
-    other: "저장소 {count}개 · {host}의 모든 에이전트",
-  },
+    "{host}의 에이전트가 내 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
   "connector.github.disconnectConfirmDescriptionHost": "연결을 해제하면 {host}에서 @{login}의 로그인 정보가 삭제돼요.",
   "connector.github.disconnectEffectKeptHost": "채팅, 파일, 에이전트 메모리는 {host}에 그대로 남아요.",
   "connector.github.keepConnected": "연결 유지",

@@ -217,6 +217,8 @@ export const messages = {
     "Bu sunucunun belleği az. Mesajınız kuyrukta bekler ve bellek boşalınca başlar. Daha büyük bir plan sunucuya daha fazla bellek verir.",
   "error.agent.lowMemoryServer":
     "Bu sunucunun belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar.",
+  "error.agent.lowMemoryComputer":
+    "Bu bilgisayarın belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar. Bellek açmak için kullanmadığınız uygulamaları kapatın.",
   "error.agent.workspaceOnlyToolMissing":
     "Yalnızca çalışma alanı seçeneği için OpenBot'un bulamadığı {tool} gerekiyor. Onu yükleyin veya ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.codexSandboxUnavailable":

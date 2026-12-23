@@ -788,6 +788,7 @@ export function MarketplaceStory(props: StoryProps) {
       ? undefined
       : {
           entry: (id) => access()[id] ?? DEFAULT_MCP_SERVER_ACCESS,
+          covers: () => true,
           roles: () => STORY_ROLES,
           busy: () => false,
           set: async (changes) => {

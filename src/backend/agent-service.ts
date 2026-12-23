@@ -187,12 +187,14 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_RESPONSE_STYLE,
   DEFAULT_RETENTION_POLICY,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type HostSharedInstructions,
   isAgentAnswer,
   isContextResetMarker,
   isCustomProviderHarness,
   type MacPermissionId,
+  type McpServerAccess,
   type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
@@ -917,6 +919,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
   readonly #creditMedia: CreditMediaWorkflows | null;
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
+  readonly #githubConnector: GitHubConnectorSource | null;
   readonly #sharedInstructions: AgentServiceOptions["sharedInstructions"];
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
   readonly #stopComputerUse: (agentId: string) => Effect.Effect<void>;
@@ -1060,6 +1063,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
     this.#mcpAgentAccess = options.mcpAgentAccess;
+    this.#githubConnector = options.githubConnector ?? null;
     this.#sharedInstructions = options.sharedInstructions;
     this.#usageReportWorkerPath = options.usageReportWorkerPath ?? null;
     this.#conversationSearch = options.conversationSearch ?? mainThreadConversationSearch(options.store.database);
@@ -1340,6 +1344,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (id) => store.get(id),
       sources: options.followUpSources && {
         ...options.followUpSources,
+        allowsGitHub: (agentId) => !this.#withholdsGitHub(agentId),
         ...calendarApps(
           () => this.#mcp,
           (id, agentId) => this.#mcpAgentAccess?.(id, agentId) ?? true,
@@ -1702,6 +1707,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         endDroppedTurns: (provider) => this.#endDroppedTurns(provider),
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => providerForAgent(agent) === provider),
@@ -1769,13 +1775,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       bundledExecutables,
       credentials: {
         ...credentials,
-        hostedPlan: hostMemory?.hostedPlan === true,
+        hostedPlan: hostMemory?.host === "hosted",
         ...(options.fitImage ? { fitImage: options.fitImage } : {}),
         ...(credentials.serverEnvironment
           ? {
-              agentEnvironment: (inherited, gitConfig) => ({
+              agentEnvironment: (inherited, gitConfig, agentId) => ({
                 ...credentials.serverEnvironment,
-                ...credentials.agentEnvironment?.(inherited, gitConfig),
+                ...credentials.agentEnvironment?.(inherited, gitConfig, agentId),
               }),
             }
           : {}),
@@ -2117,7 +2123,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         link: options.linkWallet?.connected() ?? false,
         near: options.nearWallet?.ready() ?? false,
       }),
-      serverHost: hostMemory !== null,
+      serverHost: hostMemory !== null && hostMemory.host !== "computer",
       godotGames: !!options.gameBuild?.godot,
       ...(options.hostedStorageGb ? { hostedStorageGb: options.hostedStorageGb } : {}),
       ...(options.agentCursorDrawn ? { agentCursorDrawn: true } : {}),
@@ -2603,7 +2609,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => this.#codexIdleSessions.releaseIdle()).pipe(
             Effect.andThen(this.#providers.releaseIdleThreads()),
           ),
-        releaseQuietBackgroundThreads: () => this.#providers.releaseQuietBackgroundThreads(),
+        releaseQuietBackgroundThreads: () =>
+          this.#providers.releaseQuietBackgroundThreads({ tellAgent: hostMemory?.host === "computer" }),
         releaseIdleBrowserTabs: () =>
           Effect.suspend(
             () =>
@@ -3197,6 +3204,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.loadMarketplaceApps === undefined ? {} : { loadMarketplaceApps: options.loadMarketplaceApps }),
       githubConnected: () => Boolean(githubConnector?.mcpServer()),
       threadMissesGitHub: (threadId) => this.#threadMissesGitHub(threadId),
+      withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
       ...(options.passwordManagerConnected === undefined
         ? {}
         : { passwordManagerConnected: options.passwordManagerConnected }),
@@ -4210,8 +4218,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const allows = this.#mcpAgentAccess;
     const own = typeof agentId === "string" ? configs.map((config) => this.#agentOwnConfig(config, agentId)) : configs;
     if (agentId === undefined || !allows) return [...own];
-    const saved = new Set(this.#mcp.list().map((server) => server.id));
+    const saved = new Set([...this.#mcp.list().map((server) => server.id), GITHUB_CONNECTOR_MCP_SERVER_ID]);
     return own.filter((config) => !saved.has(config.id) || allows(config.id, agentId));
+  }
+
+  #withholdsGitHub(agentId: string): boolean {
+    return (
+      Boolean(this.#githubConnector?.mcpServer()) &&
+      this.#mcpAgentAccess?.(GITHUB_CONNECTOR_MCP_SERVER_ID, agentId) === false
+    );
   }
 
   #agentOwnConfig(config: McpServerConfig, agentId: string): McpServerConfig {
@@ -4248,10 +4263,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     this.#threadsWithoutGitHub.clear();
-    for (const [threadId, mark] of marks)
-      if (this.#threads.threadRuntimeUnchanged(threadId, mark)) this.#threadsWithoutGitHub.set(threadId, mark);
+    this.#markThreadsWithoutGitHub(marks);
     yield* this.#providers.reloadAgentEnvironment();
   }).bind(this);
+
+  readonly refreshAfterGitHubAccessChange = Effect.fn("AgentService.refreshAfterGitHubAccessChange")(function* (
+    this: AgentService,
+    before: McpServerAccess["agents"],
+    timing: RuntimeRefreshTiming,
+  ) {
+    const marks = this.#threads.threadRuntimeMarks(
+      (agentId) => before?.includes(agentId) === false && !this.#withholdsGitHub(agentId),
+    );
+    yield* this.refreshAllAgentRuntimes(timing);
+    this.#markThreadsWithoutGitHub(marks);
+  }).bind(this);
+
+  #markThreadsWithoutGitHub(marks: ReadonlyMap<string, number>): void {
+    for (const [threadId, mark] of marks)
+      if (this.#threads.threadRuntimeUnchanged(threadId, mark)) this.#threadsWithoutGitHub.set(threadId, mark);
+  }
 
   #threadMissesGitHub(threadId: string): boolean {
     const mark = this.#threadsWithoutGitHub.get(threadId);

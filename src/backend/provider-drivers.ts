@@ -60,7 +60,7 @@ import {
 import { antigravitySignInFile, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
-import { ClaudeAgentClient, claudeHasOwnWeeklyLimit } from "./claude-client";
+import { ClaudeAgentClient, type ClaudeEnvironmentSource, claudeHasOwnWeeklyLimit } from "./claude-client";
 import { claudeUserConfigDirectory } from "./claude-user-config";
 import {
   type AgentCliInfo,
@@ -581,10 +581,7 @@ export interface ProviderClientContext {
   readonly providerStateDirectory?: string;
   readonly providerTempDirectory?: string;
   readonly availableDiskBytes?: (path: string) => number;
-  readonly agentEnvironment?: (
-    inherited?: NodeJS.ProcessEnv,
-    gitConfig?: AgentGitConfigForm,
-  ) => Readonly<Record<string, string>>;
+  readonly agentEnvironment?: AgentEnvironmentSource;
   readonly serverEnvironment?: Readonly<Record<string, string>>;
   readonly accountEnvironment?: Readonly<Record<string, string>>;
   readonly customAgents?: CustomAgentSource;
@@ -603,6 +600,18 @@ export interface ProviderClientContext {
 
 export type AgentGitConfigForm = "parameters" | "count";
 
+export type AgentEnvironmentSource = (
+  inherited?: NodeJS.ProcessEnv,
+  gitConfig?: AgentGitConfigForm,
+  agentId?: string,
+) => Readonly<Record<string, string>>;
+
+export function agentEnvironmentFor(context: ProviderClientContext, agentId: string): ProviderClientContext {
+  const { agentEnvironment } = context;
+  if (!agentEnvironment) return context;
+  return { ...context, agentEnvironment: (inherited, gitConfig) => agentEnvironment(inherited, gitConfig, agentId) };
+}
+
 const CODEX_ADDRESS_VARIABLE = "OPENAI_BASE_URL";
 
 function codexVariableOverrides(variables: Readonly<Record<string, string>>): string[] {
@@ -620,14 +629,15 @@ function codexVariableOverrides(variables: Readonly<Record<string, string>>): st
 function withAccountEnvironment(context: ProviderClientContext): ProviderClientContext["agentEnvironment"] {
   const { agentEnvironment, accountEnvironment } = context;
   if (!accountEnvironment) return agentEnvironment;
-  return (inherited, gitConfig) => ({ ...agentEnvironment?.(inherited, gitConfig), ...accountEnvironment });
+  return (inherited, gitConfig, agentId) => ({
+    ...agentEnvironment?.(inherited, gitConfig, agentId),
+    ...accountEnvironment,
+  });
 }
 
-function claudeAgentEnvironment(
-  context: ProviderClientContext,
-): (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>> {
+function claudeAgentEnvironment(context: ProviderClientContext): ClaudeEnvironmentSource {
   const environment = withAccountEnvironment(context);
-  return (inherited) => {
+  return (inherited, agentId) => {
     const accountKey = context.accountEnvironment?.ANTHROPIC_API_KEY;
     const ownKey = accountKey && accountKey !== context.apiKey("claude") ? accountKey : null;
     const compactWindow = context.claudeCompactWindow?.() ?? null;
@@ -635,7 +645,7 @@ function claudeAgentEnvironment(
       ...((context.promptCacheTtl?.() ?? DEFAULT_PROMPT_CACHE_TTL.ttl) === "1h"
         ? { ENABLE_PROMPT_CACHING_1H: "1" }
         : {}),
-      ...environment?.(inherited, "count"),
+      ...environment?.(inherited, "count", agentId),
       ...claudeProviderVariables(context, Boolean(ownKey)),
       ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
       ...(ownKey ? { ANTHROPIC_API_KEY: ownKey } : {}),

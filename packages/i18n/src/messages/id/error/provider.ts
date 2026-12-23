@@ -394,6 +394,8 @@ export const messages = {
     "{provider} berhenti saat memori server ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} berhenti saat memori server ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan. Paket yang lebih besar menyediakan lebih banyak memori untuk server.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} berhenti saat memori komputer ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan.",
   "error.provider.chatgptPageFailed": "OpenBot gagal membuka halaman koneksi ChatGPT.",
   "error.provider.noneReady": "Belum ada penyedia agen yang siap.",
   "error.provider.claudeTurnActive": "Tunggu hingga giliran aktif Claude selesai sebelum menyegarkan konteksnya.",

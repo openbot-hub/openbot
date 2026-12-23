@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Semua agen di komputer ini dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
+    "Agen di komputer ini dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "connector.github.connect": "Hubungkan GitHub",
   "connector.github.pendingTitle": "Ketik kode ini di GitHub",
   "connector.github.pendingDescription": "GitHub terbuka di browser Anda. Ketik kode di sana untuk menghubungkan.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repositori",
   "connector.github.repositoriesDescription":
     "Agen hanya dapat menggunakan repositori yang sudah dipasangi aplikasi GitHub OpenBot.",
+  "connector.github.agentsNote":
+    "Mencakup alat GitHub, gh, dan git. Agen masih dapat menemukan info masuk GitHub yang tersimpan di komputer tempatnya berjalan.",
   "connector.github.chooseRepositories": "Pilih repositori",
   "connector.github.repositoriesLoading": "Membaca repositori dari GitHub",
   "connector.github.repositoriesFailed": "OpenBot tidak dapat membaca repositori dari GitHub.",
@@ -43,7 +45,7 @@ export const messages = {
   "connector.github.codeLabel": "Kode {code}",
   "connector.github.failedTitle": "GitHub gagal terhubung",
   "connector.github.cancelConnecting": "Batalkan koneksi ke GitHub",
-  "connector.github.connectedSummary": { other: "{count} repositori · semua agen di komputer ini" },
+  "connector.github.connectedSummary": { other: "{count} repositori" },
   "connector.github.done": "Selesai",
   "connector.github.later": "Nanti",
   "connector.github.disconnectConfirmTitle": "Putuskan koneksi GitHub?",
@@ -53,8 +55,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "Setelah itu, GitHub terbuka agar Anda dapat mencabut akses OpenBot.",
   "connector.github.disconnectEffectKept": "Obrolan, file, dan memori agen tetap ada di komputer ini.",
   "connector.github.descriptionHost":
-    "Semua agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
-  "connector.github.connectedSummaryHost": { other: "{count} repositori · semua agen di {host}" },
+    "Agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "connector.github.disconnectConfirmDescriptionHost": "Jika koneksi diputus, data masuk @{login} dihapus dari {host}.",
   "connector.github.disconnectEffectKeptHost": "Obrolan, file, dan memori agen tetap ada di {host}.",
   "connector.github.keepConnected": "Tetap terhubung",

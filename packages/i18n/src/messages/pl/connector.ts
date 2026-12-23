@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Każdy agent na tym komputerze może używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
+    "Agenci na tym komputerze mogą używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
   "connector.github.connect": "Połącz GitHub",
   "connector.github.pendingTitle": "Wpisz ten kod w GitHub",
   "connector.github.pendingDescription": "GitHub otworzył się w przeglądarce. Wpisz tam kod, aby się połączyć.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repozytoria",
   "connector.github.repositoriesDescription":
     "Agenci mogą używać tylko repozytoriów, w których zainstalowano OpenBot GitHub App.",
+  "connector.github.agentsNote":
+    "Dotyczy narzędzi GitHub, gh i git. Agent nadal może znaleźć dane logowania do GitHub zapisane na komputerze, na którym działa.",
   "connector.github.chooseRepositories": "Wybierz repozytoria",
   "connector.github.repositoriesLoading": "Odczytywanie repozytoriów z GitHub",
   "connector.github.repositoriesFailed": "OpenBot nie mógł odczytać repozytoriów z GitHub.",
@@ -54,10 +56,10 @@ export const messages = {
   "connector.github.failedTitle": "Nie udało się połączyć z GitHub",
   "connector.github.cancelConnecting": "Anuluj łączenie z GitHub",
   "connector.github.connectedSummary": {
-    one: "{count} repozytorium · każdy agent na tym komputerze",
-    few: "{count} repozytoria · każdy agent na tym komputerze",
-    many: "{count} repozytoriów · każdy agent na tym komputerze",
-    other: "{count} repozytorium · każdy agent na tym komputerze",
+    one: "{count} repozytorium",
+    few: "{count} repozytoria",
+    many: "{count} repozytoriów",
+    other: "{count} repozytorium",
   },
   "connector.github.done": "Gotowe",
   "connector.github.later": "Później",
@@ -67,13 +69,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "Potem otworzy się GitHub, gdzie możesz cofnąć dostęp dla OpenBot.",
   "connector.github.disconnectEffectKept": "Czaty, pliki i pamięć agentów zostają na tym komputerze.",
   "connector.github.descriptionHost":
-    "Każdy agent na serwerze {host} może używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} repozytorium · każdy agent na serwerze {host}",
-    few: "{count} repozytoria · każdy agent na serwerze {host}",
-    many: "{count} repozytoriów · każdy agent na serwerze {host}",
-    other: "{count} repozytorium · każdy agent na serwerze {host}",
-  },
+    "Agenci na serwerze {host} mogą używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
   "connector.github.disconnectConfirmDescriptionHost": "Odłączenie usuwa logowanie @{login} z serwera {host}.",
   "connector.github.disconnectEffectKeptHost": "Czaty, pliki i pamięć agentów zostają na serwerze {host}.",
   "connector.github.keepConnected": "Nie odłączaj",

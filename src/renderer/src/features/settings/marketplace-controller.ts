@@ -1096,6 +1096,7 @@ export function createMarketplaceController(
   );
   const mcpAccess: MarketplaceMcpAccess = {
     entry: (mcpServerId) => accessServers()?.[mcpServerId] ?? DEFAULT_MCP_SERVER_ACCESS,
+    covers: (mcpServerId) => accessServers()?.[mcpServerId] !== undefined,
     roles: accessRoles,
     busy: accessBusy,
     set: async (changes) => {

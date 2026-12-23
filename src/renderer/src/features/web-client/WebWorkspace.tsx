@@ -1643,7 +1643,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
     admin: () => canAdministerServer(workspace.state.host?.role),
-    hostName: () => server()?.name,
     onHostEvent: workspace.onHostEvent,
     setSpot: (input) => workspace.runtime.setWorkflowSpot(input),
     onReconnect(listener) {

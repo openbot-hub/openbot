@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Elke agent op deze computer kan je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
+    "Agents op deze computer kunnen je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
   "connector.github.connect": "Verbind GitHub",
   "connector.github.pendingTitle": "Typ deze code op GitHub",
   "connector.github.pendingDescription": "GitHub is in je browser geopend. Typ daar de code om te verbinden.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repository’s",
   "connector.github.repositoriesDescription":
     "Agents kunnen alleen de repository’s gebruiken waarop de OpenBot GitHub App is geïnstalleerd.",
+  "connector.github.agentsNote":
+    "Geldt voor de GitHub-tools, gh en git. Een agent kan nog steeds een GitHub-aanmelding vinden die is opgeslagen op de computer waarop hij draait.",
   "connector.github.chooseRepositories": "Kies repository’s",
   "connector.github.repositoriesLoading": "Repository’s van GitHub lezen",
   "connector.github.repositoriesFailed": "OpenBot kan de repository’s van GitHub niet lezen.",
@@ -44,8 +46,8 @@ export const messages = {
   "connector.github.failedTitle": "GitHub is niet verbonden",
   "connector.github.cancelConnecting": "Verbinden met GitHub annuleren",
   "connector.github.connectedSummary": {
-    one: "{count} repository · elke agent op deze computer",
-    other: "{count} repository’s · elke agent op deze computer",
+    one: "{count} repository",
+    other: "{count} repository’s",
   },
   "connector.github.done": "Klaar",
   "connector.github.later": "Later",
@@ -56,11 +58,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "Daarna opent GitHub, waar je OpenBot kunt intrekken.",
   "connector.github.disconnectEffectKept": "Chats, bestanden en het geheugen van agents blijven op deze computer.",
   "connector.github.descriptionHost":
-    "Elke agent op {host} kan je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} repository · elke agent op {host}",
-    other: "{count} repository’s · elke agent op {host}",
-  },
+    "Agents op {host} kunnen je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
   "connector.github.disconnectConfirmDescriptionHost": "Loskoppelen verwijdert de aanmelding van @{login} van {host}.",
   "connector.github.disconnectEffectKeptHost": "Chats, bestanden en het geheugen van agents blijven op {host}.",
   "connector.github.keepConnected": "Verbonden houden",

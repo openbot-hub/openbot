@@ -1161,7 +1161,7 @@ export const messages = {
     "يزيل {host} مفتاح API وكلمة المرور الرئيسية. لن يتمكن الوكلاء على {host} من ملء بيانات تسجيل الدخول من Bitwarden بعد الآن.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "يمكن لكل وكيل على {host} استخدام مستودعات GitHub ومشكلاتك وطلبات السحب، وكذلك gh وgit.",
+    "يمكن للوكلاء على {host} استخدام مستودعات GitHub ومشكلاتك وطلبات السحب، وكذلك gh وgit.",
   "mobile.server.connectors.github.unavailable": "لا يستطيع OpenBot على هذا الخادم ربط GitHub.",
   "mobile.server.connectors.github.connect": "ربط GitHub",
   "mobile.server.connectors.github.codeTitle": "اكتب هذا الرمز على GitHub",
@@ -1170,6 +1170,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "نسخ الرمز وفتح GitHub",
   "mobile.server.connectors.github.accountTitle": "الحساب",
   "mobile.server.connectors.github.connectedAs": "متصل باسم @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "يشمل ذلك أدوات GitHub وgh وgit. لا يزال بإمكان الوكيل العثور على تسجيل دخول إلى GitHub محفوظ على الحاسوب الذي يعمل عليه.",
   "mobile.server.connectors.github.chooseRepositories": "اختيار المستودعات",
   "mobile.server.connectors.github.repositoriesFooter":
     "يمكن للوكلاء استخدام المستودعات المثبّت عليها OpenBot GitHub App فقط.",

@@ -2486,10 +2486,12 @@ try {
       )}`,
     );
     assert.equal(await settled(id), "completed");
+    const lateOrder = "Keep routine 60 where it is until Friday.";
     for (const index of [1, 2, 3]) {
+      const details = index === 3 ? `${"Write each move to the log with its time. ".repeat(30)}${lateOrder} ` : "";
       const status = await send(
         lead.id,
-        `Status ${index}? ${verdicts({ verdict: "done" })} ${plan({ steps: [], answer: `Mover still works (${index}).` })}`,
+        `Status ${index}? ${details}${verdicts({ verdict: "done" })} ${plan({ steps: [], answer: `Mover still works (${index}).` })}`,
       );
       assert.equal(await settled(status), "completed");
     }
@@ -2508,6 +2510,7 @@ try {
     const later = /<later-chat>\n([\s\S]*?)\n<\/later-chat>/.exec(check.text)?.[1] ?? "";
     assert.ok(!request.includes("Status"), "The request holds only the user's original message.");
     assert.ok(later.includes("user: Status 3?"), "The check sees the later chat.");
+    assert.ok(later.includes(lateOrder), "The check sees the end of a long later message of the user.");
     assert.ok(
       later.includes("assistant: Mover still works (3)."),
       "The check sees the agent's answers in the later chat.",

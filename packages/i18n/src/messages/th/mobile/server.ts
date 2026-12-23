@@ -961,7 +961,7 @@ export const messages = {
     "{host} จะนำคีย์ API และรหัสผ่านหลักออก เอเจนต์บน {host} จะกรอกข้อมูลเข้าสู่ระบบจาก Bitwarden ไม่ได้อีก",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "เอเจนต์ทุกตัวบน {host} ใช้รีโพซิทอรี อิชชู และพูลรีเควสต์ของ GitHub ของคุณ รวมถึง gh และ git ได้",
+    "เอเจนต์บน {host} ใช้รีโพซิทอรี อิชชู และพูลรีเควสต์ของ GitHub ของคุณ รวมถึง gh และ git ได้",
   "mobile.server.connectors.github.unavailable": "OpenBot บนเซิร์ฟเวอร์นี้เชื่อมต่อ GitHub ไม่ได้",
   "mobile.server.connectors.github.connect": "เชื่อมต่อ GitHub",
   "mobile.server.connectors.github.codeTitle": "พิมพ์รหัสนี้บน GitHub",
@@ -970,6 +970,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "คัดลอกรหัสและเปิด GitHub",
   "mobile.server.connectors.github.accountTitle": "บัญชี",
   "mobile.server.connectors.github.connectedAs": "เชื่อมต่อในชื่อ @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "ครอบคลุมเครื่องมือ GitHub, gh และ git แต่เอเจนต์ยังอาจพบข้อมูลการลงชื่อเข้าใช้ GitHub ที่บันทึกไว้ในคอมพิวเตอร์ที่เอเจนต์ทำงานอยู่ได้",
   "mobile.server.connectors.github.chooseRepositories": "เลือกรีโพซิทอรี",
   "mobile.server.connectors.github.repositoriesFooter": "เอเจนต์ใช้ได้เฉพาะรีโพซิทอรีที่ติดตั้ง OpenBot GitHub App ไว้",
   "mobile.server.connectors.github.repositoriesTitle": "รีโพซิทอรี",

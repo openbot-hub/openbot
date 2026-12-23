@@ -222,6 +222,8 @@ export const messages = {
     "Este servidor está com pouca memória. Sua mensagem espera na fila e começa quando houver memória livre. Um plano maior dá mais memória ao servidor.",
   "error.agent.lowMemoryServer":
     "Este servidor está com pouca memória. Sua mensagem aguarda na fila e começa quando houver memória livre.",
+  "error.agent.lowMemoryComputer":
+    "Este computador está com pouca memória. Sua mensagem aguarda na fila e começa quando houver memória livre. Feche os apps que você não usa para liberar memória.",
   "error.agent.workspaceOnlyToolMissing":
     "Somente o espaço de trabalho precisa de {tool}, que o OpenBot não encontrou. Instale-o ou escolha Acesso completo nas configurações do agente.",
   "error.agent.codexSandboxUnavailable":

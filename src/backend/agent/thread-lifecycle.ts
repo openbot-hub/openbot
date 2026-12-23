@@ -69,6 +69,7 @@ import {
   usableMcpServers,
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
+import type { AgentEnvironmentSource } from "../provider-drivers";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
@@ -274,7 +275,7 @@ export interface ThreadLifecycleOptions {
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
   releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
-  agentEnvironment?: (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>;
+  agentEnvironment?: AgentEnvironmentSource;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
   passwordVaultConnected?: () => boolean;
   vaultItems?: (agentId: string) => VaultContents;
@@ -313,7 +314,7 @@ export class ThreadLifecycle {
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
   readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
-  readonly #agentEnvironment: () => Readonly<Record<string, string>>;
+  readonly #agentEnvironment: (agentId: string) => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
   readonly #passwordVaultConnected: () => boolean;
   readonly #vaultItems: (agentId: string) => VaultContents;
@@ -367,7 +368,7 @@ export class ThreadLifecycle {
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
     this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
-    this.#agentEnvironment = options.agentEnvironment ?? (() => ({}));
+    this.#agentEnvironment = (agentId) => options.agentEnvironment?.(undefined, undefined, agentId) ?? {};
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
     this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
@@ -444,10 +445,11 @@ export class ThreadLifecycle {
     this.#pendingRuntimeRefreshes.set(agent.id, { since: performance.now(), earlierSince, sessions, lock });
   }
 
-  threadRuntimeMarks(): Map<string, number> {
+  threadRuntimeMarks(covers: (agentId: string) => boolean = () => true): Map<string, number> {
     return new Map(
       this.#store
         .list()
+        .filter((agent) => covers(agent.id))
         .flatMap((agent) => this.#store.database.activeProviderSessionThreads(agent.id))
         .map((threadId) => [threadId, this.#threadRuntimeRefreshes.get(threadId) ?? 0]),
     );
@@ -1068,7 +1070,7 @@ export class ThreadLifecycle {
     const mcpServers = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, mcpServers, toolRuntimes);
-    const environment = this.#agentEnvironment();
+    const environment = this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
     const proxy = client.provider === "codex" ? yield* this.#proxyFingerprint(mcpServers) : null;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
@@ -1644,7 +1646,7 @@ export class ThreadLifecycle {
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
     const proxy = yield* this.#proxyFingerprint(configs);
-    const environment = this.#agentEnvironment();
+    const environment = this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
@@ -1885,7 +1887,7 @@ export class ThreadLifecycle {
         configs,
         yield* this.codexOwnServersEffect(client, configs, toolRuntimes),
         toolRuntimes,
-        this.#agentEnvironment(),
+        this.#agentEnvironment(agent.id),
         workspace.runtimeWorkspaceRoots,
       )),
     };
