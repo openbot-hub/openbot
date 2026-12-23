@@ -515,15 +515,17 @@ return;
 }
 const web=url&&(url.protocol==="http:"||url.protocol==="https:");
 if(!web&&${NOT_FILE_LINK}.test(href))return;
-const late=(next)=>{
-removeEventListener("click",late);
-if(next!==event||event.defaultPrevented)return;
+const open=()=>{
+if(event.defaultPrevented)return;
 event.preventDefault();
 if(web)send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
 else send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
 };
+const late=(next)=>{if(next===event)open();};
 addEventListener("click",late);
 setTimeout(()=>removeEventListener("click",late));
+for(const name of ["stopPropagation","stopImmediatePropagation"])event[name]=()=>{Event.prototype[name].call(event);queueMicrotask(open);};
+Object.defineProperty(event,"cancelBubble",{configurable:true,get:()=>Reflect.get(Event.prototype,"cancelBubble",event),set:(stop)=>{if(stop)event.stopPropagation();}});
 },true);
 let selected="",reported="",selectionFrame=0;
 const reportSelection=()=>{

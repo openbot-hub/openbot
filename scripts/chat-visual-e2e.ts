@@ -23,6 +23,8 @@ const SHORTCUT_TEXT = "ships on Friday";
 const INLINE_QUOTE_TEXT = "12 euros per month";
 const PHOTO_URL = "https://example.com/photo.png";
 const SITE_URL = "https://example.com/";
+const CARD_URL = "https://example.com/card";
+const TRACKED_URL = "https://example.com/tracked";
 const PAGE = `<!doctype html><html><body>
 <button id="count" type="button">Count: 0</button>
 <button id="pick" type="button">Pick B</button>
@@ -31,6 +33,8 @@ const PAGE = `<!doctype html><html><body>
 <p id="note">${NOTE_TEXT}</p>
 <a id="photo" href="${PHOTO_URL}">Photo</a>
 <a id="site" href="${SITE_URL}">Site</a>
+<a id="card" href="${CARD_URL}">Card</a>
+<a id="tracked" href="${TRACKED_URL}">Tracked</a>
 <p id="gallery" hidden>Gallery open</p>
 <script>
 let count = 0;
@@ -43,6 +47,8 @@ document.getElementById("count").onclick = (event) => { count += 1; event.curren
 document.getElementById("pick").onclick = () => openbotPage.sendMessage(${JSON.stringify(PICK_TEXT)});
 document.getElementById("context").onclick = () => openbotPage.setContext("The counter shows " + count + ".");
 document.getElementById("photo").onclick = (event) => { event.preventDefault(); document.getElementById("gallery").hidden = false; };
+document.getElementById("card").onclick = (event) => event.stopPropagation();
+document.getElementById("tracked").onclick = () => document.getElementById("note").click();
 </script></body></html>`;
 const VISUAL_PROMPT = `Call the html_render tool once with the title "${TITLE}" and exactly this HTML, with no change: ${PAGE} Then reply with DONE only.`;
 const english = translateFor("en");
@@ -122,6 +128,17 @@ async function selectInNote(page: FrameLocator, text: string): Promise<void> {
 
 const chipQuoteId = (chip: Locator) => chip.evaluate((element) => element.getAttribute("data-quote-message-id") ?? "");
 
+const keepLinksInScript = () =>
+  desktop.evaluate(() => {
+    window.chatVisualE2eLinks = [];
+    window.addEventListener("message", (event) => {
+      const links = window.chatVisualE2eLinks;
+      if (!links || event.data?.method !== "ui/open-link") return;
+      links.push(String(event.data.params?.url));
+      event.stopImmediatePropagation();
+    });
+  });
+
 const runningAnimationsEnd = () =>
   desktop.evaluate(async () => {
     const ending = document
@@ -176,6 +193,7 @@ try {
     `The channel has no visual reply: ${JSON.stringify(done.messages.map((message) => [message.message.itemType, message.message.text]))}`,
   );
 
+  await keepLinksInScript();
   await sidebarRow(desktop).click();
 
   const inlineFrame = conversation(desktop).getByRole("article").locator("iframe").last();
@@ -258,30 +276,28 @@ try {
   await closeViewer.click();
   await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });
 
-  await desktop.evaluate(() => {
-    window.chatVisualE2eLinks = [];
-    window.addEventListener(
-      "message",
-      (event) => {
-        const links = window.chatVisualE2eLinks;
-        if (!links || event.data?.method !== "ui/open-link") return;
-        links.push(String(event.data.params?.url));
-        event.stopImmediatePropagation();
-      },
-      true,
-    );
-  });
   await clickInPage(frame, page.getByRole("link", { name: "Photo" }));
   await page.getByText("Gallery open").waitFor({ timeout: UI_WAIT_MS });
-  await clickInPage(frame, page.getByRole("link", { name: "Site" }));
-  const opened = await waitFor(
-    desktop,
-    "the page sends the ordinary link",
-    () => desktop.evaluate(() => [...(window.chatVisualE2eLinks ?? [])]),
-    (links) => links.length > 0,
-    UI_WAIT_MS,
-  );
-  assert.deepEqual(opened, [SITE_URL], "The page opened a link that it canceled, or did not open the ordinary link.");
+  const sentLinks = () => desktop.evaluate(() => [...(window.chatVisualE2eLinks ?? [])]);
+  const expected: string[] = [];
+  for (const [name, url] of [
+    ["Site", SITE_URL],
+    ["Card", CARD_URL],
+    ["Tracked", TRACKED_URL],
+  ] as const) {
+    await clickInPage(frame, page.getByRole("link", { name }));
+    expected.push(url);
+    await waitFor(
+      desktop,
+      `the page sends the link ${name}`,
+      sentLinks,
+      (links) => links.length >= expected.length,
+      UI_WAIT_MS,
+    );
+  }
+  const opened = await sentLinks();
+  assert.deepEqual(opened, expected, "The page opened a link that it canceled, or opened another link wrongly.");
+  assert.equal(await counter.innerText(), "Count: 3", "A link replaced the page.");
   await desktop.evaluate(() => {
     delete window.chatVisualE2eLinks;
   });
