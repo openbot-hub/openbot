@@ -698,7 +698,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#connections.issueFor(serverId)?.reference?.startsWith("transport/") === true &&
       !this.#events.isReconnectSuspended(serverId) &&
       !this.#awaitsHostedStart(serverId) &&
-      !this.#awaitsHostRestart(serverId)
+      this.#connections.hostRestartFor(serverId)?.state !== "restarting"
     );
   }
 
