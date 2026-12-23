@@ -83,6 +83,7 @@ interface VoiceConversationState {
 
 export interface VoiceConversationDeps {
   agentId: string;
+  startMuted: boolean;
   serverId: string;
   voice: ConversationRuntime["voice"];
   agent: Pick<ConversationRuntime["agent"], "importAttachmentData" | "discardDraftAttachment">;
@@ -121,7 +122,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   const target = { agentId: deps.agentId, serverId: deps.serverId };
   const [state, setState] = createStore<VoiceConversationState>({
     phase: "starting",
-    muted: false,
+    muted: deps.startMuted,
     offline: false,
     heard: "",
     error: null,
@@ -137,7 +138,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let cloud = false;
   let turnEndSilenceMs: number = DEFAULT_SPEECH_SETTINGS.turnPauseMs;
   let step: VoiceConversationStep = "starting";
-  let muted = false;
+  let muted = deps.startMuted;
   let online = true;
   let held = false;
   let heldAt: number | undefined;

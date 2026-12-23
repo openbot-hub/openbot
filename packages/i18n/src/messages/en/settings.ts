@@ -153,6 +153,8 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.useCommand": "Use",
   "settings.externalLinks.fallback.title": "Could not open {name}",
   "settings.externalLinks.fallback.description": "The link opened in the default browser.",
+  "settings.linkSource.title": "Tell sites you came from OpenBot",
+  "settings.linkSource.description": "Adds utm_source=openbot to web links you open from a chat.",
   "settings.sendShortcut.title": "Send shortcut",
   "settings.sendShortcut.description": "Choose the keys that send a message on this device and browser.",
   "settings.chatOrder.description":

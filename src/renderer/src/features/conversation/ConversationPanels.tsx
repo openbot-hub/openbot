@@ -74,6 +74,7 @@ import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
+import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
@@ -130,14 +131,24 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   if (channel) return <VoiceConversation kind={running ?? "transcribed"} open={pill.open} onClosed={pill.onClosed} />;
   const ports: LivePorts = untrack(() => ({ codex: props.runtime?.liveVoice, gemini: props.runtime?.geminiLive }));
   const server = untrack(() => props.server);
-  const codexSignedIn = untrack(() => codexLiveAccess(props.agentStatus.providers) !== "signIn");
+  const serverId = server?.id ?? LOCAL_SERVER_ID;
+  const codexReady = untrack(
+    () =>
+      codexLiveAccess(props.agentStatus.providers) !== "signIn" &&
+      !codexKnownMissing(serverId, props.agentStatus.providers),
+  );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
+  const ownerId = untrack(() => conversationOwnerId(props));
+  const usesOwnVoice = createMemo<boolean>(
+    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId)),
+  );
+  const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
-    void chooseVoiceKind(server, codexSignedIn, ports).then(setKind, () =>
+    void chooseVoiceKind(server, codexReady, ports).then(setKind, () =>
       setKind(ports.codex ? "codex-live" : "transcribed"),
     );
   return (
-    <Show when={kind()} keyed>
+    <Show when={shownKind()} keyed>
       {(next) => <VoiceConversation kind={next} ports={ports} open={pill.open} onClosed={pill.onClosed} />}
     </Show>
   );
@@ -150,14 +161,14 @@ interface LivePorts {
 
 async function chooseVoiceKind(
   server: ServerSummary | undefined,
-  codexSignedIn: boolean,
+  codexReady: boolean,
   ports: LivePorts,
 ): Promise<VoiceConversationKind> {
   const serverId = server?.id ?? LOCAL_SERVER_ID;
   if (ports.gemini) return "gemini-live";
   if (ports.codex) return "codex-live";
   const remote = server?.kind === "remote";
-  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexSignedIn;
+  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexReady;
   const gemini = !remote || serverSupportsCapability(server, "gemini-live-voice-v1");
   if (!codex && !gemini) return "transcribed";
   const settings = await speechPort().voice.getSpeechSettings();
@@ -179,6 +190,12 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const ports = untrack(() => paneProps.ports);
+  const providers = untrack(() => props.agentStatus.providers);
+  const downloadProvider = untrack(() => props.onDownloadProvider);
+  const switchToOwnVoice = (muted: boolean) => {
+    rememberCodexMissing(serverId, providers, downloadProvider);
+    controller.voiceSessions.switchToOwnVoice(agentId, muted);
+  };
   const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const live = {
     agentId,
@@ -186,12 +203,14 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     agentName: () => pillAgent()?.name,
     end: () => controller.voiceSessions.stop(agentId),
   };
-  const conversation = controller.voiceSessions.open(agentId, kind, () => {
+  const conversation = controller.voiceSessions.open(agentId, kind, (startMuted) => {
     if (kind === "codex-live")
-      return createCodexLiveConversation({ ...live, ...(ports?.codex ? { port: ports.codex } : {}) });
+      return createCodexLiveConversation(
+        ports?.codex ? { ...live, port: ports.codex } : { ...live, onCodexMissing: switchToOwnVoice },
+      );
     if (kind === "gemini-live")
       return createGeminiLiveConversation({ ...live, ...(ports?.gemini ? { port: ports.gemini } : {}) });
-    return startVoiceConversation(agentId);
+    return startVoiceConversation(agentId, startMuted);
   });
   const controls = useVoiceControls(conversation);
   const talkKey = useVoiceTalkKey(() => props.platform);

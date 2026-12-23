@@ -90,6 +90,7 @@ import {
   agentPermissionLevels,
   agentQuickAcknowledgementEnabled,
   COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
   channelAllowsBrowser,
   channelBrowserAgent,
   dashboardPageEvent,
@@ -648,6 +649,22 @@ const MAC_PERMISSION_NAMES: Record<MacPermissionId, string> = {
   accessibility: "Accessibility",
 };
 
+type ComputerUseArrival = "next-turn" | "after-background-work";
+
+function computerUseNext(arrival: ComputerUseArrival): string {
+  const [arrives, ask] =
+    arrival === "after-background-work"
+      ? [
+          "from your first turn after your background work in this chat ends",
+          "tell the one who sent this request that Computer Use is ready now, what still runs in the background, and to send the request again after it ends, or to ask you to stop it",
+        ]
+      : [
+          "from your next turn",
+          "tell the one who sent this request, in one sentence, that Computer Use is ready now and to send the request again after this answer",
+        ];
+  return `Computer Use became available after your current session started, so your instructions still describe the earlier state and you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools yet. They reach you ${arrives}; this is not an OpenBot fault. Do not search for them in this turn. When the request does not need a desktop application, go on with your work. Otherwise ${ask}, and end your turn.`;
+}
+
 export interface OpenBotToolRouterHooks {
   listAgents(): AgentSummary[];
   listModels(): AgentModelOption[];
@@ -669,6 +686,11 @@ export interface OpenBotToolRouterHooks {
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions?(): readonly MacPermissionId[];
+  computerUseArrival?(
+    agentId: string,
+    threadId: string,
+    externalThreadId: string,
+  ): Effect.Effect<ComputerUseArrival | null>;
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
@@ -2723,6 +2745,8 @@ export class OpenBotToolRouter {
     this: OpenBotToolRouter,
     agentId: string,
     senderAgentId: string,
+    executionThreadId: string,
+    externalThreadId: string,
   ) {
     const agent = yield* toolStep(() => this.#requireAgent(agentId, senderAgentId));
     const computerUse = agentComputerUseEnabled(agent);
@@ -2732,6 +2756,10 @@ export class OpenBotToolRouter {
       computerUse && !computerUseReady
         ? (this.#hooks.computerUseMissingPermissions?.() ?? []).map((id) => MAC_PERMISSION_NAMES[id])
         : [];
+    const computerUseArrival =
+      computerUseReady && agentId === senderAgentId
+        ? yield* this.#hooks.computerUseArrival?.(agentId, executionThreadId, externalThreadId) ?? Effect.succeed(null)
+        : null;
     let skills: unknown[] | undefined;
     let skillsNotShown = 0;
     let skillsError: string | undefined;
@@ -2782,6 +2810,7 @@ export class OpenBotToolRouter {
       permissionLevels: this.#permissionLevels(agent, permissions),
       computerUse,
       ...(computerUse ? { computerUseReady } : {}),
+      ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
@@ -3279,7 +3308,12 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
-      const payload = yield* this.#readAgent(args.agentId ?? senderAgentId, senderAgentId);
+      const payload = yield* this.#readAgent(
+        args.agentId ?? senderAgentId,
+        senderAgentId,
+        executionThreadId,
+        params.threadId,
+      );
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
     }
 

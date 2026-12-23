@@ -164,6 +164,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "キーを押して話す",
   "conversation.voice.holdToTalk": "長押しで話す",
   "conversation.voice.downloading": "準備中 {progress}%",
+  "conversation.voice.liveCodexMissing.title": "Codex ライブ音声を開始できません",
+  "conversation.voice.liveCodexMissing.description":
+    "このエージェントを実行しているコンピューターに ChatGPT がダウンロードされていません。この会話では OpenBot の音声を使います。",
   "conversation.voice.spaceKey": "スペースキー",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
