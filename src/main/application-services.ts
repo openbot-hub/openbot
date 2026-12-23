@@ -4036,7 +4036,10 @@ export async function createApplicationServices({
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
         yield* Effect.sleep(wait);
         const { changed, unreachable } = yield* modelReasoning.refresh();
-        if (changed) yield* service.reloadCustomProviderConfig("opencode").pipe(Effect.ignore);
+        if (changed)
+          yield* service
+            .waitForProviderStart("opencode")
+            .pipe(Effect.andThen(service.reloadCustomProviderConfig("opencode")), Effect.ignore);
         if (!unreachable) return;
       }
     }),
