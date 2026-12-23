@@ -193,6 +193,7 @@ import {
 import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
   cancelledImageRequestFailure,
+  continuesInNewSession,
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isCodexRefusedCompaction,
@@ -4746,7 +4747,7 @@ export class TurnLifecycle {
         reportedError !== undefined &&
         (isImageCountDiagnostic(reportedError)
           ? !imageLimitRepeated
-          : refusedFailure === sourceText("error.provider.antigravitySessionRejected"));
+          : continuesInNewSession(running.client.provider, refusedFailure));
       this.#noteImageLimit(imageLimitChat, status, reportedError);
       const channelTurn = !taskTurn && this.#conversation.isExecutionThread(snapshot.threadId);
       const compactionContinuation =
