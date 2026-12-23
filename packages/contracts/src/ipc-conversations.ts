@@ -203,6 +203,13 @@ export interface SetMessageReactionInput {
   agentId: string;
   messageId: string;
   emoji: MessageReaction | null;
+  /**
+   * How the agent learns about a new reaction. Absent or "turn" keeps the
+   * current behaviour: the emoji goes to the agent as a reply and starts a
+   * turn. "background" only stores the reaction; the agent sees it as a
+   * context note at its next turn, with no message and no turn.
+   */
+  notify?: "turn" | "background";
 }
 
 export interface RespondToPromptInput {

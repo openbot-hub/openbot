@@ -184,6 +184,7 @@ export type ConversationReactionActor = { kind: "user" } | { kind: "agent"; agen
 export interface ConversationReaction {
   emoji: MessageReaction;
   actor: ConversationReactionActor;
+  updatedAt?: string;
 }
 
 export function isMessageReaction(value: unknown): value is MessageReaction {
@@ -195,8 +196,9 @@ export function isMessageReaction(value: unknown): value is MessageReaction {
 export function isConversationReaction(value: unknown): value is ConversationReaction {
   if (!isDynamicRecord(value) || !isMessageReaction(value.emoji) || !isDynamicRecord(value.actor)) return false;
   return (
-    value.actor.kind === "user" ||
-    (value.actor.kind === "agent" && isString(value.actor.agentId) && value.actor.agentId.length > 0)
+    (value.actor.kind === "user" ||
+      (value.actor.kind === "agent" && isString(value.actor.agentId) && value.actor.agentId.length > 0)) &&
+    (value.updatedAt === undefined || isBoundedString(value.updatedAt, 160))
   );
 }
 

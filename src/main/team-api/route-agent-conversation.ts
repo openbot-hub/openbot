@@ -129,6 +129,9 @@ export async function routeAgentConversation(
     const body = await readJson(request);
     const emoji = body.emoji;
     if (emoji !== null && !isMessageReaction(emoji)) throw new HttpError(400, "Invalid emoji.");
+    const notify = body.notify;
+    if (notify !== undefined && notify !== "turn" && notify !== "background")
+      throw new HttpError(400, "Invalid notify.");
     requireListedAgent(agents, agentId);
     await runCauseEffect(
       agents.setMessageReaction(
@@ -136,6 +139,7 @@ export async function routeAgentConversation(
           agentId,
           messageId: stringField(body, "messageId"),
           emoji,
+          ...(notify === undefined ? {} : { notify }),
         },
         memberSender(member),
         canAdministerServer(member.role),

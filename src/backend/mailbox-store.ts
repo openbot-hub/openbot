@@ -2339,7 +2339,7 @@ export class MailboxStore {
     for (const reaction of this.#state.reactions) {
       if (reaction.agentId !== agentId) continue;
       const reactions = result.get(reaction.messageId) ?? [];
-      reactions.push({ emoji: reaction.emoji, actor: reaction.actor });
+      reactions.push({ emoji: reaction.emoji, actor: reaction.actor, updatedAt: reaction.updatedAt });
       result.set(reaction.messageId, reactions);
     }
     for (const reactions of result.values()) reactions.sort(compareReactionActors);

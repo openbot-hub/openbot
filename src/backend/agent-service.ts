@@ -10000,7 +10000,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* saveReaction(input.emoji);
-    if (!answer) return;
+    if (!answer || input.notify === "background") return;
     yield* this.#sendUserMessage(
       { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
       sender,

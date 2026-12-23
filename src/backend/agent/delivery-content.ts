@@ -882,12 +882,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ) {
     text = `This message is from ${senderRoleLabel(sources.senderRole)}${personLabel(sources.sender)}.\n${text}`;
   }
+  const reactionsNote =
+    delivery.sender.kind === "user" && !sources.externalChat && !context.channelId
+      ? backgroundReactionsNote(delivery, snapshot.messages)
+      : null;
   const skillSuggestion = pendingSkillSuggestionNote(
     delivery,
     snapshot.messages,
     agentNames.get(delivery.recipientAgentId) ?? "Agent",
   );
-  const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
+  const notes: string[] = [reactionsNote, skillSuggestion].filter((note): note is string => note !== null);
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
     if (managedAttachments.some((item) => item.previewKind === "pdf"))
@@ -1030,6 +1034,51 @@ function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),
     "--- request from the voice assistant ---",
     request,
+  ].join("\n");
+}
+
+/**
+ * Reactions a client stored with notify: "background" start no turn and add
+ * no message. The agent learns about them here, once, at the first user turn
+ * that starts after the reaction. A reaction that already went to the agent
+ * as an emoji reply (the default) has that reply in the chat, so it is not
+ * repeated. Removing the reaction before the next turn cancels the note.
+ */
+export function backgroundReactionsNote(
+  delivery: Pick<QueueDelivery, "messageId" | "createdAt" | "sender">,
+  messages: readonly ConversationMessage[],
+): string | null {
+  if (delivery.sender.kind !== "user") return null;
+  const previousUserAt = messages
+    .filter((message) => message.author === "user" && message.id !== delivery.messageId)
+    .map((message) => message.createdAt)
+    .filter((createdAt) => createdAt < delivery.createdAt)
+    .sort()
+    .at(-1);
+  const lines: string[] = [];
+  for (const message of messages) {
+    if (message.author !== "assistant") continue;
+    for (const reaction of message.reactions ?? []) {
+      if (reaction.actor.kind !== "user" || !reaction.updatedAt) continue;
+      if (reaction.updatedAt > delivery.createdAt) continue;
+      if (previousUserAt !== undefined && reaction.updatedAt <= previousUserAt) continue;
+      const alreadyAnswered = messages.some(
+        (candidate) =>
+          candidate.author === "user" &&
+          candidate.replyToMessageId === message.id &&
+          candidate.text.trim() === reaction.emoji &&
+          candidate.createdAt >= (reaction.updatedAt ?? ""),
+      );
+      if (alreadyAnswered) continue;
+      const excerpt = redactSecrets(message.text).replace(/\s+/gu, " ").trim().slice(0, 160);
+      lines.push(`- ${reaction.emoji} on your message ${message.id}: "${excerpt}"`);
+    }
+  }
+  if (!lines.length) return null;
+  return [
+    "OpenBot note, not from the user: since your last turn, the user reacted to your messages.",
+    "A reaction is feedback only. Do not reply to the reaction itself; use it as context for this message.",
+    ...lines,
   ].join("\n");
 }
 
