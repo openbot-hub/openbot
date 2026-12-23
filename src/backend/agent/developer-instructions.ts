@@ -543,6 +543,7 @@ export function isTurnContextBlock(text: string): boolean {
     SESSION_RELOAD_START,
     REPEATED_REQUEST_START,
     OPENBOT_STOP_START,
+    "<openbot_lost_background_work>",
   ].some((start) => text.startsWith(`${start}\n`));
 }
 

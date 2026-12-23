@@ -1341,6 +1341,7 @@ async function keyAccountChangesDuringTurns() {
       }),
     );
     await service.send(keyed, "BACKGROUND-START-WITH-BACKUP");
+    const lostNotes = turnsWith(LOST_WORK_NOTE).length;
     await service.startHeldTurn(keyed, "HELD-BACKUP");
     await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
     writeFileSync(servedFile, JSON.stringify({ acceptedKey: KEY }));
@@ -1352,8 +1353,10 @@ async function keyAccountChangesDuringTurns() {
     await rm(servedFile, { force: true });
     pass(
       "After a refusal of the old key, an agent with a backup model and background work stays on the API key account",
-      keysOf(turnsWith("HELD-BACKUP")) === "other,saved" && keysOf(stays.turns) === "saved",
-      { again: turnsWith("HELD-BACKUP"), stays },
+      keysOf(turnsWith("HELD-BACKUP")) === "other,saved" &&
+        keysOf(stays.turns) === "saved" &&
+        keysOf(turnsWith(LOST_WORK_NOTE).slice(lostNotes)) === "saved",
+      { again: turnsWith("HELD-BACKUP"), notes: turnsWith(LOST_WORK_NOTE).slice(lostNotes), stays },
     );
     await runCauseEffect(service.agents.updateAgent({ agentId: keyed, backupModels: null }));
 
