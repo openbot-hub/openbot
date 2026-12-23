@@ -1631,6 +1631,7 @@ export class TurnLifecycle {
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
       ...(this.#hooks.waitOpenInChat(agentId, taskId) ? { awaitsEvent: true } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
+      ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),

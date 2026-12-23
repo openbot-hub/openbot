@@ -108,6 +108,7 @@ type Verdict =
       onlyMoreSources?: boolean;
       asksApproval?: boolean;
       alreadyApproved?: boolean;
+      waitsForUser?: boolean;
       workVerb?: string;
       onlyFeedback?: boolean;
       delayMs?: number;
@@ -814,6 +815,24 @@ try {
       },
       { name: "continue", answer: "Step 1 is ready.", verdict: { verdict: "continue", missing: "Go." }, waits: false },
       { name: "done", answer: "Step 1 is ready.", verdict: { verdict: "done" }, waits: false },
+      {
+        name: "done and the agent waits",
+        answer: portuguese,
+        verdict: { verdict: "done", asksApproval: false, waitsForUser: true },
+        waits: true,
+      },
+      {
+        name: "done and the agent does not wait",
+        answer: "Step 1 is ready.",
+        verdict: { verdict: "done", waitsForUser: false },
+        waits: false,
+      },
+      {
+        name: "continue against a wait",
+        answer: "Sign in to the portal first.",
+        verdict: { verdict: "continue", missing: "Use the saved login.", waitsForUser: true },
+        waits: false,
+      },
       { name: "no JSON", answer: "Step 1 is ready.", verdict: "I do not know.", waits: false },
     ];
     for (const item of cases) {
@@ -846,9 +865,18 @@ try {
         checked[0]?.text.includes(item.answer.split("\n")[0] ?? ""),
         `${item.name}: the check reads the answer.`,
       );
+      assert.ok(checked[0]?.text.includes('"waitsForUser"'), `${item.name}: the check asks if the agent waits.`);
       assert.equal(continuationLines(agent.id).length - lines, item.waits ? 0 : 1, `${item.name}: the continue lines.`);
       assert.equal(stopLines(agent.id).length, 0, `${item.name}: no stop line shows.`);
     }
+    const checks = loggedChecks().length;
+    const other = await send(
+      agent.id,
+      `Read the log. ${plan({ steps: [], commands: ["cat log"], answer: "The log has no errors." })}`,
+    );
+    assert.equal(await settled(other), "completed");
+    const otherCheck = loggedChecks()[checks];
+    assert.ok(otherCheck && !otherCheck.text.includes('"waitsForUser"'), "Only the check of an open plan asks it.");
     return { cases: cases.map(({ name, waits }) => ({ name, waits })) };
   });
 

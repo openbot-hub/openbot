@@ -1894,7 +1894,10 @@ forms, are not in this list.
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
 the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan
-as an open plan step, with the same line and count (#23634).
+as an open plan step, with the same line and count (#23634). Only this check also gets the question
+`waitsForUser`: did the agent stop before an open step because the user must approve, answer or do something?
+When the request itself says to stop there and ask, "done" is a correct verdict, so the verdict alone does not
+show the wait. The answer never stops a plan against a "continue" verdict.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
