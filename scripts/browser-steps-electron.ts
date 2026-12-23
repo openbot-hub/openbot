@@ -756,7 +756,8 @@ async function main(): Promise<void> {
       expression: '(location.href = "/never-commit", document.title)',
       timeoutMs: 4_000,
     });
-    assert.equal(leaving.success, true, `An evaluate that starts a stuck navigation failed: ${text(leaving)}`);
+    assert.equal(leaving.success, false, `A navigation that did not arrive looked like a success: ${text(leaving)}`);
+    assert.match(text(leaving), /the page that it opened did not arrive in time/u);
     const afterLeaving = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
     assert.equal(afterLeaving.page.url, `${origin}/form`, "The stuck navigation left the page.");
     assert.equal(
@@ -764,13 +765,27 @@ async function main(): Promise<void> {
       true,
       "The evaluate kept a navigation that never commits.",
     );
+    const strayed = await runScript({
+      tabId: settleTab.id,
+      finalSnapshot: false,
+      script: `await evaluate('(location.href = "/never-commit", true)', { timeoutMs: 2000 });
+        return await evaluate("document.title");`,
+    });
+    assert.equal(
+      strayed.outcome.status,
+      "failed",
+      "A script read the previous page after a navigation did not arrive.",
+    );
+    assert.equal(strayed.outcome.steps, 1);
+    assert.match(String(strayed.outcome.error), /the page that it opened did not arrive in time/u);
     recordCases(
       "evaluate-returns-value-while-page-loads",
       "evaluate-keeps-page-loading",
       "evaluate-waits-once-per-loading-document",
       "evaluate-keeps-navigation-started-while-loading",
       "evaluate-waits-for-the-page-that-it-opens",
-      "evaluate-stops-uncommitted-navigation",
+      "evaluate-reports-a-navigation-that-does-not-arrive",
+      "script-stops-when-a-navigation-does-not-arrive",
       "script-evaluate-while-page-loads",
     );
 

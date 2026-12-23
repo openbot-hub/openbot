@@ -3711,6 +3711,10 @@ export class BrowserCdpEngine {
     );
   });
 
+  get documentArrived(): boolean {
+    return this.#committedDocument === this.#documentGeneration;
+  }
+
   get documentLoading(): boolean {
     return !this.#contents.isDestroyed() && !this.#documentReady();
   }

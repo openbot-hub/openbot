@@ -26,6 +26,8 @@ import { TimeoutError, withTimeout } from "./with-timeout";
 const ACTION_POST_DISPATCH_TIMEOUT_MS = 10_000;
 const OPERATION_UNWIND_GRACE_MS = 1_000;
 const OPERATION_DEADLINE_BACKSTOP_MS = 250;
+const EVALUATION_NAVIGATION_STOPPED =
+  "Browser evaluate timed out after the script ran: the page that it opened did not arrive in time, so the tab still shows the previous page. Check the page before you run the script again.";
 const PAINT_NUDGE_FIRST_MS = 250;
 const PAINT_NUDGE_LONGEST_MS = 2_000;
 const PAINT_NUDGES_IN_FLIGHT = 2;
@@ -644,16 +646,22 @@ const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(func
   tab: BrowserHostTab,
   timeoutMs: number,
   startedAt: number,
+  timeoutMessage: string,
   keepQueueBlocked: KeepQueueBlocked,
 ) {
-  if (timeoutMs <= 0) return;
   yield* boundEngineOperation(
     tab,
     tab.engine.settle(timeoutMs, startedAt),
     timeoutMs + OPERATION_DEADLINE_BACKSTOP_MS,
-    "Browser evaluate settle timed out.",
+    timeoutMessage,
     keepQueueBlocked,
-  ).pipe(Effect.catch((error) => (isTimeoutError(error.cause) ? Effect.void : Effect.fail(error))));
+  ).pipe(
+    Effect.catch((error) => {
+      if (!isTimeoutError(error.cause)) return Effect.fail(error);
+      if (!tab.engine.documentArrived) return Effect.fail(browserFailure(new Error(EVALUATION_NAVIGATION_STOPPED)));
+      return tab.engine.documentLoading ? Effect.void : Effect.fail(error);
+    }),
+  );
 });
 
 export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
@@ -689,7 +697,13 @@ export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
           timeoutMessage,
           keepQueueBlocked,
         );
-        yield* settleAfterEvaluation(tab, deadline - Date.now(), startedAt, keepQueueBlocked);
+        yield* settleAfterEvaluation(
+          tab,
+          Math.max(1, deadline - Date.now()),
+          startedAt,
+          timeoutMessage,
+          keepQueueBlocked,
+        );
         tab.diagnostics.action({
           action: "evaluate",
           outcome: "success",

@@ -343,7 +343,7 @@ const UNSENT_TEXT_CHECK_MS = 2_000;
 const IDLE_UNLOAD_NOTE =
   "Note: this tab was not used for some time, so its page was unloaded to free memory and loaded again from its address. Scripts that you injected, page variables, form input and the tab history from before are gone. Set them up again if you need them. An idle tab unloads sooner when several other tabs are open: close the tabs that you no longer need.";
 const EVALUATION_LOADING_NOTE =
-  "Note: the page was still loading when the evaluation returned, so the value shows the page as it was then. If the content that you need is not there yet, wait for its text or element with wait_for, then evaluate again.";
+  "Note: the page was still loading when an evaluation returned, so its value shows the page as it was then. If the content that you need is not there yet, wait for its text or element with wait_for, then evaluate again.";
 const PAGE_CLOSED_TAB_ERROR = (tabId: string) =>
   `Browser tab ${tabId} is closed: the page in it closed its own tab (a script of the site called window.close()). The browser did not fail. Open the address again if you need the page. A site that closes its tab each time does not let an automated browser use it.`;
 const IDLE_CLOSED_TAB_ERROR = (tabId: string) =>
@@ -3465,8 +3465,8 @@ export class BrowserHost {
         const crashed = () => (this.#tabs.get(tabId)?.crashes ?? 0) !== crashesAtStart;
         let evaluatedWhileLoading = false;
         const noteEvaluation = (step: BrowserStep, outcome: BrowserStepOutcome) => {
-          if (step.action === "evaluate" && outcome.status === "ok")
-            evaluatedWhileLoading = this.#tabStillLoading(tabId);
+          if (step.action === "evaluate" && outcome.status === "ok" && this.#tabStillLoading(tabId))
+            evaluatedWhileLoading = true;
         };
         const run: BrowserScriptResult = yield* runBrowserScript({
           script: args.script,
