@@ -1264,6 +1264,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "用驗證碼新增帳號",
   "mobile.server.providers.addAccountWithKey": "用 API 金鑰新增帳號",
   "mobile.server.providers.accountFailedTitle": "無法更改帳號",
+  "mobile.server.providers.accountSignInAgain": "再次登入",
   "mobile.server.providers.accountSignInWithCode": "用驗證碼登入",
   "mobile.server.providers.accountsKeyHint": "每個助手使用一個帳號，可在助手設定中選擇。新帳號需要該帳號的 API 金鑰。",
   "mobile.server.providers.accountChangeKey": "更換金鑰",

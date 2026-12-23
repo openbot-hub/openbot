@@ -1327,6 +1327,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Account toevoegen met code",
   "mobile.server.providers.addAccountWithKey": "Account toevoegen met API-sleutel",
   "mobile.server.providers.accountFailedTitle": "Kan het account niet wijzigen",
+  "mobile.server.providers.accountSignInAgain": "Opnieuw inloggen",
   "mobile.server.providers.accountSignInWithCode": "Inloggen met code",
   "mobile.server.providers.accountsKeyHint":
     "Elke agent gebruikt één account. Kies het in de instellingen van de agent. Een nieuw account heeft een API-sleutel van dat account nodig.",
