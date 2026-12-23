@@ -110,13 +110,15 @@ export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'inp
 
 export function elementRules(strict: boolean): string {
   return `const hides = node => {
-      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert') || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true')) return true;
+      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert') || (${strict} && String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
       return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
     };
+    const parentElementGetter = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
     const parentOf = node => {
-      if (node.parentElement) return node.parentElement;
-      const root = node.getRootNode();
+      const parent = parentElementGetter.call(node);
+      if (parent) return parent;
+      const root = Node.prototype.getRootNode.call(node);
       return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? root.host : null;
     };
     const ancestorsShown = node => {
@@ -125,7 +127,7 @@ export function elementRules(strict: boolean): string {
     };
     const outsideModal = node => {
       if (!node.ownerDocument.querySelector(':modal')) return false;
-      for (let element = node; element; element = parentOf(element)) if (element.matches(':modal')) return false;
+      for (let element = node; element; element = parentOf(element)) if (Element.prototype.matches.call(element, ':modal')) return false;
       return true;
     };`;
 }

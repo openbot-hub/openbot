@@ -1407,6 +1407,12 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       );
       const shownInputBehindModalHidden = modalNames.includes("Second") && !modalNames.includes("Behind");
       const topModalUploadListed = modalNames.includes("Top file");
+      const formFieldNamesKeepUpload = (
+        await snapshotNames(
+          `<dialog><form><input name="matches"><input name="getRootNode"><input name="parentElement">${upload("Form file")}</form></dialog>`,
+          "document.querySelector('dialog').showModal()",
+        )
+      ).includes("Form file");
       const hiddenDialogUploadListed = (
         await snapshotNames(
           `<p>Page</p><div role="dialog" aria-hidden="true" style="position:fixed;inset:0">${upload("Dialog file")}</div>`,
@@ -1433,6 +1439,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           ariaHiddenInputKeepsHiddenPage &&
           shownInputBehindModalHidden &&
           topModalUploadListed &&
+          formFieldNamesKeepUpload &&
           hiddenDialogUploadListed &&
           hiddenUploadsReachPage
             ? "passed"
@@ -1456,6 +1463,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         ariaHiddenInputKeepsHiddenPage,
         shownInputBehindModalHidden,
         topModalUploadListed,
+        formFieldNamesKeepUpload,
         hiddenDialogUploadListed,
         uploadedNames,
       };
