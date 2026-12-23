@@ -1782,6 +1782,7 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
   const nameOf = (element: Element) =>
     (
       element.getAttribute("aria-label") ||
+      (element instanceof HTMLSelectElement ? element.labels[0]?.innerText : "") ||
       (element instanceof HTMLElement ? element.innerText : "") ||
       (element instanceof HTMLInputElement ? element.value || element.placeholder : "") ||
       element.getAttribute("title") ||
