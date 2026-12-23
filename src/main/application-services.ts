@@ -439,7 +439,6 @@ import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPrefer
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
 import {
-  bringMainWindowToFront,
   computerUseCoveringWindowIds,
   computerUseDesktopPoint,
   computerUseDesktopRect,
@@ -4883,7 +4882,7 @@ export async function createApplicationServices({
           askRemoteControl: createRemoteControlQuestion({
             translate: language.translate,
             ensureMainWindow: windows.ensureMainWindow,
-            presentMainWindow: bringMainWindowToFront,
+            presentMainWindow: showMainWindow,
           }),
         }),
     openRemoteDesktopSetup: (action, appPath) =>

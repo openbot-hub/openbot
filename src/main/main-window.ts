@@ -1275,32 +1275,33 @@ export function hideWindowsForQuit(): void {
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();
 }
 
+export function showMainWindow(window: BrowserWindow): void {
+  cancelFullScreenHide(window);
+  if (windowsKeptHidden) return;
+  const waylandWindows = process.platform === "linux" && !usesX11Windows();
+  if (!isMacDockHidden()) {
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    return;
+  }
+  void showMacDock().then(() => {
+    if (windowsKeptHidden || window.isDestroyed()) return;
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    app.focus({ steal: true });
+  });
+}
+
 function shownWithoutFocus(window: BrowserWindow): boolean {
   return !window.isMinimized() && window.isVisible() && !window.isFocused() && window.isEnabled();
 }
 
-export function showMainWindow(window: BrowserWindow): void {
-  void bringMainWindowToFront(window);
-}
-
-export async function bringMainWindowToFront(window: BrowserWindow): Promise<void> {
-  cancelFullScreenHide(window);
-  if (windowsKeptHidden) return;
-  const waylandWindows = process.platform === "linux" && !usesX11Windows();
-  const present = () => presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
-  if (isMacDockHidden()) {
-    await showMacDock();
-    if (windowsKeptHidden || window.isDestroyed()) return;
-    present();
-    app.focus({ steal: true });
-    return;
-  }
-  const maybeMinimizedByDesktop = waylandWindows && !onTilingLinuxDesktop && shownWithoutFocus(window);
-  present();
+export async function bringBackMainWindow(window: BrowserWindow): Promise<void> {
+  const wayland = process.platform === "linux" && !usesX11Windows();
+  const maybeMinimizedByDesktop = wayland && !onTilingLinuxDesktop && shownWithoutFocus(window);
+  showMainWindow(window);
   if (!maybeMinimizedByDesktop || !(await Effect.runPromise(noFilePickerIsOpen()))) return;
   if (windowsKeptHidden || window.isDestroyed() || !shownWithoutFocus(window)) return;
   window.hide();
-  present();
+  showMainWindow(window);
 }
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
