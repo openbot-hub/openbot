@@ -358,6 +358,7 @@ export const messages = {
     "Grok gagal dimulai karena pengaturan allowed_models dalam konfigurasinya tidak mencakup model bawaan. Tambahkan model bawaan ke allowed_models atau hapus allowed_models, lalu coba lagi.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode mengakhiri giliran tanpa jawaban. Coba lagi atau pilih model lain.",
+  "error.provider.opencodeSubagentNoAnswer": "Subagen berakhir tanpa jawaban. Minta agen untuk menjalankannya lagi.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Model OpenCode mengakhiri giliran setelah menalar tanpa memberikan jawaban. Coba lagi atau pilih model lain.",
   "error.provider.opencodeToolCallsAsText":
