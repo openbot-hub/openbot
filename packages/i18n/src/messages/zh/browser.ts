@@ -74,6 +74,10 @@ export const messages = {
   "browser.liveView.dialog.page": "此页面显示",
   "browser.liveView.dialog.waiting": "页面正在等待你的回答。",
   "browser.liveView.dialog.ok": "确定",
+  "browser.liveView.files.site": "上传到 {site}",
+  "browser.liveView.files.page": "上传到此页面",
+  "browser.liveView.files.choose": "从这台电脑选择…",
+  "browser.liveView.files.failed": "无法将文件添加到此页面。请重试。",
   "browser.previews.label": "浏览器的预览",
   "browser.previews.resize": "调整右侧面板大小",
   "browser.previews.empty": "暂无浏览器标签页",
@@ -259,7 +263,11 @@ export const messages = {
   "browser.location.block": "阻止",
   "browser.location.allow": "允许",
   "browser.location.allowAlways": "始终允许",
-  "browser.location.unavailable": "无法获取此设备的位置。",
+  "browser.location.retry": "无法获取此设备的位置。点按“允许”重试，或点按“阻止”。",
+  "browser.location.denied":
+    "此设备未共享其位置。请在此设备或浏览器的设置中为 OpenBot 打开位置，然后再次点按“允许”。要停止此请求，请点按“阻止”。",
+  "browser.location.deniedMac":
+    "此 Mac 未共享其位置。请打开“系统设置”>“隐私与安全性”>“定位服务”，打开定位服务和 OpenBot，然后再次点按“允许”。要停止此请求，请点按“阻止”。",
   "browser.location.answerFailed": "无法回应位置请求。",
   "browser.elementNotes.pick": "评论元素",
   "browser.elementNotes.list": "页面元素备注",
