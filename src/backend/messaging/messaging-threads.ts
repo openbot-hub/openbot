@@ -160,6 +160,7 @@ export interface MessagingOutbound {
     markdown: string,
     files: MessagingAnswerFile[],
     embeds?: DiscordEmbed[],
+    largeFiles?: "refuse" | "skip",
   ): Effect.Effect<
     | {
         posted: true;
@@ -643,9 +644,14 @@ export class MessagingThreads {
     if (!this.store.connection(connectionId)?.enabled) return { failure: "gone" };
     const outbound = this.#outbound;
     if (!outbound) return { failure: "not-running" };
-    const answer = yield* outbound.post(connectionId, { platformChannelId: placeId, replyThreadId: null }, markdown, [
-      ...files,
-    ]);
+    const answer = yield* outbound.post(
+      connectionId,
+      { platformChannelId: placeId, replyThreadId: null },
+      markdown,
+      [...files],
+      [],
+      "skip",
+    );
     return "error" in answer ? { failure: answer.failure } : answer;
   });
 
