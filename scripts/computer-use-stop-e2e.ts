@@ -119,6 +119,13 @@ async function call(client: Client, name: string, args: DynamicRecord = {}): Pro
   return { ok: result.isError !== true, text: answerText(result) };
 }
 
+async function sessionsWithNoName(client: Client): Promise<number> {
+  const { structuredContent } = await client.callTool({ name: "list_sessions", arguments: {} });
+  if (!isDynamicRecord(structuredContent) || !Array.isArray(structuredContent.sessions))
+    throw new Error("The driver listed no sessions.");
+  return structuredContent.sessions.filter((session) => isDynamicRecord(session) && session.implicit === true).length;
+}
+
 async function openWindow(directory: string): Promise<ChildProcess | null> {
   if (process.platform !== "linux") return null;
   const app = join(directory, "window");
@@ -223,6 +230,7 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
 
     const named = await call(stopped, PROBE_TOOL, read);
     const unnamed = await call(stopped, PROBE_TOOL);
+    const withNoName = await sessionsWithNoName(stopped);
     const newName = await call(stopped, PROBE_TOOL, { session: "new" });
     const endedStaysEnded = await call(stopped, PROBE_TOOL, endedByAgent);
     const endedStartsAgain = await call(stopped, "start_session", endedByAgent);
@@ -287,6 +295,7 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       refusedDuringTheStop: !refused.ok,
       namedSessionWorks: named,
       unnamedSessionWorks: unnamed,
+      sessionsWithNoName: withNoName,
       newNameWorks: newName,
       endedByAgentStaysEnded: !endedStaysEnded.ok,
       endedByAgentStartsAgain: endedStartsAgain.ok,
@@ -332,6 +341,7 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
     !cases.unnamedSessionWorks.ok && "the unnamed session stays ended",
+    cases.sessionsWithNoName > 0 && "a call with no session name used the session of the connection",
     !cases.newNameWorks.ok && "a new session name is refused",
     !cases.endedByAgentStaysEnded && "a stop started a session that the agent ended",
     !cases.endedByAgentStartsAgain && "the agent cannot start its ended session again",

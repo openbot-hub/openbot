@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
@@ -113,9 +114,26 @@ interface TypingWaiter {
   resume: () => void;
 }
 
+function sessionLabel(args: DynamicRecord): string | null {
+  return typeof args.session === "string" && args.session !== "" ? args.session : null;
+}
+
 function driverSession(connectionId: string | null, args: DynamicRecord): DriverSession | null {
   if (connectionId === null) return null;
-  return { connectionId, label: typeof args.session === "string" && args.session !== "" ? args.session : null };
+  return { connectionId, label: sessionLabel(args) };
+}
+
+function connectionSessionLabel(connectionId: string): string {
+  return `openbot-${createHash("sha256").update(connectionId).digest("hex").slice(0, 12)}`;
+}
+
+function withSessionLabel(line: string): string {
+  if (!line.includes('"call"')) return line;
+  const parsed = parseAnswerLine(line);
+  if (parsed?.method !== "call" || typeof parsed.session_id !== "string" || parsed.session_id === "") return line;
+  const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
+  if (sessionLabel(args) !== null) return line;
+  return JSON.stringify({ ...parsed, args: { ...args, session: connectionSessionLabel(parsed.session_id) } });
 }
 
 function driverSessionKey({ connectionId, label }: DriverSession): string {
@@ -1274,7 +1292,8 @@ export class CuaDriverActionTap {
       pending += decoder.write(chunk);
       let newline = pending.indexOf("\n");
       while (newline >= 0) {
-        queue.push({ kind: skipping ? "tail" : "line", text: pending.slice(0, newline) });
+        const text = pending.slice(0, newline);
+        queue.push(skipping ? { kind: "tail", text } : { kind: "line", text: withSessionLabel(text) });
         pending = pending.slice(newline + 1);
         skipping = false;
         newline = pending.indexOf("\n");
