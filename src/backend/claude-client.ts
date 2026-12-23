@@ -2111,7 +2111,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #holdsReplacedApiKey(runtime: ThreadRuntime): boolean {
-    return runtime.apiKey !== undefined && runtime.apiKey !== this.#environment(true).ANTHROPIC_API_KEY;
+    const usesKey = runtime.apiKey !== undefined || this.#onApiKey;
+    return usesKey && runtime.apiKey !== this.#environment(true).ANTHROPIC_API_KEY;
   }
 
   readonly #wakeForTurn = Effect.fn("ClaudeAgentClient.wakeForTurn")(function* (

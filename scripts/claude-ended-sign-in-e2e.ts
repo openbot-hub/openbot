@@ -239,13 +239,14 @@ function turnsWith(text: string): TurnLog[] {
     .filter((turn) => turn.text.includes(text));
 }
 
-function writeSignIn(refreshToken: string) {
+function writeSignIn(refreshToken: string, folder = claudeHome) {
+  mkdirSync(folder, { recursive: true });
   writeFileSync(
-    join(claudeHome, ".claude.json"),
+    join(folder, ".claude.json"),
     JSON.stringify({ oauthAccount: { emailAddress: "owner@example.invalid", organizationUuid: "org-owner" } }),
   );
   writeFileSync(
-    join(claudeHome, ".credentials.json"),
+    join(folder, ".credentials.json"),
     JSON.stringify({
       claudeAiOauth: { accessToken: refreshToken, refreshToken, expiresAt: 0, subscriptionType: "max" },
     }),
@@ -403,6 +404,12 @@ async function openService(name: string, startKey: string | null, startVariables
     send,
     lastNotice,
     create,
+    addPlanAccount: async () => {
+      const added = await runCauseEffect(accounts.create("claude"));
+      assert.ok(added, "No room for an added account.");
+      writeSignIn("rt-added", accounts.home(added));
+      return added.id;
+    },
     keyRoute: (path: string, body: { provider: string; key?: string }) =>
       callKeyRoute(path, body, agents, {
         status: () => (key ? "saved" : "missing"),
@@ -1236,6 +1243,38 @@ async function removedKeyComesBackDuringTurns() {
   }
 }
 
+async function firstKeyDuringTurns() {
+  writeSignIn("rt-first-key");
+  const service = await openService("first-key-during-turns", null);
+  try {
+    const addedAccount = await service.addPlanAccount();
+    await runCauseEffect(service.agents.initialize());
+    const own = await service.create("Own", "FIRST-KEY-OWN");
+    const added = await service.create("Added", "FIRST-KEY-ADDED");
+    await waitFor("the added account to connect", () => service.account(addedAccount)?.state === "connected");
+    await runCauseEffect(
+      service.agents.updateAgent({ agentId: added, providerAccountId: addedAccount, provider: "claude", model: MODEL }),
+    );
+    const endHeld = await service.startHeldTurn(added, "HELD-FIRST-KEY");
+    await service.send(own, "OWN-ON-PLAN-PROCESS");
+    writeSignIn("");
+    await runCauseEffect(service.agents.refreshProviders({ automatic: false }));
+    pass("The own account is signed out after its plan ends", ownRow(service).state === "signed-out", ownRow(service));
+    const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    const next = await service.send(own, "OWN-ON-FIRST-KEY");
+    pass(
+      "A chat that ran on the ended plan uses the first saved key at its next turn, while another agent works",
+      saved.status === 200 && next.status === "completed" && keysOf(next.turns) === "saved",
+      { saved, next },
+    );
+    const held = await endHeld();
+    pass("The agent on the added account finishes its turn", held.status === "completed", held);
+  } finally {
+    writeFileSync(heldTurnEnd, "");
+    await service.close();
+  }
+}
+
 async function keyAccountChangesDuringTurns() {
   writeSignIn("rt-plan-turns");
   const service = await openService("key-account-during-turns", KEY);
@@ -1335,6 +1374,7 @@ try {
   await refusedSavedKey();
   await keyInUseChangesDuringTurns();
   await removedKeyComesBackDuringTurns();
+  await firstKeyDuringTurns();
   await keyAccountChangesDuringTurns();
   await refusedCredential(
     "host-token",
