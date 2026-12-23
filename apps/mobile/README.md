@@ -873,8 +873,8 @@ From `apps/mobile`, run `bun run ios:release:testflight`.
 This dispatches a release of remote `main`, including no local or uncommitted changes. The command
 returns after dispatch; follow the run in GitHub Actions under **Release iOS to TestFlight**.
 You can also select **Run workflow** on `main` in GitHub. The workflow does not run on pushes,
-pull requests, or desktop release tags. All mobile releases share one queue; GitHub can replace
-an older pending run with a newer request, so avoid dispatching the same release repeatedly.
+pull requests, or desktop release tags. All mobile releases share one queue, and
+each dispatch in it runs. Cancel a duplicate by hand: it makes a second release with new build numbers.
 
 The [prechecks](#mobile-release-pipeline) use no build number. EAS increments the remote iOS build
 number when the build starts; a failed build can consume a number. The marketing version stays in `app.json` and is not changed by dispatch.

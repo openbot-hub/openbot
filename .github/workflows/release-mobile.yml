@@ -566,11 +566,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Bun and Node
-        uses: ./.github/actions/setup-bun
-        with:
-          install: ignore-scripts
-
       - name: Get the signed build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -605,11 +600,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up Bun and Node
-        uses: ./.github/actions/setup-bun
-        with:
-          install: ignore-scripts
 
       - name: Set up Ruby for Fastlane
         uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
@@ -763,8 +753,8 @@ jobs:
 
   record-ios:
     name: Record the iOS build
-    needs: [build-ios, upload-ios]
-    if: ${{ !cancelled() && needs.upload-ios.result == 'success' }}
+    needs: build-ios
+    if: ${{ !cancelled() && needs.build-ios.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
