@@ -1080,10 +1080,15 @@ interface Located {
   dropdown: boolean;
 }
 
-async function locate(id: number, target: ClientBrowserTarget, focus: boolean): Promise<Located> {
+async function locate(
+  id: number,
+  target: ClientBrowserTarget,
+  focus: boolean,
+  interactive = INTERACTIVE,
+): Promise<Located> {
   const frame = frameOf(id, target);
   const gone = `No element matches ${targetWords(target)}. Take a new snapshot.`;
-  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive: INTERACTIVE }, frame).catch(
+  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive }, frame).catch(
     (error: unknown) => {
       if (!frame || endsCommand(error)) throw error;
       return { found: false, reason: gone };
@@ -1154,7 +1159,13 @@ async function focusAllowedField(
   await context.allow("site", url, targetWords(target));
   await allowFrame(url, frame, targetWords(target), context);
   await attachForInput(id);
-  const found = await locate(id, target, false);
+  const interactive = command.kind === "select" ? DROPDOWNS : TYPED_INTO;
+  const found = await locate(id, target, false, interactive).catch(async (error: unknown) => {
+    if (command.kind === "select" || endsCommand(error)) throw error;
+    const other = await locate(id, target, false, DROPDOWNS);
+    if (other.dropdown) return other;
+    throw error;
+  });
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
   if (found.password) await context.allow("password", site, found.label);
@@ -1162,7 +1173,7 @@ async function focusAllowedField(
   if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
-  await locate(id, target, true);
+  await locate(id, target, true, interactive);
   return { found, frame };
 }
 
@@ -1331,6 +1342,9 @@ async function pressKey(id: number, key: string): Promise<void> {
 
 const INTERACTIVE =
   "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=textbox], [role=combobox], [role=searchbox], [contenteditable=''], [contenteditable=true]";
+
+const DROPDOWNS = "select";
+const TYPED_INTO = INTERACTIVE.replace(" select,", "");
 
 function pageSnapshot(input: { text: number; elements: number; interactive: string; start: number }) {
   const clean = (value: string, max: number) => {
@@ -1811,6 +1825,10 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
     )
       .replace(/\s+/g, " ")
       .trim();
+  const searchName = (element: Element) =>
+    element instanceof HTMLSelectElement && input.interactive !== "select"
+      ? (element.getAttribute("aria-label") || element.innerText || element.title).replace(/\s+/g, " ").trim()
+      : nameOf(element);
   let element: Element | null = null;
   if ("ref" in target) {
     const found = globalThis.openbotRefs?.get(target.ref)?.deref();
@@ -1826,7 +1844,7 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
     let loose: Element | null = null;
     for (const candidate of document.querySelectorAll(input.interactive)) {
       if (!visible(candidate)) continue;
-      const name = nameOf(candidate).toLowerCase();
+      const name = searchName(candidate).toLowerCase();
       if (name === wanted) {
         element = candidate;
         break;

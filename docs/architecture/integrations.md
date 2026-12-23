@@ -1255,9 +1255,11 @@ window.
   snapshot shows, then by its value, because the agent does not see the values. It fails on a missing,
   ambiguous or disabled option. It asks the same approvals as `type`, also for a `cc-*` dropdown. When
   the page changes the dropdown again, the answer says what it shows now. `type` at a `<select>` fails
-  and names `select_option`: Chrome would put the text into the field that had the focus before.
-  `snapshot` lists at most 30 options of each dropdown, except for a payment field.
-  `scripts/browser-extension-select-e2e.ts` checks this in Chromium.
+  and names `select_option`: Chrome would put the text into the field that had the focus before. Only
+  `select` finds a dropdown by the text of its label; a text target of `click` works as before, and
+  `type` skips dropdowns when it looks for a field. `snapshot` lists at most 30 options of each
+  dropdown, except for a payment field. `scripts/browser-extension-select-e2e.ts` checks this in
+  Chromium.
   A page dialog (`alert`, `confirm`, `prompt`, `beforeunload`, also from a frame) stops the tab. The
   executor never answers it: each command on that tab except `close_tab` then fails at once, also a
   `navigate`, which would close the dialog for the person. The text first tells the

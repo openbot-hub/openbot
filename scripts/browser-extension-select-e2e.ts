@@ -127,6 +127,8 @@ const top = Bun.serve({
 <select id="unnamed"><option>Region one</option><option>Region two</option></select>
 <label>Region <select id="region"><option>North</option><option>South</option></select></label>
 <label>Card year <select id="year" autocomplete="cc-exp-year"><option>2027</option><option>2028</option></select></label>
+<select id="reach" aria-label="Reach"><option>By phone or letter</option></select>
+<label>Phone <input id="phone"></label><label>Phone type <select id="phone-type"><option>Mobile</option><option>Desk</option></select></label>
 <select id="off" aria-label="Off" disabled><option>One</option><option>Two</option></select>
 <select id="menu" aria-label="Menu" onchange="this.selectedIndex = 0"><option>Add…</option><option>Page</option></select>
 <select id="month" aria-label="Month" autocomplete="cc-exp-month"><option>01</option><option selected>07</option><option>02</option></select>
@@ -315,6 +317,44 @@ try {
   });
   assert.match(typedMonth, /^Error: This field is a dropdown/);
   await select("payment", "#month", "02");
+  await command("type at a field named like a dropdown", {
+    kind: "type",
+    tabId,
+    target: { text: "Phone" },
+    text: "555",
+    submit: false,
+  });
+  assert.equal(await page.locator("#phone").inputValue(), "555", '"Phone" is the text field, not "Phone type".');
+  const typedAtReach = await command("type at the name of a dropdown", {
+    kind: "type",
+    tabId,
+    target: { text: "Reach" },
+    text: "x",
+    submit: false,
+  });
+  assert.match(typedAtReach, /^Error: This field is a dropdown/);
+  const typedNowhere = await command("type at no field", {
+    kind: "type",
+    tabId,
+    target: { text: "Nowhere" },
+    text: "x",
+    submit: false,
+  });
+  assert.match(typedNowhere, /^Error: No element matches "Nowhere"/);
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  await page.locator("#name").focus();
+  await command("click at a field named like a dropdown", { kind: "click", tabId, target: { text: "Phone" } });
+  assert.equal(await focused(), "phone");
+  await command("click at the text that a dropdown shows", { kind: "click", tabId, target: { text: "Mobile" } });
+  assert.equal(await focused(), "phone-type", "A click still finds a dropdown by the option that it shows.");
+  await page.keyboard.press("Escape");
+  await command("choose by the label next to a field", {
+    kind: "select",
+    tabId,
+    target: { text: "Phone" },
+    values: ["Desk"],
+  });
+  assert.deepEqual(await valuesOf("#phone-type"), ["Desk"], "A select command looks only at dropdowns.");
   assert.deepEqual(await valuesOf("#month"), ["02"]);
   const asks = await worker.evaluate<unknown>("globalThis.asks");
   report.asks = asks;
