@@ -9,7 +9,7 @@ import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { idleAgentBrowser as browser, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-stopped-compaction-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-stopped-compaction-"));
@@ -214,16 +214,6 @@ const report: {
   error?: string;
 } = { cases: {}, passed: false, failures: [] };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -262,19 +252,19 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor("the first turn to end", () => idle(agent.id));
+  await waitForProvider("the first turn to end", () => idle(agent.id));
 
   const startCase = async (name: string) => {
     const text = `${name} message.`;
     await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
-    const running = await waitFor(`the ${name} compaction to run`, () => {
+    const running = await waitForProvider(`the ${name} compaction to run`, () => {
       const state = compaction(agent.id);
       return state?.status === "running" ? state : null;
     });
     return { text, running };
   };
   const endCase = async (name: string, text: string, running: Compaction, afterSignal?: Compaction) => {
-    await waitFor(`the ${name} turn to end`, () => {
+    await waitForProvider(`the ${name} turn to end`, () => {
       const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
       return found?.status === "completed" && idle(agent.id);
     });
@@ -298,7 +288,7 @@ try {
   {
     const { text, running } = await startCase("LATE-BOUNDARY");
     release("LATE-BOUNDARY");
-    await waitFor("the stopped compaction to clear", () => compaction(agent.id) === null);
+    await waitForProvider("the stopped compaction to clear", () => compaction(agent.id) === null);
     release("LATE-BOUNDARY-2");
     const final = await endCase("LATE-BOUNDARY", text, running, null);
     if (final?.status !== "completed" || final.id === running?.id)
@@ -321,9 +311,7 @@ try {
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(await writeProviderReport(OUT, report));
   if (!report.passed) process.exitCode = 1;
 }
