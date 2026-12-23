@@ -134,12 +134,13 @@ export const messages = {
   "error.provider.headerNameTooLong": "请求头名称太长。",
   "error.provider.headerNameDuplicate": "有两个请求头使用了相同的名称。",
   "error.provider.headerValueInvalid": "请求头的值缺失或太长。",
+  "error.provider.headerValueCharacter": "请求头的值含有 HTTP 不允许的字符。",
   "error.provider.headerValueMissing": "请填写请求头 {name} 的值。",
   "error.provider.apiKeyTooLong": "API 密钥太长。",
   "error.provider.localOnly": "服务商只能在运行这些助手的电脑上更改。",
-  "error.provider.keyRequired": "需要服务商标识。",
-  "error.provider.keyTooLong": "服务商标识太长。",
-  "error.provider.keyInvalidCharacters": "服务商标识包含空格或标识中不能出现的字符。",
+  "error.provider.keyRequired": "需要服务商密钥。",
+  "error.provider.keyTooLong": "服务商密钥太长。",
+  "error.provider.keyInvalidCharacters": "服务商密钥包含空格或密钥中不能出现的字符。",
   "error.provider.noModel": "所选服务商没有可用的模型。",
   "error.provider.noModelNamed": "{provider} 没有可用的模型。",
   "error.provider.acpModelsNotLoaded": "{provider} 无法加载其模型。请重新发送消息。",
@@ -239,6 +240,8 @@ export const messages = {
     "{host} 上的端点“{provider}”没有接受连接，或关闭了连接。请确认它的服务器正在运行，且没有防火墙或代理阻止它。然后重试。\n{detail}",
   "error.provider.customEndpointCertificate":
     "运行 OpenBot 的电脑不信任 {host} 上的端点“{provider}”的安全证书。请在“服务器设置 → 服务商”中使用带有受信任证书的地址，或将该证书添加到这台电脑。然后重试。\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "{host} 上的端点“{provider}”找不到此模型或请求的地址。请在“服务器设置 → 服务商”中检查“{provider}”的基础 URL 和模型 ID。或选择其他模型。然后重试。\n{detail}",
   "error.provider.customEndpointUnreachable":
     "OpenBot 无法连接到 {host} 上的端点“{provider}”。请在“服务器设置 → 服务商”中检查它的基础 URL，并检查运行 OpenBot 的电脑的网络连接。然后重试。\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -277,6 +280,8 @@ export const messages = {
   "error.provider.opencodeProviderFailed":
     "模型服务商自身出现故障，与你的连接无关。请稍后重试或选择其他模型。\n{detail}",
   "error.provider.opencodeModelUnavailable": "你无法使用此模型。请为该助手改用其他模型。\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "模型服务商找不到此模型或请求的地址。请选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.opencodeIncompleteReply": "模型的回复中断了或无效。请重新发送消息，或改用其他模型。\n{detail}",
   "error.provider.opencodeOutputLimit":
     "模型的回复三次超出了输出上限，因此本轮已停止。请选择更低的强度或其他模型，然后重新发送消息。",
@@ -531,6 +536,8 @@ export const messages = {
     "此聊天太大，无法发送给模型。这通常是聊天中的图片导致的。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
   "error.provider.opencodeSessionRejected":
     "OpenCode 拒绝了该请求，但没有说明原因。长对话中或更换模型后可能出现这种情况。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请重试。如果错误仍然出现，请选择其他模型或降低强度。",
+  "error.provider.opencodeRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 OpenCode 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
   "error.provider.opencodeInputRefused":
     "模型拒绝了这个聊天的内容，但没有给出原因。聊天中的文件（例如 PDF 或图片）可能导致这种情况。OpenBot 已带着聊天记录开启新的 OpenCode 会话。请去掉该文件后重新发送消息，或换一个模型。",
   "error.provider.opencodeImageRequestCancelled":

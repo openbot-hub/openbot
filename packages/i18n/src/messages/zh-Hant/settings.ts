@@ -368,6 +368,7 @@ export const messages = {
   "settings.notch.xwayland.title": "需要重新啟動",
   "settings.notch.xwayland.description":
     "在 Wayland 上，OpenBot 必須使用 XWayland 才能在其他應用上方顯示靈動島。在此之前，靈動島不會顯示。",
+  "settings.notch.xwayland.unsupportedTitle": "在此桌面上不顯示",
   "settings.notch.xwayland.unsupported": "在此 Wayland 桌面上，靈動島無法顯示在其他應用上方。",
   "settings.notch.xwayland.restart": "重新啟動",
   "settings.notch.idle.title": "顯示空閒狀態的靈動島",

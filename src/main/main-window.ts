@@ -82,6 +82,7 @@ import {
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
+import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
@@ -175,6 +176,11 @@ interface AgentWindow {
 
 export class BlockedWindowError extends Error {}
 
+interface EarlyRendererLoad {
+  loaded: Promise<void>;
+  release: () => void;
+}
+
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
   getChatWindows: () => BrowserWindow[];
@@ -193,6 +199,7 @@ export interface MainWindowController {
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
+  loadRendererEarly: (window: BrowserWindow, entryHold: RendererEntryHold) => EarlyRendererLoad;
   restoreMainWindowBounds: () => Effect.Effect<void>;
   flushMainWindowBounds: () => Effect.Effect<void, RemoteWorkflowError>;
   handleQuitShortcut: (window: BrowserWindow, input: Input) => boolean;
@@ -242,6 +249,7 @@ export function createMainWindowController({
   let firstLoadPending = false;
   let firstLoadRendererExits: boolean[] = [];
   let firstRendererStopped = false;
+  let earlyEntryHold: RendererEntryHold | null = null;
   let rendererStoppedDialogOpen = false;
   let closeConfirmationOpen = false;
   let closeConfirmed = false;
@@ -387,7 +395,9 @@ export function createMainWindowController({
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
 
-    window.once("ready-to-show", () => {
+    window.once("ready-to-show", async () => {
+      await earlyEntryHold?.released;
+      if (window.isDestroyed()) return;
       performance.mark("openbot:window-ready");
       if (startWindowsShow(developmentRemoteRole, developmentTestClientEnabled)) {
         if (backgroundWindows) window.showInactive();
@@ -727,6 +737,22 @@ export function createMainWindowController({
     }
   }
 
+  function loadRendererEarly(window: BrowserWindow, entryHold: RendererEntryHold): EarlyRendererLoad {
+    earlyEntryHold = entryHold;
+    const loaded = loadRenderer(window);
+    loaded.catch(() => undefined);
+    return {
+      loaded,
+      release: () => {
+        if (!window.isDestroyed()) {
+          applyMainWindowZoom(window);
+          applyMainWindowMinimumSize(window);
+        }
+        entryHold.release();
+      },
+    };
+  }
+
   function loadRendererOnce(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
     stopFirstRendererForTest(window);
     onRendererLoadStarted();
@@ -790,6 +816,7 @@ export function createMainWindowController({
     openMainWindow,
     ensureMainWindow,
     loadRenderer,
+    loadRendererEarly,
     restoreMainWindowBounds,
     flushMainWindowBounds,
     handleQuitShortcut: (window, input) => quitShortcut?.handleInput(window, input) ?? false,

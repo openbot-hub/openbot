@@ -154,6 +154,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "El nombre de una cabecera es demasiado largo.",
   "error.provider.headerNameDuplicate": "Dos cabeceras tienen el mismo nombre.",
   "error.provider.headerValueInvalid": "Falta el valor de una cabecera o es demasiado largo.",
+  "error.provider.headerValueCharacter": "El valor de una cabecera contiene un carácter que HTTP no permite.",
   "error.provider.headerValueMissing": "Introduce un valor para la cabecera {name}.",
   "error.provider.apiKeyTooLong": "La clave de API es demasiado larga.",
   "error.provider.localOnly": "Los proveedores solo se pueden cambiar en el equipo que ejecuta los agentes.",
@@ -282,6 +283,8 @@ export const messages = {
     "El endpoint «{provider}» en {host} no aceptó la conexión o la cerró. Comprueba que su servidor esté en marcha y que ningún firewall ni proxy lo bloquee. Luego inténtalo de nuevo.\n{detail}",
   "error.provider.customEndpointCertificate":
     "El equipo que ejecuta OpenBot no confía en el certificado de seguridad del endpoint «{provider}» en {host}. En Ajustes del servidor → Proveedores, usa una dirección con un certificado de confianza, o añade el certificado a ese equipo. Luego inténtalo de nuevo.\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "El endpoint «{provider}» en {host} no encontró este modelo ni la dirección de la solicitud. En Ajustes del servidor → Proveedores, revisa la URL base y el ID del modelo de «{provider}». O elige otro modelo. Luego inténtalo de nuevo.\n{detail}",
   "error.provider.customEndpointUnreachable":
     "OpenBot no pudo conectarse al endpoint «{provider}» en {host}. Revisa su URL base en Ajustes del servidor → Proveedores y la conexión de red del equipo que ejecuta OpenBot. Luego inténtalo de nuevo.\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -321,6 +324,8 @@ export const messages = {
     "El proveedor del modelo tuvo un fallo interno. Tu conexión no es la causa. Inténtalo más tarde o elige otro modelo.\n{detail}",
   "error.provider.opencodeModelUnavailable":
     "Este modelo no está disponible para ti. Elige otro modelo para este agente.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "El proveedor del modelo no encontró este modelo ni la dirección de la solicitud. Elige otro modelo y envía tu mensaje de nuevo.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "La respuesta del modelo se cortó o no era válida. Envía tu mensaje de nuevo o elige otro modelo.\n{detail}",
   "error.provider.opencodeOutputLimit":
@@ -599,6 +604,8 @@ export const messages = {
     "Este chat se volvió demasiado grande para enviarlo al modelo. Las imágenes del chat suelen causarlo. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
   "error.provider.opencodeSessionRejected":
     "OpenCode rechazó la solicitud y no indicó la causa. Esto puede ocurrir en un chat largo o después de cambiar de modelo. OpenBot inició una nueva sesión de OpenCode con el historial del chat. Inténtalo de nuevo. Si el error continúa, elige otro modelo o un esfuerzo menor.",
+  "error.provider.opencodeRequestRefused":
+    "El proveedor del modelo rechazó este chat. OpenBot inició una nueva sesión de OpenCode con el historial del chat. Si este error vuelve a aparecer, envía tu mensaje en un hilo nuevo o elige otro modelo.\n{detail}",
   "error.provider.opencodeInputRefused":
     "El modelo rechazó el contenido de este chat y no indicó la causa. Un archivo del chat, como un PDF o una imagen, puede causarlo. OpenBot inició una nueva sesión de OpenCode con el historial del chat. Envía tu mensaje de nuevo sin el archivo o elige otro modelo.",
   "error.provider.opencodeImageRequestCancelled":

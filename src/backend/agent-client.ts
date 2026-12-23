@@ -50,6 +50,11 @@ export interface UnsentPrompt {
   readonly sent: Effect.Effect<void> | null;
 }
 
+export interface ProviderTurn {
+  id: string;
+  startedAtMs: number | null;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -58,6 +63,7 @@ export interface AgentClient {
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
   servesLocalModel?(externalThreadId: string): boolean;
+  readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
@@ -76,6 +82,7 @@ export interface AgentClient {
   readonly holdsRetiredMcpServers?: () => boolean;
   readonly imageInput?: (externalThreadId: string) => boolean;
   readonly structuredOutput?: boolean;
+  readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
@@ -116,10 +123,11 @@ export interface AgentClient {
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  archiveEndsWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteSessionHistory?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
-  newestTurnId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
+  newestTurn?(externalThreadId: string): Effect.Effect<ProviderTurn | null, ProviderClientOperationError>;
   nameThread?(externalThreadId: string, name: string): Effect.Effect<void, ProviderClientOperationError>;
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;

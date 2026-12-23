@@ -604,6 +604,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "브라우저에서 확인을 기다리는 중",
   "mobile.chat.activity.responding": "답변하는 중…",
   "mobile.chat.activity.thinking": "생각하는 중…",
+  "mobile.chat.activity.starting": "{provider} 시작 중…",
   "mobile.chat.activity.waitingForProvider": "{provider}을(를) 기다리는 중…",
   "mobile.chat.providerSilent": {
     other: "{provider}에서 {count}분 동안 업데이트가 없어요.",

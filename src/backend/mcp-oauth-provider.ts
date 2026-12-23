@@ -59,6 +59,7 @@ import {
   type MicrosoftSignIn,
   microsoftIssuersMatch,
   microsoftScopeForResource,
+  withMicrosoftAccountChoice,
   withMicrosoftProtectedResourceMetadata,
 } from "./microsoft-mcp-sign-in";
 import {
@@ -1573,7 +1574,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         const scoped = app?.scope
           ? withAppScope(serverPromptUrl, app)
           : withOfflineAccess(serverPromptUrl, this.#discoveryState?.authorizationServerMetadata);
-        const url = withGoogleOfflineAccess(withNeededScope(scoped, neededScope, tokens?.scope));
+        const prompted = serverPublishesPrompt(authorizationUrl) ? scoped : withMicrosoftAccountChoice(scoped);
+        const url = withGoogleOfflineAccess(withNeededScope(prompted, neededScope, tokens?.scope));
         const clientId = url.searchParams.get("client_id");
         const google = this.#options.googleSignIn;
         if (google && clientId === google.clientId) {
@@ -1919,6 +1921,12 @@ function describeUnusableRedirectUrl(redirectUrl: string): string | null {
   if (parsed.protocol === "https:")
     return `"${redirectUrl}" is a web address, which an MCP authorization server will not send a grant to.`;
   return null;
+}
+
+function serverPublishesPrompt(authorizationUrl: URL): boolean {
+  const { searchParams } = authorizationUrl;
+  const sdkPrompts = searchParams.get("scope")?.includes("offline_access") ? 1 : 0;
+  return searchParams.getAll("prompt").length > sdkPrompts;
 }
 
 function withServerPrompt(authorizationUrl: URL): URL {

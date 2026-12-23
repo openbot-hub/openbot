@@ -15,6 +15,7 @@ export const messages = {
   "chat.activity.cookingUp": "正在琢磨點有用的東西…",
   "chat.activity.status": "{name} 工作中：{label}",
   "chat.activity.waitingFor": "等待 {provider} 中…",
+  "chat.activity.startingProvider": "正在啟動 {provider}…",
   "chat.activity.backgroundWork": "正在等待背景任務…",
   "chat.activity.stopBackgroundWork": "停止背景任務",
   "chat.activity.waitingStatus": "{name} 在等待 {provider}",
@@ -147,6 +148,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} 正在等待用量上限解除",
   "chat.awaiting.dismiss": "隱藏此清單",
   "chat.awaiting.stop": "停止",
+  "chat.awaiting.openChannel": "開啟頻道",
   "chat.waits.label": "未結束的等待",
   "chat.waits.title": {
     other: "{count} 個未結束的等待",

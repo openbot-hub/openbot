@@ -143,6 +143,7 @@ export function createMockBrowser(
       emit(browserLiveViewListeners, { type: "stopped", tabId, reason: "The preview has no host to watch." });
     },
     stopLiveView: async () => undefined,
+    sendLiveViewFiles: async () => undefined,
     sendLiveViewInput: async () => undefined,
     onLiveViewEvent: (listener) => {
       browserLiveViewListeners.add(listener);

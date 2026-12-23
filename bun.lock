@@ -190,7 +190,7 @@
         "@config-plugins/react-native-webrtc": "15.0.2",
         "@expo/metro-runtime": "~58.0.19",
         "@expo/ui": "~58.1.1",
-        "@legendapp/list": "3.9.4",
+        "@legendapp/list": "3.10.0",
         "@noble/hashes": "catalog:",
         "@norbert_bodziony/bloub": "catalog:",
         "@openbot/brand": "workspace:*",
@@ -557,7 +557,6 @@
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@modelcontextprotocol/sdk@1.32.1": "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
     "@openpanel/react-native@1.5.0": "patches/@openpanel%2Freact-native@1.5.0.patch",
-    "@legendapp/list@3.9.4": "patches/@legendapp%2Flist@3.9.4.patch",
     "@expo/cli@58.1.24": "patches/@expo%2Fcli@58.1.24.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
@@ -577,6 +576,7 @@
     "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
     "solid-sonner@1.0.0": "patches/solid-sonner@1.0.0.patch",
     "storybook-solidjs-vite@10.7.1": "patches/storybook-solidjs-vite@10.7.1.patch",
+    "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
     "@expo/ui@58.1.1": "patches/@expo%2Fui@58.1.1.patch",
     "expo-document-picker@58.0.5": "patches/expo-document-picker@58.0.5.patch",
     "cuelume@0.2.8": "patches/cuelume@0.2.8.patch",
@@ -1276,7 +1276,7 @@
 
     "@koromix/koffi-win32-x64": ["@koromix/koffi-win32-x64@3.3.5", "", { "os": "win32", "cpu": "x64" }, "sha512-U3X9aeh8mVoZhNipOnQcxEPNL3urT1ehdg7MIrE3OAgATaBwHoEWhf5Hg9V0+bRtvzdc79qCctL2pXINwYAtNQ=="],
 
-    "@legendapp/list": ["@legendapp/list@3.9.4", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*", "react-dom": "*", "react-native": "*" }, "optionalPeers": ["react-dom", "react-native"] }, "sha512-nwRfv+LhwKolfmNsFsslNQAjm0/8u36Qoz0uCBGY2vl9JP32RV800A/XtABXIXWo8m7Ff+ppyuGYc9+l4VL3hw=="],
+    "@legendapp/list": ["@legendapp/list@3.10.0", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*", "react-dom": "*", "react-native": "*" }, "optionalPeers": ["react-dom", "react-native"] }, "sha512-bGeLzFu1JCxnTcn0JoqWxXL5E1KCzJJaP5RRO+p7iRaS3N7e/eW1HL+J/Nelj5LeQn8T7u9LQqFesEJJpbKdXw=="],
 
     "@lydell/node-pty": ["@lydell/node-pty@1.1.0", "", { "optionalDependencies": { "@lydell/node-pty-darwin-arm64": "1.1.0", "@lydell/node-pty-darwin-x64": "1.1.0", "@lydell/node-pty-linux-arm64": "1.1.0", "@lydell/node-pty-linux-x64": "1.1.0", "@lydell/node-pty-win32-arm64": "1.1.0", "@lydell/node-pty-win32-x64": "1.1.0" } }, "sha512-VDD8LtlMTOrPKWMXUAcB9+LTktzuunqrMwkYR1DMRBkS6LQrCt+0/Ws1o2rMml/n3guePpS7cxhHF7Nm5K4iMw=="],
 

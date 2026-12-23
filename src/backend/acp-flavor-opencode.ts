@@ -1,6 +1,6 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
+import { type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -25,6 +25,7 @@ import {
   requestOverTokensPerMinute,
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
+import { refusedSessionFailure } from "./agent/thread-items";
 import { isRecord, type ThreadItem } from "./protocol";
 
 const logger = createOpenBotLogger("acp-client");
@@ -286,6 +287,9 @@ function isToolLoopRefusal(error: unknown): boolean {
   return error instanceof RequestError && error.code === -32603 && TOOL_LOOP_REFUSED.test(error.message);
 }
 
+const OPENCODE_PROVIDER_OUTAGE =
+  /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b/iu;
+
 const OPENCODE_REQUEST_FAILURES = [
   [
     "error.provider.opencodeBilling",
@@ -296,7 +300,7 @@ const OPENCODE_REQUEST_FAILURES = [
   ["error.provider.opencodeModelUnavailable", /\bmodel[_ ]not[_ ]found\b|\bmodel_not_supported\b|不支持模型/iu],
   [
     "error.provider.opencodeProviderFailed",
-    /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b|\bupstream request failed\b/iu,
+    new RegExp(`${OPENCODE_PROVIDER_OUTAGE.source}|\\bupstream request failed\\b`, "iu"),
   ],
   [
     "error.provider.opencodeNetwork",
@@ -330,6 +334,45 @@ function savedContentRefusal(error: RequestError, refusal: () => AcpProviderRefu
   if (!isRecord(error.data) || error.data.errorName !== "provider.invalid-request") return null;
   const body = savedRefusal(refusal, "provider.invalid-request")?.body;
   return body ? unreadableContentDiagnostic(body) : null;
+}
+
+function isOpenCodeInvalidRequest(error: RequestError): boolean {
+  return isRecord(error.data) && error.data.errorName === "provider.invalid-request";
+}
+
+function isOpenCodeNotFoundRequest(error: RequestError, textCause: CauseCode): boolean {
+  return textCause === "not_found" && isOpenCodeInvalidRequest(error);
+}
+
+const MISSING_ADDRESS =
+  /^(?:404:? )?(?:(?:the )?(?:requested )?(?:page|resource|route|path|url|endpoint) (?:was )?)?not found\b[.!]?(?:$|: \/)|^invalid url\b|^unknown request url\b|^cannot post \/|^no (?:matching )?route\b|^the api deployment for this resource does not exist\b/iu;
+
+const MISSING_MODEL =
+  /^(?:the )?(?:requested )?models?[:/ ]\s*\S+ (?:(?:is|was) not found|not found|does(?: not|n't) exist)\b|^model: \S+$|^(?:unknown|no such) model\b|^no endpoints found for \S/iu;
+
+const UNREAD_NOT_FOUND_BODY = /^Provider request failed with HTTP 404\b/u;
+
+const REFUSED_CHAT_CONTENT = /\bwith id\b|\bno endpoints (?:found|available)\b(?! for\b)/iu;
+
+function namesMissingModelOrAddress(error: RequestError, reason: string): boolean {
+  if (!isOpenCodeInvalidRequest(error) || !isRecord(error.data) || error.data.status !== 404) return false;
+  if (refusedSessionFailure("opencode", reason) !== null || REFUSED_CHAT_CONTENT.test(reason)) return false;
+  return UNREAD_NOT_FOUND_BODY.test(reason) || MISSING_ADDRESS.test(reason) || MISSING_MODEL.test(reason);
+}
+
+const NOT_FOUND_REASON_LIMIT = 100;
+
+function requestNotFound(detail: string, endpoint: AcpCustomEndpoint | null): string {
+  const withoutEndpoint = sourceText("error.provider.opencodeRequestNotFound", { detail });
+  if (!endpoint?.host) return withoutEndpoint;
+  return userErrorMessage(
+    sourceText("error.provider.customEndpointRequestNotFound", {
+      provider: endpoint.name,
+      host: endpoint.host,
+      detail,
+    }),
+    withoutEndpoint,
+  );
 }
 
 function openCodeRequestFailure(
@@ -408,6 +451,8 @@ function openCodeRequestFailure(
       host: endpoint.host,
       detail: shownFailureDetail(redact(reason)),
     });
+  if (!matched && namesMissingModelOrAddress(error, reason))
+    return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =
     matched ??
     (errorName === "provider.internal" || errorName === "provider.unknown"
@@ -417,6 +462,19 @@ function openCodeRequestFailure(
         : undefined);
   if (!key) return errorName === "provider.quota" ? redact(reason) : detail;
   return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
+}
+
+function isGenericOpenCodeRefusal(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    error.code === -32603 &&
+    isRecord(error.data) &&
+    error.data.errorName === "provider.invalid-request" &&
+    (message === detail ||
+      (sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null &&
+        !OPENCODE_PROVIDER_OUTAGE.test(error.message) &&
+        !NVIDIA_MODEL_DEGRADED.test(error.message)))
+  );
 }
 
 const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
@@ -524,6 +582,8 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   planLimit: isOpenCodePlanLimit,
   continuesAfterWork: (error) =>
     error instanceof RequestError && isRecord(error.data) && error.data.errorName === "output-limit",
+  refusedRequest: isGenericOpenCodeRefusal,
+  keepsFailureCause: isOpenCodeNotFoundRequest,
   serverLost: isOpenCodeServerLost,
   startUnreachable: (error) =>
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
@@ -553,6 +613,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   partialModelsAtStart: true,
   loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
+  unlistedModelReloadsListSince: "2.0.0",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,
   thoughtPartIds: /:reasoning:\d+$/u,

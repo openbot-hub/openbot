@@ -18,6 +18,7 @@ import {
   conversationMessageSender,
   DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX,
   HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX,
+  type InstalledSkill,
   isAgentModel,
   isAgentProvider,
   isAvatarHue,
@@ -55,6 +56,10 @@ import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protoc
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
+  SKILL_LONG_LISTS_CAPABILITY,
+  SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS,
+} from "@openbot/contracts/team-protocol/skill-long-lists-v1";
+import {
   TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_V1,
   TEAM_PROTOCOL_VERSION_HEADER,
@@ -68,12 +73,24 @@ import {
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
+import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 
 export const JSON_LIMIT = 1024 * 1024;
 export const WEBRTC_FRAME_BODY_BUDGET = Math.floor(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES * 0.75);
+
+export function skillListForPeer(
+  skills: readonly InstalledSkill[],
+  capabilities: ReadonlySet<string>,
+  rows = skills.length,
+): InstalledSkill[] {
+  const shown = capabilities.has(SKILL_LONG_LISTS_CAPABILITY)
+    ? skills
+    : firstSkillsOfEachFolder(skills, SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS);
+  return skillsWithinBytes(firstSkills(shown, rows), WEBRTC_FRAME_BODY_BUDGET);
+}
 
 const CUT_TEXT_BYTES = 256 * 1024;
 

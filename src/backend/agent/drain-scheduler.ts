@@ -9,6 +9,7 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
+  type QueueDelivery,
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -148,6 +149,8 @@ export interface DrainHooks {
   sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
+  personAnswers(delivery: QueueDelivery): readonly string[];
+  dropClosedTeammateQuestion(deliveryId: string): boolean;
   chatGuidance: ChatGuidance;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
@@ -168,6 +171,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
+  continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -930,6 +934,13 @@ export class DrainScheduler {
     );
   }
 
+  #nextOpenQueued({ agentId, taskId }: Lane): DeliveryContext | null {
+    let context = this.#mailbox.nextQueued(agentId, taskId);
+    while (context && this.#hooks.dropClosedTeammateQuestion(context.delivery.id))
+      context = this.#mailbox.nextQueued(agentId, taskId);
+    return context;
+  }
+
   drainAgent(agentId: string) {
     return this.#drainLane(mainLane(agentId));
   }
@@ -955,7 +966,7 @@ export class DrainScheduler {
     this.#drainingLanes.add(key);
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
-      const context = this.#mailbox.nextQueued(agentId, taskId);
+      const context = yield* drainStep(() => this.#nextOpenQueued(lane));
       if (!context) {
         this.#recoverIdleLane(lane);
         if (taskId === null) yield* this.#hooks.startRequestedNewChat(agentId);
@@ -982,7 +993,8 @@ export class DrainScheduler {
         if (assignment && publicThreadId)
           this.#conversation.registerChannelThread(agentId, publicThreadId, assignment.channelId);
         const ownSession = this.#runsInOwnSession(context);
-        if (agent && publicThreadId === agent.threadId) {
+        const continuesTeammateRequest = planNote !== null && context.delivery.sender.kind === "agent";
+        if (agent && publicThreadId === agent.threadId && !continuesTeammateRequest) {
           const queued = this.#mailbox.laneQueuedIds(agentId, null);
           const waiting = [...new Set([context.delivery.id, ...queued])];
           if (
@@ -1044,6 +1056,7 @@ export class DrainScheduler {
         this.#conversation.emitConversation(snapshot);
       }
       this.#mailboxSync.emitQueue(agentId);
+      yield* this.#hooks.continuationsSettled(agentId, settled);
     },
     (settle, agentId) =>
       settle.pipe(
@@ -1327,6 +1340,8 @@ export class DrainScheduler {
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
               shownTaskReport: this.#mailbox.isShownTaskReport(item.delivery.id),
+              teammateQuestion: this.#mailbox.isTeammateQuestion(item.delivery.id),
+              personAnswers: this.#hooks.personAnswers(item.delivery),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],
@@ -1935,7 +1950,7 @@ export class DrainScheduler {
           );
           attempt.ended = true;
           this.#hooks.startEnded(delivery.recipientAgentId, ids);
-          if (unstarted.length > 0)
+          if (unstarted.length > 0 && !this.#hooks.isStopping())
             yield* Effect.forkDetach(
               this.#settleStalledStart(
                 { agentId: delivery.recipientAgentId, taskId: laneId },
@@ -2074,7 +2089,7 @@ export class DrainScheduler {
           .heldRequestIdsOf(messageId)
           .filter(
             (requestId) =>
-              !this.#mailbox.hasReplyFrom(recipientAgentId, requestId) &&
+              !this.#mailbox.hasResultFrom(recipientAgentId, requestId) &&
               !this.#mailbox.heldByTask(recipientAgentId, requestId, new Set([context.senderTaskId ?? ""])),
           )
           .flatMap((requestId) => this.#mailbox.requestSenderAgentId(requestId) ?? []),

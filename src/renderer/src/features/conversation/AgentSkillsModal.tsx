@@ -64,6 +64,8 @@ interface ConfirmRequest {
   skill: InstalledSkill;
 }
 
+const SKILL_ROW_STEP = 200;
+
 export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const { t, errorMessage, sourceText } = useText();
   const [skills, setSkills] = createSignal<InstalledSkill[]>([]);
@@ -77,6 +79,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const [filter, setFilter] = createSignal("all");
   const libraryOpen = () => filter() === "local";
   const visibleSkills = createMemo(() => (filter() === "enabled" ? skills().filter(isSkillEnabled) : skills()));
+  const [shownRows, setShownRows] = createSignal(SKILL_ROW_STEP);
+  const shownSkills = createMemo(() => visibleSkills().slice(0, shownRows()));
   const [savingId, setSavingId] = createSignal<string | null>(null);
   const [confirm, setConfirm] = createSignal<ConfirmRequest | null>(null);
   const scrollFades = createScrollFades();
@@ -104,10 +108,18 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     () => scrollFades.remeasure(),
   );
 
+  function showMoreRows(list: HTMLElement): void {
+    if (list.scrollHeight - list.scrollTop >= 3 * list.clientHeight) return;
+    if (visibleSkills().length > shownRows()) setShownRows((rows) => rows + SKILL_ROW_STEP);
+  }
+
   async function loadSkills(showLoading = true): Promise<void> {
     const request = ++listRequest;
     const agentId = props.agentId;
-    if (showLoading) setLoading(true);
+    if (showLoading) {
+      setLoading(true);
+      setShownRows(SKILL_ROW_STEP);
+    }
     setError(null);
     try {
       const next = userAssignedSkills(
@@ -516,9 +528,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                     ref={scrollFades.bind}
                                     class={["agent-memory-list", "agent-skill-rows", "t-page", scrollFades.classes()]}
                                     data-page-id="1"
-                                    onScroll={scrollFades.measure}
+                                    onScroll={(event) => {
+                                      scrollFades.measure();
+                                      showMoreRows(event.currentTarget);
+                                    }}
                                   >
-                                    <For each={visibleSkills()} keyed={(skill) => skill.skillId}>
+                                    <For each={shownSkills()} keyed={(skill) => skill.skillId}>
                                       {(skill) => (
                                         <div
                                           class={

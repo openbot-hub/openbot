@@ -82,6 +82,7 @@ import {
   channelDraftChange,
   channelRequester,
   channelRoutineTool,
+  channelTaskLineage,
   channelWorkOwners,
   isChannelRoutineTool,
   PERSON_CANCEL_REQUIRED,
@@ -3641,15 +3642,14 @@ export class ChannelService {
       : channelRequester(task, tasks, (messageId) => this.store.message(channelId, messageId));
   }
 
-  readonly requestedByLocalPerson = Effect.fn("ChannelService.requestedByLocalPerson")(function* (
+  readonly requestedByPerson = Effect.fn("ChannelService.requestedByPerson")(function* (
     this: ChannelService,
     channelId: string,
     agentId: string,
     turnId: string,
   ) {
     const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
-    const person = this.#requester(channelId, task, tasks);
-    return person !== null && !(this.hooks.remotePerson?.(person.id) ?? false);
+    return this.#requester(channelId, task, tasks) !== null;
   });
 
   readonly remoteRequesterIds = Effect.fn("ChannelService.remoteRequesterIds")(function* (
@@ -3662,7 +3662,9 @@ export class ChannelService {
     const message = (messageId: string) => this.store.message(channelId, messageId);
     const people = [
       channelRequester(task, tasks, message),
-      ...[task.requestMessageId, ...task.sourceMessageIds].map((messageId) => requestPerson(message(messageId))),
+      ...channelTaskLineage(task, tasks)
+        .flatMap((item) => [item.requestMessageId, ...item.sourceMessageIds])
+        .map((messageId) => requestPerson(message(messageId))),
     ];
     return [
       ...new Set(
@@ -4095,6 +4097,9 @@ export class ChannelService {
       return refuse(
         "Each dependency must be the id of another task in this channel that does not depend on this task.",
       );
+    const peopleMessageIds = task.sourceMessageIds.filter(
+      (id) => requestPerson(this.store.message(channelId, id)) !== null,
+    );
     const next =
       tool === "channel_transfer"
         ? {
@@ -4102,7 +4107,7 @@ export class ChannelService {
             ownerAgentId: args.recipientAgentId,
             instruction: args.task,
             expectedResult: args.expectedResult,
-            sourceMessageIds,
+            sourceMessageIds: [...new Set([...sourceMessageIds, ...peopleMessageIds])],
             resources,
             dependencies: [...new Set([...task.dependencies, ...dependencies])],
             state: "queued" as const,

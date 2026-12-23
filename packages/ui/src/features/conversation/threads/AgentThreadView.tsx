@@ -337,6 +337,7 @@ export interface AgentThreadViewProps {
   queue?: AgentThreadQueue | undefined;
   awaiting?: readonly AwaitingReplyItem[] | undefined;
   onOpenWaitingAgent?: ((agentId: string) => void) | undefined;
+  onOpenWaitingChannel?: ((channelId: string) => void) | undefined;
   selectionActions?: AgentThreadSelectionActions | undefined;
   failureText?: ((error: string) => string) | undefined;
   subagents?: AgentThreadSubagents | undefined;
@@ -1462,7 +1463,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </ComposerStackCard>
           <ComposerStackCard when={props.awaiting?.length ? props.awaiting : undefined}>
             {(items) => (
-              <AwaitingReplies items={items()} onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent} />
+              <AwaitingReplies
+                items={items()}
+                onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent}
+                onOpenChannel={props.onOpenWaitingChannel}
+              />
             )}
           </ComposerStackCard>
           <Show when={props.queue}>

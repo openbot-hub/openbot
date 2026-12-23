@@ -11,9 +11,10 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
+import { shownFailureDetail } from "../acp-flavor";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
@@ -377,6 +378,17 @@ export function refusedSessionFailure(
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   return null;
+}
+
+const REFUSED_REQUEST_REASON_LIMIT = 150;
+
+export function refusedRequestFailure(message: string): string {
+  const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
+  const detail = shownFailureDetail(
+    reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),
+    REFUSED_REQUEST_REASON_LIMIT,
+  );
+  return sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
 export function isMissingProviderSessionError(error: unknown, provider: AgentProvider): boolean {

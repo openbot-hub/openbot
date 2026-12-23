@@ -461,6 +461,7 @@ async function prepareConfigs(app: string, vars: Record<string, string>) {
     const config = join(directory, `worker-${workerConfig}.json`);
     const modeVars = {
       ...vars,
+      HOST_D1_MODE: "off",
       BILLING_D1_MODE: modeOf(workerConfig),
       BILLING_D1_REPLICA_READS: workerConfig === "read-replica" ? "on" : "off",
     };

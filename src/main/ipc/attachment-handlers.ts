@@ -57,6 +57,7 @@ import type { AgentService } from "../../backend/agent-service";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
+import { downloadsFolderForSave, downloadsSaveDialogPath } from "../downloads-folder";
 import { openWithXdg } from "../external-link-opener";
 import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
@@ -638,7 +639,7 @@ async function saveInDownloads(name: string, write: (path: string) => Promise<vo
   const safeName = safeFileName(name) || "attachment";
   const extension = extname(safeName);
   const stem = safeName.slice(0, safeName.length - extension.length);
-  const folder = app.getPath("downloads");
+  const folder = await downloadsFolderForSave();
   for (let attempt = 1; ; attempt++) {
     const path = join(folder, attempt === 1 ? safeName : `${stem} (${attempt})${extension}`);
     try {
@@ -658,7 +659,7 @@ export async function chooseSavePath(
 ): Promise<string | undefined> {
   const extension = extname(suggestedName).slice(1).toLowerCase();
   const options: Electron.SaveDialogOptions = {
-    defaultPath: join(app.getPath("downloads"), suggestedName),
+    defaultPath: await downloadsSaveDialogPath(suggestedName),
     filters: [{ name: translate("dialog.filter.attachment"), extensions: extension ? [extension] : ["*"] }],
     showsTagField: false,
   };
@@ -699,7 +700,7 @@ const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function*
   return yield* uploadRemoteFiles(remoteServers, serverId, files);
 });
 
-const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
+export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   input: ImportAttachmentsInput,

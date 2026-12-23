@@ -14,6 +14,7 @@ export const messages = {
   "chat.activity.cookingUp": "جارٍ تحضير شيء مفيد…",
   "chat.activity.status": "{name} يعمل: {label}",
   "chat.activity.waitingFor": "في انتظار {provider}…",
+  "chat.activity.startingProvider": "جارٍ تشغيل {provider}…",
   "chat.activity.backgroundWork": "في انتظار العمل في الخلفية…",
   "chat.activity.stopBackgroundWork": "إيقاف العمل في الخلفية",
   "chat.activity.waitingStatus": "{name} في انتظار {provider}",
@@ -210,6 +211,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} ينتظر انتهاء حد الاستخدام",
   "chat.awaiting.dismiss": "إخفاء هذه القائمة",
   "chat.awaiting.stop": "إيقاف",
+  "chat.awaiting.openChannel": "فتح القناة",
   "chat.waits.label": "الانتظارات المفتوحة",
   "chat.waits.title": {
     zero: "لا انتظارات مفتوحة",

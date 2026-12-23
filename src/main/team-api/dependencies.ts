@@ -726,6 +726,7 @@ export type TeamApiBrowser = Pick<
   | "dispatchViewInput"
   | "copyViewSelection"
   | "answerViewDialog"
+  | "answerViewFileChooser"
 >;
 export type TeamApiBrowserView = Pick<
   BrowserViewGateway,

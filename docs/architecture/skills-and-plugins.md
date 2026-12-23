@@ -44,12 +44,30 @@ folder that the agent's provider does not read. An agent keeps its workspace whe
 changes, so a skill in `.agents/skills` stops working after a change to Claude Code. A skill with a
 problem is not offered as a chat tag.
 
+A list holds at most 10,000 skills (`MAX_LISTED_SKILLS`). Only a folder with `SKILL.md` counts, and the
+folders that the agent's provider reads come first. These readers get less:
+
+- A joined server sends one WebRTC frame. A list that is too large loses descriptions first, then
+  rows (`src/backend/skill-list-limit.ts`). The Skills list (`skills-admin-v1`) also has a released
+  limit of 1,000 rows. Installed skills keep their place first, so a user can always turn them off or
+  remove them. Then come the skills of the workspace, the home folder, and the skills with a `problem`.
+  The app does not say that this list is cut.
+- A client without `skill-long-lists-v1` gets the first 200 skills of each folder, as before, because
+  older apps draw every row and stop responding with a longer list. The limit is for each folder, so
+  many home skills cannot push out the skills of the agent.
+- `read_agent` gives 500 skills, the first 200 with a description, and counts the rest in
+  `skillsNotShown`. The skill review reads the first 200 of each folder. Both go into a model prompt.
+
+The `$` menu and the Skills list draw 200 rows and add 200 when the user scrolls near the end. A search
+in the `$` menu looks in all skills.
+
 OpenBot does not show the home-directory folders in the Skills panel. They hold the host user's
 skills, which are the same for every agent, and each provider CLI changes its home-folder rules
 without notice. `~/.agents/skills` is the one exception, because it is the folder that the Agent
 Skills tools share, so every provider gets it. `src/backend/home-skills.ts` reads it and never writes
-to it; it lists each folder with a valid `SKILL.md`, at most 200. `homeSkills` in the provider
-descriptor says how each CLI gets these skills:
+to it; it lists each folder with a valid `SKILL.md`. A provider session gets at most 200 of them
+(`MAX_SESSION_HOME_SKILLS`); a chat tag names the path of the skill, so it also works for the others.
+`homeSkills` in the provider descriptor says how each CLI gets these skills:
 
 - `native`: the CLI reads the folder by itself. OpenBot gives it nothing.
 - `plugin` (Claude Code): `claudeHomeSkillPlugin` (`src/backend/claude-workspace-sandbox.ts`) makes a

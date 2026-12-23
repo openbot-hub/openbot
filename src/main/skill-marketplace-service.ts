@@ -45,7 +45,7 @@ import {
   withQuotedFrontmatter,
 } from "./local-skill-library";
 import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
-import { listFolderSkills, listHomeFolderSkills } from "./skill-folder-discovery";
+import { listFolderSkills, listHomeFolderSkills, MAX_LISTED_SKILLS } from "./skill-folder-discovery";
 import {
   FINDER_METADATA_FILE,
   inspectSkillFile,
@@ -280,7 +280,7 @@ export class SkillMarketplaceService {
         );
       }
       const usableSlugs = new Set(installed.flatMap((skill) => (skill.problem ? [] : [skill.slug])));
-      const home = yield* listHomeFolderSkills(usableSlugs);
+      const home = yield* listHomeFolderSkills(usableSlugs, Math.max(0, MAX_LISTED_SKILLS - installed.length));
       const homeSlugs = new Set(home.map((skill) => skill.slug));
       return [...installed.filter((skill) => !(skill.problem && homeSlugs.has(skill.slug))), ...home].sort((a, b) =>
         a.name.localeCompare(b.name),

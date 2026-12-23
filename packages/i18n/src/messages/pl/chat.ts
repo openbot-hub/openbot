@@ -14,6 +14,7 @@ export const messages = {
   "chat.activity.cookingUp": "Przygotowywanie czegoś przydatnego…",
   "chat.activity.status": "{name} pracuje: {label}",
   "chat.activity.waitingFor": "Czekam na {provider}…",
+  "chat.activity.startingProvider": "Uruchamianie {provider}…",
   "chat.activity.backgroundWork": "Czekam na pracę w tle…",
   "chat.activity.stopBackgroundWork": "Zatrzymaj pracę w tle",
   "chat.activity.waitingStatus": "{name} czeka na {provider}",
@@ -181,6 +182,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} czeka na limit użycia",
   "chat.awaiting.dismiss": "Ukryj tę listę",
   "chat.awaiting.stop": "Zatrzymaj",
+  "chat.awaiting.openChannel": "Otwórz kanał",
   "chat.waits.label": "Otwarte oczekiwania",
   "chat.waits.title": {
     one: "{count} otwarte oczekiwanie",

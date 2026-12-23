@@ -503,7 +503,7 @@ async function prepareConfigs(app: string, vars: Record<string, string>) {
   const configs = new Map<Mode, string>();
   for (const mode of modes) {
     const config = join(directory, `worker-${mode}.json`);
-    const modeVars = { ...vars, APPS_D1_MODE: mode };
+    const modeVars = { ...vars, HOST_D1_MODE: "off", APPS_D1_MODE: mode };
     await writeFile(
       config,
       JSON.stringify({

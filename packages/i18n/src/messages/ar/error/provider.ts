@@ -141,6 +141,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "اسم الترويسة طويل جدًا.",
   "error.provider.headerNameDuplicate": "توجد ترويستان بالاسم نفسه.",
   "error.provider.headerValueInvalid": "قيمة الترويسة مفقودة أو طويلة جدًا.",
+  "error.provider.headerValueCharacter": "تحتوي قيمة ترويسة على حرف لا يسمح به HTTP.",
   "error.provider.headerValueMissing": "تحتاج الترويسة {name} إلى قيمة.",
   "error.provider.apiKeyTooLong": "مفتاح API طويل جدًا.",
   "error.provider.localOnly": "لا يمكن تغيير المزوّدين إلا على الحاسوب الذي يشغّل الوكلاء.",
@@ -256,6 +257,8 @@ export const messages = {
     "لم تقبل نقطة النهاية «{provider}» على {host} الاتصال، أو أغلقته. تأكد من أن خادمها يعمل وأن جدار الحماية أو الوكيل لا يحظرها. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointCertificate":
     "لا يثق الكمبيوتر الذي يشغّل OpenBot بشهادة الأمان لنقطة النهاية «{provider}» على {host}. في إعدادات الخادم ← المزوّدون، استخدم عنوانًا له شهادة موثوقة، أو أضف الشهادة إلى ذلك الكمبيوتر. ثم أعد المحاولة.\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "لم تجد نقطة النهاية «{provider}» على {host} هذا النموذج أو عنوان الطلب. في إعدادات الخادم ← المزوّدون، تحقق من URL الأساسي ومعرّف النموذج لـ«{provider}». أو اختر نموذجًا آخر. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointUnreachable":
     "تعذّر على OpenBot الاتصال بنقطة النهاية «{provider}» على {host}. تحقق من URL الأساسي في إعدادات الخادم ← المزوّدون، ومن اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot. ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -294,6 +297,8 @@ export const messages = {
   "error.provider.opencodeProviderFailed":
     "فشل مزوّد النموذج من جهته. اتصالك ليس السبب. أعد المحاولة لاحقًا أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeModelUnavailable": "هذا النموذج غير متاح لك. اختر نموذجًا آخر لهذا الوكيل.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "لم يجد مزوّد النموذج هذا النموذج أو عنوان الطلب. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "انقطع رد النموذج أو لم يكن صالحًا. أرسل رسالتك مرة أخرى أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeOutputLimit":
@@ -562,6 +567,8 @@ export const messages = {
     "أصبحت هذه الدردشة كبيرة جدًا بحيث لا يمكن إرسالها إلى النموذج. غالبًا ما تسبب الصور في الدردشة ذلك. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
   "error.provider.opencodeSessionRejected":
     "رفض OpenCode الطلب ولم يذكر السبب. قد يحدث هذا في دردشة طويلة أو بعد تغيير النموذج. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا مختلفًا أو مستوى جهد أقل.",
+  "error.provider.opencodeRequestRefused":
+    "رفض مزوّد النموذج هذه الدردشة. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. إذا ظهر هذا الخطأ مرة أخرى، فأرسل رسالتك في سلسلة جديدة، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeInputRefused":
     "رفض النموذج محتوى هذه الدردشة ولم يذكر السبب. قد يسبب ذلك ملف في الدردشة، مثل ملف PDF أو صورة. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. أرسل رسالتك مرة أخرى بدون الملف، أو اختر نموذجًا مختلفًا.",
   "error.provider.opencodeImageRequestCancelled":

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { mkdir, mkdtemp, open, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -24,7 +24,7 @@ import { attachmentCall } from "../src/backend/attachment-effects";
 import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
@@ -716,6 +716,7 @@ const SCENARIOS = [
   "hidden-code-field",
   "no-scripts",
   "late-draw",
+  "upload-quota",
 ];
 
 void main().catch((error) => {
@@ -833,6 +834,8 @@ async function main(): Promise<void> {
           await runLateDrawScenario(browser, origin);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
+        } else if (scenario === "upload-quota") {
+          await runChatUploadQuotaScenario(browser, origin, temporaryRoot);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -975,6 +978,27 @@ async function main(): Promise<void> {
     if (!requestedImage.contentItems.some((item) => item.type === "inputImage")) {
       throw new Error("A requested snapshot image was skipped.");
     }
+    for (const image of ["always", "auto"]) {
+      const result = await callBrowserTool(
+        browser,
+        "snapshot",
+        { tabId: v2Tab.id, image, full: true },
+        { readsOnlyText: true },
+      );
+      const payload = toolTextPayload(result);
+      const note = payload?.image;
+      if (
+        !result.success ||
+        result.contentItems.some((item) => item.type === "inputImage") ||
+        !Array.isArray(payload?.elements) ||
+        !isDynamicRecord(note) ||
+        note.included !== false ||
+        note.reason !== TEXT_ONLY_MODEL_IMAGE_NOTE
+      ) {
+        throw new Error(`A snapshot with image ${image} for a text-only model is wrong: ${JSON.stringify(note)}`);
+      }
+    }
+    process.stdout.write("BrowserHost: snapshots for a text-only model passed.\n");
     const v2Elements = v2Snapshot.elements.filter(isDynamicRecord);
     if (!v2Elements.some((element) => element.name === "Shadow action")) {
       throw new Error("V2 snapshot did not pierce shadow DOM.");
@@ -1750,6 +1774,7 @@ async function main(): Promise<void> {
       throw new Error("V2 frame upload input identity changed between CDP sessions.");
     }
     await runStagedUploadScenario(browser, v2Tab.id, v2Contents, uploadPath, join(temporaryRoot, "missing-upload.txt"));
+    await runChatUploadQuotaScenario(browser, origin, temporaryRoot);
     await runCauseEffect(browser.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 220, height: 560 } }));
     const narrowFillEnvironment = await callBrowserTool(browser, "set_environment", {
       tabId: v2Tab.id,
@@ -4703,6 +4728,106 @@ async function runStagedUploadScenario(
   }
 }
 
+async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, temporaryRoot: string): Promise<void> {
+  const mebibyte = 1024 * 1024;
+  const root = await mkdtemp(join(temporaryRoot, "chat-upload-quota-"));
+  const previousActiveTabId = browser.activeTabId;
+  const uploads = new BrowserUploads({
+    browser,
+    attachments: {
+      openSources: (_agentId, paths) =>
+        attachmentCall(() =>
+          Promise.all(paths.map(async (path) => ({ path, handle: await open(path, constants.O_RDONLY) }))),
+        ),
+    },
+    isStopping: () => false,
+    hasTakeover: () => false,
+  });
+  const retained: Promise<void>[] = [];
+  const stopRetaining = browser.onChanged((tabs) => {
+    retained.push(runCauseEffect(uploads.retainTabs(tabs)));
+  });
+  const makeFile = async (name: string, bytes: number) => {
+    const path = join(root, name);
+    await writeFile(path, "");
+    await truncate(path, bytes);
+    return path;
+  };
+  const chats = {
+    a: { threadId: "quota-chat-a", agentId: "quota-agent-a" },
+    b: { threadId: "quota-chat-b", agentId: "quota-agent-b" },
+  };
+  const opened: string[] = [];
+  const openChatTab = async (chat: { threadId: string; agentId: string }) => {
+    const tab = await runCauseEffect(browser.open(`${origin}/v2`, chat.threadId, chat.agentId));
+    opened.push(tab.id);
+    return tab.id;
+  };
+  const upload = (chat: { threadId: string; agentId: string }, tabId: string, path: string) => {
+    browserToolCall += 1;
+    return runCauseEffect(
+      uploads.uploadFiles(chat.agentId, {
+        threadId: chat.threadId,
+        turnId: `chat-upload-quota-${browserToolCall}`,
+        callId: `chat-upload-quota-call-${browserToolCall}`,
+        ownerAgentId: chat.agentId,
+        namespace: "openbot_browser",
+        tool: "upload_files",
+        arguments: { tabId, target: { kind: "css", selector: 'input[aria-label="Files"]' }, paths: [path] },
+      }),
+    );
+  };
+  try {
+    const otherTabs = [await openChatTab(chats.b), await openChatTab(chats.b), await openChatTab(chats.b)];
+    const otherFiles = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map((index) => makeFile(`other-${index}.mp4`, 98 * mebibyte)),
+    );
+    const otherPlan = [0, 0, 1, 1, 2];
+    for (const [index, tabIndex] of otherPlan.entries()) {
+      const result = await upload(chats.b, otherTabs[tabIndex] ?? "", otherFiles[index] ?? "");
+      if (!result.success)
+        throw new Error(`Another chat could not stage its upload ${index + 1}: ${toolError(result)}`);
+    }
+    const ownTab = await openChatTab(chats.a);
+    const ownFile = await makeFile("own.mp4", 31 * mebibyte);
+    const ownUpload = await upload(chats.a, ownTab, ownFile);
+    if (!ownUpload.success) {
+      throw new Error(`The uploads of another chat blocked this chat's upload: ${toolError(ownUpload)}`);
+    }
+    const fullChat = await upload(chats.b, otherTabs[2] ?? "", otherFiles[5] ?? "");
+    if (fullChat.success || !toolError(fullChat).includes("close the tabs of this chat")) {
+      throw new Error(`A chat over its upload limit did not get the chat limit error: ${toolError(fullChat)}`);
+    }
+    let personPaths: string[] = [];
+    await runCauseEffect(
+      uploads.assignPersonFiles(
+        otherTabs[2] ?? "",
+        [{ path: ownFile, name: "person.mp4", size: 31 * mebibyte }],
+        (paths) =>
+          Effect.sync(() => {
+            personPaths = paths;
+          }),
+      ),
+    );
+    if (personPaths.length !== 1) throw new Error("A full chat stopped the upload of a person.");
+    await runCauseEffect(browser.close(otherTabs[0] ?? ""));
+    await Promise.all(retained);
+    const afterClose = await upload(chats.b, otherTabs[2] ?? "", otherFiles[5] ?? "");
+    if (!afterClose.success) {
+      throw new Error(`Closing a chat tab did not free its upload space: ${toolError(afterClose)}`);
+    }
+    process.stdout.write("BrowserHost: chat upload quota scenario passed.\n");
+  } finally {
+    stopRetaining();
+    for (const tabId of opened) await runCauseEffect(browser.close(tabId));
+    if (previousActiveTabId && browser.listTabs().some((tab) => tab.id === previousActiveTabId)) {
+      await runCauseEffect(browser.activate(previousActiveTabId));
+    }
+    await runCauseEffect(uploads.dispose());
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 async function runEvaluationScenario(browser: BrowserHost, tabId: string, v2Contents: WebContents): Promise<void> {
   const evaluated = await callBrowserTool(browser, "evaluate", {
     tabId: tabId,
@@ -4757,6 +4882,9 @@ async function runEvaluationScenario(browser: BrowserHost, tabId: string, v2Cont
   });
   if (neverSettlingEvaluation.success || !toolError(neverSettlingEvaluation).includes("timed out")) {
     throw new Error("V2 page evaluation did not bound a promise the page never settles.");
+  }
+  if (!toolError(neverSettlingEvaluation).includes("can still be running: check the page before you run it again")) {
+    throw new Error(`V2 page evaluation timeout gave no next step: ${toolError(neverSettlingEvaluation)}`);
   }
   const evaluationAfterFailure = await callBrowserTool(browser, "evaluate", {
     tabId: tabId,

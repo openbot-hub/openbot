@@ -189,6 +189,7 @@ import { flushMainLog, startMainLog } from "./provider-log";
 import { notifyRemoteControlStarted } from "./remote-control-question";
 import { watchRemoteHostDirectory } from "./remote-server-host-directory";
 import { predatesRemoteChatContent } from "./remote-server-summaries";
+import { holdRendererEntry } from "./renderer-entry-hold";
 import { createRendererForwarders } from "./renderer-forwarders";
 import { sendToRenderer } from "./renderer-ipc";
 import { holdRoutinesOverRestart, ROUTINE_HOLD_FILE } from "./routine-hold-file";
@@ -207,7 +208,12 @@ import {
   writeStartHalt,
 } from "./server-start-halt";
 import { applyServerTimezone, SERVER_TIMEZONE_PREFERENCE_FILE } from "./server-timezone-preference-store";
-import { configureContentSecurityPolicy, configureRendererPermissions } from "./session-configuration";
+import {
+  configureApplicationProtocol,
+  configureContentSecurityPolicy,
+  configureRendererPermissions,
+  RENDERER_ROOT,
+} from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
 import {
@@ -1775,6 +1781,11 @@ if (!hasSingleInstanceLock) {
         );
       const mainWindow = windows.openMainWindow();
       recovery?.close();
+      const loadsRendererEarly =
+        !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
+      const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
+      configureApplicationProtocol(rendererEntryHold);
+      const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({
         mainWindow,
@@ -2231,7 +2242,8 @@ if (!hasSingleInstanceLock) {
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       reconcileDynamicIsland();
-      await windows.loadRenderer(mainWindow);
+      earlyRenderer?.release();
+      await (earlyRenderer ? earlyRenderer.loaded : windows.loadRenderer(mainWindow));
       performance.mark("openbot:renderer-loaded");
       startAttempts?.finished();
       built.startup?.rendererLoaded();

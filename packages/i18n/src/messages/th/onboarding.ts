@@ -124,8 +124,10 @@ export const messages = {
   "onboarding.chat.name": "ให้ฉันเรียกคุณว่าอะไรดี",
   "onboarding.chat.placeholder": "ชื่อ (ไม่บังคับ)",
   "onboarding.chat.greet": "ยินดีที่ได้รู้จัก คุณ{name}!",
-  "onboarding.history.privacy": "ฉันใช้แพ็กเกจของคุณได้ และจะดูแชตล่าสุดในคอมพิวเตอร์เครื่องนี้เพื่อแนะนำผู้ช่วย AI ข้อมูลจะอยู่ในเครื่องนี้เท่านั้น",
+  "onboarding.history.privacy":
+    "ฉันใช้แพ็กเกจของคุณได้ AI ของแพ็กเกจจะอ่านแชตล่าสุดจากคอมพิวเตอร์เครื่องนี้ด้วย เพื่อสร้างผู้ช่วย AI ให้คุณ โดยไม่ส่งให้ใครอื่น",
   "onboarding.history.question": "ให้ฉันเพิ่มใครในทีมของคุณบ้าง",
+  "onboarding.history.preparing": "กำลังเตรียมทีมของคุณ…",
   "onboarding.history.found": "ฉันเลือกจากแชตล่าสุดของคุณใน {provider} เอเจนต์แต่ละตัวคือผู้ช่วย AI สำหรับงานหนึ่งประเภท",
   "onboarding.history.mixed": "ฉันเลือกจากแชตล่าสุดของคุณใน {provider} และเป้าหมายของคุณ",
   "onboarding.history.empty": "แชตล่าสุดของคุณใน {provider} ไม่มีรูปแบบที่ชัดเจน ฉันจึงเลือกตามเป้าหมายของคุณ",

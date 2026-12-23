@@ -393,6 +393,7 @@ export const messages = defineMessages("settings", {
   "settings.notch.xwayland.title": "Restart needed",
   "settings.notch.xwayland.description":
     "On Wayland, OpenBot must use XWayland to show the Dynamic Island above other apps. Until then, the island does not show.",
+  "settings.notch.xwayland.unsupportedTitle": "Not shown on this desktop",
   "settings.notch.xwayland.unsupported": "On this Wayland desktop, the Dynamic Island cannot show above other apps.",
   "settings.notch.xwayland.restart": "Restart",
   "settings.notch.idle.title": "Show idle island",

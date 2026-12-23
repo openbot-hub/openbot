@@ -106,8 +106,13 @@ to the thinking group. The rule applies only when the model name in `message_sta
 `CLAUDE_THINKING_UPDATE_MODELS`; add each new model that sends these updates. It does not apply when a settings file
 that the query loads sets `showThinkingSummaries: true`, because private reasoning then also has text and looks the
 same. For this reason OpenBot does not request thinking summaries. The history import leaves out a thinking block that
-the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
-CLI.
+the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
+tests this with a stand-in CLI.
+
+Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
+Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
+in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
+rows for the Classic style and for channels.
 
 Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
 example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
@@ -622,6 +627,14 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
   An agent delete sends `thread/archive` after the unsubscribe: Codex ends the thread before it answers,
   so Windows can remove the workspace (#6266).
+- When an agent thread is archived (Archive, `close_task` or an automatic archive), OpenBot also archives its
+  Codex session (`ThreadLifecycle.archiveCodexSession`), so the session leaves the Codex list and its writer lock
+  ends (#37080). Work in the agent's other threads does not delay it. A Codex archive ends the subagents and
+  the background terminals of the thread. So a session with one of them stays open (`archiveEndsWork`), and the
+  idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
+  until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
+  next Codex session start or resume tries again. It drops the archive if the session has a turn that started
+  later. A restore also drops it, and the next turn sends `thread/unarchive`.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
@@ -748,6 +761,12 @@ it, and the thread then compacts as before.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+
+Claude Code keeps the skills that an agent opened in the memory of its process, and adds their text
+again after a compaction. A new process, after an idle release or for the background copy, does not
+know the skills that an earlier process opened. A `SessionStart` hook (`src/backend/claude-lost-skills.ts`)
+reads their names from the transcript after a compaction and tells the agent to open them again. It
+leaves out the skills that Claude Code restores itself.
 
 The design uses Hermes's on-demand discovery, stable instruction ordering, and bounded local
 history recall as references. OpenBot retains each native provider's session and compaction rules.
@@ -1230,6 +1249,8 @@ user saves or removes a key. The store writes a change to disk before it changes
 failed write changes neither. `ProviderRuntime.changeProviderCredential` applies a key change inside
 the provider's serialized connection command. It refuses a provider that is running a turn, holds
 deliveries while it writes, and reports success only after a new process runs with the new key.
+Claude is the exception: its key also changes during turns, with no hold
+([`claude-api-key-v1`](servers.md)).
 
 OpenCode reports OpenCode Zen and OpenCode Go as a single catalog, on the separate endpoints
 `opencode.ai/zen/v1` and `opencode.ai/zen/go/v1`, and OpenBot supports only Go. The saved key goes
@@ -1268,6 +1289,19 @@ text model or a DeepSeek or Anthropic key, does not keep the tools: OpenCode wou
 Zen image model, and the image job would fail with "Invalid credential" (#17402). Checked with the
 real OpenCode 2.4.2 and the catalogs of 2.4.2 and 2.2.5. `test:opencode-expired-key` checks the
 config with a seeded catalog and with no catalog.
+
+OpenCode replaces a picture for a model that reads only text with "ERROR: Cannot read image (this
+model does not support image input). Inform the user.", and the agent then reported that error
+(#25673). So `AcpAgentClient` replaces the pictures of an OpenBot tool result with a neutral note
+when the model of the thread reads only text, and a browser `snapshot` takes no picture.
+`openCodeModelReadsOnlyText` reads the inputs from the newest `models-dev:v<N>:catalog` row of
+`opencode.db` (a JSON `body` up to `v4`, a gzip and base64 `base` in later versions), or from
+`models.json` for OpenCode 1.x. The row is up to 16 MB, so a worker thread reads it, once for each
+catalog digest. An input such as `image/png` counts as an image. The picture stays when OpenBot does
+not know the inputs, when a global OpenCode config or the project's `opencode.json` sets the model,
+for a subagent, which can have its own model, and for LM Studio and Ollama models, whose inputs come
+from the local server. A failed read is tried again after 1 minute. A saved custom provider uses its own Accepts setting.
+`smoke:opencode-agent` checks a built-in text-only model with a real OpenCode.
 
 OpenCode first lists the models of a cached or built-in catalog and fetches the new catalog in the
 background, about 3 s later. A first start of OpenCode 2.2.5 listed 80 of 88 models. The OpenCode
@@ -1312,6 +1346,12 @@ there; OpenCode 2 copies it into the `credential` table once. A 401 or 403 tries
 answers 403 for a key with no Go subscription. The
 database is opened read-only with a 100 ms busy timeout, because Effect cannot interrupt a blocked
 SQLite call. `scripts/opencode-go-usage-e2e.ts` covers it.
+The OpenCode Go, Cursor and Kimi usage requests run in the OpenBot process, not in the CLI, and Node's
+`fetch` ignores the proxy variables that the CLI obeys. So behind a proxy chat worked and the usage row
+showed that it could not read usage (#26974). `withUsageFetch` (`src/backend/usage-fetch.ts`) sends them
+through the proxy of the app environment, with the dispatcher and the rules of the API key checks
+(`proxyDispatcher` in `src/backend/provider-api-key-checks.ts`). With no proxy for the request, it is the
+plain `fetch` as before.
 
 `PREFERRED_MODEL_ORDER` (in the same file) reorders that catalog, because a provider with no
 `defaultProviderModel` runs the first model of its list and OpenCode reports the third-party
@@ -1399,6 +1439,13 @@ plugin gives `opencode-go` an `integrationID` that has no row, so OpenCode uses 
 plugin has no key in it, and OpenBot does not change OpenCode's own row: an OpenCode in a terminal
 keeps its key, and that key works in OpenBot again after the user removes the saved key. OpenCode 1
 has no such row and gets no plugin. A custom provider with the ID `opencode-go` gets none either.
+
+When the user is signed in to an OpenCode account (a `credential` row for `opencode`), OpenCode takes
+the `opencode-go` provider from that account and ties it to the sign-in with `sourceConnection`. It
+hides a provider whose `sourceConnection` is not the active connection of its `integrationID`. So the
+plugin does not only change the `integrationID`: it adds the provider again with the same data and
+models and with no `sourceConnection`, and without the `x-org-id` header of the account, which names
+the workspace of the sign-in and not that of the saved key (#37284).
 `scripts/opencode-saved-go-key-e2e.ts` drives a real OpenCode (`OPENBOT_REAL_OPENCODE_PATH`), checked
 with 2.2.5, 2.4.5 and 2.6.7.
 

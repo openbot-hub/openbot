@@ -172,6 +172,7 @@ import {
   type RequestId,
   type ResponseDecoder,
   type RpcError,
+  TEXT_ONLY_MODEL_IMAGE_NOTE,
   type ThreadItem,
 } from "./protocol";
 import {
@@ -747,6 +748,7 @@ export interface AcpProviderOptions {
   encodesModelIds?: "whole" | "afterProvider";
   customEndpoint?: (modelId: string | null) => AcpCustomEndpoint | null;
   localModel?: (modelId: string | null) => boolean;
+  modelReadsOnlyText?: (modelId: string, cwd: string) => Effect.Effect<boolean>;
   savedKey?: (modelId: string | null) => boolean;
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
@@ -814,6 +816,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   get provisionalAnswers(): boolean {
     return this.#flavor.streamAnswerBeforePromptReturns === true && !this.#flavor.promptOpenForBackgroundTasks;
   }
+
+  mcpToolCallLimitMs(): number | undefined {
+    return this.#flavor.mcpToolCallLimitMs;
+  }
+
   get provider(): AgentProvider {
     return this.options.provider;
   }
@@ -1855,7 +1862,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           const firstRead = this.#firstModelListAt === null;
           const listedSince = this.#firstModelListAt ?? Date.now();
           this.#firstModelListAt = listedSince;
-          const discovery = yield* Effect.result(this.#discoverModels(timeoutMs));
+          const discovery = yield* Effect.result(
+            this.#discoverModels(
+              timeoutMs,
+              !firstRead && this.#agentIsSince(this.#flavor.unlistedModelReloadsListSince),
+            ),
+          );
           const missing =
             Result.isSuccess(discovery) &&
             discovery.success.length === 0 &&
@@ -2098,9 +2110,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #discoverModels = Effect.fn("AcpAgentClient.discoverModels")(function* (
     this: AcpAgentClient,
     timeoutMs?: number,
+    reload = false,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
     const [listed, additional] = yield* Effect.all(
-      [this.#configuration.discoverModels(timeoutMs), this.options.additionalModels?.() ?? Effect.succeed([])],
+      [this.#configuration.discoverModels(timeoutMs, reload), this.options.additionalModels?.() ?? Effect.succeed([])],
       { concurrency: "unbounded" },
     );
     if (listed.length === 0) return listed;
@@ -4989,6 +5002,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread !== undefined && this.options.localModel?.(thread.currentModelId) === true;
   }
 
+  readsOnlyText(externalThreadId: string): Effect.Effect<boolean> {
+    const thread = this.#threads.get(externalThreadId);
+    if (!thread?.currentModelId || !this.options.modelReadsOnlyText) return Effect.succeed(false);
+    return this.options.modelReadsOnlyText(thread.currentModelId, thread.cwd);
+  }
+
   #modelRetryStatus(
     thread: AcpThread,
     retry: { attempt: number; cause: AcpRetryCause; connection?: AcpConnectionFailure },
@@ -5053,6 +5072,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ? `${turn.text ? update.content.text.slice(0, update.content.text.length - body.length) : ""}${body.slice(reasoningBlock.length)}`
         : update.content.text;
       if (this.#flavor.noiseChunk?.test(update.content.text)) return;
+      if (turn.stallCancel !== null && this.#flavor.stallCancelNotice?.test(update.content.text)) return;
       if (this.#flavor.signInLostChunk?.test(update.content.text)) {
         turn.receivedOutput = true;
         turn.signInLost = true;
@@ -6054,7 +6074,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #sendsBackgroundTurns(kind: "tasks" | "jobs"): boolean {
-    const since = this.#flavor.backgroundTurnsSentSince?.[kind];
+    return this.#agentIsSince(this.#flavor.backgroundTurnsSentSince?.[kind]);
+  }
+
+  #agentIsSince(since: string | undefined): boolean {
     const version = this.#initialization?.agentInfo?.version;
     return (
       since !== undefined && typeof version === "string" && isVersion(version) && compareReleases(version, since) >= 0
@@ -6590,6 +6613,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ...(turn.failureCause === null && this.#flavor.continuesAfterWork?.(error)
             ? { continuesAfterWork: true }
             : {}),
+          ...(this.#flavor.refusedRequest?.(error, message, detail) ? { refusedRequest: true } : {}),
         },
       });
     }
@@ -7126,6 +7150,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
       turn.quietNoUpdate = false;
+    if (!subagent && holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
     return yield* providerSync(() => result);
   });
 
@@ -7426,6 +7451,20 @@ function endsQuiet(result: DynamicToolResult): boolean {
   }
 }
 
+function holdsImage(result: DynamicToolResult): boolean {
+  return result.contentItems.some((item) => item.type === "inputImage");
+}
+
+function withoutImages(result: DynamicToolResult): DynamicToolResult {
+  return {
+    ...result,
+    contentItems: [
+      ...result.contentItems.filter((item) => item.type !== "inputImage"),
+      { type: "inputText", text: TEXT_ONLY_MODEL_IMAGE_NOTE },
+    ],
+  };
+}
+
 function isDynamicToolResult(value: unknown): value is DynamicToolResult {
   return (
     isRecord(value) &&
@@ -7672,7 +7711,9 @@ function acpRequestCause(
   const status = dataHttpStatus(error.data);
   const structured =
     flavor.failureCause?.(error, answer, endpoint) ?? (status === null ? null : httpStatusCause(status));
-  const cause = structuredCause(structured, textCause(classifyFailure(failureText(error)), sentence));
+  const text = textCause(classifyFailure(failureText(error)), sentence);
+  const cause =
+    structured !== null && flavor.keepsFailureCause?.(error, text) ? structured : structuredCause(structured, text);
   if (cause !== "unknown") return cause;
   if (error.code === -32600 || error.code === -32601 || error.code === -32602) return "invalid_request";
   if (error.code === -32002) return "not_found";

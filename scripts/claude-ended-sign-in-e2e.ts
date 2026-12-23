@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  type AgentBackupModels,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
+import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
+import { teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
+import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
@@ -28,12 +35,41 @@ const executable = join(root, "claude");
 const refusalFile = join(root, "refusal");
 const servedFile = join(root, "served.json");
 const sessionLog = join(root, "claude-sessions.log");
+const heldTurnEnd = join(root, "held-turn-end");
 for (const name of Object.keys(process.env)) if (/^(ANTHROPIC|CLAUDE)/.test(name)) delete process.env[name];
 process.env.HOME = home;
 process.env.CLAUDE_CONFIG_DIR = claudeHome;
 process.env.OPENBOT_CLAUDE_PATH = executable;
 mkdirSync(home, { recursive: true });
 mkdirSync(claudeHome, { recursive: true });
+
+plugin({
+  name: "claude-ended-sign-in-electron-boundary",
+  setup(build) {
+    class Inert {}
+    build.module("electron", () => ({
+      loader: "object",
+      exports: {
+        app: { getPath: () => tmpdir(), getVersion: () => "0.0.0-e2e", isPackaged: false, on: () => undefined },
+        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
+        MessageChannelMain: class extends Inert {},
+        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
+        clipboard: {},
+        dialog: {},
+        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
+        nativeImage: {},
+        net: {},
+        powerMonitor: { on: () => undefined },
+        safeStorage: { isEncryptionAvailable: () => false },
+        screen: {},
+        session: {},
+        shell: { openExternal: async () => undefined },
+        systemPreferences: {},
+        webContents: { getAllWebContents: () => [] },
+      },
+    }));
+  },
+});
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -42,6 +78,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
+const { routeProviders } = await import("../src/main/team-api/route-providers");
 
 const FAKE_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -102,23 +139,30 @@ process.stdin.on("data", (chunk) => {
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...served().answer } } });
     } else if (message.type === "user") {
-      fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other", model }) + NL);
+      fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other", model, process: process.pid }) + NL);
+      const answer = () => {
       const missing = served().refused === model ? "There's an issue with the selected model (" + model + "). It may not exist or you may not have access to it." : null;
       const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
-      const refusal = local ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      const refusal = local || (key && key === served().acceptedKey) || (served().refusedKey && key !== served().refusedKey) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
       if (refusal !== null) {
-        write({ type: "assistant", error: missing ? "model_not_found" : "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+        write({ type: "assistant", error: missing ? "model_not_found" : served().refusalError ?? "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
           message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: refusal }],
             stop_reason: "stop_sequence", stop_sequence: "", usage: { input_tokens: 0, output_tokens: 0 } } });
         write({ type: "result", subtype: "success", is_error: true, result: refusal, session_id: sessionId, uuid: randomUUID(),
           duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
-        continue;
+        return;
       }
+      const text = JSON.stringify(message.message);
+      if (text.includes("BACKGROUND-")) write({ type: "system", subtype: "background_tasks_changed", session_id: sessionId, uuid: randomUUID(),
+        tasks: text.includes("BACKGROUND-START") ? [{ task_id: "task-1", task_type: "local_bash", description: "Watch" }] : [] });
       if (!local) write({ type: "assistant", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
         message: { id: randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(MODEL)}, content: [{ type: "text", text: "Done." }],
           stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
       write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
         duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+      };
+      if (!JSON.stringify(message.message).includes("HELD-")) { answer(); continue; }
+      const poll = setInterval(() => { if (fs.existsSync(${JSON.stringify(heldTurnEnd)})) { clearInterval(poll); answer(); } }, 20);
     }
   }
 });
@@ -129,6 +173,7 @@ interface TurnLog {
   readonly text: string;
   readonly key: "absent" | "saved" | "other";
   readonly model: string | null;
+  readonly process: number;
 }
 
 const report: { checks: { name: string; passed: boolean; detail?: unknown }[]; passed: boolean; error?: string } = {
@@ -142,6 +187,15 @@ function pass(name: string, condition: boolean, detail?: unknown) {
 }
 
 const unused = () => Effect.die(new Error("Not used by this check."));
+const OWNER = {
+  id: "owner",
+  username: "owner",
+  email: null,
+  name: null,
+  role: "owner" as const,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  disabled: false,
+};
 const browser: AgentBrowserHost = {
   listTabs: () => [],
   toolCanUseTab: () => false,
@@ -186,17 +240,99 @@ function turnsWith(text: string): TurnLog[] {
     .filter((turn) => turn.text.includes(text));
 }
 
-function writeSignIn(refreshToken: string) {
+function writeSignIn(refreshToken: string, folder = claudeHome) {
+  mkdirSync(folder, { recursive: true });
   writeFileSync(
-    join(claudeHome, ".claude.json"),
+    join(folder, ".claude.json"),
     JSON.stringify({ oauthAccount: { emailAddress: "owner@example.invalid", organizationUuid: "org-owner" } }),
   );
   writeFileSync(
-    join(claudeHome, ".credentials.json"),
+    join(folder, ".credentials.json"),
     JSON.stringify({
       claudeAiOauth: { accessToken: refreshToken, refreshToken, expiresAt: 0, subscriptionType: "max" },
     }),
   );
+}
+
+type KeyRouteService = InstanceType<typeof AgentService>;
+type KeyRouteCredentials = NonNullable<NonNullable<Parameters<typeof routeProviders>[1]>["providers"]>["credentials"];
+
+async function callKeyRoute(
+  path: string,
+  body: { provider: string; key?: string },
+  agents: KeyRouteService,
+  credentials: KeyRouteCredentials,
+) {
+  const notUsed = (): never => {
+    throw new Error("Not used by this check.");
+  };
+  const server = createServer((request, response) => {
+    const reply = (status: number, value: object | null) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(value));
+      return "handled" as const;
+    };
+    void routeProviders(
+      {
+        request,
+        response,
+        method: request.method ?? "GET",
+        url: new URL(request.url ?? "/", "http://127.0.0.1"),
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: new Set([PROVIDERS_ADMIN_CAPABILITY]),
+        member: OWNER,
+        token: "",
+        sessionId: "",
+        sessionExpiresAt: "",
+        fromChrome: false,
+        sentMessage: () => {},
+        agentLevel: notUsed,
+        json: reply,
+        empty: (status) => reply(status, null),
+      },
+      {
+        providers: {
+          service: agents,
+          credentials,
+          runtimes: {
+            getStatus: notUsed,
+            download: unused,
+            cancel: unused,
+            checkForUpdates: unused,
+            startKeyProviderCli: () => Effect.succeed(false),
+          },
+          customProviders: {
+            list: notUsed,
+            save: unused,
+            peerUpdate: unused,
+            peerHarnessUpdate: unused,
+            peerModelSettingsUpdate: unused,
+            remove: unused,
+            listUnreadable: notUsed,
+            removeUnreadable: unused,
+          },
+          pasteSignIn: false,
+        },
+      },
+    ).catch((error: unknown) => reply(500, { error: error instanceof Error ? error.message : String(error) }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+        ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, [PROVIDERS_ADMIN_CAPABILITY]),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.text() };
+  } finally {
+    server.close();
+  }
 }
 
 async function openService(name: string, startKey: string | null, startVariables: Record<string, string> = {}) {
@@ -219,6 +355,7 @@ async function openService(name: string, startKey: string | null, startVariables
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
       apiKey: (provider) => (provider === "claude" ? key : null),
+      accountKeys: { get: () => null, set: () => Effect.void },
       providerEnvironment: (provider) => (provider === "claude" ? variables : {}),
     },
     preferredProvider: "claude",
@@ -268,6 +405,40 @@ async function openService(name: string, startKey: string | null, startVariables
     send,
     lastNotice,
     create,
+    addPlanAccount: async () => {
+      const added = await runCauseEffect(accounts.create("claude"));
+      assert.ok(added, "No room for an added account.");
+      writeSignIn("rt-added", accounts.home(added));
+      return added.id;
+    },
+    keyRoute: (path: string, body: { provider: string; key?: string }) =>
+      callKeyRoute(path, body, agents, {
+        status: () => (key ? "saved" : "missing"),
+        set: (_provider, value) =>
+          Effect.sync(() => {
+            key = value;
+          }),
+        clear: () =>
+          Effect.sync(() => {
+            key = null;
+          }),
+      }),
+    startHeldTurn: async (agentId: string, text: string) => {
+      await rm(heldTurnEnd, { force: true });
+      const ended = agents.listQueue(agentId).deliveries.map((delivery) => delivery.id);
+      const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+      const deliveryId = receipt.deliveries.find((delivery) => !ended.includes(delivery.id))?.id;
+      assert.ok(deliveryId, `No delivery for "${text}".`);
+      await waitFor(`"${text}" to run`, () => turnsWith(text).length > 0);
+      return async () => {
+        writeFileSync(heldTurnEnd, "");
+        const delivery = await waitFor(`"${text}" to end`, () => {
+          const current = mailbox.getDelivery(deliveryId)?.delivery;
+          return current && (current.status === "completed" || current.status === "failed") ? current : null;
+        });
+        return { status: delivery.status, turns: turnsWith(text) };
+      };
+    },
     saveKey: (value: string) =>
       runCauseEffect(
         agents.changeProviderCredential("claude", () =>
@@ -915,6 +1086,352 @@ async function plansWithTheirOwnList() {
   }
 }
 
+const { apiKeySet, apiKeyClear } = PROVIDERS_ADMIN_ROUTES;
+const NEW_KEY = `${KEY}-new`;
+const LOST_WORK_NOTE = "This background work stopped";
+const keysOf = (turns: readonly TurnLog[]) => turns.map((turn) => turn.key).join();
+const processOf = (text: string) => turnsWith(text).at(-1)?.process;
+
+async function useApiKeyAccount(service: Service, agentId: string) {
+  await waitFor(
+    "the API key account to connect",
+    () => service.account(CLAUDE_API_KEY_ACCOUNT_ID)?.state === "connected",
+  );
+  await runCauseEffect(
+    service.agents.updateAgent({
+      agentId,
+      providerAccountId: CLAUDE_API_KEY_ACCOUNT_ID,
+      provider: "claude",
+      model: MODEL,
+    }),
+  );
+}
+
+async function keyInUseChangesDuringTurns() {
+  await rm(claudeHome, { recursive: true, force: true });
+  mkdirSync(claudeHome, { recursive: true });
+  const service = await openService("key-during-turns", KEY);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const busy = await service.create("Busy", "BUSY-FIRST");
+    const idle = await service.create("Idle", "IDLE-FIRST");
+    const watcher = await service.create("Watcher", "BACKGROUND-START");
+    let endHeld = await service.startHeldTurn(busy, "HELD-REPLACE");
+    const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    pass("The host saves a new Claude key while a turn runs", saved.status === 200, saved);
+    const next = await service.send(idle, "IDLE-NEXT");
+    pass(
+      "Another agent uses the new key at its next turn, while the first turn still runs",
+      next.status === "completed" && keysOf(next.turns) === "other" && service.claude()?.restartPending !== true,
+      next,
+    );
+    const background = await service.send(watcher, "BACKGROUND-END");
+    pass(
+      "A conversation with background work keeps its process until that work ends",
+      keysOf(background.turns) === "saved" && processOf("BACKGROUND-END") === processOf("BACKGROUND-START"),
+      background,
+    );
+    const afterBackground = await service.send(watcher, "WATCHER-NEXT");
+    pass("The conversation then uses the new key", keysOf(afterBackground.turns) === "other", afterBackground);
+    const held = await endHeld();
+    pass(
+      "The running turn finishes on the old key",
+      held.status === "completed" && keysOf(held.turns) === "saved",
+      held,
+    );
+    const busyNext = await service.send(busy, "BUSY-NEXT");
+    pass(
+      "The first agent uses the new key at its next turn",
+      busyNext.status === "completed" && keysOf(busyNext.turns) === "other",
+      busyNext,
+    );
+    const same = await service.send(busy, "BUSY-SAME");
+    pass("A conversation on the new key keeps its process", processOf("BUSY-SAME") === processOf("BUSY-NEXT"), same);
+
+    endHeld = await service.startHeldTurn(busy, "HELD-REFUSED");
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    writeFileSync(refusalFile, KEY_REFUSED);
+    const refused = await endHeld();
+    await rm(refusalFile, { force: true });
+    pass(
+      "A refusal of the old key does not mark the new key",
+      refused.status === "failed" && ownRow(service).state === "connected",
+      { refused, row: ownRow(service) },
+    );
+    const afterRefusal = await service.send(busy, "BUSY-AFTER-REFUSAL");
+    pass(
+      "The next turn runs at once on the new key after the old key was refused",
+      afterRefusal.status === "completed" && keysOf(afterRefusal.turns) === "saved",
+      afterRefusal,
+    );
+    await runCauseEffect(
+      service.agents.sendQueuedMessage({ agentId: idle, text: "IDLE-SCRIPT", clientMessageId: "automation:idle" }),
+    );
+    await waitFor("an automatic message to run on the new key", () => turnsWith("IDLE-SCRIPT").length > 0);
+    pass(
+      "An automatic message also runs at once",
+      keysOf(turnsWith("IDLE-SCRIPT")) === "saved",
+      turnsWith("IDLE-SCRIPT"),
+    );
+    await service.send(watcher, "BACKGROUND-START-ON-OLD-KEY");
+    endHeld = await service.startHeldTurn(busy, "HELD-DEAD-KEY");
+    await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    writeFileSync(servedFile, JSON.stringify({ acceptedKey: NEW_KEY }));
+    writeFileSync(refusalFile, KEY_REFUSED);
+    const onDeadKey = await service.send(watcher, "WATCHER-ON-DEAD-KEY");
+    await waitFor("the agent to hear about the work that stopped", () => turnsWith(LOST_WORK_NOTE).length > 0);
+    const recovered = await service.send(watcher, "WATCHER-RECOVERED");
+    pass(
+      "A chat with background work leaves a refused old key after one failed turn, and the agent hears what stopped",
+      onDeadKey.status === "failed" &&
+        keysOf(onDeadKey.turns) === "saved" &&
+        keysOf(turnsWith(LOST_WORK_NOTE)) === "other" &&
+        recovered.status === "completed" &&
+        keysOf(recovered.turns) === "other" &&
+        ownRow(service).state === "connected",
+      { onDeadKey, note: turnsWith(LOST_WORK_NOTE), recovered },
+    );
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await endHeld();
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    await waitFor("Claude to be available on the first key", () => service.claude()?.state === "available");
+
+    endHeld = await service.startHeldTurn(idle, "HELD-NEW-REFUSED");
+    writeFileSync(refusalFile, KEY_REFUSED);
+    await endHeld();
+    pass(
+      "A refusal of the new key marks the account",
+      showsRefusal(service, sourceText("error.provider.accountKeySignedOut", { provider: "Claude" })),
+      ownRow(service),
+    );
+    await rm(refusalFile, { force: true });
+    await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    await waitFor("Claude to be available again", () => service.claude()?.state === "available");
+
+    endHeld = await service.startHeldTurn(busy, "HELD-REMOVE");
+    const cleared = await service.keyRoute(apiKeyClear, { provider: "claude" });
+    pass(
+      "The host removes the Claude key while a turn runs, and shows the account as signed out",
+      cleared.status === 200 && ownRow(service).state === "signed-out" && service.claude()?.restartPending === true,
+      { cleared, row: ownRow(service) },
+    );
+    await runCauseEffect(service.agents.refreshProviders({ automatic: false }));
+    const withoutKey = await runCauseEffect(service.agents.sendMessage({ agentId: idle, text: "IDLE-NO-KEY" })).then(
+      () => "sent",
+      () => "refused",
+    );
+    const removed = await endHeld();
+    pass(
+      "The running turn finishes after the key is removed",
+      removed.status === "completed" && keysOf(removed.turns) === "other",
+      removed,
+    );
+    await waitFor("Claude to ask for a sign-in", () => service.claude()?.state === "sign-in-required");
+    pass("No turn starts without a key", turnsWith("IDLE-NO-KEY").length === 0, withoutKey);
+  } finally {
+    await rm(refusalFile, { force: true });
+    writeFileSync(heldTurnEnd, "");
+    await service.close();
+  }
+}
+
+async function removedKeyComesBackDuringTurns() {
+  const service = await openService("key-back-during-turns", KEY);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const busy = await service.create("Busy", "BACK-FIRST");
+    const endHeld = await service.startHeldTurn(busy, "HELD-BACK");
+    const other = await service.create("Other", "BACK-OTHER-FIRST");
+    await service.keyRoute(apiKeyClear, { provider: "claude" });
+    service.agents.cancelProviderRestart("claude");
+    await runCauseEffect(service.agents.refreshProviders({ automatic: false }));
+    const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    pass("A key can be saved again while the old turn runs", saved.status === 200, saved);
+    const atOnce = await service.send(other, "BACK-OTHER-NEXT");
+    pass(
+      "Another agent uses the key that came back, while the old turn runs",
+      atOnce.status === "completed" && keysOf(atOnce.turns) === "other",
+      atOnce,
+    );
+    const held = await endHeld();
+    pass("The old turn finishes after a remove, a cancelled restart and a save", held.status === "completed", held);
+    await waitFor(
+      "the default account to use the key again",
+      () =>
+        service.claude()?.state === "available" && service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.usesApiKey === true,
+    );
+    const next = await service.send(busy, "BACK-NEXT");
+    pass("The agent then uses the new key", next.status === "completed" && keysOf(next.turns) === "other", next);
+  } finally {
+    writeFileSync(heldTurnEnd, "");
+    await service.close();
+  }
+}
+
+async function firstKeyDuringTurns() {
+  writeSignIn("rt-first-key");
+  const service = await openService("first-key-during-turns", null);
+  try {
+    const addedAccount = await service.addPlanAccount();
+    await runCauseEffect(service.agents.initialize());
+    const own = await service.create("Own", "FIRST-KEY-OWN");
+    const added = await service.create("Added", "FIRST-KEY-ADDED");
+    await waitFor("the added account to connect", () => service.account(addedAccount)?.state === "connected");
+    await runCauseEffect(
+      service.agents.updateAgent({ agentId: added, providerAccountId: addedAccount, provider: "claude", model: MODEL }),
+    );
+    const endHeld = await service.startHeldTurn(added, "HELD-FIRST-KEY");
+    await service.send(own, "OWN-ON-PLAN-PROCESS");
+    writeSignIn("");
+    await runCauseEffect(service.agents.refreshProviders({ automatic: false }));
+    pass("The own account is signed out after its plan ends", ownRow(service).state === "signed-out", ownRow(service));
+    const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    const next = await service.send(own, "OWN-ON-FIRST-KEY");
+    pass(
+      "A chat that ran on the ended plan uses the first saved key at its next turn, while another agent works",
+      saved.status === 200 && next.status === "completed" && keysOf(next.turns) === "saved",
+      { saved, next },
+    );
+    const held = await endHeld();
+    pass("The agent on the added account finishes its turn", held.status === "completed", held);
+  } finally {
+    writeFileSync(heldTurnEnd, "");
+    await service.close();
+  }
+}
+
+async function keyAccountChangesDuringTurns() {
+  writeSignIn("rt-plan-turns");
+  const service = await openService("key-account-during-turns", KEY);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const plan = await service.create("Plan", "PLAN-FIRST");
+    const keyed = await service.create("KeyBusy", "KEY-BUSY-FIRST");
+    const other = await service.create("KeyIdle", "KEY-IDLE-FIRST");
+    await useApiKeyAccount(service, keyed);
+    await useApiKeyAccount(service, other);
+    await service.send(other, "KEY-IDLE-OLD");
+    await service.send(plan, "PLAN-OLD");
+    let endHeld = await service.startHeldTurn(keyed, "HELD-ACCOUNT");
+    const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    const next = await service.send(other, "KEY-IDLE-NEXT");
+    const onPlan = await service.send(plan, "PLAN-NEXT");
+    pass(
+      "An agent on the API key account uses the new key at its next turn, while another one works",
+      saved.status === 200 && next.status === "completed" && keysOf(next.turns) === "other",
+      { saved, next },
+    );
+    pass(
+      "An agent on the plan keeps its process and its sign-in",
+      keysOf(onPlan.turns) === "absent" && processOf("PLAN-NEXT") === processOf("PLAN-OLD"),
+      onPlan,
+    );
+    const held = await endHeld();
+    const heldNext = await service.send(keyed, "KEY-BUSY-NEXT");
+    pass(
+      "The working agent finishes on the old key and then uses the new key",
+      held.status === "completed" && keysOf(held.turns) === "saved" && keysOf(heldNext.turns) === "other",
+      { held, heldNext },
+    );
+
+    await runCauseEffect(
+      service.agents.updateAgent({
+        agentId: keyed,
+        backupModels: { automatic: true, order: [{ provider: "claude", model: MODEL }] },
+      }),
+    );
+    await service.send(keyed, "BACKGROUND-START-WITH-BACKUP");
+    const lostNotes = turnsWith(LOST_WORK_NOTE).length;
+    await service.startHeldTurn(keyed, "HELD-BACKUP");
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    writeFileSync(servedFile, JSON.stringify({ acceptedKey: KEY }));
+    writeFileSync(refusalFile, KEY_REFUSED);
+    writeFileSync(heldTurnEnd, "");
+    await waitFor("the message to run again", () => turnsWith("HELD-BACKUP").length > 1);
+    const stays = await service.send(other, "KEY-AFTER-BACKUP");
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    pass(
+      "After a refusal of the old key, an agent with a backup model and background work stays on the API key account",
+      keysOf(turnsWith("HELD-BACKUP")) === "other,saved" &&
+        keysOf(stays.turns) === "saved" &&
+        keysOf(turnsWith(LOST_WORK_NOTE).slice(lostNotes)) === "saved",
+      { again: turnsWith("HELD-BACKUP"), notes: turnsWith(LOST_WORK_NOTE).slice(lostNotes), stays },
+    );
+    await runCauseEffect(service.agents.updateAgent({ agentId: keyed, backupModels: null }));
+
+    const backupModels: AgentBackupModels = { automatic: true, order: [{ provider: "claude", model: MODEL }] };
+    for (const agentId of [keyed, other]) await runCauseEffect(service.agents.updateAgent({ agentId, backupModels }));
+    const cases = [
+      ["PAYMENT", "unknown", "API Error: 402 This key cannot pay for the request."],
+      [
+        "SPEND-CAP",
+        "rate_limit",
+        "API Error: 429 You have reached your specified API usage limits. Contact your admin.",
+      ],
+      ["LOW-CREDIT", "billing_error", "Credit balance is too low"],
+      ["TIMED-LIMIT", "rate_limit", "You've hit your session limit · resets 5pm (UTC)"],
+      [
+        "MODEL",
+        "model_not_found",
+        `There's an issue with the selected model (${MODEL}). It may not exist or you may not have access to it.`,
+      ],
+    ] as const;
+    for (const [name, refusalError, text] of cases) {
+      const oldKey = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+      endHeld = await service.startHeldTurn(keyed, `HELD-${name}`);
+      const newKey = await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+      writeFileSync(servedFile, JSON.stringify({ refusedKey: NEW_KEY, refusalError }));
+      writeFileSync(refusalFile, text);
+      const ended = await endHeld();
+      const after = await service.send(other, `KEY-AFTER-${name}`);
+      await rm(refusalFile, { force: true });
+      await rm(servedFile, { force: true });
+      pass(
+        `An old key that fails with ${name} does not move another agent off the new key`,
+        oldKey.status === 200 &&
+          newKey.status === 200 &&
+          turnsWith(`HELD-${name}`)[0]?.key === "other" &&
+          after.status === "completed" &&
+          keysOf(after.turns) === "saved",
+        { ended, held: turnsWith(`HELD-${name}`), after },
+      );
+    }
+    for (const agentId of [keyed, other])
+      await runCauseEffect(service.agents.updateAgent({ agentId, backupModels: null }));
+
+    endHeld = await service.startHeldTurn(keyed, "HELD-CANCELLED-REMOVAL");
+    await service.keyRoute(apiKeyClear, { provider: "claude" });
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    await endHeld();
+    await waitFor(
+      "the API key account to stay",
+      () => service.account(CLAUDE_API_KEY_ACCOUNT_ID)?.state === "connected",
+    );
+    await useApiKeyAccount(service, keyed);
+    const kept = await service.send(keyed, "KEY-KEPT");
+    pass("A key saved during a removal keeps the API key account", keysOf(kept.turns) === "saved", kept);
+
+    endHeld = await service.startHeldTurn(keyed, "HELD-ACCOUNT-REMOVE");
+    const cleared = await service.keyRoute(apiKeyClear, { provider: "claude" });
+    const removed = await endHeld();
+    await waitFor("the API key account to go", () => service.account(CLAUDE_API_KEY_ACCOUNT_ID) === undefined);
+    const moved = await service.send(keyed, "KEY-MOVED");
+    pass(
+      "After Remove key, the working agent finishes its turn and then uses the plan",
+      cleared.status === 200 &&
+        removed.status === "completed" &&
+        keysOf(removed.turns) === "saved" &&
+        keysOf(moved.turns) === "absent",
+      { cleared, removed, moved },
+    );
+  } finally {
+    writeFileSync(heldTurnEnd, "");
+    await service.close();
+  }
+}
+
 await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
@@ -925,6 +1442,10 @@ try {
   claudeFolderPathsInTheChat();
   await brokenClaudeFolder();
   await refusedSavedKey();
+  await keyInUseChangesDuringTurns();
+  await removedKeyComesBackDuringTurns();
+  await firstKeyDuringTurns();
+  await keyAccountChangesDuringTurns();
   await refusedCredential(
     "host-token",
     "CLAUDE_CODE_OAUTH_TOKEN",

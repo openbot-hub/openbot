@@ -135,6 +135,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "ชื่อเฮดเดอร์ยาวเกินไป",
   "error.provider.headerNameDuplicate": "มีสองเฮดเดอร์ที่ใช้ชื่อเดียวกัน",
   "error.provider.headerValueInvalid": "ค่าเฮดเดอร์หายไปหรือยาวเกินไป",
+  "error.provider.headerValueCharacter": "ค่าเฮดเดอร์มีอักขระที่ HTTP ไม่อนุญาต",
   "error.provider.headerValueMissing": "เฮดเดอร์ {name} ต้องมีค่า",
   "error.provider.apiKeyTooLong": "API key ยาวเกินไป",
   "error.provider.localOnly": "เปลี่ยนผู้ให้บริการได้เฉพาะบนคอมพิวเตอร์ที่รันเอเจนต์เท่านั้น",
@@ -245,6 +246,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ที่ {host} ไม่ยอมรับการเชื่อมต่อ หรือปิดการเชื่อมต่อ ตรวจสอบว่าเซิร์ฟเวอร์ของเอนด์พอยต์ทำงานอยู่ และไม่มีไฟร์วอลล์หรือพร็อกซีบล็อกไว้ แล้วลองอีกครั้ง\n{detail}",
   "error.provider.customEndpointCertificate":
     "คอมพิวเตอร์ที่เรียกใช้ OpenBot ไม่เชื่อถือใบรับรองความปลอดภัยของเอนด์พอยต์ “{provider}” ที่ {host} ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้ใช้ที่อยู่ที่มีใบรับรองที่เชื่อถือได้ หรือเพิ่มใบรับรองลงในคอมพิวเตอร์เครื่องนั้น แล้วลองอีกครั้ง\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "เอนด์พอยต์ “{provider}” ที่ {host} ไม่พบโมเดลนี้หรือที่อยู่ของคำขอ ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้ตรวจสอบ URL ฐาน และ ID โมเดลของ “{provider}” หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
   "error.provider.customEndpointUnreachable":
     "OpenBot เชื่อมต่อกับเอนด์พอยต์ “{provider}” ที่ {host} ไม่ได้ ตรวจสอบ URL ฐาน ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ และการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่เรียกใช้ OpenBot แล้วลองอีกครั้ง\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -283,6 +286,8 @@ export const messages = {
   "error.provider.opencodeProviderFailed":
     "ผู้ให้บริการโมเดลเกิดข้อผิดพลาดฝั่งของตน การเชื่อมต่อของคุณไม่ใช่สาเหตุ ลองอีกครั้งภายหลังหรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeModelUnavailable": "คุณใช้โมเดลนี้ไม่ได้ เลือกโมเดลอื่นให้เอเจนต์นี้\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "ผู้ให้บริการโมเดลไม่พบโมเดลนี้หรือที่อยู่ของคำขอ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง\n{detail}",
   "error.provider.opencodeIncompleteReply": "คำตอบของโมเดลถูกตัดหรือไม่ถูกต้อง ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeOutputLimit":
     "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง รอบนี้จึงหยุด เลือกระดับที่ต่ำลงหรือโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
@@ -534,6 +539,8 @@ export const messages = {
     "แชทนี้ใหญ่เกินกว่าจะส่งไปยังโมเดล รูปภาพในแชทมักเป็นสาเหตุ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.opencodeSessionRejected":
     "OpenCode ปฏิเสธคำขอโดยไม่บอกสาเหตุ อาจเกิดขึ้นในแชทยาวหรือหลังเปลี่ยนโมเดล OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่นหรือระดับที่ต่ำลง",
+  "error.provider.opencodeRequestRefused":
+    "ผู้ให้บริการโมเดลปฏิเสธแชทนี้ OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชทแล้ว หากข้อผิดพลาดนี้แสดงอีก ให้ส่งข้อความในเธรดใหม่ หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeInputRefused":
     "โมเดลปฏิเสธเนื้อหาของแชทนี้โดยไม่บอกสาเหตุ ไฟล์ในแชท เช่น PDF หรือรูปภาพ อาจเป็นสาเหตุ OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้งโดยไม่มีไฟล์ หรือเลือกโมเดลอื่น",
   "error.provider.opencodeImageRequestCancelled":

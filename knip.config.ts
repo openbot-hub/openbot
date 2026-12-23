@@ -61,6 +61,7 @@ const config: KnipConfig = {
       entry: [
         "apps/web/main.tsx",
         "apps/web/vite.config.ts",
+        ".storybook/static-server.config.ts",
         "scripts/**/*.ts",
         "tools/**/*.ts",
         "tools/app-studio/three-library.js",

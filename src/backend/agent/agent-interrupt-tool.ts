@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import type { DeliveryContext, MailboxStore } from "../mailbox-store";
+import { type DeliveryContext, INTERRUPT_NOTICE_END, type MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
@@ -195,7 +195,7 @@ export class AgentInterruptTool {
         ? `I interrupted your turn for my message ${messageId}.`
         : "I interrupted the turn that you ran for my message.",
       reason ? `Reason: ${reason}` : null,
-      "Do not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.",
+      INTERRUPT_NOTICE_END,
     ]
       .filter(Boolean)
       .join("\n");

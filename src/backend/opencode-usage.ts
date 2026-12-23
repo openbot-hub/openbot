@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +14,7 @@ import {
   getRecord,
   getString,
 } from "./protocol";
+import { type UsageFetch, withUsageFetch } from "./usage-fetch";
 
 const OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage";
 
@@ -178,6 +179,60 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed((): string[] => []));
 });
+
+const CREDENTIAL_TABLE_QUERY = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'";
+const STORED_SIGN_INS_QUERY = "SELECT id, integration_id, active IS NOT 0 AS active FROM credential ORDER BY id";
+
+function fileVersion(path: string): string {
+  const stats = statSync(path, { throwIfNoEntry: false });
+  return stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing";
+}
+
+function authFileSignIns(path: string): string[] {
+  if (!existsSync(path)) return [];
+  const entries = Schema.decodeUnknownSync(Schema.fromJsonString(AuthFileEntries))(readFileSync(path, "utf8"));
+  return Object.entries(entries)
+    .flatMap(([provider, entry]) =>
+      Option.match(Schema.decodeUnknownOption(AuthFileEntry)(entry), {
+        onNone: () => [],
+        onSome: ({ type }) => [`${provider}:${type}`],
+      }),
+    )
+    .sort();
+}
+
+function databaseSignIns(path: string | null): string[] {
+  if (!path || !existsSync(path)) return [];
+  return readOpenCodeDatabase(path, (database) =>
+    database.prepare(CREDENTIAL_TABLE_QUERY).get()
+      ? database
+          .prepare(STORED_SIGN_INS_QUERY)
+          .all()
+          .map((row) => `${row.id}:${row.integration_id}:${row.active}`)
+      : [],
+  );
+}
+
+export function openCodeSignInsReader(env: NodeJS.ProcessEnv): () => string {
+  if (env.OPENCODE_AUTH_CONTENT) return () => "";
+  const authFile = join(openCodeDataDirectory(env), "auth.json");
+  const database = openCodeDatabasePath(env);
+  const files = [authFile, ...(database ? [database, `${database}-wal`] : [])];
+  let known = { files: "", signIns: "" };
+  return () => {
+    try {
+      const version = files.map(fileVersion).join("|");
+      if (version !== known.files)
+        known = {
+          files: version,
+          signIns: JSON.stringify([authFileSignIns(authFile), databaseSignIns(database)]),
+        };
+    } catch {
+      return known.signIns;
+    }
+    return known.signIns;
+  };
+}
 
 export interface OpenCodeMediaProviders {
   readonly paysForMedia: (provider: string) => boolean;
@@ -410,14 +465,20 @@ function goUsageHeaders(credential: GoUsageCredential): Record<string, string> {
   return credential.workspace ? { ...authorization, "x-opencode-org-id": credential.workspace } : authorization;
 }
 
-const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (credential: GoUsageCredential) {
+const readGoUsage = (credential: GoUsageCredential) =>
+  withUsageFetch(OPENCODE_GO_USAGE_URL, (fetch) => requestGoUsage(credential, fetch));
+
+const requestGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
+  credential: GoUsageCredential,
+  fetch: UsageFetch,
+) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(OPENCODE_GO_USAGE_URL, {
+            fetch({
               headers: goUsageHeaders(credential),
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(OPENCODE_GO_USAGE_TIMEOUT_MS)]),
             }),

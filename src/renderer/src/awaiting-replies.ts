@@ -82,6 +82,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
     }
   });
   attachWaits(waitHolders, input.waits);
+  rows.push(...channelRequestRows(input.queue, null, input.agents));
   for (const reply of replies) {
     if (shownReplies.has(reply.id) || reply.sender.kind !== "agent") continue;
     rows.push(rowFor(reply.sender.agentId, "replied", reply.id, reply));
@@ -89,10 +90,32 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
   return rows;
 }
 
+function channelRequestRows(
+  queue: QueueSnapshot | undefined,
+  taskId: string | null,
+  agents: readonly AgentProfile[],
+): AwaitingReplyItem[] {
+  return (queue?.channelRequests ?? []).flatMap((request) => {
+    if (request.taskId !== taskId) return [];
+    const workers = request.agentIds.flatMap((id) => agents.find((agent) => agent.id === id)?.name ?? []);
+    return [
+      {
+        id: request.id,
+        name: request.channelName,
+        state: request.state,
+        channelId: request.channelId,
+        stoppable: false,
+        ...(workers.length ? { preview: workers.join(", ") } : {}),
+      },
+    ];
+  });
+}
+
 export function threadAwaitingReplies(
   task: AgentTask | null | undefined,
   agents: readonly AgentProfile[],
   waits: Record<string, SidebarAgentWait> | undefined,
+  queue: QueueSnapshot | undefined,
 ): AwaitingReplyItem[] {
   const { t } = currentText();
   const waitHolders = new Map<string, AwaitingReplyItem>();
@@ -108,6 +131,7 @@ export function threadAwaitingReplies(
     return row;
   });
   attachWaits(waitHolders, waits);
+  if (task && queue?.agentId === task.agentId) rows.push(...channelRequestRows(queue, task.id, agents));
   return rows;
 }
 

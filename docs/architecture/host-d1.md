@@ -69,6 +69,10 @@ from hourly `auth_sessions` retention still cleans up old main rows and direct d
 fenced. `bun run test:host-d1-fence` verifies the fences, retention cascade, reverse triggers and a
 full `tickD1Split` cutover and rollback cycle.
 
+`apps/auth-api/migrations-hosts/0008_host_d1_change_list.sql` replaces the reverse-change triggers
+with triggers named `host_d1_<table>_changed_<insert|update|delete>`. They follow the rule in
+[Billing D1](billing-d1.md): a row that is already in the list adds no write.
+
 ## No foreign keys
 
 `openbot-hosts` has no foreign keys.

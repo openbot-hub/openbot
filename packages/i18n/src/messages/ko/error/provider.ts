@@ -148,6 +148,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "헤더 이름이 너무 길어요.",
   "error.provider.headerNameDuplicate": "헤더 두 개의 이름이 같아요.",
   "error.provider.headerValueInvalid": "헤더 값이 없거나 너무 길어요.",
+  "error.provider.headerValueCharacter": "헤더 값에 HTTP에서 허용하지 않는 문자가 있어요.",
   "error.provider.headerValueMissing": "헤더 {name}의 값을 입력하세요.",
   "error.provider.apiKeyTooLong": "API 키가 너무 길어요.",
   "error.provider.localOnly": "제공자는 에이전트를 실행하는 컴퓨터에서만 변경할 수 있어요.",
@@ -274,6 +275,8 @@ export const messages = {
     '{host}의 엔드포인트 "{provider}"이(가) 연결을 받지 않았거나 연결을 닫았어요. 서버가 실행 중인지, 방화벽이나 프록시가 막고 있지 않은지 확인해 주세요. 그런 다음 다시 시도해 주세요.\n{detail}',
   "error.provider.customEndpointCertificate":
     'OpenBot을 실행하는 컴퓨터가 {host}의 엔드포인트 "{provider}" 보안 인증서를 신뢰하지 않아요. 서버 설정 → 제공자에서 신뢰할 수 있는 인증서가 있는 주소를 사용하거나, 그 컴퓨터에 인증서를 추가해 주세요. 그런 다음 다시 시도해 주세요.\n{detail}',
+  "error.provider.customEndpointRequestNotFound":
+    '{host}의 엔드포인트 "{provider}"가 이 모델이나 요청 주소를 찾을 수 없어요. 서버 설정 → 제공자에서 "{provider}"의 기본 URL과 모델 ID를 확인해 주세요. 또는 다른 모델을 선택해 주세요. 그런 다음 다시 시도해 주세요.\n{detail}',
   "error.provider.customEndpointUnreachable":
     'OpenBot이 {host}의 엔드포인트 "{provider}"에 연결하지 못했어요. 서버 설정 → 제공자에서 기본 URL을 확인하고, OpenBot을 실행하는 컴퓨터의 네트워크 연결도 확인해 주세요. 그런 다음 다시 시도해 주세요.\n{detail}',
   "error.provider.opencodeKeyExpired":
@@ -313,6 +316,8 @@ export const messages = {
     "모델 제공자 쪽에서 오류가 났어요. 회원님의 연결 문제가 아니에요. 나중에 다시 시도하거나 다른 모델을 선택하세요.\n{detail}",
   "error.provider.opencodeModelUnavailable":
     "이 모델은 사용할 수 없어요. 이 에이전트에 다른 모델을 선택하세요.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "모델 제공자가 이 모델이나 요청 주소를 찾을 수 없어요. 다른 모델을 선택한 다음 메시지를 다시 보내 주세요.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "모델의 응답이 중간에 끊겼거나 올바르지 않았어요. 메시지를 다시 보내거나 다른 모델을 선택하세요.\n{detail}",
   "error.provider.opencodeOutputLimit":
@@ -590,6 +595,8 @@ export const messages = {
     "이 채팅이 너무 커져서 모델에 보낼 수 없습니다. 채팅의 이미지가 원인인 경우가 많습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.opencodeSessionRejected":
     "OpenCode가 원인을 알리지 않고 요청을 거부했어요. 긴 채팅이나 모델 변경 후에 발생할 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델이나 낮은 강도를 선택하세요.",
+  "error.provider.opencodeRequestRefused":
+    "모델 제공자가 이 채팅을 거부했어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 이 오류가 다시 표시되면 새 스레드에서 메시지를 보내거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.opencodeInputRefused":
     "모델이 원인을 알리지 않고 이 채팅의 내용을 거부했어요. PDF나 이미지 같은 채팅 속 파일 때문일 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 파일 없이 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.provider.opencodeImageRequestCancelled":

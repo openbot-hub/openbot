@@ -80,6 +80,7 @@ interface FakeTurn {
   delayMs?: number;
   holdUntil?: string;
   takesSteer?: boolean;
+  showsCalls?: boolean;
   background?: string;
   subagent?: string;
   later?: string;
@@ -163,6 +164,10 @@ const finish = (turn) => {
     const step = { type: "dynamicToolCall", id: "snapshot-" + turn.turnId + "-" + index, namespace: "openbot_browser", tool: "snapshot", arguments: { tabId: "receipt" }, status: "completed", success: true, contentItems: [{ type: "inputText", text }] };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
+  (turn.script.showsCalls ? turn.shownCalls : []).forEach((call, index) => {
+    const step = { type: "dynamicToolCall", id: "call-item-" + turn.turnId + "-" + index, namespace: "openbot", tool: call.tool, arguments: call.arguments, status: "completed", success: true, contentItems: [{ type: "inputText", text: "Sent." }] };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
   const item = { type: "agentMessage", id: "message-" + turn.turnId, text: turn.script.answer || "Done.", phase: "final_answer" };
   if (turn.script.cutOff) {
     if (!turn.script.dropsBeforeOutput) write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
@@ -188,6 +193,10 @@ const finishBackground = (turn) => {
   write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.later || "Done.", phase: "final_answer" } } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
   write({ method: "openbot/background-work", params: { threadId, running: false } });
+};
+const namedCalls = (calls, text) => {
+  const named = /recipientAgentIds \\["([^"]+)"\\], replyToMessageId "([^"]+)"/.exec(text);
+  return named ? JSON.parse(JSON.stringify(calls).replaceAll("$REQUESTER", named[1]).replaceAll("$REQUEST", named[2])) : [...calls];
 };
 const callNext = (turn) => {
   const approval = turn.approvals.shift();
@@ -252,7 +261,8 @@ const answer = (message) => {
       }
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [] };
       log({ method: "turn", threadId: params.threadId, turnId, note, text });
-      const turn = { threadId: params.threadId, turnId, script, calls: [...(script.calls || [])], approvals: [...(script.approvals || [])] };
+      const turn = { threadId: params.threadId, turnId, script, calls: namedCalls(script.calls || [], text), approvals: [...(script.approvals || [])] };
+      turn.shownCalls = [...turn.calls];
       if (script.takesSteer) steerable.add(turnId);
       return callNext(turn);
     }
@@ -1162,6 +1172,370 @@ try {
     );
     assert.equal(continuationLines(lead.id).length, 0, "No continuation line shows.");
     return { turns: leadTurns.length };
+  });
+
+  const DELEGATED_RESULT = "Status: done\nResult: The parser is fixed.\nEvidence: parser.ts";
+  const ACKNOWLEDGED_NOTE = "Your last turn only acknowledged it";
+  const ACKNOWLEDGES_BY_MESSAGE: FakeTurn = {
+    steps: [],
+    calls: [
+      {
+        tool: "send_message",
+        arguments: {
+          recipientAgentIds: ["$REQUESTER"],
+          text: "On it.",
+          replyToMessageId: "$REQUEST",
+          expectsReply: false,
+        },
+      },
+    ],
+    answer: "I told the lead.",
+  };
+
+  async function delegate(
+    name: string,
+    workerTurns: FakeTurn[],
+    asks = true,
+    { request = "Fix the parser.", newChat = false }: { request?: string; newChat?: boolean } = {},
+  ) {
+    const lead = await createAgent(`${name}lead`);
+    const worker = await createAgent(`${name}worker`);
+    const mark = loggedTurns().length;
+    const id = await send(
+      lead.id,
+      `Get the parser fixed. ${plan({
+        steps: [],
+        answer: "I asked the worker.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [worker.id],
+              text: `${plan(...workerTurns)} Fix the parser. ${request}`,
+              ...(asks ? {} : { expectsReply: false }),
+            },
+          },
+          ...(newChat ? [{ tool: "start_new_chat", arguments: { agentId: worker.id } }] : []),
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const workerTurn = await waitFor("the worker's turn", () =>
+      turnsSince(mark).find((turn) => turn.text.includes("Fix the parser.") && !turn.text.includes("Get the parser")),
+    );
+    const turnsOfWorker = () => turnsSince(mark).filter((turn) => turn.threadId === workerTurn.threadId);
+    const toLead = () =>
+      current.service
+        .listQueue(lead.id)
+        .deliveries.filter((delivery) => delivery.sender.kind === "agent")
+        .map((delivery) => delivery.text);
+    const idle = () =>
+      waitFor("both agents to be idle", () =>
+        [lead.id, worker.id].every((agentId) =>
+          current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
+        ),
+      );
+    return { lead, worker, turnsOfWorker, toLead, idle };
+  }
+
+  for (const acknowledgement of ["Understood. I will do it now.", "Recebido. Vou corrigir o parser agora."])
+    await check(
+      `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
+      async () => {
+        const since = current.events.length;
+        const { lead, worker, turnsOfWorker, toLead, idle } = await delegate("Written", [
+          { steps: [], answer: acknowledgement },
+          { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+        ]);
+        await waitFor("the result", () => toLead().length > 0);
+        await idle();
+        assert.deepEqual(toLead(), [DELEGATED_RESULT], "Only the result goes back.");
+        const turns = turnsOfWorker();
+        assert.deepEqual(
+          turns.map((turn) => turn.text.includes(ACKNOWLEDGED_NOTE)),
+          [false, true],
+          "One more turn runs, with the note.",
+        );
+        assert.ok(turns[1]?.text.includes(lead.id), "The note names the agent that waits.");
+        assert.equal(continuationLines(worker.id).length, 1, "The worker's chat says that it continues.");
+        assert.equal(stopLines(lead.id).length, 0, "The lead does not stop.");
+        assert.equal(errorsFor(worker.id, since).length, 0, "No error shows.");
+        return { turns: turns.length, toLead: toLead() };
+      },
+    );
+
+  await check(
+    "an acknowledgement sent with send_message also gets one more turn, and its result goes back",
+    async () => {
+      const acknowledgement = "On it.";
+      const sends = (text: string) => ({
+        tool: "send_message",
+        arguments: { recipientAgentIds: ["$REQUESTER"], text, replyToMessageId: "$REQUEST", expectsReply: false },
+      });
+      const results: string[][] = [];
+      for (const last of [
+        { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+        { steps: [], commands: ["fix parser"], calls: [sends(DELEGATED_RESULT)], answer: "Sent." },
+      ] satisfies FakeTurn[]) {
+        const { turnsOfWorker, toLead, idle } = await delegate("Sent", [
+          { steps: [], showsCalls: true, calls: [sends(acknowledgement)], answer: "I told the lead." },
+          last,
+        ]);
+        await waitFor("the result", () => toLead().length > 1);
+        await idle();
+        assert.deepEqual(toLead(), [acknowledgement, DELEGATED_RESULT], "The result follows the acknowledgement once.");
+        assert.equal(turnsOfWorker().length, 2, "One more turn runs.");
+        results.push(toLead());
+      }
+      return { results };
+    },
+  );
+
+  await check(
+    "a teammate that acknowledges two times does not continue again, and its reply goes back once",
+    async () => {
+      const { turnsOfWorker, toLead, idle } = await delegate("Twice", [
+        { steps: [], answer: "Understood. I will fix the parser now." },
+        { steps: [], answer: "I will fix the parser now." },
+      ]);
+      await waitFor("the reply", () => toLead().length > 0);
+      await idle();
+      assert.equal(turnsOfWorker().length, 2, "Only one more turn runs.");
+      assert.deepEqual(toLead(), ["I will fix the parser now."]);
+      return { turns: 2 };
+    },
+  );
+
+  await check("a short answer, finished work, a passed-on request or a notice gets no extra turn", async () => {
+    const other = await createAgent("Otherworker");
+    const passesOn: FakeTurn = {
+      steps: [],
+      answer: "Understood. I will fix the parser now.",
+      calls: [
+        { tool: "send_message", arguments: { recipientAgentIds: [other.id], text: "Note this.", expectsReply: false } },
+      ],
+    };
+    const cases: [FakeTurn, boolean][] = [
+      [{ steps: [], answer: "The total is 11." }, true],
+      [{ steps: [], commands: ["fix parser"], answer: "I will check the build now." }, true],
+      [passesOn, true],
+      [{ ...passesOn, showsCalls: true }, true],
+      [{ steps: [], answer: "Understood." }, false],
+    ];
+    const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
+      request: "What are you working on?",
+    });
+    await waitFor("the answer", () => question.toLead().length > 0);
+    await question.idle();
+    assert.deepEqual(question.toLead(), ["I'm fixing the login bug."], "An answer to a question goes back at once.");
+    assert.equal(question.turnsOfWorker().length, 1);
+    for (const [turn, asks] of cases) {
+      const { worker, turnsOfWorker, toLead, idle } = await delegate("Plain", [turn], asks);
+      if (asks) await waitFor("the reply", () => toLead().length > 0);
+      await idle();
+      assert.equal(turnsOfWorker().length, 1, `No extra turn runs after: ${turn.answer}`);
+      assert.deepEqual(toLead(), asks ? [turn.answer] : []);
+      assert.equal(continuationLines(worker.id).length, 0);
+    }
+    return { cases: cases.length };
+  });
+
+  await check("an extra turn that fails, stays silent or acknowledges again tells the agent that asked", async () => {
+    const notes: (string | undefined)[] = [];
+    for (const last of [
+      { steps: [], commands: ["fix parser"], noAnswer: true },
+      { steps: [], commands: ["fix parser"], cutOff: "The upstream service refused the call." },
+      { steps: [], answer: "I will fix the parser now." },
+    ] satisfies FakeTurn[]) {
+      const { turnsOfWorker, toLead, idle } = await delegate("Silent", [ACKNOWLEDGES_BY_MESSAGE, last]);
+      await waitFor("the note", () => toLead().length > 1);
+      await idle();
+      assert.equal(turnsOfWorker().length, 2);
+      assert.equal(toLead().length, 2, "One note follows the acknowledgement.");
+      assert.ok(toLead()[1]?.startsWith("Status: blocked"), "The note says that no result came.");
+      notes.push(toLead()[1]);
+    }
+    return { notes };
+  });
+
+  for (const handsOver of [false, true])
+    await check(
+      `a task that asks a teammate keeps waiting after an acknowledgement${handsOver ? " and a started thread" : ""}`,
+      async () => {
+        const lead = await createAgent(handsOver ? "Threadlead" : "Tasklead");
+        const worker = await createAgent(handsOver ? "Threadworker" : "Taskworker");
+        const release = join(root, `task-acknowledged-${handsOver}`);
+        const mark = loggedTurns().length;
+        const request = `Fix the parser. ${plan(
+          {
+            steps: [],
+            calls: [
+              {
+                tool: "send_message",
+                arguments: {
+                  recipientAgentIds: ["$REQUESTER"],
+                  text: "On it.",
+                  replyToMessageId: "$REQUEST",
+                  expectsReply: false,
+                },
+              },
+            ],
+            answer: "I told the lead.",
+          },
+          handsOver
+            ? {
+                steps: [],
+                calls: [
+                  {
+                    tool: "start_task",
+                    arguments: {
+                      title: "Fix",
+                      brief: plan({
+                        steps: [],
+                        holdUntil: release,
+                        answer: `Fixed. ${plan({ steps: [], answer: DELEGATED_RESULT })}`,
+                      }),
+                    },
+                  },
+                ],
+                answer: "A thread does the work.",
+              }
+            : { steps: [], commands: ["fix parser"], holdUntil: release, answer: DELEGATED_RESULT },
+        )}`;
+        const brief = `Get the parser fixed. ${plan({
+          steps: [],
+          calls: [{ tool: "send_message", arguments: { recipientAgentIds: [worker.id], text: request } }],
+          answer: "I asked the worker.",
+        })}`;
+        const id = await send(
+          lead.id,
+          `Start a thread for the parser. ${plan({
+            steps: [],
+            calls: [{ tool: "start_task", arguments: { title: "Parser", brief } }],
+            answer: "The thread runs.",
+          })}`,
+        );
+        assert.equal(await settled(id), "completed");
+        await waitFor("the extra turn", () => turnsSince(mark).some((turn) => turn.text.includes(ACKNOWLEDGED_NOTE)));
+        const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.title === "Parser");
+        assert.ok(task, "The thread exists.");
+        await waitFor("the thread's turn on the acknowledgement", () =>
+          turnsSince(mark).some((turn) => turn.text.includes("--- collaborator message ---\nOn it.")),
+        );
+        if (handsOver)
+          await waitFor("the worker's own turn to end", () =>
+            chatMessages(worker.id).some((message) => message.text === "A thread does the work."),
+          );
+        await waitFor("the thread's turn to end", () => !current.mailbox.taskBusy(lead.id, task.id));
+        assert.equal(
+          current.mailbox.taskAwaitsTeammate(lead.id, task.id),
+          true,
+          "The thread still waits for the teammate.",
+        );
+        await writeFile(release, "");
+        await waitFor("the thread's turn on the result", () =>
+          turnsSince(mark).some((turn) => turn.text.includes(`--- collaborator message ---\n${DELEGATED_RESULT}`)),
+        );
+        await waitFor("the thread to stop waiting", () => !current.mailbox.taskAwaitsTeammate(lead.id, task.id));
+        return { task: task.title };
+      },
+    );
+
+  await check("work after an acknowledgement in the same turn gets no extra turn and holds no task", async () => {
+    const lead = await createAgent("Busylead");
+    const worker = await createAgent("Busyworker");
+    const release = join(root, "busy-acknowledged");
+    const mark = loggedTurns().length;
+    const works = {
+      ...ACKNOWLEDGES_BY_MESSAGE,
+      commands: ["fix parser"],
+      holdUntil: release,
+      answer: DELEGATED_RESULT,
+    };
+    const brief = `Get the parser fixed. ${plan({
+      steps: [],
+      calls: [
+        { tool: "send_message", arguments: { recipientAgentIds: [worker.id], text: `Fix the parser. ${plan(works)}` } },
+      ],
+      answer: "I asked the worker.",
+    })}`;
+    const start = { tool: "start_task", arguments: { title: "Busy", brief } };
+    const id = await send(lead.id, `Start it. ${plan({ steps: [], calls: [start], answer: "The thread runs." })}`);
+    assert.equal(await settled(id), "completed");
+    await waitFor("the thread's turn on the acknowledgement", () =>
+      turnsSince(mark).some((turn) => turn.text.includes("--- collaborator message ---\nOn it.")),
+    );
+    const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.title === "Busy");
+    assert.ok(task, "The thread exists.");
+    assert.equal(current.mailbox.taskAwaitsTeammate(lead.id, task.id), false, "The thread can report.");
+    await writeFile(release, "");
+    await waitFor("both agents to be idle", () =>
+      [lead.id, worker.id].every((agentId) =>
+        current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
+      ),
+    );
+    assert.equal(turnsSince(mark).filter((turn) => turn.text.includes(ACKNOWLEDGED_NOTE)).length, 0);
+    return { task: task.title };
+  });
+
+  await check("a new chat that the lead asks for starts after the extra turn", async () => {
+    const { worker, turnsOfWorker, toLead, idle } = await delegate(
+      "Renewed",
+      [
+        { steps: [], answer: "Understood. I will do it now.", delayMs: 300 },
+        { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+      ],
+      true,
+      { newChat: true },
+    );
+    await waitFor("the result", () => toLead().length > 0);
+    await idle();
+    assert.deepEqual(toLead(), [DELEGATED_RESULT]);
+    assert.equal(turnsOfWorker().length, 2, "The extra turn runs in the chat of the request.");
+    const mark = loggedTurns().length;
+    assert.equal(await settled(await send(worker.id, "What is next?")), "completed");
+    const next = turnsSince(mark).find((turn) => turn.text.includes("What is next?"));
+    assert.ok(next && next.threadId !== turnsOfWorker()[0]?.threadId, "The next message runs in the new chat.");
+    return { toLead: toLead() };
+  });
+
+  await check("messages that the user moves before an acknowledged request do not answer it", async () => {
+    const release = join(root, "moved-acknowledged");
+    const acknowledgement = "Understood. I will do it now.";
+    const { worker, turnsOfWorker, toLead, idle } = await delegate("Moved", [
+      { steps: [], answer: acknowledgement, holdUntil: release },
+      { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+    ]);
+    const first = await send(worker.id, "First note.");
+    const second = await send(
+      worker.id,
+      `Second note. ${plan({ steps: [], answer: "I'll check the date now." }, { steps: [], commands: ["date"], answer: "The date is right." })}`,
+    );
+    await runCauseEffect(current.service.reorderQueue({ agentId: worker.id, deliveryIds: [second, first] }));
+    await writeFile(release, "");
+    await waitFor("the reply", () => toLead().length > 0);
+    await idle();
+    assert.equal(toLead().length, 1, "One reply goes back.");
+    assert.ok([acknowledgement, DELEGATED_RESULT].includes(toLead()[0] ?? ""), "It is the reply to the request.");
+    return { toLead: toLead(), turns: turnsOfWorker().length };
+  });
+
+  await check("a user message that waits runs after the extra turn of an acknowledged request", async () => {
+    const { worker, turnsOfWorker, toLead, idle } = await delegate("Waiting", [
+      { steps: [], answer: "Understood. I will fix the parser now.", holdUntil: join(root, "acknowledged") },
+      { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+    ]);
+    const user = await send(worker.id, "Use the date order.");
+    await writeFile(join(root, "acknowledged"), "");
+    assert.equal(await settled(user), "completed");
+    await waitFor("the result", () => toLead().length > 0);
+    await idle();
+    assert.deepEqual(toLead(), [DELEGATED_RESULT]);
+    const texts = turnsOfWorker().map((turn) => turn.text);
+    assert.equal(texts.length, 3);
+    assert.ok(texts[1]?.includes(ACKNOWLEDGED_NOTE), "The request continues first.");
+    assert.ok(texts[2]?.includes("Use the date order."), "The user's message runs next.");
+    return { turns: texts.length };
   });
 
   await check("only a request from the same turn that a teammate still works on stops the continuation", async () => {
@@ -5610,6 +5984,46 @@ try {
     assert.equal(errorsFor(agent.id, since).length, 0, "No error shows.");
     return { turns: 1 };
   });
+
+  for (const byMessage of [false, true])
+    await check(
+      `a restart before the extra turn tells the agent that asked once${byMessage ? " after a sent acknowledgement" : ""}`,
+      async () => {
+        const release = join(root, `restart-acknowledged-${byMessage}`);
+        const acknowledgement = "Understood. I will fix the parser now.";
+        const { lead, worker, turnsOfWorker, toLead } = await delegate(byMessage ? "Restartedsent" : "Restarted", [
+          { ...(byMessage ? ACKNOWLEDGES_BY_MESSAGE : { steps: [], answer: acknowledgement }), holdUntil: release },
+          { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+        ]);
+        let stopping: Promise<void> | undefined;
+        const stopAtContinuation = (event: AgentEvent) => {
+          if (event.type === "turn-completed" && event.agentId === worker.id)
+            stopping ??= runCauseEffect(current.service.stop());
+        };
+        current.service.on("event", stopAtContinuation);
+        await writeFile(release, "");
+        await waitFor("the app to stop at the extra turn", () => stopping);
+        await stopping;
+        current.service.off("event", stopAtContinuation);
+        assert.equal(turnsOfWorker().length, 1);
+        const before = byMessage ? ["On it."] : [];
+        assert.deepEqual(toLead(), before, "The request still waits for the extra turn.");
+        current.database.close();
+        current = openService();
+        await runCauseEffect(current.service.initialize());
+        await waitFor("the reply after the restart", () => toLead().length > before.length);
+        await waitFor("both agents to be idle", () =>
+          [lead.id, worker.id].every((agentId) =>
+            current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
+          ),
+        );
+        assert.equal(turnsOfWorker().length, 1, "No extra turn runs after the restart.");
+        assert.equal(toLead().length, before.length + 1, "One reply goes back.");
+        if (byMessage) assert.ok(toLead().at(-1)?.startsWith("Status: blocked"));
+        else assert.equal(toLead().at(-1), acknowledgement);
+        return { toLead: toLead() };
+      },
+    );
 
   await check("a skipped Vault form stays dismissed across checks of the same request", async () => {
     await runCauseEffect(current.service.stop());

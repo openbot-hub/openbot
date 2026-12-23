@@ -368,6 +368,7 @@ export const messages = {
   "settings.notch.xwayland.title": "ต้องรีสตาร์ต",
   "settings.notch.xwayland.description":
     "บน Wayland นั้น OpenBot ต้องใช้ XWayland เพื่อแสดง Dynamic Island เหนือแอปอื่น จนกว่าจะถึงตอนนั้น Island จะไม่แสดง",
+  "settings.notch.xwayland.unsupportedTitle": "ไม่แสดงบนเดสก์ท็อปนี้",
   "settings.notch.xwayland.unsupported": "บนเดสก์ท็อป Wayland นี้ Dynamic Island ไม่สามารถแสดงเหนือแอปอื่นได้",
   "settings.notch.xwayland.restart": "รีสตาร์ต",
   "settings.notch.idle.title": "แสดง Island ขณะว่าง",

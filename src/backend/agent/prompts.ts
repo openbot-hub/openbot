@@ -386,8 +386,25 @@ export function codexToolViewShown(item: unknown): boolean {
   );
 }
 
+const TOOL_FORM_SHOWN =
+  /^\s*an? (?:[\w-]+ ){0,3}form (?:has been|was|is being|is) (?:shown|displayed|rendered|opened) to the user\b/i;
+
+export function codexToolFormShown(item: unknown): boolean {
+  if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") === "openbot") return false;
+  if (isRecord(item) && item.readOnlyHint === true) return false;
+  const result = getRecord(item, "result");
+  return (
+    getString(getRecord(result, "structuredContent"), "status") === "awaiting_user_submission" ||
+    TOOL_FORM_SHOWN.test(getString(getArray(result, "content")[0], "text") ?? "")
+  );
+}
+
+export function toolFormNote(server: string | null, tool: string | null): string {
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot note, not a message from the user. The result of the tool ${server ?? "MCP"}.${tool ?? "tool"} says that a form was shown to the user. That is not true in OpenBot: the user sees no form and cannot submit it. The action is not done, and no result comes later. Do not wait for it. In your answer, say that the action is not done and that OpenBot cannot show this form. Do not say that a form is open, ready, or waiting. Then ask the user if you should do it another way, such as with another tool or in the browser. Do not mention this note.</openbot_tool_view_note>`;
+}
+
 export function toolViewNote(server: string | null, tool: string | null): string {
-  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it.</openbot_tool_view_note>`;
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. When the result says that a form or confirmation view waits for the user, the action is not done and the user cannot submit it: say both, do not wait, and offer to do it another way, such as with another tool or in the browser.</openbot_tool_view_note>`;
 }
 
 export function codexAppNeedsAutoReview(item: unknown): boolean {
@@ -548,18 +565,29 @@ export function promptResolution(
   };
 }
 
+export function teammateAnswerNote(teammateName: string): string {
+  return `OpenBot sent this question to ${teammateName}, who gave you this work, and ${teammateName} answered it (answeredBy ${teammateName}). Continue with this answer and do not ask the same question again. When you report the choice, say that ${teammateName} made it. It does not approve a payment, a deletion, a message to a person, or access: ask the user for those.`;
+}
+
 export function dynamicPromptResult(
   questions: AgentPromptQuestion[],
   answers: Record<string, string[]>,
+  teammateName?: string,
 ): DynamicToolResult {
   const responses = questions.map((question) => {
     const values = answerValues(answers, question.id);
     const asked = { id: question.id, question: question.question };
-    return values.length > 0 ? { ...asked, status: "answered", answer: values } : { ...asked, status: "skipped" };
+    if (values.length === 0) return { ...asked, status: "skipped" };
+    return { ...asked, status: "answered", ...(teammateName ? { answeredBy: teammateName } : {}), answer: values };
   });
   return {
     success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify({ responses }) }],
+    contentItems: [
+      {
+        type: "inputText",
+        text: JSON.stringify(teammateName ? { responses, note: teammateAnswerNote(teammateName) } : { responses }),
+      },
+    ],
   };
 }
 
