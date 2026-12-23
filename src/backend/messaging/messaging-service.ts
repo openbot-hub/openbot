@@ -2410,22 +2410,31 @@ export class MessagingService {
     this.#status.restored.delete(key);
     yield* this.#status.save();
     if (!live) return;
-    yield* this.#deliverFinal(live, key, ended);
-    if (activity.type === "finished" && activity.status === "completed" && activity.files.length) {
-      const { adapter } = live;
-      const { skipped, firstId, skipReasons } = yield* adapter
-        .upload(target, activity.files)
+    const files = activity.type === "finished" && activity.status === "completed" ? activity.files : [];
+    yield* this.#deliverFinal(live, key, ended, files);
+    yield* this.#uploadAnswerFiles(live, target, files);
+  });
+
+  readonly #uploadAnswerFiles = Effect.fn("MessagingService.uploadAnswerFiles")(function* (
+    this: MessagingService,
+    live: LiveConnection,
+    target: MessageTarget,
+    files: readonly MessagingAnswerFile[],
+  ) {
+    if (!files.length) return;
+    const { adapter } = live;
+    const { skipped, firstId, skipReasons } = yield* adapter
+      .upload(target, [...files])
+      .pipe(toMessagingOperationFailed);
+    const sentFiles = sentFileNames(files, skipped);
+    if (firstId && sentFiles.length) adapter.rememberPost?.(target, firstId, `Files: ${sentFiles.join(", ")}`);
+    logUploadSkips(skipReasons);
+    if (skipped.length)
+      yield* adapter
+        .post(target, {
+          text: this.#translate("status.messaging.filesSkipped", { names: skipped.join(", ") }),
+        })
         .pipe(toMessagingOperationFailed);
-      const sentFiles = sentFileNames(activity.files, skipped);
-      if (firstId && sentFiles.length) adapter.rememberPost?.(target, firstId, `Files: ${sentFiles.join(", ")}`);
-      logUploadSkips(skipReasons);
-      if (skipped.length)
-        yield* adapter
-          .post(target, {
-            text: this.#translate("status.messaging.filesSkipped", { names: skipped.join(", ") }),
-          })
-          .pipe(toMessagingOperationFailed);
-    }
   });
 
   readonly #deliverFinal = Effect.fn("MessagingService.deliverFinal")(function* (
@@ -2433,6 +2442,7 @@ export class MessagingService {
     live: LiveConnection,
     key: string,
     stored: StatusPost,
+    unsentFiles: readonly MessagingAnswerFile[] = [],
   ): Effect.fn.Return<void, MessagingOperationFailed> {
     if (!stored.final || this.#posts.get(key) !== stored) return;
     const whatsapp = live.record.platform === "whatsapp" ? this.#whatsapp : null;
@@ -2548,6 +2558,10 @@ export class MessagingService {
             };
             this.#posts.set(key, current);
             yield* this.#status.save();
+          } else if (noDeviceList && unsentFiles.length) {
+            current = { ...post, final: { ...final, files: unsentFiles } };
+            this.#posts.set(key, current);
+            yield* this.#status.save();
           }
           if (failures < FINAL_POST_ATTEMPTS) return this.#settleLater(live.record.connectionId);
           yield* this.#forgetPost(key, current);
@@ -2561,6 +2575,7 @@ export class MessagingService {
       return yield* this.#deliverFinal(live, key, moved);
     }
     yield* this.#forgetPost(key, post);
+    yield* this.#uploadAnswerFiles(live, post.target, final.files ?? []);
   });
 
   #noteUndelivered(linkId: string, text: string, destination?: "linked" | "main"): void {

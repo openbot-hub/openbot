@@ -1232,7 +1232,7 @@ async function run() {
           (sent) =>
             sent.jid === OWNER_JID && "text" in sent.content && sent.content.text === text && !("edit" in sent.content),
         ).length;
-      const finishTurn = async (turnId: string, answer: string, messageId?: string) => {
+      const finishTurn = async (turnId: string, answer: string, messageId?: string, fileName?: string) => {
         const request = mailbox
           .unresolvedMessagingDeliveries(link.linkId)
           .find(
@@ -1244,6 +1244,15 @@ async function run() {
         const scope = Effect.runSync(Scope.make());
         const turn = { agentId: link.agentId, threadId: link.threadId, turnId };
         agents.messaging.event({ type: "turn-started", ...turn }, scope);
+        const file = fileName
+          ? await runCauseEffect(
+              mailbox.storeGeneratedAttachment({
+                bytes: new TextEncoder().encode(`The text of ${fileName}`),
+                name: fileName,
+                mimeType: "text/plain",
+              }),
+            )
+          : null;
         const snapshot = database.readConversation(link.agentId, link.threadId);
         snapshot.messages.push({
           id: `${turnId}:answer`,
@@ -1252,6 +1261,7 @@ async function run() {
           text: answer,
           createdAt: new Date().toISOString(),
           status: "completed",
+          ...(file ? { attachments: [file] } : {}),
         });
         database.persistStreamingMessage({ snapshot, messageId: `${turnId}:answer`, eventType: "item.completed" });
         await runCauseEffect(mailbox.markTerminal(request.delivery.id, "completed", null));
@@ -1319,25 +1329,30 @@ async function run() {
         assert.ok(handle, "No open store.");
         handle.session.reconnect();
       };
-      const blockAnswer = async (turnId: string, text: string) => {
+      const blockAnswer = async (turnId: string, text: string, fileName?: string) => {
         const request = message({ chat: OWNER_JID, fromMe: true, text: `Request of ${turnId}` });
         const requestId = request.key.id ?? "";
         phone.current().receive([request]);
         await until(() => received(agents, OWNER_JID, requestId), `the request of ${turnId}`);
         phone.noDeviceListAttempts = 0;
         phone.noDeviceList = (jid, content) => jid === OWNER_JID && "text" in content && content.text === text;
-        await finishTurn(turnId, text, requestId);
+        await finishTurn(turnId, text, requestId, fileName);
         await until(() => phone.noDeviceListAttempts === 1, `the first try of ${turnId}`);
       };
       const heldAnswer = "Your ticket is ready.";
       const lostAnswer = "Your label is ready.";
       await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, false));
       try {
-        await blockAnswer("turn-no-devices-once", heldAnswer);
+        const heldFile = "held-ticket.txt";
+        const heldFiles = () =>
+          phone.sent.filter((sent) => "document" in sent.content && sent.content.fileName === heldFile).length;
+        await blockAnswer("turn-no-devices-once", heldAnswer, heldFile);
         assert.equal(posts(heldAnswer), 0, "An answer with no device list was sent.");
+        assert.equal(heldFiles(), 0, "The file of an answer went out before its text.");
         phone.noDeviceList = null;
         reconnect();
         await until(() => posts(heldAnswer) === 1, "the answer after WhatsApp gives the device list", 30_000);
+        await until(() => heldFiles() > 0, "the file of the answer after its text");
         assert.equal(notices().length, 2, "An answer that was sent later got a not-delivered line.");
         await blockAnswer("turn-no-devices-always", lostAnswer);
         for (let attempt = 2; attempt <= 5; attempt += 1) {
@@ -1349,6 +1364,7 @@ async function run() {
         assert.equal(notices().at(-1)?.text, sourceText("status.messaging.whatsappNotDelivered"));
         assert.equal(posts(lostAnswer), 0, "The lost answer was sent.");
         assert.equal(posts(heldAnswer), 1, "The answer was sent two times (#36791).");
+        assert.equal(heldFiles(), 1, "The file of the answer was sent two times.");
         assert.equal(posts(failureText), failuresAfter, "A failure notice took the place of an answer.");
       } finally {
         phone.noDeviceList = null;
