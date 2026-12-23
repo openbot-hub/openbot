@@ -468,13 +468,15 @@ export class MobileConversationStore {
       promise: Promise.resolve()
         .then(async () => {
           let page: ConversationPage;
+          let readNext = read;
           do {
             load.dirty = false;
             load.stale = false;
-            page = await read().catch(async (error: unknown) => {
+            page = await readNext().catch(async (error: unknown) => {
               load.dirty = false;
               const live = isCurrent() && this.#loads.get(agentId) === load ? await load.readLive?.() : null;
               if (!live) throw error;
+              readNext = async () => (await load.readLive?.()) ?? read();
               return live;
             });
             if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");

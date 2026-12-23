@@ -565,6 +565,45 @@ async function failedLoadThatAnotherCallerStarted() {
   unsubscribe();
 }
 
+async function failedLoadReadsLiveAfterAJoin() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  store.restore(page(10, [userMessage]));
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  const firstLive = deferred<ConversationPage>();
+  let httpReads = 0;
+  let liveReads = 0;
+  const load = store.loadLatest(
+    AGENT,
+    async () => {
+      httpReads += 1;
+      throw new Error("The desktop request timed out.");
+    },
+    () => true,
+    true,
+    false,
+    async () => {
+      liveReads += 1;
+      return liveReads === 1 ? firstLive.promise : page(30, [userMessage, replyMessage("newer")]);
+    },
+  );
+  while (liveReads === 0) await Promise.resolve();
+  const joined = store.loadLatest(
+    AGENT,
+    async () => page(30, []),
+    () => true,
+    true,
+  );
+  firstLive.resolve(page(20, [userMessage, replyMessage("new")]));
+  await Promise.allSettled([load, joined]);
+  const text = replyText(store);
+  check(
+    "failed load: a live change that joins after the failure reads the live log, not the desktop",
+    text === "newer" && httpReads === 1 && liveReads === 2,
+    { text, httpReads, liveReads },
+  );
+  unsubscribe();
+}
+
 async function failedLoadKeepsDeltas() {
   const frames = createFrames();
   const store = new MobileConversationStore(frames.schedule);
@@ -630,6 +669,7 @@ async function run() {
   await refreshSavedHistory();
   const failed = await failedLoads();
   await failedLoadThatAnotherCallerStarted();
+  await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();
   await failedLoadOfAnEndedConnection();
   const stream = await streamWithInvalidation();
