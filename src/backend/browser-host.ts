@@ -107,6 +107,7 @@ import {
 import {
   describeBrowserTarget,
   isCommittedNavigationTimeout,
+  isSlowShownPage,
   isTabClosedDuringNavigation,
   type NavigationEnd,
   navigateAndWait,
@@ -383,9 +384,7 @@ function proxyErrorInText(text: string): BrowserProxyFailure | undefined {
 }
 
 function navigationLoadFailure(failure: BrowserOperationError): BrowserOperationError {
-  return isTabClosedDuringNavigation(failure) || isCommittedNavigationTimeout(failure)
-    ? failure
-    : pageLoadFailure(failure);
+  return isTabClosedDuringNavigation(failure) || isSlowShownPage(failure) ? failure : pageLoadFailure(failure);
 }
 
 function certificateLoadFailure(failure: BrowserOperationError): BrowserOperationError {
@@ -1592,7 +1591,7 @@ export class BrowserHost {
             ),
           ).pipe(
             Effect.catchIf(
-              (failure) => end === "load" && isCommittedNavigationTimeout(failure),
+              (failure) => end === "load" && isSlowShownPage(failure),
               () => Effect.void,
             ),
             Effect.catch((failure) =>

@@ -33,11 +33,16 @@ const ENDLESS_SCRIPT = `setTimeout(() => {
 }, 0); true`;
 
 const looping = Promise.withResolvers<void>();
-const heldPictures: ServerResponse[] = [];
+const heldResponses: ServerResponse[] = [];
 const server = createServer((request, response) => {
   if (request.url === "/looping") looping.resolve();
-  if (request.url?.startsWith("/held-picture")) {
-    heldPictures.push(response);
+  if (request.url?.startsWith("/held-")) {
+    heldResponses.push(response);
+    return;
+  }
+  if (request.url === "/redirecting") {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><title>redirecting</title><script>location.replace("/held-page")</script>`);
     return;
   }
   if (request.url?.startsWith("/slow")) {
@@ -138,9 +143,10 @@ async function main(): Promise<void> {
         () => null,
         (error: unknown) => error,
       );
-    const [typedFailure, reloadFailure] = await Promise.all([
+    const [typedFailure, reloadFailure, redirectFailure] = await Promise.all([
       outcome(runCauseEffect(host.loadUrl(typed.id, page("slow-typed")))),
       outcome(runCauseEffect(host.reload(reloaded.id))),
+      outcome(runCauseEffect(host.loadUrl(tab.id, page("redirecting")))),
     ]);
     const slow = pageContents(page("slow-typed"));
     assert.equal(typedFailure, null, `A page that shows its text failed: ${String(typedFailure)}`);
@@ -152,7 +158,13 @@ async function main(): Promise<void> {
     assert(!(reloadFailure instanceof BrowserPageLoadFailure), "A slow page that opened counts as not opened.");
     recordCases("slow-page-is-not-a-page-that-did-not-open");
 
-    for (const picture of heldPictures) picture.end();
+    assert(
+      redirectFailure instanceof BrowserPageLoadFailure,
+      `A redirect to an address that never answers gave: ${String(redirectFailure)}`,
+    );
+    recordCases("redirect-that-never-answers-is-a-page-that-did-not-open");
+
+    for (const response of heldResponses) response.end();
     server.closeAllConnections();
 
     phase("refused-page");
