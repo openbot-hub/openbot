@@ -261,6 +261,7 @@ import {
   visualReplyFileName,
   visualReplyMessageId,
 } from "./delivery-content";
+import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
   type AgentEmail,
@@ -436,10 +437,15 @@ const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
 
 const LISTED_DESCRIPTION_LENGTH = 300;
 
-const READ_IMAGE_TIMEOUT_SECONDS = 60;
-const READ_IMAGE_STALLED = `The image file did not open in ${READ_IMAGE_TIMEOUT_SECONDS} seconds. The disk or a sync app can be slow. Copy the file into the workspace, or try again later.`;
-const READ_IMAGE_STILL_STALLED =
-  "An earlier image read has not finished, so the disk or a sync app is still slow. Copy the file into the workspace, or try again later.";
+const READ_FILE_TIMEOUT_SECONDS = 60;
+
+interface LocalFileKind {
+  name: "image" | "PDF";
+  maxBytes: number;
+}
+
+const IMAGE_FILE: LocalFileKind = { name: "image", maxBytes: READ_IMAGE_MAX_FILE_BYTES };
+const PDF_FILE: LocalFileKind = { name: "PDF", maxBytes: READ_DOCUMENT_MAX_FILE_BYTES };
 
 const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
@@ -824,7 +830,7 @@ export class OpenBotToolRouter {
   readonly #screenCapture: ScreenCaptureHost | null;
   readonly #videoReader: VideoReaderHost | null;
   readonly #fitImage: ImageFitter | null;
-  readonly #stalledImageReads = new Map<string, number>();
+  readonly #stalledFileReads = new Map<string, number>();
   readonly #creditMediaTools: CreditMediaTools | null;
   readonly #avatarDecoder: AvatarImageDecoder | null;
   readonly #mcpServers: AgentMcpServers | null;
@@ -1437,6 +1443,7 @@ export class OpenBotToolRouter {
               tool === "list_channels" ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
+              tool === "read_document" ||
               tool === "list_library_folders" ||
               tool === "organize_library" ||
               tool === "dashboard" ||
@@ -1468,7 +1475,12 @@ export class OpenBotToolRouter {
             );
             if (tool === "attach_files_to_response" || tool === "html_render" || tool === "set_backdrop")
               yield* Effect.uninterruptible(response);
-            else if (tool === "web_search" || tool === "read_video" || tool === "read_image") {
+            else if (
+              tool === "web_search" ||
+              tool === "read_video" ||
+              tool === "read_image" ||
+              tool === "read_document"
+            ) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
             } else yield* response;
@@ -2938,6 +2950,10 @@ export class OpenBotToolRouter {
       return yield* this.#readImage(senderAgentId, params);
     }
 
+    if (params.tool === "read_document") {
+      return yield* this.#readDocument(senderAgentId, params);
+    }
+
     if (params.tool === "list_sites") {
       return openBotToolResult(yield* this.#hostedSites.listSites());
     }
@@ -3887,29 +3903,9 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const fitImage = this.#fitImage;
     if (!fitImage) return openBotToolFailure("This OpenBot cannot open images.");
-    if (this.#stalledImageReads.has(senderAgentId)) return openBotToolFailure(READ_IMAGE_STILL_STALLED);
-    const read = { finished: false, stalled: false };
-    const reading = yield* this.#readImageBytes(senderAgentId, parsed.data.path).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          read.finished = true;
-          if (read.stalled) this.#changeStalledImageReads(senderAgentId, -1);
-        }),
-      ),
-      Effect.forkDetach,
-    );
-    const bytes = yield* Fiber.join(reading).pipe(
-      Effect.onInterrupt(() =>
-        Effect.sync(() => {
-          if (read.finished || read.stalled) return;
-          read.stalled = true;
-          this.#changeStalledImageReads(senderAgentId, 1);
-        }),
-      ),
-      Effect.timeoutOption(Duration.seconds(READ_IMAGE_TIMEOUT_SECONDS)),
-    );
-    if (Option.isNone(bytes)) return openBotToolFailure(READ_IMAGE_STALLED);
-    const image = fitImage(bytes.value);
+    const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, IMAGE_FILE);
+    if (Result.isFailure(file)) return openBotToolFailure(file.failure);
+    const image = fitImage(file.success);
     if (image === "unsupported")
       return openBotToolFailure("OpenBot can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
     if (image === "tooLarge")
@@ -3924,31 +3920,96 @@ export class OpenBotToolRouter {
     } satisfies DynamicToolResult;
   });
 
-  #changeStalledImageReads(agentId: string, change: number): void {
-    const count = (this.#stalledImageReads.get(agentId) ?? 0) + change;
-    if (count > 0) this.#stalledImageReads.set(agentId, count);
-    else this.#stalledImageReads.delete(agentId);
-  }
-
-  readonly #readImageBytes = Effect.fn("OpenBotToolRouter.readImageBytes")(function* (
+  readonly #readLocalFile = Effect.fn("OpenBotToolRouter.readLocalFile")(function* (
     this: OpenBotToolRouter,
     senderAgentId: string,
     path: string,
+    kind: LocalFileKind,
+  ) {
+    if (this.#stalledFileReads.has(senderAgentId))
+      return Result.fail(
+        "An earlier file read has not finished, so the disk or a sync app is still slow. Copy the file into the workspace, or try again later.",
+      );
+    const read = { finished: false, stalled: false };
+    const reading = yield* this.#readLocalFileBytes(senderAgentId, path, kind).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          read.finished = true;
+          if (read.stalled) this.#changeStalledFileReads(senderAgentId, -1);
+        }),
+      ),
+      Effect.forkDetach,
+    );
+    const bytes = yield* Fiber.join(reading).pipe(
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          if (read.finished || read.stalled) return;
+          read.stalled = true;
+          this.#changeStalledFileReads(senderAgentId, 1);
+        }),
+      ),
+      Effect.timeoutOption(Duration.seconds(READ_FILE_TIMEOUT_SECONDS)),
+    );
+    if (Option.isNone(bytes))
+      return Result.fail(
+        `The ${kind.name} file did not open in ${READ_FILE_TIMEOUT_SECONDS} seconds. The disk or a sync app can be slow. Copy the file into the workspace, or try again later.`,
+      );
+    return Result.succeed(bytes.value);
+  });
+
+  #changeStalledFileReads(agentId: string, change: number): void {
+    const count = (this.#stalledFileReads.get(agentId) ?? 0) + change;
+    if (count > 0) this.#stalledFileReads.set(agentId, count);
+    else this.#stalledFileReads.delete(agentId);
+  }
+
+  readonly #readLocalFileBytes = Effect.fn("OpenBotToolRouter.readLocalFileBytes")(function* (
+    this: OpenBotToolRouter,
+    senderAgentId: string,
+    path: string,
+    kind: LocalFileKind,
   ) {
     return yield* Effect.acquireUseRelease(
       this.#attachments.openSources(senderAgentId, [path], { allowAnyReadablePath: true }),
       ([source]) =>
         attachmentCall(async () => {
-          if (!source) throw new Error("The image file was not found.");
+          if (!source) throw new Error(`The ${kind.name} file was not found.`);
           const { size } = await source.handle.stat();
-          if (size === 0) throw new Error("The image file is empty. Ask the user to attach the image again.");
-          if (size > READ_IMAGE_MAX_FILE_BYTES)
-            throw new Error(`The image file is larger than ${READ_IMAGE_MAX_FILE_BYTES / 1024 / 1024} MB.`);
+          if (size === 0)
+            throw new Error(`The ${kind.name} file is empty. Ask the user to attach the ${kind.name} again.`);
+          if (size > kind.maxBytes)
+            throw new Error(`The ${kind.name} file is larger than ${kind.maxBytes / 1024 / 1024} MB.`);
           const bytes = Buffer.alloc(size);
           const { bytesRead } = await source.handle.read(bytes, 0, size, 0);
-          return bytes.subarray(0, bytesRead);
+          return new Uint8Array(bytes.buffer, bytes.byteOffset, bytesRead);
         }),
       (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
+    );
+  });
+
+  readonly #readDocument = Effect.fn("OpenBotToolRouter.readDocument")(function* (
+    this: OpenBotToolRouter,
+    senderAgentId: string,
+    params: DynamicToolCallParams,
+  ) {
+    const parsed = readDocumentToolSchema.safeParse(params.arguments, { reportInput: true });
+    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
+    if (Result.isFailure(file)) return openBotToolFailure(file.failure);
+    const { firstPage = 1, offset = 0 } = parsed.data;
+    return yield* readPdfText(file.success, { firstPage, offset }, (text) => this.#hooks.redactMcpForAgent(text)).pipe(
+      Effect.map(
+        ({ text, ...pages }): DynamicToolResult => ({
+          success: true,
+          contentItems: [
+            { type: "inputText", text: JSON.stringify(pages) },
+            { type: "inputText", text },
+          ],
+        }),
+      ),
+      Effect.catchTag("DocumentReadFailed", (failure) =>
+        Effect.succeed(openBotToolFailure(this.#hooks.redactMcp(failure.reason))),
+      ),
     );
   });
 
