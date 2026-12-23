@@ -66,7 +66,6 @@ interface LatestRead {
   dirty: boolean;
   stale: boolean;
   attach: boolean;
-  readLive: ReadLivePage | undefined;
   baseRevision: number;
   deltas: Delta[];
 }
@@ -454,7 +453,6 @@ export class MobileConversationStore {
     if (pending) {
       if (refresh) pending.dirty = true;
       if (attach) pending.attach = true;
-      pending.readLive ??= readLive;
       return pending.promise;
     }
     const serial = ++this.#latestLoads;
@@ -464,7 +462,6 @@ export class MobileConversationStore {
       dirty: false,
       stale: false,
       attach,
-      readLive,
       promise: Promise.resolve()
         .then(async () => {
           let page: ConversationPage;
@@ -474,9 +471,9 @@ export class MobileConversationStore {
             load.stale = false;
             page = await readNext().catch(async (error: unknown) => {
               load.dirty = false;
-              const live = isCurrent() && this.#loads.get(agentId) === load ? await load.readLive?.() : null;
+              const live = isCurrent() && this.#loads.get(agentId) === load ? await readLive?.() : null;
               if (!live) throw error;
-              readNext = async () => (await load.readLive?.()) ?? read();
+              readNext = async () => (await readLive?.()) ?? read();
               return live;
             });
             if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");

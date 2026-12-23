@@ -537,34 +537,6 @@ async function failedLoads() {
   return seen;
 }
 
-async function failedLoadThatAnotherCallerStarted() {
-  const store = new MobileConversationStore(createFrames().schedule);
-  store.restore(page(10, [userMessage]));
-  const unsubscribe = store.subscribe(AGENT, () => {});
-  const http = deferred<ConversationPage>();
-  const timedOut = async () => {
-    await http.promise;
-    throw new Error("The desktop request timed out.");
-  };
-  const started = store.loadLatest(AGENT, timedOut, () => true);
-  await Promise.resolve();
-  const live = page(20, [userMessage, replyMessage("new")]);
-  const joined = store.loadLatest(
-    AGENT,
-    async () => live,
-    () => true,
-    true,
-    false,
-    async () => live,
-  );
-  http.resolve(page(0, []));
-  await Promise.allSettled([started, joined]);
-  check("failed load: a caller that joins the load brings its live page", replyText(store) === "new", {
-    text: replyText(store),
-  });
-  unsubscribe();
-}
-
 async function failedLoadReadsLiveAfterAJoin() {
   const store = new MobileConversationStore(createFrames().schedule);
   store.restore(page(10, [userMessage]));
@@ -668,7 +640,6 @@ async function run() {
   await mkdir(OUT, { recursive: true });
   await refreshSavedHistory();
   const failed = await failedLoads();
-  await failedLoadThatAnotherCallerStarted();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();
   await failedLoadOfAnEndedConnection();
