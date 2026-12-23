@@ -479,6 +479,13 @@ try {
       causes: [],
       activity: [COMMAND_RUNS, "retry 3/5 unreachable", `retry 3/5 ${REVIEWING}`, "retry 5/5 unreachable", "recovered"],
     },
+    {
+      name: "a command that ends keeps the status of a retry with no count",
+      retries: ["command", "waiting", "commandEnds", "output"],
+      notices: [],
+      causes: [],
+      activity: [COMMAND_RUNS, UNREACHABLE_AGAIN, REVIEWING, UNREACHABLE_AGAIN, "recovered"],
+    },
     { name: "waiting for the network, with no count", retries: ["waiting", "output"], notices: [], causes: [] },
     {
       name: "different causes, the last one shows",

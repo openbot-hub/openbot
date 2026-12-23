@@ -686,7 +686,7 @@ interface RunningTurn {
   lastEventAt: number;
   ownFailureAt: number | null;
   unprompted: boolean;
-  openRetry?: { startedAt: number; wait: TurnRetryWait | null };
+  openRetry?: { startedAt: number; detail: string; wait: TurnRetryWait | null };
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
@@ -3972,12 +3972,13 @@ export class TurnLifecycle {
       null,
       retry,
     );
-    running.openRetry = { startedAt, wait: retry };
+    running.openRetry = { startedAt, detail, wait: retry };
   }
 
   #clearRetryWait(agentId: string, threadId: string, turnId: string): void {
     const running = this.#runningTurns.get(turnId);
     if (!running?.openRetry) return;
+    delete running.openRetry;
     this.#emitTurnProgress(
       agentId,
       this.#conversation.publicThreadId(agentId, threadId),
@@ -6169,30 +6170,14 @@ export class TurnLifecycle {
     }
     const failure = completed ? toolFailureText(item, (text) => this.#hooks.redactMcp(text)) : null;
     this.#observeTraceStep(turnId, item, { completed, toolProgress, failure });
-    const retry = completed ? (running?.openRetry?.wait ?? null) : null;
-    if (toolProgress) {
-      const activity = toolActivity(item, completed);
-      this.#emitTurnProgress(
-        agentId,
-        this.#conversation.publicThreadId(agentId, threadId),
-        turnId,
-        toolProgress,
-        activity,
-        failure,
-        retry,
-      );
-      return;
-    }
-    if (lastToolClosed) {
-      this.#emitTurnProgress(
-        agentId,
-        this.#conversation.publicThreadId(agentId, threadId),
-        turnId,
-        sourceText("status.agent.toolResultReviewing"),
-        "reviewing",
-        null,
-        retry,
-      );
+    const progress = toolProgress ?? (lastToolClosed ? sourceText("status.agent.toolResultReviewing") : null);
+    if (progress) {
+      const activity = toolProgress ? toolActivity(item, completed) : "reviewing";
+      const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+      const openRetry = running?.openRetry;
+      const error = toolProgress ? failure : null;
+      this.#emitTurnProgress(agentId, publicThreadId, turnId, progress, activity, error, openRetry?.wait);
+      if (openRetry && !openRetry.wait) this.#emitTurnProgress(agentId, publicThreadId, turnId, openRetry.detail);
       return;
     }
     if (completed && item.type !== "agentMessage" && isString(item.id)) {
@@ -6575,9 +6560,7 @@ export class TurnLifecycle {
     retry: TurnRetryWait | null = null,
     writesCall = false,
   ): void {
-    const turn = this.#runningTurns.get(turnId);
-    if (turn && !retry) delete turn.openRetry;
-    const running = writesCall || (turn?.openTools.size ?? 0) > 0;
+    const running = writesCall || (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
     this.#hooks.emit({
       type: "turn-progress",
       agentId,
