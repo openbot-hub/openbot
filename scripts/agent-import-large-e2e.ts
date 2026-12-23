@@ -399,7 +399,11 @@ with open(sys.argv[1], "r+b") as f:
 
   const fullPaths = join(root, "export-full-paths.zip");
   const fullPathsManifest = JSON.parse(manifest("paths"));
-  fullPathsManifest.agents[0].skills.push("agents/paths/skills/C:/Users/someone/plan");
+  fullPathsManifest.agents[0].skills.push(
+    "agents/paths/skills/C:/Users/someone/plan",
+    "agents/paths/skills/C:\\Users\\someone\\review",
+    "agents/paths/skills\\outline",
+  );
   python(
     `import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
@@ -408,6 +412,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("C:\\\\Users\\\\someone\\\\Desktop\\\\notes.txt", "notes\\n")
     z.writestr("agents/paths/files/C:\\\\Users\\\\someone\\\\plan.md", "plan\\n")
     z.writestr("agents/paths/skills/C:/Users/someone/plan/SKILL.md", "plan\\n")
+    z.writestr("agents\\\\paths\\\\skills\\\\outline\\\\SKILL.md", "---\\nname: outline\\ndescription: Writes outlines.\\n---\\n\\nWrite an outline.\\n")
 `,
     fullPaths,
     JSON.stringify(fullPathsManifest),
@@ -422,9 +427,9 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   };
   assert.deepEqual(report.fullPaths.previewWarnings, [
     sourceText("error.import.fullPathsSkipped", { count: 3 }),
-    sourceText("error.import.fullPathSkillsSkipped", { name: "Agent paths", count: 1 }),
+    sourceText("error.import.fullPathSkillsSkipped", { name: "Agent paths", count: 2 }),
   ]);
-  assert.equal(report.fullPaths.skillCount, 0);
+  assert.equal(report.fullPaths.skillCount, 1);
   assert.deepEqual(report.fullPaths.written, ["ok.txt"]);
   assert.deepEqual(fullPathsResult.warnings, []);
 
