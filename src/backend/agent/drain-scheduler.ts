@@ -147,6 +147,7 @@ export interface DrainHooks {
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
   personAnswers(delivery: QueueDelivery): readonly string[];
+  dropClosedTeammateQuestion(deliveryId: string): boolean;
   chatGuidance: ChatGuidance;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
@@ -929,6 +930,13 @@ export class DrainScheduler {
     );
   }
 
+  #nextOpenQueued({ agentId, taskId }: Lane): DeliveryContext | null {
+    let context = this.#mailbox.nextQueued(agentId, taskId);
+    while (context && this.#hooks.dropClosedTeammateQuestion(context.delivery.id))
+      context = this.#mailbox.nextQueued(agentId, taskId);
+    return context;
+  }
+
   drainAgent(agentId: string) {
     return this.#drainLane(mainLane(agentId));
   }
@@ -954,7 +962,7 @@ export class DrainScheduler {
     this.#drainingLanes.add(key);
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
-      const context = this.#mailbox.nextQueued(agentId, taskId);
+      const context = yield* drainStep(() => this.#nextOpenQueued(lane));
       if (!context) {
         this.#recoverIdleLane(lane);
         if (taskId === null) yield* this.#hooks.startRequestedNewChat(agentId);

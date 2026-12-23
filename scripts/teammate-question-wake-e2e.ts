@@ -57,6 +57,7 @@ let threads = 0;
 let turns = 0;
 let calls = 0;
 const waiting = new Map();
+const refused = new Set();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -121,6 +122,22 @@ const answer = (message) => {
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
+      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
+      if (step && read(PLAN)[step]?.refuseStart && !refused.has(step)) {
+        refused.add(step);
+        log({ kind: "start", step });
+        const poll = setInterval(() => {
+          if (!read(RELEASED).includes(step)) return;
+          clearInterval(poll);
+          write({ id: message.id, error: { code: -32603, message: "failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact }" } });
+          setTimeout(() => {
+            write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: "compact-" + step } } });
+            write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: "compact-" + step, status: "completed" } } });
+          }, 200);
+        }, 20);
+        return;
+      }
       const turnId = "turn-" + process.pid + "-" + (++turns);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -181,8 +198,8 @@ interface ToolLog {
   error: unknown;
 }
 
-interface SteerLog {
-  kind: "steer";
+interface HeldLog {
+  kind: "steer" | "start";
   step: string;
 }
 
@@ -218,7 +235,7 @@ async function waitFor<T>(subject: string, read: () => T | null | undefined | fa
   }
 }
 
-function logs(): (InputLog | ToolLog | SteerLog)[] {
+function logs(): (InputLog | ToolLog | HeldLog)[] {
   try {
     return completeLines(readFileSync(fakeLog, "utf8"))
       .filter(Boolean)
@@ -246,6 +263,7 @@ interface ToolStep {
   args: unknown;
   hold?: true;
   holdSteer?: true;
+  refuseStart?: true;
 }
 const plan: Record<string, { hold: true; text?: string } | ToolStep> = {};
 const released: string[] = [];
@@ -668,6 +686,48 @@ try {
       await idle(lead.id);
       await idle(other.id);
       check("A question that closed during the steer starts no turn", stepInput("d-wake") === null);
+    }),
+
+    scenario("start that goes back to the queue", async (check) => {
+      const run = async (name: string, step: string, whileStarting: (prompt: PromptEvent) => Promise<void>) => {
+        const [lead, worker] = [await create(`Lead${name}`), await create(`Worker${name}`)];
+        plan[`${step}-lead`] = ask(worker.id, `${step}-ask`);
+        plan[`${step}-ask`] = question(`${step}-wake`);
+        plan[`${step}-wake`] = { ...answerTool(["Blue"]), refuseStart: true };
+        savePlan();
+        await send(lead.id, `STEP:${step}-lead`);
+        const prompt = await promptOf(worker.id);
+        const started = await waitFor(
+          "the held start",
+          () => logs().some((entry) => entry.kind === "start" && entry.step === `${step}-wake`),
+          WAIT_MS,
+        ).catch(() => false);
+        await whileStarting(prompt);
+        release(`${step}-wake`);
+        const result = await stepResult(`${step}-ask`);
+        await idle(worker.id);
+        await waitFor("the automatic result", () =>
+          fromAgent(lead.id, worker.id).some(
+            (delivery) => delivery.replyToMessageId !== null && delivery.status === "completed",
+          ),
+        );
+        await idle(lead.id);
+        return { started, result: result.text };
+      };
+      const [closed, open] = await Promise.all([
+        run("14", "g", (prompt) => answerCard(prompt, "Red")),
+        run("15", "k", async () => {}),
+      ]);
+      check(
+        "A question that closed during its start starts no turn",
+        closed.started && closed.result.includes("Red") && stepInput("g-wake") === null,
+        JSON.stringify(closed),
+      );
+      check(
+        "An open question starts again after a refused start",
+        open.started && open.result.includes("Blue"),
+        JSON.stringify(open),
+      );
     }),
 
     scenario("person-only cards", async (check) => {
