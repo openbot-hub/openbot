@@ -1,4 +1,6 @@
 import { sourceText } from "@openbot/i18n/source";
+import { AgentProcessExitError, ProviderStoppedError } from "../agent-client";
+import { CODEX_CLEAN_EXIT } from "../app-server-client";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
 import { providerLabel } from "./thread-items";
 import { providerFailureCause } from "./workflow-generation-error";
@@ -7,7 +9,12 @@ const TRANSIENT_FAILURES = new Set([
   sourceText("error.agent.profileTimedOut"),
   sourceText("error.agent.profileDisconnected"),
   sourceText("error.agent.profileEndpointsChanged"),
+  sourceText("error.provider.codexUnresponsive"),
+  CODEX_CLEAN_EXIT,
 ]);
+
+const lostProcess = (failure: Error | null) =>
+  failure instanceof AgentProcessExitError || failure instanceof ProviderStoppedError;
 
 export function webSearchError(cause: unknown): string {
   const failure = cause instanceof Error ? cause : null;
@@ -38,5 +45,7 @@ export function webSearchError(cause: unknown): string {
     case "provider_exited":
       return sourceText("error.agent.webSearchFailed");
   }
-  return sourceText("error.agent.webSearchUnavailable", { provider });
+  return lostProcess(failure)
+    ? sourceText("error.agent.webSearchFailed")
+    : sourceText("error.agent.webSearchUnavailable", { provider });
 }
