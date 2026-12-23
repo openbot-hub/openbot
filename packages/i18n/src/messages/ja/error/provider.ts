@@ -725,6 +725,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "この {provider} アカウントはすでに接続されています。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google は、すでに接続されている {provider} アカウントでサインインしました。Google はウェブブラウザでサインインしているアカウントを使います。別のアカウントを追加するには、「コードでアカウントを追加」を選び、Google のページでアカウントを選んでください。",
+  "error.provider.accountNeedsSignIn":
+    "この {provider} アカウントはすでに一覧にありますが（{account}）、もう一度サインインする必要があります。サーバーの設定 → プロバイダーで、このアカウントの「もう一度サインイン」を選んでください。",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google は、すでに一覧にある {provider} アカウント（{account}）でサインインしましたが、このアカウントはもう一度サインインする必要があります。このアカウントの「もう一度サインイン」を選んでください。別のアカウントを追加するには、「コードでアカウントを追加」を選び、Google のページでアカウントを選んでください。",
   "error.provider.accountDefault": "最初の {provider} アカウントは削除できません。",
   "error.provider.accountUsesKey":
     "この {provider} アカウントは保存された API キーを使うため、サインインはありません。キーはサーバーの設定 → プロバイダーで変更してください。",

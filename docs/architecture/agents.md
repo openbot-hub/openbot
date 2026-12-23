@@ -753,8 +753,10 @@ The two-minute indication of recent use also applies. Stopping a run releases it
 without clearing other turns on the same tab.
 
 A card can show the history of an archived thread. A preview leaves the thread archived.
-Opening the thread restores it if the member has chat access. A member with view access
-can read it without restoring it. A visit by any member keeps the thread open after later
+Opening the thread from a card or in the chat restores it if the member has chat access. On the
+Threads page and from a phone notification, the archived thread opens with its message box, and the
+first message restores it. A member with view access can read it without restoring it and gets no
+message box. A visit by any member keeps the thread open after later
 runs. If the thread is older than the first page of results, the client loads older pages
 when the member selects the card. Opening an older card selects the request for that run
 in the shared routine thread.
@@ -2459,6 +2461,14 @@ them with `chatBackdropBubbles` while that page shows and sets them in
 `BackdropBubbles` context of `@openbot/ui`. They replace the chat color of the reader's own bubbles
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
+
+The result of `html_render` has a `link`, such as `[Title](chat-page:<id>)`. When the final answer of
+the same turn has this link alone on a line, the desktop app, the web client and the phone draw the
+page there, and the page has no row of its own (`@openbot/contracts/chat-page-links`). The position
+comes only from the reply text, so the stored messages and the Team API do not change. A client that
+does not know the link, a link in a list or a quote, and a link in an agent note show the title, and
+the page stays above the reply. The report of a task in the main chat gets the IDs of the copied
+pages. A turn that answers an external chat app gets no link.
 
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
 and in the web client, a button on the page opens it as a file tab of the side panel too. The router

@@ -1,3 +1,4 @@
+import type { PlacedChatPages } from "@openbot/contracts/chat-page-links";
 import { limitedQuoteText } from "@openbot/contracts/chat-tag-references";
 import type {
   AgentApproval,
@@ -117,8 +118,9 @@ import {
 } from "solid-js";
 import { ChatRunDock, createChatRunDock } from "../ChatRunDock";
 import { createComposerRowsResize } from "../createComposerRowsResize";
+import type { MessagePages } from "../MarkdownMessageText";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
-import { canSendToThread, MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
+import { MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
 
 const HOLD_TEXT = {
   "agent-restarting": "conversation.threads.hold.agentRestarting",
@@ -293,6 +295,7 @@ export interface AgentThreadViewProps {
   messageCard?:
     | ((message: AgentMessage, quote: (messageId: string, text: string) => void) => JSX.Element | undefined)
     | undefined;
+  placedPages?: PlacedChatPages | undefined;
   stepsAbove?: ((messageId: string) => AgentStep[] | undefined) | undefined;
   factsAbove?: ((messageId: string) => AgentStepsFacts | undefined) | undefined;
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
@@ -341,7 +344,7 @@ export interface AgentThreadSelectionActions {
 
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage, sourceText } = useText();
-  const canSend = () => canSendToThread(props.task, props.readOnly);
+  const canSend = () => !props.readOnly;
   const attention = children(() => !props.readOnly && props.attention);
   const [sending, setSending] = createSignal(false);
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
@@ -373,7 +376,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
   }
   function firstMessageInView(element: HTMLElement): HTMLElement | undefined {
-    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]");
+    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]:not(.message-markdown-page *)");
     const viewTop = element.getBoundingClientRect().top;
     let low = 0;
     let high = messages.length;
@@ -650,6 +653,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownTeammateAnswer = (message: AgentMessage | undefined) =>
     message && localizeTeammateAnswer(message, teammateTurns(), t);
   const messagesById = createMemo(() => new Map(props.messages.map((message) => [message.id, message])));
+  const placedPage = (messageId: string) => {
+    const page = untrack(messagesById).get(messageId);
+    return page && props.messageCard?.(page, quoteSelection);
+  };
   const referenced = (message: AgentMessage) => {
     const id = message.replyToMessageId;
     return id ? messagesById().get(id) : undefined;
@@ -867,7 +874,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   });
   const shownRows = createMemo(() => {
     const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
-    return groupRoutineCards(messages.filter(shownRow));
+    const placed = props.placedPages?.replyByPage;
+    return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
   });
   const runDock = createChatRunDock({
     rows: shownRows,
@@ -1108,6 +1116,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <For each={shownRows()} keyed={(message) => message.id}>
             {(message, index) => {
               const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
+              const pages = createMemo((): MessagePages | undefined => {
+                const ids = props.placedPages?.pagesByReply.get(message().id);
+                return ids && { ids, render: placedPage };
+              });
               const subagentGroup = () =>
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
               const actionsBeside = () =>
@@ -1252,6 +1264,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
                           macWindowControls={props.macWindowControls}
                           remoteContent={props.remoteContent}
+                          pages={pages()}
                           referencedMessage={shownTeammateAnswer(referenced(message()))}
                           referencedAuthorName={referenced(message())?.meetSpeaker}
                           onOpenReference={() => {
