@@ -1,0 +1,84 @@
+import type { DatabaseSync } from "node:sqlite";
+import { Effect, Semaphore } from "effect";
+import type { DatabaseCore } from "./database-core";
+import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
+import { withTransaction } from "./sqlite-transaction";
+
+export type FindDamagedIndexes = (databasePath: string) => Effect.Effect<readonly string[] | null>;
+
+export interface IndexRepairResult {
+  repaired: boolean;
+  indexes: readonly string[];
+  durationMs: number;
+  failure?: unknown;
+}
+
+export interface IndexRepairOptions {
+  core: DatabaseCore;
+  findDamagedIndexes?: FindDamagedIndexes | undefined;
+}
+
+export class IndexRepair {
+  readonly #core: DatabaseCore;
+  readonly #findDamagedIndexes: FindDamagedIndexes | null;
+  readonly #turn = Semaphore.makeUnsafe(1);
+  #result: IndexRepairResult | null = null;
+
+  constructor(options: IndexRepairOptions) {
+    this.#core = options.core;
+    this.#findDamagedIndexes = options.findDamagedIndexes ?? null;
+  }
+
+  repairOnce(): Effect.Effect<IndexRepairResult> {
+    return this.#turn.withPermit(
+      Effect.suspend(() => (this.#result ? Effect.succeed(this.#result) : this.#findAndRebuild())),
+    );
+  }
+
+  #findAndRebuild(): Effect.Effect<IndexRepairResult> {
+    return (this.#findDamagedIndexes?.(this.#core.path) ?? Effect.succeed(null)).pipe(
+      Effect.map((indexes) => {
+        this.#result = this.#rebuild(indexes ?? []);
+        return this.#result;
+      }),
+    );
+  }
+
+  #rebuild(indexes: readonly string[]): IndexRepairResult {
+    if (indexes.length === 0) return { repaired: false, indexes, durationMs: 0 };
+    const startedAt = performance.now();
+    const elapsed = () => Math.round(performance.now() - startedAt);
+    try {
+      const db = this.#core.connection;
+      withTransaction(db, () => rebuildIndexes(db, indexes));
+      return { repaired: true, indexes, durationMs: elapsed() };
+    } catch (failure) {
+      return { repaired: false, indexes, durationMs: elapsed(), failure };
+    }
+  }
+}
+
+function rebuildIndexes(db: DatabaseSync, indexes: readonly string[]): void {
+  const tables = new Set<string>();
+  for (const index of indexes) {
+    tables.add(tableOfIndex(db, index));
+    db.exec(`REINDEX main.${quoteName(index)}`);
+  }
+  for (const table of tables) {
+    const problems = databaseRows(db.prepare(`PRAGMA main.integrity_check(${quoteName(table)})`).all());
+    if (problems.length !== 1 || problems[0]?.integrity_check !== "ok")
+      throw new Error("A database table is still damaged after its indexes were built again.");
+  }
+}
+
+function tableOfIndex(db: DatabaseSync, index: string): string {
+  const row = databaseRow(
+    db.prepare("SELECT tbl_name FROM main.sqlite_schema WHERE type = 'index' AND name = ?").get(index),
+  );
+  if (!row) throw new Error("A damaged index is not in the database schema.");
+  return requiredStringColumn(row, "tbl_name");
+}
+
+function quoteName(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}

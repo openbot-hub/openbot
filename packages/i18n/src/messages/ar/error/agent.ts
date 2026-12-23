@@ -140,6 +140,8 @@ export const messages = {
   "error.agent.stopBeforeDelete": "أوقف الوكيل وألغِ رسائله في قائمة الانتظار قبل حذفه.",
   "error.agent.setupGuideProtected": "يمكنك إخفاء وكيل OpenBot أو نقله. لا يمكنك حذفه.",
   "error.agent.deleteIncomplete": "تعذّرت إزالة بيانات الوكيل بالكامل. أعد محاولة حذف الوكيل.",
+  "error.agent.deleteDataDamaged":
+    "بيانات OpenBot على الكمبيوتر الذي يعمل عليه هذا الوكيل تالفة، لذلك تعذّر حذف الوكيل. لن تفيد إعادة المحاولة. قد تكون بعض ملفات هذا الوكيل قد حُذفت بالفعل. احتفظ بنسخة من مجلد بيانات OpenBot على ذلك الكمبيوتر.",
   "error.agent.deleteFolderInUse":
     "لا يزال عمل وكيل آخر يستخدم مجلد هذا الوكيل. احذف هذا الوكيل مرة أخرى عند انتهاء ذلك العمل، أو بعد إعادة تشغيل OpenBot.",
   "error.agent.deleteFolderLocked":

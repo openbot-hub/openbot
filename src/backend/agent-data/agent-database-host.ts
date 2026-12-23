@@ -47,6 +47,10 @@ const SQLITE_READONLY = 8;
 const SQLITE_IOERR = 10;
 const SQLITE_CORRUPT = 11;
 
+const LARGEST_PROBLEM_COUNT = 2_147_483_647;
+const INDEX_PROBLEM =
+  /^(?:row \d+ missing from index|row \d+ values differ from index|wrong # of entries in index|non-unique entry in index) (.+)$/u;
+
 const DENIED_FUNCTIONS = new Set(["load_extension", "readfile", "writefile", "edit", "fts3_tokenizer"]);
 
 interface OpenDatabase {
@@ -342,17 +346,43 @@ function loadFileIntoSystemCache(path: string): void {
   } catch {}
 }
 
-function checkIntegrity(databasePath: string): Effect.Effect<AgentDatabaseRows, HostFailure> {
+function quickCheckProblems(database: DatabaseSync): string[] {
+  return database
+    .prepare("PRAGMA quick_check(20)")
+    .all()
+    .map((row) => String(row.quick_check));
+}
+
+function damagedIndexes(database: DatabaseSync): string[] {
+  const indexes = new Set(
+    database
+      .prepare("SELECT name FROM sqlite_schema WHERE type = 'index'")
+      .all()
+      .map((row) => String(row.name)),
+  );
+  const damaged = new Set<string>();
+  for (const row of database.prepare(`PRAGMA integrity_check(${LARGEST_PROBLEM_COUNT})`).iterate()) {
+    const problem = String(row.integrity_check);
+    if (problem === "ok") break;
+    const index = INDEX_PROBLEM.exec(problem)?.[1];
+    if (index === undefined || !indexes.has(index)) throw new Error("The database has damage outside its indexes.");
+    damaged.add(index);
+  }
+  return [...damaged];
+}
+
+function checkDatabase(
+  databasePath: string,
+  column: string,
+  check: (database: DatabaseSync) => string[],
+): Effect.Effect<AgentDatabaseRows, HostFailure> {
   return Effect.try({
     try: () => {
       loadFileIntoSystemCache(databasePath);
       const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5_000 });
       try {
-        const rows = database
-          .prepare("PRAGMA quick_check(20)")
-          .all()
-          .map((row): AgentDatabaseValue[] => [String(row.quick_check)]);
-        return { columns: ["quick_check"], rows, truncated: false, changes: 0, lastInsertRowid: null };
+        const rows = check(database).map((value): AgentDatabaseValue[] => [value]);
+        return { columns: [column], rows, truncated: false, changes: 0, lastInsertRowid: null };
       } finally {
         database.close();
       }
@@ -445,7 +475,9 @@ class AgentDatabaseHost extends Context.Service<
           yield* Effect.sync(() => closePath(request.databasePath));
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
-        if (request.kind === "integrity-check") return yield* checkIntegrity(request.databasePath);
+        if (request.kind === "integrity-check")
+          return yield* checkDatabase(request.databasePath, "quick_check", quickCheckProblems);
+        if (request.kind === "index-check") return yield* checkDatabase(request.databasePath, "index", damagedIndexes);
         return yield* Effect.acquireUseRelease(
           Effect.sync(() => {
             provisioning = request.provision;

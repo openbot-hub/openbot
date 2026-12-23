@@ -30,6 +30,7 @@ import {
   HostedSiteEventLog,
   type PendingHostedSiteTerminalEvent,
 } from "./database/hosted-site-event-log";
+import { type FindDamagedIndexes, IndexRepair } from "./database/index-repair";
 import {
   MailboxProjection,
   type MailboxProjectionChanges,
@@ -124,12 +125,15 @@ export class OpenBotDatabase {
   readonly #providerHistory: ProviderHistoryStore;
   readonly #summaries: ThreadSummaries;
   readonly #threadEvents: ThreadEventCompaction;
+  readonly #indexRepair: IndexRepair;
 
   constructor(
     readonly userDataPath: string,
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
+    findDamagedIndexes?: FindDamagedIndexes,
   ) {
     this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
+    this.#indexRepair = new IndexRepair({ core: this.#core, findDamagedIndexes });
     this.usage = new AgentUsage(this.#core);
     this.#conversations = new ConversationQueries({ core: this.#core });
     this.#roster = new AgentRoster({ core: this.#core });
@@ -154,6 +158,10 @@ export class OpenBotDatabase {
 
   close(): void {
     this.#core.close();
+  }
+
+  repairIndexesOnce() {
+    return this.#indexRepair.repairOnce();
   }
 
   get connection(): DatabaseSync {

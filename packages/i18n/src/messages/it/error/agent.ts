@@ -168,6 +168,8 @@ export const messages = {
   "error.agent.setupGuideProtected": "Puoi nascondere o spostare l’agente OpenBot. Non puoi eliminarlo.",
   "error.agent.deleteIncomplete":
     "Non è stato possibile rimuovere completamente i dati dell’agente. Riprova a eliminare l’agente.",
+  "error.agent.deleteDataDamaged":
+    "I dati di OpenBot sul computer su cui funziona questo agente sono danneggiati, quindi non è stato possibile eliminare l’agente. Riprovare non serve. Alcuni file di questo agente potrebbero essere già stati rimossi. Conserva una copia della cartella dati di OpenBot di quel computer.",
   "error.agent.deleteFolderInUse":
     "Il lavoro di un altro agente usa ancora la cartella di questo agente. Eliminalo di nuovo quando quel lavoro finisce, o dopo aver riavviato OpenBot.",
   "error.agent.deleteFolderLocked":
