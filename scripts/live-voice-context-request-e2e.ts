@@ -73,6 +73,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   running = false;
   readonly spoken: string[] = [];
   readonly answers: string[] = [];
+  readonly notes: string[] = [];
   readonly interrupted: string[] = [];
   readonly stopAllowed = Deferred.makeUnsafe<void>();
   threadConfig: ReturnType<typeof getRecord> | null = null;
@@ -117,9 +118,10 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           if ((yield* Deferred.await(gate)) === "refuse")
             return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
         }
-        const final = speech.startsWith("Final answer: ");
-        const text = final ? decodeQuotedAnswer(speech.slice("Final answer: ".length)) : speech;
-        if (final) this.answers.push(text);
+        const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
+        const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
+        if (label === "Final answer") this.answers.push(text);
+        if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
         this.emit("speech", text);
       }
@@ -177,6 +179,7 @@ const server = new VoiceServer();
 const delivered: LiveVoiceRelayed[] = [];
 const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
+let summaryText = "Summary with private-value.";
 const prepared: string[] = [];
 const routes: { provider: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
@@ -236,7 +239,7 @@ const voice = new LiveVoice({
   summarize: (_agentId, prompt) =>
     Effect.sync(() => {
       summaries.push(prompt);
-      return "Summary with private-value.";
+      return summaryText;
     }),
   emit: (event, memberId) => {
     assert.equal(memberId, owner.memberId);
@@ -512,6 +515,8 @@ try {
   assert.equal(summaries.length, 1);
   assert.ok(!summaries[0]?.includes("private-value"));
   assert.ok(summaries[0]?.endsWith("Report on redacted."));
+  assert.equal(server.answers.at(-1), "Summary with redacted.");
+  assert.deepEqual(server.notes, []);
 
   server.userSays("Where is the guide?");
   answer = { success: true, text: `See the [guide](https://example.org/${"page".repeat(160)}) for details.` };
@@ -666,7 +671,26 @@ try {
   answer = { success: false, text: "Cannot find private-value. ".repeat(400) };
   assert.equal(await server.speechAfter(() => server.handoff("cannot-find", "Check my seat.")), failed);
   assert.equal(summaries.length, beforeErrors);
-  assert.equal(delivered.at(-1)?.shown, "Check my seat.");
+  assert.deepEqual(
+    server.notes.splice(0),
+    ["Cannot send redacted.", failed, failed],
+    "A failure is an OpenBot note, not an answer.",
+  );
+
+  summaryText = " ";
+  answer = { success: true, text: `${atLimit} Report without a summary.` };
+  server.userSays("Read the other report.");
+  const noSummary = await server.speechAfter(() => server.handoff("no-summary", "Read the other report."));
+  assert.equal(noSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
+  summaryText = "Summary with private-value.";
+
+  const noAnswer = "The agent finished and gave no answer.";
+  answer = { success: true, text: noAnswer, note: true };
+  server.userSays("Read the empty report.");
+  assert.equal(await server.speechAfter(() => server.handoff("no-answer", "Read the empty report.")), noAnswer);
+  assert.deepEqual(server.notes.splice(0), [noAnswer], "The note about a missing answer is not an answer.");
+  assert.equal(delivered.at(-1)?.shown, "Read the empty report.");
 
   const finish = (turnId: string, text: string) => {
     answer = { success: true, text, turnId };
@@ -792,6 +816,7 @@ try {
     ["I cannot find the plane.", "I cannot find the plane."],
     "A failure is always said.",
   );
+  assert.deepEqual(server.notes, ["I cannot find the plane."], "Only the failure is an OpenBot note.");
   deliveryTurn = "agent-turn";
 
   busy = true;

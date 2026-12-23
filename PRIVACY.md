@@ -2263,8 +2263,9 @@ Network traffic can also occur when:
   `openbot-hub/openbot` repository on GitHub, as the OpenBot GitHub App, so the issue does not show
   the account. The service does not store or log the text. It adds a hidden owner mark to the end of
   the text: a random value and a keyed hash of that value and the account ID. The mark does not name
-  the account, and the service stores nothing for it. When the user opens or uses the original
-  chat, OpenBot can send the issue number with the account session to check for a question.
+  the account, and the service stores nothing for it. About one minute after the send, and when the
+  user opens or uses the original chat, OpenBot can send the issue number with the account session to
+  check for a question.
   It checks recent reports for up to 14 days. The service verifies the owner mark on the issue
   or a comment. For a request from a GitHub organization member or owner, it returns only a
   comment ID and a question category. It also returns whether the issue is open, a duplicate or done,

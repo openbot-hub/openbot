@@ -1810,6 +1810,18 @@ The check also answers two yes/no questions apart from its verdict: whether the 
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
+When the user attached a file, the check also copies the verb that asks for work (`workVerb`) and says if the
+answer is only feedback on the file (`onlyFeedback`). With no verb and only feedback, the user just showed the
+file, so OpenBot ends the request with no notice. It does not end the request when a saved instruction or an
+earlier message of the user says what to do with such files (`standingFileTask`). A half-done summary or
+translation is not feedback, so it continues. When the agent measured a target that it did not reach, the check
+accepts a limit that the agent cannot change as the reason. It continues when the answer names a way to improve
+the number that the agent can do now without the user.
+The check also sees the folder of a Codex command of the last turn that did not run in the agent's workspace.
+Without it, a file that the agent wrote from inside a new folder looked like a file in the wrong place. The
+folder is compared with the stored and the link-free workspace path, because Codex can run in either. The
+steps of earlier turns show no folder.
+`bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 The check gets each question and form that the user answered in the request, with the option that the user
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
 see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
@@ -1918,6 +1930,11 @@ A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as 
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
 to switch without asking (#8406, #14512, #22000).
+OpenCode's `output-limit` error (the model's reply passed its output limit three times) does the
+same, but only when the first ready backup is another model: another account of the same model has
+the same limit.
+The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
+`provider_internal_error`, so other errors of that cause still stop after work (#22756).
 A timeout before the turn starts does the same for a message in the agent's own chat or in a task: a
 provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open

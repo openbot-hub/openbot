@@ -191,7 +191,12 @@ on the Codex sign-in of this computer, and returns a short answer with source UR
 requests, about 13,500 input tokens on GPT-6 Luna. The side thread turns off the permissions,
 environment, collaboration and skill texts (about 2,060 tokens in each request), and all toolless
 threads set `agents.enabled = false`: the model catalog turns on the multi-agent tools for each GPT-6
-model, and only this key turns them off (about 1,560 tokens). `bun run bench:codex-web-search` (writes
+model, and only this key turns them off (about 1,560 tokens). The other side requests with no tools, such
+as the finish check and the memory review, also turn off the permissions, collaboration, skill and plan
+texts, and keep the environment text for its date (`TEXT_PROMPT_CONFIG`). On Claude, a side request that makes one
+text call also sets `DISABLE_PROMPT_CACHING` (`promptCache: false`), because nothing reads its cache and a
+cache write costs 1.25 to 2 times the input price. Meetings, web searches and structured answers keep the
+cache. `bun run test:claude-side-request-cache` checks it. `bun run bench:codex-web-search` (writes
 `.openbot-build/codex-web-search-bench/report.json`) compares both on a Codex agent, in a chat of seven
 turns with three searches: `openbot.web_search` used 7% fewer input tokens but 8% more uncached tokens,
 because the first request of each side thread misses the prompt cache, and each search turn took 9.5 to
@@ -428,7 +433,12 @@ the provider's light model (`lightModel`, Haiku 5.5 for Claude), or the provider
 (`defaultProviderModel`) when no light model is listed, when that model is listed and its standard
 input price in `usage-pricing.ts` is lower than the price of the agent's model, with that model's
 default reasoning effort. Otherwise, also when a price is not known, it uses the agent's own model
-and reasoning effort. Benchmark v2 measured the review quality on `claude-haiku-5-5`. The review
+and reasoning effort. Benchmark v2 measured the review quality on `claude-haiku-5-5`. For a Gemini
+agent, the review and the finish check use `checkModel` instead: Gemini 4 Hydrogen when it is listed and
+costs less than that choice. The tests of 2026-12-23 covered only these two calls on Hydrogen
+(`scripts/finish-check-bench.ts --provider=antigravity`, 73 cases), so thread titles, routine report
+checks, the skill writer, channel summaries and Proactivity keep the choice above. Proactivity also
+stops until the user confirms again when its model changes. The review
 does not reuse the main chat's prompt cache: its prompt and tools are not the chat's, so its input
 is billed at the full rate. It reads the agent's profile, its memories, and the conversation since the last review and after
 the latest context reset, with the side-question transcript budget. The prompt holds every
@@ -2504,6 +2514,10 @@ Two holds move an agent:
   After an `empty_answer` the note
   reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
+- A rate limit while each backup is held waits on a usage-limit hold with the `backupWait` mark. The
+  switch away from it has the same two notes and shows the provider's error in the toast. Its return is
+  marked `cause: "backup-wait"`: the agent goes back with the same proof as after a usage limit, because
+  the provider can also use a rate limit error for a spent quota.
 
 An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
 current backup works, a message waits and no turn runs, `#higherBackupMove` moves it to the first higher
@@ -2564,9 +2578,9 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
-A turn that wrote text or ran a tool continues on the backup after a usage limit or a
-`CONTINUE_CAUSES` error (`turn-lifecycle.ts`). After another provider error, it fails with its error, as
-with no backup.
+A turn that wrote text or ran a tool continues on the backup after a usage limit, a
+`CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
+#22756). After another provider error, it fails with its error, as with no backup.
 
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the

@@ -125,6 +125,7 @@ export interface AcpFlavor {
     contextUse: () => AcpContextUse | null,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
+  continuesAfterWork?(error: unknown): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,

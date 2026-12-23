@@ -283,7 +283,7 @@ function useNearbyMarkdown(
             row.body.length > PRELOAD_CHARACTERS
           )
             continue;
-          if (!preloadChatMarkdown(row.body)) continue;
+          if (!preloadChatMarkdown(row.body, row.author === "agent")) continue;
           idle = requestIdleCallback(next);
           return;
         }
@@ -818,9 +818,10 @@ const MessageRow = memo(function MessageRow({
   const fileBody = message.kind === "message" ? message.body : "";
   const finishedBody = message.kind !== "message" || !isStreamingReply(message);
   const looseTables = message.kind === "message";
+  const agentReply = message.kind === "message" && message.author === "agent";
   const tableOutside = useMemo(
-    () => chatMarkdownHasTable(fileBody, finishedBody, looseTables),
-    [fileBody, finishedBody, looseTables],
+    () => chatMarkdownHasTable(fileBody, finishedBody, looseTables, agentReply),
+    [fileBody, finishedBody, looseTables, agentReply],
   );
   const pageIds = shared.placedPages.pagesByReply.get(message.id);
   const placedPageMessages = shared.placedPageMessages;
@@ -928,6 +929,7 @@ const MessageRow = memo(function MessageRow({
     align: message.kind === "message" && message.author === "user" ? ("end" as const) : ("start" as const),
     literalWordStars: message.kind === "message" && message.author === "user",
     looseTables,
+    agentReply,
     remoteContent: shared.remoteContent,
   };
   const bubbleFor = useCallback(

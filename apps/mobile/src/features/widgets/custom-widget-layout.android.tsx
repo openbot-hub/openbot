@@ -205,6 +205,17 @@ function customWidgetLayout(
                   item,
                 ],
           );
+    const glanceChildLimit = 10;
+    const grouped = (
+      items: ReactElement[],
+      key: string,
+      group: (part: ReactElement[], partKey: string) => ReactElement,
+    ): ReactElement[] =>
+      items.length <= glanceChildLimit
+        ? items
+        : Array.from({ length: Math.ceil(items.length / glanceChildLimit) }, (_, index) =>
+            group(items.slice(index * glanceChildLimit, (index + 1) * glanceChildLimit), `${key}.group.${index}`),
+          );
     const stackBody = (node: DesignStack, slot: Slot, outer: Modifier[]): ReactElement => {
       const split =
         node.fill &&
@@ -215,27 +226,47 @@ function customWidgetLayout(
         const childSlot = slots[index];
         return childSlot ? [{ node: child, slot: childSlot }] : [];
       });
-      if (node.axis === "z")
+      if (node.axis === "z") {
+        const layerAlign = node.align === "start" ? "topStart" : node.align === "end" ? "bottomEnd" : "center";
         return (
-          <Box
-            key={node.key}
-            contentAlignment={node.align === "start" ? "topStart" : node.align === "end" ? "bottomEnd" : "center"}
-            modifiers={outer}
-          >
-            {placed.map((child) => draw(child.node, child.slot))}
+          <Box key={node.key} contentAlignment={layerAlign} modifiers={outer}>
+            {grouped(
+              placed.map((child) => draw(child.node, child.slot)),
+              node.key,
+              (part, partKey) => (
+                <Box key={partKey} contentAlignment={layerAlign}>
+                  {part}
+                </Box>
+              ),
+            )}
           </Box>
         );
+      }
+      const rowAlign = node.align === "start" ? "top" : node.align === "end" ? "bottom" : "center";
       const segments: Placed[][] = [[]];
       for (const child of placed) {
         if (child.node.type === "spacer" && split) segments.push([]);
         else segments[segments.length - 1]?.push(child);
       }
       const drawn = (items: Placed[], key: string) =>
-        gapped(
-          items.map((item) => draw(item.node, item.slot)),
-          node.spacing,
-          node.axis,
+        grouped(
+          gapped(
+            items.map((item) => draw(item.node, item.slot)),
+            node.spacing,
+            node.axis,
+            key,
+          ),
           key,
+          (part, partKey) =>
+            node.axis === "v" ? (
+              <Column key={partKey} horizontalAlignment={alignOf(node.align)}>
+                {part}
+              </Column>
+            ) : (
+              <Row key={partKey} verticalAlignment={rowAlign}>
+                {part}
+              </Row>
+            ),
         );
       if (segments.length === 1) {
         return node.axis === "v" ? (
@@ -243,12 +274,7 @@ function customWidgetLayout(
             {drawn(placed, node.key)}
           </Column>
         ) : (
-          <Row
-            key={node.key}
-            verticalAlignment={node.align === "start" ? "top" : node.align === "end" ? "bottom" : "center"}
-            horizontalAlignment="start"
-            modifiers={outer}
-          >
+          <Row key={node.key} verticalAlignment={rowAlign} horizontalAlignment="start" modifiers={outer}>
             {drawn(placed, node.key)}
           </Row>
         );
@@ -292,7 +318,7 @@ function customWidgetLayout(
             ) : (
               <Row
                 key={`${node.key}.${part.place}`}
-                verticalAlignment={node.align === "start" ? "top" : node.align === "end" ? "bottom" : "center"}
+                verticalAlignment={rowAlign}
                 horizontalAlignment={part.place === "start" ? "start" : part.place === "end" ? "end" : "center"}
                 modifiers={[fillMaxWidth()]}
               >
@@ -431,17 +457,23 @@ function customWidgetLayout(
               )}
               {node.labels.length > 0 ? (
                 <Row key="labels" modifiers={[fillMaxWidth(), padding(0, 4, 0, 0)]}>
-                  {node.labels.map((label, index) => (
-                    <Text
-                      key={label.key}
-                      color={colorOf(node.color)}
-                      maxLines={1}
-                      style={{ fontSize: 11, textAlign: labelAlign(index) }}
-                      modifiers={[width(cell)]}
-                    >
-                      {label.value}
-                    </Text>
-                  ))}
+                  {grouped(
+                    node.labels.map((label, index) => (
+                      <Text
+                        key={label.key}
+                        color={colorOf(node.color)}
+                        maxLines={1}
+                        style={{ fontSize: 11, textAlign: labelAlign(index) }}
+                        modifiers={[width(cell)]}
+                      >
+                        {label.value}
+                      </Text>
+                    )),
+                    `${node.key}.labels`,
+                    (part, partKey) => (
+                      <Row key={partKey}>{part}</Row>
+                    ),
+                  )}
                 </Row>
               ) : null}
             </Column>

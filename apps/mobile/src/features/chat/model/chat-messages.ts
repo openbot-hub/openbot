@@ -1407,7 +1407,8 @@ export function groupRoutineRunMarkers<T extends ChatRow>(
       result.push(row);
       return;
     }
-    if (starts.has(index)) closeRun();
+    const joinsRun = Boolean(run[0]?.card) === Boolean(row.card);
+    if (starts.has(index) || !joinsRun) closeRun();
     run.push(row);
   });
   closeRun();
@@ -1417,7 +1418,7 @@ export function groupRoutineRunMarkers<T extends ChatRow>(
 const LIVE_ROUTINE_EVENTS: ReadonlySet<RoutineMarkerEvent> = new Set(["queued", "running", "needs-attention"]);
 
 function groupableRoutine<T extends ChatRow>(row: T): row is T & RoutineMarker {
-  return row.kind === "routine" && !row.card && !LIVE_ROUTINE_EVENTS.has(row.event);
+  return row.kind === "routine" && !LIVE_ROUTINE_EVENTS.has(row.event);
 }
 
 function routineRowId(
@@ -1496,7 +1497,7 @@ export function groupActivityRows<T extends ChatRow>(
 }
 
 function activityItem<T extends ChatRow>(row: T): row is T & ActivityItem {
-  if (row.kind === "routine") return !row.card && ROUTINE_RUN_EVENTS.has(row.event);
+  if (row.kind === "routine") return ROUTINE_RUN_EVENTS.has(row.event);
   if (row.kind === "routine-run-group") return row.runs.every((run) => ROUTINE_RUN_EVENTS.has(run.event));
   return row.kind === "exchange-group" || groupableExchange(row);
 }
