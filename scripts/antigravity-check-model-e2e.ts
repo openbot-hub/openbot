@@ -54,10 +54,10 @@ interface CaseReport {
 }
 
 interface AccountCaseReport {
-  afterIdleStops?: string;
-  afterAppRestart?: string;
+  afterIdleStops?: string | undefined;
+  afterAppRestart?: string | undefined;
   ranOn?: string | null;
-  afterRemoval?: string;
+  afterRemoval?: string | undefined;
 }
 
 const report: {
