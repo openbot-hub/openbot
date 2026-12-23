@@ -78,7 +78,11 @@ try {
   assert.deepEqual(report.routes.darwin, { connect: "browser", alternative: null, addressWhileSigningIn: true });
   assert.deepEqual(report.routes.win32, { connect: "browser", alternative: null, addressWhileSigningIn: false });
   assert.equal(browserSignInOnThisComputer("antigravity", "win32"), false);
+  assert.equal(browserSignInOnThisComputer("antigravity", undefined), false);
+  assert.equal(browserSignInOnThisComputer("antigravity", ""), false);
+  assert.equal(browserSignInOnThisComputer("antigravity", "linux"), true);
   assert.equal(browserSignInOnThisComputer("antigravity", "darwin"), true);
+  assert.equal(browserSignInOnThisComputer("claude", undefined), true);
   assert.equal(browserSignInOnThisComputer("claude", "win32"), true);
   assert.equal(providerConnectRoute("claude", { kind: "computer", platform: "linux" }).addressWhileSigningIn, false);
 

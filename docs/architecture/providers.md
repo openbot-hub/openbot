@@ -1546,9 +1546,11 @@ refused. The sign-in runs as a Connect on this computer, the CLI opens the page 
 ends with no page (#11677). The Windows test of 1.5.4 confirmed this. With 1.5.32 that page stays
 black: it dials its WebSocket on its own port, and OpenBot cannot add `useWebSocket=false` to an
 address it never sees. ACP sign-in opens it through `osappopen`, by the full path
-`%SYSTEMROOT%\System32\rundll32.exe`, and refuses an SSH session (#32402). So on a Windows computer
-the desktop app's Connect, Add account and Sign in again for Gemini start Log in with code
-(`browserSignInOnThisComputer`), and the code entries that would repeat them are hidden. A valid
+`%SYSTEMROOT%\System32\rundll32.exe`, and refuses an SSH session (#32402). So on a Windows computer,
+and when the platform is not known, the desktop app's Connect, Add account and Sign in again for
+Gemini start Log in with code (`browserSignInOnThisComputer`), and the code entries that would repeat
+them are hidden. The platform is not known when the `getAppInfo` request to the main process fails;
+only a confirmed macOS or Linux opens the browser page (#34434). A valid
 saved Google token answers `authenticate` with no browser page.
 So a Reconnect of a connected Google sign-in, with no saved key, first calls ACP `logout`, which
 `initialize` advertises in `agentCapabilities.auth.logout`. `logout` deletes `antigravity-oauth-token`
