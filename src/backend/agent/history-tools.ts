@@ -277,7 +277,7 @@ export const HISTORY_TOOL_DEFINITIONS = [
   {
     name: "history_read",
     description:
-      "Read this chat, or one by taskId. messageId with offset reads large text; for older ones, before is nextCursor or a messageId. Work steps hold progress notes, no raw reasoning; continue with workStepsOffset from nextWorkStepsOffset. Channels use channel_history.",
+      "Read this chat, or one by taskId. messageId with offset reads large text; for older ones, before is nextCursor or a messageId. Work steps hold progress notes, not raw reasoning; continue with workStepsOffset from nextWorkStepsOffset. Channels use channel_history.",
     shape: readShape,
   },
 ];
