@@ -333,11 +333,17 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
   const connectedRows = () => shown().filter(isConnected);
   const otherRows = () => shown().filter((option) => !isConnected(option));
   const endpoints = () => props.customProviders ?? [];
+  const unreadable = () => props.unreadableCustomProviders ?? [];
   const endpointsShown = () =>
     Boolean(props.onAddCustomProvider) &&
-    matches(t("provider.custom.name"), ...endpoints().map((endpoint) => endpoint.name));
-  const endpointsConnected = () => endpointsShown() && endpoints().length > 0;
-  const endpointsOther = () => endpointsShown() && endpoints().length === 0;
+    matches(
+      t("provider.custom.name"),
+      ...endpoints().map((endpoint) => endpoint.name),
+      ...unreadable().map((endpoint) => endpoint.name),
+    );
+  const endpointsSaved = () => endpoints().length > 0 || unreadable().length > 0;
+  const endpointsConnected = () => endpointsShown() && endpointsSaved();
+  const endpointsOther = () => endpointsShown() && !endpointsSaved();
   const emptyText = () => {
     if (needle() === "") return t("provider.settings.noneConnected");
     return otherRows().length === 0 && !endpointsOther()
@@ -448,11 +454,20 @@ function ProviderNavRow(props: { option: ProviderPickerOption; summary: string; 
 function EndpointsNavRow(props: ProviderSettingsPageProps & { onOpen: () => void }) {
   const { t, format } = useText();
   const names = () => (props.customProviders ?? []).map((endpoint) => endpoint.name);
+  const unreadable = () =>
+    (props.unreadableCustomProviders ?? []).map((endpoint) => endpoint.name ?? t("customProvider.unreadable.unnamed"));
+  const summary = () =>
+    [
+      ...(names().length > 0 ? [format.list(names())] : []),
+      ...(unreadable().length > 0
+        ? [t("customProvider.unreadable.summary", { names: format.list(unreadable()) })]
+        : []),
+    ].join(" · ");
   return (
     <NavRow
       logo={<SlidersHorizontal class="provider-picker-custom-mark" aria-hidden="true" />}
       name={t("provider.custom.name")}
-      summary={names().length > 0 ? format.list(names()) : t("provider.custom.description")}
+      summary={summary() || t("provider.custom.description")}
       onOpen={props.onOpen}
     />
   );

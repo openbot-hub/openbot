@@ -259,6 +259,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "API 키가 삭제되고, 모델이 선택 목록에서 사라지며, 해당 모델을 쓰는 에이전트는 기본 모델로 바뀌어요.",
   "customProvider.unreadable.unnamed": "이름 없는 엔드포인트",
+  "customProvider.unreadable.summary": "읽을 수 없음: {names}",
   "customProvider.unreadable.description":
     "OpenBot이 저장된 이 엔드포인트를 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 제거한 다음 다시 추가하세요.",
   "customProvider.unreadable.confirmDescription": "저장된 주소, 모델, API 키가 삭제돼요. 이 작업은 되돌릴 수 없어요.",

@@ -288,6 +288,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "Jego klucz API zostanie odrzucony, modele znikną z listy wyboru, a każdy agent, który ich używa, przejdzie na model domyślny.",
   "customProvider.unreadable.unnamed": "Endpoint bez nazwy",
+  "customProvider.unreadable.summary": "Nie można odczytać: {names}",
   "customProvider.unreadable.description":
     "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
   "customProvider.unreadable.confirmDescription":

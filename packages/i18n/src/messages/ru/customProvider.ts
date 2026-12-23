@@ -296,6 +296,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "API-ключ будет удалён, его модели исчезнут из списка выбора, а каждый агент, который использует одну из них, перейдёт на модель по умолчанию.",
   "customProvider.unreadable.unnamed": "Эндпоинт без имени",
+  "customProvider.unreadable.summary": "Не удаётся прочитать: {names}",
   "customProvider.unreadable.description":
     "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
   "customProvider.unreadable.confirmDescription":

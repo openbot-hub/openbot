@@ -275,6 +275,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "Sein API-Schlüssel wird verworfen, seine Modelle verschwinden aus der Auswahl, und jeder Agent, der eines davon verwendet, wechselt zu einem Standardmodell.",
   "customProvider.unreadable.unnamed": "Endpunkt ohne Namen",
+  "customProvider.unreadable.summary": "Nicht lesbar: {names}",
   "customProvider.unreadable.description":
     "OpenBot kann diesen gespeicherten Endpunkt nicht lesen, daher können Agenten seine Modelle nicht verwenden. Entferne ihn und füge ihn dann erneut hinzu.",
   "customProvider.unreadable.confirmDescription":

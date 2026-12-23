@@ -264,6 +264,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "De API-sleutel wordt verwijderd, de modellen verdwijnen uit de kiezer, en elke agent die er een gebruikt, valt terug op een standaardmodel.",
   "customProvider.unreadable.unnamed": "Endpoint zonder naam",
+  "customProvider.unreadable.summary": "Kan niet worden gelezen: {names}",
   "customProvider.unreadable.description":
     "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
   "customProvider.unreadable.confirmDescription":

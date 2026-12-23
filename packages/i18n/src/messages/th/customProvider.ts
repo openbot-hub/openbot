@@ -241,6 +241,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "คีย์ API จะถูกลบ โมเดลจะหายไปจากตัวเลือก และเอเจนต์ที่ใช้โมเดลเหล่านั้นจะกลับไปใช้โมเดลเริ่มต้น",
   "customProvider.unreadable.unnamed": "เอนด์พอยต์ที่ไม่มีชื่อ",
+  "customProvider.unreadable.summary": "อ่านไม่ได้: {names}",
   "customProvider.unreadable.description":
     "OpenBot อ่านเอนด์พอยต์ที่บันทึกไว้นี้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์นี้ไม่ได้ นำออก แล้วเพิ่มอีกครั้ง",
   "customProvider.unreadable.confirmDescription": "ที่อยู่ โมเดล และคีย์ API ที่บันทึกไว้จะถูกลบ คุณเลิกทำสิ่งนี้ไม่ได้",

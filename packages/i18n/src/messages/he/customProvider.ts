@@ -268,6 +268,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "מפתח ה-API שלו יימחק, המודלים שלו ייעלמו מהבורר, וכל סוכן שמשתמש באחד מהם יחזור למודל ברירת מחדל.",
   "customProvider.unreadable.unnamed": "נקודת קצה ללא שם",
+  "customProvider.unreadable.summary": "לא ניתן לקרוא: {names}",
   "customProvider.unreadable.description":
     "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
   "customProvider.unreadable.confirmDescription":

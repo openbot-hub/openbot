@@ -37,6 +37,7 @@ async function tracked<T>(
 export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi | undefined) {
   const [state, setState] = createStore<CustomProvidersState>({ providers: [], unreadable: [], loaded: false });
   let listVersion = 0;
+  let unreadableVersion = 0;
 
   function apply(providers: CustomProviderSummary[]): void {
     listVersion += 1;
@@ -55,6 +56,7 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
   }
 
   function applyUnreadable(unreadable: UnreadableCustomProvider[]): void {
+    unreadableVersion += 1;
     setState((current) => {
       current.unreadable = unreadable;
     });
@@ -68,10 +70,16 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     const group = api();
     if (!group) return;
     const readVersion = ++listVersion;
-    const [providers, unreadable] = await Promise.all([group.list(), group.listUnreadable().catch(() => [])]);
-    if (listVersion !== readVersion) return;
-    apply(providers);
-    applyUnreadable(unreadable);
+    const unreadable = refreshUnreadable(group);
+    const providers = await group.list();
+    if (listVersion === readVersion) apply(providers);
+    await unreadable;
+  }
+
+  async function refreshUnreadable(group: CustomProvidersEndpointApi): Promise<void> {
+    const readVersion = ++unreadableVersion;
+    const unreadable = await group.listUnreadable().catch(() => null);
+    if (unreadable && unreadableVersion === readVersion) applyUnreadable(unreadable);
   }
 
   async function saveCustomProvider(input: SaveCustomProviderInput): Promise<CustomProviderRestart> {
@@ -101,9 +109,12 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
   async function removeUnreadableCustomProvider(key: string): Promise<void> {
     const group = api();
     if (!group) throw new Error(currentText().t("customProvider.removeUnavailable"));
-    const unreadable = await tracked("custom_provider_removed", () => group.removeUnreadable({ key }));
-    listVersion += 1;
-    applyUnreadable(unreadable);
+    try {
+      applyUnreadable(await tracked("custom_provider_removed", () => group.removeUnreadable({ key })));
+    } catch (error) {
+      await refreshUnreadable(group);
+      throw error;
+    }
   }
 
   return {

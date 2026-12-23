@@ -278,6 +278,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "API anahtarı silinir, modelleri seçiciden kalkar ve onlardan birini kullanan her ajan varsayılan bir modele döner.",
   "customProvider.unreadable.unnamed": "Adsız uç nokta",
+  "customProvider.unreadable.summary": "Okunamıyor: {names}",
   "customProvider.unreadable.description":
     "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
   "customProvider.unreadable.confirmDescription":

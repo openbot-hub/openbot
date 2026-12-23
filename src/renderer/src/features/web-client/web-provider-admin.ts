@@ -474,9 +474,13 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
   const editsCustomProviders = createMemo(() =>
     serverSupportsCapability(options.server(), CUSTOM_PROVIDER_EDIT_CAPABILITY),
   );
+  const listsUnreadableEndpoints = createMemo(() =>
+    serverSupportsCapability(options.server(), CUSTOM_PROVIDER_UNREADABLE_CAPABILITY),
+  );
   const customProviders = createMemo(() => {
     const id = serverId();
     editsCustomProviders();
+    listsUnreadableEndpoints();
     if (!id) return undefined;
     const store = createCustomProvidersStore(() => hostCustomProvidersApi(() => admin, id));
     void untrack(() => store.refreshCustomProviders()).catch(() => undefined);

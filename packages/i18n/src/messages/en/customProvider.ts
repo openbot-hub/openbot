@@ -266,6 +266,7 @@ export const messages = defineMessages("customProvider", {
   "customProvider.list.confirmDescription":
     "Its API key is discarded, its models disappear from the picker, and any agent using one falls back to a default model.",
   "customProvider.unreadable.unnamed": "Endpoint with no name",
+  "customProvider.unreadable.summary": "Cannot be read: {names}",
   "customProvider.unreadable.description":
     "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
   "customProvider.unreadable.confirmDescription":

@@ -144,7 +144,10 @@ export function useUnreadableCustomProviders(
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, remaining);
     },
-    onError: onRemoveFailed,
+    onError: (cause) => {
+      onRemoveFailed(cause);
+      void queryClient.invalidateQueries({ queryKey, exact: true });
+    },
   });
   return { providers: list.data ?? [], removal };
 }

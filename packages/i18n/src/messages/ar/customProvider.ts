@@ -301,6 +301,7 @@ export const messages = {
   "customProvider.list.confirmDescription":
     "يتم تجاهل مفتاح API الخاص به، وتختفي نماذجه من أداة الاختيار، وينتقل أي وكيل يستخدم أحدها إلى نموذج افتراضي.",
   "customProvider.unreadable.unnamed": "نقطة نهاية بلا اسم",
+  "customProvider.unreadable.summary": "تتعذّر قراءة: {names}",
   "customProvider.unreadable.description":
     "لا يستطيع OpenBot قراءة نقطة النهاية المحفوظة هذه، لذلك لا يمكن للوكلاء استخدام نماذجها. أزلها، ثم أضفها مرة أخرى.",
   "customProvider.unreadable.confirmDescription":
