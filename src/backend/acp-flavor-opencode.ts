@@ -124,6 +124,22 @@ function connectionFailure(message: string): AcpConnectionFailure {
   return CONNECTION_FAILURES.find(([, pattern]) => pattern.test(message))?.[0] ?? "unknown";
 }
 
+const ENOTFOUND_HOST = /\b(?:getaddrinfo\s+)?ENOTFOUND\s+([^\s:;,)"']+)/iu;
+
+function normalizeHost(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/gu, "")
+    .replace(/\.$/u, "");
+}
+
+function isUpstreamDnsFailure(reason: string, endpointHost: string): boolean {
+  const host = ENOTFOUND_HOST.exec(reason)?.[1];
+  if (!host) return false;
+  return normalizeHost(host) !== normalizeHost(endpointHost);
+}
+
 const ENDPOINT_CONNECTION_FAILURE = {
   notFound: "error.provider.customEndpointNotFound",
   refused: "error.provider.customEndpointRefused",
@@ -389,8 +405,11 @@ function openCodeRequestFailure(
   const errorName = isRecord(error.data) ? error.data.errorName : undefined;
   const matched = OPENCODE_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
   const connection = connectionFailure(reason);
+  const upstreamDns =
+    endpoint?.host !== undefined && (errorName === "provider.internal" || isUpstreamDnsFailure(reason, endpoint.host));
   if (
     endpoint?.host &&
+    !upstreamDns &&
     (matched === "error.provider.opencodeNetwork" || (errorName === "provider.transport" && connection !== "unknown"))
   )
     return sourceText(ENDPOINT_CONNECTION_FAILURE[connection], {
@@ -398,6 +417,8 @@ function openCodeRequestFailure(
       host: endpoint.host,
       detail: shownFailureDetail(redact(reason)),
     });
+  if (upstreamDns && matched === "error.provider.opencodeNetwork")
+    return sourceText("error.provider.opencodeProviderFailed", { detail: shownFailureDetail(redact(reason)) });
   const key =
     matched ??
     (errorName === "provider.internal" || errorName === "provider.unknown"
