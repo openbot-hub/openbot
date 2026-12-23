@@ -56,6 +56,7 @@ const DRIVERS: readonly DriverCase[] = [
 const GOAL_COMPLETE = "<!-- GOAL_COMPLETE -->";
 const MODEL_NOT_FOUND =
   "\n\u26A0 agent executor error: Error 404, Message: models/fake is not found for this account, Status: NOT_FOUND";
+const TEXT_TOOL_CALL = 'call:default_api:list_files{"path": "."}';
 const RESPONSE_END: SessionUpdate = { sessionUpdate: "usage_update", used: 20, size: 1_000 };
 const FINISHED_COMMAND: readonly SessionUpdate[] = [
   { sessionUpdate: "tool_call", toolCallId: "check", title: "ls", kind: "execute", status: "in_progress" },
@@ -84,6 +85,7 @@ const GOAL_MARKER_TURNS: readonly {
   },
   { steps: ["Compare a <"], streamed: "Compare a <", shown: ["final_answer: Compare a <"] },
   { steps: ["<!-- GOAL_CANCELLED -->"], streamed: "", shown: [] },
+  { steps: ["Done.\n\n<!-- GOAL_COMP"], streamed: "Done.", shown: ["final_answer: Done."] },
   {
     steps: [
       ...response("step-3", "The answer is 42."),
@@ -102,17 +104,30 @@ const GOAL_MARKER_TURNS: readonly {
     shown: ["final_answer: The report is ready.\n\nThe command also ended."],
   },
   {
-    steps: ["Done.\n", GOAL_COMPLETE, 'call:default_api:list_files{"path": "."}'],
+    steps: [...response("step-5", `Part one.\n\n${GOAL_COMPLETE}`), ...response("step-7", "# Part two")],
+    streamed: "Part one.\n\n# Part two",
+    shown: ["final_answer: Part one.\n\n# Part two"],
+  },
+  {
+    steps: ["Part one.", ` ${GOAL_COMPLETE}`, RESPONSE_END, "Part two", GOAL_COMPLETE],
+    streamed: "Part one.\n\nPart two",
+    shown: ["final_answer: Part one.\n\nPart two"],
+  },
+  {
+    steps: ["Done.\n", GOAL_COMPLETE, TEXT_TOOL_CALL],
     streamed: "Done.\n",
-    shown: ["final_answer: Done."],
+    shown: ["final_answer: Done.\n"],
     status: "failed",
   },
   {
     steps: ["Done.\n", GOAL_COMPLETE, MODEL_NOT_FOUND],
     streamed: "Done.\n",
-    shown: ["final_answer: Done."],
+    shown: ["final_answer: Done.\n"],
     status: "failed",
   },
+  { steps: ["\n", TEXT_TOOL_CALL], streamed: "", shown: [], status: "failed" },
+  { steps: ["\n", RESPONSE_END, TEXT_TOOL_CALL], streamed: "", shown: [], status: "failed" },
+  { steps: ["\n\n", GOAL_COMPLETE, RESPONSE_END, "Hi."], streamed: "Hi.", shown: ["final_answer: Hi."] },
 ];
 
 interface LogEntry {
@@ -196,17 +211,22 @@ async function goalMarkerTurns(client: AgentClient, thread: string, model: strin
   const turns: GoalMarkerTurn[] = [];
   for (const { steps, status = "completed", ...expected } of GOAL_MARKER_TURNS) {
     const seen: GoalMarkerTurn = { streamed: "", shown: [] };
+    const unfinished = new Set<string | null>();
     const onNotification = ({ method, params }: AppServerNotification) => {
       if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
-      const item = method === "item/completed" ? getRecord(params, "item") : null;
-      if (getString(item, "type") === "agentMessage")
-        seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
+      const item = getRecord(params, "item");
+      if (getString(item, "type") !== "agentMessage") return;
+      if (method === "item/started") unfinished.add(getString(item, "id"));
+      if (method !== "item/completed") return;
+      unfinished.delete(getString(item, "id"));
+      seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
     };
     client.on("notification", onNotification);
     const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
     client.off("notification", onNotification);
     assert.equal(turn.status, status, "antigravity: a goal marker does not change how the turn ends.");
     assert.deepEqual(seen, expected);
+    assert.equal(unfinished.size, 0, "antigravity: each reply that starts also completes.");
     turns.push(seen);
   }
   return turns;

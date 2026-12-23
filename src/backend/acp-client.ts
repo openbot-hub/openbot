@@ -294,6 +294,8 @@ const ACP_TOOL_IDENTIFIER = /^[\w-]+$/u;
 
 const ACP_STEER_ANSWER_MS = 3_000;
 
+const HTML_COMMENT_START = "<!-- ";
+
 const STREAMED_REPLY_END_UPDATES: ReadonlySet<string> = new Set(["usage_update", "user_message_chunk"]);
 
 const STEER_READ_UPDATES: ReadonlySet<string> = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call"]);
@@ -420,6 +422,7 @@ interface AcpTurn {
   textToolCallAt: number | null;
   answerMarkerTail: string;
   answerMarkerMessageId: string | null;
+  answerMarkerDropped: boolean;
   answerPaused: boolean;
   answerOptional: boolean;
   continuesWhenCut: boolean;
@@ -3560,6 +3563,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textToolCallAt: null,
       answerMarkerTail: "",
       answerMarkerMessageId: null,
+      answerMarkerDropped: false,
       answerPaused: false,
       answerOptional,
       continuesWhenCut: false,
@@ -4570,6 +4574,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.answerMarkerTail = "";
+    turn.answerMarkerDropped = false;
     turn.receivedOutput = false;
     turn.textMessageId = null;
     turn.textMessageStart = 0;
@@ -5137,6 +5142,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       const held = turn.sdkFailureAt !== null || turn.textToolCallAt !== null;
       const counted = !held || (answerToolCall !== undefined && turn.textToolCallAt === 0);
+      if (text) text = afterDroppedMarker(turn, text);
       if (turn.answerPaused && text) {
         turn.answerPaused = false;
         if (!/\s$/u.test(turn.text) && !/^\s/u.test(text)) text = `\n${text}`;
@@ -5255,8 +5261,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const markers = this.#flavor.trailingAnswerMarkers;
     if (!markers) return text;
     const pending = turn.answerMarkerTail + text;
-    const blank = !turn.text.trim() && !pending.trim();
-    const tailAt = blank ? 0 : answerMarkerTailStart(pending, markers);
+    const tailAt = answerMarkerTailStart(pending, markers);
     turn.answerMarkerTail = pending.slice(tailAt);
     turn.answerMarkerMessageId = messageId;
     return pending.slice(0, tailAt);
@@ -5266,16 +5271,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const tail = turn.answerMarkerTail;
     if (!tail) return;
     turn.answerMarkerTail = "";
+    const hiddenBlank = turn.sdkFailureAt === null && turn.textToolCallAt === 0 && !turn.text.trim() ? turn.text : "";
+    if (hiddenBlank) turn.textToolCallAt = null;
     const held = turn.sdkFailureAt !== null || turn.textToolCallAt !== null;
     if (isAnswerMarker(tail, this.#flavor.trailingAnswerMarkers ?? [])) {
       turn.receivedOutput = true;
       if (turn.stallCancel) turn.stallCancel = "answered";
-      if (!held && turn.text.trim()) turn.text = turn.text.trimEnd();
+      if (!held && !turn.text.trim()) turn.text = "";
+      turn.answerMarkerDropped = turn.text !== "";
       return;
     }
-    if (tail.trim()) recordAnswerText(turn, "stream");
-    if (this.#flavor.streamAnswerBeforePromptReturns && !held) this.#showAnswerText(thread, turn, tail, !turn.text);
-    turn.text += tail;
+    recordAnswerText(turn, "stream");
+    const text = afterDroppedMarker(turn, tail);
+    if (this.#flavor.streamAnswerBeforePromptReturns && !held)
+      this.#showAnswerText(thread, turn, hiddenBlank + text, !turn.text || hiddenBlank !== "");
+    turn.text += text;
   }
 
   #holdReply(turn: AcpTurn, phase?: "final_answer"): void {
@@ -5517,6 +5527,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.answerMarkerTail = "";
+    turn.answerMarkerDropped = false;
     turn.answerPaused = false;
     turn.textMessageId = null;
     turn.textMessageStart = 0;
@@ -7670,6 +7681,14 @@ function answerMarkerTailStart(text: string, markers: readonly string[]): number
   }
 }
 
+function afterDroppedMarker(turn: AcpTurn, text: string): string {
+  const joins = turn.answerMarkerDropped && !/\s$/u.test(turn.text) && !/^\s/u.test(text);
+  turn.answerMarkerDropped = false;
+  return joins ? `\n\n${text}` : text;
+}
+
 function isAnswerMarker(tail: string, markers: readonly string[]): boolean {
-  return tail.trim() !== "" && markers.reduce((rest, marker) => rest.replaceAll(marker, ""), tail).trim() === "";
+  const rest = markers.reduce((text, marker) => text.replaceAll(marker, ""), tail).trim();
+  if (!rest) return tail.trim() !== "";
+  return rest.length > HTML_COMMENT_START.length && markers.some((marker) => marker.startsWith(rest));
 }
