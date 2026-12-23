@@ -409,6 +409,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.routines.status.paused": "Paused",
   "mobile.server.routines.status.failed": "Failed",
   "mobile.server.routines.status.completed": "Completed",
+  "mobile.server.routines.zoneTime": "{city} time",
   "mobile.server.threads.unsupported": "This host does not support threads. Update OpenBot on the host.",
   "mobile.server.threads.agentLabel": "Start the thread with {name}",
   "mobile.server.threads.section.needsYou": "Needs you",

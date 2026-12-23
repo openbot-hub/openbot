@@ -309,6 +309,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "En pause",
   "mobile.server.routines.status.failed": "Échouée",
   "mobile.server.routines.status.completed": "Terminée",
+  "mobile.server.routines.zoneTime": "heure de {city}",
   "mobile.server.threads.unsupported": "Cet hôte ne prend pas en charge les fils. Mettez à jour OpenBot sur l’hôte.",
   "mobile.server.threads.agentLabel": "Démarrer le fil avec {name}",
   "mobile.server.threads.section.needsYou": "À traiter",

@@ -3152,6 +3152,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         redactMcpForAgent: (text) => this.#mcp.redactForAgent(text),
         redactModelText: (text) => this.#mcp.redactModelText(text),
         runsTurn: (agentId) => this.#runsTurn(agentId),
+        isDeleting: (agentId) => this.isDeletingAgent(agentId),
         interrupt: (agentId, turnId, mayStop) => {
           this.#turn.markAgentStop(turnId);
           return this.#interruptTurn(agentId, turnId, undefined, mayStop, true, true).pipe(
@@ -7280,6 +7281,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
     return agent;
+  }
+
+  isDeletingAgent(agentId: string): boolean {
+    return this.#removal.deleting().has(agentId);
   }
 
   ensureAgentDeletable(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
