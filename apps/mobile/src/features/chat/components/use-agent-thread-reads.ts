@@ -272,8 +272,13 @@ export function useThreadOpeningUnread(
   const firstUnreadOf = (states: readonly AgentTaskReadState[]) =>
     states.find((state) => state.taskId === taskId)?.firstUnreadMessageId ?? null;
   const bulk = useThreadUnreadInBulk(serverId);
-  const listedUnread = useAgentThreadReadsSelect(serverId, agentId, firstUnreadOf);
+  const listed = useQuery({
+    ...threadUnreadQuery(queryScope, workspace, serverId, enabled && bulk),
+    staleTime: Number.POSITIVE_INFINITY,
+    select: (data) => firstUnreadOf(data[agentId] ?? NO_READ_LIST),
+  });
+  const listedUnread = listed.isStale || listed.isFetching ? null : listed.data;
   if (!enabled || reads.isError) return null;
-  if (reads.fetchStatus === "fetching") return (bulk && listedUnread) || undefined;
+  if (reads.fetchStatus === "fetching") return listedUnread ?? undefined;
   return firstUnreadOf(reads.data ?? NO_READ_LIST);
 }
