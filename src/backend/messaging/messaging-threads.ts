@@ -88,6 +88,7 @@ export type MessagingActivity =
       files: MessagingAnswerFile[];
       posts: readonly MessagingTurnPost[];
       reason?: string | null;
+      quiet?: true;
     }
   | { type: "cancelled"; link: MessagingLink; origin: MessagingOrigin }
   | { type: "progress"; link: MessagingLink; turnId: string; origin: MessagingOrigin; text: string };
@@ -1037,7 +1038,7 @@ export class MessagingThreads {
               )
             : null;
         Effect.runFork(
-          this.#finished(link, event.turnId, event.status, started, reason).pipe(
+          this.#finished(link, event.turnId, event.status, started, reason, event.quiet === true).pipe(
             Effect.uninterruptible,
             Effect.forkIn(scope, { startImmediately: true }),
           ),
@@ -1227,6 +1228,7 @@ export class MessagingThreads {
     status: string,
     { origin, followUp, teammateRequest, posts }: MessagingTurn,
     reason: string | null,
+    quiet: boolean,
   ): Effect.fn.Return<void, MessagingThreadFailed> {
     const messages = yield* threadsStep(() => this.#turnMessages(link, turnId));
     const answer = [...messages].reverse().find(isAnswer)?.text ?? null;
@@ -1250,6 +1252,7 @@ export class MessagingThreads {
       files,
       posts,
       reason,
+      ...(quiet ? { quiet: true as const } : {}),
     });
   });
 
