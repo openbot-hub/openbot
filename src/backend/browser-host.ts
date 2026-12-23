@@ -1846,7 +1846,7 @@ export class BrowserHost {
     expectedOrigin: string,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
-    const origin = webPageOrigin(tab.contents.getURL());
+    const origin = webPageOrigin(currentTabUrl(tab));
     if (origin === null)
       return yield* browserFailure(new Error(sourceText("error.backend.browserSiteDataUnavailable")));
     if (origin !== expectedOrigin)
@@ -1862,7 +1862,11 @@ export class BrowserHost {
     );
     yield* browserCall(() => target.cookies.flushStore());
     const shown = this.#sessionTabs(target).filter(
-      (other) => !other.closing && !other.contents.isDestroyed() && webPageOrigin(other.contents.getURL()) === origin,
+      (other) =>
+        !other.closing &&
+        !other.pendingRestore &&
+        !other.contents.isDestroyed() &&
+        webPageOrigin(currentTabUrl(other)) === origin,
     );
     for (const other of shown)
       yield* Effect.forkIn(this.reload(other.id).pipe(Effect.ignore), other.scope, { startImmediately: true });

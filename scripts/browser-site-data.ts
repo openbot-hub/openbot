@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
-import { type WebContents, webContents } from "electron";
-import type { BrowserHost } from "../src/backend/browser-host";
+import { join } from "node:path";
+import { BrowserWindow, type WebContents, webContents } from "electron";
+import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 
 const PATH = "/site-data";
@@ -151,4 +152,42 @@ export async function runSiteDataScenario(browser: BrowserHost, localOrigin: str
   } finally {
     for (const tabId of tabIds) await runCauseEffect(browser.close(tabId));
   }
+}
+
+export async function runSiteDataRestartScenario(localOrigin: string, root: string): Promise<void> {
+  const origin = `http://restart.localhost:${new URL(localOrigin).port}`;
+  const downloads = join(root, "downloads");
+  const statePath = join(root, "site-data-tabs.json");
+  const window = new BrowserWindow({ show: false });
+  const contentsOf = (url: string) => webContents.getAllWebContents().find((contents) => contents.getURL() === url);
+  const siteUrl = `${origin}${PATH}?tab=saved`;
+  const asleepUrl = `${origin}${PATH}?tab=asleep`;
+  const saving = new BrowserHost(window, downloads, statePath);
+  const saved = await runCauseEffect(saving.open(siteUrl, "smoke-thread", "smoke-bot"));
+  await runCauseEffect(saving.open(asleepUrl, "smoke-thread", "smoke-bot"));
+  const seeded = contentsOf(siteUrl);
+  assert(seeded, "The tab to save was not created.");
+  await waitForTitle(seeded, EMPTY);
+  await seeded.executeJavaScript(seed(null));
+  await runCauseEffect(saving.reload(saved.id));
+  await waitForTitle(seeded, HOST_ONLY);
+  await runCauseEffect(saving.destroy());
+
+  const restored = new BrowserHost(window, downloads, statePath);
+  try {
+    await runCauseEffect(restored.restore());
+    assert.equal(contentsOf(siteUrl), undefined, "The restored tab loaded before the clear.");
+    await runCauseEffect(restored.clearSiteData(saved.id, origin));
+    const deadline = Date.now() + WAIT_MS;
+    while (contentsOf(siteUrl)?.getTitle() !== EMPTY) {
+      assert(Date.now() < deadline, `The restored tab shows ${contentsOf(siteUrl)?.getTitle()}, not ${EMPTY}.`);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    await runCauseEffect(restored.reload(saved.id));
+    assert.equal(contentsOf(asleepUrl), undefined, "The clear loaded another restored tab.");
+  } finally {
+    await runCauseEffect(restored.destroy());
+    window.destroy();
+  }
+  process.stdout.write("BrowserHost: site data of a restored tab cleared.\n");
 }

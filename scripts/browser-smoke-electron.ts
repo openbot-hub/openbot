@@ -28,7 +28,7 @@ import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from ".
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
-import { answerSiteData, runSiteDataScenario } from "./browser-site-data";
+import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
@@ -837,6 +837,7 @@ async function main(): Promise<void> {
           await runLateDrawScenario(browser, origin);
         } else if (scenario === "site-data") {
           await runSiteDataScenario(browser, origin);
+          await runSiteDataRestartScenario(origin, temporaryRoot);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
         } else if (scenario === "upload-quota") {
@@ -2462,6 +2463,7 @@ async function main(): Promise<void> {
     }
     await runCauseEffect(legacyBrowser.destroy());
     legacyWindow.destroy();
+    await runSiteDataRestartScenario(origin, temporaryRoot);
     restoredWindow.destroy();
     process.stdout.write("BrowserHost smoke test passed.\n");
   } finally {
