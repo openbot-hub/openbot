@@ -2447,7 +2447,7 @@ export class BrowserCdpEngine {
   ): Effect.fn.Return<void, BrowserOperationError> {
     const answered = yield* browserCall(() =>
       this.#contents.debugger.sendCommand("Page.handleJavaScriptDialog", { accept }).then(() => {
-        this.#contents.emit(CANCEL_DIALOGS_EVENT);
+        this.#closeDialogBox();
       }),
     ).pipe(
       Effect.as(true),
@@ -2530,6 +2530,11 @@ export class BrowserCdpEngine {
     this.#dialogBoxPending = true;
     for (const current of this.#dialogWatches) Deferred.doneUnsafe(current.opened, Effect.succeed(dialog));
     this.#signalDialogChange();
+  }
+
+  #closeDialogBox(): void {
+    if (this.#dialogBoxPending) this.#cancelDialogBox = true;
+    this.#contents.emit(CANCEL_DIALOGS_EVENT);
   }
 
   #dialogClosed(): void {
@@ -3335,8 +3340,7 @@ export class BrowserCdpEngine {
     clearImmediate(this.#idleDetach);
     this.#idleDetach = undefined;
     this.#detachOwnedDebugger();
-    if (this.#dialogBoxPending) this.#cancelDialogBox = true;
-    this.#contents.emit(CANCEL_DIALOGS_EVENT);
+    this.#closeDialogBox();
     this.#targetSessions.clear();
     this.#targets.clear();
     this.#lastSnapshot = null;

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { nativeImage, type WebContents, webContents } from "electron";
+import { type BaseWindow, dialog, type MessageBoxOptions, nativeImage, type WebContents, webContents } from "electron";
 import { z } from "zod";
+import { SECURE_SUBMIT_DIALOG_CLOSED } from "../src/backend/browser-effects";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
@@ -164,6 +165,187 @@ function settlesWithin(work: Promise<unknown>, timeoutMs: number): Promise<boole
       },
     );
   });
+}
+
+const SUBMIT_DIALOG_KINDS = ["alert", "alert-at-once", "confirm", "echo-twice", "next-page"] as const;
+const SUBMIT_DIALOG_PASSWORD = "fixture-dialog-password-731905";
+
+function withinMs<T>(work: Promise<T>, timeoutMs: number): Promise<T | "timeout"> {
+  return Promise.race([work, new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), timeoutMs))]);
+}
+
+async function debuggerDetached(contents: WebContents): Promise<void> {
+  if (!contents.debugger.isAttached()) return;
+  const detached = new Promise<void>((resolve) => contents.debugger.once("detach", () => resolve()));
+  if ((await withinMs(detached, 10_000)) === "timeout")
+    throw new Error("The debugger stayed attached after the agent action.");
+}
+
+function recordNativeBoxes(): { open: () => number; restore: () => void } {
+  const showMessageBox = dialog.showMessageBox;
+  let open = 0;
+  dialog.showMessageBox = (...args: Array<BaseWindow | MessageBoxOptions>) => {
+    const options = args.find((arg): arg is MessageBoxOptions => "message" in arg);
+    open += 1;
+    return new Promise((resolve) => {
+      const close = () => {
+        open -= 1;
+        resolve({ response: options?.cancelId ?? 0, checkboxChecked: false });
+      };
+      if (options?.signal?.aborted) close();
+      else options?.signal?.addEventListener("abort", close, { once: true });
+    });
+  };
+  return {
+    open: () => open,
+    restore: () => {
+      dialog.showMessageBox = showMessageBox;
+    },
+  };
+}
+
+async function runSubmitDialogScenario(browser: BrowserHost): Promise<void> {
+  const nativeBoxes = recordNativeBoxes();
+  const results: Record<string, { passed: boolean; [detail: string]: boolean | number | string }> = {};
+  let call = 0;
+  const agentTool = (tool: string, args: DynamicToolCallParams["arguments"]) => {
+    call += 1;
+    return runCauseEffect(
+      browser.handleDynamicTool({
+        namespace: "openbot_browser",
+        tool,
+        threadId: "secret-thread",
+        ownerAgentId: "secret-agent",
+        turnId: `submit-dialog-${call}`,
+        callId: `submit-dialog-${call}`,
+        arguments: args,
+      }),
+    );
+  };
+  for (const kind of SUBMIT_DIALOG_KINDS) {
+    const tab = await runCauseEffect(
+      browser.open(
+        `https://authentication.openbot.test/dialog-on-submit?kind=${kind}`,
+        "secret-thread",
+        "secret-agent",
+      ),
+    );
+    try {
+      const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
+      if (!contents) throw new Error("Missing submit dialog fixture.");
+      await waitForPresentedFrame(contents);
+      const pageCount = async (name: "clicks" | "keys"): Promise<number> => {
+        const value = await withinMs(contents.executeJavaScript(`window.${name}`), 5_000);
+        return z.number().catch(0).parse(value);
+      };
+      await agentTool("type", { tabId: tab.id, target: { kind: "css", selector: "#dialog-user" }, text: "someone" });
+      if (kind !== "alert-at-once") await debuggerDetached(contents);
+      const handoff = await runCauseEffect(
+        browser.prepareSecret({
+          namespace: "openbot_browser",
+          tool: "submit_secret",
+          threadId: "secret-thread",
+          ownerAgentId: "secret-agent",
+          turnId: "secret-turn",
+          callId: `submit-dialog-${kind}`,
+          arguments: {
+            tabId: tab.id,
+            method: "password",
+            targets: [{ kind: "css", selector: "#dialog-masked" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#dialog-enter" },
+          },
+        }),
+      );
+      const started = Date.now();
+      const failure = await withinMs(
+        runCauseEffect(handoff.submit(SUBMIT_DIALOG_PASSWORD, true)).then(
+          (outcome) => `resolved:${outcome}`,
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+        30_000,
+      );
+      const submitMs = Date.now() - started;
+      handoff.cancel();
+      const title = () => browser.listTabs().find((item) => item.id === tab.id)?.title;
+      const released = title() !== "Secure authentication";
+      const read = await withinMs(
+        runCauseEffect(browser.snapshot(tab.id)).then(
+          (snapshot) => snapshot,
+          () => null,
+        ),
+        15_000,
+      );
+      const snapshot = read === "timeout" ? null : read;
+      const user = snapshot?.elements.find((item) => item.name === "User");
+      const clicked =
+        snapshot && user
+          ? await withinMs(
+              agentTool("click", {
+                tabId: tab.id,
+                target: { kind: "ref", ref: user.ref, revision: snapshot.revision },
+              }),
+              15_000,
+            )
+          : "timeout";
+      const pageClicks = await pageCount("clicks");
+      const keyInput = await withinMs(
+        runCauseEffect(
+          browser.dispatchViewInput(tab.id, {
+            type: "key",
+            action: "down",
+            key: "a",
+            code: "KeyA",
+            text: "a",
+            modifiers: 0,
+          }),
+        ).then(
+          () => "accepted",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+        15_000,
+      );
+      const pageKeys = await pageCount("keys");
+      const nativeBoxesOpen = nativeBoxes.open();
+      const outcomeReported =
+        kind === "next-page" ? failure === "resolved:submitted" : failure.includes(SECURE_SUBMIT_DIALOG_CLOSED);
+      const secretInFailure = failure.includes(SUBMIT_DIALOG_PASSWORD);
+      const secretInSnapshot = JSON.stringify(snapshot ?? "").includes(SUBMIT_DIALOG_PASSWORD);
+      const agentClickWorked = clicked !== "timeout" && clicked.success && pageClicks > 0;
+      const viewKeyWorked = keyInput === "accepted" && pageKeys > 0;
+      results[kind] = {
+        passed:
+          outcomeReported &&
+          nativeBoxesOpen === 0 &&
+          !secretInFailure &&
+          !secretInSnapshot &&
+          submitMs < 20_000 &&
+          released &&
+          snapshot !== null &&
+          agentClickWorked &&
+          viewKeyWorked,
+        failure: secretInFailure ? "contains the secret" : failure,
+        submitMs,
+        nativeBoxesOpen,
+        released,
+        snapshotWorks: snapshot !== null,
+        secretInSnapshot,
+        agentClickWorked,
+        viewKeyWorked,
+      };
+    } finally {
+      await withinMs(runCauseEffect(browser.close(tab.id)), 15_000);
+    }
+  }
+  nativeBoxes.restore();
+  const report = {
+    status: Object.values(results).every((result) => result.passed) ? "passed" : "issues_found",
+    ...results,
+  };
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(".openbot-build/browser-secret-submit-dialog.json", JSON.stringify(report, null, 2));
+  if (report.status !== "passed")
+    throw new Error(`A page message during a secure sign-in kept the tab locked: ${JSON.stringify(report)}`);
 }
 
 async function runStuckSubmitScenario(browser: BrowserHost): Promise<void> {
@@ -596,6 +778,28 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         </body>`,
         { headers: { "Content-Type": "text/html" } },
       );
+    if (url.pathname === "/dialog-on-submit") {
+      const kind = url.searchParams.get("kind");
+      const echo = "alert(document.querySelector('[name=password]').value);";
+      const opens =
+        kind === "confirm"
+          ? "confirm('Continue without a password?');"
+          : kind === "echo-twice"
+            ? `${echo} ${echo}`
+            : kind === "next-page"
+              ? "document.querySelector('#dialog-form').submit();"
+              : "alert('Informe a Senha.');";
+      return new Response(
+        `<!doctype html><title>Dialog sign in</title><body>
+        <form id="dialog-form" method="post" action="/dialog-on-submit?kind=signed-in">
+        <label>User<input id="dialog-user" type="text"></label>
+        <label>Password<input id="dialog-masked" class="mask" type="text"></label>
+        <input name="password" type="password" style="display:none">
+        <button id="dialog-enter" type="button" onclick="if (document.querySelector('#dialog-masked').value) document.querySelector('#dialog-form').submit(); else { ${opens} }">Enter</button></form>
+        <script>window.clicks = 0; window.keys = 0; addEventListener('click', () => { window.clicks += 1; }, true); addEventListener('keydown', () => { window.keys += 1; }, true); ${kind === "signed-in" ? "alert('Welcome');" : ""}</script></body>`,
+        { headers: { "Content-Type": "text/html" } },
+      );
+    }
     if (url.pathname === "/hangs-on-submit")
       return new Response(
         `<!doctype html><title>Stuck sign in</title><body>
@@ -1611,6 +1815,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     await runLiveViewScenario(browser);
     await runFrameScenario(browser);
     await runStuckSubmitScenario(browser);
+    await runSubmitDialogScenario(browser);
     process.stdout.write("BrowserHost: secure password, OTP and authenticator handoff passed.\n");
   } finally {
     protocol.unhandle("https");

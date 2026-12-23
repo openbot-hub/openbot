@@ -990,7 +990,8 @@ stops with status `dialog`. The agent answers with `handle_dialog`, which sends
 tool on that tab is refused; `close_tab` still works.
 
 Electron shows its own box for the same dialog, after the CDP event. After the CDP answer, the engine
-emits Electron's internal `-cancel-dialogs` on the tab, which aborts the box without its callback. The
+emits Electron's internal `-cancel-dialogs` on the tab, which aborts the box without its callback. When
+the answer comes before Electron shows the box, the engine cancels the box as soon as it opens. The
 agent gets a dialog only when the engine owns the debugger and Electron has a `-cancel-dialogs`
 listener. Otherwise, for example under an external debugger, the result says that a person must answer.
 For a page's own `alert` with no watch, the engine calls the reply callback of Electron's internal
@@ -1001,6 +1002,7 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
+| Any `alert` or `confirm` while OpenBot enters a secret (`submit_secret`) | OpenBot answers at once, outside the tab queue: OK for an `alert`, Cancel for a `confirm`. The entry then counts as failed, and the agent gets a fixed text without the page's text, because the page can put the secret in it. A dialog on the page that loads after the entry is also closed, but the entry counts as sent. |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
 | Tab closed or browser destroyed | The engine detaches its debugger, so the tab queue drains. Then it cancels every box of the tab, a person's box too, also a box that shows after the close: Electron keeps a box open after its page closes. |

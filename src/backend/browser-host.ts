@@ -79,7 +79,13 @@ import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
 import { BrowserControlSessions } from "./browser-control-sessions";
 import { browserViewCursor } from "./browser-cursor";
 import { BrowserDiagnostics } from "./browser-diagnostics";
-import { type BrowserOperationError, browserCall, browserFailure, browserSync } from "./browser-effects";
+import {
+  type BrowserOperationError,
+  browserCall,
+  browserFailure,
+  browserSync,
+  SECURE_SUBMIT_DIALOG_CLOSED,
+} from "./browser-effects";
 import { BrowserElementNotePicker } from "./browser-element-notes";
 import {
   type BrowserHostTab,
@@ -2283,6 +2289,18 @@ export class BrowserHost {
             let codeCleared = false;
             let stopWaiting = () => {};
             let submitSent = false;
+            let dialogClosed = false;
+            let closingDialogId: string | undefined;
+            const closeSubmitDialog = () => {
+              const dialog = tab.engine.dialog;
+              if (!dialog || dialog.id === closingDialogId || !protection.running || tab.secret !== protection) return;
+              closingDialogId = dialog.id;
+              if (!protection.replaced) dialogClosed = true;
+              Effect.runFork(tab.engine.answerPersonDialog(dialog.id, dialog.type === "alert").pipe(Effect.ignore));
+            };
+            const dialogWatch = tab.engine.watchDialogs({ threadId: params.threadId, turnId: params.turnId });
+            const stopClosingDialogs = tab.engine.onDialogChange(closeSubmitDialog);
+            closeSubmitDialog();
             const contents = tab.contents;
             const blockLeak = (event: ElectronEvent<WebContentsWillFrameNavigateEventParams>) => {
               if (!secrets.some((value) => urlCarriesSecret(event.url, value))) return;
@@ -2364,6 +2382,8 @@ export class BrowserHost {
             }).pipe(
               Effect.ensuring(
                 Effect.sync(() => {
+                  stopClosingDialogs();
+                  dialogWatch.end();
                   contents.off("will-frame-navigate", blockLeak);
                   protection.running = false;
                   tab.diagnostics.clearDiagnostics();
@@ -2384,6 +2404,7 @@ export class BrowserHost {
               ),
             );
             if (leaked) return "address-blocked";
+            if (dialogClosed) return yield* browserFailure(new Error(SECURE_SUBMIT_DIALOG_CLOSED));
             if (!(protection.replaced || kept)) return "takeover";
             if (!stayed || protection.replaced || !codeCleared) return "submitted";
             return keepPassword ? "page-stayed-password-kept" : "page-stayed";

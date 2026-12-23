@@ -17,6 +17,8 @@ export const browserCall = <A>(operation: (signal: AbortSignal) => Promise<A>) =
   Effect.tryPromise({ try: operation, catch: browserFailure });
 export const browserSync = <A>(operation: () => A) => Effect.try({ try: operation, catch: browserFailure });
 
+export const SECURE_SUBMIT_DIALOG_CLOSED = "The page showed a message during sign-in, and OpenBot closed it.";
+
 interface SecureInputFailure {
   readonly match: string;
   readonly reason: string;
@@ -32,6 +34,7 @@ const SECURE_INPUT_FAILURES: readonly SecureInputFailure[] = [
   fixedFailure("Authentication field did not keep the value."),
   fixedFailure("Authentication submission timed out."),
   fixedFailure("Authentication page reload timed out."),
+  fixedFailure(SECURE_SUBMIT_DIALOG_CLOSED),
   fixedFailure(sourceText("error.backend.authExpired")),
   {
     match: "Target is covered by ",
