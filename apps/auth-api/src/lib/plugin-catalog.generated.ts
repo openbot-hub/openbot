@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "14caeb72f4f609dc848c2801fcdc93fdfcc5b04aa73e3440ad291e68b356a09c",
+  catalogSha256: "6e1f71da63dfb577a8e4d0895bad4d71b1acf103f230ae59680854a8f37826e5",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1465,6 +1465,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.1.0",
       featured: false,
       detailSha256: "a91a28e7f52f0283d427f6891850a694a3a24881b2a25e430f778756ac30c0ab",
+    },
+    {
+      slug: "tickwire",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "a41da094d80171e4ce65daf8f30280e6cefbd14750aff1244f9e180cb63cfce2",
     },
     {
       slug: "tinyfish",
@@ -10404,6 +10410,59 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.tessie.com",
     privacyPolicyUrl: "https://www.tessie.com/privacy",
     termsUrl: "https://www.tessie.com/terms",
+    skills: [],
+  },
+  tickwire: {
+    slug: "tickwire",
+    name: "Tickwire",
+    tagline: "MetaTrader account data and trading",
+    description:
+      "Tickwire lets agents read account health, positions, orders, quotes, candles and trading history for MetaTrader 4 and MetaTrader 5 accounts that the user connects. With a trading scope that the owner grants, agents can place, change, close and cancel orders. Tickwire uses key scope, read-only limits, idempotency keys, audit records, kill switches and pre-trade hooks. It is software infrastructure. It does not give trading signals or investment advice. It does not hold customer funds.",
+    category: "data-analytics",
+    creatorName: "Tickwire Labs",
+    iconUrl: "https://tickwire.io/tickwire-labs-logo-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-account-health", text: "Which MetaTrader accounts are connected, and are they healthy?" },
+      { id: "prompt-open-positions", text: "Show my open MT4 and MT5 positions and group the exposure by symbol." },
+      { id: "prompt-market-data", text: "Read the latest EURUSD one-hour candles and tell me the close prices." },
+    ],
+    apps: [
+      {
+        id: "app-tickwire-mcp",
+        name: "Tickwire",
+        description: "MetaTrader 4 and 5 account data and scoped trading over Tickwire's MCP server.",
+        iconUrl: "https://tickwire.io/tickwire-labs-logo-512.png",
+        server: {
+          name: "tickwire",
+          transport: "http",
+          url: "https://api.tickwire.io/mcp",
+          auth: [
+            { id: "tickwire-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "tickwire-agent-key",
+              kind: "key",
+              label: "Agent key",
+              fields: [
+                {
+                  id: "agent-key",
+                  label: "Tickwire agent key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  placeholder: "twag_…",
+                  hint: "Create a scoped key in Tickwire > Keys. Start read-only.",
+                },
+              ],
+              docsUrl: "https://app.tickwire.io/keys",
+              docsLabel: "Create a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://tickwire.io",
+    privacyPolicyUrl: "https://tickwire.io/legal/privacy/",
+    termsUrl: "https://tickwire.io/legal/terms/",
     skills: [],
   },
   tinyfish: {

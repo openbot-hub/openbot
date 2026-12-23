@@ -8260,6 +8260,57 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "tickwire",
+    name: "Tickwire",
+    tagline: "MetaTrader account data and trading",
+    description:
+      "Tickwire lets agents read account health, positions, orders, quotes, candles and trading history for MetaTrader 4 and MetaTrader 5 accounts that the user connects. With a trading scope that the owner grants, agents can place, change, close and cancel orders. Tickwire uses key scope, read-only limits, idempotency keys, audit records, kill switches and pre-trade hooks. It is software infrastructure. It does not give trading signals or investment advice. It does not hold customer funds.",
+    category: "data-analytics",
+    creatorName: "Tickwire Labs",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-account-health", text: "Which MetaTrader accounts are connected, and are they healthy?" },
+      { id: "prompt-open-positions", text: "Show my open MT4 and MT5 positions and group the exposure by symbol." },
+      { id: "prompt-market-data", text: "Read the latest EURUSD one-hour candles and tell me the close prices." },
+    ],
+    websiteUrl: "https://tickwire.io",
+    privacyPolicyUrl: "https://tickwire.io/legal/privacy/",
+    termsUrl: "https://tickwire.io/legal/terms/",
+    featured: false,
+    apps: [
+      {
+        id: "app-tickwire-mcp",
+        name: "Tickwire",
+        description: "MetaTrader 4 and 5 account data and scoped trading over Tickwire's MCP server.",
+        server: {
+          name: "tickwire",
+          transport: "http",
+          url: "https://api.tickwire.io/mcp",
+          auth: [
+            { id: "tickwire-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "tickwire-agent-key",
+              kind: "key",
+              label: "Agent key",
+              fields: [
+                {
+                  id: "agent-key",
+                  label: "Tickwire agent key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  placeholder: "twag_…",
+                  hint: "Create a scoped key in Tickwire > Keys. Start read-only.",
+                },
+              ],
+              docsUrl: "https://app.tickwire.io/keys",
+              docsLabel: "Create a key",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     slug: "tinyfish",
     name: "TinyFish",
     tagline: "Web search and browsing",
