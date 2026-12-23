@@ -1297,6 +1297,7 @@ export function ChatView({
                 foreground={foreground}
                 liquidGlassAvailable={liquidGlassAvailable}
                 topInset={insets.top}
+                chatBackground={chatBackground}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
               />
