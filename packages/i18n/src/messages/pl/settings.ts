@@ -429,6 +429,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Wymagane ponowne uruchomienie",
   "settings.notch.xwayland.description":
     "W Wayland OpenBot musi używać XWayland, aby pokazać Dynamic Island nad innymi aplikacjami. Do tego czasu wyspa się nie pokazuje.",
+  "settings.notch.xwayland.unsupportedTitle": "Niewidoczne na tym pulpicie",
   "settings.notch.xwayland.unsupported": "Na tym pulpicie Wayland Dynamic Island nie może być nad innymi aplikacjami.",
   "settings.notch.xwayland.restart": "Uruchom ponownie",
   "settings.notch.idle.title": "Pokazuj bezczynną wyspę",

@@ -424,6 +424,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Redémarrage requis",
   "settings.notch.xwayland.description":
     "Sous Wayland, OpenBot doit utiliser XWayland pour afficher l’îlot dynamique au-dessus des autres apps. D’ici là, l’îlot ne s’affiche pas.",
+  "settings.notch.xwayland.unsupportedTitle": "Non affiché sur ce bureau",
   "settings.notch.xwayland.unsupported":
     "Sur ce bureau Wayland, l’îlot dynamique ne peut pas s’afficher au-dessus des autres apps.",
   "settings.notch.xwayland.restart": "Redémarrer",

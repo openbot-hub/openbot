@@ -439,6 +439,7 @@ export const messages = {
   "settings.notch.xwayland.title": "يلزم إعادة التشغيل",
   "settings.notch.xwayland.description":
     "على Wayland، يجب أن يستخدم OpenBot ‏XWayland ليعرض Dynamic Island فوق التطبيقات الأخرى. حتى ذلك الحين، لا تظهر الجزيرة.",
+  "settings.notch.xwayland.unsupportedTitle": "غير معروض على سطح المكتب هذا",
   "settings.notch.xwayland.unsupported":
     "على سطح مكتب Wayland هذا، لا يمكن أن تظهر Dynamic Island فوق التطبيقات الأخرى.",
   "settings.notch.xwayland.restart": "إعادة التشغيل",
