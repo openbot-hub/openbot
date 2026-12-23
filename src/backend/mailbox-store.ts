@@ -78,6 +78,8 @@ const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 const KEPT_DRAFT_MAX_AGE_MS = 24 * 60 * 60_000;
 export const KEPT_DRAFT_SWEEP_INTERVAL_MS = 60 * 60_000;
+export const INTERRUPT_NOTICE_END =
+  "Do not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.";
 export interface MessagingOrigin {
   linkId: string;
   authorId: string;
@@ -5863,7 +5865,8 @@ function isPlainHandoff(message: StoredMessage): boolean {
     message.replyToMessageId === null &&
     message.senderTaskId === undefined &&
     message.messaging === undefined &&
-    message.messagingReturn === undefined
+    message.messagingReturn === undefined &&
+    !message.text.endsWith(INTERRUPT_NOTICE_END)
   );
 }
 

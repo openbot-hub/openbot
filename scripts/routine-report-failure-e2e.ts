@@ -61,6 +61,7 @@ interface FakeCall {
     | "send_message"
     | "update_routine"
     | "await_event"
+    | "interrupt_agent"
     | "dashboard_page";
   arguments: {
     reason?: string;
@@ -239,7 +240,7 @@ const answer = (message) => {
       }
       const answerOverride = answered ? null : /<<ANSWER([\\s\\S]*?)ANSWER>>/.exec(task);
       const reply = answerOverride ? answerOverride[1] : next ? "Relay report <<CALLS" + next[1] + "CALLS>>" : filler ? filler : textOnly ? "The result went to the teammate." : turnCalls.length ? ${JSON.stringify(FAILED_ANSWER)} : "All good.";
-      return callNext({ threadId: params.threadId, turnId, calls: turnCalls, reply, holdReply: start < 0 && task.includes("SHOWN-ASK"), limit, providerFail: task.includes("PROVIDER-FAIL") || (!named && task.includes("HANDOFF-TURN-FAIL")), silentFail: task.includes("SILENT-FAIL"), emptyAnswer: task.includes("EMPTY-ANSWER"), quietHang: task.includes("QUIET-HANG"), quietEmptyRetry: task.includes("QUIET-EMPTY-RETRY"), quietLoop: task.includes("QUIET-LOOP"), noFinal: task.includes("NO-FINAL"), loops: 0 });
+      return callNext({ threadId: params.threadId, turnId, calls: turnCalls, reply, holdReply: start < 0 && task.includes("SHOWN-ASK"), limit, providerFail: task.includes("PROVIDER-FAIL") || (!named && task.includes("HANDOFF-TURN-FAIL")), silentFail: task.includes("SILENT-FAIL"), emptyAnswer: task.includes("EMPTY-ANSWER"), quietHang: task.includes("QUIET-HANG") || (!named && task.includes("HANDOFF-HANG")), quietEmptyRetry: task.includes("QUIET-EMPTY-RETRY"), quietLoop: task.includes("QUIET-LOOP"), noFinal: task.includes("NO-FINAL"), loops: 0 });
     }
     case "turn/interrupt": {
       log({ method: "turn/interrupt", threadId: params.threadId, turnId: params.turnId });
@@ -1876,6 +1877,40 @@ try {
     });
     pass("A retried handoff that fails again stays failed", retried.status === "failed", retried);
   }
+
+  const receiverQueue = () => agents.listQueue(handoffReceiver.id).deliveries;
+  const stoppedText = "Take over the long release check. HANDOFF-HANG";
+  const stoppedHandoff: FakeCall = {
+    tool: "send_message",
+    arguments: { recipientAgentIds: [handoffReceiver.id], text: stoppedText, expectsReply: false },
+  };
+  await runCauseEffect(
+    agents.sendMessage({ agentId: handoffSender.id, text: `Hand it over. ${calls(stoppedHandoff)}` }),
+  );
+  await waitFor("the running handoff", () =>
+    receiverQueue().find((delivery) => delivery.text === stoppedText && delivery.status === "running"),
+  );
+  const interrupt: FakeCall = {
+    tool: "interrupt_agent",
+    arguments: { agentId: handoffReceiver.id, reason: "HANDOFF-TURN-FAIL" },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: handoffSender.id, text: `Stop it. ${calls(interrupt)}` }));
+  const notice = await waitFor("the failed interrupt notice", () =>
+    receiverQueue().find(
+      (delivery) => delivery.text.startsWith("I interrupted your turn") && delivery.status === "failed",
+    ),
+  );
+  const later = await runCauseEffect(agents.sendMessage({ agentId: handoffReceiver.id, text: "Anything else?" }));
+  await waitFor("the turn after the interrupt notice", () =>
+    receiverQueue().some((delivery) => delivery.messageId === later.messageId && ended(delivery.status)),
+  );
+  const noticeAnswers = agents
+    .listQueue(handoffSender.id)
+    .deliveries.filter((delivery) => delivery.replyToMessageId === notice.messageId);
+  pass("A failed interrupt notice does not ask its sender to send it again", noticeAnswers.length === 0, {
+    notice,
+    noticeAnswers,
+  });
 
   const pending = results.runsWithoutDelivery(since).map((run) => run.runId);
   report.resultRuns = pending;
