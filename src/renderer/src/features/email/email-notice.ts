@@ -83,28 +83,26 @@ export function createEmailNotice(options: {
     };
   });
 
-  const update = (current: ServerInboxes | null, open: boolean) => {
-    if (!current) {
-      setNotice(false);
-      return;
-    }
-    const seen = readSeenInboxes(current.serverId);
-    const next = seenAfter(seen, current.inboxes, open);
-    if (current.inboxes.some(({ accountId }) => next[accountId] !== seen[accountId]))
-      saveSeenInboxes(current.serverId, next);
-    setNotice(hasNewMail(next, current.inboxes));
+  const markSeen = ({ serverId, inboxes }: ServerInboxes, open: boolean) => {
+    const seen = readSeenInboxes(serverId);
+    const next = seenAfter(seen, inboxes, open);
+    if (inboxes.some(({ accountId }) => next[accountId] !== seen[accountId])) saveSeenInboxes(serverId, next);
+  };
+  const showNotice = (current: ServerInboxes | null, open: boolean) => {
+    setNotice(current !== null && !open && hasNewMail(readSeenInboxes(current.serverId), current.inboxes));
   };
 
   createEffect(
     () => ({ mail: mail(), open: pageOpen() }),
     (current) => {
-      update(current.mail, current.open);
+      if (current.mail) markSeen(current.mail, current.open);
+      showNotice(current.mail, current.open);
     },
   );
 
   onSettled(() => {
     const seenInOtherWindow = (event: StorageEvent) => {
-      if (event.key === EMAIL_SEEN_STORAGE_KEY) update(untrack(mail), untrack(pageOpen));
+      if (event.key === EMAIL_SEEN_STORAGE_KEY) showNotice(untrack(mail), untrack(pageOpen));
     };
     window.addEventListener("storage", seenInOtherWindow);
     return () => window.removeEventListener("storage", seenInOtherWindow);

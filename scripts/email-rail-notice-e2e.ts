@@ -129,6 +129,31 @@ try {
       await hasNoDot(second);
       await railButton(first, WITHOUT_DOT).waitFor();
     }),
+    scenario("two windows with Email open do not overwrite each other", async (context) => {
+      const first = await openApp(context);
+      await railButton(first, WITHOUT_DOT).click();
+      await first.locator(".email-row").first().waitFor();
+      const second = await openApp(context);
+      await railButton(second, WITHOUT_DOT).click();
+      await second.locator(".email-row").first().waitFor();
+      await first.evaluate(() => {
+        window.addEventListener("storage", () => {
+          document.body.dataset.savedElsewhere = String(Number(document.body.dataset.savedElsewhere ?? 0) + 1);
+        });
+      });
+      const saved = () => second.evaluate(() => localStorage.getItem("openbot:email-seen"));
+      const before = await saved();
+      await deliver(second);
+      await first.waitForFunction(() => document.body.dataset.savedElsewhere !== undefined);
+      for (let turn = 0; turn < 5; turn += 1) {
+        await settled(first);
+        await settled(second);
+      }
+      assert.equal(await first.evaluate(() => document.body.dataset.savedElsewhere), "1");
+      assert.notEqual(await saved(), before);
+      await hasNoDot(first);
+      await hasNoDot(second);
+    }),
     scenario("More shows the dot when a pinned Email does not fit, not when it is unpinned", async (context) => {
       const page = await openApp(context);
       await deliver(page);
