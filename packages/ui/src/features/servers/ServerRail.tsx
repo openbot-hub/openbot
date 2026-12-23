@@ -52,11 +52,14 @@ export function serverStatusLabels(
   ];
 }
 
-export function serverMarkedThisComputer(
-  server: Pick<ServerSummary, "kind" | "thisComputer">,
-  listedServers: number,
-): boolean {
-  return listedServers > 1 && (server.kind === "local" || server.thisComputer === true);
+type ServerPlace = Pick<ServerSummary, "kind" | "thisComputer">;
+
+function runsOnThisComputer(server: ServerPlace): boolean {
+  return server.kind === "local" || server.thisComputer === true;
+}
+
+export function serverMarkedThisComputer(server: ServerPlace, listed: readonly ServerPlace[]): boolean {
+  return runsOnThisComputer(server) && listed.some((other) => !runsOnThisComputer(other));
 }
 
 export function addServerLabel(props: {
@@ -351,7 +354,7 @@ export function ServerRail(props: ServerRailProps) {
               onSetMuted={props.onSetMuted}
               onOpenNotificationSettings={props.onOpenNotificationSettings}
               deleteAt={props.planDeletesAt?.(server().id) ?? null}
-              thisComputer={serverMarkedThisComputer(server(), props.servers.length)}
+              thisComputer={server().thisComputer === true || serverMarkedThisComputer(server(), props.servers)}
             />
           )}
         </For>
@@ -407,7 +410,7 @@ export function ServerRail(props: ServerRailProps) {
                     onSetMuted={props.onSetMuted}
                     onOpenNotificationSettings={props.onOpenNotificationSettings}
                     deleteAt={props.planDeletesAt?.(server().id) ?? null}
-                    thisComputer={serverMarkedThisComputer(server(), props.servers.length)}
+                    thisComputer={server().thisComputer === true || serverMarkedThisComputer(server(), props.servers)}
                     onMove={(direction) => moveServer(server().id, direction)}
                   />
                 </li>
