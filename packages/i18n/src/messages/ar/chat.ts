@@ -665,6 +665,7 @@ export const messages = {
   "chat.selection.send": "إرسال تعليمات التعديل",
   "chat.row.label": "رسالة من {name}",
   "chat.row.pinned": "مثبّتة",
+  "chat.row.steered": "طُلب التوجيه",
   "chat.row.openChat": "فتح دردشة {name}",
   "chat.row.reactions": "التفاعلات: {emoji}",
   "chat.row.agentReaction": "تفاعل {name} بـ {emoji}",

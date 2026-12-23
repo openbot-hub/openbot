@@ -609,6 +609,7 @@ export const messages = {
   "chat.selection.send": "Wyślij instrukcję edycji",
   "chat.row.label": "Wiadomość od: {name}",
   "chat.row.pinned": "Przypięta",
+  "chat.row.steered": "Kierowanie zlecone",
   "chat.row.openChat": "Otwórz czat: {name}",
   "chat.row.reactions": "Reakcje: {emoji}",
   "chat.row.agentReaction": "{name} reaguje: {emoji}",

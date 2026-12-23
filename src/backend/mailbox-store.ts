@@ -5008,7 +5008,7 @@ export class MailboxStore {
       if (!allowed.includes(delivery.status)) return;
       const previous = structuredClone(delivery);
       Object.assign(delivery, patch);
-      if (patch.status === "queued") delete delivery.steeredAt;
+      if (patch.status === "queued" && !waitsForPlanContinuation(delivery)) delete delivery.steeredAt;
       this.#changes.deliveryIds.add(delivery.id);
       try {
         this.#persist("delivery.updated");

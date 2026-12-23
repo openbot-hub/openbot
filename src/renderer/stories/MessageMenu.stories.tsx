@@ -24,6 +24,15 @@ const ownMessage: AgentMessage = {
   kind: "text",
 };
 
+const steeredMessage: AgentMessage = {
+  id: "message-menu-user-steered",
+  author: "you",
+  body: "Also add the time zone of each owner.",
+  time: "10:04",
+  kind: "text",
+  steered: true,
+};
+
 const rowCallbacks = {
   onSelectAgent: fn(),
   onOpenLink: fn(),
@@ -133,6 +142,16 @@ export const AgentChat: Story = {
     <main class="foundation-story">
       <MenuRow message={agentMessage} />
       <MenuRow message={ownMessage} />
+    </main>
+  ),
+};
+
+export const SteeredMessage: Story = {
+  render: () => (
+    <main class="foundation-story">
+      <MenuRow message={agentMessage} busy />
+      <MenuRow message={ownMessage} />
+      <MenuRow message={steeredMessage} />
     </main>
   ),
 };

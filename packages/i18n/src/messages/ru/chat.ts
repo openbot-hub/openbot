@@ -604,6 +604,7 @@ export const messages = {
   "chat.selection.send": "Отправить инструкцию по правке",
   "chat.row.label": "Сообщение от {name}",
   "chat.row.pinned": "Закреплено",
+  "chat.row.steered": "Направление запрошено",
   "chat.row.openChat": "Открыть чат агента {name}",
   "chat.row.reactions": "Реакции — {emoji}",
   "chat.row.agentReaction": "{name} отреагировал(а): {emoji}",

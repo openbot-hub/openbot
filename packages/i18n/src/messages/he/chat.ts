@@ -509,6 +509,7 @@ export const messages = {
   "chat.selection.send": "שליחת הוראת עריכה",
   "chat.row.label": "הודעה מאת {name}",
   "chat.row.pinned": "מוצמדת",
+  "chat.row.steered": "התבקשה הכוונה",
   "chat.row.openChat": "פתיחת הצ'אט של {name}",
   "chat.row.reactions": "תגובות: {emoji}",
   "chat.row.agentReaction": "{name} הגיב עם {emoji}",

@@ -506,6 +506,7 @@ export const messages = {
   "chat.selection.send": "Düzenleme talimatını gönder",
   "chat.row.label": "{name} tarafından gönderilen mesaj",
   "chat.row.pinned": "Sabitlendi",
+  "chat.row.steered": "Yönlendirme istendi",
   "chat.row.openChat": "{name} ile olan sohbeti aç",
   "chat.row.reactions": "Verilen tepkiler: {emoji}",
   "chat.row.agentReaction": "{name} {emoji} tepkisi verdi",

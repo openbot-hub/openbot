@@ -290,6 +290,11 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       </span>
     </Show>
   );
+  const steeredMark = (): JSX.Element => (
+    <Show when={props.message.steered && person()}>
+      <span class="message-steered">{t("chat.row.steered")}</span>
+    </Show>
+  );
   const markBelowBubble = () => props.actionRow === false || (beside() && own());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
@@ -299,7 +304,10 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           {props.message.time}
         </time>
       </Show>
-      <Show when={!markBelowBubble()}>{pinnedMark()}</Show>
+      <Show when={!markBelowBubble()}>
+        {pinnedMark()}
+        {steeredMark()}
+      </Show>
       <Show when={steps.toArray().length > 0}>
         <div class="message-steps">{steps()}</div>
       </Show>
@@ -360,7 +368,10 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </Show>
           <Show when={props.actionRow !== false && beside()}>{actionRow()}</Show>
         </div>
-        <Show when={markBelowBubble()}>{pinnedMark()}</Show>
+        <Show when={markBelowBubble()}>
+          {pinnedMark()}
+          {steeredMark()}
+        </Show>
         <Show when={props.actionRow !== false && !beside()}>{actionRow()}</Show>
       </MessageContent>
     </>

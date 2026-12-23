@@ -520,6 +520,7 @@ export const messages = {
   "chat.selection.send": "Bearbeitungsanweisung senden",
   "chat.row.label": "Nachricht von {name}",
   "chat.row.pinned": "Angeheftet",
+  "chat.row.steered": "Steuerung angefordert",
   "chat.row.openChat": "Chat von {name} öffnen",
   "chat.row.reactions": "Reaktionen: {emoji}",
   "chat.row.agentReaction": "{name} hat mit {emoji} reagiert",
