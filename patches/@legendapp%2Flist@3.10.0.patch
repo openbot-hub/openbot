@@ -20,18 +20,19 @@ diff --git a/keyboard.d.ts b/keyboard.d.ts
 diff --git a/keyboard.js b/keyboard.js
 --- a/keyboard.js
 +++ b/keyboard.js
-@@ -32,6 +32,28 @@ var Reanimated__default = /*#__PURE__*/_interopDefault(Reanimated);
+@@ -32,6 +32,29 @@ var Reanimated__default = /*#__PURE__*/_interopDefault(Reanimated);
  
  // src/integrations/keyboard.tsx
  var { typedForwardRef, useCombinedRef } = reactNative.internal;
 +var END_SPACE_SHRINK_FRAMES = 15;
-+function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions) {
++function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions, viewportLength, composerSpace) {
 +  Reanimated.runOnUI((next) => {
 +    "worklet";
 +    targetEndSpace.value = next;
 +    const movesContent = () => {
-+      const { content, viewport } = dimensions.value;
-+      return viewport <= 0 || scrollOffset.value + viewport > content + next + 1;
++      const viewport = viewportLength.value;
++      const remaining = Math.max(next, composerSpace ? composerSpace.value : 0);
++      return viewport <= 0 || scrollOffset.value + viewport > dimensions.value.content + remaining + 1;
 +    };
 +    if (next >= endSpace.value || !movesContent()) {
 +      endSpace.value = next;
@@ -49,7 +50,7 @@ diff --git a/keyboard.js b/keyboard.js
  function setOnUI(sharedValue, value) {
    Reanimated.runOnUI((next) => {
      "worklet";
-@@ -44,7 +66,8 @@ function ReanimatedContentExtent({
+@@ -44,7 +67,8 @@ function ReanimatedContentExtent({
    committedSize,
    contentAlignItems,
    contentRowGap = 0,
@@ -59,7 +60,7 @@ diff --git a/keyboard.js b/keyboard.js
  }) {
    const holdShrink = React.useContext(HoldContentShrinkContext);
    const extent = Reanimated.useSharedValue(committedSize);
-@@ -68,10 +91,11 @@ function ReanimatedContentExtent({
+@@ -68,10 +92,11 @@ function ReanimatedContentExtent({
      () => contentRowGap || contentAlignItems ? [{ alignItems: contentAlignItems, rowGap: contentRowGap }, style] : style,
      [contentAlignItems, contentRowGap, style]
    );
@@ -73,7 +74,7 @@ diff --git a/keyboard.js b/keyboard.js
  }
  if (typeof __DEV__ !== "undefined" && __DEV__ && !reactNativeKeyboardController.KeyboardChatScrollView) {
    console.warn(
-@@ -174,6 +198,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -174,6 +199,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      applyWorkaroundForContentInsetHitTestBug,
      contentInsetEndAdjustment,
      freeze,
@@ -81,15 +82,16 @@ diff --git a/keyboard.js b/keyboard.js
      keyboardLiftBehavior,
      keyboardOffset,
      refScrollView,
-@@ -184,6 +209,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -184,6 +210,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
    const staticContentInsetRef = React.useRef(rest.contentInset);
    staticContentInsetRef.current = rest.contentInset;
    const blankSpace = Reanimated.useSharedValue(0);
 +  const targetBlankSpace = Reanimated.useSharedValue(0);
++  const viewportLength = Reanimated.useSharedValue(0);
    const scrollRef = Reanimated.useAnimatedRef();
    const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
    const scrollOffset = Reanimated.useScrollViewOffset(scrollRef);
-@@ -242,13 +268,20 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -242,13 +270,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      }
      return {
        ...anchoredEndSpace,
@@ -102,17 +104,34 @@ diff --git a/keyboard.js b/keyboard.js
        onSizeChanged: (size) => {
          var _a2;
 -        setOnUI(blankSpace, size);
-+        if (reactNative$1.Platform.OS === "android") setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions);
-+        else setOnUI(blankSpace, size);
++        setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions, viewportLength, contentInsetEndAdjustment);
          (_a2 = anchoredEndSpace.onSizeChanged) == null ? void 0 : _a2.call(anchoredEndSpace, size);
        }
      };
 -  }, [anchoredEndSpace, blankSpace]);
-+  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset]);
++  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset, viewportLength]);
    const staticBottomInset = reactNative$1.Platform.OS === "ios" ? (_b = (_a = rest.contentInset) == null ? void 0 : _a.bottom) != null ? _b : 0 : 0;
    const getEndInset = React.useCallback(
      (keyboardInset = 0) => {
-@@ -371,6 +404,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -348,6 +382,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onLayout: (event) => {
+             var _a2;
+             dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            viewportLength.value = event.nativeEvent.layout.height;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
+@@ -361,7 +396,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       freeze,
+       keyboardLiftBehavior,
+       keyboardOffset,
+-      onContentInsetChange
++      onContentInsetChange,
++      viewportLength
+     ]
+   );
+   const AnimatedLegendListInternal = reanimated.AnimatedLegendList;
+@@ -371,6 +407,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
        anchoredEndSpace: anchoredEndSpaceWithBlankSpace,
        anchoredEndSpaceOwnerInternal: "scroll",
        contentExtentComponentInternal: ReanimatedContentExtent,
@@ -124,18 +143,19 @@ diff --git a/keyboard.js b/keyboard.js
 diff --git a/keyboard.mjs b/keyboard.mjs
 --- a/keyboard.mjs
 +++ b/keyboard.mjs
-@@ -8,6 +8,28 @@ import { AnimatedLegendList } from '@legendapp/list/reanimated';
+@@ -8,6 +8,29 @@ import { AnimatedLegendList } from '@legendapp/list/reanimated';
  
  // src/integrations/keyboard.tsx
  var { typedForwardRef, useCombinedRef } = internal;
 +var END_SPACE_SHRINK_FRAMES = 15;
-+function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions) {
++function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions, viewportLength, composerSpace) {
 +  runOnUI((next) => {
 +    "worklet";
 +    targetEndSpace.value = next;
 +    const movesContent = () => {
-+      const { content, viewport } = dimensions.value;
-+      return viewport <= 0 || scrollOffset.value + viewport > content + next + 1;
++      const viewport = viewportLength.value;
++      const remaining = Math.max(next, composerSpace ? composerSpace.value : 0);
++      return viewport <= 0 || scrollOffset.value + viewport > dimensions.value.content + remaining + 1;
 +    };
 +    if (next >= endSpace.value || !movesContent()) {
 +      endSpace.value = next;
@@ -153,7 +173,7 @@ diff --git a/keyboard.mjs b/keyboard.mjs
  function setOnUI(sharedValue, value) {
    runOnUI((next) => {
      "worklet";
-@@ -20,7 +42,8 @@ function ReanimatedContentExtent({
+@@ -20,7 +43,8 @@ function ReanimatedContentExtent({
    committedSize,
    contentAlignItems,
    contentRowGap = 0,
@@ -163,7 +183,7 @@ diff --git a/keyboard.mjs b/keyboard.mjs
  }) {
    const holdShrink = useContext(HoldContentShrinkContext);
    const extent = useSharedValue(committedSize);
-@@ -44,10 +67,11 @@ function ReanimatedContentExtent({
+@@ -44,10 +68,11 @@ function ReanimatedContentExtent({
      () => contentRowGap || contentAlignItems ? [{ alignItems: contentAlignItems, rowGap: contentRowGap }, style] : style,
      [contentAlignItems, contentRowGap, style]
    );
@@ -177,7 +197,7 @@ diff --git a/keyboard.mjs b/keyboard.mjs
  }
  if (typeof __DEV__ !== "undefined" && __DEV__ && !KeyboardChatScrollView) {
    console.warn(
-@@ -150,6 +174,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -150,6 +175,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      applyWorkaroundForContentInsetHitTestBug,
      contentInsetEndAdjustment,
      freeze,
@@ -185,15 +205,16 @@ diff --git a/keyboard.mjs b/keyboard.mjs
      keyboardLiftBehavior,
      keyboardOffset,
      refScrollView,
-@@ -160,6 +185,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -160,6 +186,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
    const staticContentInsetRef = useRef(rest.contentInset);
    staticContentInsetRef.current = rest.contentInset;
    const blankSpace = useSharedValue(0);
 +  const targetBlankSpace = useSharedValue(0);
++  const viewportLength = useSharedValue(0);
    const scrollRef = useAnimatedRef();
    const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
    const scrollOffset = useScrollViewOffset(scrollRef);
-@@ -218,13 +244,20 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -218,13 +246,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      }
      return {
        ...anchoredEndSpace,
@@ -206,17 +227,34 @@ diff --git a/keyboard.mjs b/keyboard.mjs
        onSizeChanged: (size) => {
          var _a2;
 -        setOnUI(blankSpace, size);
-+        if (Platform.OS === "android") setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions);
-+        else setOnUI(blankSpace, size);
++        setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions, viewportLength, contentInsetEndAdjustment);
          (_a2 = anchoredEndSpace.onSizeChanged) == null ? void 0 : _a2.call(anchoredEndSpace, size);
        }
      };
 -  }, [anchoredEndSpace, blankSpace]);
-+  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset]);
++  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset, viewportLength]);
    const staticBottomInset = Platform.OS === "ios" ? (_b = (_a = rest.contentInset) == null ? void 0 : _a.bottom) != null ? _b : 0 : 0;
    const getEndInset = useCallback(
      (keyboardInset = 0) => {
-@@ -347,6 +380,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -324,6 +358,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onLayout: (event) => {
+             var _a2;
+             dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            viewportLength.value = event.nativeEvent.layout.height;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
+@@ -337,7 +372,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       freeze,
+       keyboardLiftBehavior,
+       keyboardOffset,
+-      onContentInsetChange
++      onContentInsetChange,
++      viewportLength
+     ]
+   );
+   const AnimatedLegendListInternal = AnimatedLegendList;
+@@ -347,6 +383,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
        anchoredEndSpace: anchoredEndSpaceWithBlankSpace,
        anchoredEndSpaceOwnerInternal: "scroll",
        contentExtentComponentInternal: ReanimatedContentExtent,
