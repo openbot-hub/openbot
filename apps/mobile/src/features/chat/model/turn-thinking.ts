@@ -1,6 +1,7 @@
 import { type ChannelMessage, type ConversationMessage, isAgentAnswer } from "@openbot/contracts/ipc";
 import { markdownPreviewSource } from "@openbot/contracts/markdown-preview-text";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+import type { LatestPageState } from "../../workspace/model/conversation-store";
 import { isTurnThought, type TurnStepLine, type TurnStepLines } from "../../workspace/model/turn-step-lines";
 import { messageTime } from "./message-time";
 
@@ -39,6 +40,20 @@ export function turnThinkingSteps(
 
 export function turnStartLoaded(messages: readonly ConversationMessage[], turnId: string): boolean {
   return messages.findIndex((message) => message.turnId === turnId) > 0;
+}
+
+export type RunningTurnProof = "confirmed" | "offline" | "checking" | "unconfirmed";
+
+export function runningTurnProof(turn: {
+  connected: boolean;
+  latestPage: LatestPageState;
+  turnId: string | null;
+  liveTurnId: string | null;
+}): RunningTurnProof {
+  if (!turn.connected) return "offline";
+  if (turn.latestPage === "current") return "confirmed";
+  if (turn.latestPage === "loading") return "checking";
+  return turn.turnId !== null && turn.liveTurnId === turn.turnId ? "confirmed" : "unconfirmed";
 }
 
 export function latestTurnId(messages: readonly ConversationMessage[]): string | null {
