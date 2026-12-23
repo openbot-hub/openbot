@@ -9,8 +9,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Option, Schema } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
-import { extractJsonObject, StructuredOutputError } from "../structured-output";
-import { generateTextWithoutTools, ProfileGenerationFailed } from "./profile-generation";
+import { generateTextWithoutTools, ProfileGenerationFailed, parseGeneratedObject } from "./profile-generation";
 
 export const SETUP_AGENT_MIN_PROMPTS = 5;
 const PROMPT_CHARS = 400;
@@ -115,13 +114,7 @@ export const generateSetupAgents = Effect.fn("Agent.generateSetupAgents")(functi
   cancelled: () => boolean,
 ) {
   const response = yield* generateTextWithoutTools(client, model, setupAgentsPrompt(history, language), cancelled);
-  const parsed = yield* Effect.try({
-    try: () => extractJsonObject(response),
-    catch: (cause) =>
-      new ProfileGenerationFailed({
-        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
-      }),
-  });
+  const parsed = yield* parseGeneratedObject(response);
   const agents = decodeSetupAgents(parsed, history.length, redact);
   if (!agents)
     return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.profileInvalid")) });

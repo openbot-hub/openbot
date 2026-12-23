@@ -781,6 +781,43 @@ try {
     assert.equal(await preparing.count(), 0);
     assert.equal(await ideas.getByRole("checkbox").count(), 3);
     await generation.evaluate((item) => item.release());
+    await backTo(page, choice(page, "Claude"));
+    await subscription(page);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    await uncheckedSuggestions(page);
+  });
+
+  await run("Send the history on resume only after the new notice", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const calls: string[] = [];
+      window.openbot.generateSetupAgents = async (provider) => {
+        calls.push(provider);
+        return null;
+      };
+      return calls;
+    });
+    const resume = choice(page, t("onboarding.chat.resume"));
+    await subscription(page);
+    await button(page, t("onboarding.chat.skip")).click();
+    await resume.waitFor();
+    await resume.click();
+    await goal(page, t("onboarding.chat.goals.customers.label")).waitFor();
+    await page.waitForFunction((calls) => calls.length === 2, generation);
+    await button(page, t("onboarding.chat.skip")).click();
+    await resume.waitFor();
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        const saved = JSON.parse(value);
+        delete saved?.draft?.historyNotice;
+        write.call(this, key, JSON.stringify(saved));
+      };
+    });
+    await resume.click();
+    await interview(page, t("onboarding.chat.goals.customers.label"));
+    await uncheckedSuggestions(page);
+    assert.deepEqual(await generation.jsonValue(), ["claude", "claude"]);
   });
 
   await run("Use the goal and a related Python agent when Codex has one common task", "new-workspace", async (page) => {

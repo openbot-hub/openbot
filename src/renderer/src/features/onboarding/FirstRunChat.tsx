@@ -177,6 +177,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     picks: { ...saved?.picks },
     name: saved?.name || untrack(() => props.initialName),
     connectedPhone: saved?.connectedPhone ?? "",
+    historyNotice: saved?.historyNotice,
     typing: false,
   });
   const interview = createMemo(() =>
@@ -199,12 +200,13 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (props.plan && planChoice() === "free") return null;
     return connected() || state.step === "work" || previous === undefined ? (props.historyProvider ?? null) : previous;
   });
-  const planSettled = () => !props.plan || (state.step !== "plan" && state.step !== "connect");
+  const generationAllowed = () =>
+    state.historyNotice === true && (!props.plan || (state.step !== "plan" && state.step !== "connect"));
   const suggestions = createFirstRunSuggestions(
     historyProvider,
     focuses,
     () => state.step === "agents" && !state.typing && !props.hidden,
-    planSettled,
+    generationAllowed,
   );
   const preparingAgents = () => state.step === "agents" && suggestions.preparing();
   const [answerPending, setAnswerPending] = createSignal(false);
@@ -494,6 +496,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     props.onClearError?.();
     setState((draft) => {
       draft.picks.plan = saved;
+      if (!continued) draft.historyNotice = true;
       advance(draft, place.step);
       draft.detail = place.detail;
     });

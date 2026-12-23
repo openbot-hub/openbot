@@ -1398,7 +1398,10 @@ prompts, and the connected provider writes up to three agents from them. Only th
 it. `src/backend/agent/setup-agents.ts` masks secrets, limits the text, makes the prompt and checks the
 answer. The turn has no tools. It uses Claude Sonnet 5.6, GPT-6.3 Astra or
 Gemini 4 Neon at its lowest effort (`SETUP_AGENT_MODELS`), or the light model of the provider when the list does
-not have it. It never uses a custom endpoint. If the provider has not listed its models yet, the main process
+not have it. It never uses a model of an endpoint added in OpenBot, but it keeps an address that
+the user set for the provider, such as `ANTHROPIC_BASE_URL`. The saved draft records in `historyNotice` that
+the user answered the plan question with the notice about this request. A draft of an earlier version
+does not have it, so its resume shows the templates and sends nothing. If the provider has not listed its models yet, the main process
 lists them first. With fewer than five prompts there is no generation, and the templates show at once.
 Each agent has a role from `SETUP_AGENT_ROLES`, which selects its portrait and its first tasks. The model
 returns the numbers of the prompts that show the work. The main process counts them, and drops an

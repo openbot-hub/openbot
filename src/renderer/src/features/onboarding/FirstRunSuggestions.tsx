@@ -76,6 +76,8 @@ export function createFirstRunSuggestions(
   const generations = new Map<SetupHistoryProvider, Promise<SetupAgentSuggestions | null>>();
   function discardGeneration() {
     generation++;
+    const id = provider();
+    if (id) generations.set(id, Promise.resolve(null));
     setState((draft) => {
       draft.generating = false;
     });

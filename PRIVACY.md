@@ -2807,9 +2807,12 @@ that provider in one request. The request includes at most the first 400 charact
 and 24,000 characters in total. OpenBot first masks the secrets that it recognizes: known key formats
 and the secrets saved in OpenBot. Other private text in a prompt stays in the request. The request
 uses your plan. It includes prompts from other sign-ins under the same computer account. OpenBot
-does not send the prompts to its account service, to a custom endpoint, to another provider or to
-analytics, and it does not import or save them. If you choose the free models, OpenBot does not send
-this history.
+does not send the prompts to its account service, to an endpoint that you added in OpenBot, to another
+provider or to analytics, and it does not import or save them. If you set another address for the
+provider, such as a company gateway in the settings of Claude Code, this request goes to that address,
+as the other requests to that provider do. If you choose the free models, OpenBot does not send this
+history. If you resume a setup that an earlier version started, OpenBot does not send it until you
+choose a plan again.
 
 OpenBot also compares the prompts with a fixed list of tasks and tools on this computer. It uses the
 result to suggest ready-made agents when the provider writes none. Only the suggested agents, task
