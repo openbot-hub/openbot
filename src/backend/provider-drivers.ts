@@ -1793,7 +1793,10 @@ function customAgentClient(
         context,
         confinement,
         profile,
-        () => [...children].some((other) => other !== child && other.running && other.worksOnTurn()),
+        () =>
+          [...children].some(
+            (other) => other !== child && other.running && (other.worksOnTurn() || other.runsBackgroundWork()),
+          ),
         history,
         launchPath,
       );

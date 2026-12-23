@@ -1,6 +1,7 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
@@ -57,6 +58,16 @@ function handle(message) {
         update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done" } } } });
       return;
     }
+    if (text.includes("Start a background task.")) {
+      const update = (value) => send({ jsonrpc: "2.0", method: "session/update",
+        params: { sessionId: message.params.sessionId, update: value } });
+      const step = { toolCallId: "1:task", rawInput: { command: "make build", run_in_background: true } };
+      update({ sessionUpdate: "tool_call", title: "Shell", kind: "execute", status: "in_progress", ...step });
+      update({ sessionUpdate: "tool_call_update", status: "completed", ...step });
+      update({ sessionUpdate: "agent_message_chunk", messageId: "started", content: { type: "text", text: "Started." } });
+      log({ event: "background-task", sessionId: message.params.sessionId });
+      return reply({ stopReason: "end_turn" });
+    }
     send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: message.params.sessionId,
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } });
     log({ event: "answer", sessionId: message.params.sessionId });
@@ -78,7 +89,16 @@ lines.on("line", (line) => {
 
 interface LogEntry {
   pid: number;
-  event: "start" | "session" | "busy" | "load" | "hang" | "sibling-work" | "answer" | "cancel-ignored";
+  event:
+    | "start"
+    | "session"
+    | "busy"
+    | "load"
+    | "hang"
+    | "sibling-work"
+    | "background-task"
+    | "answer"
+    | "cancel-ignored";
   sessionId?: string;
 }
 
@@ -96,6 +116,9 @@ const report: {
   refusals: Refusal[];
   stuckPid: number | null;
   siblingTurnStatus: string | null;
+  backgroundTurnStatus: string | null;
+  backgroundWorkSeen: boolean;
+  backgroundProcessKept: boolean;
   stuckProcessEnded: boolean;
   exitMessage: string | null;
   recoveryPid: number | null;
@@ -109,6 +132,9 @@ const report: {
   refusals: [],
   stuckPid: null,
   siblingTurnStatus: null,
+  backgroundTurnStatus: null,
+  backgroundWorkSeen: false,
+  backgroundProcessKept: false,
   stuckProcessEnded: false,
   exitMessage: null,
   recoveryPid: null,
@@ -178,6 +204,7 @@ async function openThread(client: AgentClient, model: string): Promise<string> {
 
 const model = "hermes/default";
 const siblingModel = "sibling/default";
+const backgroundModel = "background/default";
 const clients: AgentClient[] = [];
 try {
   await writeFile(join(root, "fixture.cjs"), fixtureSource);
@@ -187,6 +214,8 @@ try {
   const args = [process.execPath, join(root, "fixture.cjs"), logPath, releasePath];
   await writeFile(command, `#!/bin/sh\nexec ${args.map(shellQuote).join(" ")}\n`);
   await chmod(command, 0o700);
+  const backgroundCommand = join(folder, "kimi");
+  await copyFile(command, backgroundCommand);
   const startClient = () => {
     const created = requireProviderDriver("acp").createClient(
       { executable: "acp", version: "fixture" },
@@ -196,7 +225,14 @@ try {
         customProviders: () => [],
         mcpServers: () => [],
         customAgents: () =>
-          ["hermes", "sibling"].map((id) => ({ id, name: id, command, args: [], env: [], usagePrompt: null })),
+          Object.entries({ hermes: command, sibling: command, background: backgroundCommand }).map(([id, path]) => ({
+            id,
+            name: id,
+            command: path,
+            args: [],
+            env: [],
+            usagePrompt: null,
+          })),
       },
       undefined,
     );
@@ -226,8 +262,17 @@ try {
   const siblingThread = await openThread(agentClient, siblingModel);
   const siblingEnd = turnEnd(agentClient, siblingThread, 90_000).catch((failure: unknown) => String(failure));
   await startTurn(agentClient, siblingThread, siblingModel, "Work until the release.");
+  const backgroundThread = await openThread(agentClient, backgroundModel);
+  const backgroundEnd = turnEnd(agentClient, backgroundThread, 20_000);
+  await startTurn(agentClient, backgroundThread, backgroundModel, "Start a background task.");
+  report.backgroundTurnStatus = await backgroundEnd;
+  const background = await waitFor(
+    "Background task",
+    async () => (await readLog()).find((entry) => entry.event === "background-task") ?? null,
+    10_000,
+  );
 
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
     if (attempt === 4) await new Promise((resolveWait) => setTimeout(resolveWait, stoppedAt + 41_000 - Date.now()));
     const busyBefore = (await readLog()).filter((entry) => entry.event === "busy").length;
     const error = await startTurn(agentClient, threadId, model, "Hello again.").then(
@@ -239,7 +284,7 @@ try {
       async () => ((await readLog()).filter((entry) => entry.event === "busy").length > busyBefore ? true : null),
       10_000,
     );
-    if (attempt === 5) await waitFor("Stuck process end", () => (running(hang.pid) ? null : true), 10_000);
+    if (attempt === 6) await waitFor("Stuck process end", () => (running(hang.pid) ? null : true), 10_000);
     report.refusals.push({
       attempt,
       error,
@@ -249,6 +294,11 @@ try {
     if (attempt === 4) {
       await writeFile(releasePath, "");
       report.siblingTurnStatus = await siblingEnd;
+    }
+    if (attempt === 5) {
+      report.backgroundWorkSeen = agentClient.runsBackgroundWork?.() === true;
+      report.backgroundProcessKept = report.exitMessage === null && running(background.pid);
+      await runCauseEffect(agentClient.releaseThread?.(backgroundThread) ?? Effect.void);
     }
   }
   report.stuckProcessEnded = !running(hang.pid);
@@ -278,12 +328,16 @@ try {
   report.passed =
     report.errors.length === 0 &&
     report.stoppedStatus === "interrupted" &&
-    report.refusals.length === 5 &&
+    report.refusals.length === 6 &&
     report.refusals.every((refusal) => refusal.error !== "turn started") &&
     report.refusals[0]?.processRunningAfter === true &&
     report.refusals[1]?.processRunningAfter === true &&
     report.refusals[2]?.processRunningAfter === true &&
     report.refusals[3]?.processRunningAfter === true &&
+    report.refusals[4]?.processRunningAfter === true &&
+    report.backgroundTurnStatus === "completed" &&
+    report.backgroundWorkSeen &&
+    report.backgroundProcessKept &&
     report.siblingTurnStatus === "completed" &&
     report.stuckProcessEnded &&
     report.exitMessage === "hermes did not finish a stopped turn, so OpenBot ended its process." &&
