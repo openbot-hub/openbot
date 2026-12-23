@@ -8,8 +8,9 @@ import { Files } from "@/shared/ui/icons";
 import { FRAME_RADIUS } from "../model/attachment-frame";
 import { storeImageGallery } from "../model/image-gallery-store";
 import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT } from "./chat-card-stack";
-import { chatVideo, FileCover, type PlayedVideo, touchesFileControl, useFileCover } from "./chat-file-cover";
+import { FileCover, type PlayedVideo, touchesFileControl, useFileCover } from "./chat-file-cover";
 import { ChatStackCount } from "./chat-stack-count";
+import { chatVideo } from "./optional-chat-video";
 import { type FileTransferState, fileTransferLabel, isStackVideo, isUnsent } from "./use-file-transfer";
 import { useListSettled } from "./use-list-settled";
 

@@ -2,7 +2,8 @@ import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 
-const showsAsImage = ({ kind, previewKind }: AttachmentSummary) => kind === "image" || previewKind === "image";
+export const showsAsImage = ({ kind, previewKind }: Pick<AttachmentSummary, "kind" | "previewKind">) =>
+  kind === "image" || previewKind === "image";
 
 export const isStackImage = (attachment: AttachmentSummary) =>
   showsAsImage(attachment) && attachment.size <= MOBILE_ATTACHMENT_BYTES;

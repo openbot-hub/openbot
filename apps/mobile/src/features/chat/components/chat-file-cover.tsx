@@ -1,5 +1,4 @@
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { requireOptionalNativeModule } from "expo";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useState } from "react";
@@ -13,12 +12,9 @@ import { playbackTime } from "../model/playback-time";
 import { attachmentTypeLabel } from "./attachment-preview";
 import type { CardPoint } from "./chat-card-stack";
 import { CaptionScrim, FilePage } from "./file-cover-art";
+import { chatVideo } from "./optional-chat-video";
 import { TransferRing } from "./upload-progress";
 import { type FileTransfer, fileTransferDetail, isStackVideo, useFileTransfer } from "./use-file-transfer";
-
-export const chatVideo: typeof import("./chat-video.native") | null = requireOptionalNativeModule("ExpoVideo")
-  ? require("./chat-video.native")
-  : null;
 
 type VideoPoster = import("./chat-video.native").VideoPoster;
 

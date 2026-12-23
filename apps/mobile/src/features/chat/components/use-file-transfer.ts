@@ -2,7 +2,6 @@ import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { useQueryClient } from "@tanstack/react-query";
-import { requireOptionalNativeModule } from "expo";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
@@ -12,6 +11,7 @@ import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentPreviewKind } from "../model/attachment-file-preview";
 import { requestLargeFile, stopRequestedFile, useAttachmentDownload, useStoppedFile } from "../model/large-files";
 import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./attachment-preview";
+import { chatVideo } from "./optional-chat-video";
 import { openFilePreview } from "./use-attachment-preview";
 import {
   mediaFileErrorText,
@@ -21,14 +21,12 @@ import {
   useMediaFile,
 } from "./use-media-file";
 
-const playsVideo = requireOptionalNativeModule("ExpoVideo") !== null;
-
 export type FileTransferState = "ready" | "remote" | "loading" | "stopped" | "desktop" | "uploading" | "unsent";
 
 export const isUnsent = (attachment: AttachmentSummary) => attachment.id.startsWith("mobile-draft-attachment-");
 
 export function isStackVideo(attachment: AttachmentSummary): boolean {
-  return playsVideo && playableMediaKind(attachment.mimeType) === "video";
+  return chatVideo !== null && playableMediaKind(attachment.mimeType) === "video";
 }
 
 const downloadStopped = (error: unknown) =>
