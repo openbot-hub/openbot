@@ -383,7 +383,9 @@ function proxyErrorInText(text: string): BrowserProxyFailure | undefined {
 }
 
 function navigationLoadFailure(failure: BrowserOperationError): BrowserOperationError {
-  return isTabClosedDuringNavigation(failure) ? failure : pageLoadFailure(failure);
+  return isTabClosedDuringNavigation(failure) || isCommittedNavigationTimeout(failure)
+    ? failure
+    : pageLoadFailure(failure);
 }
 
 function certificateLoadFailure(failure: BrowserOperationError): BrowserOperationError {
@@ -1585,10 +1587,14 @@ export class BrowserHost {
               tab.contents,
               () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()),
               end === "ready" ? AGENT_OPEN_LOAD_TIMEOUT_MS : undefined,
-              "stop",
+              end === "ready" ? "stop" : "keep",
               end,
             ),
           ).pipe(
+            Effect.catchIf(
+              (failure) => end === "load" && isCommittedNavigationTimeout(failure),
+              () => Effect.void,
+            ),
             Effect.catch((failure) =>
               this.#loadFailure(tab, failure, normalizedUrl).pipe(
                 Effect.flatMap((loadFailure) =>
