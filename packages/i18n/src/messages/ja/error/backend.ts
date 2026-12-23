@@ -86,6 +86,10 @@ export const messages = {
     "プロバイダーはこのチャットを圧縮できず、再試行しています。圧縮が終わるまで、このチャットの新しいメッセージは待機します。すぐに終わらない場合、OpenBot は圧縮を停止してメッセージを送信します。",
   "error.backend.contextCompactionFailed":
     "このチャットの圧縮に失敗しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
+  "error.backend.contextCompactionRefused":
+    "{provider} がこのチャットの圧縮を拒否しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} がこのチャットの圧縮を拒否しました。このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
   "error.backend.contextCompactionTimedOut":
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":
@@ -362,7 +366,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} を停止しました: このサーバーは Google アプリの月間クレジット上限に達しました。オーナーまたは管理者が「サーバー設定 > Google アプリ」で上限を変更できます。",
   "error.backend.googleAppsNoCredits":
-    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+    "{service} を停止しました: このサーバーには Google アプリをさらに呼び出すためのクレジットが足りません。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。パソコンでは、オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot は現在 {service} の呼び出しに使うクレジットを取得できません。後でもう一度お試しください。",
   "error.backend.googleAppsMonthlyLimit":

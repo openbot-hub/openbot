@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "アカウントのアバター URL が無効です。",
   "error.team.serverNameLength": "サーバー名は {min}〜{max} 文字にしてください。",
   "error.team.serverNameHostname": "サーバー名から有効な公開ホスト名を作成できる必要があります。",
+  "error.team.serverNameControlCharacters": "サーバー名から改行と制御文字を削除してください。",
   "error.team.usernameInvalid": "ユーザー名は 3〜32 文字の英字、数字、ドット、ハイフン、アンダースコアにしてください。",
   "error.team.passwordLength": "パスワードは 12〜256 文字にしてください。",
   "error.team.bindFailed": "チーム API をバインドできませんでした。",

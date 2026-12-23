@@ -2,21 +2,32 @@
 
 ## Read selected text aloud
 
-Turn on Read selected text aloud in Settings > Keyboard. Select text in an app and click
+Turn on Read selected text aloud in Settings > Read aloud. Select text in an app and click
 the speaker. The pop-up expands to show a waveform and a Stop reading button.
-The waveform follows the speech volume. The pop-up contracts and closes when reading
+While the model starts or prepares the next part, dots move along the waveform. When you hear the
+speech, the waveform follows its volume. The pop-up contracts and closes when reading
 stops. If you use Reduce Motion, the size changes without an animation.
 You can scroll, move a window, select other text or switch apps or workspaces while OpenBot reads
 the original text. The player stays in place. Drag the waveform to move it. Close
 hides the player for the rest of the reading. The shortcut can still stop it.
 
-Click the gear to open Read selected text aloud in Keyboard settings. The pop-up closes
-and playback continues. You can change the shortcut, select one of ten local voices and
-set the speed from 0.75× to 2×. A speed change takes effect immediately. A voice change
-starts the current part again. A part can contain several short sentences.
+Click the gear to open Settings > Read aloud. The pop-up closes
+and playback continues. You can change the shortcut, the voice model and its voice, and
+set the speed from 0.75× to 2×. A speed change takes effect immediately. A change of the model
+or the voice starts the current part again. A part can contain several short sentences.
 
-The reader starts with the speed and local voice in Voice settings. When you change
-either value, OpenBot saves both choices on this computer for selected text only.
+The reader uses the same model list as the spoken replies in Voice settings: Supertonic 3 on this
+computer, and the ElevenLabs and xAI models. Supertonic 3 is the default, also when the chat uses
+a cloud model. The reader and the chat share the saved API keys, but not the choice of the model.
+
+Supertonic 3 stays in memory for 60 seconds after a reading, or for 10 minutes after 3 readings
+in 10 minutes. Turn on **Keep the model loaded** to load it when OpenBot starts and to keep it in
+memory while the reader is on. The switch is not shown for a cloud model.
+
+While the reader is on, Settings > Keyboard also lists its shortcut.
+
+The reader starts with Supertonic 3 and the speed and voices in Voice settings. When you change
+a value, OpenBot saves the model, voices and speed on this computer for selected text only.
 The controls do not change how OpenBot reads chat replies.
 
 You can also press Option+Shift+R on Mac or Alt+Shift+R on Windows
@@ -24,7 +35,8 @@ and Linux to start or stop reading. OpenBot saves this setting on the computer. 
 with a local or joined workspace. The active server has no role in the request.
 
 The main process checks selection ranges and bounds with macOS Accessibility or Windows
-UI Automation. On X11 it checks for changes to the primary selection and for text formats.
+UI Automation. On macOS 27, the Accessibility page in Privacy & Security is named System & App
+Protection Override. On X11 it checks for changes to the primary selection and for text formats.
 The pop-up appears near the selection or the pointer. It does not take focus.
 On desktops that cannot place a window above other apps, use the shortcut. Some apps
 do not expose the selected text or its position.
@@ -32,19 +44,22 @@ do not expose the selected text or its position.
 `DesktopShortcut` registers each global shortcut. Only the main window can configure
 `SelectionSpeech`, request audio for an active reading, send its volume or report its end.
 Only the current pop-up can send its width or an action for the visible state. It can
-start or stop reading, open settings or close. It receives a state ID, the reading and
-closing states, the position of the small pop-up inside the player and the volume
-from the speech meter. It never receives the selected text or audio.
+start or stop reading, open settings, close or report that the pointer is on the visible part.
+The pop-up window always has the size of the open player, so the page can animate the change of size.
+The empty part of the window lets clicks through to the app below: on macOS the window ignores the
+mouse until the pointer is on the visible part, and on Windows and X11 the window has a shape.
+The page receives a state ID, the reading and closing states, the position of the small pop-up
+inside the player and the volume from the speech meter. It never receives the selected text or audio.
 The main window stops sending levels when the pop-up closes.
 
 Only a click on Read aloud or the global shortcut starts a text request. For a click,
 the main process checks that the selection still matches the pop-up. OpenBot does not
 simulate Copy or read the regular clipboard. You can select up to 100,000 characters
 (measured in UTF-16 code units). For a longer selection, OpenBot asks you to select less text.
-OpenBot masks secrets and detects the language. If the language is unsupported, the
-reader stops and shows a message.
-If the model is missing, OpenBot downloads and verifies Supertonic 3 before it sends the
-text to the main window.
+OpenBot masks secrets and detects the language. With Supertonic 3, the reader stops and shows a
+message if the language is unsupported. If the model is missing, OpenBot downloads and verifies it
+before it sends the text to the main window. With a cloud model, the provider can read languages
+that Supertonic 3 does not know. If the API key is missing, the reader stops and shows a message.
 
 OpenBot starts playback as soon as the first part is ready. It groups short sentences
 and divides long ones at punctuation or spaces where possible. It prepares one part at
@@ -54,16 +69,23 @@ uses the same five denoising steps as the start of a voice reply. OpenBot discar
 audio for each part after playback.
 
 Each `selectionSpeech.speak` request must have the active reading ID. The main process uses
-the selected voice, the detected language and `VoiceSpeechService.speakLocal`. A voice
+the selected model and voice and the detected language. `VoiceSpeechService.speakLocal` reads with
+Supertonic 3. For a cloud model, the main process masks secrets in each part again and
+`VoiceSpeechService.speakCloud` sends it to the provider. The API key stays in the main process:
+`selectionSpeech.keys` tells the main window only if a key is saved. A model or voice
 change cancels pending requests and assigns a new reading ID. The window discards
 queued audio and uses the text that remains in memory.
-The chat voice provider and voice server settings have no effect on the reader.
+The chat voice model and voice server settings have no effect on the reader.
 Stop reading or a second shortcut press cancels pending speech. Editing a shortcut leaves
 the current reading active. The app stops reading and checking the selection when the
 computer sleeps or the feature is off. On macOS and Windows it also stops on screen lock.
 
 Run `bun scripts/selection-speech-e2e.ts --allow-mutations` with the development app open.
-If both default shortcuts are free, add `--swap-shortcuts` to exchange the two global
+The test selects a cloud model for the reader, checks that the page names the provider and that the
+chat voice does not change. It also checks that Keep the model loaded is saved and is hidden for a
+cloud model. It sends no text to a provider.
+On a Mac, the test holds the reader shortcut and checks that the notice about it stays open
+after a start. If both default shortcuts are free, add `--swap-shortcuts` to exchange the two global
 shortcuts and check Reset all.
 On a Mac with the local speech runtime, add `--mac-selection`.
 The app needs Accessibility access. The test process needs permission

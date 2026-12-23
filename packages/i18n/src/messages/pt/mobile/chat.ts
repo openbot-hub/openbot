@@ -456,6 +456,12 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Não foi possível compartilhar as imagens",
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartilhar várias imagens, é necessário ter a versão mais recente do app.",
+  "mobile.chat.fileGallery.count": { one: "{count} arquivo", other: "{count} arquivos" },
+  "mobile.chat.fileGallery.options": "Opções de arquivos",
+  "mobile.chat.fileGallery.downloadAll": "Baixar tudo",
+  "mobile.chat.fileGallery.download": "Baixar {name}",
+  "mobile.chat.fileGallery.stopped": "Parado · Toque para tentar de novo",
+  "mobile.chat.fileGallery.cancelDownload": "Cancelar o download de {name}",
   "mobile.chat.video.play": "Reproduzir {name}",
   "mobile.chat.video.retry": "Recarregar vídeo",
   "mobile.chat.video.downloaded": "{received} de {total}",

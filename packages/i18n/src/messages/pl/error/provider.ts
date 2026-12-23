@@ -351,6 +351,8 @@ export const messages = {
     "Grok się nie uruchomił, ponieważ ustawienie allowed_models w jego konfiguracji nie zawiera jego domyślnego modelu. Dodaj domyślny model do allowed_models albo usuń allowed_models, a potem spróbuj ponownie.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode zakończył turę bez odpowiedzi. Spróbuj ponownie albo wybierz inny model.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "Subagent zakończył pracę bez odpowiedzi. Poproś agenta, aby uruchomił go ponownie.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Model OpenCode zakończył turę po rozumowaniu, bez odpowiedzi. Spróbuj ponownie albo wybierz inny model.",
   "error.provider.opencodeToolCallsAsText":
@@ -509,6 +511,10 @@ export const messages = {
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
   "error.provider.codexContextRestarted":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość.",
+  "error.provider.codexCompactionRefused":
+    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Agent może zapomnieć starsze szczegóły. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, rozpocznij nowy czat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość. Agent może zapomnieć starsze szczegóły.",
   "error.provider.claudeApiKeyNoCredit":
     "Klucz API Anthropic nie ma środków API. Plan Claude nie płaci za zapytania z kluczem API. Doładuj środki w Anthropic Console albo zaloguj się do Claude w Ustawieniach i wybierz konto Claude w menu modeli agenta.",
   "error.provider.claudeAccountNoCredit":

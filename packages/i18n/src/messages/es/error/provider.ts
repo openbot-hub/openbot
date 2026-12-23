@@ -362,6 +362,8 @@ export const messages = {
     "Grok no se inició porque el ajuste allowed_models de su configuración no incluye su modelo predeterminado. Añade el modelo predeterminado a allowed_models, o elimina allowed_models, y vuelve a intentarlo.",
   "error.provider.opencodeNoAnswer":
     "El modelo de OpenCode terminó el turno sin respuesta. Inténtalo de nuevo o elige otro modelo.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "El subagente terminó sin respuesta. Pide al agente que lo ejecute de nuevo.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "El modelo de OpenCode terminó el turno después de razonar, sin respuesta. Inténtalo de nuevo o elige otro modelo.",
   "error.provider.opencodeToolCallsAsText":
@@ -521,6 +523,10 @@ export const messages = {
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
   "error.provider.codexContextRestarted":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo.",
+  "error.provider.codexCompactionRefused":
+    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. El agente puede olvidar detalles antiguos. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, inicia un chat nuevo.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo. El agente puede olvidar detalles antiguos.",
   "error.provider.claudeApiKeyNoCredit":
     "La clave de API de Anthropic no tiene crédito de API. Un plan de Claude no paga las solicitudes con una clave de API. Añade crédito en la Anthropic Console, o inicia sesión en Claude en Ajustes y selecciona la cuenta de Claude en el menú de modelos del agente.",
   "error.provider.claudeAccountNoCredit":

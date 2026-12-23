@@ -320,6 +320,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok ไม่เริ่มทำงานเพราะการตั้งค่า allowed_models ในการกำหนดค่าไม่มีโมเดลเริ่มต้น เพิ่มโมเดลเริ่มต้นใน allowed_models หรือนำ allowed_models ออก แล้วลองอีกครั้ง",
   "error.provider.opencodeNoAnswer": "โมเดล OpenCode จบรอบโดยไม่มีคำตอบ ลองอีกครั้ง หรือเลือกโมเดลอื่น",
+  "error.provider.opencodeSubagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ ขอให้เอเจนต์เรียกใช้อีกครั้ง",
   "error.provider.opencodeReasoningWithoutAnswer":
     "โมเดล OpenCode จบรอบหลังจากใช้เหตุผลโดยไม่มีคำตอบ ลองอีกครั้ง หรือเลือกโมเดลอื่น",
   "error.provider.opencodeToolCallsAsText": "โมเดล OpenCode เขียนการกระทำเป็นข้อความและไม่ได้ทำจริง ลองอีกครั้ง หรือเลือกโมเดลอื่น",
@@ -457,6 +458,10 @@ export const messages = {
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เปิดการตั้งค่าของเอเจนต์และเริ่มแชทใหม่",
   "error.provider.codexContextRestarted":
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว",
+  "error.provider.codexCompactionRefused":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว เอเจนต์อาจลืมรายละเอียดเก่า ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เริ่มแชทใหม่",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว เอเจนต์อาจลืมรายละเอียดเก่า",
   "error.provider.claudeApiKeyNoCredit":
     "ยอดเครดิตของ Anthropic API key ต่ำเกินไป แพ็กเกจ Claude ไม่ได้จ่ายค่าคำขอที่ใช้ API key เพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชี Claude ในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeAccountNoCredit":

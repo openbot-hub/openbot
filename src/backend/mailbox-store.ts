@@ -229,6 +229,7 @@ interface StoredDelivery extends UsageLimitState {
   steerFallback?: QueueSteerFallback;
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
+  waitReminders?: string[];
 }
 
 export interface FailedTurnEvidence {
@@ -1427,6 +1428,25 @@ export class MailboxStore {
 
   inMessagingLane(agentId: string, linkId: string): boolean {
     return this.#usesMessagingLane(agentId, linkId);
+  }
+
+  turnEnded(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery !== undefined && delivery.turnId !== null && !isActiveDelivery(delivery);
+  }
+
+  sentWaitReminders(agentId: string): ReadonlySet<string> {
+    return new Set(
+      this.#deliveriesFor(agentId).flatMap((delivery) =>
+        delivery.waitReminders &&
+        (delivery.status === "running" ||
+          delivery.status === "completed" ||
+          delivery.status === "interrupted" ||
+          delivery.planContinuation !== undefined)
+          ? delivery.waitReminders
+          : [],
+      ),
+    );
   }
 
   laneIdForDelivery(deliveryId: string): string | null {
@@ -3119,6 +3139,72 @@ export class MailboxStore {
     return stopped ? null : request;
   }
 
+  turnWorksForTeammate(
+    agentId: string,
+    requestTurnId: string,
+    completedTurnId: string,
+    briefs: ReportBriefs,
+    agentExists: (agentId: string) => boolean,
+  ): boolean {
+    return this.#requestsComeFromTeammates(agentId, requestTurnId, briefs, new Set(), (askingAgentId, ownRequest) => {
+      if (!agentExists(askingAgentId)) return false;
+      return ownRequest || this.hasAgentMessageFromTurnTo(agentId, completedTurnId, askingAgentId, new Set());
+    });
+  }
+
+  #requestsComeFromTeammates(
+    agentId: string,
+    turnId: string,
+    briefs: ReportBriefs,
+    checkedTurns: Set<string>,
+    getsResult: (askingAgentId: string, ownRequest: boolean) => boolean,
+  ): boolean {
+    if (checkedTurns.has(turnId)) return true;
+    const ownRequest = checkedTurns.size === 0;
+    checkedTurns.add(turnId);
+    const started = this.#deliveriesOfTurn(agentId, turnId);
+    return (
+      started.length > 0 &&
+      started.every(({ messageId }) => {
+        const message = this.#messageById(messageId);
+        if (message?.sender.kind !== "agent" || message.channelId) return false;
+        if (message.sender.agentId !== agentId && message.expectsReply !== false) {
+          const originAgentId = this.chainOriginAgentId(messageId);
+          return originAgentId !== null && originAgentId !== agentId && getsResult(message.sender.agentId, ownRequest);
+        }
+        const behind = this.#turnBehind(agentId, messageId, briefs);
+        return behind !== null && this.#requestsComeFromTeammates(agentId, behind, briefs, checkedTurns, getsResult);
+      })
+    );
+  }
+
+  attemptTurnIds(agentId: string, turnId: string): string[] {
+    const earlier = this.#deliveriesOfTurn(agentId, turnId).flatMap(({ planContinuation, resumeAfterUsageLimit }) => [
+      ...(planContinuation?.turnIds ?? []),
+      ...(resumeAfterUsageLimit?.previousTurnIds ?? []),
+    ]);
+    return [...new Set([...earlier, turnId])];
+  }
+
+  oldestWaitingMessageAt(agentId: string, exceptTurnIds: readonly string[]): string | null {
+    const messages = this.#messagesById();
+    const sentAt = this.#openDeliveriesOf(agentId).flatMap((delivery) => {
+      const message = messages.get(delivery.messageId);
+      if (!message || message.taskId || message.channelId) return [];
+      return delivery.turnId !== null && exceptTurnIds.includes(delivery.turnId) ? [] : [message.createdAt];
+    });
+    return sentAt.sort()[0] ?? null;
+  }
+
+  #deliveriesOfTurn(agentId: string, turnId: string): StoredDelivery[] {
+    return this.#deliveriesFor(agentId).filter(
+      (delivery) =>
+        delivery.turnId === turnId ||
+        delivery.planContinuation?.turnIds.includes(turnId) === true ||
+        delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
+    );
+  }
+
   #turnBehind(agentId: string, messageId: string, briefs: ReportBriefs | undefined): string | null {
     const message = this.#messageById(messageId);
     if (!message) return null;
@@ -3135,14 +3221,8 @@ export class MailboxStore {
     const seen = new Set<string>();
     let turnId = firstTurnId;
     while (turnId && !seen.has(turnId)) {
-      const current = turnId;
-      seen.add(current);
-      const started = this.#deliveriesFor(agentId).filter(
-        (delivery) =>
-          delivery.turnId === current ||
-          delivery.planContinuation?.turnIds.includes(current) === true ||
-          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
-      );
+      seen.add(turnId);
+      const started = this.#deliveriesOfTurn(agentId, turnId);
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));
@@ -4270,6 +4350,22 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  saveWaitReminders = Effect.fn("MailboxStore.saveWaitReminders")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    reminders: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      const delivery = this.#deliveryById(deliveryId);
+      if (!delivery) return;
+      delivery.waitReminders = [...new Set([...(delivery.waitReminders ?? []), ...reminders])];
+      this.#changes.deliveryIds.add(delivery.id);
+      this.#persist("delivery.updated");
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
   requeueAfterRestart = Effect.fn("MailboxStore.requeueAfterRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -4926,6 +5022,7 @@ export class MailboxStore {
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
       turnStarts: _turnStarts,
+      waitReminders: _waitReminders,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -5662,6 +5759,8 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (isString(value.error) || value.error === null) &&
     isString(value.createdAt) &&
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
+    (value.waitReminders === undefined ||
+      (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

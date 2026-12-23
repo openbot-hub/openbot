@@ -261,6 +261,7 @@ import type {
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { AgentUsageLimits } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import type { AttentionQueueSnapshot } from "@openbot/contracts/team-protocol/attention-queue-v1";
+import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import type {
   FollowUpChange,
   FollowUpInclusion,
@@ -944,6 +945,7 @@ export interface MobileWorkspaceContextValue {
   canUseTasks: (serverId: string) => boolean;
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
+  canUseFollowUpControls: (serverId: string) => boolean;
   canUseAttentionQueue: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
@@ -996,6 +998,7 @@ export interface MobileWorkspaceContextValue {
   followUpStatus: (serverId: string, preferences: FollowUpPreferences | null) => Promise<boolean>;
   followUpServer: (serverId: string, change: FollowUpInclusion | null) => Promise<FollowUpServerStatus>;
   proactiveAssistance: (serverId: string, change?: AssistanceChange) => Promise<AssistanceSnapshot>;
+  followUpControls: (serverId: string, change?: FollowUpControlsChange) => Promise<FollowUpControls>;
   followUps: (serverId: string, change?: FollowUpChange) => Promise<FollowUpSnapshot>;
   loadArchivedRoutineTask: (
     agentId: string,
@@ -1077,6 +1080,7 @@ export interface MobileWorkspaceContextValue {
     wanted?: () => boolean,
   ) => Promise<RemoteFileUpload | null>;
   prioritizeAttachmentDownload: (serverId: string, attachmentId: string) => void;
+  cancelAttachmentDownload: (serverId: string, attachmentId: string) => void;
   whenServerBack: (serverId: string, stop: Error) => Promise<void>;
   downloadMessageFile: (serverId: string, file: MessageFileTarget) => Promise<RemoteFileUpload>;
   findWorkspacePath: (serverId: string, agentId: string, path: string) => Promise<string | null>;
@@ -1127,6 +1131,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseTasks"
   | "canUseAssistance"
   | "canUseFollowUps"
+  | "canUseFollowUpControls"
   | "canUseAttentionQueue"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"

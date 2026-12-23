@@ -358,6 +358,8 @@ export const messages = {
     "Grok is niet gestart, omdat de instelling allowed_models in de configuratie het standaardmodel niet bevat. Voeg het standaardmodel toe aan allowed_models, of verwijder allowed_models, en probeer het daarna opnieuw.",
   "error.provider.opencodeNoAnswer":
     "Het OpenCode-model beëindigde de beurt zonder antwoord. Probeer het opnieuw, of kies een ander model.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "De subagent is gestopt zonder antwoord. Vraag de agent om hem opnieuw uit te voeren.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Het OpenCode-model beëindigde de beurt na het redeneren, zonder antwoord. Probeer het opnieuw, of kies een ander model.",
   "error.provider.opencodeToolCallsAsText":
@@ -516,6 +518,10 @@ export const messages = {
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. Stuur je bericht opnieuw. Als deze melding terugkomt, open dan de instellingen van de agent en start een nieuwe chat.",
   "error.provider.codexContextRestarted":
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis en je bericht opnieuw verstuurd.",
+  "error.provider.codexCompactionRefused":
+    "{provider} heeft geweigerd deze chat te comprimeren. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. De agent kan oudere details vergeten. Stuur je bericht opnieuw. Als deze melding terugkomt, start dan een nieuwe chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} heeft geweigerd deze chat te comprimeren. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis en je bericht opnieuw verstuurd. De agent kan oudere details vergeten.",
   "error.provider.claudeApiKeyNoCredit":
     "De Anthropic-API-sleutel heeft geen API-tegoed. Een Claude-abonnement betaalt geen verzoeken met een API-sleutel. Voeg tegoed toe in de Anthropic Console, of log bij Instellingen in bij Claude en kies het Claude-account in het modelmenu van de agent.",
   "error.provider.claudeAccountNoCredit":

@@ -112,6 +112,7 @@ import { MuseAgentClient } from "./muse-client";
 import { isPublicAddress } from "./network-address";
 import {
   openCodeAgentDefaultsEnv,
+  openCodeUserConfigFiles,
   openCodeUserConfigHasMediaSetup,
   openCodeUserExperimental,
 } from "./opencode-agent-defaults";
@@ -696,6 +697,7 @@ export interface BuiltInProviderDriver {
   id: AgentProviderId;
   signIn: ProviderSignIn;
   signInFiles?(): readonly string[];
+  modelFiles?(environment: NodeJS.ProcessEnv): readonly string[];
   rechecksFirstSignInFailure?: boolean;
   retriesUsageAfterRecovery?: boolean;
   hasSavedSignIn?(): boolean;
@@ -824,6 +826,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     id: "pi",
     signIn: { kind: "terminal", timeoutMs: CLI_LOGIN_TIMEOUT_MS },
     signInFiles: () => ["auth.json", "models.json"].map((name) => join(piAgentDirectory(), name)),
+    modelFiles: (environment) => [join(piAgentDirectory(environment), "models.json")],
     catalog: { relistWhileRunning: true },
     resolveCli: resolvePiCli,
     createClient: (cli, timeout, context, confinement) => piClient("pi", cli, timeout, context, confinement),
@@ -1076,11 +1079,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       ),
     authState: (account) => ({ kind: "grok", email: account?.email ?? null }),
     validateAccount: () => undefined,
-    catalog: { partialListAtStart: true, relistAfterStart: true },
+    catalog: { partialListAtStart: true, relistAfterStart: true, relistWhileRunning: true },
   },
   {
     id: "opencode",
     signIn: { kind: "external" },
+    modelFiles: openCodeUserConfigFiles,
     catalog: {
       hiddenWhenSignedOut: true,
       partialListAtStart: true,

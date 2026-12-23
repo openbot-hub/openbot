@@ -356,6 +356,8 @@ export const messages = {
     "Grok başlamadı, çünkü yapılandırmasındaki allowed_models ayarı varsayılan modelini içermiyor. Varsayılan modeli allowed_models listesine ekleyin veya allowed_models ayarını kaldırın, sonra yeniden deneyin.",
   "error.provider.opencodeNoAnswer":
     "OpenCode modeli turu yanıt vermeden bitirdi. Tekrar deneyin veya başka bir model seçin.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "Alt ajan yanıt vermeden bitti. Ajandan onu yeniden çalıştırmasını isteyin.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode modeli turu akıl yürütmesinden sonra yanıt vermeden bitirdi. Tekrar deneyin veya başka bir model seçin.",
   "error.provider.opencodeToolCallsAsText":
@@ -518,6 +520,10 @@ export const messages = {
     "Bu sohbet {provider} için fazla uzun hâle geldi. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı. Mesajınızı yeniden gönderin. Bu mesaj yeniden görünürse temsilcinin ayarlarını açın ve yeni bir sohbet başlatın.",
   "error.provider.codexContextRestarted":
     "Bu sohbet {provider} için fazla uzun hâle geldi. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı ve mesajınızı yeniden gönderdi.",
+  "error.provider.codexCompactionRefused":
+    "{provider} bu sohbeti sıkıştırmayı reddetti. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı. Temsilci eski ayrıntıları unutabilir. Mesajınızı yeniden gönderin. Bu mesaj yeniden görünürse yeni bir sohbet başlatın.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} bu sohbeti sıkıştırmayı reddetti. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı ve mesajınızı yeniden gönderdi. Temsilci eski ayrıntıları unutabilir.",
   "error.provider.claudeApiKeyNoCredit":
     "Anthropic API anahtarında API kredisi yok. Claude planı, API anahtarıyla yapılan istekleri ödemez. Anthropic Console'da kredi ekleyin ya da Ayarlar'da Claude'da oturum açıp ajanın model menüsünde Claude hesabını seçin.",
   "error.provider.claudeAccountNoCredit":

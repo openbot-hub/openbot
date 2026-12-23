@@ -339,6 +339,7 @@ import {
   EMAIL_TEMPLATES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/email-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/github-skills-v1";
@@ -4426,6 +4427,7 @@ export class TeamApiServer {
         if (capability === SIDEBAR_PINS_CAPABILITY || capability === SIDEBAR_FOLDER_PINS_CAPABILITY)
           return this.#options.sidebarPins !== undefined;
         if (capability === ASSISTANCE_CAPABILITY) return this.#options.agents.followUps?.assistance !== undefined;
+        if (capability === FOLLOW_UP_CONTROLS_CAPABILITY) return this.#options.agents.followUps?.controls !== undefined;
         if (capability === FOLLOW_UPS_CAPABILITY) return this.#options.agents.followUps !== undefined;
         if (capability === NOTIFICATION_RULES_CAPABILITY || capability === NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY)
           return this.#options.notificationRules !== undefined;

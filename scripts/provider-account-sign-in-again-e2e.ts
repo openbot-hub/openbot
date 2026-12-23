@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
+import { AGENT_PENDING_RUNTIME_ROUTES } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { PROVIDER_ACCOUNT_CODE_ROUTES } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -411,6 +412,14 @@ try {
   await waitFor("the account to need a sign-in", () => row(expired.id)?.state === "signed-out");
   pass("A turn finds that the sign-in ended, and the row keeps its email", row(expired.id));
   assert.equal(row(expired.id)?.email, EXPIRED_LOGIN);
+
+  for (const reasoningEffort of ["low", "high"] as const) {
+    await call(AGENT_PENDING_RUNTIME_ROUTES.update, { agentId: agent.id, reasoningEffort });
+    assert.equal(store.get(agent.id)?.reasoningEffort, reasoningEffort);
+  }
+  assert.equal(row(expired.id)?.state, "signed-out");
+  await unchanged("effort");
+  pass("A client changes the effort of an agent whose account needs a sign-in", store.get(agent.id)?.reasoningEffort);
 
   for (const [surface, add] of [
     ["a page on the server (joined desktop, web client)", signInOnHostPage],

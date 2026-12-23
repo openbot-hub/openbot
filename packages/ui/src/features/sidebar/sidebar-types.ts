@@ -38,6 +38,11 @@ export function sidebarChatOrderSortsSections(order: SidebarChatOrder | undefine
   return order === "recent" || order === "unread-first";
 }
 
+export interface SidebarPrimaryAgent {
+  agentId: string | null;
+  choose: (agentId: string, agentName: string) => void;
+}
+
 export interface SidebarProps {
   deleteSupported?: boolean | undefined;
   providerHistoryDeleted?: boolean | undefined;
@@ -111,6 +116,7 @@ export interface SidebarProps {
   onMarkAgentUnread?: ((agentId: string) => void) | undefined;
   mutedAgentIds?: ReadonlySet<string> | undefined;
   onSetAgentMuted?: ((agentId: string, muted: boolean) => void) | undefined;
+  primaryAgent?: SidebarPrimaryAgent | undefined;
   onHideAgent?: ((agentId: string) => void) | undefined;
   onRestoreAgent?: ((agentId: string) => void) | undefined;
   onNewAgentThread?: ((agentId: string) => void) | undefined;

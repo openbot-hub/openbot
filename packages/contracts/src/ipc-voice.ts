@@ -7,8 +7,8 @@ export const VOICE_AUDIO_LIMITS = {
   bitsPerSample: 16,
   maximumSeconds: 600,
   maximumWavBytes: 19_200_044,
-  maximumRecordingBytes: 1_048_576,
-  maximumVoiceMessageWavBytes: 3_840_044,
+  maximumRecordingBytes: 4_194_304,
+  maximumVoiceMessageWavBytes: 14_942_208,
 } as const;
 
 export interface VoiceAudioSetting {
@@ -606,6 +606,14 @@ export const CLOUD_SPEECH_MODELS: readonly CloudSpeechModelInfo[] = [
 
 export function cloudSpeechModel(id: SpeechModelId): CloudSpeechModelInfo | undefined {
   return CLOUD_SPEECH_MODELS.find((model) => model.id === id);
+}
+
+export function chosenSpeechVoice(
+  settings: Pick<SpeechSettings, "modelId" | "voice" | "elevenLabsVoice" | "xaiVoice">,
+): SpeechVoice | ElevenLabsSpeechVoice | XaiSpeechVoice {
+  const provider = cloudSpeechModel(settings.modelId)?.provider;
+  if (provider === "elevenlabs") return settings.elevenLabsVoice;
+  return provider === "xai" ? settings.xaiVoice : settings.voice;
 }
 
 export const ELEVENLABS_SPEECH_VOICES = ["alice", "chris", "eric", "george", "jessica", "sarah"] as const;

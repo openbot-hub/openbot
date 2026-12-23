@@ -179,11 +179,18 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const ports = untrack(() => paneProps.ports);
+  const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
+  const live = {
+    agentId,
+    serverId,
+    agentName: () => pillAgent()?.name,
+    end: () => controller.voiceSessions.stop(agentId),
+  };
   const conversation = controller.voiceSessions.open(agentId, kind, () => {
     if (kind === "codex-live")
-      return createCodexLiveConversation({ agentId, serverId, ...(ports?.codex ? { port: ports.codex } : {}) });
+      return createCodexLiveConversation({ ...live, ...(ports?.codex ? { port: ports.codex } : {}) });
     if (kind === "gemini-live")
-      return createGeminiLiveConversation({ agentId, serverId, ...(ports?.gemini ? { port: ports.gemini } : {}) });
+      return createGeminiLiveConversation({ ...live, ...(ports?.gemini ? { port: ports.gemini } : {}) });
     return startVoiceConversation(agentId);
   });
   const controls = useVoiceControls(conversation);
@@ -191,7 +198,6 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
-  const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const openVoiceSettings = () =>
     "settingsHelp" in conversation && conversation.settingsHelp()
       ? props.appSettingOpener?.("voice.dictation")

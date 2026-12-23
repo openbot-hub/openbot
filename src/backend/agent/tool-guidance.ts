@@ -3,6 +3,7 @@ import { SIDEBAR_FOLDER_LEVELS, workflowTriggerFields } from "@openbot/contracts
 import { browserRefusesPasskeys, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { ROUTINE_INSTRUCTION_RULE } from "../routine-tool-schema";
 import { CUSTOM_WIDGET_GUIDANCE } from "./custom-widget-tools";
+import { PROACTIVITY_GUIDANCE, PROACTIVITY_TOOL } from "./proactivity-tools";
 
 export interface ToolGuidanceOptions {
   passwordVault?: boolean;
@@ -117,12 +118,13 @@ function openbotGuidance(namespace: string, tool: string): string {
       ].join("\n");
     case "list_sections":
     case "create_section":
+    case "move_section":
     case "assign_agent_section":
     case "rename_section":
     case "delete_section":
       return [
         RECIPIENT_RULE,
-        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. Only the user nests folders. To group them, reuse a matching one or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
+        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. To nest, pass parentId to openbot.create_section or openbot.move_section. To group agents and channels, reuse a matching section or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
       ].join("\n");
     case "list_routines":
     case "create_routine":
@@ -181,6 +183,8 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. chart takes bare lines; a refresh replaces them all. Add change, trend (with sparkline labels and unit) or progress. Fewer errors is down and good. Follow openbot-charts.";
     case "set_backdrop":
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
+    case PROACTIVITY_TOOL:
+      return PROACTIVITY_GUIDANCE;
     case "home_screen_widget":
       return CUSTOM_WIDGET_GUIDANCE;
     case "react_to_user_message":

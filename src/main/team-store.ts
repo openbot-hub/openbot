@@ -27,7 +27,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, slugifyTeamServerName } from "@openbot/contracts/validation";
+import { normalizeEmailAddress, type ServerNameIssue, serverNameIssue } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
@@ -869,6 +869,7 @@ export class TeamStore {
       if (state.serverId !== serverId) {
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
+      const storedBefore = JSON.stringify([state.members, state.sessions]);
       const remoteOwner = remoteMembers.find((member) => member.role === "owner");
       const localOwner = state.members.find((member) => member.role === "owner");
       if (!options.keepOwner && remoteOwner && localOwner && remoteOwner.membershipId !== localOwner.id) {
@@ -933,7 +934,7 @@ export class TeamStore {
       }
       for (const [sessionId, dropped] of this.#droppedRemoteSessions)
         if (activeRoles.get(dropped.member.id) !== dropped.member.role) this.#droppedRemoteSessions.delete(sessionId);
-      yield* this.#persistEffect();
+      if (JSON.stringify([state.members, state.sessions]) !== storedBefore) yield* this.#persistEffect();
       return closed;
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1693,16 +1694,15 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
+export function serverNameIssueText(issue: ServerNameIssue): string {
+  return issue === "length"
+    ? sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName })
+    : sourceText("error.team.serverNameControlCharacters");
+}
+
 export function validateServerName(value: string): void {
-  const normalized = value.trim();
-  if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
-    throw new TeamStoreError(
-      sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName }),
-    );
-  }
-  if (slugifyTeamServerName(normalized).length < INPUT_LIMITS.serverNameMin) {
-    throw new TeamStoreError(sourceText("error.team.serverNameHostname"));
-  }
+  const issue = serverNameIssue(value);
+  if (issue) throw new TeamStoreError(serverNameIssueText(issue));
 }
 
 function validateUsername(value: string): void {

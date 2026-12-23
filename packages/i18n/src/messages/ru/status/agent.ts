@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Исправить проверки {pull}",
   "status.agent.followUpsFailedReason": "Проверка GitHub для последнего коммита завершилась ошибкой.",
+  "status.agent.followUpsMeetingReason": "Участники: {people}",
   "status.agent.mcpToolApproval": "Использовать приложение {app}: {tool}",
   "status.agent.mcpConsentAllowOnce": "Разрешить один раз",
   "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
@@ -157,6 +158,7 @@ export const messages = {
   "status.agent.skillUsing": "Использование навыка {name}…",
   "status.agent.backdropSetting": "Изменение фона…",
   "status.agent.dashboardUpdating": "Обновление Панели…",
+  "status.agent.followUpsUpdating": "Проверка Проактивности…",
   "status.agent.widgetUpdating": "Обновление виджета экрана «Домой»…",
   "status.agent.skillReading": "Чтение навыка…",
   "status.agent.toolStepFailed": "Шаг с инструментом не удался. Изучаю результат и решаю, что попробовать дальше…",

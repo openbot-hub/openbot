@@ -335,6 +335,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok לא הופעל כי ההגדרה allowed_models בקובץ התצורה שלו לא כוללת את מודל ברירת המחדל שלו. הוסיפו את מודל ברירת המחדל ל-allowed_models, או הסירו את allowed_models, ואז נסו שוב.",
   "error.provider.opencodeNoAnswer": "מודל OpenCode סיים את הפעולה בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
+  "error.provider.opencodeSubagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. יש לבקש מהסוכן להריץ אותו שוב.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "מודל OpenCode סיים את הפעולה אחרי החשיבה שלו, בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
   "error.provider.opencodeToolCallsAsText":
@@ -487,6 +488,10 @@ export const messages = {
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, פתח את הגדרות הסוכן והתחל צ'אט חדש.",
   "error.provider.codexContextRestarted":
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה ושלח את ההודעה שלך שוב.",
+  "error.provider.codexCompactionRefused":
+    "{provider} סירב לדחוס את הצ'אט הזה. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. הסוכן עלול לשכוח פרטים ישנים יותר. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, התחל צ'אט חדש.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} סירב לדחוס את הצ'אט הזה. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה ושלח את ההודעה שלך שוב. הסוכן עלול לשכוח פרטים ישנים יותר.",
   "error.provider.claudeApiKeyNoCredit":
     "אין קרדיט API במפתח Anthropic API. מינוי Claude לא משלם על בקשות עם מפתח API. אפשר להוסיף קרדיט ב-Anthropic Console, או להתחבר ל-Claude בהגדרות ולבחור את חשבון Claude בתפריט המודל של הסוכן.",
   "error.provider.claudeAccountNoCredit":

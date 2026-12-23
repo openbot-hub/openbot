@@ -44,7 +44,7 @@ import {
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
-import { isCompactCommand } from "../slash-command";
+import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
 import type { ContextCompaction } from "./context-compaction";
@@ -97,7 +97,7 @@ import {
   providerLabel,
 } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
-import type { DeliveryStart } from "./turn-lifecycle";
+import { BLOCKED_BACKUPS_TEXT, type BlockedBackups, type DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./workspace-sandbox";
@@ -148,7 +148,8 @@ export interface DrainHooks {
   chatGuidance: ChatGuidance;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
-  requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
+  requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
+  blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
   pendingRuntimeWaits(agentId: string): boolean;
@@ -617,8 +618,32 @@ export class DrainScheduler {
     if (!this.#providers.isReady()) return "providers-not-ready";
     if (this.#deliveryProviders(agentId).some((provider) => this.#providers.isReplacingCli(provider)))
       return "provider-cli-replaced";
+    if (this.retiredAgentProcessInUse(agentId)) return "provider-cli-replaced";
     if (this.awaitsEndpointReload(agentId)) return "endpoint-reload";
     return null;
+  }
+
+  #otherWorkUsesRetiredAgentProcess(
+    agentId: string,
+    batch: readonly { readonly delivery: { readonly id: string } }[],
+  ): boolean {
+    if (!this.#providers.agentProcessHoldsRetiredMcpServers(agentId)) return false;
+    const own = new Set(batch.map((item) => item.delivery.id));
+    return (
+      this.#runsTurnOrCompaction(agentId) ||
+      this.#mailbox.startingDeliveriesForAgent(agentId).some((item) => !own.has(item.delivery.id))
+    );
+  }
+
+  #runsTurnOrCompaction(agentId: string): boolean {
+    return this.#conversation.anyWorkingSnapshot(agentId) !== undefined || !this.#compaction.mayDrain(agentId);
+  }
+
+  retiredAgentProcessInUse(agentId: string): boolean {
+    return (
+      this.#providers.agentProcessHoldsRetiredMcpServers(agentId) &&
+      (this.#runsTurnOrCompaction(agentId) || [...this.#drainingLanes].some((key) => laneOf(key).agentId === agentId))
+    );
   }
 
   awaitsEndpointReload(agentId: string): boolean {
@@ -790,7 +815,9 @@ export class DrainScheduler {
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       (this.#heldByMachine(lane) && "machine");
-    if (hold) this.#reportHold(lane, hold);
+    const onlyWaitsForSignIn =
+      hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
+    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
     if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
@@ -1106,6 +1133,11 @@ export class DrainScheduler {
       yield* drainStep(requireServedModel(null));
       yield* this.#threads.applyPendingRuntimeRefresh(agent, new Set(batch.map((item) => item.delivery.id)));
       releaseRuntimeRefresh = this.#threads.holdRuntimeRefresh(agent.id, laneId !== null && laneId !== MESSAGING_LANE);
+      if (this.#otherWorkUsesRetiredAgentProcess(agent.id, batch)) {
+        for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        this.#mailboxSync.emitQueue(agent.id);
+        return;
+      }
       const providerRunning = this.#providers.agentClientRunning(agent);
       const providerStartedAt = Date.now();
       const client = yield* this.#providers.ensureAgentClient(agent).pipe(
@@ -1231,6 +1263,15 @@ export class DrainScheduler {
       const meetingContext =
         taskThreadId && question !== undefined ? this.meetingContext(agent, taskThreadId, question) : undefined;
       let shownReportsSent = false;
+      const forgottenWaits =
+        question !== undefined &&
+        !isSlashCommand(question) &&
+        !reminder &&
+        !channelDelivery &&
+        !batch.some((item) => this.#messaging?.ownsDelivery(item.delivery.id) === true)
+          ? this.#routines.forgottenWaits(agent.id, taskId)
+          : [];
+      let forgottenWaitsSent = false;
       const quietChannelReturns =
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
@@ -1239,6 +1280,7 @@ export class DrainScheduler {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
         shownReportsSent ||= shownReports.length > 0;
+        forgottenWaitsSent ||= forgottenWaits.length > 0;
         const input = combinedPromptInput(
           batch.map((item, index) => {
             const { resumeAfterUsageLimit, ...rest } = item;
@@ -1285,6 +1327,7 @@ export class DrainScheduler {
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],
+              forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
@@ -1298,7 +1341,7 @@ export class DrainScheduler {
                 mainLane && index === openThreadsItem && !item.resumeAfterUsageLimit
                   ? this.#hooks.chatGuidance
                   : undefined,
-              externalChat: this.#messaging?.ownsDelivery(item.delivery.id) === true,
+              externalChat: this.#messaging?.chatReader(item.delivery.id) ?? null,
               pastedTexts,
               separatesCommand,
               ...(executionText === undefined ? {} : { executionText }),
@@ -1508,6 +1551,8 @@ export class DrainScheduler {
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
+      const reminded = batch[openThreadsItem]?.delivery.id;
+      if (forgottenWaitsSent && reminded) yield* this.#routines.rememberForgottenWaits(reminded, forgottenWaits);
       if (sentRecapWorkSteps.size > 0)
         yield* this.#mailbox.markContinuationRecapsSent(agent.id, sentRecapWorkSteps, laneId).pipe(
           Effect.catch((failure) =>
@@ -1640,9 +1685,12 @@ export class DrainScheduler {
           const modelLimited = error instanceof ProviderModelLimitedError;
           const modelNotOffered = error instanceof ProviderModelNotOfferedError;
           const mayFailOver =
-            leavesMoveUp ||
-            (!channelDelivery && !messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
-          const failsOver = (modelNotOffered || modelLimited) && mayFailOver;
+            leavesMoveUp || (!messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
+          const staysInQueue = () =>
+            channelDelivery && !leavesMoveUp
+              ? this.#hooks.requeueChannelDelivery(delivery.id, true, true)
+              : Effect.succeed(true);
+          const failsOver = (modelNotOffered || modelLimited) && mayFailOver && (yield* staysInQueue());
           if (modelNotOffered)
             this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
           if (failsOver) {
@@ -1754,7 +1802,8 @@ export class DrainScheduler {
           const timeout = error instanceof Error ? error.message : String(error);
           const startFailedAfterMoveUp =
             leavesMoveUp && (messagingDelivery || isPoolSignInText(timeout) || !isPlanLimitDiagnostic(timeout));
-          if ((error instanceof TimeoutError || sessionOpenTimedOut || startFailedAfterMoveUp) && mayFailOver) {
+          const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
+          if ((startTimedOut || startFailedAfterMoveUp) && mayFailOver && (yield* staysInQueue())) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
               requestedModel,
@@ -1772,7 +1821,7 @@ export class DrainScheduler {
                   ? "network"
                   : error instanceof ProviderExitedBeforeStartError
                     ? "provider_exited"
-                    : error instanceof TimeoutError || sessionOpenTimedOut
+                    : startTimedOut
                       ? "timeout"
                       : classifyFailure(timeout),
             );
@@ -1832,9 +1881,17 @@ export class DrainScheduler {
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
           yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId);
           const startReason = this.#startReason(recipient, error);
+          const blockedBackups =
+            channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
+              ? this.#hooks.blockedBackups(delivery.recipientAgentId)
+              : null;
           if (this.#channels)
             yield* this.#channels
-              .deliveryFailed(delivery.id, startReason ?? CHANNEL_START_FAILED)
+              .deliveryFailed(
+                delivery.id,
+                startReason ??
+                  (blockedBackups ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups]) : CHANNEL_START_FAILED),
+              )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliveryFailed(delivery.id, startReason);
           logger.warn("A message did not start.", {

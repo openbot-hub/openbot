@@ -193,6 +193,11 @@ import {
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import {
+  FOLLOW_UP_CONTROLS_CAPABILITY,
+  FOLLOW_UP_CONTROLS_ROUTES,
+  isFollowUpControlsChange,
+} from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import {
   FOLLOW_UP_ROUTES,
   FOLLOW_UPS_CAPABILITY,
   isFollowUpChange,
@@ -297,6 +302,7 @@ import {
   decodeAgentSummaries,
   decodeAgentSummary,
   decodeAssistanceFromHost,
+  decodeFollowUpControlsFromHost,
   decodeFollowUpServerStatusFromHost,
   decodeFollowUpStatusFromHost,
   decodeFollowUpsFromHost,
@@ -878,6 +884,38 @@ export function agentIpcHandlers({
               throw new Error(sourceText("error.agent.followUpsChange"));
             return runCauseEffect(
               remoteServers.request(serverId, ASSISTANCE_ROUTES.change, decodeAssistanceFromHost, {
+                method: "POST",
+                body: change,
+              }),
+            );
+          },
+        },
+      ),
+      followUpControls: scopedQueryHandler({
+        local: () => service.followUps.controls(host.channelActor().id),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, FOLLOW_UP_CONTROLS_CAPABILITY))
+            throw new Error(sourceText("error.agent.followUpsRead"));
+          return runCauseEffect(
+            remoteServers.request(serverId, FOLLOW_UP_CONTROLS_ROUTES.list, decodeFollowUpControlsFromHost, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      changeFollowUpControls: scopedHandler(
+        (value) => {
+          if (!isFollowUpControlsChange(value)) throw new Error(sourceText("error.agent.followUpsChange"));
+          return value;
+        },
+        {
+          local: (change) => service.followUps.controls(host.channelActor().id, change),
+          remote: (change, serverId) => {
+            if (!remoteServers.supportsCapability(serverId, FOLLOW_UP_CONTROLS_CAPABILITY))
+              throw new Error(sourceText("error.agent.followUpsChange"));
+            return runCauseEffect(
+              remoteServers.request(serverId, FOLLOW_UP_CONTROLS_ROUTES.change, decodeFollowUpControlsFromHost, {
                 method: "POST",
                 body: change,
               }),

@@ -157,7 +157,7 @@ export interface ProviderAccountsHost {
     cli: AgentCliInfo,
     accountEnvironment: Readonly<Record<string, string>>,
   ): AgentClient;
-  agentClient(provider: AgentProviderId, accountId: string): AgentClient | null;
+  agentClients(provider: AgentProviderId, accountId: string): AgentClient[];
   isAccountBusy(provider: AgentProviderId, accountId: string): boolean;
   stopAgentClients(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   readUsage(client: AgentClient, model?: string): Effect.Effect<ModelAccountUsage, ProviderAccountFailed>;
@@ -188,6 +188,11 @@ export class ProviderAccounts {
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
+  readonly #agentGenerations = new Map<string, number>();
+  readonly #clientGenerations = new WeakMap<AgentClient, number>();
+  readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
+  readonly #agentListedGenerations = new Map<string, number>();
+  readonly #checkedModels = new Map<string, AgentModelOption[]>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -963,7 +968,7 @@ export class ProviderAccounts {
     accountId: string,
     model: string,
   ) {
-    const client = this.#host.agentClient(provider, accountId);
+    const client = this.#host.agentClients(provider, accountId)[0];
     if (client)
       return yield* this.#usageGate(accountId).unlessWaiting({
         read: this.#host.readUsage(client, model),
@@ -1012,7 +1017,7 @@ export class ProviderAccounts {
         );
         return { outcome, limit };
       });
-    const running = this.#host.agentClient(provider, accountId);
+    const running = this.#host.agentClients(provider, accountId)[0];
     if (running) return yield* reset(running);
     return yield* Effect.acquireUseRelease(
       this.#host.authenticate(provider, cli, this.environment(account)),
@@ -1028,6 +1033,7 @@ export class ProviderAccounts {
     addedFromBrowserAccount = false,
   ) {
     const provider = account.provider;
+    if (afterSignIn) this.#outdateAgents(account.id);
     const cli = this.#host.cli(provider);
     if (!cli)
       return yield* accountFailure(
@@ -1126,8 +1132,11 @@ export class ProviderAccounts {
 
   #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
-    if (!isDeepStrictEqual(this.#models.get(account.id), models)) this.#modelsRevision += 1;
-    this.#models.set(account.id, models);
+    this.#checkedModels.set(account.id, models);
+    const known = this.#models.get(account.id);
+    const shown = this.agentListedModels(account.id) ? combinedModels([known, models]) : models;
+    if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
+    this.#models.set(account.id, shown);
     this.#host.changed();
     return this.#host.modelsListed?.(account.provider, account.id) ?? Effect.void;
   }
@@ -1159,12 +1168,63 @@ export class ProviderAccounts {
     });
   }
 
+  agentGeneration(accountId: string): number {
+    return this.#agentGenerations.get(accountId) ?? 0;
+  }
+
+  providerRestarted(provider: AgentProviderId): void {
+    for (const account of this.#store.list(provider)) this.#outdateAgents(account.id);
+  }
+
+  #outdateAgents(accountId: string): void {
+    this.#agentGenerations.set(accountId, this.agentGeneration(accountId) + 1);
+  }
+
+  agentStarted(account: StoredProviderAccount, client: AgentClient, generation: number): Effect.Effect<void> {
+    this.#clientGenerations.set(client, generation);
+    if (!relistsAfterStart(account.provider)) return Effect.void;
+    return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+      Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
+      Effect.forkIn(this.#host.scope(), { startImmediately: true }),
+      Effect.asVoid,
+    );
+  }
+
+  agentListedModels(accountId: string): boolean {
+    return this.#agentListedGenerations.get(accountId) === this.agentGeneration(accountId);
+  }
+
+  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
+    if (!relistsAfterStart(provider)) return Effect.void;
+    return Effect.gen({ self: this }, function* () {
+      const current = () =>
+        this.#host
+          .agentClients(provider, accountId)
+          .filter((client) => this.#clientGenerations.get(client) === this.agentGeneration(accountId));
+      const client = started ?? current().at(-1);
+      if (!client || !current().includes(client)) return;
+      const models = yield* this.#host.readModels(client);
+      if (!models?.length || !current().includes(client) || !this.#states.has(accountId)) return;
+      this.#clientModels.set(client, models);
+      this.#agentListedGenerations.set(accountId, this.agentGeneration(accountId));
+      const shown = combinedModels([
+        models,
+        this.#checkedModels.get(accountId),
+        ...current().map((other) => this.#clientModels.get(other)),
+      ]);
+      if (isDeepStrictEqual(this.#models.get(accountId), shown)) return;
+      this.#modelsRevision += 1;
+      this.#models.set(accountId, shown);
+      this.#host.changed();
+    });
+  }
+
   readonly #readUsage = Effect.fn("ProviderAccounts.readUsage")(function* (
     this: ProviderAccounts,
     account: StoredProviderAccount,
     model: string | undefined,
   ) {
-    const running = this.#host.agentClient(account.provider, account.id);
+    const running = this.#host.agentClients(account.provider, account.id)[0];
     if (running) return yield* this.#storeUsage(account, running, yield* this.#host.readUsage(running, model));
     if (homeSupport(account.provider)?.usageLeavesSession) {
       const kept = this.#usage.get(account.id);
@@ -1441,6 +1501,9 @@ export class ProviderAccounts {
     this.#codeResults.delete(accountId);
     this.#forgetUsage(accountId);
     this.#usageGates.delete(accountId);
+    this.#agentGenerations.delete(accountId);
+    this.#agentListedGenerations.delete(accountId);
+    this.#checkedModels.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 
@@ -1494,6 +1557,12 @@ function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["rea
 function relistsAfterStart(provider: AgentProviderId): boolean {
   const catalog = requireProviderDriver(provider).catalog;
   return catalog?.partialListAtStart === true && catalog.relistAfterStart === true;
+}
+
+function combinedModels(lists: readonly (AgentModelOption[] | undefined)[]): AgentModelOption[] {
+  const models = new Map<string, AgentModelOption>();
+  for (const model of lists.flatMap((list) => list ?? [])) if (!models.has(model.id)) models.set(model.id, model);
+  return [...models.values()];
 }
 
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {

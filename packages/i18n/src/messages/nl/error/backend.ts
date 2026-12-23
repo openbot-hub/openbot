@@ -89,6 +89,10 @@ export const messages = {
     "De provider kon deze chat niet comprimeren en probeert het opnieuw. Nieuwe berichten in deze chat wachten tot het comprimeren klaar is. Als het niet snel klaar is, stopt OpenBot het en verstuurt je berichten.",
   "error.backend.contextCompactionFailed":
     "Het comprimeren van deze chat is mislukt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
+  "error.backend.contextCompactionRefused":
+    "{provider} heeft geweigerd deze chat te comprimeren. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} heeft geweigerd deze chat te comprimeren. Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionTimedOut":
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
@@ -364,7 +368,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} is gestopt: deze server heeft zijn maandelijkse creditlimiet voor Google-apps gebruikt. Een eigenaar of beheerder kan de limiet wijzigen in Serverinstellingen > Google-apps.",
   "error.backend.googleAppsNoCredits":
-    "{service} is gestopt: deze server heeft zijn gratis aanroepen van Google-apps voor deze maand gebruikt en heeft niet genoeg credits voor meer. Volgende maand komen er nieuwe gratis aanroepen. Een eigenaar of beheerder kan credits kopen in Serverinstellingen > Google-apps.",
+    "{service} is gestopt: deze server heeft niet genoeg credits voor meer aanroepen van Google-apps. Een eigenaar of beheerder kan credits kopen in Serverinstellingen > Google-apps.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} is gestopt: deze server heeft zijn gratis aanroepen van Google-apps voor deze maand gebruikt en heeft niet genoeg credits voor meer. Volgende maand komen er nieuwe gratis aanroepen. Op een computer kan een eigenaar of beheerder credits kopen in Serverinstellingen > Google-apps.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot kan nu geen credits krijgen voor aanroepen van {service}. Probeer het later opnieuw.",
   "error.backend.googleAppsMonthlyLimit":

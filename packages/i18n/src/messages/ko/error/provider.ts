@@ -354,6 +354,8 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 설정의 allowed_models에 기본 모델이 없어서 Grok이 시작되지 않았습니다. 기본 모델을 allowed_models에 추가하거나 allowed_models를 삭제한 다음 다시 시도하세요.",
   "error.provider.opencodeNoAnswer": "OpenCode 모델이 답변 없이 턴을 끝냈어요. 다시 시도하거나 다른 모델을 선택하세요.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "하위 에이전트가 답변 없이 끝났어요. 에이전트에게 다시 실행해 달라고 요청하세요.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode 모델이 추론만 하고 답변 없이 턴을 끝냈어요. 다시 시도하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeToolCallsAsText":
@@ -512,6 +514,10 @@ export const messages = {
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
   "error.provider.codexContextRestarted":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작하고 메시지를 다시 보냈습니다.",
+  "error.provider.codexCompactionRefused":
+    "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 새 채팅을 시작하세요.",
+  "error.provider.codexCompactionRestarted":
+    "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작하고 메시지를 다시 보냈습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다.",
   "error.provider.claudeApiKeyNoCredit":
     "Anthropic API 키에 API 크레딧이 없어요. Claude 플랜은 API 키로 보낸 요청에 사용되지 않아요. Anthropic Console에서 크레딧을 추가하거나, 설정에서 Claude에 로그인한 다음 에이전트의 모델 메뉴에서 Claude 계정을 선택하세요.",
   "error.provider.claudeAccountNoCredit":

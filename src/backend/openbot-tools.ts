@@ -56,6 +56,7 @@ import {
 } from "./agent/library-folder-tools";
 import { MCP_SERVER_TOOL_DEFINITIONS } from "./agent/mcp-tools";
 import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
+import { PROACTIVITY_TOOL, PROACTIVITY_TOOL_DESCRIPTION, proactivityToolSchema } from "./agent/proactivity-tools";
 import {
   createAgentToolSchema,
   listModelsToolSchema,
@@ -70,6 +71,7 @@ import {
   assignAgentSectionToolSchema,
   createSectionToolSchema,
   deleteSectionToolSchema,
+  moveSectionToolSchema,
   renameSectionToolSchema,
 } from "./agent/sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
@@ -479,6 +481,11 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     shape: setBackdropToolSchema.shape,
   },
   {
+    name: PROACTIVITY_TOOL,
+    description: PROACTIVITY_TOOL_DESCRIPTION,
+    shape: proactivityToolSchema.shape,
+  },
+  {
     name: CUSTOM_WIDGET_TOOL,
     description: CUSTOM_WIDGET_TOOL_DESCRIPTION,
     shape: customWidgetToolSchema.shape,
@@ -540,8 +547,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_section",
     description:
-      "Create a sidebar section (folder) to group agents and channels. List sections first; reuse a matching one.",
+      "Create a sidebar section (folder) to group agents and channels, inside parentId if set. List sections first; reuse a matching one.",
     shape: createSectionToolSchema.shape,
+  },
+  {
+    name: "move_section",
+    description:
+      "Move a sidebar section (folder) and all it holds into parentId. Null parentId moves it to the top level.",
+    shape: moveSectionToolSchema.shape,
   },
   {
     name: "rename_section",

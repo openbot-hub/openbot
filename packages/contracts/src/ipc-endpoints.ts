@@ -692,6 +692,7 @@ import type {
   SelectionPopupState,
   SelectionSpeechChange,
   SelectionSpeechConfiguration,
+  SelectionSpeechKeys,
   SelectionSpeechLevel,
   SelectionSpeechPart,
   SelectionSpeechRequest,
@@ -880,6 +881,7 @@ import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
+import type { FollowUpControls, FollowUpControlsChange } from "./team-protocol/follow-up-controls-v1";
 import type {
   FollowUpChange,
   FollowUpInclusion,
@@ -1156,6 +1158,7 @@ export const IPC_ENDPOINTS = {
     popupAction: request<SelectionPopupAction, void>()("selection-speech:popup-action"),
     openSettings: event<undefined>()("selection-speech:open-settings"),
     controls: event<SelectionSpeechChange>()("selection-speech:controls"),
+    keys: request<undefined, SelectionSpeechKeys>()("selection-speech:keys"),
     publishLevel: request<SelectionSpeechLevel, boolean>()("selection-speech:publish-level"),
     speak: request<SelectionSpeechPart, SpeechAudio | null>()("selection-speech:speak"),
     reading: event<SelectionSpeechRequest | null>()("selection-speech:reading"),
@@ -1391,7 +1394,7 @@ export const IPC_ENDPOINTS = {
     listDiscordRoles: request<MessagingWorkspaceInput, DiscordRoleList>()("messaging:list-discord-roles"),
     setDiscordAccess: request<SetDiscordAccessInput, DiscordAccess>()("messaging:set-discord-access"),
     getTelegramOverview: request<undefined, TelegramOverview>()("messaging:get-telegram-overview"),
-    connectTelegramChat: request<ConnectTelegramChatInput, void>()("messaging:connect-telegram-chat"),
+    connectTelegramChat: request<ConnectTelegramChatInput, string | null>()("messaging:connect-telegram-chat"),
     disconnectTelegramChat: request<TelegramChatInput, void>()("messaging:disconnect-telegram-chat"),
     reconnectTelegramChat: request<TelegramChatInput, void>()("messaging:reconnect-telegram-chat"),
     setTelegramEnabled: request<SetTelegramEnabledInput, void>()("messaging:set-telegram-enabled"),
@@ -1438,7 +1441,7 @@ export const IPC_ENDPOINTS = {
     ),
     disconnectWhatsAppAgent: request<WhatsAppAgentWorkspaceInput, void>()("messaging:disconnect-whatsapp-agent"),
     hostOverview: scopedRequest<HostMessagingPlatformInput, MessagingOverview, "required">()("messaging:host-overview"),
-    hostConnect: scopedRequest<HostMessagingConnectInput, void, "required">()("messaging:host-connect"),
+    hostConnect: scopedRequest<HostMessagingConnectInput, string | null, "required">()("messaging:host-connect"),
     hostDisconnect: scopedRequest<HostMessagingWorkspaceInput, void, "required">()("messaging:host-disconnect"),
     hostReconnect: scopedRequest<HostMessagingWorkspaceInput, void, "required">()("messaging:host-reconnect"),
     hostSetEnabled: scopedRequest<HostSetMessagingEnabledInput, void, "required">()("messaging:host-set-enabled"),
@@ -1925,6 +1928,10 @@ export const IPC_ENDPOINTS = {
     proactiveAssistance: scopedQuery<AssistanceSnapshot, "required">()("agent:proactive-assistance:list"),
     changeProactiveAssistance: scopedRequest<AssistanceChange, AssistanceSnapshot, "required">()(
       "agent:proactive-assistance:change",
+    ),
+    followUpControls: scopedQuery<FollowUpControls, "required">()("agent:follow-up-controls:list"),
+    changeFollowUpControls: scopedRequest<FollowUpControlsChange, FollowUpControls, "required">()(
+      "agent:follow-up-controls:change",
     ),
     followUps: scopedQuery<FollowUpSnapshot, "required">()("agent:follow-ups:list"),
     changeFollowUps: scopedRequest<FollowUpChange, FollowUpSnapshot, "required">()("agent:follow-ups:change"),

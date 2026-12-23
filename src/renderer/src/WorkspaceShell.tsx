@@ -499,7 +499,7 @@ export function WorkspaceShell(props: {
       },
       showShortcuts: () => settings.openAppSettings(undefined, "keyboard"),
     });
-    createGlobalShortcutToasts(() => settings.openAppSettings(undefined, "keyboard"));
+    createGlobalShortcutToasts((tab) => settings.openAppSettings(undefined, tab));
     createHostRestartToasts(() => remoteHosts().filter((host) => !followsServerUpdate(host.id)));
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
@@ -564,7 +564,7 @@ export function WorkspaceShell(props: {
             <Show when={!secondaryWindow}>
               <WorkspaceServerRail />
               <Show when={!fullScreenServer() && !noServers()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
+                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} primaryAgent={followUps.primary()} />
               </Show>
             </Show>
           }

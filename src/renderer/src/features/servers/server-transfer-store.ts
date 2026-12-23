@@ -93,24 +93,34 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   });
   if (stopDownloadProgress) onCleanup(stopDownloadProgress);
 
+  function loadSummary(): void {
+    void calls
+      .summary(serverId)
+      .then((summary) =>
+        setState((draft) => {
+          draft.summary = summary;
+        }),
+      )
+      .catch((error: unknown) =>
+        setState((draft) => {
+          draft.exportError = message(error, "settings.transfer.export.failed");
+        }),
+      );
+  }
+
   createEffect(
     () => state.screen === "export" && state.exportPhase === "options",
     (load) => {
-      if (!load) return;
-      void calls
-        .summary(serverId)
-        .then((summary) =>
-          setState((draft) => {
-            draft.summary = summary;
-          }),
-        )
-        .catch((error: unknown) =>
-          setState((draft) => {
-            draft.exportError = message(error, "settings.transfer.export.failed");
-          }),
-        );
+      if (load) loadSummary();
     },
   );
+
+  function reloadSummary(): void {
+    setState((draft) => {
+      draft.exportError = null;
+    });
+    loadSummary();
+  }
 
   function setScreen(screen: InstanceTransferScreen): void {
     setState((draft) => {
@@ -258,7 +268,18 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     });
   }
 
-  return { state, setScreen, exportFile, showExport, exportAgain, choose, importFile, cancelImport, importDone };
+  return {
+    state,
+    setScreen,
+    reloadSummary,
+    exportFile,
+    showExport,
+    exportAgain,
+    choose,
+    importFile,
+    cancelImport,
+    importDone,
+  };
 }
 
 function message(

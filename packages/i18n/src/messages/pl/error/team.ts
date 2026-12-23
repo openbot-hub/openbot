@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL awatara konta jest nieprawidłowy.",
   "error.team.serverNameLength": "Nazwa serwera musi mieć od {min} do {max} znaków.",
   "error.team.serverNameHostname": "Nazwa serwera musi tworzyć prawidłową publiczną nazwę hosta.",
+  "error.team.serverNameControlCharacters": "Usuń z nazwy serwera podziały wierszy i znaki sterujące.",
   "error.team.usernameInvalid":
     "Nazwa użytkownika musi mieć od 3 do 32 znaków: liter, cyfr, kropek, myślników lub podkreśleń.",
   "error.team.passwordLength": "Hasło musi mieć od 12 do 256 znaków.",

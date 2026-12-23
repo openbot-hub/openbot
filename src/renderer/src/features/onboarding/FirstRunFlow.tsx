@@ -592,7 +592,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   return (
     <>
       <Show when={changingLanguage()}>
-        <LanguageStep variant={logoVariant()} reopened onDone={() => setChangingLanguage(false)} />
+        <LanguageStep reopened signedIn onDone={() => setChangingLanguage(false)} />
       </Show>
       <Show when={chatShown()}>
         <FirstRunChat
