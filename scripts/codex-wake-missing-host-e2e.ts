@@ -12,7 +12,7 @@ import { forgetLoginPath } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { prepareLoginShell, waitForProvider, writeProviderReport } from "./provider-fakes/host";
+import { prepareLoginShell, providerExited, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-wake-missing-host-e2e");
 const HOST = "codex-code-mode-host";
@@ -111,15 +111,6 @@ async function compile(version: string): Promise<string> {
   return executable;
 }
 
-const running = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 async function runCase(test: Case, builds: Readonly<Record<string, string>>): Promise<Result> {
   const directory = join(root, String(report.results.length));
   const home = join(directory, "home");
@@ -185,7 +176,7 @@ async function runCase(test: Case, builds: Readonly<Record<string, string>>): Pr
     await runCauseEffect(providers.start());
     const first = await lastStart();
     assert.ok(first.pid > 0, `${test.name}: Codex starts at launch`);
-    await waitForProvider("the idle stop of Codex", () => !running(first.pid));
+    await waitForProvider("the idle stop of Codex", () => providerExited(first.pid));
     if (test.removeHost) await rm(join(installedBin, HOST));
     await runCauseEffect(providers.ensureProvider("codex"));
     const row = providers.status().providers?.find((provider) => provider.id === "codex");
