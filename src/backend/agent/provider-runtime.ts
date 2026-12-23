@@ -443,6 +443,7 @@ export interface ProviderPort {
   isReady(): boolean;
   clientFor(provider: AgentProvider): AgentClient | null;
   clientForAgent(agent: AgentSummary): AgentClient | null;
+  runningAgentClient(agent: AgentSummary): AgentClient | null;
   listModels(): AgentModelOption[];
 }
 
