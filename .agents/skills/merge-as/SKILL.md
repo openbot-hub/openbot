@@ -39,6 +39,10 @@ Each branch has its own sign-in folder. Other sessions on this computer use the
 default account at the same time. Never run `gh auth switch` to the second
 account, and never sign out the default account.
 
+To sign out of `<folder>`, delete it with `rm -r <folder>`: it holds the only
+copy of the token. Never run `gh auth logout`. It also deletes the tokens in the
+system keychain, which other sessions use. After each sign-out, do item 7.
+
 1. Write down the default account: `gh api user --jq .login`.
 2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints an
    account, the owner already signed in for this branch. Go to item 6. Do not
@@ -196,7 +200,7 @@ account to its commands.
 
 Do this after the merge, or when the user asks to stop the use of the account:
 
-1. Run `GH_CONFIG_DIR=<folder> gh auth logout --hostname github.com --user <account>`.
+1. Sign out of `<folder>` as Step 1 says.
 2. Delete the account line in `TASKS.md`.
 
 ## Report format
