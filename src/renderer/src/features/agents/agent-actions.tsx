@@ -256,6 +256,10 @@ const AgentActions = createSimpleContext({
         return;
       }
       const serverId = activeServerId();
+      if (agent.setupGuide) {
+        if (resumed) forgetPendingAgentDelete(serverId, agentId);
+        return;
+      }
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       const marketplaceAgent = Boolean(agent.marketplaceSource);
