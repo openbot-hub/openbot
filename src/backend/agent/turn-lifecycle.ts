@@ -115,6 +115,7 @@ import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
 import { isAnnouncement, moveAnnouncementsToSteps, turnAnswerOrAnnouncement } from "./next-step-note";
 import {
+  asksOnlyForAnswer,
   continuationPlan,
   earlierPlanOf,
   type FinishCheckMode,
@@ -1471,6 +1472,7 @@ export class TurnLifecycle {
     if (!context || deliveries.length !== 1 || context.channelId !== undefined || context.planContinuation) return null;
     const { sender, id: deliveryId, messageId, replyToMessageId } = context.delivery;
     if (sender.kind !== "agent" || sender.agentId === agentId || replyToMessageId !== null) return null;
+    if (asksOnlyForAnswer(context.delivery.text)) return null;
     const requesterId = sender.agentId;
     const requester = this.#store.get(requesterId);
     const onlyToRequester = (recipientIds: readonly string[] | undefined) =>
@@ -5973,28 +5975,12 @@ export class TurnLifecycle {
       !originAgentId ||
       originAgentId === agentId ||
       !this.#mailbox.expectsReply(messageId) ||
-      (this.#mailbox.hasReplyFrom(agentId, messageId) &&
-        !this.#answersAfterAcknowledgement(agentId, delivery, turnDeliveries, text)) ||
+      this.#mailbox.hasResultFrom(agentId, messageId) ||
+      (text !== undefined && addsNoResult(text) && this.#mailbox.hasReplyFrom(agentId, messageId)) ||
       this.#mailbox.heldByTask(agentId, messageId) ||
       this.#mailbox.hasAgentReplyOrRequestFromTurnTo(agentId, turnId, recipientAgentId, requestIds) ||
       (text === undefined && this.#mailbox.hasRequestFromTurn(agentId, turnId)) ||
       this.#mailbox.steeredIntoOtherWork(delivery.id)
-    );
-  }
-
-  #answersAfterAcknowledgement(
-    agentId: string,
-    { id, messageId }: QueueDelivery,
-    turnDeliveries: readonly DeliveryContext[],
-    text: string | undefined,
-  ): boolean {
-    return (
-      turnDeliveries.some(({ delivery, planContinuation }) => delivery.id === id && planContinuation !== undefined) &&
-      text !== undefined &&
-      !isFillerAnswer(text) &&
-      !isNoUpdateAnswer(text) &&
-      !onlyAcknowledgesRequest(text) &&
-      this.#mailbox.onlyAcknowledged(agentId, messageId)
     );
   }
 
@@ -6056,7 +6042,7 @@ export class TurnLifecycle {
       if (
         !requesterId ||
         !this.#store.has(requesterId) ||
-        this.#mailbox.hasReplyFrom(agentId, requestId) ||
+        this.#mailbox.hasResultFrom(agentId, requestId) ||
         this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds) ||
         this.#mailbox.heldByTask(agentId, requestId, finishedTaskIds)
       )
@@ -6610,6 +6596,10 @@ function answeredRequestTurn(
     deliveries.every(({ delivery }) => teammateRequest(delivery)) &&
     writesNoAnswer(snapshot, turnId)
   );
+}
+
+function addsNoResult(text: string): boolean {
+  return isFillerAnswer(text) || isNoUpdateAnswer(text) || onlyAcknowledgesRequest(text);
 }
 
 function acknowledgesOnly(answer: ConversationMessage): boolean {

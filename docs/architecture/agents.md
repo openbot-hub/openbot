@@ -1907,9 +1907,11 @@ acknowledgement went back as the result. The agent that asked then waited for no
 (`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
 request or announce work, in English or Portuguese. A written answer and `send_message` count the same. The turn gets
 no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
-question, or Stop. Unlike other continuations, it runs also when a newer message waits, because the agent that asked
-still waits. The saved `planContinuation.turnIds` limit it to one run. When the run cannot start, for example after a
-restart, `endPlanContinuation` sends the acknowledgement back, so the agent that asked always gets a reply.
+question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
+continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
+waits. The saved `planContinuation.turnIds` limit it to one run. When the run cannot start, for example after a
+restart, `endPlanContinuation` sends the acknowledgement back. In this run, an acknowledgement does not count as the
+result (`hasResultFrom`), so a failed or silent run and a started task also tell the agent that asked.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked

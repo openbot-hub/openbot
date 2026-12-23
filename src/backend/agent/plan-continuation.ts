@@ -238,6 +238,10 @@ const ACCEPTS_REQUEST =
   /^(?:understood|acknowledged|got it|on it|will do|(?:i['’]m|i am) on it|recebid[oa]|entendid[oa]|entendi|compreendid[oa]|pode deixar|(?:já\s+)?(?:estou|tô)\s+nisso)$/iu;
 const WORKS_ON_REQUEST =
   /^(?:(?:i['’]m|i am)\s+(?:now\s+|already\s+)?(?:working on|starting(?: on)?)\s+(?:(?:it|this|that)(?:\s+(?:right\s+)?now)?|\S.{0,80}\s(?:right\s+)?now)|(?:já\s+)?(?:estou|tô)\s+trabalhando\s+nisso(?:\s+agora)?)$/iu;
+const PROMISES_REQUEST =
+  /^(?:(?:i['’]ll|i will|let me)\s+(?:now\s+)?(?:(?:do|handle|take care of|start(?: on| with)?|work on|look into|get on)\s+(?:it|this|that)|start|get (?:started|going|to work|right on it))(?:\s+(?:now|right now|right away|immediately))?|(?:eu\s+)?(?:vou|irei)\s+(?:já\s+)?(?:fazer isso|cuidar disso|tratar disso|resolver isso|trabalhar nisso|ver isso|começar)(?:\s+(?:agora(?: mesmo)?|já|imediatamente))?)$/iu;
+const ASKS_FOR_WORK =
+  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue))(?!\p{L})/iu;
 
 const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
@@ -246,11 +250,18 @@ export function onlyAcknowledgesRequest(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
   const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, ""));
   const accepts = (clause: string) =>
-    ACCEPTS_REQUEST.test(clause) || WORKS_ON_REQUEST.test(clause) || announcesStep(clause);
+    ACCEPTS_REQUEST.test(clause) ||
+    WORKS_ON_REQUEST.test(clause) ||
+    PROMISES_REQUEST.test(clause) ||
+    announcesStep(clause);
   return (
     clauses.some(accepts) &&
     clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause))
   );
+}
+
+export function asksOnlyForAnswer(request: string): boolean {
+  return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request);
 }
 
 const PROMISES_WORK =

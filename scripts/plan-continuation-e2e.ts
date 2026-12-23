@@ -1177,7 +1177,12 @@ try {
   const DELEGATED_RESULT = "Status: done\nResult: The parser is fixed.\nEvidence: parser.ts";
   const ACKNOWLEDGED_NOTE = "Your last turn only acknowledged it";
 
-  async function delegate(name: string, workerTurns: FakeTurn[], asks = true) {
+  async function delegate(
+    name: string,
+    workerTurns: FakeTurn[],
+    asks = true,
+    { request = "Fix the parser.", newChat = false }: { request?: string; newChat?: boolean } = {},
+  ) {
     const lead = await createAgent(`${name}lead`);
     const worker = await createAgent(`${name}worker`);
     const mark = loggedTurns().length;
@@ -1191,10 +1196,11 @@ try {
             tool: "send_message",
             arguments: {
               recipientAgentIds: [worker.id],
-              text: `Fix the parser. ${plan(...workerTurns)}`,
+              text: `${plan(...workerTurns)} Fix the parser. ${request}`,
               ...(asks ? {} : { expectsReply: false }),
             },
           },
+          ...(newChat ? [{ tool: "start_new_chat", arguments: { agentId: worker.id } }] : []),
         ],
       })}`,
     );
@@ -1217,7 +1223,7 @@ try {
     return { lead, worker, turnsOfWorker, toLead, idle };
   }
 
-  for (const acknowledgement of ["Understood. I will fix the parser now.", "Recebido. Vou corrigir o parser agora."])
+  for (const acknowledgement of ["Understood. I will do it now.", "Recebido. Vou corrigir o parser agora."])
     await check(
       `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
       async () => {
@@ -1301,6 +1307,13 @@ try {
       [{ ...passesOn, showsCalls: true }, true],
       [{ steps: [], answer: "Understood." }, false],
     ];
+    const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
+      request: "What are you working on?",
+    });
+    await waitFor("the answer", () => question.toLead().length > 0);
+    await question.idle();
+    assert.deepEqual(question.toLead(), ["I'm fixing the login bug."], "An answer to a question goes back at once.");
+    assert.equal(question.turnsOfWorker().length, 1);
     for (const [turn, asks] of cases) {
       const { worker, turnsOfWorker, toLead, idle } = await delegate("Plain", [turn], asks);
       if (asks) await waitFor("the reply", () => toLead().length > 0);
@@ -1310,6 +1323,83 @@ try {
       assert.equal(continuationLines(worker.id).length, 0);
     }
     return { cases: cases.length };
+  });
+
+  await check(
+    "an extra turn that fails or stays silent after a sent acknowledgement tells the agent that asked",
+    async () => {
+      const acknowledged: FakeTurn = {
+        steps: [],
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: ["$REQUESTER"],
+              text: "On it.",
+              replyToMessageId: "$REQUEST",
+              expectsReply: false,
+            },
+          },
+        ],
+        answer: "I told the lead.",
+      };
+      const notes: (string | undefined)[] = [];
+      for (const last of [
+        { steps: [], commands: ["fix parser"], noAnswer: true },
+        { steps: [], commands: ["fix parser"], cutOff: "The upstream service refused the call." },
+      ] satisfies FakeTurn[]) {
+        const { turnsOfWorker, toLead, idle } = await delegate("Silent", [acknowledged, last]);
+        await waitFor("the note", () => toLead().length > 1);
+        await idle();
+        assert.equal(turnsOfWorker().length, 2);
+        assert.equal(toLead().length, 2, "One note follows the acknowledgement.");
+        assert.ok(toLead()[1]?.startsWith("Status: blocked"), "The note says that no result came.");
+        notes.push(toLead()[1]);
+      }
+      return { notes };
+    },
+  );
+
+  await check("a new chat that the lead asks for starts after the extra turn", async () => {
+    const { worker, turnsOfWorker, toLead, idle } = await delegate(
+      "Renewed",
+      [
+        { steps: [], answer: "Understood. I will do it now.", delayMs: 300 },
+        { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+      ],
+      true,
+      { newChat: true },
+    );
+    await waitFor("the result", () => toLead().length > 0);
+    await idle();
+    assert.deepEqual(toLead(), [DELEGATED_RESULT]);
+    assert.equal(turnsOfWorker().length, 2, "The extra turn runs in the chat of the request.");
+    const mark = loggedTurns().length;
+    assert.equal(await settled(await send(worker.id, "What is next?")), "completed");
+    const next = turnsSince(mark).find((turn) => turn.text.includes("What is next?"));
+    assert.ok(next && next.threadId !== turnsOfWorker()[0]?.threadId, "The next message runs in the new chat.");
+    return { toLead: toLead() };
+  });
+
+  await check("messages that the user moves before an acknowledged request do not answer it", async () => {
+    const release = join(root, "moved-acknowledged");
+    const acknowledgement = "Understood. I will do it now.";
+    const { worker, turnsOfWorker, toLead, idle } = await delegate("Moved", [
+      { steps: [], answer: acknowledgement, holdUntil: release },
+      { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+    ]);
+    const first = await send(worker.id, "First note.");
+    const second = await send(
+      worker.id,
+      `Second note. ${plan({ steps: [], answer: "I'll check the date now." }, { steps: [], commands: ["date"], answer: "The date is right." })}`,
+    );
+    await runCauseEffect(current.service.reorderQueue({ agentId: worker.id, deliveryIds: [second, first] }));
+    await writeFile(release, "");
+    await waitFor("the reply", () => toLead().length > 0);
+    await idle();
+    assert.equal(toLead().length, 1, "One reply goes back.");
+    assert.ok([acknowledgement, DELEGATED_RESULT].includes(toLead()[0] ?? ""), "It is the reply to the request.");
+    return { toLead: toLead(), turns: turnsOfWorker().length };
   });
 
   await check("a user message that waits runs after the extra turn of an acknowledged request", async () => {
