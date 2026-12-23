@@ -2,6 +2,7 @@ import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferenc
 import type { FollowUpChange } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   type FollowUpGroup,
+  type FollowUpSourceDraft,
   followUpDateFormat,
   followUpSourceStatus,
   followUpSummary,
@@ -12,6 +13,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { ServerLogo } from "../servers/ServerLogo";
+import { ServerStatus } from "./AssistancePanel";
 import { FollowUpSettingsForm, SourceNotice } from "./FollowUpSettingsForm";
 
 export interface PersonalFollowUpControls {
@@ -21,6 +23,8 @@ export interface PersonalFollowUpControls {
   viewDetails: (view: "settings" | "list") => () => void;
   save: (preferences: FollowUpPreferences) => Promise<boolean>;
   change: (serverId: string, command: FollowUpChange) => Promise<boolean>;
+  openApps: (serverId: string) => void;
+  saveSettings: (serverId: string, command: FollowUpChange, sources?: FollowUpSourceDraft) => Promise<boolean>;
 }
 
 export function reveal(element: HTMLElement) {
@@ -83,9 +87,10 @@ export function FollowUpSources(
     if (!server.snapshot.included || !settings.enabled || !props.preferences.enabled) return t("followUps.paused");
     const sources = [t("followUps.agentChats")];
     if (settings.topics.includes("waiting")) {
-      if (settings.mailboxId) sources.push(t("email.page.title"));
+      if (settings.mailboxId || server.controls?.mailboxes.length) sources.push(t("email.page.title"));
       if (settings.github) sources.push(t("connector.github.title"));
     }
+    if (server.controls?.calendars.length) sources.push(t("followUps.calendars"));
     return format.list(sources);
   }
 
@@ -168,12 +173,17 @@ export function FollowUpSources(
                 <h3 dir="auto">{entry().name}</h3>
               </div>
               <p class="follow-up-note">{t("followUps.local")}</p>
+              <Show when={entry().hasControls && !entry().controls}>
+                <ServerStatus server={entry()} multiple={false} retry={props.retryServer} />
+              </Show>
               <FollowUpSettingsForm
                 selectMount={props.selectMount}
                 agents={snapshot().agents}
                 snapshot={snapshot()}
                 pending={props.pending}
-                change={(command) => props.change(entry().id, command)}
+                controls={entry().controls}
+                change={(command, sources) => props.saveSettings(entry().id, command, sources)}
+                openApps={() => props.openApps(entry().id)}
                 onSaved={() => setSelected(null)}
               />
             </section>

@@ -514,6 +514,7 @@ import {
 } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
+import { calendarApps } from "./follow-ups/calendar-apps";
 import { type FollowUpModel, followUpComposer, followUpReviewer } from "./follow-ups/review";
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
@@ -1306,7 +1307,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agents: () => this.listAgents(),
       timezone: options.chosenTimezone,
       agent: (id) => store.get(id),
-      sources: options.followUpSources,
+      sources: options.followUpSources && { ...options.followUpSources, ...calendarApps(() => this.#mcp) },
       idleMs: options.followUpIdleMs,
       review: followUpReviewer(followUpModel),
       routines: (id) => this.listRoutines(id),
@@ -2868,6 +2869,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         startedRoutineRun: (deliveryId) => this.#routines.runForDelivery(deliveryId) !== null,
         closeRoutineSession: (externalThreadId, archive) => this.#threads.closeRoutineThread(externalThreadId, archive),
         followUpMessages: (agentId, messages) => this.followUps.completed(agentId, messages),
+        followUpResults: (agentId, messages) => this.followUps.delivered(agentId, messages),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
         forgetRoutineSource: (sessionId) => this.#threads.forgetRoutineSource(sessionId),
         conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
@@ -3013,6 +3015,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       dashboard: this.#dashboard,
       dashboardPages: this.#dashboardPages,
       customWidgets: this.#customWidgets,
+      proactivity: () => this.followUps,
       ...(this.#localSkillTools === undefined ? {} : { localSkillTools: this.#localSkillTools }),
       ...(this.#routineFlowTools === undefined ? {} : { routineFlowTools: this.#routineFlowTools }),
       ...(this.#workflowTools === undefined ? {} : { workflowTools: this.#workflowTools }),

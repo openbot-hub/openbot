@@ -8,6 +8,7 @@ import { useChatFolderPin } from "@/features/agents/components/use-chat-folder-p
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { usePrimaryAgentAction } from "@/features/servers/model/use-primary-agent";
 import {
   setSyncedNotificationLevels,
   showAgentNotificationLevel,
@@ -49,6 +50,7 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     useMobileWorkspaceSelector(({ canSetAgentNotificationLevel }) => canSetAgentNotificationLevel(agent.serverId)) &&
     levels !== undefined;
   const isMuted = levels ? agentNotificationLevelMap(levels).get(agent.id) === "nothing" : false;
+  const { canMakePrimary, makePrimary } = usePrimaryAgentAction(agent);
   const actionPending = useRef(false);
   const { t } = useText();
 
@@ -140,6 +142,8 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -165,6 +169,8 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -199,6 +205,11 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
       {canMute ? (
         <Link.MenuAction icon={isMuted ? "bell" : "bell.slash"} onPress={handleMute}>
           {t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute")}
+        </Link.MenuAction>
+      ) : null}
+      {canMakePrimary ? (
+        <Link.MenuAction icon="sparkles" onPress={makePrimary}>
+          {t("followUps.makePrimary")}
         </Link.MenuAction>
       ) : null}
       <Link.MenuAction icon="eye.slash" onPress={handleHide}>
@@ -331,6 +342,8 @@ function OpenAgentMenu({
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -348,6 +361,7 @@ function OpenAgentMenu({
     title: t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute"),
     image: isMuted ? "bell" : "bell.slash",
   };
+  const primaryAction: MenuAction = { id: "primary", title: t("followUps.makePrimary"), image: "sparkles" };
   const publishAction: MenuAction = {
     id: "publish",
     title: t("mobile.agent.publish.title"),
@@ -387,6 +401,7 @@ function OpenAgentMenu({
           attributes: { disabled: !canPin },
         },
     ...(canMute ? [muteAction] : []),
+    ...(canMakePrimary ? [primaryAction] : []),
     { id: "hide", title: t("mobile.agent.menu.hide"), image: "eye.slash" },
     ...sectionMenu.androidActions,
     { id: "info", title: t("mobile.agent.menu.info"), image: "info.circle" },
@@ -407,6 +422,7 @@ function OpenAgentMenu({
     pin: handlePin,
     "folder-pin": toggleFolderPin,
     mute: handleMute,
+    primary: makePrimary,
     hide: handleHide,
     info: handleInfo,
     copy: handleCopyId,

@@ -17,6 +17,7 @@ import {
   editedAssistance,
   type FollowUpGroup,
   followUpDateFormat,
+  followUpSnoozeText,
   formatAlertHour,
   offerLabel,
   primarySelection,
@@ -61,7 +62,7 @@ const reserves = Array.from({ length: 101 }, (_, value) => value);
 const startHours = alertHours.map((end) => alertHours.slice(0, end));
 const endHours = alertHours.map((start) => alertHours.slice(start + 1));
 
-function PreferenceSelect<Value extends string | number>(props: {
+export function PreferenceSelect<Value extends string | number>(props: {
   label: string;
   description?: string | undefined;
   options: Value[];
@@ -168,7 +169,7 @@ export function AssistancePanel(props: PanelProps) {
   );
 }
 
-function ServerStatus(props: { server: FollowUpGroup; multiple: boolean; retry: (id: string) => void }) {
+export function ServerStatus(props: { server: FollowUpGroup; multiple: boolean; retry: (id: string) => void }) {
   const { t } = useText();
   return (
     <div class="follow-up-actions">
@@ -197,11 +198,18 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
   createEffect(
-    () => (open() ? props.viewDetails : null),
-    (view) => {
-      return view?.("settings");
-    },
+    () => props.viewDetails,
+    (view) => view?.("settings"),
   );
+  const chosen = createMemo(() => {
+    const loaded = props.groups.filter((group) => group.assistance && group.snapshot);
+    const names = loaded.flatMap(({ assistance, snapshot }) => {
+      const id = assistance?.settings.agentId;
+      return snapshot?.agents.find((agent) => agent.id === id)?.name ?? [];
+    });
+    if (names.length) return [...new Set(names)].join(", ");
+    return loaded.length && loaded.every((group) => !group.assistance?.settings.agentId) ? t("followUps.off") : "";
+  });
   return (
     <details
       class="follow-up-data"
@@ -214,6 +222,7 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
     >
       <summary data-settings-row="followUps.primary">
         <span>{t("followUps.primary")}</span>
+        <bdi class="follow-up-coverage">{chosen()}</bdi>
         <ChevronRight aria-hidden="true" />
       </summary>
       <Show when={open()}>
@@ -695,7 +704,7 @@ function Offer(props: ServerControls & { offer: AssistanceOffer; showServer?: bo
           <Show when={later()}>
             {(time) => (
               <time class="follow-up-note" datetime={time()}>
-                {t("followUps.snoozed", { time: date(time()) })}
+                {followUpSnoozeText(time(), props.preferences.timezone, t, format)}
               </time>
             )}
           </Show>

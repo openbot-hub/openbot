@@ -113,9 +113,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "proactivity.enabled": {
     title: "Proactivity",
-    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity.`,
+    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
-      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and allow email or GitHub in Sources. Drafts stay private.",
+      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {

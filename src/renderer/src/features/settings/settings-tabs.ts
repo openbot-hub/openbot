@@ -152,11 +152,11 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "followUps.list", searchKeys: ["followUps.reminders"] },
       {
         titleKey: "followUps.alerts",
-        searchKeys: ["followUps.alertsTab", "followUps.contactFrom", "followUps.contactTo"],
+        searchKeys: ["followUps.alertsTab", "followUps.contactFrom", "followUps.contactTo", "followUps.attention"],
       },
       {
         titleKey: "followUps.sources",
-        searchKeys: ["followUps.email", "followUps.github", "followUps.data", "followUps.forget"],
+        searchKeys: ["followUps.email", "followUps.calendar", "followUps.github", "followUps.data", "followUps.forget"],
       },
     ],
   },

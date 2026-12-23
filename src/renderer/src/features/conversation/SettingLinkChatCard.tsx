@@ -108,7 +108,7 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
         title: t(target.row),
         path: [t("app.settingsPage.title")],
         open,
-        note: undefined,
+        note: open ? undefined : t("followUps.updateServer"),
       };
     return {
       title: t(target.row),

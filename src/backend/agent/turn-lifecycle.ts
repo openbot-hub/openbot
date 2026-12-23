@@ -519,6 +519,7 @@ export interface TurnHooks {
   reportBriefs(agentId: string): ReportBriefs;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
+  followUpResults(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
   conversationTurnEnded(
     agentId: string,
@@ -5262,7 +5263,7 @@ export class TurnLifecycle {
           ? { routineReport: { threadId: reportedTo, taskId: this.#hooks.taskForThread(reportedTo) } }
           : {}),
       });
-      const directChat =
+      const mainChat =
         outcome === "completed" &&
         ownLane &&
         !quiet &&
@@ -5271,9 +5272,18 @@ export class TurnLifecycle {
         !channelTurn &&
         !transientRoutine &&
         deliveries.length > 0 &&
-        deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
-        deliveries.some(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id)) &&
         !this.#hooks.inMessagingLane(agentId, publicThreadId);
+      const directChat =
+        mainChat &&
+        deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
+        deliveries.some(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id));
+      if (mainChat && deliveries.every(({ delivery }) => delivery.sender.kind === "agent")) {
+        const ids = new Set(deliveries.map(({ delivery }) => delivery.id));
+        this.#hooks.followUpResults(agentId, [
+          ...snapshot.messages.filter((message) => ids.has(message.id)),
+          ...(latestAssistant ? [latestAssistant] : []),
+        ]);
+      }
       if (directChat) {
         const ids = new Set(deliveries.map(({ delivery }) => delivery.id));
         this.#hooks.followUpMessages(
