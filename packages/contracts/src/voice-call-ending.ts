@@ -1,6 +1,9 @@
 interface EndingPhrases {
   readonly goodbye: string;
   readonly endings: readonly string[];
+  readonly unclearEndings?: readonly string[];
+  readonly answers: readonly string[];
+  readonly approvals: readonly string[];
   readonly fillers: readonly string[];
   readonly spaced?: false;
 }
@@ -22,7 +25,8 @@ const GOODBYE_TAIL_MS = 600;
 const ENDING_LENGTH_LIMIT = 120;
 
 const SHARED_ENDINGS = ["bye", "bye bye", "goodbye"];
-const SHARED_FILLERS = ["ok", "okay", "openbot", "open bot"];
+const SHARED_APPROVALS = ["ok", "okay"];
+const SHARED_FILLERS = ["openbot", "open bot"];
 
 const PHRASES: Readonly<Record<string, EndingPhrases>> = {
   en: {
@@ -46,20 +50,14 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "that's all thank you",
       "that is all thanks",
       "that is all thank you",
-      "that's it thanks",
-      "that's it thank you",
       "thanks that's all",
       "thank you that's all",
-      "thanks that's it",
-      "thank you that's it",
       "that's all for now",
       "that's all for today",
       "that is all for now",
       "that is all for today",
       "that's it for now",
       "that's it for today",
-      "thanks i'm good",
-      "thank you i'm good",
       "see you",
       "see ya",
       "see you later",
@@ -71,7 +69,22 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "talk later",
       "good night",
       "goodnight",
+      "no that's it thanks",
+      "no that's it thank you",
+      "no thanks that's it",
+      "no thank you that's it",
+      "see you next week",
     ],
+    unclearEndings: [
+      "that's it thanks",
+      "that's it thank you",
+      "thanks that's it",
+      "thank you that's it",
+      "thanks i'm good",
+      "thank you i'm good",
+    ],
+    answers: ["no", "nope", "yes", "yeah", "yep"],
+    approvals: ["alright", "all right", "great", "perfect", "cool", "awesome"],
     fillers: [
       "please",
       "now",
@@ -80,17 +93,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "well",
       "um",
       "uh",
-      "no",
-      "nope",
-      "yes",
-      "yeah",
-      "yep",
-      "alright",
-      "all right",
-      "great",
-      "perfect",
-      "cool",
-      "awesome",
       "thanks",
       "thanks a lot",
       "thank you",
@@ -110,6 +112,10 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "have a good day",
       "have a good one",
       "take care",
+      "oh",
+      "hey",
+      "everyone",
+      "have a great day",
     ],
   },
   ar: {
@@ -138,21 +144,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "هذا كل شيء شكرا",
       "شكرا هذا كل شيء",
     ],
-    fillers: [
-      "شكرا",
-      "شكرًا",
-      "شكرا جزيلا",
-      "شكرا لك",
-      "من فضلك",
-      "لو سمحت",
-      "حسنا",
-      "حسنًا",
-      "طيب",
-      "تمام",
-      "الآن",
-      "نعم",
-      "هذا كل شيء",
-    ],
+    answers: ["نعم"],
+    approvals: ["حسنا", "حسنًا", "طيب", "تمام"],
+    fillers: ["شكرا", "شكرًا", "شكرا جزيلا", "شكرا لك", "من فضلك", "لو سمحت", "الآن", "هذا كل شيء"],
   },
   de: {
     goodbye: "Tschüss!",
@@ -160,16 +154,11 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "tschüss",
       "tschüß",
       "tschau",
-      "ciao ciao",
-      "ok ciao",
       "danke ciao",
       "ciao danke",
       "auf wiedersehen",
       "auf wiederhören",
-      "bis später",
       "bis bald",
-      "bis dann",
-      "bis morgen",
       "bis zum nächsten mal",
       "gute nacht",
       "auflegen",
@@ -190,6 +179,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "das war alles danke",
       "danke das war alles",
     ],
+    unclearEndings: ["bis später", "bis dann", "bis morgen"],
+    answers: ["nein", "ja"],
+    approvals: ["gut", "alles klar", "super", "perfekt"],
     fillers: [
       "danke",
       "danke schön",
@@ -202,12 +194,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "jetzt",
       "dann",
       "also",
-      "gut",
-      "alles klar",
-      "super",
-      "perfekt",
-      "nein",
-      "ja",
       "du kannst",
       "kannst du",
       "das war's",
@@ -225,7 +211,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "chau",
       "hasta luego",
       "hasta pronto",
-      "hasta mañana",
       "hasta la próxima",
       "hasta la vista",
       "nos vemos",
@@ -251,6 +236,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "no gracias eso es todo",
       "gracias nada más",
     ],
+    unclearEndings: ["hasta mañana"],
+    answers: ["sí"],
+    approvals: ["bueno", "bien", "vale", "perfecto", "genial"],
     fillers: [
       "gracias",
       "muchas gracias",
@@ -259,12 +247,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "por favor",
       "ahora",
       "ya",
-      "bueno",
-      "bien",
-      "vale",
-      "perfecto",
-      "genial",
-      "sí",
       "puedes",
       "eso es todo",
       "nada más",
@@ -277,9 +259,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "au revoir",
       "à bientôt",
       "à plus",
-      "à plus tard",
-      "à tout à l'heure",
-      "à demain",
       "à la prochaine",
       "bonne nuit",
       "raccroche",
@@ -298,6 +277,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "c'est tout pour le moment",
       "c'est tout pour l'instant",
     ],
+    unclearEndings: ["à plus tard", "à tout à l'heure", "à demain"],
+    answers: ["non", "oui"],
+    approvals: ["bon", "bien", "très bien", "d'accord", "parfait", "super"],
     fillers: [
       "merci",
       "merci beaucoup",
@@ -307,14 +289,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "s'il vous plaît",
       "maintenant",
       "alors",
-      "bon",
-      "bien",
-      "très bien",
-      "d'accord",
-      "parfait",
-      "super",
-      "non",
-      "oui",
       "c'est tout",
       "ce sera tout",
       "bonne journée",
@@ -342,32 +316,16 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "זה הכל להיום",
       "זה הכל לעכשיו",
     ],
-    fillers: [
-      "תודה",
-      "תודה רבה",
-      "על העזרה",
-      "בבקשה",
-      "עכשיו",
-      "אז",
-      "טוב",
-      "אוקיי",
-      "בסדר",
-      "מעולה",
-      "כן",
-      "זה הכל",
-      "זה הכול",
-      "יום טוב",
-    ],
+    answers: ["כן"],
+    approvals: ["טוב", "אוקיי", "בסדר", "מעולה"],
+    fillers: ["תודה", "תודה רבה", "על העזרה", "בבקשה", "עכשיו", "אז", "זה הכל", "זה הכול", "יום טוב"],
   },
   id: {
     goodbye: "Sampai jumpa!",
     endings: [
       "dadah",
-      "dah",
       "sampai jumpa",
       "sampai jumpa lagi",
-      "sampai nanti",
-      "sampai besok",
       "sampai ketemu lagi",
       "selamat tinggal",
       "selamat tidur",
@@ -384,6 +342,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "itu saja untuk hari ini",
       "itu saja untuk sekarang",
     ],
+    unclearEndings: ["sampai nanti", "sampai besok"],
+    answers: ["ya"],
+    approvals: ["oke", "baik", "baiklah"],
     fillers: [
       "terima kasih",
       "terima kasih banyak",
@@ -391,10 +352,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "atas bantuannya",
       "tolong",
       "sekarang",
-      "oke",
-      "baik",
-      "baiklah",
-      "ya",
       "itu saja",
       "sekian",
     ],
@@ -409,9 +366,7 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "ok ciao",
       "va bene ciao",
       "arrivederci",
-      "a dopo",
       "a presto",
-      "a domani",
       "ci sentiamo",
       "ci sentiamo dopo",
       "ci vediamo",
@@ -432,6 +387,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "è tutto per oggi",
       "è tutto per ora",
     ],
+    unclearEndings: ["a dopo", "a domani"],
+    answers: ["no", "sì"],
+    approvals: ["va bene", "bene", "perfetto"],
     fillers: [
       "grazie",
       "grazie mille",
@@ -442,11 +400,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "adesso",
       "ora",
       "allora",
-      "va bene",
-      "bene",
-      "perfetto",
-      "no",
-      "sì",
       "puoi",
       "è tutto",
       "buona giornata",
@@ -464,21 +417,15 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "じゃあね",
       "じゃあまた",
       "またね",
-      "また後で",
-      "またあとで",
-      "また明日",
       "ではまた",
       "おやすみ",
       "おやすみなさい",
-      "電話を切って",
+      ...["電話を切って", "通話を切って", "通話を終了して", "通話を終わって", "会話を終了して"].flatMap((command) => [
+        command,
+        `${command}ください`,
+      ]),
+      ...["通話を終了", "通話終了", "会話を終了"].flatMap((command) => [command, `${command}お願いします`]),
       "電話を切る",
-      "通話を切って",
-      "通話を終了",
-      "通話を終了して",
-      "通話終了",
-      "通話を終わって",
-      "会話を終了",
-      "会話を終了して",
       "以上ですありがとう",
       "ありがとう以上です",
       "今日はここまで",
@@ -486,25 +433,18 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "それだけですありがとう",
       "ありがとうそれだけです",
     ],
+    unclearEndings: ["また後で", "またあとで", "また明日"],
+    answers: ["はい", "うん", "いいえ", "いや"],
+    approvals: ["わかった", "わかりました", "了解", "オーケー"],
     fillers: [
       "ありがとう",
       "ありがとうございます",
       "ありがとうございました",
       "どうも",
-      "ください",
-      "お願いします",
       "もう",
-      "はい",
-      "うん",
-      "いいえ",
-      "いや",
       "じゃあ",
       "では",
       "それでは",
-      "わかった",
-      "わかりました",
-      "了解",
-      "オーケー",
       "以上です",
     ],
   },
@@ -518,12 +458,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "바이",
       "바이바이",
       "바이 바이",
-      "나중에 봐",
-      "나중에 봐요",
-      "다음에 봐",
-      "다음에 봐요",
-      "내일 봐",
-      "내일 봐요",
       "잘 자",
       "안녕히 주무세요",
       "끊어",
@@ -551,25 +485,10 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "이상이야 고마워",
       "고마워 이상이야",
     ],
-    fillers: [
-      "고마워",
-      "고마워요",
-      "고맙습니다",
-      "감사합니다",
-      "도와줘서",
-      "이제",
-      "그럼",
-      "그래",
-      "네",
-      "응",
-      "아니",
-      "아니요",
-      "알았어",
-      "알겠어",
-      "좋아",
-      "오케이",
-      "그게 다야",
-    ],
+    unclearEndings: ["나중에 봐", "나중에 봐요", "다음에 봐", "다음에 봐요", "내일 봐", "내일 봐요"],
+    answers: ["네", "응", "아니", "아니요"],
+    approvals: ["그래", "알았어", "알겠어", "좋아", "오케이"],
+    fillers: ["고마워", "고마워요", "고맙습니다", "감사합니다", "도와줘서", "이제", "그럼", "그게 다야"],
   },
   nl: {
     goodbye: "Tot ziens!",
@@ -579,9 +498,7 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "doeg",
       "tot ziens",
       "tot straks",
-      "tot later",
       "tot snel",
-      "tot morgen",
       "tot de volgende keer",
       "welterusten",
       "ophangen",
@@ -600,6 +517,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "dat was het voor vandaag",
       "dat was het voor nu",
     ],
+    unclearEndings: ["tot later", "tot morgen"],
+    answers: ["nee", "ja"],
+    approvals: ["oké", "oke", "goed", "prima", "top", "perfect"],
     fillers: [
       "bedankt",
       "dank je",
@@ -610,14 +530,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "alsjeblieft",
       "nu",
       "dan",
-      "oké",
-      "oke",
-      "goed",
-      "prima",
-      "top",
-      "perfect",
-      "nee",
-      "ja",
       "je kunt",
       "dat was het",
       "dat is alles",
@@ -634,8 +546,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "do widzenia",
       "do zobaczenia",
       "do usłyszenia",
-      "do jutra",
-      "na razie",
       "nara",
       "dobranoc",
       "rozłącz się",
@@ -659,7 +569,11 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "to tyle na dziś",
       "to tyle na dzisiaj",
       "to wszystko na teraz",
+      "nie dzięki na razie",
     ],
+    unclearEndings: ["na razie", "do jutra"],
+    answers: ["nie", "tak"],
+    approvals: ["no", "dobra", "dobrze", "okej", "super", "świetnie"],
     fillers: [
       "dzięki",
       "dziękuję",
@@ -670,15 +584,7 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "proszę",
       "teraz",
       "już",
-      "no",
       "to",
-      "dobra",
-      "dobrze",
-      "okej",
-      "super",
-      "świetnie",
-      "nie",
-      "tak",
       "możesz",
       "możesz się",
       "to wszystko",
@@ -694,10 +600,8 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "adeus",
       "até logo",
       "até mais",
-      "até mais tarde",
       "até já",
       "até breve",
-      "até amanhã",
       "até a próxima",
       "até à próxima",
       "desliga a chamada",
@@ -727,6 +631,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "é só isso por hoje",
       "é só isso por enquanto",
     ],
+    unclearEndings: ["até mais tarde", "até amanhã"],
+    answers: ["sim"],
+    approvals: ["bom", "tá bom", "está bem", "beleza", "perfeito", "ótimo"],
     fillers: [
       "obrigado",
       "obrigada",
@@ -737,13 +644,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "por favor",
       "agora",
       "então",
-      "bom",
-      "tá bom",
-      "está bem",
-      "beleza",
-      "perfeito",
-      "ótimo",
-      "sim",
       "pode",
       "é tudo",
       "é só isso",
@@ -753,13 +653,11 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
   ru: {
     goodbye: "До свидания!",
     endings: [
-      "пока",
       "пока пока",
       "до свидания",
       "до свиданья",
       "до встречи",
       "до скорого",
-      "до завтра",
       "до связи",
       "увидимся",
       "прощай",
@@ -780,7 +678,11 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "на сегодня все",
       "на этом всё",
       "на этом все",
+      "нет спасибо пока",
     ],
+    unclearEndings: ["пока", "до завтра"],
+    answers: ["нет", "да"],
+    approvals: ["ладно", "хорошо", "отлично", "окей", "ок"],
     fillers: [
       "спасибо",
       "большое спасибо",
@@ -790,13 +692,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "теперь",
       "сейчас",
       "ну",
-      "ладно",
-      "хорошо",
-      "отлично",
-      "окей",
-      "ок",
-      "нет",
-      "да",
       "можешь",
       "это всё",
       "это все",
@@ -815,7 +710,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "ไว้เจอกัน",
       "ไว้เจอกันใหม่",
       "แล้วเจอกัน",
-      "เจอกันพรุ่งนี้",
       "ราตรีสวัสดิ์",
       "ฝันดี",
       "วางสาย",
@@ -831,6 +725,9 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "แค่นี้ก่อนนะ",
       "วันนี้แค่นี้",
     ],
+    unclearEndings: ["เจอกันพรุ่งนี้"],
+    answers: ["ได้"],
+    approvals: ["โอเค"],
     fillers: [
       "ขอบคุณ",
       "ขอบคุณมาก",
@@ -840,8 +737,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "คะ",
       "นะ",
       "จ้า",
-      "โอเค",
-      "ได้",
       "ช่วย",
       "ด้วย",
       "แล้ว",
@@ -878,6 +773,8 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "bugünlük bu kadar",
       "şimdilik bu kadar",
     ],
+    answers: ["hayır", "evet"],
+    approvals: ["tamam", "peki", "güzel", "harika"],
     fillers: [
       "teşekkürler",
       "teşekkür ederim",
@@ -888,12 +785,6 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "lütfen",
       "şimdi",
       "artık",
-      "tamam",
-      "peki",
-      "güzel",
-      "harika",
-      "hayır",
-      "evet",
       "hepsi bu",
       "bu kadar",
       "iyi günler",
@@ -935,19 +826,20 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "結束對話",
       "结束语音",
       "結束語音",
-      "就这样谢谢",
-      "就這樣謝謝",
-      "谢谢就这样",
-      "謝謝就這樣",
       "没别的了谢谢",
       "沒別的了謝謝",
       "谢谢没别的了",
       "謝謝沒別的了",
       "今天就到这里",
       "今天就到這裡",
-      "先这样",
-      "先這樣",
+      "先这样谢谢",
+      "先這樣謝謝",
+      "谢谢先这样",
+      "謝謝先這樣",
     ],
+    unclearEndings: ["就这样谢谢", "就這樣謝謝", "谢谢就这样", "謝謝就這樣"],
+    answers: ["可以"],
+    approvals: ["好", "好的", "好了", "行", "嗯"],
     fillers: [
       "谢谢",
       "謝謝",
@@ -961,20 +853,16 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "請",
       "现在",
       "現在",
-      "好",
-      "好的",
-      "好了",
-      "行",
       "那",
       "那就",
-      "嗯",
       "不用了",
       "吧",
       "啦",
       "了",
-      "可以",
       "就这样",
       "就這樣",
+      "先这样",
+      "先這樣",
     ],
   },
 };
@@ -993,20 +881,43 @@ function unspacedForm(text: string): string {
   return spokenForm(text).replaceAll(" ", "");
 }
 
-interface SpokenPhrases {
-  readonly endings: readonly string[];
-  readonly fillers: readonly string[];
-}
+type PhraseKind = "ending" | "unclearEnding" | "answer" | "approval" | "filler";
+type Progress = "open" | "answered" | "unclearlyEnded" | "ended";
 
-const spokenPhrases = new Map<EndingPhrases, SpokenPhrases>();
+const NEXT_PROGRESS: Readonly<Record<Progress, Readonly<Record<PhraseKind, Progress>>>> = {
+  open: { ending: "ended", unclearEnding: "unclearlyEnded", answer: "answered", approval: "open", filler: "open" },
+  answered: {
+    ending: "ended",
+    unclearEnding: "answered",
+    answer: "answered",
+    approval: "answered",
+    filler: "answered",
+  },
+  unclearlyEnded: {
+    ending: "ended",
+    unclearEnding: "unclearlyEnded",
+    answer: "answered",
+    approval: "answered",
+    filler: "unclearlyEnded",
+  },
+  ended: { ending: "ended", unclearEnding: "ended", answer: "ended", approval: "ended", filler: "ended" },
+};
 
-function spokenPhrasesOf(phrases: EndingPhrases, form: (text: string) => string): SpokenPhrases {
+type SpokenPhrase = readonly [phrase: string, kind: PhraseKind];
+
+const spokenPhrases = new Map<EndingPhrases, readonly SpokenPhrase[]>();
+
+function spokenPhrasesOf(phrases: EndingPhrases, form: (text: string) => string): readonly SpokenPhrase[] {
   let spoken = spokenPhrases.get(phrases);
   if (!spoken) {
-    spoken = {
-      endings: [...phrases.endings, ...SHARED_ENDINGS].map(form),
-      fillers: [...phrases.fillers, ...SHARED_FILLERS].map(form),
-    };
+    const as = (kind: PhraseKind, texts: readonly string[]) => texts.map((text): SpokenPhrase => [form(text), kind]);
+    spoken = [
+      ...as("ending", [...phrases.endings, ...SHARED_ENDINGS]),
+      ...as("unclearEnding", phrases.unclearEndings ?? []),
+      ...as("answer", phrases.answers),
+      ...as("approval", [...phrases.approvals, ...SHARED_APPROVALS]),
+      ...as("filler", [...phrases.fillers, ...SHARED_FILLERS]),
+    ];
     spokenPhrases.set(phrases, spoken);
   }
   return spoken;
@@ -1016,29 +927,27 @@ function onlyEndsCall(heard: string, phrases: EndingPhrases, agentName: string):
   const spaced = phrases.spaced !== false;
   const form = spaced ? spokenForm : unspacedForm;
   const said = form(heard);
-  const name = form(agentName);
-  const { endings, fillers } = spokenPhrasesOf(phrases, form);
-  const reached = new Set([0]);
-  const reachedWithEnding = new Set<number>();
+  const spoken: readonly SpokenPhrase[] = [...spokenPhrasesOf(phrases, form), [form(agentName), "filler"]];
   const after = (at: number, phrase: string): number | null => {
     if (!phrase || !said.startsWith(phrase, at)) return null;
     const end = at + phrase.length;
     if (end === said.length || !spaced) return end;
     return said[end] === " " ? end + 1 : null;
   };
+  const reached = new Map<number, Set<Progress>>([[0, new Set<Progress>(["open"])]]);
   for (let at = 0; at < said.length; at += 1) {
-    const ended = reachedWithEnding.has(at);
-    if (!ended && !reached.has(at)) continue;
-    for (const phrase of endings) {
+    const here = reached.get(at);
+    if (!here) continue;
+    for (const [phrase, kind] of spoken) {
       const next = after(at, phrase);
-      if (next !== null) reachedWithEnding.add(next);
-    }
-    for (const phrase of [...fillers, name]) {
-      const next = after(at, phrase);
-      if (next !== null) (ended ? reachedWithEnding : reached).add(next);
+      if (next === null) continue;
+      const there = reached.get(next) ?? new Set<Progress>();
+      for (const progress of here) there.add(NEXT_PROGRESS[progress][kind]);
+      reached.set(next, there);
     }
   }
-  return reachedWithEnding.has(said.length);
+  const finished = reached.get(said.length);
+  return finished?.has("ended") === true || finished?.has("unclearlyEnded") === true;
 }
 
 export function voiceCallEnding(heard: string, agentName = ""): VoiceCallEnding | null {

@@ -263,25 +263,20 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   function endOrSendSettled(): void {
     const pending = settling;
     if (!pending) return;
-    if (!endWhenAsked(userLine.trim() || pending.request)) {
-      void sendSettled();
-      return;
-    }
-    clearTimeout(pending.timer);
-    settling = null;
-    asking.delete(pending.callId);
-    flushLines();
-    respond({ id: pending.callId, name: ASK_TOOL, response: { result: GOODBYE_RESULT, scheduling: "WHEN_IDLE" } });
+    const said = userLine.trim() || pending.request;
+    void sendSettled();
+    endWhenAsked(said);
   }
 
-  function endWhenAsked(said: string): boolean {
-    if (disposed || failed) return false;
-    if (ending) return true;
-    if (!voiceCallEnding(said, deps.agentName())) return false;
+  function isGoodbye(said: string): boolean {
+    return voiceCallEnding(said, deps.agentName()) !== null;
+  }
+
+  function endWhenAsked(said: string): void {
+    if (disposed || failed || ending || !isGoodbye(said)) return;
     ending = waitForGoodbye(deps.end, step === "speaking");
     updateMicrophone();
     if (ready) send({ realtimeInput: { audioStreamEnd: true } });
-    return true;
   }
 
   function updateMicrophone(): void {
@@ -298,7 +293,11 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     if (!pending) return;
     clearTimeout(pending.timer);
     settling = null;
-    return ask(pending.callId, pending.request);
+    if (!isGoodbye(pending.request) || (userLine.trim() && !isGoodbye(userLine)))
+      return ask(pending.callId, pending.request);
+    asking.delete(pending.callId);
+    flushLines();
+    respond({ id: pending.callId, name: ASK_TOOL, response: { result: GOODBYE_RESULT, scheduling: "WHEN_IDLE" } });
   }
 
   function hold(callId: string, request: string): void {

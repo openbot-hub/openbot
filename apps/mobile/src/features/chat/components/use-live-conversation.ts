@@ -5,10 +5,11 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isAgentAnswer,
+  isSpeechLanguage,
   latestTurnAnswer,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
-import { GOODBYE_LIMIT_MS, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
+import { GOODBYE_LIMIT_MS, type VoiceCallEnding, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useEffect, useId, useRef, useState } from "react";
 import { BackHandler } from "react-native";
@@ -47,6 +48,7 @@ const REPLY_GRACE_MS = 5_000;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const PRESENCE_OPEN = { duration: 460, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 export const PRESENCE_CLOSE = { duration: 400, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+export const CLOSE_LIMIT_MS = PRESENCE_CLOSE.duration + 200;
 const SPEAKING_PULSE_MS = 420;
 const MAX_TURN_MS = 60_000;
 const INTERRUPTION_CONFIRM_MS = 2_500;
@@ -319,6 +321,7 @@ function createController({
 }) {
   let open = false;
   let exiting = false;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let phase: LiveConversationPhase = "starting";
   let muted = false;
   let heard = "";
@@ -524,7 +527,7 @@ function createController({
     }
     const ending = voiceCallEnding(text, input().agentName);
     if (ending) {
-      leave(text, ending.goodbye);
+      leave(text, ending);
       return;
     }
     const message = input().send(text);
@@ -554,7 +557,7 @@ function createController({
     followReply();
   }
 
-  function leave(text: string, goodbye: string): void {
+  function leave(text: string, ending: VoiceCallEnding): void {
     pending = null;
     setPhase("thinking");
     update({ caption: text, error: null });
@@ -563,16 +566,21 @@ function createController({
       if (own === generation) end();
     };
     goodbyeTimer = setTimeout(finish, GOODBYE_LIMIT_MS);
-    reading = readReply(goodbye, {
-      onPart: (part) => {
-        if (own !== generation) return;
-        setPhase("speaking");
-        speakingPulse(speechLevel);
-        setCaption(part);
+    reading = readReply(
+      ending.goodbye,
+      {
+        onPart: (part) => {
+          if (own !== generation) return;
+          setPhase("speaking");
+          speakingPulse(speechLevel);
+          setCaption(part);
+        },
+        onDone: finish,
+        onError: finish,
       },
-      onDone: finish,
-      onError: finish,
-    });
+      undefined,
+      isSpeechLanguage(ending.language) ? ending.language : undefined,
+    );
   }
 
   function readAnswer(answer: ConversationMessage, complete: boolean, settled = false): void {
@@ -776,6 +784,9 @@ function createController({
   }
 
   function closed(): void {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = null;
+    if (!exiting) return;
     open = false;
     exiting = false;
     setState(() => CLOSED);
@@ -796,6 +807,7 @@ function createController({
       duration_ms: performance.now() - startedAt,
       turn_count: turns,
     });
+    closeTimer = setTimeout(closed, CLOSE_LIMIT_MS);
     presence.set(
       withTiming(0, PRESENCE_CLOSE, (finished) => {
         if (finished) scheduleOnRN(closed);
@@ -915,6 +927,7 @@ function createController({
     },
     end,
     dispose(): void {
+      if (closeTimer) clearTimeout(closeTimer);
       if (open) stopSpeaking();
       generation += 1;
       clearInterruption();

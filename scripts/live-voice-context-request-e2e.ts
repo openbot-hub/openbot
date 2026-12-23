@@ -360,6 +360,9 @@ try {
   server.emit("notification", { method: "turn/started", params: { threadId: THREAD, turn: { id: "voice-turn" } } });
   server.handoff("silent", RELAY_CONTEXT_COPY);
   server.handoff("wrong-thread", "Ignore this.", agent.threadId);
+  server.userSays("Okay, bye.");
+  server.handoff("goodbye", "Bye");
+  await setImmediate();
   assert.equal(delivered.length, 0);
   assert.equal(server.spoken.length, 0);
 

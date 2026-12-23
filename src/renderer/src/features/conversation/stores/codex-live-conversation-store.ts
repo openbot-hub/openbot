@@ -147,7 +147,7 @@ export function createCodexLiveConversation(deps: LiveConversationDeps & { port?
       }
       setStep("speaking");
     } else if (event.type === "turn.done" && turn.role === "assistant") {
-      ending?.replyDone();
+      if (turn.id === currentReply) ending?.replyDone();
       if (silencedTurn === turn.id) {
         silencedTurn = null;
         reply.muted = false;

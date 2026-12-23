@@ -390,8 +390,11 @@ const endingPhrases = [
   "Hang up",
   "End the call, please.",
   "That's all, thanks.",
+  "Thanks, I'm good.",
   "Tschüss!",
   "Do widzenia",
+  "Dobra, na razie",
+  "Пока!",
 ];
 const otherPhrases = [
   "Thanks",
@@ -400,6 +403,12 @@ const otherPhrases = [
   "Hang up the poster in the plan",
   "Bye the way, check the build",
   "Don't hang up",
+  "No thanks, I'm good.",
+  "Yes, that's it, thanks.",
+  "Ja, bis morgen",
+  "Nie, na razie nie",
+  "Нет, пока нет",
+  "好的，先这样吧",
   "",
 ];
 check(
@@ -446,6 +455,33 @@ check(
   endings === 2 && stops.length === 3 && timers.size === 0,
   { endings, stops, timers: timers.size },
 );
+
+track.enabled = true;
+const continuedSocket = await startCall();
+continuedSocket.receive(transcript("bye"));
+continuedSocket.receive(toolCall("call-10", "Bye"));
+continuedSocket.receive({ voiceActivity: { type: "ACTIVITY_START" } });
+check(
+  "a goodbye is not sent to the agent when the user continues to speak",
+  asks.length === 8 && endings === 2 && continuedSocket.sent.some((message) => message.includes("call-10")),
+  { asks: asks.length, endings },
+);
+continuedSocket.receive(transcript("check the mail"));
+continuedSocket.receive(turnComplete);
+continuedSocket.receive(toolCall("call-11", "Check the mail"));
+continuedSocket.receive(transcript("bye"));
+advance(700);
+check(
+  "a request before the goodbye is sent to the agent",
+  asks.length === 9 && asks.at(-1)?.request === "Check the mail" && !track.enabled,
+  { asks: asks.length, microphone: track.enabled },
+);
+advance(10_000);
+await Bun.sleep(0);
+check("the call ends after the request and the goodbye", endings === 3 && timers.size === 0, {
+  endings,
+  timers: timers.size,
+});
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

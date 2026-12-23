@@ -23,7 +23,13 @@ import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText } from "@/shared/lib/text";
 import { gptLiveCaption, gptLiveLevel, gptLiveTurn } from "../model/gpt-live-conversation";
 import type { LiveConversationPhase } from "../model/live-conversation";
-import { type LiveConversation, PRESENCE_CLOSE, PRESENCE_OPEN, useLiveCallSession } from "./use-live-conversation";
+import {
+  CLOSE_LIMIT_MS,
+  type LiveConversation,
+  PRESENCE_CLOSE,
+  PRESENCE_OPEN,
+  useLiveCallSession,
+} from "./use-live-conversation";
 
 const METER_MS = 160;
 const EVENTS_CHANNEL = "oai-events";
@@ -129,6 +135,7 @@ function createController({
 }) {
   let open = false;
   let exiting = false;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let phase: LiveConversationPhase = "starting";
   let muted = false;
   let failed = false;
@@ -169,6 +176,7 @@ function createController({
   function endWhenAsked(said: string): void {
     if (ending || exiting || !voiceCallEnding(said, input().agentName)) return;
     ending = waitForGoodbye(end, phase === "speaking");
+    if (phase === "listening") setPhase("thinking");
     updateMicrophone();
   }
 
@@ -273,6 +281,7 @@ function createController({
     const turn = gptLiveTurn(data);
     if (!turn || !open || exiting) return;
     if (turn.step === "user-started") {
+      if (ending) return;
       silenceNextReply = false;
       if (silencedTurn === null) setReplyAudible(true);
       heard = "";
@@ -296,13 +305,13 @@ function createController({
       setPhase("speaking");
       showCaption();
     } else if (turn.step === "reply-done") {
-      ending?.replyDone();
+      if (turn.id === currentReply) ending?.replyDone();
       if (silencedTurn === turn.id) {
         silencedTurn = null;
         setReplyAudible(true);
         return;
       }
-      if (phase === "speaking") {
+      if (phase === "speaking" && !ending) {
         setPhase("listening");
         showCaption();
       }
@@ -438,6 +447,9 @@ function createController({
   }
 
   function closed(): void {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = null;
+    if (!exiting) return;
     open = false;
     exiting = false;
     setState(() => CLOSED);
@@ -457,6 +469,7 @@ function createController({
       duration_ms: performance.now() - startedAt,
       turn_count: turns,
     });
+    closeTimer = setTimeout(closed, CLOSE_LIMIT_MS);
     presence.set(
       withTiming(0, PRESENCE_CLOSE, (finished) => {
         if (finished) scheduleOnRN(closed);
@@ -539,6 +552,7 @@ function createController({
     },
     end,
     dispose(): void {
+      if (closeTimer) clearTimeout(closeTimer);
       release();
       open = false;
     },

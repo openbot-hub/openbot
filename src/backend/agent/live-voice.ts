@@ -15,6 +15,7 @@ import type {
   VoiceLiveStart,
 } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
+import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
@@ -62,7 +63,7 @@ const VOICE_ROUTING =
   "delegate the entire request to the backend. This includes requests to put anything in the chat. " +
   "You cannot do this work yourself. Never promise to do it, acknowledge it or guess the result. " +
   "Wait silently for the backend response. If in doubt, delegate. " +
-  "When the user only says goodbye or asks to end this call, say one short goodbye in the user's language and do not delegate. OpenBot then ends the call. " +
+  "When the user only says goodbye or asks to end this call, say one short goodbye in the user's language and do not delegate. " +
   "Only answer directly for small talk and simple questions you can answer from general knowledge or this call alone. " +
   "Give one brief answer without a preamble.";
 const VOICE_INSTRUCTIONS =
@@ -504,6 +505,10 @@ export class LiveVoice {
       .map((line) => line.text)
       .join("\n");
     if (!text && !said) return;
+    if ([text, said].every((line) => !line || voiceCallEnding(line))) {
+      session.heard.splice(0, entries.length);
+      return;
+    }
     const words = requestWords(text);
     const repeated = last?.words.has(words) ? last : null;
     if (repeated && !said && this.#hooks.reply(session.agentId, repeated.deliveryId)?.success !== false) return;
