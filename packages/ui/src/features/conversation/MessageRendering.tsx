@@ -538,9 +538,8 @@ export function MessageBody(props: {
       }
     },
   );
-  const shownText = createMemo(() =>
-    longMessage() && !expanded() && props.showFull !== true ? messagePreview(fullText()) : fullText(),
-  );
+  const cut = () => longMessage() && !expanded() && props.showFull !== true;
+  const shownText = createMemo(() => (cut() ? messagePreview(fullText()) : fullText()));
   const streamingTailAfter = () => (streamingBody.animateTail() ? 0 : undefined);
   let messageContentResize: HTMLDivElement | undefined;
   let mediaBefore: HTMLDivElement | undefined;
@@ -722,6 +721,7 @@ export function MessageBody(props: {
                 <MarkdownMessageText
                   body={shownText()}
                   agentReply={props.message.author === "agent"}
+                  cut={cut()}
                   agents={props.agents}
                   skills={props.skills}
                   attachments={props.message.attachments}

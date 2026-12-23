@@ -7,6 +7,7 @@ import {
 } from "@openbot/contracts/chat-math";
 import { chatTagReferenceAt } from "@openbot/contracts/chat-tag-references";
 import { replyTables } from "@openbot/contracts/markdown-tables";
+import { lexWrappedReply, replyWrapperTags } from "@openbot/contracts/markdown-wrapper-tags";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Marked, type MarkedExtension, type Token, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
@@ -84,7 +85,13 @@ const options: MarkedExtension = {
   ],
 };
 const markdown = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables);
+const messageMarkdown = new Marked(options, markedCjkFriendly(), replyTables);
+const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables, replyWrapperTags);
+
+function parserFor(looseTables: boolean, agentReply: boolean): Marked {
+  if (agentReply) return replyMarkdown;
+  return looseTables ? messageMarkdown : markdown;
+}
 
 export function parseChatMarkdownDocument(body: string): TokensList {
   return markdown.lexer(body);
@@ -125,8 +132,8 @@ function settledLength(tokens: readonly Token[]): number {
   return 0;
 }
 
-export function parseStreamingChatMarkdown(body: string, looseTables = false): TokensList {
-  const parser = looseTables ? replyMarkdown : markdown;
+export function parseStreamingChatMarkdown(body: string, looseTables = false, agentReply = false): TokensList {
+  const parser = parserFor(looseTables, agentReply);
   let index = -1;
   for (const [candidate, entry] of streamingBodies.entries()) {
     if (
@@ -137,7 +144,9 @@ export function parseStreamingChatMarkdown(body: string, looseTables = false): T
       index = candidate;
   }
   const previous = index >= 0 ? streamingBodies.splice(index, 1)[0] : undefined;
-  const tokens = previous ? shareUnchanged(previous.tokens, continueParse(body, previous)) : parser.lexer(body);
+  const tokens = previous
+    ? shareUnchanged(previous.tokens, continueParse(body, previous))
+    : (wrappedReply(parser, body, undefined) ?? parser.lexer(body));
   if (streamingBodies.length >= MAX_STREAMING_BODIES) streamingBodies.shift();
   streamingBodies.push({ body, tokens, parser });
   return tokens;
@@ -151,8 +160,14 @@ function shareUnchanged(previous: TokensList, tokens: TokensList): TokensList {
   );
 }
 
+function wrappedReply(parser: Marked, body: string, previous: TokensList | undefined): TokensList | undefined {
+  return parser === replyMarkdown ? lexWrappedReply(parser, body, { previous }) : undefined;
+}
+
 function continueParse(body: string, previous: StreamingBody): TokensList {
   if (body === previous.body) return previous.tokens;
+  const wrapped = wrappedReply(previous.parser, body, previous.tokens);
+  if (wrapped) return wrapped;
   if (
     body.includes("\r") ||
     LINK_DEFINITION.test(body) ||
@@ -169,25 +184,26 @@ function continueParse(body: string, previous: StreamingBody): TokensList {
 const MAX_CACHED_BODIES = 600;
 const parsedBodies = new Map<string, TokensList>();
 
-function cacheKey(body: string, looseTables: boolean) {
-  return (looseTables ? "reply:" : "text:") + body;
+function cacheKey(body: string, looseTables: boolean, agentReply: boolean) {
+  return (agentReply ? "reply:" : looseTables ? "message:" : "text:") + body;
 }
 
-export function preloadChatMarkdown(body: string): boolean {
-  if (parsedBodies.has(cacheKey(body, true))) return false;
-  parseFinishedChatMarkdown(body, true);
+export function preloadChatMarkdown(body: string, agentReply: boolean): boolean {
+  if (parsedBodies.has(cacheKey(body, true, agentReply))) return false;
+  parseFinishedChatMarkdown(body, true, agentReply);
   return true;
 }
 
-export function parseFinishedChatMarkdown(body: string, looseTables = false) {
-  const key = cacheKey(body, looseTables);
+export function parseFinishedChatMarkdown(body: string, looseTables = false, agentReply = false) {
+  const key = cacheKey(body, looseTables, agentReply);
   const cached = parsedBodies.get(key);
   if (cached) {
     parsedBodies.delete(key);
     parsedBodies.set(key, cached);
     return cached;
   }
-  const tokens = (looseTables ? replyMarkdown : markdown).lexer(body);
+  const parser = parserFor(looseTables, agentReply);
+  const tokens = (agentReply ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
   const oldest = parsedBodies.keys().next().value;
   if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
   parsedBodies.set(key, tokens);

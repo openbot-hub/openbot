@@ -13,6 +13,7 @@ import {
   markdownInlinePlainText,
   markdownInlineTokensText,
 } from "@openbot/contracts/markdown-preview-text";
+import { type InlineWrapperToken, withoutWrapperTags } from "@openbot/contracts/markdown-wrapper-tags";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
@@ -92,6 +93,7 @@ import { usePreviewReady } from "./use-list-settled";
 import { type ReplyPlayback, useReplyPlayback } from "./use-reply-playback";
 
 interface MarkdownTokenByType {
+  inlineWrapper: InlineWrapperToken;
   paragraph: Tokens.Paragraph;
   heading: Tokens.Heading;
   blockquote: Tokens.Blockquote;
@@ -143,6 +145,7 @@ interface TextPresentation {
   tableFrame: ((card: ReactNode) => ReactNode) | undefined;
   align: "start" | "end";
   literalWordStars: boolean;
+  agentReply: boolean;
   tallScript: boolean;
   linkLabel: boolean;
   codeAsText: boolean;
@@ -160,12 +163,20 @@ function blockTextStyle(type: ChatTextType, presentation: TextPresentation): Tex
   return presentation.tallScript ? withoutLineHeight(CHAT_TEXT_STYLES[type]) : CHAT_TEXT_STYLES[type];
 }
 
+function shownSource(source: string, presentation: TextPresentation): string {
+  return presentation.agentReply && source.includes("<") ? withoutWrapperTags(source) : source;
+}
+
+function sourceDirection(source: string, presentation: TextPresentation, fallback = presentation.direction) {
+  return textDirection(shownSource(source, presentation), fallback);
+}
+
 function blockDirectionStyle(source: string, presentation: TextPresentation): TextStyle {
-  return textDirectionStyle(textDirection(source, presentation.direction), presentation.direction);
+  return textDirectionStyle(sourceDirection(source, presentation), presentation.direction);
 }
 
 function blockDirectionMark(source: string, presentation: TextPresentation): DirectionMark {
-  return directionMark(source, textDirection(source, presentation.direction));
+  return directionMark(shownSource(source, presentation), sourceDirection(source, presentation));
 }
 
 function cellAlignment(
@@ -651,6 +662,7 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
       );
     }
     if (tokenIs(token, "escape")) return token.text;
+    if (tokenIs(token, "inlineWrapper")) return <Fragment key={offset}>{inline(token.tokens, presentation)}</Fragment>;
     if (tokenIs(token, "codespan")) {
       return <CodeSpan key={offset} text={token.text} presentation={presentation} />;
     }
@@ -735,7 +747,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
     }
   }
   const source = (run: Token[]) => run.map((token) => token.raw).join("");
-  const direction = textDirection(source(tokens), presentation.direction);
+  const direction = sourceDirection(source(tokens), presentation);
   return (
     <View className="min-w-0 gap-1" style={{ direction }}>
       {sourceEntries(lines, (line) => line.map(source).join("")).map(({ value: line, offset: lineOffset }) => (
@@ -854,7 +866,7 @@ function MarkdownTable({
   );
   const contentTotal = contentWidths.reduce((total, width) => total + width, 0);
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
-  const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
+  const tableDirection = sourceDirection(token.header.map((cell) => cell.text).join(" "), presentation);
   const cellPresentation = withDirection(presentation, tableDirection);
   const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
   const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
@@ -872,7 +884,7 @@ function MarkdownTable({
             blockTextStyle(presentation.type, cellText),
             textContainerStyle(item.text, rowPresentation),
             {
-              writingDirection: textDirection(item.text, tableDirection),
+              writingDirection: sourceDirection(item.text, presentation, tableDirection),
               textAlign: cellAlignment(item.align, tableDirection),
             },
             { fontWeight: rowPresentation === header ? "500" : "400" },
@@ -1220,7 +1232,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
   ) {
     return <ListParagraph tokens={token.tokens} presentation={presentation} />;
   }
-  const direction = textDirection(token.raw, presentation.direction);
+  const direction = sourceDirection(token.raw, presentation);
   return (
     <Text
       selectable={presentation.selectable}
@@ -1230,7 +1242,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
         textDirectionStyle(direction, presentation.direction),
       ]}
     >
-      {directionMark(token.raw, direction)}
+      {directionMark(shownSource(token.raw, presentation), direction)}
       {token.tokens ? inline(token.tokens, presentation) : decodeHtmlEntities(token.text)}
     </Text>
   );
@@ -1334,7 +1346,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
     );
   }
   if (tokenIs(token, "blockquote")) {
-    const direction = textDirection(token.text, presentation.direction);
+    const direction = sourceDirection(token.text, presentation);
     return (
       <View className="border-separator" style={{ direction, borderStartWidth: 2, paddingStart: 12 }}>
         <MarkdownBlocks tokens={token.tokens} presentation={withDirection(presentation, direction)} inList={inList} />
@@ -1342,11 +1354,11 @@ const MarkdownBlock = memo(function MarkdownBlock({
     );
   }
   if (tokenIs(token, "list")) {
-    const listDirection = textDirection(token.raw, presentation.direction);
+    const listDirection = sourceDirection(token.raw, presentation);
     return (
       <View className="gap-1.5">
         {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset: itemOffset }, itemIndex) => {
-          const direction = textDirection(item.text, listDirection);
+          const direction = sourceDirection(item.text, presentation, listDirection);
           return (
             <View key={itemOffset} className="flex-row items-start gap-2" style={{ direction }}>
               <Text
@@ -1384,13 +1396,21 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
 const NO_AGENTS: readonly MobileAgent[] = [];
 
-function parseChatBody(body: string, finished: boolean, looseTables: boolean): Token[] {
-  return finished ? parseFinishedChatMarkdown(body, looseTables) : parseStreamingChatMarkdown(body, looseTables);
+function parseChatBody(body: string, finished: boolean, looseTables: boolean, agentReply: boolean): Token[] {
+  const parse = finished ? parseFinishedChatMarkdown : parseStreamingChatMarkdown;
+  return parse(body, looseTables, agentReply);
 }
 
-export function chatMarkdownHasTable(body: string, finished: boolean, looseTables = false): boolean {
+export function chatMarkdownHasTable(
+  body: string,
+  finished: boolean,
+  looseTables = false,
+  agentReply = false,
+): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
-  return parseChatBody(body, finished, looseTables).some((token) => token.type === "table" || isClosedChart(token));
+  return parseChatBody(body, finished, looseTables, agentReply).some(
+    (token) => token.type === "table" || isClosedChart(token),
+  );
 }
 
 interface BlockGroup {
@@ -1436,6 +1456,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   align = "start",
   literalWordStars = false,
   looseTables = false,
+  agentReply = false,
 }: {
   body: string;
   color: ColorValue | undefined;
@@ -1447,6 +1468,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   align?: "start" | "end";
   literalWordStars?: boolean;
   looseTables?: boolean;
+  agentReply?: boolean;
   fontWeight?: TextStyle["fontWeight"];
   inline?: boolean;
   compact?: boolean;
@@ -1463,8 +1485,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const fontScale = useFontScale();
   const { t } = useText();
   const tokens = useMemo(
-    () => (inlineOnly ? parseInlineChatMarkdown(body) : parseChatBody(body, finished, looseTables)),
-    [body, finished, inlineOnly, looseTables],
+    () => (inlineOnly ? parseInlineChatMarkdown(body) : parseChatBody(body, finished, looseTables, agentReply)),
+    [body, finished, inlineOnly, looseTables, agentReply],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
@@ -1498,6 +1520,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       tableFrame: undefined,
       align,
       literalWordStars,
+      agentReply,
       tallScript: false,
       linkLabel: false,
       codeAsText: false,
@@ -1520,6 +1543,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       chipBackground,
       align,
       literalWordStars,
+      agentReply,
     ],
   );
   const screenPresentation = useMemo<TextPresentation>(

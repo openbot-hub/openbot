@@ -142,6 +142,77 @@ async function checkTableBoundaries(page: Page) {
   report.checks.push("The mobile parser separates code, tables and text during and after a reply.");
 }
 
+async function checkWrapperTags(page: Page) {
+  const open = '<div dir="rtl" style="text-align: right; direction: rtl;">';
+  const markdown = "مرحبا **بك** في التطبيق\n\n- البند الأول\n- البند الثاني";
+  const replies = {
+    "on its own line": `${open}\n${markdown}\n</div>`,
+    "with empty lines": `${open}\n\n${markdown}\n\n</div>`,
+    "around one line": `${open}${markdown.split("\n")[0]}</div>\n\n${markdown.split("\n\n")[1]}`,
+    "around paragraphs": `${open}\n  <p>${markdown.split("\n")[0]}</p>\n\n- البند الأول\n- البند الثاني\n</div>`,
+  };
+  const text = page.locator(".message-markdown");
+  for (const [form, body] of Object.entries(replies)) {
+    await reply(page, "Next reply");
+    await text.getByText("Next reply").waitFor();
+    for (const streaming of [true, false]) {
+      await reply(page, body, streaming);
+      await text.getByRole("listitem").filter({ hasText: "البند الثاني" }).waitFor();
+      assert.equal(await text.getByText("بك", { exact: true }).evaluate((node) => node.tagName), "STRONG", form);
+      const shown = (await text.textContent()) ?? "";
+      assert.ok(!/[<>*]|div/u.test(shown), `${form}: ${shown}`);
+      const direction = await text
+        .getByRole("paragraph")
+        .first()
+        .evaluate((node) => getComputedStyle(node).direction);
+      assert.equal(direction, "rtl", form);
+    }
+  }
+  await page.screenshot({ path: resolve(OUT, "wrapper-tags.png") });
+  const inline = 'قبل <span dir="rtl">نص **مهم**</span> بعد <span dir="rtl"></span>ثم';
+  for (const streaming of [true, false]) {
+    await reply(page, `${inline}\n\n- <div dir="rtl">بند **واحد**</div>\n- بند اثنان`, streaming);
+    await text.getByRole("listitem").filter({ hasText: "بند اثنان" }).waitFor();
+    assert.equal(await text.getByRole("paragraph").first().textContent(), "قبل نص مهم بعد ثم");
+    assert.equal(await text.getByRole("listitem").first().textContent(), "بند واحد");
+  }
+  report.checks.push("A wrapper tag around a reply is hidden. Its text keeps the formatting and reads right to left.");
+
+  const literal = [
+    "Use the <div> tag and close with </div>.",
+    '<div class="card">\nCard\n</div>',
+    '<div style="color: red"><h1>Title</h1></div>',
+    '<html>\n<body>\n<div dir="rtl">Page</div>\n</body>\n</html>',
+    'Run `<div dir="rtl">x</div>` and Array<string>.',
+    '```html\n<div dir="rtl">\nx\n</div>\n```',
+  ];
+  const visible = (value: string) => value.replaceAll(/`{3}(?:html)?|`|\s/gu, "");
+  for (const body of literal) {
+    await reply(page, body);
+    await page.waitForFunction(
+      (expected) => document.querySelector(".message-markdown")?.textContent?.replaceAll(/\s/gu, "").includes(expected),
+      visible(body),
+    );
+  }
+  report.checks.push("Tags in a sentence, in code and in an HTML sample stay visible.");
+
+  const kinds = (tokens: readonly { type: string }[]) =>
+    tokens.map((token) => token.type).filter((type) => type !== "space");
+  for (const body of Object.values(replies)) {
+    for (let end = 1; end <= body.length; end += 1) {
+      const part = parseStreamingChatMarkdown(body.slice(0, end), true, true);
+      assert.equal(part.map((token) => token.raw).join("").length, end);
+      assert.ok(!kinds(part).includes("html"), body.slice(0, end));
+    }
+    const finished = parseFinishedChatMarkdown(body, true, true);
+    assert.ok(kinds(finished).includes("list") && !kinds(finished).includes("html"));
+    assert.ok(kinds(parseFinishedChatMarkdown(body, true)).includes("html"));
+  }
+  const unclosed = `${open}\nText`;
+  assert.deepEqual(kinds(parseFinishedChatMarkdown(unclosed, true, true)), ["html"]);
+  report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
+}
+
 async function checkImageAfterTable(page: Page) {
   const story = "conversation-messagebody--named-image-file";
   await open(page, story);
@@ -289,6 +360,7 @@ try {
   await checkReview(page);
   await checkStreaming(page);
   await checkTableBoundaries(page);
+  await checkWrapperTags(page);
   await checkLongReply(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });

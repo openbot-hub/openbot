@@ -11,6 +11,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
+import { type InlineWrapperToken, lexWrappedReply, replyWrapperTags } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
@@ -41,6 +42,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   agentReply?: boolean;
   showCitationFooter?: boolean;
   streaming?: boolean;
+  cut?: boolean | undefined;
   imagesAsLinks?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
   excerpt?: boolean | undefined;
@@ -55,7 +57,7 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "cut"
 > & {
   fileDirectory: FileDirectoryContext | null;
 };
@@ -83,6 +85,7 @@ interface MarkdownTokenByType {
   blockMath: MathToken;
   inlineMath: MathToken;
   attachmentTag: AttachmentTagToken;
+  inlineWrapper: InlineWrapperToken;
 }
 
 interface AttachmentTagToken extends Tokens.Generic {
@@ -143,7 +146,7 @@ const options: MarkedExtension = {
   ],
 };
 const markdown = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables);
+const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables, replyWrapperTags);
 
 const VOID_HTML_ELEMENTS = new Set([
   "area",
@@ -206,7 +209,7 @@ function lexBlockTokens(body: string, parser = markdown): TokensList {
   const key = (parser === replyMarkdown ? "reply:" : "text:") + body;
   const cached = lexerCache.get(key);
   if (cached) return cached;
-  const tokens = parser.lexer(body);
+  const tokens = (parser === replyMarkdown ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
   lexerCache.set(key, tokens);
   return tokens;
 }
@@ -218,6 +221,8 @@ interface StreamedTokens {
 }
 
 function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, parser: Marked): TokensList {
+  const wrapped = parser === replyMarkdown ? lexWrappedReply(parser, body, { previous: previous?.tokens }) : undefined;
+  if (wrapped) return wrapped;
   if (previous?.parser !== parser || !body.startsWith(previous.body) || Object.keys(previous.tokens.links).length > 0) {
     return parser.lexer(body);
   }
@@ -289,7 +294,9 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     const parser = props.agentReply ? replyMarkdown : markdown;
     if (props.streaming !== true) {
       streamed = undefined;
-      return lexBlockTokens(props.body, parser);
+      const wrapped =
+        props.cut && props.agentReply ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
+      return wrapped ?? lexBlockTokens(props.body, parser);
     }
     const body = props.body.replace(/\r\n?/gu, "\n");
     const tokens = lexStreamingTokens(body, streamed, parser);
@@ -810,6 +817,16 @@ function MarkdownInline(props: {
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
               </del>
+            );
+          case "inlineWrapper":
+            if (!tokenIs(token, "inlineWrapper")) return token.raw;
+            return (
+              <MarkdownInline
+                tokens={token.tokens}
+                content={props.content}
+                streaming={item.streaming}
+                streamingTailAfter={tailInside(token, token.tokens, after())}
+              />
             );
           case "codespan": {
             if (!tokenIs(token, "codespan")) return token.raw;
