@@ -169,6 +169,7 @@ export interface AcpFlavor {
   unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
+  confirmsUnlistedModel?: true;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
   closeKeepsSession?: true;
@@ -663,7 +664,9 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
+  modelNotOffered: hermesModelUnresolved,
   listedModelRefused: hermesModelUnresolved,
+  confirmsUnlistedModel: true,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
@@ -959,7 +962,9 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
+  modelNotOffered: hermesModelUnresolved,
   listedModelRefused: hermesModelUnresolved,
+  confirmsUnlistedModel: true,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
