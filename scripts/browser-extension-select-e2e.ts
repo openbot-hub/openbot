@@ -120,6 +120,13 @@ const top = Bun.serve({
 <select id="shifted" aria-label="Shifted"><option value="0">1</option><option value="1">2</option></select>
 <select id="repeated" aria-label="Repeated"><option value="">None</option><option value="US">United States</option><option value="CA">Canada</option><option value="US">United States</option></select>
 <select id="wordy" aria-label="Wordy"><option>Short</option><option value="w">${"Very long delivery option ".repeat(8)}</option></select>
+<label for="country">Country</label><select id="country"><option>Canada</option><option>United States</option><option>Georgia</option></select>
+<label for="state">State</label><select id="state"><option>Alabama</option><option>Georgia</option></select>
+<label>Billing country <select id="wrapped-country"><option>Canada</option><option>United Provinces</option><option>Georgia</option></select></label>
+<label>Province <select id="wrapped-province"><option>Alberta</option><option>Georgia</option></select></label>
+<select id="unnamed"><option>Region one</option><option>Region two</option></select>
+<label>Region <select id="region"><option>North</option><option>South</option></select></label>
+<label>Card year <select id="year" autocomplete="cc-exp-year"><option>2027</option><option>2028</option></select></label>
 <select id="off" aria-label="Off" disabled><option>One</option><option>Two</option></select>
 <select id="menu" aria-label="Menu" onchange="this.selectedIndex = 0"><option>Add…</option><option>Page</option></select>
 <select id="month" aria-label="Month" autocomplete="cc-exp-month"><option>01</option><option selected>07</option><option>02</option></select>
@@ -195,8 +202,9 @@ try {
   assert.ok(companyRef, "The snapshot names the dropdown by its label and lists its options.");
   assert.match(snapshot, /select "Long".*"Item 30", 15 more/, "A long dropdown lists 30 options and the number left.");
   assert.match(snapshot, /select "Month" \(payment field\)\n/, "A payment dropdown shows no options and no choice.");
+  assert.match(snapshot, /select "Card year" \(payment field\)\n/, "A wrapping label does not list payment options.");
   assert.doesNotMatch(snapshot, /select "Twins".*(?:Closed|Grouped)/, "A disabled option is not listed.");
-  const shippingRef = /\[(e\d+)\] select "Shipping/.exec(snapshot)?.[1];
+  const shippingRef = /\[(e\d+)\] select "Shipping"/.exec(snapshot)?.[1];
   assert.ok(shippingRef, "The snapshot gives a ref for the dropdown in the cross-origin frame.");
 
   const label = "Empresário IA (empresario-ia)";
@@ -205,7 +213,7 @@ try {
   assert.deepEqual(await takeSeen(), ["input:company:empresario-ia", "change:company:empresario-ia"]);
   assert.match(await select("already selected", "#company", "empresario-ia"), /was already selected/);
   assert.deepEqual(await takeSeen(), [], "An option that is already selected sends no event.");
-  await command("chosen by value", { kind: "select", tabId, target: { text: "Outra" }, values: ["outra"] });
+  await command("chosen by value", { kind: "select", tabId, target: { ref: companyRef }, values: ["outra"] });
   assert.deepEqual(await valuesOf("#company"), ["outra"]);
   await select("chosen through the option element", "#company option[value='empresario-ia']", "empresario-ia");
   assert.deepEqual(await valuesOf("#company"), ["empresario-ia"]);
@@ -240,6 +248,26 @@ try {
   });
   assert.deepEqual(await valuesOf("#company"), ["outra"]);
   await select("reset", "#company", "");
+  const state = await command("label inside another option", {
+    kind: "select",
+    tabId,
+    target: { text: "State" },
+    values: ["Georgia"],
+  });
+  assert.deepEqual(
+    [await valuesOf("#country"), await valuesOf("#state")],
+    [["Canada"], ["Georgia"]],
+    'The text "State" finds the State dropdown, not Country with its option "United States".',
+  );
+  assert.match(state, /Dropdown: select "State"/);
+  await command("wrapping label", { kind: "select", tabId, target: { text: "Province" }, values: ["Georgia"] });
+  assert.deepEqual(
+    [await valuesOf("#wrapped-country"), await valuesOf("#wrapped-province")],
+    [["Canada"], ["Georgia"]],
+    "A label around its dropdown does not count the option texts as its name.",
+  );
+  await command("dropdown without a name", { kind: "select", tabId, target: { text: "Region" }, values: ["South"] });
+  assert.deepEqual([await valuesOf("#unnamed"), await valuesOf("#region")], [["Region one"], ["South"]]);
   await select("text before value", "#shifted", "1");
   assert.deepEqual(await valuesOf("#shifted"), ["0"], "The text that the snapshot shows wins over a hidden value.");
   await select("repeated option", "#repeated", "United States");
