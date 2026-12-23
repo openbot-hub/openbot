@@ -130,8 +130,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Nombre (opcional)",
   "onboarding.chat.greet": "¡Mucho gusto, {name}!",
   "onboarding.history.privacy":
-    "Puedo usar tu plan. También miro tus chats recientes en este equipo para sugerir ayudantes de IA. No salen de aquí.",
+    "Puedo usar tu plan. Su IA también lee tus chats recientes de este equipo para crear ayudantes de IA para ti. Nadie más los recibe.",
   "onboarding.history.question": "¿A quién añado a tu equipo?",
+  "onboarding.history.preparing": "Preparando tu equipo…",
   "onboarding.history.found":
     "Los elegí a partir de tus chats recientes en {provider}. Cada agente es un ayudante de IA para un tipo de trabajo.",
   "onboarding.history.mixed": "Los elegí a partir de tus chats recientes en {provider} y de tu objetivo.",

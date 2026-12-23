@@ -128,8 +128,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Naam (optioneel)",
   "onboarding.chat.greet": "Leuk je te ontmoeten, {name}!",
   "onboarding.history.privacy":
-    "Ik kan je abonnement gebruiken. Ik kijk ook naar je recente chats op deze computer om AI-hulpen voor te stellen. Ze blijven hier.",
+    "Ik kan je abonnement gebruiken. De AI ervan leest ook je recente chats van deze computer om AI-hulpen voor je te maken. Niemand anders krijgt ze.",
   "onboarding.history.question": "Wie zal ik aan je team toevoegen?",
+  "onboarding.history.preparing": "Je team wordt klaargezet…",
   "onboarding.history.found":
     "Ik koos deze op basis van je recente chats in {provider}. Elke agent is een AI-hulp voor één soort werk.",
   "onboarding.history.mixed": "Ik koos deze op basis van je recente chats in {provider} en je doel.",

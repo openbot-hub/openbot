@@ -422,6 +422,7 @@ import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
+import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
 import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
 import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
@@ -4352,6 +4353,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     },
     Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "generate profile", cause: failure.cause })),
+  ).bind(this);
+
+  readonly generateSetupAgents = Effect.fn("AgentService.generateSetupAgents")(
+    function* (this: AgentService, provider: AgentProvider, prompts: readonly string[], language: string) {
+      const unavailable = () => {
+        if (this.#stopping) return sourceText("error.backend.shuttingDown");
+        return this.#profileClients.busy() ? sourceText("error.agent.profileGenerationBusy") : null;
+      };
+      const refused = unavailable();
+      if (refused) return yield* new ProfileGenerationFailed({ cause: new Error(refused) });
+      const redact = (text: string) => redactText(this.#mcp.redact(text));
+      const history = setupAgentHistory(prompts, redact);
+      if (history.length < SETUP_AGENT_MIN_PROMPTS) return null;
+      yield* this.#providers.ensureProvider(provider);
+      yield* this.#providers.listModelsBeforeFirstRefresh(provider);
+      const models = this.#endpoints
+        .available()
+        .filter((option) => option.provider === provider && !this.#endpoints.isEndpointModel(option.id, provider));
+      const model =
+        setupAgentModel(provider, models) ??
+        lightModel(provider, models) ??
+        this.#offeredStartingModel(provider, models);
+      if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
+      const refusedAfterStart = unavailable();
+      if (refusedAfterStart) return yield* new ProfileGenerationFailed({ cause: new Error(refusedAfterStart) });
+      const client = this.#providers.createProfileClient(provider);
+      return yield* this.#profileClients.run(client, (cancelled) =>
+        generateSetupAgents(client, withBackgroundEffort(model), history, language, redact, cancelled),
+      );
+    },
+    Effect.mapError(
+      (failure) => new AgentLifecycleFailed({ operation: "generate setup agents", cause: failure.cause }),
+    ),
   ).bind(this);
 
   readonly askSideQuestion = Effect.fn("AgentService.askSideQuestion")(

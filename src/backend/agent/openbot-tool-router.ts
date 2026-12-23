@@ -443,6 +443,10 @@ function requestAborted(signal: AbortSignal | undefined) {
   });
 }
 
+function readsOnlyText(client: AgentClient, externalThreadId: string): Effect.Effect<boolean> {
+  return client.readsOnlyText?.(externalThreadId) ?? Effect.succeed(false);
+}
+
 const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
   "search_memories",
   "list_memories",
@@ -1360,6 +1364,10 @@ export class OpenBotToolRouter {
                   const result = yield* this.#browser.handleDynamicTool(params, {
                     onUserControl: userControl,
                     cardVault: linkVault ?? this.#attention.cardVault(client, toolRequest, params),
+                    readsOnlyText:
+                      params.tool === "snapshot" &&
+                      !toolRequest.subagent &&
+                      (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
                     return withClientTabs(result, this.#clientBrowser, this.#chromeRequesters(agentId, params.turnId));

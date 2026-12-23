@@ -303,8 +303,9 @@ export interface TelegramGateway {
 
 const TELEGRAM_CHAT_MOVED = "Bad Request: group chat was upgraded to a supergroup chat";
 const TELEGRAM_NO_TOPIC = "Bad Request: message thread not found";
+const SIGNAL_CHAT_NOT_LINKED = "forbidden";
 
-export type TelegramKnownRefusal = "chat_moved" | "no_topic";
+export type TelegramKnownRefusal = "chat_moved" | "no_topic" | "not_linked";
 
 export class TelegramCallError extends Error {
   readonly code: string;
@@ -320,6 +321,7 @@ export class TelegramCallError extends Error {
   }
 
   get knownRefusal(): TelegramKnownRefusal | null {
+    if (this.errorCode === 403 && this.message === SIGNAL_CHAT_NOT_LINKED) return "not_linked";
     if (this.errorCode !== 400) return null;
     if (this.migratedTo !== null || this.message === TELEGRAM_CHAT_MOVED) return "chat_moved";
     return this.message === TELEGRAM_NO_TOPIC ? "no_topic" : null;

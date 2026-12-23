@@ -553,6 +553,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   partialModelsAtStart: true,
   loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
+  unlistedModelReloadsListSince: "2.0.0",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,
   thoughtPartIds: /:reasoning:\d+$/u,

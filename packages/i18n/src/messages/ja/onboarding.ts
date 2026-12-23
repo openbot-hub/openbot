@@ -135,8 +135,9 @@ export const messages = {
   "onboarding.chat.placeholder": "お名前（任意）",
   "onboarding.chat.greet": "{name}さん、よろしくお願いします！",
   "onboarding.history.privacy":
-    "ご契約のプランを使えます。AIアシスタントを提案するために、このコンピューターの最近のチャットも確認します。内容は外に送信されません。",
+    "ご契約のプランを使えます。そのプランのAIがこのコンピューターの最近のチャットも読み、あなた向けのAIアシスタントを作ります。ほかの誰にも送信されません。",
   "onboarding.history.question": "チームに誰を追加しますか？",
+  "onboarding.history.preparing": "チームを準備しています…",
   "onboarding.history.found":
     "{provider} での最近のチャットから選びました。エージェントは、それぞれ1種類の仕事を担当するAIアシスタントです。",
   "onboarding.history.mixed": "{provider} での最近のチャットと目的から選びました。",

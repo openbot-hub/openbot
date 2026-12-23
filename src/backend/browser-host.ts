@@ -231,7 +231,7 @@ import { isWebProtocol, websiteMatchesOrigin } from "./password-vault";
 import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
 import { openSessionPages, PrivateSessionPool } from "./private-session-pool";
 import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
-import { isRecord } from "./protocol";
+import { isRecord, TEXT_ONLY_MODEL_IMAGE_NOTE } from "./protocol";
 import { stepPlace, stepText, type UserBrowsingStep } from "./user-browsing-log";
 import type { VaultCardSecret } from "./vault-items";
 
@@ -3344,14 +3344,15 @@ export class BrowserHost {
         };
         return textResult({ ...this.#toolTabs(params), control });
       }),
-    snapshot: ({ args }, params) =>
+    snapshot: ({ args }, params, hooks) =>
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
         yield* browserSync(() => this.#requireToolTab(params, tabId));
         const mode = args.image ?? "auto";
+        const readsOnlyText = hooks.readsOnlyText === true;
         const capture = yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
           Effect.gen({ self: this }, function* () {
-            if (mode === "always") {
+            if (mode === "always" && !readsOnlyText) {
               yield* browserSync(() => this.#requireNoFilledCard(tab, "A snapshot image"));
               yield* browserSync(() =>
                 this.#requireNoKeptPassword(
@@ -3372,6 +3373,17 @@ export class BrowserHost {
                 Effect.gen({ self: this }, function* () {
                   const recommended =
                     mode === "auto" && read.recommendImage && !tab.filledCard && !tab.secretShown && !tab.keptSecrets;
+                  if (readsOnlyText) {
+                    if (mode === "always" || recommended) {
+                      read.snapshot.image = {
+                        included: false,
+                        reason: TEXT_ONLY_MODEL_IMAGE_NOTE,
+                        width: read.snapshot.viewport.width,
+                        height: read.snapshot.viewport.height,
+                      };
+                    }
+                    return;
+                  }
                   const imageCurrent = hasCurrentImage(tab);
                   if (mode !== "always" && (!recommended || imageCurrent)) {
                     if (imageCurrent) passImageOn(tab);
