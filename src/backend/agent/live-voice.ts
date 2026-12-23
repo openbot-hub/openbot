@@ -235,6 +235,7 @@ interface DeliveryUpdates {
 interface LiveSession {
   readonly id: string;
   readonly agentId: string;
+  readonly agentName: string;
   readonly provider: AgentProviderId;
   readonly owner: LiveVoiceOwner | null;
   readonly client: AgentClient;
@@ -302,6 +303,7 @@ export class LiveVoice {
     const session: LiveSession = {
       id: randomUUID(),
       agentId: agent.id,
+      agentName: agent.name,
       provider: agent.provider,
       owner,
       client: relay.client,
@@ -505,7 +507,7 @@ export class LiveVoice {
       .map((line) => line.text)
       .join("\n");
     if (!text && !said) return;
-    if ([text, said].every((line) => !line || voiceCallEnding(line))) {
+    if ([text, said].every((line) => !line || voiceCallEnding(line, session.agentName))) {
       session.heard.splice(0, entries.length);
       return;
     }

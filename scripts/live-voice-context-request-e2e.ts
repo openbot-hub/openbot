@@ -363,6 +363,9 @@ try {
   server.userSays("Okay, bye.");
   server.handoff("goodbye", "Bye");
   await setImmediate();
+  server.userSays(`Okay, bye ${agent.name}.`);
+  server.handoff("goodbye-name", `Bye ${agent.name}`);
+  await setImmediate();
   assert.equal(delivered.length, 0);
   assert.equal(server.spoken.length, 0);
 
