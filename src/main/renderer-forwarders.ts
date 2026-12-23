@@ -42,6 +42,7 @@ import {
   agentEventCanNotify,
   agentEventNeedsUser,
   agentEventRequestThread,
+  isFailedRoutineTurn,
   notificationForAgentEvent,
   notificationForUsageLimit,
   notificationRequestKey,
@@ -90,7 +91,7 @@ export interface RendererForwarderDependencies {
   getMainWindow: () => BrowserWindow | null;
   getSecondaryWindows: () => BrowserWindow[];
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
-  getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents"> | null;
+  getAgentService: () => Pick<AgentService, "failedTurnRun" | "listAgents" | "listHiddenAgents"> | null;
   getHostService: () => HostService | null;
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
@@ -534,6 +535,10 @@ export function createRendererForwarders({
           ? routineTurnAnswer(serverId, event.agentId, routineTaskId, event.turnId)
           : turnAnswer(serverId, event.agentId, event.turnId)
         : null;
+    const failedRun =
+      serverId === LOCAL_SERVER_ID && isFailedRoutineTurn(event)
+        ? (getAgentService()?.failedTurnRun(event.agentId, event.turnId) ?? null)
+        : null;
     const agentLookup = notificationAgents(serverId);
     const agents = agentLookup instanceof Promise ? await agentLookup : agentLookup;
     const reply = answer ? await answer : null;
@@ -560,8 +565,9 @@ export function createRendererForwarders({
             agents,
             getTranslate(),
             level,
-            preview && notificationPreviewEnabled() ? { reply, redact: redactText } : null,
+            preview && notificationPreviewEnabled() ? { reply, redact: redactText, readerClock: getFormat() } : null,
             channel,
+            failedRun,
           );
     if (!content || (requestKey && !requestNotifications.has(requestKey))) return;
     const notification = new Notification({ title: content.title, body: content.body });

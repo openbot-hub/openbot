@@ -121,6 +121,7 @@ const agents = {
   },
   getRuntimeSnapshot: snapshot,
   listConversationReads: reads,
+  failedTurnRun: () => null,
   listTaskReads: () => [],
 };
 

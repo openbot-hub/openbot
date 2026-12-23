@@ -210,7 +210,13 @@ interface HostServiceOptions {
   agents: ForwardedApiOptions["agents"] &
     Pick<
       AgentService,
-      "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask" | "tasksForReader"
+      | "adoptConversationReads"
+      | "branchTask"
+      | "failedTurnRun"
+      | "listTaskReads"
+      | "markTaskRead"
+      | "readTask"
+      | "tasksForReader"
     >;
   agentsReady: NonNullable<ForwardedApiOptions["agentsReady"]>;
   skills: NonNullable<ForwardedApiOptions["skills"]>;

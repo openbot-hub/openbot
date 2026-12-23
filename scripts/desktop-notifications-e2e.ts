@@ -16,6 +16,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { createFormat, translateFor } from "@openbot/i18n";
+import type { FailedTurnRun } from "@openbot/team-client/agent-notifications";
 import {
   defaultNotificationDefaults,
   notificationException,
@@ -232,6 +233,7 @@ const phone = new PushNotificationService({
     getRuntimeSnapshot: () => {
       throw new Error("Not used by this check.");
     },
+    failedTurnRun: () => null,
     listTaskReads: () => [],
     listConversationReads: () => {
       throw new Error("Not used by this check.");
@@ -313,11 +315,21 @@ try {
     );
     return agent.id;
   });
+  let failedRun: FailedTurnRun | null = null;
+  let previews = false;
   const forwarders = createRendererForwarders({
     getMainWindow: () => mainWindow,
     getSecondaryWindows: () => [],
     chatWindowTarget: () => null,
-    getAgentService: () => agents ?? null,
+    getAgentService: () => {
+      const service = agents;
+      if (!service) return null;
+      return {
+        listAgents: () => service.listAgents(),
+        listHiddenAgents: () => service.listHiddenAgents(),
+        failedTurnRun: () => failedRun,
+      };
+    },
     getHostService: () => null,
     getHostAnalytics: () => null,
     getRemoteServerManager: () => manager,
@@ -325,7 +337,7 @@ try {
     getTranslate: () => english,
     getFormat: () => createFormat("en"),
     desktopNotificationsEnabled: () => true,
-    notificationPreviewEnabled: () => false,
+    notificationPreviewEnabled: () => previews,
     ownAgentNotificationLevels: () => ownLevels,
     ownNotificationRules: () => ownRules,
   });
@@ -450,6 +462,65 @@ try {
     assert.equal(shown.length, from + 1, "The level Only when it needs me showed a start failure.");
     return { shown: shownSince(from) };
   });
+
+  await step(
+    "A failed routine run says which run failed, and other failed turns keep their text (#28520)",
+    async () => {
+      await setLevel("all");
+      const from = shown.length;
+      const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+      const failedTurn: AgentEvent = { ...finished, status: "failed", origin: "routine" };
+      const threadTurn: AgentEvent = {
+        type: "thread-turn-completed",
+        taskId: "routine-task-1",
+        routine: true,
+        turn: failedTurn,
+      };
+      const scheduled = new Date();
+      scheduled.setHours(9, 0, 0, 0);
+      const earlier = new Date(scheduled);
+      earlier.setDate(earlier.getDate() - 1);
+      const format = createFormat("en");
+      const clock = { hour: "numeric", minute: "2-digit" } as const;
+      const run = { kind: "routine", name: "Morning report", scheduledFor: scheduled.toISOString() } as const;
+      try {
+        failedRun = run;
+        desktop(threadTurn);
+        previews = true;
+        desktop(threadTurn);
+        failedRun = { ...run, scheduledFor: earlier.toISOString() };
+        desktop(failedTurn);
+        failedRun = { ...run, scheduledFor: null };
+        desktop(failedTurn);
+        failedRun = { ...run, name: `Report ${secret}`, scheduledFor: null };
+        desktop(failedTurn);
+        failedRun = null;
+        desktop(failedTurn);
+        failedRun = { kind: "workflow" };
+        desktop(failedTurn);
+        failedRun = run;
+        desktop({ ...failedTurn, origin: "user" });
+      } finally {
+        failedRun = null;
+        previews = false;
+      }
+      const bodies = shownSince(from);
+      const redacted = bodies.splice(4, 1).join("");
+      assert.ok(redacted.startsWith("A routine stopped with an error: Report"));
+      assert.ok(!redacted.includes(secret), "The routine name showed a secret.");
+      assert.deepEqual(bodies, [
+        "A routine stopped with an error.",
+        `A routine stopped with an error: Morning report, ${format.date(scheduled, clock)}`,
+        `A routine stopped with an error: Morning report, ${format.date(earlier, { month: "short", day: "numeric", ...clock })}`,
+        "A routine stopped with an error: Morning report",
+        "A routine stopped with an error.",
+        "Stopped with an error.",
+        "Stopped with an error.",
+      ]);
+      await setLevel("needs-me");
+      return { shown: shownSince(from) };
+    },
+  );
 
   await step("Only when it needs me: requests notify, a finished turn does not", async () => {
     const from = shown.length;

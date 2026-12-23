@@ -2,6 +2,7 @@ import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agen
 import type {
   AgentEvent,
   AgentRuntimeSnapshot,
+  AgentTurnCompletedEvent,
   ClientAgentSummary,
   ServerNotificationLevel,
   TeamRealtimeEvent,
@@ -90,7 +91,10 @@ export function notificationForSignInWait(
 export interface AgentNotificationPreview {
   reply: string | null;
   redact: (text: string) => string;
+  readerClock?: AppFormat;
 }
+
+export type FailedTurnRun = { kind: "workflow" } | { kind: "routine"; name: string; scheduledFor: string | null };
 
 const PREVIEW_LIMIT = 200;
 const SUMMARY_LIMIT = 140;
@@ -214,9 +218,10 @@ export function notificationForAgentEvent(
   level: ServerNotificationLevel,
   preview: AgentNotificationPreview | null = null,
   channel: AgentNotificationChannel | null = null,
+  failedRun: FailedTurnRun | null = null,
 ): AgentNotificationContent | null {
   if (level === "nothing") return null;
-  const subject = notificationSubject(event, level, translate, preview);
+  const subject = notificationSubject(event, level, translate, preview, failedRun);
   if (!subject) return null;
   const agent = agents.find((candidate) => candidate.id === subject.agentId);
   if (!agent?.notifications) return null;
@@ -234,6 +239,7 @@ function notificationSubject(
   level: ServerNotificationLevel,
   translate: AppTranslate,
   preview: AgentNotificationPreview | null,
+  failedRun: FailedTurnRun | null,
 ): Omit<AgentNotificationContent, "title"> | null {
   if (event.type === "prompt") {
     const question = preview && event.questions[0]?.question;
@@ -276,8 +282,43 @@ function notificationSubject(
       threadId: event.routineReport?.threadId ?? threadId,
     };
   }
-  if (event.status === "failed") return { body: translate("notification.failed"), agentId, threadId };
+  if (event.status === "failed")
+    return {
+      body: isFailedRoutineTurn(event)
+        ? failedRunBody(failedRun, translate, preview)
+        : translate("notification.failed"),
+      agentId,
+      threadId,
+    };
   return null;
+}
+
+export function isFailedRoutineTurn(event: AgentEvent): event is AgentTurnCompletedEvent {
+  return event.type === "turn-completed" && event.status === "failed" && event.origin === "routine";
+}
+
+function failedRunBody(
+  run: FailedTurnRun | null,
+  translate: AppTranslate,
+  preview: AgentNotificationPreview | null,
+): string {
+  if (run?.kind === "workflow") return translate("notification.failed");
+  const name = preview && run && plainPreview(preview.redact(run.name));
+  if (!name) return translate("notification.routineFailed");
+  if (!preview.readerClock || run.scheduledFor === null) return translate("notification.routineFailedFor", { name });
+  return translate("notification.routineFailedAt", {
+    name,
+    time: scheduledTime(new Date(run.scheduledFor), preview.readerClock),
+  });
+}
+
+function scheduledTime(date: Date, format: AppFormat): string {
+  const today = date.toDateString() === new Date().toDateString();
+  return format.date(date, {
+    ...(today ? {} : { month: "short", day: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export function plainPreview(text: string): string | null {

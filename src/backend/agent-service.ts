@@ -242,6 +242,7 @@ import type { ProviderAccountsPart } from "@openbot/contracts/team-protocol/prov
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import type { FailedTurnRun } from "@openbot/team-client/agent-notifications";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@openbot/team-client/workflow-decoding";
 import { type CauseCode, classifyFailure, isCauseCode } from "@openbot/telemetry";
@@ -3874,6 +3875,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   listRoutineRuns(input: ListRoutineRunsInput, withSkipped = false): RoutineRun[] {
     return this.#routines.listRuns(input, withSkipped);
+  }
+
+  failedTurnRun(agentId: string, turnId: string): FailedTurnRun | null {
+    try {
+      return this.#routines.failedTurnRun(agentId, turnId);
+    } catch (error) {
+      logger.warn("OpenBot could not read the routine of a failed turn.", {
+        agentId,
+        turnId,
+        error: toLogValue(error),
+      });
+      return null;
+    }
   }
 
   listChannelMemories(channelId: string): ChannelMemory[] {

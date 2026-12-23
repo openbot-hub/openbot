@@ -27,6 +27,7 @@ import {
   PUSH_NOTIFICATION_THREADS_ROUTES,
 } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { createOpenBotLogger } from "@openbot/logging";
+import type { FailedTurnRun } from "@openbot/team-client/agent-notifications";
 import { type AgentLiveActivityProps, readLiveActivityLink } from "@openbot/team-client/live-activity-props";
 import {
   encodeLiveActivityBytes,
@@ -200,6 +201,7 @@ function mainPage(): ConversationPage {
   };
 }
 
+let failedRun: FailedTurnRun | null = null;
 const agents = {
   on: (_name: "event", listener: (event: AgentEvent) => void) => events.on("event", listener),
   off: (_name: "event", listener: (event: AgentEvent) => void) => events.off("event", listener),
@@ -207,6 +209,7 @@ const agents = {
   readConversationPageFor: () => Effect.succeed(mainPage()),
   readTask,
   getRuntimeSnapshot: snapshot,
+  failedTurnRun: () => failedRun,
   listTaskReads: () => [],
   listConversationReads: () =>
     Object.fromEntries(
@@ -735,6 +738,19 @@ try {
       return { kind: content.kind, threadId: content.threadId };
     },
   );
+
+  await step("a failed routine run names its routine on the phone, with no clock time (#28520)", async () => {
+    const from = sent.length;
+    failedRun = { kind: "routine", name: "Morning report", scheduledFor: "2026-12-11T09:00:00.000Z" };
+    const failedTurn = { ...turn(ROUTINE_THREAD, "routine-turn-failed", "failed"), origin: "routine" as const };
+    events.emit("event", { type: "thread-turn-completed", taskId: ROUTINE_TASK, routine: true, turn: failedTurn });
+    const content = opened(await waitFor("failed routine notification", () => sent[from] ?? null));
+    failedRun = null;
+    assert.equal(content.kind, "failed");
+    assert.equal(content.threadId, ROUTINE_THREAD);
+    assert.equal(content.body, "A routine stopped with an error: Morning report");
+    return { body: content.body };
+  });
 
   const actionKey = liveActivityKeys(secretOf(IPHONE)).action;
   const keyFor = (serverId: string) => (serverId === SERVER ? actionKey : null);

@@ -150,6 +150,13 @@ async function settleScheduled(id: string, outcome: "failed" | "completed" | "re
   const error = status === "failed" ? "Provider error." : outcome === "reported" ? "Task failed." : null;
   await settleDelivery(run.deliveryId, `turn-${run.id}`, status, error);
   assert.equal(runs.run(run.id)?.error, error);
+  assert.deepEqual(
+    scheduler.failedTurnRun(agentId, `turn-${run.id}`),
+    status === "failed"
+      ? { kind: "routine", name: run.routineName, scheduledFor: outcome === "test" ? null : next.toISOString() }
+      : null,
+    "The failed turn does not name its routine run.",
+  );
   assert.equal(routine(id).active, true);
   const after = new Date(routine(id).trigger.nextRunAt);
   assert.equal(after.getTime() - next.getTime(), outcome === "test" ? 0 : 15 * 60_000);

@@ -31,6 +31,7 @@ import {
   agentEventCanNotify,
   agentEventRequestThread,
   agentNotificationLevel,
+  isFailedRoutineTurn,
   notificationForAgentEvent,
   notificationForSignInWait,
   notificationForUsageLimit,
@@ -82,7 +83,7 @@ type PushNotificationAgents = Pick<
   TeamApiAgents,
   "on" | "off" | "listAgents" | "readConversationPageFor" | "getRuntimeSnapshot" | "listConversationReads"
 > &
-  Pick<AgentService, "readTask" | "listTaskReads">;
+  Pick<AgentService, "failedTurnRun" | "readTask" | "listTaskReads">;
 
 interface WorkflowPushNotice {
   type: "workflow-notice";
@@ -412,6 +413,9 @@ export class PushNotificationService {
     const userHidden = agents.some((agent) => agent.id === subject.agentId && agent.hiddenAt !== undefined);
     const requestThread = agentEventRequestThread(event);
     const channel = requestThread ? (this.#options.channelForThread?.(requestThread) ?? null) : null;
+    const failedRun = isFailedRoutineTurn(event)
+      ? this.#options.agents.failedTurnRun(event.agentId, event.turnId)
+      : null;
     let answer: TaskReportPushNotice["answer"] | null | undefined;
     for (const registration of targets) {
       const { stored } = registration;
@@ -426,7 +430,7 @@ export class PushNotificationService {
         ? "all"
         : agentNotificationLevel(chosen?.server ?? value.level, chosen?.agents ?? null, subject.agentId, userHidden);
       const eventChannel = registration.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY) ? channel : null;
-      const fixed = notificationForAgentEvent(event, agents, translate, level, null, eventChannel);
+      const fixed = notificationForAgentEvent(event, agents, translate, level, null, eventChannel, failedRun);
       if (!fixed) continue;
       if (stored.platform !== "android") {
         const sound = soundOf(stored.value);
@@ -444,8 +448,15 @@ export class PushNotificationService {
       }
       const reply = answer?.text ?? null;
       const notice = value.preview
-        ? (notificationForAgentEvent(event, agents, translate, level, { reply, redact: redactText }, eventChannel) ??
-          fixed)
+        ? (notificationForAgentEvent(
+            event,
+            agents,
+            translate,
+            level,
+            { reply, redact: redactText },
+            eventChannel,
+            failedRun,
+          ) ?? fixed)
         : fixed;
       const includeReply =
         value.preview && stored.platform !== "android" && subject.kind === "reply" && !subject.sideThread;

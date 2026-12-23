@@ -32,6 +32,7 @@ import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
+import type { FailedTurnRun } from "@openbot/team-client/agent-notifications";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect, Schema } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
@@ -343,6 +344,21 @@ export class RoutineScheduler implements RoutineDueSource {
   workflowRunSource(deliveryId: string): WorkflowRunSource | null {
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     return sender?.kind === "routine" ? this.#workflowRuns.handoffSource(sender.runId) : null;
+  }
+
+  failedTurnRun(agentId: string, turnId: string): FailedTurnRun | null {
+    for (const { delivery } of this.#mailbox.failedDeliveriesOfTurn(agentId, turnId)) {
+      if (delivery.sender.kind !== "routine") continue;
+      if (this.workflowRunSource(delivery.id) !== null) return { kind: "workflow" };
+      const run = this.#routines.run(delivery.sender.runId);
+      const onSchedule = run?.kind === "scheduled" && run.source === undefined;
+      return {
+        kind: "routine",
+        name: delivery.sender.routineName,
+        scheduledFor: onSchedule ? run.scheduledFor : null,
+      };
+    }
+    return null;
   }
 
   workflowStepFeedsWork(deliveryId: string): boolean {
