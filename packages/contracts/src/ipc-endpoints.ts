@@ -118,12 +118,7 @@ import type {
 } from "./ipc-agent-memories";
 import type { AgentMemorySourceSettings, UpdateAgentMemorySourceInput } from "./ipc-agent-memory-source";
 import type { AgentNotificationLevelsSnapshot, SetAgentNotificationLevelInput } from "./ipc-agent-notification-levels";
-import type {
-  AgentProfileDraft,
-  GenerateAgentProfileInput,
-  SaveAgentProfileInput,
-  SaveAgentProfileResult,
-} from "./ipc-agent-profile";
+import type { SaveAgentProfileInput, SaveAgentProfileResult } from "./ipc-agent-profile";
 import type { AgentRuntimePrompt, AgentRuntimeSnapshot } from "./ipc-agent-runtime";
 import type {
   AgentSessionSettings,
@@ -500,13 +495,7 @@ import type { HostSharedInstructions } from "./ipc-host-shared-instructions";
 import type { HostSignalHomeSettings } from "./ipc-host-signal-home";
 import type { HostTimezoneSettings } from "./ipc-host-timezone";
 import type { HostTurnLimits, HostTurnLimitsInput } from "./ipc-host-turn-limits";
-import type {
-  DeleteHostedSiteInput,
-  HostedSiteList,
-  HostedSiteSummary,
-  PublishHostedSiteInput,
-  ReplaceHostedSiteInput,
-} from "./ipc-hosted-sites";
+import type { DeleteHostedSiteInput, HostedSiteList } from "./ipc-hosted-sites";
 import type {
   ApplyInstanceTransferInput,
   CopyInstanceAgentsInput,
@@ -521,14 +510,11 @@ import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type {
-  AgentPublicationPreview,
-  AgentSubmission,
   InstallMarketplaceAgentInput,
   InstallMarketplaceAgentResult,
   MarketplaceAgentDetail,
   MarketplaceAgentPage,
   MarketplaceAgentQuery,
-  SubmitMarketplaceAgentInput,
 } from "./ipc-marketplace-agents";
 import type { McpAccessSnapshot, SetMcpAccessInput } from "./ipc-mcp-access";
 import type {
@@ -713,7 +699,6 @@ import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
 import type {
-  CreateLocalSkillInput,
   DeleteLibrarySkillsInput,
   HostSkillLearning,
   InstalledSkill,
@@ -724,13 +709,9 @@ import type {
   MarketplaceSkillDetail,
   MarketplaceSkillPage,
   MarketplaceSkillQuery,
-  ReviseLocalSkillInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
   SetEnabledSkillInput,
-  SkillPackagePreview,
-  SkillSubmission,
-  SubmitSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
 import type {
@@ -749,7 +730,6 @@ import type {
   CreateTeamInviteInput,
   DirectConversationPage,
   DirectConversationReadState,
-  DirectConversationSnapshot,
   DirectMessage,
   DirectThreadSummary,
   DirectTypingInput,
@@ -1063,7 +1043,6 @@ export const IPC_ENDPOINTS = {
     chooseInstalledCli: request<{ provider: ManagedProviderId; installed: boolean }, AgentStatus>()(
       "app:choose-installed-cli",
     ),
-    updateProviderCli: request<ManagedProviderId, AgentStatus>()("app:update-provider-cli"),
     setProviderApiKey: request<SetProviderApiKeyInput, AgentStatus>()("app:set-provider-api-key"),
     clearProviderApiKey: request<AgentProviderId, AgentStatus>()("app:clear-provider-api-key"),
     getProviderApiKeyState: request<AgentProviderId, ProviderApiKeyState>()("app:get-provider-api-key-state"),
@@ -1240,17 +1219,12 @@ export const IPC_ENDPOINTS = {
   skills: {
     localList: request<undefined, MarketplaceSkillDetail[]>()("skills:local-list"),
     localGet: request<LocalSkillRevisionInput, MarketplaceSkillDetail>()("skills:local-get"),
-    localCreate: request<CreateLocalSkillInput, MarketplaceSkillDetail>()("skills:local-create"),
-    localRevise: request<ReviseLocalSkillInput, MarketplaceSkillDetail>()("skills:local-revise"),
     localInstall: request<InstallLocalSkillInput, InstalledSkill>()("skills:local-install"),
 
     list: request<MarketplaceSkillQuery | undefined, MarketplaceSkillPage>()("skills:list"),
     get: request<string, MarketplaceSkillDetail>()("skills:get"),
     getBySlug: request<string, MarketplaceSkillDetail>()("skills:get-by-slug"),
     pluginCatalog: request<undefined, PluginCatalog | null>()("skills:plugin-catalog"),
-    listMine: request<undefined, SkillSubmission[]>()("skills:list-mine"),
-    choosePackage: request<undefined, SkillPackagePreview | null>()("skills:choose-package"),
-    submit: request<SubmitSkillInput, SkillSubmission>()("skills:submit"),
     listInstalled: request<string, InstalledSkill[]>()("skills:list-installed"),
     install: request<InstallSkillInput, InstalledSkill>()("skills:install"),
     uninstall: request<UninstallSkillInput, void>()("skills:uninstall"),
@@ -1741,9 +1715,6 @@ export const IPC_ENDPOINTS = {
   },
   hostedSites: {
     list: scopedQuery<HostedSiteList, "required">()("hosted-sites:list"),
-    chooseDirectory: request<undefined, string | null>()("hosted-sites:choose-directory"),
-    publish: request<PublishHostedSiteInput, HostedSiteSummary>()("hosted-sites:publish"),
-    replace: request<ReplaceHostedSiteInput, HostedSiteSummary>()("hosted-sites:replace"),
     delete: scopedRequest<DeleteHostedSiteInput, void, "required">()("hosted-sites:delete"),
   },
   routineFeed: {
@@ -1807,9 +1778,6 @@ export const IPC_ENDPOINTS = {
     list: request<MarketplaceAgentQuery | undefined, MarketplaceAgentPage>()("marketplace-agents:list"),
     get: request<string, MarketplaceAgentDetail>()("marketplace-agents:get"),
     getListing: request<string, MarketplaceAgentDetail>()("marketplace-agents:get-listing"),
-    listMine: request<undefined, AgentSubmission[]>()("marketplace-agents:list-mine"),
-    preview: request<string, AgentPublicationPreview>()("marketplace-agents:preview"),
-    submit: request<SubmitMarketplaceAgentInput, AgentSubmission>()("marketplace-agents:submit"),
     install: request<InstallMarketplaceAgentInput, InstallMarketplaceAgentResult>()("marketplace-agents:install"),
   },
   agentTemplates: {
@@ -1955,7 +1923,6 @@ export const IPC_ENDPOINTS = {
     removeNotificationException: scopedRequest<RemoveNotificationExceptionInput, NotificationRules>()(
       "agent:notification-rules:remove-exception",
     ),
-    generateProfile: scopedRequest<GenerateAgentProfileInput, AgentProfileDraft>()("agent:generate-profile"),
     saveProfile: scopedRequest<SaveAgentProfileInput, SaveAgentProfileResult>()("agent:save-profile"),
     askSideQuestion: scopedRequest<AskSideQuestionInput, string>()("agent:ask-side-question"),
     saveSkillSuggestion: scopedRequest<SaveSkillSuggestionInput, SaveSkillSuggestionResult>()(
@@ -2331,7 +2298,6 @@ export const IPC_ENDPOINTS = {
     setTyping: request<SetTeamTypingInput, void>()("servers:set-typing"),
     scopedPresence: event<ScopedTeamPresenceSnapshot>()("servers:presence"),
     listDirectThreads: request<undefined, DirectThreadSummary[]>()("servers:list-direct-threads"),
-    readDirectConversation: request<string, DirectConversationSnapshot>()("servers:read-direct-conversation"),
     readDirectConversationPage: request<ReadDirectConversationPageInput, DirectConversationPage>()(
       "servers:read-direct-conversation-page",
     ),

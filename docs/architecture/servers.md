@@ -333,7 +333,12 @@ list. The optional `limitReason` tells why that limit can be lower than the buck
 `shared` for a server in the shared pool, `account` when the account cap is full. The desktop uses it
 only for the text of a `site_limit` error; the Team API list does not send it. A server that adopts unlinked sites at registration takes only the free slots of its bucket.
 A downgrade deletes nothing: a server above its limit cannot
-create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope.
+create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
+revokes the machine token, but the sites keep their `server_id`. So with no token, `HostedSiteDesktopService.list` first reads
+the account's list. Only when a site there has this server's own ID, it registers the host again (`HostService.register`,
+`automatic`: sharing stays off, and a removed server stays removed) and lists in the server scope. When a step fails, it lists the
+unlinked sites. When an agent replaces or deletes a site that is not in the list, it gets the possible reasons
+(`error.site.notListedHere`), with no data of another server.
 
 A row in the D1 table `server_site_limits` (`0048`) replaces the plan's site limit for one server, such
 as an enterprise customer's, from 1 to 1000. It has the rules of `server_member_limits` (see
@@ -1623,6 +1628,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `server-recap-v1` | Read the Your Year with OpenBot recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
 | `routine-calendar-v1` | Read the routine calendar of a range in one request (see the Team API notes). Every member, with the visibility of the agent and channel lists. Protocol 10 only | `agent` |
 | `routine-calendar-pages-v1` | Read local day counts, upcoming runs and pages of calendar records or runs. The host checks agent and channel access on each page. Protocol 10 only | `agent` |
+| `agent-delete-provider-history-v1` | No route or field of its own. When the client has it, the agent `DELETE` route also deletes the provider history of the agent's chats; for a client without it, the host keeps that history, as the released dialog text says. A client shows the new text only when the host has it. Protocol 10 only | `agent` |
 | `routine-calendar-workflows-v1` | Read the next runs of the workflows with a schedule trigger in a range (see the Team API notes). Every member, with the visibility of the workflow list. Protocol 10 only | `agent` |
 | `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |
@@ -2587,7 +2593,11 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - When the owner of a full license creates an invite, the members section asks to add 1 user and
   shows the extra price, then adds the user and creates the invite. A 1-user license changes to Team
   monthly for 5 users in place of the added user. At 25 users it shows "Contact
-  us" and creates no invite. Admins get no step; the join tells the person that the license is full.
+  us" and creates no invite. An email invite to a person whom the license already counts skips this
+  step. A link invite cannot know who accepts, so its step also offers "Create link only": it makes
+  the link with no license change. People whom the license counts join with it; a new person gets
+  `license_users_full` while the license is full. Admins get no step; the join tells the person that
+  the license is full.
 - Desktop calls the `license` IPC group; the web client calls the browser routes. Both render
   `@openbot/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
 

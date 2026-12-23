@@ -456,7 +456,6 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           <MarkdownFilePreview
             class="file-preview-markdown"
             renderedClass="message-markdown"
-            statusClass="file-preview-markdown-status"
             truncatedClass="file-preview-truncated"
             selectionQuoteId={props.selectionQuoteId}
             body={text().value}

@@ -335,7 +335,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} zatrzymano: ten serwer wykorzystał miesięczny limit kredytów na aplikacje Google. Właściciel lub administrator może zmienić limit w Ustawieniach serwera > Aplikacje Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} zatrzymano: ten serwer nie ma wystarczającej liczby kredytów na kolejne wywołania aplikacji Google. Właściciel lub administrator może kupić kredyty w Ustawieniach serwera > Aplikacje Google.",
+    "{service} zatrzymano: ten serwer wykorzystał bezpłatne wywołania aplikacji Google na ten miesiąc i nie ma wystarczającej liczby kredytów na kolejne. Nowe bezpłatne wywołania będą dostępne w następnym miesiącu. Właściciel lub administrator może kupić kredyty w Ustawieniach serwera > Aplikacje Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot nie może teraz uzyskać kredytów na wywołania {service}. Spróbuj ponownie później.",
   "error.backend.googleAppsMonthlyLimit":
@@ -509,6 +509,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Pokierować można tylko wiadomościami w kolejce.",
   "error.backend.promptInactive": "Ten prompt nie jest już aktywny.",
   "error.backend.promptAnswerMismatch": "Odpowiedź na prompt nie pasuje do aktywnego pytania.",
+  "error.backend.promptChoiceOnly": "To pytanie przyjmuje tylko podane opcje. Odpowiedz jedną z nich.",
   "error.backend.approvalInactive": "To zatwierdzenie nie jest już aktywne.",
   "error.backend.feedbackNeedsPhone":
     "To zgłoszenie może wysłać tylko aplikacja OpenBot na telefon, bo dodaje wersję i dziennik pomocy telefonu. Otwórz ten czat na telefonie. Jeśli zobaczysz tam ten komunikat, zaktualizuj aplikację na telefonie.",

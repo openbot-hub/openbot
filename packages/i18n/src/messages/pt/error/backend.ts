@@ -348,7 +348,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} parou: este servidor usou o limite mensal de créditos para os apps do Google. Um proprietário ou administrador pode alterar o limite em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} parou: este servidor não tem créditos suficientes para mais chamadas aos apps do Google. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
+    "{service} parou: este servidor usou as chamadas grátis aos apps do Google deste mês e não tem créditos suficientes para mais. Novas chamadas grátis começam no próximo mês. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "O OpenBot não consegue obter créditos para as chamadas ao {service} agora. Tente de novo mais tarde.",
   "error.backend.googleAppsMonthlyLimit":
@@ -531,6 +531,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Somente mensagens na fila podem orientar o turno ativo.",
   "error.backend.promptInactive": "Este prompt não está mais ativo.",
   "error.backend.promptAnswerMismatch": "Uma resposta do prompt não corresponde a uma pergunta ativa.",
+  "error.backend.promptChoiceOnly": "Esta pergunta aceita apenas as opções listadas. Responda com uma delas.",
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",

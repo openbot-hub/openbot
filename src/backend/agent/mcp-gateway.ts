@@ -122,6 +122,12 @@ export interface McpGatewayOptions {
   hooks: McpGatewayHooks;
 }
 
+interface KeptModelTextMask {
+  servers: readonly McpServerConfig[];
+  handoffRevision: number;
+  mask: ModelTextMask;
+}
+
 export class McpGateway {
   readonly #servers: McpServerStore;
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
@@ -129,6 +135,7 @@ export class McpGateway {
   readonly #toolRuntimes: McpToolRuntimeSource;
   readonly #oauth: McpOAuthAuthority | null;
   readonly #handoff = new McpHandoffLog();
+  #keptModelTextMask: KeptModelTextMask | null = null;
   readonly #reportedDrops = new Set<string>();
   readonly #reportedMissingCommands = new Map<string, string>();
   readonly #testedTools = new Map<string, string>();
@@ -862,7 +869,13 @@ export class McpGateway {
   }
 
   modelTextMask(): ModelTextMask {
-    return modelTextMask(this.#modelTextValues());
+    const servers = this.#servers.listKept();
+    const handoffRevision = this.#handoff.modelTextRevision();
+    const kept = this.#keptModelTextMask;
+    if (kept?.servers === servers && kept.handoffRevision === handoffRevision) return kept.mask;
+    const mask = modelTextMask([...mcpModelTextValues(servers), ...this.#handoff.modelTextValues()]);
+    this.#keptModelTextMask = { servers, handoffRevision, mask };
+    return mask;
   }
 
   #secretValues(): string[] {

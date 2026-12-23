@@ -224,7 +224,6 @@ export const messages = {
     "Claude не удалось сохранить вход на Mac. Перезапустите Mac, на котором работает OpenBot, и снова подключите Claude.",
   "error.provider.cliBusyRetry": "{provider} CLI выполняет ход. Дождитесь его завершения и повторите попытку.",
   "error.provider.cliSigningIn": "CLI {provider} выполняет вход. Завершите или отмените вход, затем обновите.",
-  "error.provider.cliBusyUpdate": "{provider} CLI выполняет ход. Дождитесь его завершения, затем обновите.",
   "error.provider.cliSelectFailed": "OpenBot не удалось выбрать установленный управляемый CLI.",
   "error.provider.noAuthenticatedAccount": "{provider} не вернул аутентифицированную учётную запись.",
   "error.provider.codexModelProvider":

@@ -352,7 +352,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} is gestopt: deze server heeft zijn maandelijkse creditlimiet voor Google-apps gebruikt. Een eigenaar of beheerder kan de limiet wijzigen in Serverinstellingen > Google-apps.",
   "error.backend.googleAppsNoCredits":
-    "{service} is gestopt: deze server heeft niet genoeg credits voor meer aanroepen van Google-apps. Een eigenaar of beheerder kan credits kopen in Serverinstellingen > Google-apps.",
+    "{service} is gestopt: deze server heeft zijn gratis aanroepen van Google-apps voor deze maand gebruikt en heeft niet genoeg credits voor meer. Volgende maand komen er nieuwe gratis aanroepen. Een eigenaar of beheerder kan credits kopen in Serverinstellingen > Google-apps.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot kan nu geen credits krijgen voor aanroepen van {service}. Probeer het later opnieuw.",
   "error.backend.googleAppsMonthlyLimit":
@@ -526,6 +526,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Alleen berichten in de wachtrij kunnen bijsturen.",
   "error.backend.promptInactive": "Deze prompt is niet meer actief.",
   "error.backend.promptAnswerMismatch": "Een antwoord op de prompt past niet bij een actieve vraag.",
+  "error.backend.promptChoiceOnly": "Deze vraag accepteert alleen de vermelde keuzes. Antwoord met een daarvan.",
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",

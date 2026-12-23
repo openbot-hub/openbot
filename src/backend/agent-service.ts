@@ -248,7 +248,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
-import { AgentRemoval, AgentRemovalFailed } from "./agent/agent-removal";
+import { AgentRemoval, AgentRemovalFailed, type ProviderHistoryChoice } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
@@ -810,6 +810,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     profileClients: this.#profileClients,
   });
   #scope = Scope.makeUnsafe();
+  readonly #failedDeltaTurns = new Map<string, string>();
   readonly #notificationQueues = new WeakMap<
     AgentClient,
     Map<string, { tail: Deferred.Deferred<void>; pending: number; abandoned: boolean }>
@@ -907,6 +908,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     string,
     { by: "self" } | { by: "teammate"; requesterId: string } | { by: "routine"; deliveryId: string }
   >();
+  readonly #listedAfterStart = new WeakSet<AgentClient>();
   #slotRetryQueued = false;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
@@ -1440,7 +1442,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               try {
                 this.#turn.handleStreamingDelta(notification);
               } catch (error) {
-                Effect.runFork(Effect.logError(Cause.die(error)));
+                this.#reportNotificationFailure(notification, error);
               }
               return;
             }
@@ -1470,6 +1472,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.runFork(
               Deferred.await(previousDone).pipe(
                 Effect.andThen(Effect.suspend(() => (queue.abandoned ? Effect.void : work))),
+                Effect.catchCause((cause) =>
+                  Cause.hasInterruptsOnly(cause)
+                    ? Effect.failCause(cause)
+                    : reportOriginalFailure(cause, (failure) => this.#reportNotificationFailure(notification, failure)),
+                ),
                 Effect.ensuring(Effect.andThen(releaseQueue, Deferred.succeed(notificationDone, undefined))),
                 Effect.forkIn(this.#scope, { startImmediately: true }),
               ),
@@ -1591,6 +1598,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) => {
+          this.#noteListedAfterStart(this.#providers.currentClient(provider));
           if (isCustomProviderHarness(provider)) this.#endpoints.clearReleased(provider, configRevision);
           this.#returnToListedModels(provider);
         },
@@ -2082,6 +2090,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             model = modelOf(fallback);
             selected = fallback;
           }
+          if (!model && !background && Result.isSuccess(leadStarted) && this.#listPendingAtStart(lead.provider)) {
+            model = savedModelOption(lead);
+            selected = lead;
+            logger.info("A channel routes with the lead's saved model because its provider is still listing models.", {
+              provider: lead.provider,
+              model: lead.model,
+            });
+          }
           if (!model) {
             if (Result.isFailure(leadStarted)) return yield* Effect.fail(leadStarted.failure);
             return yield* new ProfileGenerationFailed({
@@ -2218,6 +2234,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       reportsCompactions: (agentId) => this.#reportsCompactions(agentId),
       quietTurn: (turnId) => this.#turn.quietChannelTurn(turnId),
       channelNote: (turnId, messageId) => this.#turn.channelNote(turnId, messageId),
+      failedAttempt: (messageId) => this.#turn.isFailedAttempt(messageId),
       provisionalAnswers: (agentId) => {
         const agent = this.#store.get(agentId);
         return (agent ? this.#providers.clientForAgent(agent)?.provisionalAnswers : undefined) === true;
@@ -2850,6 +2867,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         folderHeld: (agentId) => this.#folderHeld(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
+        sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
+        sessionHistoryClient: (provider) =>
+          this.#providers.ensureProvider(provider).pipe(
+            Effect.map(() => this.#providers.currentClient(provider)),
+            Effect.catch(() => Effect.succeed(null)),
+          ),
         usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId),
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
@@ -3977,6 +4000,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return accountId === undefined
       ? undefined
       : this.#providers.accountModels(provider, accountId).find((option) => option.id === model);
+  }
+
+  #noteListedAfterStart(client: AgentClient | null): void {
+    if (client) this.#listedAfterStart.add(client);
+  }
+
+  #listPendingAtStart(provider: AgentProvider): boolean {
+    const client = this.#providers.currentClient(provider);
+    return (
+      client !== null &&
+      requireProviderDriver(provider).catalog?.partialListAtStart === true &&
+      !this.#listedAfterStart.has(client)
+    );
   }
 
   #agentModels(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): AgentModelOption[] {
@@ -5978,7 +6014,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* Effect.sleep(PARTIAL_LIST_RECHECK_MS);
     const refreshed = yield* this.#providers.refreshModels();
     if (!refreshed.has(provider)) return false;
-    return source === this.#providers.currentClient(provider);
+    if (source !== this.#providers.currentClient(provider)) return false;
+    this.#noteListedAfterStart(source);
+    return true;
   });
 
   readonly #prepareQueuedProvider = Effect.fn("AgentService.prepareQueuedProvider")(function* (
@@ -6921,8 +6959,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })));
   }
 
-  deleteAgent(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#removal.delete(agentId).pipe(
+  deleteAgent(
+    agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#removal.delete(agentId, providerHistory).pipe(
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
@@ -6950,8 +6991,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #deleteAgentAndPlaces(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.deleteAgent(agentId).pipe(
+  #deleteAgentAndPlaces(
+    agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.deleteAgent(agentId, providerHistory).pipe(
       Effect.andThen(() =>
         Effect.all([
           this.#sidebarLayout?.removeAgent(agentId) ?? Effect.void,
@@ -6977,8 +7021,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? Effect.void
         : Effect.forEach(
             this.#removal.heldFoldersReleased(),
-            (agentId) =>
-              this.#deleteAgentAndPlaces(agentId).pipe(
+            ({ agentId, providerHistory }) =>
+              this.#deleteAgentAndPlaces(agentId, providerHistory).pipe(
                 Effect.catch((failure) =>
                   Effect.sync(() => this.#emitError("agent_delete_failed", failure.cause, agentId)),
                 ),
@@ -10481,6 +10525,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return message;
   }
 
+  #reportNotificationFailure(notification: AppServerNotification, failure: unknown): void {
+    const threadId = getString(notification.params, "threadId");
+    const agentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
+    const turnId = getString(notification.params, "turnId");
+    if (isStreamingDelta(notification.method)) {
+      const thread = threadId ?? "__global__";
+      const turn = turnId ?? "";
+      if (this.#failedDeltaTurns.get(thread) === turn) return;
+      this.#failedDeltaTurns.set(thread, turn);
+    }
+    logger.warn("A provider notification was not handled.", { agentId: agentId ?? null, method: notification.method });
+    try {
+      this.#reportFailure("agent_notification_failed", failure, agentId, { severity: "warning", turnId });
+    } catch {
+      logger.warn("The failure of a provider notification was not reported.", { method: notification.method });
+    }
+  }
+
   #emitRuntimeSnapshot(): void {
     this.#emit({ type: "runtime-snapshot", snapshot: this.getRuntimeSnapshot() });
   }
@@ -10698,5 +10760,16 @@ function codexCommandCertificates(
   return () => {
     const variables = credentials.providerEnvironment?.("codex") ?? {};
     return "SSL_CERT_FILE" in variables || "SSL_CERT_DIR" in variables ? {} : { SSL_CERT_FILE: file };
+  };
+}
+
+function savedModelOption(agent: AgentSummary): AgentModelOption {
+  return {
+    provider: agent.provider,
+    id: agent.model,
+    name: agent.model,
+    description: "",
+    defaultReasoningEffort: agent.reasoningEffort,
+    supportedReasoningEfforts: [agent.reasoningEffort],
   };
 }

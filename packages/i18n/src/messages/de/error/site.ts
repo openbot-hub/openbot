@@ -33,6 +33,8 @@ export const messages = {
     "Prüfe die Liste der Websites. Fehlt die Website, versuche, die Veröffentlichung am selben Ort fortzusetzen, ohne OpenBot neu zu starten. Ein unfertiger Upload kann bis zu {minutes} Min. einen Platz belegen. Eine andere Veröffentlichung kann ihn früher nutzen. {reason}",
   "error.site.hiddenUploadLimit":
     "Ein unfertiger Upload belegt bis zu {minutes} Min. einen Platz und steht nicht in der Liste der Websites. Veröffentliche dieselben Dateien erneut, um ihn abzuschließen. {reason}",
+  "error.site.notListedHere":
+    "Dieser Server findet diese Website nicht. Sie gehört vielleicht zu einem anderen Server oder OpenBot-Konto, ist abgelaufen oder wurde gelöscht. Bitte einen Agenten auf dem Server, der sie veröffentlicht hat, oder veröffentliche eine neue Website unter einer neuen Adresse.",
   "error.site.serverLimit": {
     one: "Dieser Server hat sein Limit von {count} aktiven Website erreicht. Um eine weitere Website zu veröffentlichen, lösche eine Website oder nutze einen Cloud-Server mit einem Tarif mit mehr Websites.",
     other:

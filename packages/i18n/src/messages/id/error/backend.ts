@@ -338,7 +338,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} berhenti karena server ini mencapai batas kredit bulanan untuk aplikasi Google. Pemilik atau admin dapat mengubah batas di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} berhenti karena kredit server ini tidak cukup untuk panggilan aplikasi Google berikutnya. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
+    "{service} berhenti karena server ini sudah memakai panggilan gratis aplikasi Google untuk bulan ini dan kreditnya tidak cukup untuk panggilan berikutnya. Panggilan gratis baru tersedia bulan depan. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot belum dapat memperoleh kredit untuk panggilan {service}. Coba lagi nanti.",
   "error.backend.googleAppsMonthlyLimit":
@@ -533,6 +533,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Hanya pesan dalam antrean yang dapat digunakan untuk mengarahkan agen.",
   "error.backend.promptInactive": "Prompt ini sudah tidak aktif.",
   "error.backend.promptAnswerMismatch": "Salah satu jawaban tidak sesuai dengan pertanyaan yang aktif.",
+  "error.backend.promptChoiceOnly": "Pertanyaan ini hanya menerima pilihan yang tercantum. Jawab dengan salah satunya.",
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",

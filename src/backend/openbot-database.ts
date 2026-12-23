@@ -662,6 +662,10 @@ export class OpenBotDatabase {
     return this.#sessions.listExternalSessionIds();
   }
 
+  agentOwnedProviderSessions(agentId: string): Array<Pick<ProviderSession, "provider" | "externalSessionId">> {
+    return this.#sessions.agentOwnedProviderSessions(agentId);
+  }
+
   activeProviderSessionThreads(agentId: string): string[] {
     return this.#sessions.activeProviderSessionThreads(agentId);
   }
@@ -776,9 +780,8 @@ export class OpenBotDatabase {
     state: MailboxProjectionState,
     eventType: string,
     fileDeletions: string[] = [],
-    rebaseHistory = false,
   ): boolean {
-    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions, rebaseHistory);
+    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions);
   }
 
   applyMailboxChanges(

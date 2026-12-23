@@ -233,7 +233,6 @@ export const messages = {
   "error.provider.cliBusyRetry":
     "A CLI de {provider} está trabalhando em um turno. Aguarde ela terminar e tente novamente.",
   "error.provider.cliSigningIn": "A CLI de {provider} está entrando na conta. Conclua ou cancele o login e atualize.",
-  "error.provider.cliBusyUpdate": "A CLI de {provider} está trabalhando em um turno. Aguarde ela terminar e atualize.",
   "error.provider.cliSelectFailed": "O OpenBot não conseguiu selecionar a CLI gerenciada instalada.",
   "error.provider.noAuthenticatedAccount": "O {provider} não retornou uma conta autenticada.",
   "error.provider.codexModelProvider":

@@ -120,6 +120,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "Usuń przepływ pracy {title} razem z jego uruchomieniami i wersjami. Jego otwarte kroki zostaną zatrzymane.",
   "status.agent.deleteAgents": "Usuń {agents} razem z ich czatami i plikami. Tej operacji nie można cofnąć.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Usuń {agents} razem z ich czatami, plikami i historią dostawcy. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać. Tej operacji nie można cofnąć.",
   "status.agent.nearSignatureReceived": "OpenBot otrzymał podpis. Możesz zamknąć tę kartę.",
   "status.agent.nearSignatureUnknown": "OpenBot nie czeka na ten podpis. Rozpocznij go ponownie w OpenBot.",
   "status.agent.nearPayment":

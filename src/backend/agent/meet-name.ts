@@ -1,4 +1,8 @@
+import { leadingMarks, nameMarks } from "./meet-greeting";
+
 const word = /[\p{L}\p{M}\p{N}'’]+/gu;
+const greetedEnd = new RegExp(`^(?:[\\s${nameMarks}]|$)`, "u");
+const spokenEnd = new RegExp(`^\\s*(?:[${nameMarks}]|$)`, "u");
 const letterVariants: Record<string, string> = { ł: "l", ø: "o", ß: "ss" };
 
 function fold(value: string) {
@@ -42,7 +46,7 @@ export function afterSpokenName(request: string, name: string, greeted: boolean,
   const parts = words(name);
   const expected = parts.join("");
   if (expected.length < 3) return;
-  const boundary = greeted ? /^(?:[\s,.:;!?—]|$)/u : /^\s*(?:[,.:;!?—]|$)/u;
+  const boundary = greeted ? greetedEnd : spokenEnd;
   let heard = "";
   let end = 0;
   for (const match of [...request.matchAll(word)].slice(0, parts.length)) {
@@ -52,6 +56,6 @@ export function afterSpokenName(request: string, name: string, greeted: boolean,
     const tail = request.slice(end);
     if (heard.length < 3 || !boundary.test(tail) || soundOf(heard) !== soundOf(expected)) continue;
     if (belongsToParticipant(heard, name, participants)) return;
-    return tail.replace(/^[\s,.:;!?—-]+/u, "");
+    return tail.replace(leadingMarks, "");
   }
 }

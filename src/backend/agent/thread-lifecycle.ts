@@ -66,7 +66,7 @@ import { TimeoutError, withTimeout } from "../with-timeout";
 import type { AgentMemories } from "./agent-memories";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
-import { readCodexKeepsHostedWebSearch } from "./codex-model-source";
+import { type CodexModelRoute, readCodexModelRoute } from "./codex-model-source";
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -195,14 +195,14 @@ const CODEX_HOSTED_WEB_SEARCH_OFF = { web_search: "disabled" } as const;
 
 const CODEX_ROUTE_READ_TIMEOUT_MS = 5_000;
 
-function codexKeepsHostedWebSearch(client: AgentClient): Effect.Effect<boolean> {
-  return readCodexKeepsHostedWebSearch(client, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
+function codexModelRoute(client: AgentClient): Effect.Effect<CodexModelRoute> {
+  return readCodexModelRoute(client, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
     Effect.catch((failure) =>
       Effect.sync(() => {
         logger.warn("Codex did not give its model route. OpenBot keeps the Codex web search.", {
           message: failure instanceof Error ? failure.message : String(failure),
         });
-        return true;
+        return { routesToOpenai: false, keepsHostedWebSearch: true };
       }),
     ),
   );
@@ -1231,7 +1231,8 @@ export class ThreadLifecycle {
     );
     const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports));
     this.#hooks.reportMcpDrops(client.provider, dropped);
-    const mcpServers = codexThreadMcpServers(own.disabled, servers);
+    const route = yield* codexModelRoute(client);
+    const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
     return {
       config: {
         ...(Object.keys(mcpServers).length > 0 ? { mcp_servers: mcpServers } : {}),
@@ -1240,7 +1241,7 @@ export class ThreadLifecycle {
         ...codexFeaturesConfig(client.cliVersion),
         ...codexPromptSettings(own.read),
         ...CODEX_UNFIT_PLUGINS_OFF,
-        ...((yield* codexKeepsHostedWebSearch(client)) ? {} : CODEX_HOSTED_WEB_SEARCH_OFF),
+        ...(route.keepsHostedWebSearch ? {} : CODEX_HOSTED_WEB_SEARCH_OFF),
         project_doc_max_bytes: AGENT_INSTRUCTIONS_FILE_BYTES,
         mcp_optional_startup_grace_ms: CODEX_MCP_STARTUP_GRACE_MS,
         "features.code_mode.direct_only_tool_namespaces": [

@@ -55,6 +55,7 @@ import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-p
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v1";
@@ -307,6 +308,7 @@ import {
 } from "solid-js";
 import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
+import { createHostSwitch } from "../../host-switch";
 import { createShortcut } from "../../keyboard-shortcut-preference";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { backgroundWorkKey } from "../conversation/background-work-key";
@@ -403,11 +405,9 @@ import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { absentSentMessageIds } from "../conversation/stores/pending-send-store";
 import { trackUsageLimitShown, usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
-import { createCrmEnabled } from "../crm/crm-enabled";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import type { DashboardPort } from "../dashboard/dashboard-port";
 import { dashboardUpdatePrompt } from "../dashboard/dashboard-prompt";
-import { createEmailEnabled } from "../email/email-enabled";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
 import type { FilesPort } from "../files/files-port";
 import { hostedPlanStorageGb, LIBRARY_FILES_INPUT, prefetchStorageUsage } from "../files/storage-usage";
@@ -1673,7 +1673,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     syncedCustomers: async () => (await workspace.runtime.syncedCrmCustomers?.()) ?? null,
   });
   const crmServerId = createMemo(() => (crmAllowed() ? server()?.id : undefined));
-  const crmSwitch = createCrmEnabled(createMemo(() => (crmServerId() === undefined ? undefined : { ...crmHost })));
+  const crmSwitch = createHostSwitch(createMemo(() => (crmServerId() === undefined ? undefined : { ...crmHost })));
   const crmEnabled = crmSwitch.enabled;
   const crmSupported = () => crmAllowed() && crmEnabled() === true;
   createEffect(
@@ -1710,7 +1710,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onHostResync: workspace.onHostResync,
   });
   const emailServerId = createMemo(() => (emailAllowed() ? server()?.id : undefined));
-  const emailSwitch = createEmailEnabled(
+  const emailSwitch = createHostSwitch(
     createMemo(() => (emailServerId() === undefined ? undefined : { ...emailHost })),
   );
   const emailSupported = () => emailAllowed() && emailSwitch.enabled() === true;
@@ -4280,6 +4280,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   {sidebarPublishAgent.dialog()}
                   <Show when={sidebarShown()}>
                     <Sidebar
+                      providerHistoryDeleted={workspace.state.capabilities.includes(
+                        AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
+                      )}
                       agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
                       channels={sidebarChannels().filter((channel) => !channel.archived)}
                       deletedChannels={sidebarChannels().filter((channel) => channel.archived)}

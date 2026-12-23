@@ -325,7 +325,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleAppsLimitReached":
     "{service} stopped: this server used its monthly credit limit for Google apps. An owner or admin can change the limit in Server Settings > Google apps.",
   "error.backend.googleAppsNoCredits":
-    "{service} stopped: this server does not have sufficient credits for more Google app calls. An owner or admin can buy credits in Server Settings > Google apps.",
+    "{service} stopped: this server used its free Google app calls for this month and does not have sufficient credits for more. New free calls start next month. An owner or admin can buy credits in Server Settings > Google apps.",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot cannot get credits for {service} calls now. Try again later.",
   "error.backend.googleAppsMonthlyLimit":
     "This server has no paid Google app calls left this month. Add credits, then try again.",
@@ -517,6 +517,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.steerQueuedOnly": "Only queued messages can be steered.",
   "error.backend.promptInactive": "This prompt is no longer active.",
   "error.backend.promptAnswerMismatch": "A prompt answer does not match an active question.",
+  "error.backend.promptChoiceOnly": "This question accepts only its listed choices. Answer with one of them.",
   "error.backend.uiBlockAnswerInvalid": "This answer does not fit the agent's block.",
   "error.backend.uiBlockActionNotAllowed": "Only the server owner or an admin can choose this action.",
   "error.backend.approvalInactive": "This approval is no longer active.",

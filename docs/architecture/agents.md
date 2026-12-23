@@ -2342,6 +2342,30 @@ accept it deletes the agents one after the other and reports `ok` or the error f
 the sidebar or Library cleanup fails after an agent is deleted, the tool logs it and reports the
 agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
 checks these rules.
+An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
+any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
+execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). It deletes them
+after the agent record is gone, so that a failed delete keeps the agent's provider context:
+
+- An ACP session (OpenCode, the other ACP providers and custom ACP agents): `session/delete` through
+  the provider client, which it starts when it is not running.
+- A Claude transcript: `<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder, only for a
+  UUID id. It reads each project folder once for all the sessions.
+- A Pi session file: only inside `<Pi agent dir>/sessions`.
+- A Codex thread stays archived.
+
+It looks in the config dir of the shared provider and of each provider account
+(`agent/provider-session-history.ts`). When the delete fails, it deletes only the sessions whose
+records the earlier stages already removed, because a retry no longer sees them. A session that the
+provider cannot delete now (a provider that does not start, no connection, no delete support, a
+failure, or the 15-second step limit) stays. The log gives the provider and the count, not the id or
+path, and the delete does not fail for it.
+
+Released clients tell the user that provider history is not deleted, so the host keeps it for them. The
+agent `DELETE` route deletes it only when the client has `agent-delete-provider-history-v1`
+(`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
+shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
+the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the

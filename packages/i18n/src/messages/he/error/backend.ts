@@ -309,7 +309,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} נעצר: השרת הזה השתמש במגבלת הקרדיטים החודשית שלו לאפליקציות של Google. בעלים או מנהל יכולים לשנות את המגבלה בהגדרות השרת > אפליקציות Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} נעצר: אין לשרת הזה מספיק קרדיטים לקריאות נוספות לאפליקציות של Google. בעלים או מנהל יכולים לקנות קרדיטים בהגדרות השרת > אפליקציות Google.",
+    "{service} נעצר: השרת הזה השתמש בקריאות החינמיות שלו לאפליקציות של Google לחודש הזה, ואין לו מספיק קרדיטים לקריאות נוספות. קריאות חינמיות חדשות יתחילו בחודש הבא. בעלים או מנהל יכולים לקנות קרדיטים בהגדרות השרת > אפליקציות Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "‏OpenBot לא יכול לקבל עכשיו קרדיטים לקריאות ל־{service}. יש לנסות שוב מאוחר יותר.",
   "error.backend.googleAppsMonthlyLimit":
@@ -472,6 +472,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "אפשר להכווין רק הודעות שבתור.",
   "error.backend.promptInactive": "ההנחיה הזו אינה פעילה עוד.",
   "error.backend.promptAnswerMismatch": "תשובה להנחיה אינה תואמת לשאלה פעילה.",
+  "error.backend.promptChoiceOnly": "השאלה הזו מקבלת רק את האפשרויות שברשימה. יש לענות באחת מהן.",
   "error.backend.uiBlockAnswerInvalid": "התשובה הזו אינה מתאימה לבלוק של הסוכן.",
   "error.backend.uiBlockActionNotAllowed": "רק בעל השרת או מנהל יכולים לבחור בפעולה הזו.",
   "error.backend.approvalInactive": "האישור הזה אינו פעיל עוד.",

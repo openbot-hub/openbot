@@ -431,6 +431,17 @@ click or key also times out after 150 s (#35846). Since trycua/cua#9434 the clic
 0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
 (`foreground_unavailable`). Run both scripts before you pin a newer driver.
 
+On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
+in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
+and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is
+black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The page
+picture of `get_browser_state` is correct also while the window is covered. After `bring_to_front`, the
+window picture stays blank until Chromium draws again, which took up to 1 s on Windows Server 2025. So the
+Windows agent instructions, and the turn note for a shared Windows computer, tell the agent to look at the
+picture first, to use these two ways, to try the last one twice, and never to send a blank picture. From
+0.84.0 the driver marks the accessibility tree of such a window as possibly stale, but not the picture.
+When a pinned driver also reports it for the picture, the rule can go.
+
 On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
@@ -507,6 +518,31 @@ HID report state and misses a press shorter than one report, so the daemon gets
 mirroir-mcp 50 ms for the same reason. A longer hold also suits an `NSButton` tracking loop, which
 the driver's own note says can miss a shorter one. When a driver release fixes the window routes,
 the rule can go.
+
+### Pictures while Windows is locked
+
+On Windows, the driver copies the area of a window from the screen when it cannot capture the window
+itself. It marks that picture with `screenshot_composited`. While Windows is locked, the copy can show
+the lock screen (#36280). No driver release checks the lock for a window picture, up to 0.84.1.
+
+Five driver tools can return a window picture: `get_window_state`, `run_steps`, `zoom`, `run_script`
+and `verify_state`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
+before a call to one of them and again at its answer. Electron also reports `locked` while the screen
+saver runs. When Windows is locked at one of the two times,
+`withoutLockedScreenPicture` (`src/main/cua-driver-locked-screen.ts`) does this:
+
+- It removes a marked picture with its size and file fields, and tells the agent that the computer is
+  locked. The window text and the snapshot stay. A read that has only the picture becomes an error.
+- It says that a file from `screenshot_out_file` has the same problem. It does not delete the file.
+- It removes each picture of `zoom`, `run_script` and `verify_state`, because the driver gives these
+  no mark. The text and the result of a script or a check stay.
+
+Another picture with no mark shows the app's own pixels and stays. `get_desktop_state` and input do not
+change, so a scheduled check that reads window text continues on a locked computer. The tap runs on
+the computer that has the apps, so an agent on a joined server gets the same answer. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`. A newer driver can add a tool that returns a window
+picture: add it to `WINDOW_PICTURE_TOOLS` when you pin that driver. When a driver release refuses these pictures, the
+rule can go.
 
 ### Agents of a joined server
 
@@ -643,7 +679,11 @@ which the connection loses again, so the picture stays black or frozen (#11271).
 the frames that the browser decodes (`framesDecoded` of Moonlight's peer connection). Sunshine
 sends at least half the frame rate, also for a still screen, so no frame for 20 s is a stall, or
 60 s before the first frame, as the viewer's own stream check waits. The script judges only while
-the page shows, a peer connection is up, and the browser reports video. It then reports `error`
+the page shows, a peer connection is up, and the browser reports video. Chromium shows no
+`inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
+that can switch to the software encoder (see below) does not need video to stall. That stall comes
+after 40 s, not 60 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
+before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
 When Moonlight already reported its own error, such as for a host that stopped, the script stays
 quiet, so that text stays and the quality does not change. In the desktop app and the browser, a
@@ -654,8 +694,16 @@ from its menu. A Windows host lets Sunshine pick a hardware encoder, and some ha
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows
 host, and that host does not use the software encoder yet, the text says that the next connection
-uses a different video setting, and the script sends `noPicture` with the `error` report. The host
-then writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
+uses a different video setting, and the script sends `noPicture` with the `error` report. Moonlight
+usually ends such a stream first: when it gets video packets but no key frame for 10 s, it stops
+with error -101, and the viewer reports "ConnectionTerminated with code -101" (#27537). Under the
+same conditions, the script then sends its own `noPicture` report after Moonlight's report, so the
+host and the viewer show the plain text and not the code. The streamer then closes its peer, and 15 s
+later Moonlight would report "Changing Peer State to failed" over that text. So after -101 the script
+closes the peers of the viewer, which gives no such report. After a `noPicture` report for a stall, a
+later Moonlight error does the same and the script sends the plain text again. For a `noPicture` report, the script tells
+the parent page only after the host answered, so the marker is saved before the user can click
+Retry. On a `noPicture` report, the host writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
 state folder. Retry closes the only session, so the runtime stops, and the next Sunshine start
 writes `encoder = software`. The expiry lets a host go back to the hardware encoder after a false
 alarm, such as a slow link, or after a driver update. With more than one session, the host does not

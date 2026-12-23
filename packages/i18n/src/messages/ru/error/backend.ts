@@ -337,7 +337,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} остановлен: этот сервер использовал месячный лимит кредитов на приложения Google. Владелец или администратор может изменить лимит в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} остановлен: у этого сервера недостаточно кредитов для новых вызовов приложений Google. Владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
+    "{service} остановлен: этот сервер использовал бесплатные вызовы приложений Google за этот месяц, и у него недостаточно кредитов для новых. Новые бесплатные вызовы появятся в следующем месяце. Владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot сейчас не может получить кредиты для вызовов {service}. Повторите попытку позже.",
   "error.backend.googleAppsMonthlyLimit":
@@ -511,6 +511,8 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Перенаправить можно только сообщения из очереди.",
   "error.backend.promptInactive": "Этот запрос уже не актуален.",
   "error.backend.promptAnswerMismatch": "Ответ на запрос не соответствует активному вопросу.",
+  "error.backend.promptChoiceOnly":
+    "На этот вопрос можно ответить только одним из предложенных вариантов. Выберите один из них.",
   "error.backend.uiBlockAnswerInvalid": "Этот ответ не подходит для блока агента.",
   "error.backend.uiBlockActionNotAllowed": "Выбрать это действие может только владелец или администратор сервера.",
   "error.backend.approvalInactive": "Это разрешение больше не активно.",

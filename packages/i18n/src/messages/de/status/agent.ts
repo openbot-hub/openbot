@@ -111,6 +111,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "Den Workflow {title} mit seinen Ausführungen und Versionen löschen. Seine offenen Schritte werden beendet.",
   "status.agent.deleteAgents": "{agents} mit ihren Chats und Dateien löschen. Das lässt sich nicht rückgängig machen.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "{agents} mit ihren Chats, Dateien und dem Anbieterverlauf löschen. Codex archiviert seine Chats nur, und ein Teil des Anbieterverlaufs kann bleiben. Das lässt sich nicht rückgängig machen.",
   "status.agent.nearSignatureReceived": "OpenBot hat die Signatur erhalten. Du kannst diesen Tab schließen.",
   "status.agent.nearSignatureUnknown": "OpenBot wartet nicht auf diese Signatur. Starte sie in OpenBot erneut.",
   "status.agent.nearPayment": "{amount} {symbol} aus der Krypto-Wallet an {recipient} zahlen, für {domain}: {reason}",

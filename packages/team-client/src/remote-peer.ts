@@ -437,11 +437,11 @@ interface PendingRequest {
 }
 
 interface PeerState {
-  generation: number;
   hostId: string;
   hostPublicKey: string;
   sessionId: string;
   ticket: string;
+  handshakeTicket: string | null;
   resumeToken: string | null;
   resumeFrom: string | null;
   signalUrl: string;
@@ -1250,11 +1250,11 @@ export function createRemoteTeamPeer(
       const usableSocket = preparedSocket && expectedSignalUrl === bootstrap.signalUrl ? preparedSocket : null;
       if (preparedSocket && !usableSocket) preparedSocket.close();
       const state: PeerState = {
-        generation: currentGeneration,
         hostId,
         hostPublicKey,
         sessionId: bootstrap.sessionId,
         ticket: bootstrap.ticket,
+        handshakeTicket: null,
         resumeToken: null,
         resumeFrom: null,
         signalUrl: bootstrap.signalUrl,
@@ -2095,11 +2095,13 @@ export function createRemoteTeamPeer(
       state.binding = binding;
       yield* refreshExpiringTicket(state, actions);
       if (state.closed || peer !== state || state.binding !== binding) return;
+      const ticket = state.ticket;
+      state.handshakeTicket = ticket;
       const transcript = yield* peerDecode(() =>
         teamProtocolV2AuthenticationTranscript({
           hostId: state.hostId,
           sessionId: state.sessionId,
-          ticket: state.ticket,
+          ticket,
           clientPublicKey: state.clientPublicKey,
           clientNonce: state.clientNonce,
           clientFingerprint: binding.clientFingerprint,
@@ -2114,7 +2116,7 @@ export function createRemoteTeamPeer(
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "auth-init",
-            ticket: state.ticket,
+            ticket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             signature: bytesToBase64Url(signature),
@@ -2343,14 +2345,14 @@ export function createRemoteTeamPeer(
   function handleAuthenticationFrameEffect(state: PeerState, frame: TeamProtocolV2AuthFrame) {
     return Effect.fn("RemotePeer.handleAuthenticationFrame")(function* () {
       if (frame.type === "auth-ready") {
-        if (!state.binding || frame.clientNonce !== state.clientNonce)
+        const { binding, handshakeTicket } = state;
+        if (!binding || handshakeTicket === null || frame.clientNonce !== state.clientNonce)
           return yield* new RemotePeerError({ message: "Host authentication did not match." });
-        const binding = state.binding;
         const transcript = yield* peerDecode(() =>
           teamProtocolV2AuthenticationTranscript({
             hostId: state.hostId,
             sessionId: state.sessionId,
-            ticket: state.ticket,
+            ticket: handshakeTicket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             hostNonce: frame.hostNonce,
@@ -2554,8 +2556,7 @@ export function createRemoteTeamPeer(
                   providerManyAccountsV2: true,
                 }),
               )
-            : // A caller names a provider and model on agent creation only when the host advertises
-              yield* peerDecode(() =>
+            : yield* peerDecode(() =>
                 encodeTeamProtocolV10WebRtcHttpRequest(method, path, body, {
                   preserveSemanticTags: true,
                   agentCreateModel: true,

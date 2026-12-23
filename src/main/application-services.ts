@@ -985,7 +985,6 @@ export interface ApplicationServices extends RemoteSessionServices {
   eventsRuntime: HostEventsRuntime;
   webhookPrincipal: () => string | null;
   serverMode: ServerMode | null;
-  customProviders: CustomProviderStore;
   customProviderChanges: CustomProviderChanges;
   customAgentChanges: CustomAgentChanges;
   acpRegistry: AcpRegistry;
@@ -1065,6 +1064,12 @@ interface MessagingServicesContext {
   readHostId: () => string | null;
   issueGitHubRoute: (hostId: string) => Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
   openLink: (url: string) => Promise<void>;
+}
+
+function voiceModelDirectory(name: string, developmentName = name): string {
+  return app.isPackaged
+    ? join(app.getPath("userData"), "runtimes", name)
+    : resolve(".openbot-build/voice", developmentName);
 }
 
 function resolveSessionProxy(url: string): Effect.Effect<string> {
@@ -1760,6 +1765,11 @@ export async function createApplicationServices({
       return hostId ? centralAuth.hostSiteCredential(hostId) : null;
     },
     (siteId) => dashboardPages.clearPublicationForSite(siteId),
+    {
+      hostId: () => teamStore.getIdentity()?.serverId ?? null,
+      register: () => host.register(),
+      warn: (message, cause) => logger.warn(message, toLogValue(cause)),
+    },
   );
   const billing = new BillingDesktopService(centralAuth, openLink);
   const referral = new ReferralDesktopService(centralAuth, openLink);
@@ -2561,6 +2571,7 @@ export async function createApplicationServices({
     !cuaDriverDrivesWayland(process.platform) &&
     !hasSeparateAgentDisplay(process.platform);
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
+  const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
   const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
   const cuaDriverDrawsCursor =
     agentsShareDisplay &&
@@ -2570,7 +2581,14 @@ export async function createApplicationServices({
     (await Effect.runPromise(waylandLayerShellAvailable(process.env)));
   const computerUseCursorShows = drawsComputerUseHighlight || cuaDriverDrawsCursor;
   const cuaDriver = new CuaDriverRuntime({
-    actionTap: new CuaDriverActionTap(Date.now, undefined, compactScreenshot, computerUseForegroundInput),
+    actionTap: new CuaDriverActionTap(
+      Date.now,
+      undefined,
+      compactScreenshot,
+      computerUseForegroundInput,
+      process.platform,
+      process.platform === "win32" ? screenLocked : undefined,
+    ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,
     commandAlias: cuaDriverCommandAlias({
@@ -4847,7 +4865,7 @@ export async function createApplicationServices({
       }),
     remoteDesktopStateDirectory: join(app.getPath("userData"), "remote-desktop-runtime"),
     getRemoteDesktopRuntimeCredentials: () => Effect.succeed(remoteDesktopRuntimeCredentials),
-    remoteDesktopScreenLocked: () => powerMonitor.getSystemIdleState(1) === "locked",
+    remoteDesktopScreenLocked: screenLocked,
     wakeRemoteDesktopScreen: () => {
       execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
     },
@@ -5529,36 +5547,16 @@ export async function createApplicationServices({
   const voice = new VoiceTranscriptionService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
     modelDirectories: {
-      "parakeet-tdt-0.6b-v3": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", PARAKEET_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice/model"),
-      "parakeet-unified-en-0.6b": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", PARAKEET_UNIFIED_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", PARAKEET_UNIFIED_MODEL_DIRECTORY),
-      "bark-3.0-plus": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", BARK_PLUS_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", BARK_PLUS_MODEL_DIRECTORY),
-      "whisper-turbo": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", WHISPER_TURBO_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", WHISPER_TURBO_MODEL_DIRECTORY),
-      "cohere-transcribe-03-2026": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", COHERE_TRANSCRIBE_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", COHERE_TRANSCRIBE_MODEL_DIRECTORY),
-      "parakeet-ultra": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", PARAKEET_ULTRA_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", PARAKEET_ULTRA_MODEL_DIRECTORY),
-      "qwen3-asr-0.6b": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", QWEN3_ASR_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", QWEN3_ASR_MODEL_DIRECTORY),
-      "sense-voice-small": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", SENSE_VOICE_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", SENSE_VOICE_MODEL_DIRECTORY),
-      "zipformer-thai": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", ZIPFORMER_THAI_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", ZIPFORMER_THAI_MODEL_DIRECTORY),
-      "lomasub-open": app.isPackaged
-        ? join(app.getPath("userData"), "runtimes", LOMASUB_OPEN_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", LOMASUB_OPEN_MODEL_DIRECTORY),
+      "parakeet-tdt-0.6b-v3": voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model"),
+      "parakeet-unified-en-0.6b": voiceModelDirectory(PARAKEET_UNIFIED_MODEL_DIRECTORY),
+      "bark-3.0-plus": voiceModelDirectory(BARK_PLUS_MODEL_DIRECTORY),
+      "whisper-turbo": voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY),
+      "cohere-transcribe-03-2026": voiceModelDirectory(COHERE_TRANSCRIBE_MODEL_DIRECTORY),
+      "parakeet-ultra": voiceModelDirectory(PARAKEET_ULTRA_MODEL_DIRECTORY),
+      "qwen3-asr-0.6b": voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY),
+      "sense-voice-small": voiceModelDirectory(SENSE_VOICE_MODEL_DIRECTORY),
+      "zipformer-thai": voiceModelDirectory(ZIPFORMER_THAI_MODEL_DIRECTORY),
+      "lomasub-open": voiceModelDirectory(LOMASUB_OPEN_MODEL_DIRECTORY),
     },
     preferences: voicePreferences,
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
@@ -5587,9 +5585,7 @@ export async function createApplicationServices({
   await runCauseEffect(xaiSpeechKeys.load());
   const speech = new VoiceSpeechService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectory: app.isPackaged
-      ? join(app.getPath("userData"), "runtimes", SUPERTONIC_MODEL_DIRECTORY)
-      : resolve(".openbot-build/voice", SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
     preferences: speechPreferences,
     spawnHost: spawnVoiceSpeechHost,
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -6119,7 +6115,6 @@ export async function createApplicationServices({
     eventsRuntime,
     webhookPrincipal,
     serverMode,
-    customProviders,
     customProviderChanges,
     customAgentChanges,
     acpRegistry,

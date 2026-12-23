@@ -588,6 +588,17 @@ export function lateAnswerText(questions: AgentPromptQuestion[], answers: Record
     .join("\n\n");
 }
 
+export function choiceKey(text: string): string {
+  return text.trim().toLowerCase();
+}
+
+export function answersOutsideChoices(params: unknown, answers: Readonly<Record<string, readonly string[]>>): boolean {
+  const choices = new Set(getArray(params, "onlyChoices").filter(isString).map(choiceKey));
+  return (
+    choices.size > 0 && Object.values(answers).some((values) => values.some((value) => !choices.has(choiceKey(value))))
+  );
+}
+
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   if (Object.keys(answers).length === 0) return "";
   if (questions.some((question) => answerValues(answers, question.id).length > 0)) return "";

@@ -353,7 +353,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} est arrêté : ce serveur a utilisé sa limite mensuelle de crédits pour les apps Google. Un propriétaire ou un administrateur peut modifier la limite dans Paramètres du serveur > Apps Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} est arrêté : ce serveur n'a pas assez de crédits pour d'autres appels aux apps Google. Un propriétaire ou un administrateur peut acheter des crédits dans Paramètres du serveur > Apps Google.",
+    "{service} est arrêté : ce serveur a utilisé ses appels gratuits aux apps Google pour ce mois et n'a pas assez de crédits pour d'autres appels. De nouveaux appels gratuits seront disponibles le mois prochain. Un propriétaire ou un administrateur peut acheter des crédits dans Paramètres du serveur > Apps Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot ne peut pas obtenir de crédits pour les appels à {service} pour le moment. Réessayez plus tard.",
   "error.backend.googleAppsMonthlyLimit":
@@ -533,6 +533,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Seuls les messages en file d’attente peuvent orienter le tour.",
   "error.backend.promptInactive": "Cette question n’est plus active.",
   "error.backend.promptAnswerMismatch": "Une réponse ne correspond à aucune question active.",
+  "error.backend.promptChoiceOnly": "Cette question n’accepte que les choix proposés. Répondez par l’un d’eux.",
   "error.backend.approvalInactive": "Cette approbation n’est plus active.",
   "error.backend.feedbackNeedsPhone":
     "Seule l'app OpenBot du téléphone peut envoyer ce rapport, car elle ajoute la version et le journal d'assistance du téléphone. Ouvre cette discussion sur le téléphone. Si tu y vois ce message, mets à jour l'app du téléphone.",

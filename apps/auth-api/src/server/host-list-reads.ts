@@ -65,7 +65,7 @@ export class HostListReads {
     if (!host) return { ...(await withD1ReplicaReads(main, mainBookmark, handle)), hostBookmark: null };
     const changes = this.#changes;
     const start = this.#start(client);
-    const { value, bookmarks } = await withD1ReplicaReadsOn(
+    const { value, bookmarks, primaryReads } = await withD1ReplicaReadsOn(
       [
         { source: main, bookmark: mainBookmark, unbookmarked: "first-unconstrained" },
         { source: host, bookmark: start.bookmark, unbookmarked: start.unbookmarked },
@@ -73,7 +73,7 @@ export class HostListReads {
       handle,
     );
     const hostBookmark = bookmarks[1] ?? null;
-    if (start.settles && hostBookmark !== null) {
+    if ((start.settles || primaryReads[1]) && hostBookmark !== null) {
       this.#bookmark = newerAccountBookmark(this.#bookmark, hostBookmark);
       if (changes === this.#changes) this.#state = "settled";
     }

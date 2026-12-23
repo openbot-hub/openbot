@@ -3054,7 +3054,6 @@ try {
         service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
       );
       const since = events.length;
-      const before = turns().length;
       const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: `${form} work` }));
       const deliveryId = receipt.deliveries[0]?.id;
       assert.ok(deliveryId, "The message has a delivery.");
@@ -3063,7 +3062,8 @@ try {
         "the message to wait for the reset",
         () => mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       );
-      assert.equal(turns().length - before, 1, "The refused turn ran once.");
+      const refused = turns().filter((turn) => turn.input.includes(`${form} work`));
+      assert.equal(refused.length, 1, "The refused turn ran once.");
       assert.deepEqual(errorsFor(agent.id, since), [], "No error shows.");
       return { status: mailbox.getDelivery(deliveryId)?.delivery.status };
     });

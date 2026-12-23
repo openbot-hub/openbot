@@ -621,6 +621,7 @@ export class TurnLifecycle {
   readonly #contextFullTurns = new Set<string>();
   readonly #turnRetries = new Map<string, number>();
   readonly #retriedAnswers = new Map<string, Set<string>>();
+  readonly #failedAttempts = new Map<string, string>();
   readonly #lastTurnItems = new Map<string, string>();
   readonly #capacityNotices = new Set<string>();
   readonly #retryNotices = new Set<string>();
@@ -990,6 +991,7 @@ export class TurnLifecycle {
     this.#contextFullTurns.clear();
     this.#turnRetries.clear();
     this.#retriedAnswers.clear();
+    this.#failedAttempts.clear();
     this.#lastTurnItems.clear();
     this.#capacityNotices.clear();
     this.#retryNotices.clear();
@@ -1063,7 +1065,7 @@ export class TurnLifecycle {
       if (turn.client !== client) continue;
       this.#runningTurns.delete(turnId);
       this.#turnRetries.delete(turnId);
-      this.#retriedAnswers.delete(turnId);
+      this.#forgetRetries(turnId);
       this.#lastTurnItems.delete(turnId);
       this.#capacityNotices.delete(turnId);
       this.#retryNotices.delete(turnId);
@@ -2851,6 +2853,7 @@ export class TurnLifecycle {
         this.#compaction.threadTurnEnded(threadId);
         if (this.#compaction.isCompactionTurn(threadId, turnId)) {
           this.#runningTurns.delete(turnId);
+          this.#forgetItemTurns(turnId);
           this.#compaction.finish(agentId, threadId, status);
           return;
         }
@@ -3406,6 +3409,16 @@ export class TurnLifecycle {
     this.#retriedAnswers.set(turnId, (this.#retriedAnswers.get(turnId) ?? new Set<string>()).add(answer.id));
   }
 
+  isFailedAttempt(messageId: string): boolean {
+    return this.#failedAttempts.has(messageId);
+  }
+
+  #forgetRetries(turnId: string): void {
+    this.#retriedAnswers.delete(turnId);
+    for (const [messageId, attemptTurnId] of this.#failedAttempts)
+      if (attemptTurnId === turnId) this.#failedAttempts.delete(messageId);
+  }
+
   #dropRetriedAnswers(agentId: string, snapshot: ConversationSnapshot, turnId: string, replacementId: string): void {
     const retried = this.#retriedAnswers.get(turnId);
     if (!retried || (retried.size === 1 && retried.has(replacementId))) return;
@@ -3425,7 +3438,7 @@ export class TurnLifecycle {
       agentId,
       threadId,
       activeTurnId: snapshot.activeTurnId,
-      changedMessages: [],
+      changedMessages: snapshot.messages.filter((message) => message.id === replacementId),
       deletedMessageIds: replaced,
       eventType: "conversation.retried-answer-replaced",
       detail: { turnId, messageIds: replaced },
@@ -3903,7 +3916,7 @@ export class TurnLifecycle {
       this.#turnCauses.delete(turnId);
       const needsFreshSession = this.#freshSessionTurns.delete(turnId);
       this.#turnRetries.delete(turnId);
-      this.#retriedAnswers.delete(turnId);
+      this.#forgetRetries(turnId);
       this.#lastTurnItems.delete(turnId);
       this.#capacityNotices.delete(turnId);
       this.#retryNotices.delete(turnId);
@@ -4025,6 +4038,7 @@ export class TurnLifecycle {
             },
           );
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
+        this.#forgetItemTurns(turnId);
         return;
       }
       const answeredBeforeRefusal = runsAgainAfterRefusal
@@ -4181,7 +4195,7 @@ export class TurnLifecycle {
         markIncompleteMediaGeneration(message, message.status);
       }
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
-      for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+      this.#forgetItemTurns(turnId);
       if (resumed) {
         const steps = running?.acted ? (yield* continuedWork).workSteps : "";
         if (steps)
@@ -4876,7 +4890,7 @@ export class TurnLifecycle {
     this.#runningTurns.delete(turnId);
     this.#turnPlanMarks.delete(turnId);
     this.#turnRetries.delete(turnId);
-    this.#retriedAnswers.delete(turnId);
+    this.#forgetRetries(turnId);
     this.#lastTurnItems.delete(turnId);
     this.#capacityNotices.delete(turnId);
     this.#retryNotices.delete(turnId);
@@ -4957,7 +4971,8 @@ export class TurnLifecycle {
         origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
       });
     }).pipe(Effect.catchCause(report));
-    for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+    this.#forgetItemTurns(turnId);
+    this.#forgetTurnState(turnId);
     this.#skippedWelcomes.delete(turnId);
     if (runningThreadId && this.#conversation.isRoutineSession(runningThreadId))
       yield* this.#closeRoutineSession(runningThreadId, !this.#subagentsWork(agentId, turnId));
@@ -5029,6 +5044,23 @@ export class TurnLifecycle {
     });
     yield* this.#hooks.dropRefusedSession(agentId, threadId, images);
   });
+
+  #forgetItemTurns(turnId: string): void {
+    for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
+  }
+
+  #forgetTurnState(turnId: string): void {
+    this.#turnErrors.delete(turnId);
+    this.#turnCauses.delete(turnId);
+    this.#freshSessionTurns.delete(turnId);
+    this.#limitedTurns.delete(turnId);
+    this.#backupWaitTurns.delete(turnId);
+    this.#failoverTurns.delete(turnId);
+    this.#compactionFailures.delete(turnId);
+    this.#contextFullTurns.delete(turnId);
+    this.#noUpdateTurns.delete(turnId);
+    this.#taskStartTurns.delete(turnId);
+  }
 
   #markEnded(turnId: string): void {
     this.#endedTurns.add(turnId);
@@ -5526,8 +5558,13 @@ export class TurnLifecycle {
     if (isString(item.phase)) message.itemType = item.phase;
     message.status = completed ? "completed" : "streaming";
     this.#itemTurns.set(item.id, turnId);
+    const held = this.#holdsQuietAnswer(agentId, threadId, threadId, turnId, snapshot, message, fresh);
+    if (item.failedAttempt === true) this.#failedAttempts.set(item.id, turnId);
+    else this.#failedAttempts.delete(item.id);
+    const replacedAnswerIds = getArray(item, "replacedAnswerIds").filter(isString);
+    if (replacedAnswerIds.length > 0) this.#retriedAnswers.set(turnId, new Set(replacedAnswerIds));
     if (completed && isReplyAnswer(message)) this.#dropRetriedAnswers(agentId, snapshot, turnId, item.id);
-    if (this.#holdsQuietAnswer(agentId, threadId, threadId, turnId, snapshot, message, fresh)) return;
+    if (held) return;
     this.#conversation.emitConversation(snapshot);
   });
 

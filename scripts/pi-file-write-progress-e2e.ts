@@ -5,8 +5,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import {
   type AppServerNotification,
@@ -16,7 +14,12 @@ import {
   type ResponseDecoder,
 } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { installFakeAgent, waitForProvider, writeProviderReport } from "./provider-fakes/host";
+import {
+  idleAgentBrowser as browser,
+  installFakeAgent,
+  waitForProvider,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-file-write-progress-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-file-write-progress-"));
@@ -103,28 +106,6 @@ class OpenRouterStandIn extends EventEmitter<ClientEvents> implements AgentClien
     this.#real.respondError(id, error);
   }
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 type Progress = Extract<AgentEvent, { type: "turn-progress" }>;
 

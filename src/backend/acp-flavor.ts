@@ -227,6 +227,7 @@ export interface AcpFlavor {
   mcpServersLoadWithSession?: true;
   mcpConnectLimitMs?: number;
   mcpListedBeforeOpenReply?: true;
+  openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined";
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
@@ -513,6 +514,10 @@ function hermesGatewayLost(error: unknown): boolean {
   );
 }
 
+function hermesOpenWaitEnded(error: unknown): boolean {
+  return error instanceof RequestError && error.code === -32603 && isRecord(error.data) && error.data.details === "";
+}
+
 function hermesRefusal(error: unknown): boolean {
   return (
     error instanceof RequestError &&
@@ -609,6 +614,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
   mcpListedBeforeOpenReply: true,
+  openWaitEnded: hermesOpenWaitEnded,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
   subagentTools: ["delegate_task"],
@@ -887,6 +893,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
     sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
     mcpListedBeforeOpenReply: true,
+    openWaitEnded: hermesOpenWaitEnded,
     setsConfigOnlyOnChange: true,
     resendsAnswer: true,
     turnFailure: (

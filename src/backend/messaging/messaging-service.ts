@@ -200,6 +200,7 @@ interface PendingApproval {
   accept: string;
   decline: string;
   posting: boolean;
+  resolved: boolean;
 }
 
 const FATAL_STATES = new Set<MessagingConnectionState>(["invalid_token", "removed"]);
@@ -216,6 +217,7 @@ const SETTLE_RETRY_MS = 60_000;
 const FINAL_POST_ATTEMPTS = 5;
 const RECEIVE_NAME_DEADLINE_MS = 5_000;
 const RECEIVE_CONTEXT_DEADLINE_MS = 5_000;
+const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 
@@ -745,6 +747,20 @@ export class MessagingService {
       if (this.#whatsapp?.everyMessageGroup(connectionId, target.platformChannelId)) return Effect.succeed(false);
     }
     return Effect.isSuccess(live.adapter.react(target, messageId, reaction, true));
+  }
+
+  #handled(activity: MessagingActivity, target: MessageTarget): boolean {
+    if (activity.type !== "finished") return false;
+    const { connectionId, linkId } = activity.link;
+    const adapter = this.#live.get(connectionId)?.adapter;
+    const posted = activity.posts.some(
+      (post) =>
+        post.connectionId === connectionId &&
+        (adapter?.placeId?.(post.platformChannelId) ?? post.platformChannelId) === target.platformChannelId,
+    );
+    return (
+      posted || (activity.origin !== null && this.#threads.handedToTeammate(linkId, activity.origin.platformMessageId))
+    );
   }
 
   #quietEnd(connectionId: string, target: MessageTarget): boolean {
@@ -1888,6 +1904,7 @@ export class MessagingService {
   ) {
     const paths: string[] = [];
     const skipped = new Map<InboundFile, string>();
+    const deadline = Date.now() + DOWNLOAD_DEADLINE_MS;
     let total = 0;
     for (const [index, file] of files.entries()) {
       if (paths.length >= INPUT_LIMITS.attachments) {
@@ -1904,7 +1921,13 @@ export class MessagingService {
           const destination = join(staging, String(index), basename(file.name) || "file");
           yield* adapter
             .download(file, destination, Math.min(ATTACHMENT_LIMITS.fileBytes, ATTACHMENT_LIMITS.totalBytes - total))
-            .pipe(toMessagingOperationFailed);
+            .pipe(
+              toMessagingOperationFailed,
+              Effect.timeoutOrElse({
+                duration: Math.max(0, deadline - Date.now()),
+                orElse: () => Effect.fail(new MessagingOperationFailed({ cause: new Error("download_timeout") })),
+              }),
+            );
           return destination;
         }),
       );
@@ -2341,6 +2364,7 @@ export class MessagingService {
       groupFailure ? { ...activity, reason: null } : activity,
       (onlyThisMessage) =>
         this.#delegatedStatus(activity.link.linkId, activity.origin?.platformMessageId ?? null, onlyThisMessage),
+      () => this.#handled(activity, target),
       this.#quietEnd(activity.link.connectionId, target),
       this.#withoutNotice(activity.link.connectionId, target),
       live !== undefined,
@@ -2675,6 +2699,7 @@ export class MessagingService {
       accept,
       decline,
       posting: false,
+      resolved: false,
     };
     this.#approvals.set(accept, pending);
     this.#approvals.set(decline, pending);
@@ -2720,6 +2745,7 @@ export class MessagingService {
           }),
         ),
       );
+    if (pending.resolved) yield* this.#showAnsweredOnHost(pending);
   });
 
   readonly #approvalResolved = Effect.fn("MessagingService.approvalResolved")(function* (
@@ -2730,11 +2756,18 @@ export class MessagingService {
     const pending = entries[0]?.[1];
     for (const [key] of entries) this.#approvals.delete(key);
     if (!pending || pending.answered) return;
+    pending.resolved = true;
+    yield* this.#showAnsweredOnHost(pending);
+  });
+
+  readonly #showAnsweredOnHost = Effect.fn("MessagingService.showAnsweredOnHost")(function* (
+    this: MessagingService,
+    pending: PendingApproval,
+  ) {
     const live = this.#live.get(pending.connectionId);
-    const messageId = pending.messageId;
-    if (!messageId || !live) return;
+    if (!pending.messageId || !live) return;
     yield* live.adapter
-      .edit(pending.target, messageId, {
+      .edit(pending.target, pending.messageId, {
         text: `${pending.text}\n${this.#translate("status.messaging.answeredOnHost")}`,
       })
       .pipe(toMessagingOperationFailed);
@@ -3105,6 +3138,7 @@ function cleanStatusTexts(texts?: Partial<MessagingStatusTexts>): MessagingStatu
 function finalPost(
   activity: Exclude<MessagingActivity, { type: "started" | "progress" }>,
   delegated: (onlyThisMessage: boolean) => string | null,
+  handled: () => boolean,
   quiet: boolean,
   answerOnly: boolean,
   sendsFiles: boolean,
@@ -3144,7 +3178,9 @@ function finalPost(
       : null;
   if (quietHandoff) return { answer: false, text: quietHandoff, status: "delegated", reaction };
   if (activity.answer && isQuietAnswer(activity.answer) && whatsapp)
-    return { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };
+    return reacts && handled()
+      ? { answer: false, text: "", reaction }
+      : { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };
   if (
     activity.answer &&
     (isQuietAnswer(activity.answer) || (activity.teammateRequest && RESULT_REPORT.test(activity.answer)))

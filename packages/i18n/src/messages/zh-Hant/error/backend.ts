@@ -289,7 +289,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此伺服器已用完本月 Google 應用的點數上限。所有者或管理員可以在「伺服器設定 > Google 應用」中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此伺服器的點數不足，無法繼續呼叫 Google 應用。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
+    "{service} 已停止：此伺服器已用完本月 Google 應用的免費呼叫，且點數不足，無法繼續呼叫。新的免費呼叫將於下個月開始。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 現在無法取得 {service} 呼叫所需的點數。請稍後重試。",
   "error.backend.googleAppsMonthlyLimit": "此伺服器本月已沒有付費的 Google 應用呼叫。請新增點數，然後重試。",
   "error.backend.googleCalendarWithheld":
@@ -444,6 +444,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "只有排隊中的訊息可以引導。",
   "error.backend.promptInactive": "此提示已失效。",
   "error.backend.promptAnswerMismatch": "提示的回答與目前有效的問題不匹配。",
+  "error.backend.promptChoiceOnly": "該問題只接受列出的選項。用其中一個選項來回答。",
   "error.backend.uiBlockAnswerInvalid": "該回答不適用於助手的這個區塊。",
   "error.backend.uiBlockActionNotAllowed": "只有伺服器所有者或管理員可以選擇此操作。",
   "error.backend.approvalInactive": "該批准已不再有效。",

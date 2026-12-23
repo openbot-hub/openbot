@@ -271,44 +271,16 @@ export function ConnectorDetailPanel(
   return (
     <Switch>
       <Match when={github()}>
-        {(detail) => (
-          <GitHubConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <GitHubConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={onePassword()}>
-        {(detail) => (
-          <OnePasswordConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <OnePasswordConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={bitwarden()}>
-        {(detail) => (
-          <BitwardenConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <BitwardenConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={protonPass()}>
-        {(detail) => (
-          <ProtonPassConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <ProtonPassConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={workspace()}>
         {(detail) => (
@@ -317,30 +289,15 @@ export function ConnectorDetailPanel(
             platform={detail().id}
             setup={props.setup}
             tagline={props.tagline}
-            intro={props.intro}
             details={props.details}
           />
         )}
       </Match>
       <Match when={telegram()}>
-        {(detail) => (
-          <TelegramIntegrationPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <TelegramIntegrationPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={whatsapp()}>
-        {(detail) => (
-          <WhatsAppConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <WhatsAppConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
     </Switch>
   );

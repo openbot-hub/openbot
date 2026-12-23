@@ -290,7 +290,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้ใช้ขีดจำกัดเครดิตรายเดือนสำหรับแอป Google ครบแล้ว เจ้าของหรือผู้ดูแลระบบเปลี่ยนขีดจำกัดได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
   "error.backend.googleAppsNoCredits":
-    "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้มีเครดิตไม่พอสำหรับการเรียกแอป Google เพิ่ม เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
+    "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้ใช้การเรียกแอป Google ฟรีของเดือนนี้ครบแล้ว และมีเครดิตไม่พอสำหรับการเรียกเพิ่ม การเรียกฟรีใหม่จะเริ่มเดือนหน้า เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
   "error.backend.googleAppsCreditsUnavailable": "ตอนนี้ OpenBot รับเครดิตสำหรับการเรียก {service} ไม่ได้ โปรดลองอีกครั้งภายหลัง",
   "error.backend.googleAppsMonthlyLimit": "เซิร์ฟเวอร์นี้ไม่มีการเรียกแอป Google แบบชำระเงินเหลือในเดือนนี้ เพิ่มเครดิต แล้วลองอีกครั้ง",
   "error.backend.googleCalendarWithheld":
@@ -463,6 +463,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "ปรับทิศทางได้เฉพาะข้อความในคิวเท่านั้น",
   "error.backend.promptInactive": "คำถามนี้ไม่ได้ใช้งานอยู่แล้ว",
   "error.backend.promptAnswerMismatch": "คำตอบไม่ตรงกับคำถามที่ใช้งานอยู่",
+  "error.backend.promptChoiceOnly": "คำถามนี้รับเฉพาะตัวเลือกที่แสดงไว้ ให้ตอบด้วยหนึ่งในตัวเลือกเหล่านั้น",
   "error.backend.uiBlockAnswerInvalid": "คำตอบนี้ไม่ตรงกับบล็อกของเอเจนต์",
   "error.backend.uiBlockActionNotAllowed": "เฉพาะเจ้าของเซิร์ฟเวอร์หรือผู้ดูแลเท่านั้นที่เลือกการดำเนินการนี้ได้",
   "error.backend.approvalInactive": "การอนุมัตินี้ไม่ได้ใช้งานอยู่แล้ว",

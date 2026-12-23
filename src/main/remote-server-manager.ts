@@ -25,7 +25,6 @@ import type {
   DirectConversationPage,
   DirectConversationPageAnchor,
   DirectConversationReadState,
-  DirectConversationSnapshot,
   DirectMessage,
   DirectMessageRealtimeEvent,
   DirectThreadSummary,
@@ -198,7 +197,6 @@ import {
   decodeConversationWithReadState,
   decodeDirectConversationPage,
   decodeDirectConversationReadState,
-  decodeDirectConversationSnapshot,
   decodeDirectMessage,
   decodeDirectThreadSummaries,
 } from "./remote-conversation-decoding";
@@ -1648,6 +1646,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (!current) return;
       this.#clearServerConnectionState(serverId);
       if (forget) {
+        this.#syncedLevels.delete(serverId);
         this.#forgetPictures(serverId);
         yield* this.#store.remove(serverId);
       } else {
@@ -1852,6 +1851,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         yield* this.request(serverId, path, decodeVoid, { method: "POST" }).pipe(Effect.catch(() => Effect.void));
       }
       this.#clearServerConnectionState(serverId);
+      this.#syncedLevels.delete(serverId);
       this.#forgetPictures(serverId);
       yield* this.#store.remove(serverId);
       this.#emitChanged();
@@ -2288,13 +2288,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   listDirectThreads(serverId = this.#store.activeServerId): Effect.Effect<DirectThreadSummary[], RemoteWorkflowError> {
     return this.request(serverId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
-  }
-
-  readDirectConversation(
-    memberId: string,
-    serverId = this.#store.activeServerId,
-  ): Effect.Effect<DirectConversationSnapshot, RemoteWorkflowError> {
-    return this.request(serverId, TEAM_API_ROUTES.direct.conversation(memberId), decodeDirectConversationSnapshot);
   }
 
   readDirectConversationPage(
@@ -3227,6 +3220,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
       yield* this.#pictures.clear();
+      for (const server of this.#store.servers)
+        if (server.transport === "webrtc-v2") this.#syncedLevels.delete(server.id);
       if (!transport) return;
       yield* transport.forgetStoredSessions().pipe(
         Effect.andThen(() =>
@@ -3292,6 +3287,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     for (const serverId of removedHostIds) {
       yield* transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void));
       this.#clearServerConnectionState(serverId);
+      this.#syncedLevels.delete(serverId);
       this.#forgetPictures(serverId);
     }
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);

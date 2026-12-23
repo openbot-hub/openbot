@@ -32,6 +32,8 @@ export const messages = {
     "Sprawdź listę stron. Jeśli strony nie ma na liście, spróbuj wznowić tę samą publikację tam, gdzie została rozpoczęta, bez ponownego uruchamiania OpenBot. Niedokończone przesyłanie może zajmować miejsce przez maksymalnie {minutes} min. Inna publikacja może je wykorzystać wcześniej. {reason}",
   "error.site.hiddenUploadLimit":
     "Niedokończone przesyłanie zajmuje miejsce przez maksymalnie {minutes} min i nie widać go na liście stron. Aby je dokończyć, opublikuj ponownie te same pliki. {reason}",
+  "error.site.notListedHere":
+    "Ten serwer nie może znaleźć tej witryny. Może należeć do innego serwera lub innego konta OpenBot albo wygasła lub została usunięta. Poproś agenta na serwerze, który ją opublikował, lub opublikuj nową witrynę pod nowym adresem.",
   "error.site.serverLimit": {
     one: "Ten serwer osiągnął limit {count} aktywnej witryny. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",
     few: "Ten serwer osiągnął limit {count} aktywnych witryn. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",
