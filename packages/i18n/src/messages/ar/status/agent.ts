@@ -258,6 +258,7 @@ export const messages = {
     other: "أرشفة {count} سلسلة مكتملة؟",
   },
   "status.agent.archiveThreads.archive": "أرشفة",
+  "status.agent.archiveThreads.stillOpen": "ما زالت مفتوحة لأنها قيد الاستخدام مجددًا: {threads}",
   "status.agent.gmailSend.title": "هل تريد إرسال هذه الرسالة؟",
   "status.agent.gmailSend.from": "من",
   "status.agent.gmailSend.to": "إلى",

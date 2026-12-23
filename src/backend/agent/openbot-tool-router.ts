@@ -1917,6 +1917,13 @@ export class OpenBotToolRouter {
               ...(stayedOpen.length > 0 ? { notArchived: stayedOpen.join(", ") } : {}),
             });
           }),
+        lateNote: () => {
+          const archived = new Set(card.archiveThreads?.map(({ id }) => id));
+          const open = archiveThreads.flatMap(({ id, title }) => (archived.has(id) ? [] : [title]));
+          return open.length > 0
+            ? sourceText("status.agent.archiveThreads.stillOpen", { threads: open.join(", ") })
+            : "";
+        },
       },
     };
     this.#attention.surfaceUiBlock(client, request, card);

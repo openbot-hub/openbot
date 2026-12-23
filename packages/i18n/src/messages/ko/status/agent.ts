@@ -225,6 +225,7 @@ export const messages = {
   "status.agent.branchTitle": "분기된 채팅",
   "status.agent.archiveThreads.title": { other: "완료된 스레드 {count}개를 보관할까요?" },
   "status.agent.archiveThreads.archive": "보관",
+  "status.agent.archiveThreads.stillOpen": "다시 사용 중이어서 아직 열려 있음: {threads}",
   "status.agent.gmailSend.title": "이 이메일을 보낼까요?",
   "status.agent.gmailSend.from": "보낸 사람",
   "status.agent.gmailSend.to": "받는 사람",

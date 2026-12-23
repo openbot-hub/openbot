@@ -235,6 +235,7 @@ export const messages = {
   "status.agent.branchTitle": "分支聊天",
   "status.agent.archiveThreads.title": { other: "归档 {count} 个已完成的话题？" },
   "status.agent.archiveThreads.archive": "归档",
+  "status.agent.archiveThreads.stillOpen": "仍然打开，因为又在使用中：{threads}",
   "status.agent.gmailSend.title": "发送此邮件？",
   "status.agent.gmailSend.from": "发件人",
   "status.agent.gmailSend.to": "收件人",

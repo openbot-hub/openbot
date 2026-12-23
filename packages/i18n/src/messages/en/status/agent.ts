@@ -353,6 +353,7 @@ export const messages = defineMessages("status.agent", {
     other: "Archive {count} finished threads?",
   },
   "status.agent.archiveThreads.archive": "Archive",
+  "status.agent.archiveThreads.stillOpen": "Still open, because they are in use again: {threads}",
   "status.agent.gmailSend.title": "Send this email?",
   "status.agent.gmailSend.from": "From",
   "status.agent.gmailSend.to": "To",

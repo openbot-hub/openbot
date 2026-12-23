@@ -246,6 +246,7 @@ export const messages = {
     other: "להעביר לארכיון {count} שרשורים שהסתיימו?",
   },
   "status.agent.archiveThreads.archive": "העברה לארכיון",
+  "status.agent.archiveThreads.stillOpen": "עדיין פתוחים, כי הם שוב בשימוש: {threads}",
   "status.agent.gmailSend.title": "לשלוח את האימייל הזה?",
   "status.agent.gmailSend.from": "מאת",
   "status.agent.gmailSend.to": "אל",

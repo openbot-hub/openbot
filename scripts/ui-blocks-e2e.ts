@@ -1393,7 +1393,7 @@ try {
       ],
     });
     assert(spec);
-    const show = (turnId: string) => {
+    const show = (turnId: string, detachAfterMs?: number) => {
       const id = nextRequest++;
       const card: SurfacedUiBlock = {
         blockId: `block-${id}`,
@@ -1407,9 +1407,11 @@ try {
               card.archiveThreads = archiveThreads.slice(0, 1);
               return { status: "archived", count: "1" };
             }),
+          lateNote: () => "Still open: Morning brief",
         },
       };
-      registry.surfaceUiBlock(client, { id, method: "item/tool/call", params: { threadId: THREAD, turnId } }, card);
+      const request = { id, method: "item/tool/call", params: { threadId: THREAD, turnId } };
+      registry.surfaceUiBlock(client, detachAfterMs === undefined ? request : { ...request, detachAfterMs }, card);
       const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
       assert.deepEqual(message?.uiBlock?.archiveThreads, archiveThreads);
       return { id, message };
@@ -1422,6 +1424,22 @@ try {
     const cancelled = show("turn-archive-2");
     await answer(cancelled.id, asNewClient(spec, { actionId: "cancel" }), MEMBER);
     assert.deepEqual(cancelled.message?.uiBlock?.archiveThreads, archiveThreads);
+    lateAnswersOn = true;
+    try {
+      const lateText = async (turnId: string, actionId: string) => {
+        const late = show(turnId, 10);
+        await client.answered(late.id);
+        assert.equal(client.answers.get(late.id)?.value?.status, "waiting");
+        await answer(late.id, asNewClient(spec, { actionId }), MEMBER);
+        return lateAnswers.at(-1)?.text ?? "";
+      };
+      const approvedLate = await lateText("turn-archive-3", "archive");
+      assert.ok(approvedLate.endsWith("Archive\n\nStill open: Morning brief"), approvedLate);
+      const cancelledLate = await lateText("turn-archive-4", "cancel");
+      assert.ok(cancelledLate.endsWith("Cancel"), cancelledLate);
+    } finally {
+      lateAnswersOn = false;
+    }
   });
 
   await step("a malformed thread list never breaks a card", () => {

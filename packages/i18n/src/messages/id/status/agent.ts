@@ -363,6 +363,7 @@ export const messages = {
   "status.agent.branchTitle": "Cabang obrolan",
   "status.agent.archiveThreads.title": { other: "Arsipkan {count} utas yang selesai?" },
   "status.agent.archiveThreads.archive": "Arsipkan",
+  "status.agent.archiveThreads.stillOpen": "Masih terbuka karena sedang dipakai lagi: {threads}",
   "status.agent.gmailSend.title": "Kirim email ini?",
   "status.agent.gmailSend.from": "Dari",
   "status.agent.gmailSend.to": "Ke",

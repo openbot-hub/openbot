@@ -223,6 +223,7 @@ export const messages = {
   "status.agent.branchTitle": "分岐したチャット",
   "status.agent.archiveThreads.title": { other: "完了したスレッド {count} 件をアーカイブしますか?" },
   "status.agent.archiveThreads.archive": "アーカイブ",
+  "status.agent.archiveThreads.stillOpen": "再び使用中のため、開いたままです: {threads}",
   "status.agent.gmailSend.title": "このメールを送信しますか？",
   "status.agent.gmailSend.from": "差出人",
   "status.agent.gmailSend.to": "宛先",

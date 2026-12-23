@@ -225,6 +225,7 @@ export const messages = {
     other: "Biten {count} mesaj dizisi arşivlensin mi?",
   },
   "status.agent.archiveThreads.archive": "Arşivle",
+  "status.agent.archiveThreads.stillOpen": "Yeniden kullanıldıkları için hâlâ açık: {threads}",
   "status.agent.gmailSend.title": "Bu e-posta gönderilsin mi?",
   "status.agent.gmailSend.from": "Kimden",
   "status.agent.gmailSend.to": "Kime",

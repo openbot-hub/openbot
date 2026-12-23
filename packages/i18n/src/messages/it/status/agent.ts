@@ -234,6 +234,7 @@ export const messages = {
     other: "Archiviare {count} thread conclusi?",
   },
   "status.agent.archiveThreads.archive": "Archivia",
+  "status.agent.archiveThreads.stillOpen": "Ancora aperti, perché sono di nuovo in uso: {threads}",
   "status.agent.gmailSend.title": "Inviare questa email?",
   "status.agent.gmailSend.from": "Da",
   "status.agent.gmailSend.to": "A",

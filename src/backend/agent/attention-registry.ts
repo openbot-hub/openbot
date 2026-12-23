@@ -327,6 +327,7 @@ export interface SurfacedUiBlock {
     actionId: string;
     members?: true;
     run: (responder: PromptResponder | undefined) => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
+    lateNote?: () => string;
     alternative?: {
       actionId: string;
       run: () => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
@@ -1462,7 +1463,12 @@ export class AttentionRegistry {
           : pending.uiBlock?.vault
             ? vaultLateAnswerText(pending.uiBlock.spec.title ?? "", savedItem ? savedItem.item.name : null)
             : pending.uiBlock
-              ? lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers)
+              ? [
+                  lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers),
+                  done ? pending.uiBlock.confirmed?.lateNote?.() : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n\n")
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);

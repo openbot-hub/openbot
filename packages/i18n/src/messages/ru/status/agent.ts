@@ -230,6 +230,7 @@ export const messages = {
     other: "Архивировать завершённые ветки ({count})?",
   },
   "status.agent.archiveThreads.archive": "Архивировать",
+  "status.agent.archiveThreads.stillOpen": "Ещё открыты, потому что снова используются: {threads}",
   "status.agent.gmailSend.title": "Отправить это письмо?",
   "status.agent.gmailSend.from": "От",
   "status.agent.gmailSend.to": "Кому",

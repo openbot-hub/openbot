@@ -250,6 +250,7 @@ export const messages = {
   "status.agent.branchTitle": "แชทที่แยกสาขา",
   "status.agent.archiveThreads.title": { other: "เก็บถาวรเธรดที่เสร็จแล้ว {count} เธรดไหม" },
   "status.agent.archiveThreads.archive": "เก็บถาวร",
+  "status.agent.archiveThreads.stillOpen": "ยังเปิดอยู่เพราะกำลังถูกใช้งานอีกครั้ง: {threads}",
   "status.agent.gmailSend.title": "ส่งอีเมลนี้หรือไม่",
   "status.agent.gmailSend.from": "จาก",
   "status.agent.gmailSend.to": "ถึง",

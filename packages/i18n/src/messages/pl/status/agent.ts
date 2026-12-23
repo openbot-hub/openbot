@@ -245,6 +245,7 @@ export const messages = {
     other: "Zarchiwizować zakończone wątki ({count})?",
   },
   "status.agent.archiveThreads.archive": "Archiwizuj",
+  "status.agent.archiveThreads.stillOpen": "Nadal otwarte, bo są znowu używane: {threads}",
   "status.agent.gmailSend.title": "Wysłać ten e-mail?",
   "status.agent.gmailSend.from": "Od",
   "status.agent.gmailSend.to": "Do",
