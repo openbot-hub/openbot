@@ -50,6 +50,10 @@ function offlineSkills(): TransferSkills {
       const cause = unexpected("installLocal");
       return Effect.fail(new SkillMarketplaceFailure({ cause }));
     },
+    restoreCatalogSkill() {
+      const cause = unexpected("restoreCatalogSkill");
+      return Effect.fail(new SkillMarketplaceFailure({ cause }));
+    },
     library: () => catalog,
   };
 }

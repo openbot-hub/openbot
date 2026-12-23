@@ -90,6 +90,7 @@ const Agent = Schema.Struct({
     Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.agentRoutines)),
   ),
   marketplaceSource: Schema.optionalKey(Schema.Unknown),
+  catalogSkills: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.agentSkills))),
 });
 
 const Settings = Schema.Struct({

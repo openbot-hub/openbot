@@ -28,6 +28,7 @@ import {
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
 } from "@openbot/contracts/ipc";
+import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Cache, Effect, Exit, Result, Schema, Semaphore } from "effect";
@@ -53,6 +54,7 @@ import {
   isRuntimeCacheFile,
   isRuntimeCacheFolder,
   isSkillSlugOfName,
+  isUnsafeArchivePath,
   normalizedFiles,
   readSkillArchive,
 } from "./skill-package";
@@ -62,7 +64,7 @@ const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 const DISABLED_SKILL_FOLDER = ".openbot/skills-disabled";
 
-interface LockEntry {
+export interface CatalogSkillEntry {
   skillId: string;
   versionId?: string;
   slug: string;
@@ -75,6 +77,7 @@ interface LockEntry {
   description?: string;
   folders?: string[];
 }
+type LockEntry = CatalogSkillEntry;
 export interface LostLocalSkill {
   skillId: string;
   slug: string;
@@ -765,6 +768,42 @@ export class SkillMarketplaceService {
     });
   }
 
+  restoreCatalogSkill(input: {
+    agentId: string;
+    entry: CatalogSkillEntry;
+    files: Record<string, Uint8Array>;
+  }): Effect.Effect<void, SkillMarketplaceFailure> {
+    return this.serialize(input.agentId, this.restoreCatalogSkillEffect(input.agentId, input.entry, input.files));
+  }
+
+  private restoreCatalogSkillEffect(
+    agentId: string,
+    entry: CatalogSkillEntry,
+    files: Record<string, Uint8Array>,
+  ): Effect.Effect<void, SkillMarketplaceFailure> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, SkillMarketplaceFailure> {
+      const { workspacePath } = yield* skillSync(() => this.requireAgent(agentId));
+      const folders = skillFolders(entry.slug, files, entry.folders ?? []);
+      for (const folder of entryFolders(entry)) yield* assertSkillPaths(workspacePath, folder);
+      const lock = yield* readLock(workspacePath);
+      const owned = lockedSlugs(lock);
+      if (lock.skills[entry.skillId] || entryFolders(entry).some((folder) => owned.has(folder)))
+        return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.folderTaken")) });
+      yield* replaceTargets(
+        [...folders].flatMap(([folder, folderFiles]) =>
+          targetDirectories(workspacePath, folder).map((target) => ({
+            target,
+            files: folderFiles,
+            executable: new Set<string>(),
+          })),
+        ),
+      );
+      lock.skills[entry.skillId] = entry;
+      yield* writeLock(workspacePath, lock);
+      yield* this.skillsChanged(agentId, "manual").pipe(toSkillMarketplaceFailure);
+    });
+  }
+
   private absoluteUrl(value: string | null): string | null {
     return value ? this.auth.resolveApiUrl(value) : null;
   }
@@ -1242,6 +1281,9 @@ export const readPackFolders = Effect.fn("SkillMarketplace.readPackFolders")(fun
     ),
   );
 });
+export const readCatalogSkills = Effect.fn("SkillMarketplace.readCatalogSkills")(function* (workspace: string) {
+  return Object.values((yield* readLock(workspace)).skills).filter(isCatalogSkillEntry);
+});
 const writeLock = Effect.fn("SkillMarketplace.writeLock")((workspace: string, lock: SkillsLock) =>
   writeFileAtomically(lockPath(workspace), `${JSON.stringify(lock, null, 2)}\n`, { createDirectory: true }).pipe(
     toSkillMarketplaceFailure,
@@ -1282,6 +1324,19 @@ function isLockEntry(value: unknown): value is LockEntry {
         value.folders.every(
           (folder) => isString(folder) && folder.startsWith(`${value.slug}-`) && SKILL_FOLDER_PATTERN.test(folder),
         )))
+  );
+}
+
+export function isCatalogSkillEntry(value: unknown): value is CatalogSkillEntry {
+  return (
+    isLockEntry(value) &&
+    isIdentifier(value.skillId) &&
+    !isLocalSkillId(value.skillId) &&
+    !isGithubSkillId(value.skillId) &&
+    value.enabled !== false &&
+    SKILL_FOLDER_PATTERN.test(value.slug) &&
+    !entryFolders(value).some((folder) => MANAGED_SKILL_SLUGS.has(folder)) &&
+    !Object.keys(value.files).some(isUnsafeArchivePath)
   );
 }
 

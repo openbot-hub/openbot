@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentSummary, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import type { AgentSummary, MarketplaceAgentDetail, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { zipSync } from "fflate";
+import { AgentMarketplaceService } from "../src/main/agent-marketplace-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
@@ -22,6 +23,11 @@ const reportPath = join(
   ".openbot-build",
   "transfer-skill-pack-e2e.json",
 );
+interface LinkedSkill {
+  skillId: string;
+  version: number;
+  state: string;
+}
 interface Report {
   status: "running" | "pass" | "fail";
   summarySkillCount?: number | undefined;
@@ -30,6 +36,7 @@ interface Report {
   sourceLock?: Array<{ slug: string; folders: number }>;
   importedLock?: Array<{ slug: string; folders: number }>;
   skillFiles?: { source: number; imported: number };
+  linkedSkills?: { source: LinkedSkill[]; imported: LinkedSkill[]; updated: LinkedSkill[] };
   reason?: string;
 }
 const report: Report = { status: "running" };
@@ -62,6 +69,51 @@ const detail: MarketplaceSkillDetail = {
   bundleSha256: createHash("sha256").update(bundle).digest("hex"),
 };
 
+function catalogSkill(slug: string, version: number): { detail: MarketplaceSkillDetail; bundle: Uint8Array } {
+  const content = zipSync({ "SKILL.md": skillMarkdown(slug), "notes.md": text(`Version ${version}.\n`) });
+  return {
+    detail: {
+      ...detail,
+      id: `catalog-${slug}`,
+      versionId: `catalog-${slug}-version-${version}`,
+      slug,
+      name: slug,
+      version,
+      files: ["SKILL.md", "notes.md"],
+      bundleSha256: createHash("sha256").update(content).digest("hex"),
+    },
+    bundle: content,
+  };
+}
+
+const catalog = [catalogSkill("style", 1), catalogSkill("tone", 1), catalogSkill("style", 2), catalogSkill("tone", 2)];
+const listing: MarketplaceAgentDetail = {
+  id: "linked-listing",
+  versionId: "linked-listing-version-2",
+  name: "Linked",
+  title: "",
+  description: "",
+  creatorName: "Test Author",
+  version: 2,
+  installs: 0,
+  featured: false,
+  avatarSeed: "linked",
+  avatarHue: null,
+  avatarUrl: null,
+  skillCount: 2,
+  routineCount: 0,
+  activeRoutineCount: 0,
+  updatedAt: "2026-10-30T00:00:00.000Z",
+  skills: catalog.slice(2).map((skill) => ({
+    skillId: skill.detail.id,
+    versionId: skill.detail.versionId,
+    slug: skill.detail.slug,
+    name: skill.detail.name,
+    version: skill.detail.version,
+  })),
+  routines: [],
+};
+
 class CatalogAuth extends CentralAuthManager {
   override requestAuthorized<T>(
     path: string,
@@ -69,15 +121,26 @@ class CatalogAuth extends CentralAuthManager {
     decode: (value: unknown) => T,
   ): Effect.Effect<T, CentralAuthOperationError> {
     if (init.method === "GET" && path === `/v1/skills/${detail.id}`) return Effect.succeed(decode(detail));
-    if (init.method === "POST" && path === `/v1/skills/${detail.id}/install`)
-      return Effect.succeed(decode({ installed: true }));
+    if (init.method === "POST" && path.endsWith("/install")) return Effect.succeed(decode({ installed: true }));
+    if (path === `/v1/marketplace/agents/${listing.id}/listing`) return Effect.succeed(decode(listing));
+    const version = catalog.find(
+      (skill) => path === `/v1/skills/${skill.detail.id}/versions/${skill.detail.versionId}`,
+    );
+    if (version) return Effect.succeed(decode(version.detail));
+    const newest = catalog.findLast((skill) => path === `/v1/skills/${skill.detail.id}`);
+    if (newest) return Effect.succeed(decode(newest.detail));
     return Effect.fail(new CentralAuthOperationError({ cause: "unexpected request" }));
   }
 
-  override readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CentralAuthOperationError> =>
-    path === `/v1/skills/${detail.id}/content`
-      ? Effect.succeed(bundle)
+  override readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CentralAuthOperationError> => {
+    if (path === `/v1/skills/${detail.id}/content`) return Effect.succeed(bundle);
+    const version = catalog.find(
+      (skill) => path === `/v1/skills/${skill.detail.id}/versions/${skill.detail.versionId}/content`,
+    );
+    return version
+      ? Effect.succeed(version.bundle)
       : Effect.fail(new CentralAuthOperationError({ cause: "unexpected download" }));
+  };
 }
 
 function agentSummary(id: string, name: string): AgentSummary {
@@ -136,14 +199,15 @@ try {
   const agents: AgentSummary[] = [source];
   await mkdir(source.workspacePath, { recursive: true });
   const library = new LocalSkillLibrary(join(root, "local-skills"), () => agents);
+  const auth = new CatalogAuth({
+    apiUrl: "https://example.invalid",
+    storagePath: join(root, "auth.json"),
+    canPersist: () => false,
+    encrypt: (value) => Buffer.from(value),
+    decrypt: (value) => value.toString("utf8"),
+  });
   const skills = new SkillMarketplaceService(
-    new CatalogAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    }),
+    auth,
     () => agents,
     () => Effect.void,
     library,
@@ -180,8 +244,11 @@ try {
         assert.ok(agent);
         return agent;
       }),
-    setMarketplaceSource: () => {
-      throw new Error("The agent has no catalog link.");
+    setMarketplaceSource: (agentId, source) => {
+      const agent = agents.find((item) => item.id === agentId);
+      assert.ok(agent);
+      agent.marketplaceSource = source;
+      return agent;
     },
     createRoutine: () => {
       throw new Error("The agent has no routines.");
@@ -222,7 +289,11 @@ try {
   };
   const transfer = new InstanceTransferService({
     agents: transferAgents,
-    skills: { library: () => library, installLocal: (input) => skills.installLocal(input) },
+    skills: {
+      library: () => library,
+      installLocal: (input) => skills.installLocal(input),
+      restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
+    },
     channelActor: () => ({ id: "local", name: "You" }),
     settings: {
       mcpServers: () => [],
@@ -274,6 +345,72 @@ try {
   const importedTree = await skillTree(copy.workspacePath);
   report.skillFiles = { source: Object.keys(sourceTree).length, imported: Object.keys(importedTree).length };
   assert.deepEqual(importedTree, sourceTree, "The imported agent has the same skill folders and files.");
+
+  const linked = agentSummary("agent-linked", "Linked");
+  agents.push(linked);
+  await mkdir(linked.workspacePath, { recursive: true });
+  for (const { detail: skill } of catalog.slice(0, 2))
+    await run(skills.installVersion({ agentId: linked.id, skillId: skill.id, versionId: skill.versionId }));
+  for (const folder of [".agents/skills/tone", ".claude/skills/tone"])
+    await writeFile(join(linked.workspacePath, folder, "notes.md"), "My own notes.\n");
+  linked.marketplaceSource = {
+    listingId: listing.id,
+    versionId: "linked-listing-version-1",
+    version: 1,
+    skillIds: catalog.slice(0, 2).map((skill) => skill.detail.id),
+    routineIds: [],
+  };
+  const linkedFile = join(root, "linked.zip");
+  await run(transfer.exportTo(linkedFile, { agentIds: [linked.id], includeFiles: false, includeSettings: false }));
+  const linkedPreview = await run(transfer.stage(linkedFile));
+  const linkedImport = await run(
+    transfer.apply({
+      token: linkedPreview.token,
+      keys: linkedPreview.agents.map(({ key }) => key),
+      includeSettings: false,
+    }),
+  );
+  const moved = agents.find((agent) => agent.id === linkedImport.agents[0]?.id);
+  assert.ok(moved, "The import creates the catalog agent.");
+  const linkedSkills = async (agentId: string): Promise<LinkedSkill[]> =>
+    (await run(skills.listInstalled(agentId))).map(({ skillId, installedVersion, state }) => ({
+      skillId,
+      version: installedVersion,
+      state,
+    }));
+  const before = { source: await linkedSkills(linked.id), imported: await linkedSkills(moved.id) };
+  assert.deepEqual(before.source, [
+    { skillId: "catalog-style", version: 1, state: "update-available" },
+    { skillId: "catalog-tone", version: 1, state: "modified" },
+  ]);
+  assert.deepEqual(before.imported, before.source, "The catalog skills keep their identity and state.");
+  const catalogAgents = new AgentMarketplaceService(
+    auth,
+    {
+      ...transferAgents,
+      createAgentProfile: () => Effect.die("An update creates no agent."),
+      updateAgent: () => Effect.succeed(moved),
+      setAvatar: () => Effect.succeed(moved),
+      listRoutines: () => [],
+      deleteRoutine: () => Effect.void,
+      deleteAgent: () => Effect.die("An update deletes no agent."),
+    },
+    skills,
+  );
+  await run(
+    catalogAgents.install({ listingId: listing.id, agentId: moved.id, timezone: "UTC", receiptId: "linked-update" }),
+  );
+  report.linkedSkills = { ...before, updated: await linkedSkills(moved.id) };
+  assert.deepEqual(
+    report.linkedSkills.updated,
+    [
+      { skillId: "catalog-style", version: 2, state: "installed" },
+      { skillId: "catalog-tone", version: 1, state: "modified" },
+    ],
+    "The update of a moved catalog agent replaces its skills and keeps a changed skill.",
+  );
+  assert.equal(moved.marketplaceSource?.version, 2);
+  assert.equal(await readFile(join(moved.workspacePath, ".agents/skills/tone/notes.md"), "utf8"), "My own notes.\n");
   report.status = "pass";
 } catch (error) {
   report.status = "fail";

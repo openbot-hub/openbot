@@ -159,7 +159,13 @@ import { exportWorkflows, importWorkflows, type TransferWorkflowPort } from "./i
 import { parseAvatarImage } from "./ipc/avatar-inputs";
 import { parseHostIdentity } from "./ipc/server-inputs";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
-import { readPackFolders } from "./skill-marketplace-service";
+import {
+  type CatalogSkillEntry,
+  isCatalogSkillEntry,
+  readCatalogSkills,
+  readPackFolders,
+  type SkillMarketplaceFailure,
+} from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
 import {
   type TransferZipEntry,
@@ -284,6 +290,14 @@ interface InstanceTransferSettings {
   saveRoutineFlowPosition?(input: SaveRoutineFlowPositionInput): Effect.Effect<unknown, unknown>;
 }
 
+interface InstanceTransferSkills extends AgentImportSkills {
+  restoreCatalogSkill(input: {
+    agentId: string;
+    entry: CatalogSkillEntry;
+    files: Record<string, Uint8Array>;
+  }): Effect.Effect<void, SkillMarketplaceFailure>;
+}
+
 interface TransferWebhookRoutine {
   key: string;
   name: string;
@@ -300,7 +314,7 @@ interface TransferWebhookRoutine {
 
 export interface InstanceTransferOptions extends TransferStorage {
   agents: InstanceTransferAgents;
-  skills: AgentImportSkills;
+  skills: InstanceTransferSkills;
   settings: InstanceTransferSettings;
   channelActor: () => ChannelActor;
   preferences?: TransferPreferencePort;
@@ -489,6 +503,13 @@ export class InstanceTransferService {
         }
       }
 
+      const exportedSkills = new Set(skills);
+      const catalogSkills = agent.marketplaceSource
+        ? (yield* readCatalogSkills(agent.workspacePath).pipe(Effect.orElseSucceed(() => []))).filter((entry) =>
+            exportedSkills.has(`${prefix}skills/${entry.slug}`),
+          )
+        : [];
+
       let files: string | null = null;
       if (input.includeFiles) {
         const workspace = yield* workspaceFiles(agent.workspacePath, agent.name);
@@ -566,7 +587,7 @@ export class InstanceTransferService {
         ...(preferences ? { preferences } : {}),
         ...(history ? { history } : {}),
         ...(webhookRoutines.length > 0 ? { webhookRoutines } : {}),
-        ...(agent.marketplaceSource ? { marketplaceSource: agent.marketplaceSource } : {}),
+        ...(agent.marketplaceSource ? { marketplaceSource: agent.marketplaceSource, catalogSkills } : {}),
       });
     }
     if (foldersLeftOut) warnings.push(sourceText("error.import.transferFoldersLeftOut"));
@@ -1821,8 +1842,16 @@ export class InstanceTransferService {
       agentEntries
         .filter((entry) => entry.name.startsWith(`${path}/`))
         .map((entry) => [entry.name.slice(path.length + 1), entry] as const);
-    const skills: Array<{ files: Array<readonly [string, Uint8Array]>; slug: string }> = [];
-    for (const skill of source.skills) skills.push(yield* readSkillEffect(archive, under(skill)));
+    const catalogSkills = new Map(
+      (source.catalogSkills ?? []).filter(isCatalogSkillEntry).map((entry) => [`${prefix}skills/${entry.slug}`, entry]),
+    );
+    const skills: Array<{
+      files: Array<readonly [string, Uint8Array]>;
+      slug: string;
+      catalog: CatalogSkillEntry | undefined;
+    }> = [];
+    for (const skill of source.skills)
+      skills.push({ ...(yield* readSkillEffect(archive, under(skill))), catalog: catalogSkills.get(skill) });
     const model = this.options.agents
       .listModels()
       .find((option) => option.provider === source.provider && option.id === source.model);
@@ -1861,6 +1890,16 @@ export class InstanceTransferService {
           }
           const library = this.options.skills.library();
           for (const skill of skills) {
+            if (skill.catalog) {
+              yield* this.options.skills
+                .restoreCatalogSkill({
+                  agentId: agent.id,
+                  entry: skill.catalog,
+                  files: Object.fromEntries(skill.files),
+                })
+                .pipe(Effect.mapError(failure), Effect.uninterruptible);
+              continue;
+            }
             const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
               (candidate) => candidate.slug === skill.slug,
             );

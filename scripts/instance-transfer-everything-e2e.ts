@@ -306,7 +306,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
             ),
         }
       : {}),
-    skills: { library: () => library, installLocal: () => Effect.void },
+    skills: { library: () => library, installLocal: () => Effect.void, restoreCatalogSkill: () => Effect.void },
     sharedSkills: {
       list: () =>
         library.listWithUnreadable().pipe(
