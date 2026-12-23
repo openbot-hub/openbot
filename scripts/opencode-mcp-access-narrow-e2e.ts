@@ -6,8 +6,9 @@ import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME, type McpServerConfig } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -162,11 +163,21 @@ function httpServer(id: string, name: string, port: number): McpServerConfig {
   };
 }
 
-async function callTool(client: AgentClient, cwd: string, server: string, step: string): Promise<string | null> {
+async function callTool(
+  client: AgentClient,
+  cwd: string,
+  server: string,
+  step: string,
+  computerUse = false,
+): Promise<string | null> {
   target = server;
   const before = toolResults.length;
   const response = await runCauseEffect(
-    client.request("thread/start", { cwd, model: `${ENDPOINT}/${MODEL}`, openbotAgentId: AGENT }, (value) => value),
+    client.request(
+      "thread/start",
+      { cwd, model: `${ENDPOINT}/${MODEL}`, openbotAgentId: AGENT, computerUse },
+      (value) => value,
+    ),
   );
   const thread = getString(getRecord(response, "thread"), "id");
   if (!thread) throw new Error("thread/start answers no thread id.");
@@ -188,11 +199,14 @@ const ottimoPort = await freePort();
 const wordingPort = await freePort();
 const ottimo = mcpServer("ottimo");
 const wording = mcpServer("wording");
+const driverPort = await freePort();
+const driverServer = mcpServer("driver");
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => model.listen(0, "127.0.0.1", listening));
   await new Promise<void>((listening) => ottimo.listen(ottimoPort, "127.0.0.1", listening));
   await new Promise<void>((listening) => wording.listen(wordingPort, "127.0.0.1", listening));
+  await new Promise<void>((listening) => driverServer.listen(driverPort, "127.0.0.1", listening));
   const address = model.address();
   if (!address || typeof address === "string") throw new Error("The fake endpoint has no port.");
   for (const [name, folder] of [
@@ -217,7 +231,9 @@ try {
   };
   const metricool = httpServer("mcp-ottimo", "metricool", ottimoPort);
   const wordingServer = httpServer("mcp-wording", "Wording", wordingPort);
+  const computerUse = httpServer(COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME, driverPort);
   let given: McpServerConfig[] = [wordingServer];
+  let narrowWhileOpening = false;
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
@@ -228,6 +244,11 @@ try {
       apiKey: () => null,
       customProviders: () => [endpoint],
       mcpServers: () => given,
+      mcpEndpoint: ({ url }) =>
+        Effect.sync(() => {
+          if (narrowWhileOpening) given = [wordingServer];
+          return { url, authorization: null, proxied: false };
+        }),
       providerStateDirectory: join(root, "provider-state"),
     });
     clients.push(client);
@@ -257,6 +278,23 @@ try {
   const own = await callTool(restarted, workspace, "Wording", "own server after restart");
   assert.ok(own?.includes("account:wording"), `The agent's own server must still answer: ${own}`);
   assert.equal(restarted.holdsRetiredMcpServers?.(), false, "A new process holds no retired server.");
+
+  given = [metricool, wordingServer];
+  narrowWhileOpening = true;
+  const opening = await callTool(restarted, workspace, "metricool", "access narrowed while the chat opens");
+  narrowWhileOpening = false;
+  assert.match(opening ?? "", /Unknown tool/, `The chat must open without the removed server: ${opening}`);
+  assert.equal(restarted.holdsRetiredMcpServers?.(), false, "The process never got the removed server.");
+
+  given = [wordingServer, computerUse];
+  const driver = await callTool(restarted, workspace, COMPUTER_USE_MCP_SERVER_NAME, "Computer Use given", true);
+  assert.ok(driver?.includes("account:driver"), `Computer Use must answer: ${driver}`);
+  given = [wordingServer];
+  assert.equal(
+    restarted.holdsRetiredMcpServers?.(),
+    false,
+    "A stopped Computer Use driver must not restart the shared process: its chat has its own process.",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -267,6 +305,7 @@ try {
   model.close();
   ottimo.close();
   wording.close();
+  driverServer.close();
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

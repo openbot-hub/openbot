@@ -2627,12 +2627,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.gen({ self: this }, function* () {
           try {
             const ownMcpServerNames = this.#ownMcpServerNames(cwd);
-            const allowedServers = agentMcpServers(this.options.mcpServers?.(agentId) ?? [], computerUse);
-            this.#recordDirectoryMcpServers(cwd, agentId, allowedServers, ownMcpServerNames);
             const usable = providerResult(
               yield* Effect.result(
                 usableMcpServers(
-                  allowedServers,
+                  agentMcpServers(this.options.mcpServers?.(agentId) ?? [], computerUse),
                   this.options.mcpToolRuntimes?.(),
                   this.options.mcpEndpoint,
                   agentId,
@@ -2685,6 +2683,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
+            if (!sessionTransport) given = this.#holdDirectoryMcpServers(cwd, agentId, given);
             let mcpServers = [...given, ...mcp.servers];
             const trustFolder = this.#flavor.trustFolder;
             if (trustFolder) {
@@ -4666,29 +4665,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#flavor.ownMcpServerNames?.(cwd, this.options.argv) ?? [];
   }
 
-  #recordDirectoryMcpServers(
-    cwd: string,
-    agentId: string | null,
-    servers: readonly McpServerConfig[],
-    own: readonly string[],
-  ): void {
-    if (!this.#flavor.mcpServersPerDirectory || servers.length === 0) return;
+  #holdDirectoryMcpServers(cwd: string, agentId: string | null, servers: readonly AcpMcpServer[]): AcpMcpServer[] {
+    if (!this.#flavor.mcpServersPerDirectory) return [...servers];
+    const allowed = new Set(this.#allowedMcpServerNames(cwd, agentId));
+    const given = servers.filter((server) => allowed.has(server.name));
+    if (given.length === 0) return given;
     const held = this.#directoryMcpServers.get(cwd) ?? { names: new Set<string>(), agents: new Set<string | null>() };
-    for (const server of servers) held.names.add(acpMcpServerName(server, own, this.#flavor.mcpServerName));
+    for (const server of given) held.names.add(server.name);
     held.agents.add(agentId);
     this.#directoryMcpServers.set(cwd, held);
+    return given;
+  }
+
+  #allowedMcpServerNames(cwd: string, agentId: string | null): string[] {
+    const own = this.#ownMcpServerNames(cwd);
+    return (this.options.mcpServers?.(agentId) ?? []).map((config) =>
+      acpMcpServerName(config, own, this.#flavor.mcpServerName),
+    );
   }
 
   readonly holdsRetiredMcpServers = (): boolean => {
     for (const [cwd, held] of this.#directoryMcpServers) {
-      const own = this.#ownMcpServerNames(cwd);
-      const wanted = new Set(
-        [...held.agents].flatMap((agentId) =>
-          (this.options.mcpServers?.(agentId) ?? []).map((config) =>
-            acpMcpServerName(config, own, this.#flavor.mcpServerName),
-          ),
-        ),
-      );
+      const wanted = new Set([...held.agents].flatMap((agentId) => this.#allowedMcpServerNames(cwd, agentId)));
       for (const name of held.names) if (!wanted.has(name)) return true;
     }
     return false;
