@@ -680,14 +680,17 @@ export class DrainScheduler {
           this.#reportHeldStart(lane.agentId, failure);
         }),
       ),
+      Effect.catchCause(() =>
+        Effect.sync(() => logger.warn("The failed start of a message was not reported.", { agentId: lane.agentId })),
+      ),
     );
   }
 
   #reportHeldStart(agentId: string, failure: unknown): void {
     const entry = this.#busyRetryEntry(agentId);
     if (entry.startFailureReported) return;
-    entry.startFailureReported = true;
     this.#hooks.emitError("delivery_start_failed", failure, agentId);
+    entry.startFailureReported = true;
   }
 
   #recheckStoppedTurn(agentId: string): void {

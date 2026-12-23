@@ -19,6 +19,7 @@ const LOOP_LIMIT = 500;
 const NOTIFYING_CODE = "delivery_start_failed";
 const SILENT_REPORT_LIMIT = 3;
 const RETRY_WAIT_MS = 40_000;
+const STOP_LIMIT_MS = 15_000;
 const root = await mkdtemp(join(tmpdir(), "openbot-queue-write-refused-"));
 const home = join(root, "home");
 
@@ -33,6 +34,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { McpServerStore } = await import("../src/backend/mcp-server-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
@@ -51,7 +53,12 @@ interface CaseResult {
   problems: string[];
 }
 
-const report: { passed: boolean; cases: Record<string, CaseResult>; error?: string } = { passed: false, cases: {} };
+const report: {
+  passed: boolean;
+  cases: Record<string, CaseResult>;
+  stoppedAfterFailedReport: boolean;
+  error?: string;
+} = { passed: false, cases: {}, stoppedAfterFailedReport: false };
 
 const log = join(root, "agent.jsonl");
 const opencode = join(root, "opencode", "bin", "opencode");
@@ -105,10 +112,23 @@ mailbox.markStarting = (deliveryId) =>
   });
 
 let batchReadFails = false;
+let nextReportFails = false;
+let secretReadFails = false;
+let queueReadFailsWithReport = false;
+let failedReports = 0;
+const listServers = McpServerStore.prototype.list;
+McpServerStore.prototype.list = function (this: InstanceType<typeof McpServerStore>) {
+  if (!secretReadFails) return listServers.call(this);
+  secretReadFails = false;
+  failedReports += 1;
+  throw new Error("disk I/O error");
+};
 const userMessagesToStartWith = mailbox.userMessagesToStartWith.bind(mailbox);
 mailbox.userMessagesToStartWith = (...input) => {
   if (batchReadFails) {
     noteAttempt();
+    secretReadFails = nextReportFails;
+    nextReportFails = false;
     if (batchReadFails) throw new Error("disk I/O error");
   }
   return userMessagesToStartWith(...input);
@@ -117,6 +137,7 @@ mailbox.userMessagesToStartWith = (...input) => {
 let planEndRefused = false;
 const nextQueued = mailbox.nextQueued.bind(mailbox);
 mailbox.nextQueued = (...input) => {
+  if (secretReadFails && queueReadFailsWithReport) throw new Error("disk I/O error");
   const next = nextQueued(...input);
   return next && planEndRefused ? { ...next, planContinuation: { turnIds: ["ended-turn"], queued: true } } : next;
 };
@@ -128,7 +149,7 @@ mailbox.settlePlanContinuations = (...input) =>
     return Effect.fail(new StoredStateFailure({ cause: new Error("disk I/O error") }));
   });
 
-async function check(name: string, code: string, refuse: () => void, accept: () => void): Promise<void> {
+async function idleAgent(name: string): Promise<string> {
   const opening = `opening message for ${name}`;
   const { id: agentId } = await runCauseEffect(
     agents.createAgent({
@@ -141,6 +162,34 @@ async function check(name: string, code: string, refuse: () => void, accept: () 
   );
   await waitForProvider("the opening message to run", async () => (await promptsWith(opening)) === 1);
   await waitForProvider("the agent to be idle", () => isIdle(agentId));
+  return agentId;
+}
+
+function failStartAndReport(): void {
+  batchReadFails = true;
+  nextReportFails = true;
+  failedReports = 0;
+}
+
+async function checkStopAfterFailedReport(): Promise<void> {
+  const agentId = await idleAgent("a stop");
+  failStartAndReport();
+  queueReadFailsWithReport = true;
+  await runCauseEffect(agents.sendMessage({ agentId, text: "refused message before a stop" }));
+  await waitForProvider("the failed report", () => failedReports === 1);
+  report.stoppedAfterFailedReport = await stopsInTime();
+  assert.ok(report.stoppedAfterFailedReport, "The service stops after a failed report.");
+}
+
+function stopsInTime(): Promise<boolean> {
+  return Promise.race([
+    runCauseEffect(agents.stop()).then(() => true),
+    new Promise<boolean>((done) => setTimeout(() => done(false), STOP_LIMIT_MS)),
+  ]);
+}
+
+async function check(name: string, code: string, refuse: () => void, accept: () => void): Promise<void> {
+  const agentId = await idleAgent(name);
   const text = `refused message for ${name}`;
   attempts = 0;
   failures.length = 0;
@@ -223,6 +272,11 @@ try {
       planEndRefused = false;
     },
   );
+  await check("failed report of a failed start", NOTIFYING_CODE, failStartAndReport, () => {
+    batchReadFails = false;
+  });
+  assert.equal(failedReports, 1);
+  await checkStopAfterFailedReport();
   const problems = Object.entries(report.cases).flatMap(([name, { problems: found }]) =>
     found.map((problem) => `${name}: ${problem}`),
   );
@@ -232,8 +286,9 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.exitCode = 1;
 } finally {
-  await runCauseEffect(agents.stop()).catch(() => {});
+  if (!report.passed) await stopsInTime().catch(() => false);
   database.close();
   process.stdout.write(await writeProviderReport(OUT, report));
   await rm(root, { recursive: true, force: true });
+  process.exit();
 }
