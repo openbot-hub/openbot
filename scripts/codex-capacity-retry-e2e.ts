@@ -35,6 +35,13 @@ const SIGN_IN = sourceText("error.backend.providerRetryingSignIn", { attempts: "
 const SECRET = `sk-proj-${"a1B2c3D4".repeat(5)}`;
 const PROVIDER = agentProviderName("codex");
 const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVIDER });
+const UNREACHABLE_AGAIN = sourceText("status.provider.retryUnreachableAgain", { provider: PROVIDER });
+const STATUS_KINDS: Record<string, string> = {
+  network: "unreachable",
+  timeout: "server error",
+  rate_limit: "server error",
+  provider_unavailable: "server error",
+};
 
 interface Retry {
   info: "disconnected" | "overloaded" | "badRequest";
@@ -49,15 +56,15 @@ const failed = (details: string | null, status?: number): Retry => ({
 const thrice = (retry: Retry): Retry[] => [retry, retry, retry];
 const capacity: Retry = { info: "disconnected", details: AT_CAPACITY };
 const reset: Retry = { info: "disconnected", details: DISCONNECTED };
-type Step = Retry | "output";
-const isRetry = (step: Step): step is Retry => step !== "output";
+type Step = Retry | "output" | "image" | "waiting";
+const isRetry = (step: Step): step is Retry | "waiting" => step !== "output" && step !== "image";
 
 function expectedProgress(retries: Step[], retryLogLines: string[]): string[] {
   const progress: string[] = [];
   const logged = [...retryLogLines];
   let shown = false;
   for (const [index, step] of retries.entries()) {
-    if (step === "output") {
+    if (!isRetry(step)) {
       if (shown) progress.push("recovered");
       shown = false;
       continue;
@@ -65,7 +72,9 @@ function expectedProgress(retries: Step[], retryLogLines: string[]): string[] {
     const line = logged.shift() ?? "";
     if (line.includes('"atCapacity":true')) continue;
     shown = true;
-    progress.push(`retry ${index + 2}/5 ${line.includes('"causeCode":"network"') ? "unreachable" : "server error"}`);
+    const cause = /"causeCode":"(\w+)"/u.exec(line)?.[1] ?? "none";
+    if (step === "waiting") progress.push(UNREACHABLE_AGAIN);
+    else progress.push(`retry ${index + 2}/5 ${STATUS_KINDS[cause] ?? "neutral"}`);
   }
   return progress;
 }
@@ -128,6 +137,14 @@ const answer = (message) => {
       for (const [index, retry] of retries.entries()) {
         if (retry === "output") {
           write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: "message-" + turnId, delta: "Done." } });
+          continue;
+        }
+        if (retry === "image") {
+          write({ method: "item/started", params: { threadId, turnId, item: { type: "imageGeneration", id: "image-" + turnId + "-" + index, status: "in_progress", revisedPrompt: null, result: "" } } });
+          continue;
+        }
+        if (retry === "waiting") {
+          write({ method: "error", params: { error: { message: "Reconnecting... waiting for network", codexErrorInfo: { responseStreamConnectionFailed: { httpStatusCode: null } }, additionalDetails: "Connection failed: error sending request" }, willRetry: true, threadId, turnId } });
           continue;
         }
         const error = {
@@ -264,6 +281,7 @@ agents.on("event", (event) => {
     const kinds = new Map([
       [sourceText("status.provider.retryUnreachable", counts), "unreachable"],
       [sourceText("status.provider.retryServerError", counts), "server error"],
+      [sourceText("status.provider.retryNow", { provider: PROVIDER }), "neutral"],
     ]);
     const keptStart = start === undefined || retry?.startedAt === start;
     const kind = kinds.get(event.detail) ?? event.detail;
@@ -410,6 +428,8 @@ try {
       notices: [RETRYING],
       causes: ["unknown"],
     },
+    { name: "a generated image ends the retry status", retries: [reset, "image"], notices: [], causes: [] },
+    { name: "waiting for the network, with no count", retries: ["waiting", "output"], notices: [], causes: [] },
     {
       name: "different causes, the last one shows",
       retries: [reset, failed("unexpected status 502 Bad Gateway"), failed("request timed out")],
@@ -461,7 +481,9 @@ try {
     assert.equal(result.turnStarts, 1, `${entry.name}: OpenBot started the turn again`);
     assert.deepEqual(
       result.retryLogLines.map((line) => line.includes('"atCapacity":true')),
-      entry.retries.filter(isRetry).map((retry) => retry === capacity || retry.info === "overloaded"),
+      entry.retries
+        .filter(isRetry)
+        .map((retry) => retry === capacity || (retry !== "waiting" && retry.info === "overloaded")),
       `${entry.name}: the log has the wrong cause`,
     );
     assert.deepEqual(

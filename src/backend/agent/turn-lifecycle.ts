@@ -250,6 +250,24 @@ function retryNotice(cause: CauseCode) {
   }
 }
 
+function retryStatus(cause: CauseCode, provider: string, retry: TurnRetryWait | null): string {
+  const counts = retry && { provider, attempt: retry.attempt, maxAttempts: retry.maxAttempts };
+  switch (cause) {
+    case "network":
+      return counts
+        ? sourceText("status.provider.retryUnreachable", counts)
+        : sourceText("status.provider.retryUnreachableAgain", { provider });
+    case "timeout":
+    case "rate_limit":
+    case "provider_unavailable":
+      return counts
+        ? sourceText("status.provider.retryServerError", counts)
+        : sourceText("status.provider.retryServerErrorAgain", { provider });
+    default:
+      return sourceText("status.provider.retryNow", { provider });
+  }
+}
+
 function retryTextCause(text: string): CauseCode {
   if (REQUEST_TIMEOUT.test(text)) return "timeout";
   if (SERVER_FAILED.test(text)) return "provider_unavailable";
@@ -2717,14 +2735,7 @@ export class TurnLifecycle {
     this.#retryNotices.delete(turnId);
     this.#itemTurns.set(itemId, turnId);
     const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
-    const retried = this.#runningTurns.get(turnId);
-    if (retried?.retryStartedAt !== undefined)
-      this.#emitTurnProgress(
-        agentId,
-        publicThreadId,
-        turnId,
-        sourceText("status.provider.retryRecovered", { provider: agentProviderName(retried.client.provider) }),
-      );
+    this.#clearRetryWait(agentId, threadId, turnId);
     const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
     const held = this.#heldQuietAnswers.get(turnId)?.get(itemId)?.message;
     let message = held ?? snapshot.messages.find((candidate) => candidate.id === itemId);
@@ -3944,17 +3955,7 @@ export class TurnLifecycle {
       ? { attempt: Number(counts[1]), maxAttempts: Number(counts[2]), nextAttemptAt: now, startedAt }
       : null;
     const retry = wait && isTurnRetryWait(wait) ? wait : null;
-    const unreachable = causeCode === "network";
-    const name = agentProviderName(provider);
-    const detail = retry
-      ? sourceText(unreachable ? "status.provider.retryUnreachable" : "status.provider.retryServerError", {
-          provider: name,
-          attempt: retry.attempt,
-          maxAttempts: retry.maxAttempts,
-        })
-      : sourceText(unreachable ? "status.provider.retryUnreachableAgain" : "status.provider.retryServerErrorAgain", {
-          provider: name,
-        });
+    const detail = retryStatus(causeCode, agentProviderName(provider), retry);
     this.#emitTurnProgress(
       agentId,
       this.#conversation.publicThreadId(agentId, threadId),
@@ -3965,6 +3966,17 @@ export class TurnLifecycle {
       retry,
     );
     running.retryStartedAt = startedAt;
+  }
+
+  #clearRetryWait(agentId: string, threadId: string, turnId: string): void {
+    const running = this.#runningTurns.get(turnId);
+    if (running?.retryStartedAt === undefined) return;
+    this.#emitTurnProgress(
+      agentId,
+      this.#conversation.publicThreadId(agentId, threadId),
+      turnId,
+      sourceText("status.provider.retryRecovered", { provider: agentProviderName(running.client.provider) }),
+    );
   }
 
   #movesToBackupAtCapacity(
@@ -6134,6 +6146,7 @@ export class TurnLifecycle {
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
+    if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
     const toolProgress = toolProgressText(item, completed);
     const running = this.#runningTurns.get(turnId);
