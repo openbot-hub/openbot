@@ -444,13 +444,23 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
     const started = await call(client, "start_session");
     const afterStart = lastCallAt();
     const probedAgain = await call(client, PROBE_TOOL);
+    const activeAfterNextProbe = lastCallAt() !== null;
+    await call(client, "end_session");
+    const lastPid = () => runtime.computerUseSessions().find((session) => session.agentId === id)?.action?.pid ?? null;
+    await call(client, PROBE_TOOL, { session: "one", pid: 43_001 });
+    await call(client, PROBE_TOOL, { session: "two", pid: 43_002 });
+    await call(client, "end_session", { session: "two" });
+    const pidAfterFirstEnd = lastPid();
+    await call(client, "end_session", { session: "one" });
     return {
       callsWorked: [listed, ended, started, probedAgain].every((answer) => answer.ok),
       activeAfterProbe: afterProbe !== null,
       listKeepsLastCallTime: afterList === afterProbe,
       activeAfterEnd: afterEnd !== null,
       activeAfterStart: afterStart !== null,
-      activeAfterNextProbe: lastCallAt() !== null,
+      activeAfterNextProbe,
+      otherSessionKeepsItsApp: pidAfterFirstEnd === 43_001,
+      activeAfterBothEnd: lastCallAt() !== null,
     };
   } finally {
     await client.close().catch(() => undefined);
@@ -465,6 +475,8 @@ function sessionToolsFailures(result: Awaited<ReturnType<typeof sessionToolsCase
     result.activeAfterEnd && "the agent stayed active after its end_session",
     result.activeAfterStart && "start_session counted as Computer Use activity",
     !result.activeAfterNextProbe && "a call after end_session did not show the agent as active",
+    !result.otherSessionKeepsItsApp && "the end of one session cleared another live session of the agent",
+    result.activeAfterBothEnd && "the agent stayed active after the end of both sessions",
   ].filter((failure): failure is string => typeof failure === "string");
 }
 
