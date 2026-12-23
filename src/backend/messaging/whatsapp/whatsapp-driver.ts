@@ -28,9 +28,11 @@ import {
   type MessagingPlace,
   type MessagingPlaces,
   type RecentMessages,
+  type SkippedUpload,
   type StatusReaction,
   WhatsAppAnswerPartlySent,
   WhatsAppFailureSend,
+  WhatsAppNoDeviceList,
   WhatsAppPostUnconfirmed,
   WhatsAppRefusedError,
 } from "../messaging-types";
@@ -59,6 +61,7 @@ const WHATSAPP_POST_STOPS = new Set([
   "not_linked",
   "not_connected",
   "not_confirmed",
+  "no_device_list",
 ]);
 const EDIT_WINDOW_MS = 14 * 60_000;
 const PLACE_NAME_TIMEOUT_MS = 5_000;
@@ -107,7 +110,7 @@ export function whatsAppIdentity(handle: WhatsAppConnectionHandle): WhatsAppIden
   const me = handle.store.creds.me;
   const number = me?.id ? userPart(me.id) : null;
   if (!number) return null;
-  return { number, lid: me?.lid ? `${userPart(me.lid)}@lid` : null };
+  return { number, lid: me?.lid ? `${userPart(me.lid)}@lid` : null, name: me?.name?.trim() || null };
 }
 
 function withDirection(
@@ -253,6 +256,7 @@ class WhatsAppAdapter implements MessagingAdapter {
         this.#session().send(target.platformChannelId, { text: first, edit: this.#ownKey(target, replaceMessageId) }),
       );
       if (Result.isSuccess(edited)) firstId = replaceMessageId;
+      else if (edited.failure.cause instanceof WhatsAppNoDeviceList) return yield* Effect.fail(edited.failure);
     }
     let unconfirmed: MessagingAdapterError | null = null;
     const keepUnconfirmed = Effect.catch((failure: MessagingAdapterError) => {
@@ -269,7 +273,7 @@ class WhatsAppAdapter implements MessagingAdapter {
       yield* this.#send(target, { text: chunk, ...this.#mentions(chunk) }).pipe(
         keepUnconfirmed,
         Effect.mapError((failure) =>
-          replaceMessageId
+          replaceMessageId || failure.cause instanceof WhatsAppNoDeviceList
             ? new MessagingAdapterError({ cause: new WhatsAppAnswerPartlySent(failure.cause) })
             : failure,
         ),
@@ -292,6 +296,7 @@ class WhatsAppAdapter implements MessagingAdapter {
   ) {
     yield* this.#checkPlace(target.platformChannelId);
     const skipped: string[] = [];
+    const skipReasons: SkippedUpload[] = [];
     let firstId: string | null = null;
     for (const file of files) {
       const sent = yield* Effect.result(
@@ -304,8 +309,10 @@ class WhatsAppAdapter implements MessagingAdapter {
         }),
       );
       if (Result.isFailure(sent) || !sent.success) skipped.push(file.name);
+      if (Result.isFailure(sent) && sent.failure.cause instanceof WhatsAppNoDeviceList)
+        skipReasons.push({ name: file.name, skip: { reason: "no_device_list" } });
     }
-    return { skipped, firstId };
+    return { skipped, firstId, skipReasons };
   });
 
   readonly postFileWithText = Effect.fnUntraced(function* (
@@ -395,7 +402,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     if (!message) return yield* new MessagingAdapterError({ cause: new Error("file_unavailable") });
     const session = this.#handle.session;
     yield* Effect.tryPromise({
-      try: () => downloadWhatsAppMedia(session, message, destination, maxBytes),
+      try: (signal) => downloadWhatsAppMedia(session, message, destination, maxBytes, signal),
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
   });
@@ -641,7 +648,10 @@ export function whatsAppDriver(options: WhatsAppDriverOptions): MessagingDriver 
       return new WhatsAppTransport({
         runtime,
         handle,
-        identity: () => ({ ...me, lid: whatsAppIdentity(handle)?.lid ?? me.lid }),
+        identity: () => {
+          const current = whatsAppIdentity(handle);
+          return { ...me, lid: current?.lid ?? me.lid, name: current?.name ?? me.name ?? null };
+        },
         workspaceId: identity.workspaceId,
       });
     },
