@@ -187,6 +187,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       });
       return () => {
         pausedTabId = document.hidden ? tabId : undefined;
+        settleCopy(null);
         if (!ownsLiveView()) return;
         liveViewOwners.delete(runtime);
         void runtime.stopLiveView().catch(() => undefined);

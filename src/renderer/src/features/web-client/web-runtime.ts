@@ -1310,6 +1310,7 @@ export function createWebWorkspaceRuntime(
     );
   let liveView: RemoteBrowserView | null = null;
   let liveViewGeneration = 0;
+  let latestLiveViewStart: { tabId: string } | null = null;
   async function releaseLiveView(): Promise<void> {
     liveViewGeneration += 1;
     const current = liveView;
@@ -1483,12 +1484,17 @@ export function createWebWorkspaceRuntime(
     browser: {
       async startLiveView(tabId) {
         const currentGeneration = ++liveViewGeneration;
+        const start = { tabId };
+        latestLiveViewStart = start;
+        const replacedOnSameTab = () => latestLiveViewStart !== start && latestLiveViewStart?.tabId === tabId;
         const next = await runTeamEffect(
           browserView.open(
             tabId,
             (frame) => emitView({ type: "frame", tabId, ...frame }),
-            (reason) =>
-              emitView({ type: "stopped", tabId, reason: reason || currentText().t("webClient.error.viewEnded") }),
+            (reason) => {
+              if (replacedOnSameTab()) return;
+              emitView({ type: "stopped", tabId, reason: reason || currentText().t("webClient.error.viewEnded") });
+            },
             (copied) => emitView({ ...copied, tabId }),
             (message) => {
               if (message.type === "pageCopied") writePageCopy(message.text);
