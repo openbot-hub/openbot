@@ -79,7 +79,7 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     };
     return { servers, find };
   };
-  const connected = async (servers, signal) => {
+  const connected = async (servers, signal, waitMs) => {
     const pending = (pi.getPendingNamespaces?.() ?? []).filter(({ namespace }) =>
       servers.some(({ prefix }) => prefix === namespace.name + "__"),
     );
@@ -88,7 +88,7 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     await Promise.race([
       Promise.allSettled(pending.map(({ ready }) => ready)),
       new Promise((resolve) => {
-        timer = setTimeout(resolve, ${PI_MCP_CONNECT_WAIT_MS});
+        timer = setTimeout(resolve, waitMs);
         signal?.addEventListener("abort", resolve, { once: true });
       }),
     ]);
@@ -100,7 +100,7 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     if (!["tool_search", "tool_describe", "tool_call"].includes(openBotTool)) return undefined;
     if (openBotTool === "tool_call" && !event.isError) return undefined;
     const { servers, find } = mcpToolRequest(openBotTool, event.input ?? {});
-    await connected(servers, ctx.signal);
+    await connected(servers, ctx.signal, ${PI_MCP_CONNECT_WAIT_MS});
     const names = find();
     if (names.length === 0) return undefined;
     const active = pi.getActiveTools();
@@ -142,6 +142,11 @@ const EXTENSION = String.raw`export default function (pi) {
       for (const tool of message.toolsAdded ?? []) restored.add(tool.name);
     }
     const waiting = [...restored].filter((name) => deferredMcpServers.some(({ prefix }) => name.startsWith(prefix)));
+    if (typeof pi.getPendingNamespaces === "function") {
+      const servers = deferredMcpServers.filter(({ prefix }) => waiting.some((name) => name.startsWith(prefix)));
+      await connected(servers, ctx.signal, ${PI_RESTORED_MCP_WAIT_MS});
+      return undefined;
+    }
     const deadline = Date.now() + ${PI_RESTORED_MCP_WAIT_MS};
     while (waiting.length > 0 && Date.now() < deadline && !ctx.signal?.aborted) {
       const registered = new Set(pi.getAllTools().map((tool) => tool.name));

@@ -16,6 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-mcp-restore-e2e")
 const NL = String.fromCharCode(10);
 const TOOL = "ping_fixture";
 const SLOW_START_MS = 2_000;
+const FAILED_SERVER_LIMIT_MS = 6_000;
 
 interface ChatRequest {
   tools?: Array<{ function?: { name?: string } }>;
@@ -29,12 +30,14 @@ interface Report {
   requests: Array<{ phase: string; declaresTool: boolean }>;
   toolResults: Array<{ phase: string; text: string }>;
   removedInSession?: boolean;
+  failedServerReplyMs?: number;
   error?: string;
 }
 
 const report: Report = { passed: false, requests: [], toolResults: [] };
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-restore-e2e-"));
 const slowFlag = join(root, "slow");
+const brokenFlag = join(root, "broken");
 const clients: AgentClient[] = [];
 let phase = "first";
 let calledAfterRestart = false;
@@ -42,6 +45,7 @@ let calledAfterRestart = false;
 const STDIO_SERVER = `
 const fs = require("node:fs");
 const readline = require("node:readline");
+if (fs.existsSync(${JSON.stringify(brokenFlag)})) process.exit(1);
 const delay = fs.existsSync(${JSON.stringify(slowFlag)}) ? ${SLOW_START_MS} : 0;
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
@@ -207,6 +211,20 @@ try {
   assert.equal(restartedResult?.text, "pong", `The tool call after the restart failed: ${restartedResult?.text}`);
   report.removedInSession = await sessionRecordsRemoval(join(agentDirectory, "sessions"), report.loadedTool);
   assert.equal(report.removedInSession, false, "The session records the restored tool as removed.");
+
+  await runCauseEffect(client.releaseThread(thread));
+  await writeFile(brokenFlag, "1");
+  phase = "failed-server";
+  await runCauseEffect(client.request("thread/resume", { ...params, threadId: thread }, (value) => value));
+  const sentAt = performance.now();
+  const failed = await runTurn(client, thread, { text: "Say done.", timeoutMs: 60_000 });
+  report.failedServerReplyMs = Math.round(performance.now() - sentAt);
+  assert.equal(failed.error, null, `The turn with a failed server failed: ${failed.error}`);
+  if (process.env.PI_WITHOUT_PENDING_NAMESPACES !== "1")
+    assert.ok(
+      report.failedServerReplyMs < FAILED_SERVER_LIMIT_MS,
+      `A failed server held the reply for ${report.failedServerReplyMs} ms.`,
+    );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
