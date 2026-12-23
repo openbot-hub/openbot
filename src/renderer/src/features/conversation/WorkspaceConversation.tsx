@@ -732,6 +732,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         retriesOnOtherModel={activeServer()?.kind !== "remote" || deletesAnyAgentMessage(activeAgent()?.id)}
         messagePins={messagePinsAction()}
         sendToChannel={sendToChannel()}
+        onOpenChannel={platform.chatWindow ? undefined : (channelId) => void channels.open(channelId)}
         onLoadOlder={() => void loadOlderAgentMessages()}
         onLoadLatest={() => (activeAgent() ? loadLatestAgentMessages(activeAgent()?.id ?? "") : Promise.resolve())}
         onRestAtLatest={(stillAtLatest, oldestMessageInView) =>

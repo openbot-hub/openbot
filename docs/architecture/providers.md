@@ -106,8 +106,13 @@ to the thinking group. The rule applies only when the model name in `message_sta
 `CLAUDE_THINKING_UPDATE_MODELS`; add each new model that sends these updates. It does not apply when a settings file
 that the query loads sets `showThinkingSummaries: true`, because private reasoning then also has text and looks the
 same. For this reason OpenBot does not request thinking summaries. The history import leaves out a thinking block that
-the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
-CLI.
+the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
+tests this with a stand-in CLI.
+
+Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
+Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
+in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
+rows for the Classic style and for channels.
 
 Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
 example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
@@ -622,6 +627,14 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
   An agent delete sends `thread/archive` after the unsubscribe: Codex ends the thread before it answers,
   so Windows can remove the workspace (#6266).
+- When an agent thread is archived (Archive, `close_task` or an automatic archive), OpenBot also archives its
+  Codex session (`ThreadLifecycle.archiveCodexSession`), so the session leaves the Codex list and its writer lock
+  ends (#37080). Work in the agent's other threads does not delay it. A Codex archive ends the subagents and
+  the background terminals of the thread. So a session with one of them stays open (`archiveEndsWork`), and the
+  idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
+  until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
+  next Codex session start or resume tries again. It drops the archive if the session has a turn that started
+  later. A restore also drops it, and the next turn sends `thread/unarchive`.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted

@@ -157,6 +157,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} menunggu batas penggunaan direset",
   "chat.awaiting.dismiss": "Sembunyikan daftar ini",
   "chat.awaiting.stop": "Hentikan",
+  "chat.awaiting.openChannel": "Buka saluran",
   "chat.waits.label": "Penantian aktif",
   "chat.waits.title": { other: "{count} penantian aktif" },
   "chat.waits.active": "{state}: {note}",

@@ -201,7 +201,7 @@ export class QueueControls {
       this.#drain.scheduleDrain(agentId);
     }
     this.#mailboxSync.emitQueue(agentId);
-    return this.#mailbox.listQueue(agentId);
+    return this.#mailboxSync.queueSnapshot(agentId);
   }, Effect.uninterruptible);
 
   readonly update = Effect.fn("QueueControls.update")(function* (

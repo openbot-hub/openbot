@@ -23,6 +23,7 @@ export interface AwaitingReplyItem {
   deliveryId?: string | undefined;
   wait?: SidebarAgentWait | undefined;
   stoppable?: boolean | undefined;
+  channelId?: string | undefined;
 }
 
 function openRepliesFirst(items: readonly AwaitingReplyItem[]): AwaitingReplyItem[] {
@@ -36,6 +37,7 @@ export interface AwaitingReplyListProps {
   defaultOpen?: boolean;
   onDismiss?: () => void;
   onOpenAgent?: ((agentId: string) => void) | undefined;
+  onOpenChannel?: ((channelId: string) => void) | undefined;
   onSteer?: ((deliveryId: string) => void) | undefined;
   onStop?: ((id: string) => void) | undefined;
   stopDisplay?: "button" | "icon" | undefined;
@@ -96,6 +98,9 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   const preview = (item: AwaitingReplyItem): string | undefined =>
     (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview;
   const openAction = (item: AwaitingReplyItem) => {
+    const channelId = item.channelId;
+    const openChannel = props.onOpenChannel;
+    if (channelId && openChannel) return { label: t("chat.awaiting.openChannel"), run: () => openChannel(channelId) };
     const wait = item.wait;
     const agentId = item.agent?.id;
     const open = props.onOpenAgent;

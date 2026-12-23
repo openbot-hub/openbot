@@ -176,6 +176,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} ждёт сброса лимита",
   "chat.awaiting.dismiss": "Убрать этот список",
   "chat.awaiting.stop": "Остановить",
+  "chat.awaiting.openChannel": "Открыть канал",
   "chat.waits.label": "Открытые ожидания",
   "chat.waits.title": {
     one: "{count} открытое ожидание",

@@ -25,6 +25,7 @@ import {
   requestOverTokensPerMinute,
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
+import { refusedSessionFailure } from "./agent/thread-items";
 import { isRecord, type ThreadItem } from "./protocol";
 
 const logger = createOpenBotLogger("acp-client");
@@ -335,6 +336,45 @@ function savedContentRefusal(error: RequestError, refusal: () => AcpProviderRefu
   return body ? unreadableContentDiagnostic(body) : null;
 }
 
+function isOpenCodeInvalidRequest(error: RequestError): boolean {
+  return isRecord(error.data) && error.data.errorName === "provider.invalid-request";
+}
+
+function isOpenCodeNotFoundRequest(error: RequestError, textCause: CauseCode): boolean {
+  return textCause === "not_found" && isOpenCodeInvalidRequest(error);
+}
+
+const MISSING_ADDRESS =
+  /^(?:404:? )?(?:(?:the )?(?:requested )?(?:page|resource|route|path|url|endpoint) (?:was )?)?not found\b[.!]?(?:$|: \/)|^invalid url\b|^unknown request url\b|^cannot post \/|^no (?:matching )?route\b|^the api deployment for this resource does not exist\b/iu;
+
+const MISSING_MODEL =
+  /^(?:the )?(?:requested )?models?[:/ ]\s*\S+ (?:(?:is|was) not found|not found|does(?: not|n't) exist)\b|^model: \S+$|^(?:unknown|no such) model\b|^no endpoints found for \S/iu;
+
+const UNREAD_NOT_FOUND_BODY = /^Provider request failed with HTTP 404\b/u;
+
+const REFUSED_CHAT_CONTENT = /\bwith id\b|\bno endpoints (?:found|available)\b(?! for\b)/iu;
+
+function namesMissingModelOrAddress(error: RequestError, reason: string): boolean {
+  if (!isOpenCodeInvalidRequest(error) || !isRecord(error.data) || error.data.status !== 404) return false;
+  if (refusedSessionFailure("opencode", reason) !== null || REFUSED_CHAT_CONTENT.test(reason)) return false;
+  return UNREAD_NOT_FOUND_BODY.test(reason) || MISSING_ADDRESS.test(reason) || MISSING_MODEL.test(reason);
+}
+
+const NOT_FOUND_REASON_LIMIT = 100;
+
+function requestNotFound(detail: string, endpoint: AcpCustomEndpoint | null): string {
+  const withoutEndpoint = sourceText("error.provider.opencodeRequestNotFound", { detail });
+  if (!endpoint?.host) return withoutEndpoint;
+  return userErrorMessage(
+    sourceText("error.provider.customEndpointRequestNotFound", {
+      provider: endpoint.name,
+      host: endpoint.host,
+      detail,
+    }),
+    withoutEndpoint,
+  );
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
@@ -411,6 +451,8 @@ function openCodeRequestFailure(
       host: endpoint.host,
       detail: shownFailureDetail(redact(reason)),
     });
+  if (!matched && namesMissingModelOrAddress(error, reason))
+    return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =
     matched ??
     (errorName === "provider.internal" || errorName === "provider.unknown"
@@ -541,6 +583,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   continuesAfterWork: (error) =>
     error instanceof RequestError && isRecord(error.data) && error.data.errorName === "output-limit",
   refusedRequest: isGenericOpenCodeRefusal,
+  keepsFailureCause: isOpenCodeNotFoundRequest,
   serverLost: isOpenCodeServerLost,
   startUnreachable: (error) =>
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,

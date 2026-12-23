@@ -1900,6 +1900,22 @@ recovery after a dropped stream do not look at waits of other messages (#35323).
 `start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
 reports there when its turn ends on the wait, also when a routine started the task.
 
+A direct request from another agent gets no next-step continuation and no finish check, with one exception (#24804).
+When the turn did no work and the agent only acknowledged the request ("Understood. I will do it now."), the
+acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with
+`continuationLimitReached`. Now the request stays open and its turn runs one more time, with a note for this case
+(`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
+request or announce work, in English or Portuguese. A written answer and `send_message` count the same. The turn gets
+no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
+question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
+continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
+waits. The saved `planContinuation.turnIds` limit it to one run. When the run cannot start, for example after a
+restart, `endPlanContinuation` sends the acknowledgement back, or a "Status: blocked" note when the acknowledgement
+already went out with `send_message`. During and after this run, an acknowledgement does not count as the result
+(`hasResultFrom`). So a task that asked keeps waiting, and a failed, silent or repeated acknowledgement also sends the
+note. Before this run, a reply closes the request as always.
+`scripts/plan-continuation-e2e.ts` checks these cases.
+
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
 gives the user the blocker and the unblock action. A blocked task reply adds a fourth line,

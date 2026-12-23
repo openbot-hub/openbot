@@ -129,6 +129,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} attende un limite di utilizzo",
   "chat.awaiting.dismiss": "Chiudi questo elenco",
   "chat.awaiting.stop": "Interrompi",
+  "chat.awaiting.openChannel": "Apri canale",
   "chat.waits.label": "Attese in sospeso",
   "chat.waits.title": {
     one: "{count} attesa in sospeso",

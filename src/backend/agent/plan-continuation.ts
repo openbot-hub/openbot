@@ -6,6 +6,8 @@ import {
   isPlanStoppedNotice,
 } from "@openbot/contracts/ipc";
 import {
+  type AcknowledgedRequest,
+  acknowledgedRequestContinuationPrompt,
   compactionContinuationPrompt,
   finishCheckContinuationPrompt,
   nextStepContinuationPrompt,
@@ -17,7 +19,7 @@ export interface PlanContinuationOptions {
   limit: number;
 }
 
-type ContinuationKind = "plan" | "nextStep" | "finishCheck" | "compaction" | "providerExit";
+type ContinuationKind = "plan" | "nextStep" | "finishCheck" | "compaction" | "providerExit" | "acknowledged";
 
 export type FinishCheckMode = "no" | "allowed" | "only";
 
@@ -210,24 +212,56 @@ function announcesStep(clause: string): boolean {
   return STARTS_WITH_ANNOUNCEMENT.test(clause) && !JOINED_FACT.test(clause) && nextStepTiming(clause) === "now";
 }
 
-export function onlyAnnouncesNextStep(answer: string): boolean {
-  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
-  const clauses = answer
+function answerClauses(answer: string): string[] {
+  return answer
     .replace(QUOTED_REQUEST, "$1")
     .replace(/[*_`>#]/g, "")
     .split(/(?<=[.!?…])\s+|\n+/u)
     .flatMap((sentence) => sentence.replace(/[.!…:]+\s*$/u, "").split(CLAUSE_BREAK))
     .map((clause) => clause.trim())
     .filter((clause) => clause.length > 0);
+}
+
+const onlyRestatesRequest = (clause: string) =>
+  RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
+
+export function onlyAnnouncesNextStep(answer: string): boolean {
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
+  const clauses = answerClauses(answer);
   return (
     clauses.some(announcesStep) &&
-    clauses.every(
-      (clause) =>
-        ACKNOWLEDGES.test(clause) ||
-        (RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""))) ||
-        announcesStep(clause),
-    )
+    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || announcesStep(clause))
   );
+}
+
+const ACCEPTS_REQUEST =
+  /^(?:understood|acknowledged|got it|on it|will do|(?:i['’]m|i am) on it|recebid[oa]|entendid[oa]|entendi|compreendid[oa]|pode deixar|(?:já\s+)?(?:estou|tô)\s+nisso)$/iu;
+const WORKS_ON_REQUEST =
+  /^(?:(?:i['’]m|i am)\s+(?:now\s+|already\s+)?(?:working on|starting(?: on)?)\s+(?:(?:it|this|that)(?:\s+(?:right\s+)?now)?|\S.{0,80}\s(?:right\s+)?now)|(?:já\s+)?(?:estou|tô)\s+trabalhando\s+nisso(?:\s+agora)?)$/iu;
+const PROMISES_REQUEST =
+  /^(?:(?:i['’]ll|i will|let me)\s+(?:now\s+)?(?:(?:do|handle|take care of|start(?: on| with)?|work on|look into|get on)\s+(?:it|this|that)|start|get (?:started|going|to work|right on it))(?:\s+(?:now|right now|right away|immediately))?|(?:eu\s+)?(?:vou|irei)\s+(?:já\s+)?(?:fazer isso|cuidar disso|tratar disso|resolver isso|trabalhar nisso|ver isso|começar)(?:\s+(?:agora(?: mesmo)?|já|imediatamente))?)$/iu;
+const ASKS_FOR_WORK =
+  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue))(?!\p{L})/iu;
+
+const REPORTS_BACK =
+  /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
+
+export function onlyAcknowledgesRequest(answer: string): boolean {
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
+  const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, ""));
+  const accepts = (clause: string) =>
+    ACCEPTS_REQUEST.test(clause) ||
+    WORKS_ON_REQUEST.test(clause) ||
+    PROMISES_REQUEST.test(clause) ||
+    announcesStep(clause);
+  return (
+    clauses.some(accepts) &&
+    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause))
+  );
+}
+
+export function asksOnlyForAnswer(request: string): boolean {
+  return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request);
 }
 
 const PROMISES_WORK =
@@ -363,6 +397,7 @@ interface Chain {
   briefedThread?: true;
   replaces?: StepContinuationKind;
   answerHidden?: true;
+  request?: AcknowledgedRequest;
 }
 
 function laneKey(agentId: string, taskId: string | null): string {
@@ -657,6 +692,33 @@ export class PlanContinuation {
     return this.#afterFailure("providerExit", input);
   }
 
+  continueAcknowledged(
+    agentId: string,
+    taskId: string | null,
+    deliveryId: string,
+    request: AcknowledgedRequest,
+  ): ({ kind: ContinuationKind } & ContinuationCount) | null {
+    if (this.#limit <= 0) return null;
+    const shown = { current: 1, limit: 1, last: true };
+    this.#chains.set(laneKey(agentId, taskId), {
+      deliveryIds: new Set([deliveryId]),
+      count: 1,
+      kind: "acknowledged",
+      shown,
+      idleTurns: 0,
+      answer: "",
+      gap: null,
+      earlierGaps: [],
+      failureContinued: false,
+      plan: null,
+      openSteps: "[]",
+      earlierSteps: new Set(),
+      evidence: new Set(),
+      request,
+    });
+    return { kind: "acknowledged", ...shown };
+  }
+
   #afterFailure(
     kind: "compaction" | "providerExit",
     input: {
@@ -704,10 +766,11 @@ export class PlanContinuation {
   claim(agentId: string, taskId: string | null, deliveryId: string, othersQueued: boolean): string | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
-    if (!chain?.deliveryIds.has(deliveryId) || othersQueued) {
+    if (!chain?.deliveryIds.has(deliveryId) || (othersQueued && chain.kind !== "acknowledged")) {
       this.#chains.delete(key);
       return null;
     }
+    if (chain.request) return acknowledgedRequestContinuationPrompt(chain.request);
     const briefed = chain.briefedThread === true;
     const answerShown = chain.answerHidden !== true;
     if (chain.kind === "compaction") return compactionContinuationPrompt(briefed);

@@ -128,6 +128,7 @@ export interface AcpFlavor {
   planLimit?(error: unknown): boolean;
   continuesAfterWork?(error: unknown): boolean;
   refusedRequest?(error: unknown, message: string, detail: string): boolean;
+  keepsFailureCause?(error: RequestError, textCause: CauseCode): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,

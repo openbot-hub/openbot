@@ -147,6 +147,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} 正在等待用量上限解除",
   "chat.awaiting.dismiss": "隱藏此清單",
   "chat.awaiting.stop": "停止",
+  "chat.awaiting.openChannel": "開啟頻道",
   "chat.waits.label": "未結束的等待",
   "chat.waits.title": {
     other: "{count} 個未結束的等待",

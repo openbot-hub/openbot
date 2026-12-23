@@ -45,6 +45,9 @@ const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSO
 log({ start: true });
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const loaded = new Set();
+const archivedPath = path.join(codexHome, "fake-archived.json");
+const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
+const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));
 let buffer = "";
 let threads = 0;
 let turns = 0;
@@ -76,15 +79,27 @@ const answer = (message) => {
     }
     case "thread/realtime/stop": return write({ id: message.id, result: {} });
     case "thread/resume":
+      if (archived().has(params.threadId))
+        return write({ id: message.id, error: { code: -32600, message: "session " + params.threadId + " is archived. Run codex unarchive first." } });
       if (!loaded.has(params.threadId) && !hasRollout(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
       loaded.add(params.threadId);
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe":
+      if (control().exitOnRelease === params.threadId) process.exit(1);
       loaded.delete(params.threadId);
       return write({ id: message.id, result: { status: "unsubscribed" } });
+    case "thread/unarchive": {
+      const threads = archived();
+      threads.delete(params.threadId);
+      saveArchived(threads);
+      return write({ id: message.id, result: {} });
+    }
     case "thread/archive":
+      if (control().otherWriter)
+        return write({ id: message.id, error: { code: -32600, message: "thread " + params.threadId + " already has an active writer" } });
       loaded.delete(params.threadId);
+      saveArchived(archived().add(params.threadId));
       return setTimeout(() => {
         write({ id: message.id, result: {} });
         log({ answered: message.method, threadId: params.threadId });
@@ -98,16 +113,32 @@ const answer = (message) => {
       };
       return send();
     }
-    case "thread/turns/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/turns/list": {
+      const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
+      return write({ id: message.id, result: { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null } });
+    }
     case "turn/start": {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (control().subagent) {
+        const child = "child-of-" + params.threadId;
+        const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+        write({ method: "turn/started", params: { threadId: child, turn: { id: "child-" + turnId } } });
+        const endChild = () => {
+          if (control().subagent) return setTimeout(endChild, 25);
+          write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
+          log({ sent: "turn/completed", threadId: child });
+        };
+        setTimeout(endChild, 25);
+      }
       const complete = () => {
         if (control().holdTurns) return setTimeout(complete, 25);
-        fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId }]));
+        fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId, startedAt: Math.floor(Date.now() / 1000) }]));
         const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
@@ -170,6 +201,21 @@ interface Report {
     newerReleasedAfterOlderTurn: boolean;
   };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
+  archivedThreads?: {
+    archivedWhileAgentWorks: boolean;
+    keptWithTerminal: boolean;
+    savedWithTerminal: boolean;
+    archivedAfterTerminal: boolean;
+    keptWithSubagent: boolean;
+    archivedAfterSubagent: boolean;
+    savedAfterCodexExit: boolean;
+    restored: { sameSession: boolean; unarchived: boolean; archivedAgain: boolean };
+    restoredAfterRefusedArchive: { sameSession: boolean; archivedAgain: boolean };
+    archivedAfterCodexStart: boolean;
+    restoredBeforeCodexStartKept: boolean;
+    continuedInOtherAppKept: boolean;
+    openThreadKept: boolean;
+  };
   errors?: { agentId: string; code: string; message: string }[];
   error?: string;
 }
@@ -217,8 +263,14 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-const control = (value: { terminals?: boolean; holdList?: boolean; holdTurns?: boolean }) =>
-  writeFileSync(controlPath, JSON.stringify(value));
+const control = (value: {
+  terminals?: boolean;
+  holdList?: boolean;
+  holdTurns?: boolean;
+  otherWriter?: boolean;
+  subagent?: boolean;
+  exitOnRelease?: string;
+}) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
     .slice(from)
@@ -230,7 +282,10 @@ const count = (method: string, threadId: string, from = 0) =>
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
-async function startApp(codexIdleSessions: { releaseAfterMs: number; idleLimit: number }) {
+async function startApp(
+  codexIdleSessions: { releaseAfterMs: number; idleLimit: number },
+  providerIdleRelease?: { afterMs: number; checkMs: number },
+) {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -241,6 +296,7 @@ async function startApp(codexIdleSessions: { releaseAfterMs: number; idleLimit: 
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     codexIdleSessions,
+    ...(providerIdleRelease ? { providerIdleRelease } : {}),
   });
   const errors: { agentId: string; code: string; message: string }[] = [];
   agents.on("event", (event) => {
@@ -292,6 +348,166 @@ async function nextTurn(app: App, agentId: string, thread: string): Promise<Resu
 
 const resumedCleanly = (turn: ResumedTurn) =>
   turn.sameSession && turn.resumedBeforeTurn && turn.turnStarts === 1 && turn.newThreads === 0;
+
+function pendingArchives(): string[] {
+  try {
+    return Object.keys(JSON.parse(readFileSync(join(userData, "provider-archive-retries.json"), "utf8")));
+  } catch {
+    return [];
+  }
+}
+
+function addRolloutTurn(threadId: string, startedAt: number): void {
+  const path = join(defaultHome, "fake-rollouts.json");
+  const turns = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
+}
+
+function codexRuns(): boolean {
+  return protocol().some((line) => {
+    if (!line.start) return false;
+    try {
+      process.kill(line.pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>> {
+  const { agentId } = await createAgent(app, "Threads");
+  const archives = (thread: string, from = 0) => count("thread/archive", thread, from);
+  const finished = (taskId: string) =>
+    app.agents.listTasks(agentId).tasks.some((task) => task.id === taskId && task.state === "idle" && task.outcome);
+  const startThread = async (text: string) => {
+    const task = await runCauseEffect(app.agents.startTask({ agentId, text, clientMessageId: crypto.randomUUID() }));
+    await waitFor("the first turn of a thread", () => finished(task.id));
+    const session = app.database.activeProviderSession(task.threadId, "codex");
+    if (!session) throw new Error("The thread has no Codex session.");
+    return { taskId: task.id, threadId: task.threadId, thread: session.externalSessionId };
+  };
+  type Thread = Awaited<ReturnType<typeof startThread>>;
+  const close = ({ taskId }: Thread) => runCauseEffect(app.agents.closeTask({ agentId, taskId }));
+  const restore = async ({ taskId, threadId, thread }: Thread) => {
+    const from = protocol().length;
+    app.agents.reopenTask({ agentId, taskId });
+    await runCauseEffect(app.agents.sendMessage({ agentId, taskId, text: "Continue." }));
+    await waitFor("the turn of a restored thread", () => count("turn/start", thread, from) > 0 && finished(taskId));
+    await waitFor("the idle release of a restored thread", () => count("thread/unsubscribe", thread, from) > 0);
+    return {
+      sameSession: app.database.activeProviderSession(threadId, "codex")?.externalSessionId === thread,
+      unarchived: count("thread/unarchive", thread, from) === 1,
+      archivedAgain: archives(thread, from) > 0,
+    };
+  };
+
+  const open = await startThread("Stay open.");
+  const first = await startThread("First task.");
+  control({ holdTurns: true });
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Long work." }));
+  await waitFor("the long turn", () =>
+    app.agents.listQueue(agentId).deliveries.some((delivery) => delivery.status === "running"),
+  );
+  await close(first);
+  await waitFor("the archive during other work", () => archives(first.thread) === 1);
+  const archivedWhileAgentWorks = !idle(app, agentId);
+  control({});
+  await waitFor("the long turn to end", () => idle(app, agentId));
+
+  const terminal = await startThread("Start a server.");
+  control({ terminals: true });
+  const checksFrom = protocol().length;
+  await close(terminal);
+  await waitFor(
+    "two terminal checks of the archived thread",
+    () => count("thread/backgroundTerminals/list", terminal.thread, checksFrom) >= 2,
+  );
+  const keptWithTerminal = archives(terminal.thread) === 0;
+  const savedWithTerminal = pendingArchives().includes(terminal.thread);
+  control({});
+  await waitFor("the archive after the terminal ended", () => archives(terminal.thread) === 1);
+  await waitFor("the end of the saved archive", () => !pendingArchives().includes(terminal.thread));
+
+  control({ subagent: true });
+  const delegating = await startThread("Use a subagent.");
+  const child = `child-of-${delegating.thread}`;
+  await close(delegating);
+  const mainFrom = protocol().length;
+  const main = app.store.activeProviderSession(agentId)?.externalSessionId ?? "";
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Work after the archive." }));
+  await waitFor("the later idle release of the main chat", () => count("thread/unsubscribe", main, mainFrom) > 0);
+  const keptWithSubagent =
+    archives(delegating.thread) === 0 && !protocol().some((line) => line.sent && line.threadId === child);
+  control({});
+  await waitFor("the archive after the subagent ended", () => archives(delegating.thread) === 1);
+
+  const cut = await startThread("Archive while Codex stops.");
+  control({ exitOnRelease: cut.thread });
+  await close(cut);
+  await waitFor("the release that stops Codex", () => count("thread/unsubscribe", cut.thread) === 1);
+  await waitFor("the archive to stay saved", () => pendingArchives().includes(cut.thread));
+  const savedAfterCodexExit = archives(cut.thread) === 0;
+  control({});
+  await waitFor("Codex to be ready after its exit", () => app.agents.getStatus().phase === "ready");
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Work after the exit." }));
+  await waitFor("the archive after the Codex exit", () => archives(cut.thread) === 1);
+  await waitFor("the end of the turn after the exit", () => idle(app, agentId));
+
+  const restored = await restore(first);
+
+  control({ otherWriter: true });
+  const refusedFrom = protocol().length;
+  await close(first);
+  await waitFor("the refused archive", () => archives(first.thread, refusedFrom) === 1);
+  await waitFor(
+    "the last turn of the refused archive",
+    () => count("thread/turns/list", first.thread, refusedFrom) > 0 && pendingArchives().includes(first.thread),
+  );
+  control({});
+  const restoredAfterRefusedArchive = await restore(first);
+
+  const later = await startThread("Archive later.");
+  const kept = await startThread("Restore before Codex starts.");
+  const continued = await startThread("Continue in another app.");
+  addRolloutTurn(later.thread, Math.floor(Date.now() / 1000));
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  app = await startApp({ releaseAfterMs: 1_000, idleLimit: 1 }, { afterMs: 300, checkMs: 100 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready before its idle stop", () => app.agents.getStatus().phase === "ready");
+  await waitFor("the idle stop of Codex", () => !codexRuns());
+  const laterFrom = protocol().length;
+  await close(later);
+  await waitFor("the saved archive of a stopped Codex", () => pendingArchives().includes(later.thread));
+  await close(continued);
+  await waitFor("the saved archive of the continued chat", () => pendingArchives().includes(continued.thread));
+  addRolloutTurn(continued.thread, Math.floor(Date.now() / 1000) + 60);
+  await close(kept);
+  await waitFor("the second saved archive", () => pendingArchives().includes(kept.thread));
+  app.agents.reopenTask({ agentId, taskId: kept.taskId });
+  await waitFor("the drop of the second saved archive", () => !pendingArchives().includes(kept.thread));
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start Codex." }));
+  await waitFor("the archive after the Codex start", () => archives(later.thread, laterFrom) === 1);
+  await waitFor("the last turn to end", () => idle(app, agentId));
+  await waitFor("the end of the saved archives", () => pendingArchives().length === 0);
+
+  return {
+    archivedWhileAgentWorks,
+    keptWithTerminal,
+    savedWithTerminal,
+    archivedAfterTerminal: true,
+    keptWithSubagent,
+    archivedAfterSubagent: true,
+    savedAfterCodexExit,
+    restored,
+    restoredAfterRefusedArchive,
+    archivedAfterCodexStart: true,
+    restoredBeforeCodexStartKept: archives(kept.thread) === 0,
+    continuedInOtherAppKept: archives(continued.thread) === 0,
+    openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
+  };
+}
 
 control({});
 let app = await startApp({ releaseAfterMs: 300, idleLimit: 1 });
@@ -425,6 +641,14 @@ try {
     workspaceRemoved: workspace !== "" && !existsSync(workspace),
   };
   errors.push(...app.errors);
+
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  app = await startApp({ releaseAfterMs: 1_000, idleLimit: 1 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
+  report.archivedThreads = await archiveThreads();
+  errors.push(...app.errors);
   report.errors = errors;
 
   report.passed =
@@ -449,6 +673,22 @@ try {
     ) &&
     report.delete.archivedBeforeReturn &&
     report.delete.workspaceRemoved &&
+    report.archivedThreads.archivedWhileAgentWorks &&
+    report.archivedThreads.keptWithTerminal &&
+    report.archivedThreads.savedWithTerminal &&
+    report.archivedThreads.archivedAfterTerminal &&
+    report.archivedThreads.keptWithSubagent &&
+    report.archivedThreads.archivedAfterSubagent &&
+    report.archivedThreads.savedAfterCodexExit &&
+    report.archivedThreads.restored.sameSession &&
+    report.archivedThreads.restored.unarchived &&
+    !report.archivedThreads.restored.archivedAgain &&
+    report.archivedThreads.restoredAfterRefusedArchive.sameSession &&
+    !report.archivedThreads.restoredAfterRefusedArchive.archivedAgain &&
+    report.archivedThreads.archivedAfterCodexStart &&
+    report.archivedThreads.restoredBeforeCodexStartKept &&
+    report.archivedThreads.continuedInOtherAppKept &&
+    report.archivedThreads.openThreadKept &&
     errors.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -168,6 +168,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
+  continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -989,7 +990,8 @@ export class DrainScheduler {
         if (assignment && publicThreadId)
           this.#conversation.registerChannelThread(agentId, publicThreadId, assignment.channelId);
         const ownSession = this.#runsInOwnSession(context);
-        if (agent && publicThreadId === agent.threadId) {
+        const continuesTeammateRequest = planNote !== null && context.delivery.sender.kind === "agent";
+        if (agent && publicThreadId === agent.threadId && !continuesTeammateRequest) {
           const queued = this.#mailbox.laneQueuedIds(agentId, null);
           const waiting = [...new Set([context.delivery.id, ...queued])];
           if (
@@ -1051,6 +1053,7 @@ export class DrainScheduler {
         this.#conversation.emitConversation(snapshot);
       }
       this.#mailboxSync.emitQueue(agentId);
+      yield* this.#hooks.continuationsSettled(agentId, settled);
     },
     (settle, agentId) =>
       settle.pipe(
@@ -2077,7 +2080,7 @@ export class DrainScheduler {
           .heldRequestIdsOf(messageId)
           .filter(
             (requestId) =>
-              !this.#mailbox.hasReplyFrom(recipientAgentId, requestId) &&
+              !this.#mailbox.hasResultFrom(recipientAgentId, requestId) &&
               !this.#mailbox.heldByTask(recipientAgentId, requestId, new Set([context.senderTaskId ?? ""])),
           )
           .flatMap((requestId) => this.#mailbox.requestSenderAgentId(requestId) ?? []),

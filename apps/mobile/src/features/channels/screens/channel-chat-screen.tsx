@@ -130,17 +130,6 @@ function ChannelChat({
     ],
   );
   const progressUpdates = useProgressUpdates(serverId, serverAgents);
-  const messages = useMemo(
-    () =>
-      projectChannelMessages(
-        page?.messages ?? [],
-        page?.tasks ?? [],
-        server?.membershipId ?? null,
-        sourceText,
-        progressUpdates,
-      ),
-    [page?.messages, page?.tasks, server?.membershipId, sourceText, progressUpdates],
-  );
   const threadIds = useMemo(
     () => (summary?.threads?.length ? new Set(summary.threads.map((thread) => thread.threadId)) : null),
     [summary?.threads],
@@ -173,6 +162,18 @@ function ChannelChat({
         : [],
     );
   }, [online, archived, threadIds, page, threadWaits]);
+  const messages = useMemo(
+    () =>
+      projectChannelMessages(
+        page?.messages ?? [],
+        page?.tasks ?? [],
+        server?.membershipId ?? null,
+        sourceText,
+        progressUpdates,
+        new Set(liveQuestions.flatMap(({ message }) => (message.turnId ? [message.turnId] : []))),
+      ),
+    [page?.messages, page?.tasks, server?.membershipId, sourceText, progressUpdates, liveQuestions],
+  );
   const shownMessages = useMemo(
     () => (liveQuestions.length > 0 ? [...messages, ...liveQuestions.map((question) => question.message)] : messages),
     [messages, liveQuestions],
