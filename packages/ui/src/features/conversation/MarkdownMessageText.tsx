@@ -8,6 +8,7 @@ import {
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
+import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -266,36 +267,8 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
-export interface MarkdownBlock {
-  type: string;
-  raw: string;
-  lang: string | undefined;
-  text: string;
-}
-
-export interface MarkdownBlocksOfBody {
-  blocks: MarkdownBlock[];
-  definitions: string;
-}
-
-function linkDefinitionLines(links: TokensList["links"]): string {
-  return Object.entries(links)
-    .map(([label, link]) => {
-      const title = link.title ? ` "${link.title.replaceAll('"', "&quot;")}"` : "";
-      return `[${label}]: <${link.href ?? ""}>${title}`;
-    })
-    .join("\n");
-}
-
-export function markdownBlocks(body: string): MarkdownBlocksOfBody {
-  const tokens = lexBlockTokens(body);
-  const blocks = tokens.flatMap((token): MarkdownBlock[] => {
-    if (token.type === "space" || token.type === "def") return [];
-    const lang = token.type === "code" && typeof token.lang === "string" ? token.lang.trim() : undefined;
-    const text = "text" in token && typeof token.text === "string" ? token.text : token.raw;
-    return [{ type: token.type, raw: token.raw.trim(), lang, text }];
-  });
-  return { blocks, definitions: linkDefinitionLines(tokens.links) };
+export function markdownBlocks(body: string): DashboardPageBlocks {
+  return dashboardPageBlocks(lexBlockTokens(body));
 }
 
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {

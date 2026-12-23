@@ -202,6 +202,10 @@ export const messages = {
   "error.provider.noAuthenticatedAccount": "{provider} 沒有返回已認證的帳戶。",
   "error.provider.codexModelProvider":
     "此電腦上的 Codex 使用其他模型提供方，該提供方不使用 ChatGPT 登入或 OpenAI API 金鑰。ChatGPT 智慧體現在可以使用該提供方。要使用你的 ChatGPT 帳號，請將 Codex 的模型提供方改回 OpenAI。",
+  "error.provider.claudeFolderUnavailable":
+    "Claude 無法續期登入，因為它的資料夾 {path} 不可用。請連線存放此資料夾的磁碟，或重新命名該連結，讓 Claude 可以新建資料夾。然後重試。",
+  "error.provider.claudeFolderReadOnly":
+    "Claude 無法續期登入，因為它無法寫入它的資料夾 {path}。請為你的使用者帳戶授予此資料夾的寫入權限，然後重新發送訊息。",
   "error.provider.signInExpired": "你的 {provider} 登入已過期。請重新登入後繼續。",
   "error.provider.cliActivateFailed": "OpenBot 無法啟用託管 CLI。",
   "error.provider.noMainlandChinaSignIn": "{provider} 沒有中國大陸的登入方式。",
@@ -319,6 +323,8 @@ export const messages = {
   "error.provider.noAnswerAfterSteps":
     "{provider} 執行了一些步驟後結束了本輪對話，但沒有給出回答。再次傳送相同請求之前，請先問問助手做了什麼。",
   "error.provider.stepsWithoutAnswer": "{provider} 執行了一些步驟，但沒有給出回答。重試之前，請先問問助手做了什麼。",
+  "error.provider.routineNoReport":
+    "{provider} 執行了一些步驟，但沒有傳送報告。再次執行該自動化任務之前，請開啟這次執行，檢視智慧體做了什麼。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，沒有給出回答。請重新發送訊息。",
   "error.provider.channelNoAnswer":
     "{provider} 結束本輪對話時沒有給出回答。請在頻道中點選「繼續」再次執行任務，或點選「重新分配」將它交給其他成員。",
@@ -521,6 +527,8 @@ export const messages = {
     "OpenCode 拒絕了該請求，但沒有說明原因。長對話中或更換模型後可能出現這種情況。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請重試。如果錯誤仍然出現，請選擇其他模型或降低強度。",
   "error.provider.opencodeInputRefused":
     "模型拒絕了這個聊天的內容，但沒有給出原因。聊天中的檔案（例如 PDF 或圖片）可能導致這種情況。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話。請去掉該檔案後重新發送訊息，或換一個模型。",
+  "error.provider.opencodeImageRequestCancelled":
+    "模型供應商停止了包含你的圖片的請求，但沒有給出原因。OpenBot 將在不帶圖片的情況下繼續這個聊天。請去掉圖片後重新發送訊息，或換一個能讀取圖片的模型。",
   "error.provider.opencodeCompactionFailed":
     "模型無法總結這段長對話，因此無法在上下文視窗中騰出空間。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話，請重試。如果仍然報錯，請選擇更強的模型。",
   "error.provider.museMcpStartupFault":

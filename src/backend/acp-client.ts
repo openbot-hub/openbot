@@ -420,6 +420,8 @@ interface AcpTurn {
   textToolCallAt: number | null;
   answerPaused: boolean;
   answerOptional: boolean;
+  continuesWhenCut: boolean;
+  handedOver: boolean;
   messages: ThreadItem[];
   toolNames: Map<string, string>;
   toolKinds: Map<string, string>;
@@ -446,6 +448,7 @@ interface AcpTurn {
   lastPrompt: Deferred.Deferred<void> | null;
   readonly steerLock: Semaphore.Semaphore;
   readonly unreadSteers: Map<string, boolean>;
+  readonly subagentSteps: Set<string>;
   lastActivityAt: number;
   modelRetries: number;
   answered: boolean;
@@ -809,6 +812,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnContext = new TurnContext();
   readonly #flavor: AcpFlavor;
   readonly #transport: AcpConnection;
+  #providerLost = false;
   readonly #configuration: AcpConfiguration;
   readonly #requestTimeoutMs: number;
   readonly #cli: AgentCliInfo;
@@ -915,6 +919,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#flavor = options.flavor;
     this.#cli = cli;
     this.#transport = this.#newTransport((error) => {
+      this.handOverCutAnswers();
       this.#stopSubagents();
       this.emit("exit", error);
     });
@@ -1158,6 +1163,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.toolLoopRefusal)
       this.#toolLoopCheck = new McpToolCheck("opencode", this.#scope, !!this.options.confine);
     this.#promptAnswered = false;
+    this.#providerLost = false;
     this.#transport.start();
   }
 
@@ -1981,7 +1987,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.stop.abort();
         endAnswerWait(turn);
         releaseUserWait(turn);
-        const cancel = providerCall(() => this.#sessionConnection(thread).cancel({ sessionId: thread.id }));
+        const cancel = providerCall(async () => {
+          const connection = this.#sessionConnection(thread);
+          if (!connection.signal.aborted) await connection.cancel({ sessionId: thread.id });
+        });
         if (turn.unprompted) {
           turn.abandoned = true;
           yield* cancel.pipe(Effect.ignore);
@@ -3455,6 +3464,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       unprompted: false,
       answerOptional: isRecord(params) && params.answerOptional === true,
     });
+    turn.continuesWhenCut = isRecord(params) && params.continueCutAnswer === true;
     if (!command) turn.promptSent = Deferred.makeUnsafe<void>();
     turn.task = yield* Effect.forkIn(this.#consumePrompt(thread, turn, blocks, params), this.#scope, {
       startImmediately: true,
@@ -3548,11 +3558,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textToolCallAt: null,
       answerPaused: false,
       answerOptional,
+      continuesWhenCut: false,
+      handedOver: false,
       messages: [],
       toolNames: new Map(),
       toolKinds: new Map(),
       mediaKinds: new Map(),
       toolItems: new Map(),
+      subagentSteps: new Set(),
       toolLocations: new Map(),
       unshownTools: new Set(),
       heldToolFailures: new Map(),
@@ -3945,6 +3958,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       const transport = thread.transport;
+      if (!turn.handedOver && this.#cutAnswer(thread, turn)) yield* this.#transport.awaitExitAfterClose(error);
+      if (turn.handedOver && !turn.stopped) return;
       const lost = !turn.stopped && this.#flavor.serverLost?.(error) === true;
       const serverLost = lost && !transport;
       const failure = turn.stopped
@@ -3955,7 +3970,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               .pipe(Effect.catch(() => Effect.succeed(error)))
           : transport
             ? (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause
-            : this.#transport.explainClose(error);
+            : this.#transport.explainClose(error, this.#providerLost);
       if (lost && failure instanceof AgentProcessExitError) {
         if (!transport) return;
         if (this.#othersBusy(thread.id, false)) {
@@ -4005,6 +4020,46 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
     }
   });
+
+  #cutAnswer(thread: AcpThread, turn: AcpTurn): boolean {
+    return (
+      turn.continuesWhenCut &&
+      !thread.transport &&
+      !turn.stopped &&
+      turn.textToolCallAt === null &&
+      turn.sdkFailureAt === null &&
+      turn.unreadSteers.size === 0 &&
+      turn.text.trim() !== ""
+    );
+  }
+
+  handOverCutAnswers(): void {
+    if (this.#providerLost) return;
+    this.#providerLost = true;
+    for (const id of this.#threads.ids()) {
+      const thread = this.#threads.get(id);
+      const turn = thread?.activeTurn;
+      if (!thread || !turn || !this.#cutAnswer(thread, turn)) continue;
+      turn.handedOver = true;
+      if (!this.#flavor.streamAnswerBeforePromptReturns) this.#showAnswerText(thread, turn, turn.text, true);
+    }
+  }
+
+  #showAnswerText(thread: AcpThread, turn: AcpTurn, delta: string, starts: boolean): void {
+    if (starts)
+      this.emit("notification", {
+        method: "item/started",
+        params: {
+          threadId: thread.id,
+          turnId: turn.id,
+          item: { id: turn.itemId, type: "agentMessage", phase: "final_answer" },
+        },
+      });
+    this.emit("notification", {
+      method: "item/agentMessage/delta",
+      params: { threadId: thread.id, turnId: turn.id, itemId: turn.itemId, delta },
+    });
+  }
 
   #othersBusy(threadId: string, answeredFirst: boolean, whileOpening = false): boolean {
     return (
@@ -4170,6 +4225,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const running = userSteer ? this.#backgroundCommandIds(turn) : [];
     if (running.length) prompt.unshift({ type: "text", text: geminiCommandSteerNote(running.length) });
     const reply = Deferred.makeUnsafe<Result.Result<PromptResponse, ProviderClientOperationError>>();
+    turn.continuesWhenCut = false;
     turn.steerReplies.push(reply);
     yield* Effect.forkIn(
       this.#turnPrompt(thread, turn, prompt, running.length > 0).pipe(
@@ -5077,21 +5133,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#replaceRetriedAttempt(thread, turn);
         }
       }
-      if (this.#flavor.streamAnswerBeforePromptReturns && text && !held) {
-        if (!turn.text || released)
-          this.emit("notification", {
-            method: "item/started",
-            params: {
-              threadId: thread.id,
-              turnId: turn.id,
-              item: { id: turn.itemId, type: "agentMessage", phase: "final_answer" },
-            },
-          });
-        this.emit("notification", {
-          method: "item/agentMessage/delta",
-          params: { threadId: thread.id, turnId: turn.id, itemId: turn.itemId, delta: released + text },
-        });
-      }
+      if (this.#flavor.streamAnswerBeforePromptReturns && text && !held)
+        this.#showAnswerText(thread, turn, released + text, !turn.text || released !== "");
       turn.text += text;
       if (text) turn.replyStreaming = true;
       return;
@@ -5132,6 +5175,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
         turn.toolStartedAt.set(update.toolCallId, Date.now());
       turn.toolItems.set(update.toolCallId, item);
+      if (this.#flavor.startsSubagent?.(update)) turn.subagentSteps.add(update.toolCallId);
       if (update.locations?.length) turn.toolLocations.set(update.toolCallId, update.locations);
       if (this.#holdsUnshownTool(turn, update, reported)) return;
       if (reported === "in_progress" || reported === "completed" || reported === "failed") turn.attemptText = false;
@@ -5703,6 +5747,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
+    if ([...turn.toolItems.keys()].some((id) => turn.subagentSteps.has(id))) return Number.POSITIVE_INFINITY;
     return Math.max(limit, this.#flavor.openToolStallMs);
   }
 

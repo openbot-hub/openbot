@@ -1109,6 +1109,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.failedRefused": "WhatsApp 拒絕了關聯。請等待幾分鐘後重試。",
   "mobile.server.connectors.whatsapp.failedBusy": "另一個關聯正在進行。請等待它結束後重試。",
   "mobile.server.connectors.whatsapp.failedUnavailable": "OpenBot 無法連線 WhatsApp。請檢查網路連線。",
+  "mobile.server.connectors.whatsapp.failedDeclined": "WhatsApp 未接受來自 OpenBot 的連線。請等待幾分鐘後重試。",
   "mobile.server.connectors.whatsapp.tryAgain": "重試",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "這個新助手會回答 {number} 以及你之後關聯的每個號碼上發給 OpenBot 的訊息。",
@@ -1956,6 +1957,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "請用最新資料更新儀表板卡片「{title}」（ID {id}）。",
   "mobile.server.dashboard.changeFailed": "儀表板更改未儲存。",
   "mobile.server.dashboard.tryAgain": "請重試。",
+  "mobile.server.dashboard.dataTable": "資料表格",
+  "mobile.server.dashboard.pageStatic": "此伺服器關閉了遠端內容，因此在不執行指令碼和遠端內容的情況下顯示。",
+  "mobile.server.dashboard.quote": "引用",
   "mobile.server.providers.updateAllFailedTitle": "部分更新未能開始",
   "mobile.server.route.googleApps": "Google 應用",
   "mobile.server.googleApps.unsupported": "此伺服器無法顯示 Google 應用用量。請更新伺服器上的 OpenBot。",

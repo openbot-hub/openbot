@@ -1220,6 +1220,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.failedRefused": "WhatsApp ปฏิเสธการลิงก์ รอสองสามนาที แล้วลองอีกครั้ง",
   "mobile.server.connectors.whatsapp.failedBusy": "มีการลิงก์อื่นกำลังดำเนินอยู่ รอให้เสร็จ แล้วลองอีกครั้ง",
   "mobile.server.connectors.whatsapp.failedUnavailable": "OpenBot เข้าถึง WhatsApp ไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต",
+  "mobile.server.connectors.whatsapp.failedDeclined": "WhatsApp ไม่ยอมรับการเชื่อมต่อจาก OpenBot รอสักครู่แล้วลองอีกครั้ง",
   "mobile.server.connectors.whatsapp.tryAgain": "ลองอีกครั้ง",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "เอเจนต์ใหม่นี้จะตอบข้อความถึง OpenBot บน {number} และบนทุกหมายเลขที่คุณลิงก์ในภายหลัง",
@@ -2218,6 +2219,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "อัปเดตการ์ดแดชบอร์ด “{title}” (ID {id}) ด้วยข้อมูลปัจจุบัน",
   "mobile.server.dashboard.changeFailed": "ไม่ได้บันทึกการเปลี่ยนแปลงแดชบอร์ด",
   "mobile.server.dashboard.tryAgain": "ลองอีกครั้ง",
+  "mobile.server.dashboard.dataTable": "ตารางข้อมูล",
+  "mobile.server.dashboard.pageStatic": "แสดงโดยไม่มีสคริปต์และเนื้อหาระยะไกล เนื่องจากปิดเนื้อหาระยะไกลบนเซิร์ฟเวอร์นี้",
+  "mobile.server.dashboard.quote": "อ้างอิง",
   "mobile.server.providers.updateAllFailedTitle": "อัปเดตบางรายการไม่เริ่มทำงาน",
   "mobile.server.route.googleApps": "แอป Google",
   "mobile.server.googleApps.unsupported": "เซิร์ฟเวอร์นี้แสดงการใช้งานแอป Google ไม่ได้ อัปเดต OpenBot บนเซิร์ฟเวอร์",

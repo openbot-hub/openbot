@@ -239,6 +239,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Codex di komputer ini menggunakan penyedia model lain yang tidak menggunakan akun ChatGPT atau kunci API OpenAI. Agen ChatGPT kini dapat menggunakan penyedia itu. Untuk menggunakan akun ChatGPT Anda, kembalikan pengaturan penyedia model Codex ke OpenAI.",
   "error.provider.signInExpired": "Sesi masuk {provider} Anda kedaluwarsa. Masuk lagi untuk melanjutkan.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude tidak dapat memperbarui sesi masuknya karena foldernya {path} tidak tersedia. Hubungkan drive yang berisi folder ini, atau ganti nama tautannya agar Claude dapat membuat folder baru. Lalu coba lagi.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude tidak dapat memperbarui sesi masuknya karena tidak dapat menulis ke foldernya {path}. Beri akun pengguna Anda akses tulis ke folder ini, lalu kirim pesan Anda lagi.",
   "error.provider.cliActivateFailed": "OpenBot gagal mengaktifkan CLI terkelola.",
   "error.provider.noMainlandChinaSignIn": "{provider} tidak menyediakan metode masuk untuk Tiongkok daratan.",
   "error.provider.cliNewVersionNotStarted": "Versi baru gagal dimulai.",
@@ -366,6 +370,8 @@ export const messages = {
     "{provider} menjalankan beberapa langkah, lalu mengakhiri giliran tanpa jawaban. Tanyakan kepada agen apa yang telah dilakukannya sebelum mengirim ulang permintaan yang sama.",
   "error.provider.stepsWithoutAnswer":
     "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Tanyakan kepada agen apa yang telah dilakukannya sebelum mencoba lagi.",
+  "error.provider.routineNoReport":
+    "{provider} menjalankan beberapa langkah tetapi tidak mengirim laporan. Buka pelaksanaan untuk melihat tindakan agen sebelum menjalankan rutinitas lagi.",
   "error.provider.acpRefusedNoReason": "{provider} berhenti tanpa jawaban. Kirim ulang pesan.",
   "error.provider.channelNoAnswer":
     "{provider} mengakhiri giliran tanpa jawaban. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi atau Alihkan untuk memberikannya kepada anggota lain.",
@@ -585,6 +591,8 @@ export const messages = {
     "OpenCode menolak permintaan tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang atau setelah pergantian model. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain atau tingkat upaya lebih rendah.",
   "error.provider.opencodeInputRefused":
     "Model menolak isi obrolan ini tanpa memberikan alasan. Penyebabnya mungkin file dalam obrolan, seperti PDF atau gambar. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model lain.",
+  "error.provider.opencodeImageRequestCancelled":
+    "Penyedia model menghentikan permintaan dengan gambar Anda tanpa memberikan alasan. OpenBot melanjutkan obrolan ini tanpa gambar tersebut. Kirim ulang pesan tanpa gambar atau pilih model yang dapat membaca gambar.",
   "error.provider.opencodeCompactionFailed":
     "Model gagal merangkum obrolan panjang ini untuk menyediakan ruang di jendela konteksnya. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model yang lebih canggih.",
   "error.provider.museMcpStartupFault":

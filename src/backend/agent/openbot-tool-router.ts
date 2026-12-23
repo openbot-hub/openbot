@@ -520,6 +520,8 @@ const FEEDBACK_ERRORS = 5;
 const FEEDBACK_ERROR_AGE_MS = 60 * 60 * 1000;
 const FEEDBACK_ERROR_LENGTH = 280;
 const FEEDBACK_ERROR_THREADS = 200;
+const FEEDBACK_NEW_REPORT_MS = 60 * 60_000;
+const FEEDBACK_NEW_REPORT_RECHECK_MS = 2 * 60_000;
 const ROUTINE_RUN_TURNS = 200;
 
 interface RoutineRunTurn {
@@ -654,6 +656,7 @@ export interface OpenBotToolRouterHooks {
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -667,6 +670,7 @@ export interface OpenBotToolRouterHooks {
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
+  feedbackSent(agentId: string, threadId: string, issue: number): void;
 }
 
 export interface OpenBotToolRouterOptions {
@@ -1475,6 +1479,8 @@ export class OpenBotToolRouter {
               ),
               Effect.tap((result) =>
                 Effect.sync(() => {
+                  if (result.success)
+                    this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
                   client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
                 }),
               ),
@@ -2058,6 +2064,7 @@ export class OpenBotToolRouter {
   readonly checkFeedback = Effect.fn("OpenBotToolRouter.checkFeedback")(function* (
     this: OpenBotToolRouter,
     snapshot: ConversationSnapshot,
+    sentIssue?: number,
   ) {
     const sender = this.#feedback;
     const { agentId, threadId } = snapshot;
@@ -2066,7 +2073,8 @@ export class OpenBotToolRouter {
     for (const message of snapshot.messages.slice(-100).reverse()) {
       const issue = feedbackSentIssue(message);
       if (!issue || issue.withdrawn || !message.turnId || now - Date.parse(message.createdAt) > 14 * 86400000) continue;
-      if ((this.#feedbackChecks.get(issue.number) ?? 0) > now) continue;
+      if (sentIssue === undefined ? (this.#feedbackChecks.get(issue.number) ?? 0) > now : issue.number !== sentIssue)
+        continue;
       this.#feedbackChecks.delete(issue.number);
       this.#feedbackChecks.set(issue.number, now + 6 * 3600000);
       if (this.#feedbackChecks.size > FEEDBACK_ERROR_THREADS) {
@@ -2078,6 +2086,8 @@ export class OpenBotToolRouter {
         this.#feedbackChecks.set(issue.number, now + 5 * 60000);
         return;
       }
+      if (check.status?.kind === "open" && now - Date.parse(message.createdAt) < FEEDBACK_NEW_REPORT_MS)
+        this.#feedbackChecks.set(issue.number, now + FEEDBACK_NEW_REPORT_RECHECK_MS);
       if (!sender.signedIn()) return;
       if (check.status)
         yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status) ?? Effect.void;
@@ -2296,19 +2306,16 @@ export class OpenBotToolRouter {
     }
     const issue = sent.success;
     const card = yield* Effect.result(
-      toolStep(() =>
-        this.#postSystemCard(
-          senderAgentId,
-          this.#conversation.publicThreadId(senderAgentId, params.threadId),
-          params.turnId,
-          {
-            itemType: feedbackSentItemType(issue.number),
-            text: sourceText("status.agent.feedbackSent", { title: feedback.title }),
-            eventType: "feedback.sent",
-            detail: {},
-          },
-        ),
-      ),
+      toolStep(() => {
+        const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+        this.#postSystemCard(senderAgentId, threadId, params.turnId, {
+          itemType: feedbackSentItemType(issue.number),
+          text: sourceText("status.agent.feedbackSent", { title: feedback.title }),
+          eventType: "feedback.sent",
+          detail: {},
+        });
+        this.#hooks.feedbackSent(senderAgentId, threadId, issue.number);
+      }),
     );
     if (Result.isFailure(card))
       logger.warn("The feedback card could not be added.", { error: toLogValue(card.failure.cause) });

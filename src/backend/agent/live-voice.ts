@@ -141,6 +141,10 @@ interface LiveVoiceRelay {
   readonly effort: AgentReasoningEffort;
 }
 
+export interface LiveVoiceStart extends VoiceLiveStart {
+  readonly model?: string;
+}
+
 export interface LiveVoiceReply {
   readonly success: boolean;
   readonly text: string;
@@ -268,7 +272,7 @@ export class LiveVoice {
 
   readonly start = Effect.fn("LiveVoice.start")(function* (
     this: LiveVoice,
-    input: VoiceLiveStart,
+    input: LiveVoiceStart,
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
   ) {
@@ -362,6 +366,7 @@ export class LiveVoice {
             ],
             delegationAckFiller: false,
             ...(liveVoice ? { voice: liveVoice } : {}),
+            ...(input.model ? { model: input.model } : {}),
           },
           decodeRecordResponse,
         )

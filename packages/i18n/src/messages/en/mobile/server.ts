@@ -1416,6 +1416,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.failedBusy": "Another link is running. Wait for it to end, then try again.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot cannot reach WhatsApp. Check the internet connection.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp did not accept the connection from OpenBot. Wait a few minutes, then try again.",
   "mobile.server.connectors.whatsapp.tryAgain": "Try again",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "This new agent answers the messages for OpenBot on {number} and on each number that you link later.",
@@ -2466,6 +2468,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.dashboard.askUpdatePrompt": "Update the Dashboard card “{title}” (ID {id}) with current data.",
   "mobile.server.dashboard.changeFailed": "The Dashboard change was not saved.",
   "mobile.server.dashboard.tryAgain": "Try again.",
+  "mobile.server.dashboard.dataTable": "Data table",
+  "mobile.server.dashboard.pageStatic":
+    "Shown without scripts and remote content, because remote content is off on this server.",
+  "mobile.server.dashboard.quote": "Quote",
   "mobile.server.providers.updateAllFailedTitle": "Some updates did not start",
   "mobile.server.route.googleApps": "Google apps",
   "mobile.server.googleApps.unsupported":

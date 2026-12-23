@@ -401,7 +401,10 @@ PIN page, keeps the opaque native header. A page that puts a `Stack.SearchBar` i
 audit log) sets `androidNativeHeader`, because the custom header cannot draw it. Before Android 12, and at the top of a sheet with no header, the
 content fades into a 32 dp masked `bg-sheet` layer below the opaque header.
 The fade follows the same rule as the iOS blur. A sticky custom header, such as search, uses the opaque `bg-sheet` color. Chat and drawer
-edges keep their canvas effect.
+edges keep their canvas effect. On Android the chat header sets `androidBarCover`: the chat background
+color covers the status bar fully and the header buttons at 88%, then fades out, so old messages
+almost do not show between the buttons. The status lines above the message box ("Checking for new messages",
+"Reconnecting") are a `bg-control` capsule, because messages and the backdrop pass behind them.
 
 The values belong to `packages/brand/src/tokens.css` and `tokens-native.css`; `global.css` only
 maps them to utilities. Do not copy these hex values into components.
@@ -553,6 +556,11 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
 - An agent page (`set_backdrop`) shows in a web view with no touches. A build without the web view
   module does not offer it. The phone keeps the newest page of the open chat's agent, and deletes it
   at sign-out and when its server goes.
+- An agent page can bring two bubble colors. The color of the reader's messages follows the Bubble
+  style. The color of agent replies is always a tint on the surface color, 30% in the dark theme and
+  22% in the light theme, as on the desktop, so the text of a reply keeps its colors
+  (`useBackdropReplyFill`). With See-through bubbles, the tint is translucent. Tables and cards out of
+  a bubble keep the control fill.
 - Bubbles are solid by default: the see-through fill of a bubble with no color (the control fill at
   60%) and of another member (their color at 22%) is mixed onto the chat background or the backdrop
   base, so nothing shows through it and a chat with no backdrop looks as before. The card of a table
