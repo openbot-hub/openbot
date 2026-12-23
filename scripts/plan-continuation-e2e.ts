@@ -1938,6 +1938,56 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
+  await check(
+    "a teammate whose wake answers only the placeholder still ends the wait for its later result",
+    async () => {
+      const placeholder = "No response requested.";
+      const lead = await createAgent("Waiter");
+      const worker = await createAgent("Builder");
+      const release = join(root, "placeholder-builder-background");
+      const mark = loggedTurns().length;
+      const early = "The build runs in the background.";
+      const asked = await send(
+        lead.id,
+        `Ask for the build. ${plan({
+          steps: [],
+          answer: "I asked Builder.",
+          calls: [
+            {
+              tool: "send_message",
+              arguments: {
+                recipientAgentIds: [worker.id],
+                text: plan({ steps: [], answer: early, background: release, later: placeholder }),
+              },
+            },
+          ],
+        })}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      const idle = () =>
+        [lead, worker].every(({ id }) =>
+          current.service.listQueue(id).deliveries.every((delivery) => ended(delivery.status)),
+        );
+      const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Ask for the build."))?.threadId;
+      const leadTurns = (part: string) =>
+        turnsSince(mark).filter(
+          (turn) => turn.threadId === leadThread && turn.text.includes(part) && !turn.text.includes("<<PLAN"),
+        );
+      await waitFor("the lead's turn on the early answer", () => leadTurns(early).length === 1 && idle());
+      await writeFile(release, "");
+      await waitFor(
+        "the lead's turn after the worker's wake",
+        () => leadTurns("the teammate added nothing to its earlier answer").length === 1 && idle(),
+      );
+      for (const { id } of [lead, worker])
+        assert.ok(
+          chatMessages(id).every((message) => !message.text.includes(placeholder) || message.text.includes("<<PLAN")),
+          "No chat shows the placeholder.",
+        );
+      return { turns: turnsSince(mark).length };
+    },
+  );
+
   await check("a started task whose wake answers only the placeholder still ends the teammate's wait", async () => {
     const asker = await createAgent("Asker");
     const holder = await createAgent("Holder");

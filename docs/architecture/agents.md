@@ -115,7 +115,9 @@ A Claude model sometimes answers only "No response requested.", the placeholder 
 quiet routine run this answer is the marker. In a turn that ended background work started, with no
 message from anybody, OpenBot removes this answer and the turn ends quiet (#37414). In a thread that
 the agent started, the turn does not end quiet: its report closes the wait of the agent and of a
-teammate whose request the thread holds. In a teammate's
+teammate whose request the thread holds. When the agent answered a teammate's request before that work
+ended, OpenBot tells the teammate that the work ended and that there is nothing to add
+(`NOTHING_TO_ADD_NOTE`), so the teammate does not wait. In a teammate's
 update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
 turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
 and the only answer to a teammate's request keep it. The history import uses the same rules

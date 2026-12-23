@@ -5344,14 +5344,15 @@ export class TurnLifecycle {
         outcome === "completed" &&
         !continuation &&
         !noUpdateCalled &&
-        answerText?.trim()
+        (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
+        const laterResult = answerText?.trim() ? answerText : NOTHING_TO_ADD_NOTE;
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
           laterResultOf = last.turnIds;
           const kept: DeliveryContext[] = [];
           for (const request of last.requests)
-            if (yield* this.#relayLaterResult(agentId, turnId, request, answerText)) kept.push(request);
+            if (yield* this.#relayLaterResult(agentId, turnId, request, laterResult)) kept.push(request);
           if (kept.length > 0)
             this.#lastResults.set(resultsKey, {
               turnIds: [...last.turnIds, turnId],
@@ -6798,6 +6799,12 @@ const NO_RESULT_TEXT_LIMIT = 160;
 const NO_REPLY_NOTE = [
   "Status: no reply",
   "Result: OpenBot note, not written by this teammate: the teammate read your message and ended its turn without a reply. Do not send this message again.",
+  "Evidence: none",
+].join("\n");
+
+const NOTHING_TO_ADD_NOTE = [
+  "Status: nothing to add",
+  "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer. If that answer does not have the result that you need, ask the teammate for the result.",
   "Evidence: none",
 ].join("\n");
 
