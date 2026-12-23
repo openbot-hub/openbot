@@ -1023,10 +1023,39 @@ const CLAUDE_API_VARIABLES = new Set<string>([
   "ANTHROPIC_API_KEY",
 ]);
 
-const CLAUDE_ROUTE_VARIABLE_PREFIXES = ["ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_", "CLOUD_ML_", "VERTEX_"];
+const CLAUDE_ROUTE_VARIABLE_PREFIXES = [
+  "ANTHROPIC_",
+  "AWS_",
+  "CLAUDE_CODE_CLIENT_",
+  "CLAUDE_CODE_SKIP_",
+  "CLAUDE_CODE_USE_",
+  "CLOUD_ML_",
+  "VERTEX_",
+];
+const CLAUDE_ROUTE_VARIABLES = new Set([
+  "CLAUDE_CODE_CERT_STORE",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "GCLOUD_PROJECT",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+  "GOOGLE_CLOUD_PROJECT",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+  "NO_PROXY",
+]);
+const CLAUDE_AUTH_HELPERS = [
+  "apiKeyHelper",
+  "proxyAuthHelper",
+  "awsCredentialExport",
+  "awsAuthRefresh",
+  "gcpAuthRefresh",
+];
 
 function isClaudeRouteVariable(name: string): boolean {
-  return CLAUDE_ROUTE_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix));
+  return (
+    CLAUDE_ROUTE_VARIABLES.has(name.toUpperCase()) ||
+    CLAUDE_ROUTE_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix))
+  );
 }
 
 const claudeWorkspaceApiEnvironment = Effect.fn("claudeWorkspaceApiEnvironment")(function* (folder: string | null) {
@@ -1034,6 +1063,7 @@ const claudeWorkspaceApiEnvironment = Effect.fn("claudeWorkspaceApiEnvironment")
   const files = yield* Effect.forEach(["settings.json", "settings.local.json"], (name) =>
     readClaudeSettingsFile(join(folder, ".claude", name)),
   );
+  if (files.some((file) => CLAUDE_AUTH_HELPERS.some((helper) => isString(file[helper])))) return {};
   const environment: Record<string, string> = Object.fromEntries(
     files.flatMap((file) =>
       isDynamicRecord(file.env)
