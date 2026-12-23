@@ -247,13 +247,10 @@ export function MobileChatView({
   );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
-  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() =>
-    focusMessageId
-      ? { messageId: focusMessageId, loaded: false, unread: false }
-      : firstUnreadMessageId
-        ? { messageId: firstUnreadMessageId, loaded: false, unread: true }
-        : null,
-  );
+  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() => {
+    const messageId = focusMessageId ?? firstUnreadMessageId;
+    return messageId ? { messageId, loaded: false, unread: !focusMessageId } : null;
+  });
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const focusEnded = useRef(false);
@@ -589,9 +586,9 @@ export function MobileChatView({
       olderLoading={conversation?.olderLoading ?? false}
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
-      focusMessageId={focus && (!focus.unread || focus.loaded) ? focus.messageId : null}
+      focusMessageId={focus?.messageId ?? null}
       focusUnread={focus?.unread ?? false}
-      holdOpening={online && Boolean(canPlaceFocus)}
+      focusPending={Boolean(focus) && !canPlaceFocus}
       catchingUp={catchingUp}
       onFocusPlaced={clearFocus}
       detached={detached}

@@ -99,6 +99,7 @@ export const messages = {
   "mcp.panel.notTested": "עדיין לא נבדק.",
   "mcp.panel.signIn": "התחברות",
   "mcp.panel.signOut": "התנתקות",
+  "mcp.panel.alreadySignedIn": "OpenBot כבר מחובר אל {name}. כדי להתחבר שוב, יש לבחור ״התנתקות״ ואז ״התחברות״.",
   "mcp.panel.cancelSignIn": "ביטול התחברות",
   "mcp.panel.useAddress": "שימוש בכתובת הזו",
   "mcp.panel.signInTo": "התחברות ל-{name}",
@@ -113,6 +114,7 @@ export const messages = {
     two: "פותח את דף ההתחברות ב-{host}. OpenBot מפסיק להמתין אחרי שתי דקות.",
     other: "פותח את דף ההתחברות ב-{host}. OpenBot מפסיק להמתין אחרי {count} דקות.",
   },
+  "mcp.panel.addSignInApp": "הוספת אפליקציית התחברות",
   "mcp.panel.appTitle": "אפליקציית התחברות",
   "mcp.panel.appDescription":
     "אפשר להשתמש באפליקציית OAuth שנרשמה אצל הספק של השרת. OpenBot משתמש בה כשהשרת לא יכול לרשום את OpenBot בעצמו. אם משאירים ריק, OpenBot נרשם בעצמו.",

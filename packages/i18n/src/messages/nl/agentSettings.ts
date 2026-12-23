@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} staat in {parent}, en die map is al toegevoegd",
   "agentSettings.folders.protected":
     "Je kunt {folder} niet toevoegen: de map bevat OpenBot-gegevens of bestanden van andere agents",
+  "agentSettings.folders.wholeDrive": "{folder} is een hele schijf. Voeg een map erin toe",
   "agentSettings.folders.missing": "{folder} is geen map op deze computer",
   "agentSettings.folders.limit": {
     one: "Je kunt maximaal {count} map toevoegen",
@@ -86,7 +87,7 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Als {model} de gebruikslimiet bereikt voordat {name} begint te schrijven, vraagt {name} je welk model het moet gebruiken.",
   "agentSettings.backupModels.introAutomatic":
-    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} schakelt ook over als {model} een fout van de aanbieder geeft voordat {name} begint te schrijven.",
+    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
   "agentSettings.backupModels.ask": "Vragen voor overschakelen",
   "agentSettings.backupModels.order": "Volgorde",
   "agentSettings.backupModels.listLabel": "Reservemodellen, op volgorde",

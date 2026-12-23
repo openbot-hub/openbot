@@ -47,6 +47,7 @@ export const messages = {
   "server.mcp.keyHint":
     "Salin kunci sekarang. Gunakan sebagai token bearer untuk URL ini. Anda tidak dapat melihatnya lagi.",
   "server.mcp.remoteKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "server.mcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "server.mcp.config": "Konfigurasi aplikasi",
   "server.mcp.link": "Undangan sekali pakai",
   "server.mcp.private": "Salin sekarang. Jaga kerahasiaannya dan bagikan hanya kepada penerima yang dituju.",
@@ -96,6 +97,7 @@ export const messages = {
   "server.connection.panelsFailed": "Beberapa panel ruang kerja gagal dimuat. Coba lagi.",
   "server.connection.retry": "Coba lagi",
   "server.connection.manage": "Buka pengaturan",
+  "server.connection.switchAccount": "Ganti akun",
   "server.connection.restored": "Koneksi ke {name} pulih",
   "server.connection.details": "Detail",
   "server.status.steps": "Langkah koneksi",
@@ -631,14 +633,24 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. Kunci sebelumnya dan kunci baru sama-sama menandatangani perubahan ini.",
   "server.settings.hostKeyOwnerOnly": "Hanya pemilik yang dapat mengganti kunci server.",
+  "server.settings.newServerTitle": "Jadikan server baru",
+  "server.settings.newServerDescription":
+    "Gunakan opsi ini jika komputer ini disalin dari komputer lain, misalnya dengan Asisten Migrasi, dan kedua komputer tidak melihat server satu sama lain.",
+  "server.settings.newServerAction": "Buat server baru",
+  "server.settings.newServerConfirmTitle": "Jadikan komputer ini server baru?",
+  "server.settings.newServerConfirmDescription":
+    "Komputer ini mendapat identitas server baru. Agen, obrolan, dan filenya tetap di sini. Server lama tetap di komputer lain beserta anggota, undangan, kredit, situs yang diterbitkan, tautan webhook, tautan ke server lain, serta koneksi Slack, Discord, dan Telegram-nya. Di server baru, undang orang lagi, terbitkan situs lagi, serta hubungkan kembali server dan aplikasi obrolan.",
+  "server.settings.newServerDone": "Komputer ini sekarang menjadi server baru",
   "server.settings.removeTitle": "Cabut pendaftaran server",
   "server.settings.removeDescription":
     "Hapus server ini dari layanan akun untuk semua anggota. Gunakan opsi ini jika komputernya sudah tidak tersedia.",
   "server.settings.removeConfirmTitle": "Cabut pendaftaran {name}?",
   "server.settings.removeConfirmDescription":
-    "Server akan dihapus dari layanan akun untuk semua anggota dan akses jarak jauh akan berakhir. File dan obrolan di komputernya tetap utuh. Untuk menggunakannya kembali, daftarkan dari komputer tersebut.",
+    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota, dan akses jarak jauh akan berakhir. File dan obrolan di komputernya tetap utuh. Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana. Anggota lain memerlukan undangan baru.",
   "server.settings.removing": "Mencabut pendaftaran…",
   "server.settings.removedTitle": "Pendaftaran {name} dicabut",
+  "server.settings.removedDescription":
+    "Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputernya. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana.",
   "server.settings.leaveTitle": "Keluar dari server",
   "server.settings.leaveDescription": "Hapus server ini dari daftar server Anda. Server dan anggota lainnya tetap ada.",
   "server.settings.leaveConfirmTitle": "Keluar dari {name}?",

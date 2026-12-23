@@ -12,13 +12,24 @@ import {
   routineQuietStepsItemId,
   isTeammateRequest as teammateRequest,
 } from "@openbot/contracts/ipc";
+import { piOpenBotToolName } from "../pi-mcp-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
 
 export const ROUTINE_NO_UPDATE_MARKER = "[[no-update]]";
 
 const HERMES_SILENT_MARKER = "[silent]";
 
-const FILLER_ANSWERS = new Set(["empty", "no output", "no reply", "no_reply", "no response", "no text"]);
+const NO_RESPONSE_REQUESTED = "no response requested";
+
+const FILLER_ANSWERS = new Set([
+  "empty",
+  "no output",
+  "no reply",
+  "no_reply",
+  "no response",
+  NO_RESPONSE_REQUESTED,
+  "no text",
+]);
 
 const NO_UPDATE_LOOKALIKE_PHRASES = ["no update", "no updates", "routine no update", "silent", "no reply"];
 
@@ -36,13 +47,14 @@ export const ROUTINE_NO_UPDATE_TOOL = "routine_no_update";
 
 export const ROUTINE_REPORT_FAILURE_TOOL = "routine_report_failure";
 
+export const QUIET_TURN_EMPTY_ANSWER_METHOD = "openbot/quiet-turn-empty-answer";
+
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
   if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
   if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
-  return (
-    (item.type === "dynamicToolCall" || item.type === "mcpToolCall") &&
-    getString(item, "tool") === ROUTINE_NO_UPDATE_TOOL
-  );
+  if (item.type !== "dynamicToolCall" && item.type !== "mcpToolCall") return false;
+  const tool = getString(item, "tool");
+  return (piOpenBotToolName(tool) ?? tool) === ROUTINE_NO_UPDATE_TOOL;
 }
 
 export function quietRoutineRun(run: Pick<RoutineRun, "kind" | "source">): boolean {
@@ -81,12 +93,31 @@ export function isNoUpdateAnswer(text: string): boolean {
   return answer === ROUTINE_NO_UPDATE_MARKER || answer.toLowerCase() === HERMES_SILENT_MARKER;
 }
 
-export function isFillerAnswer(text: string): boolean {
-  const phrase = text
+function fillerPhrase(text: string): string {
+  return text
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "")
     .replace(/\s+/g, " ")
     .toLowerCase();
-  return FILLER_ANSWERS.has(phrase);
+}
+
+export function isFillerAnswer(text: string): boolean {
+  return FILLER_ANSWERS.has(fillerPhrase(text));
+}
+
+export function isNoResponseRequestedAnswer(text: string): boolean {
+  return fillerPhrase(text) === NO_RESPONSE_REQUESTED;
+}
+
+export function mayBecomeNoResponseRequestedAnswer(text: string): boolean {
+  return NO_RESPONSE_REQUESTED.startsWith(fillerPhrase(text));
+}
+
+export function teammateUpdate(delivery: QueueDelivery): boolean {
+  return (
+    delivery.sender.kind === "agent" &&
+    delivery.sender.agentId !== delivery.recipientAgentId &&
+    delivery.expectsReply === false
+  );
 }
 
 export function isRoutineNoUpdateLookalike(text: string): boolean {
@@ -124,13 +155,14 @@ export function settleQuietRoutineTurn(
   routineRun = false,
 ): boolean {
   const own = (message: ConversationMessage) => message.turnId === turnId && message.author === "assistant";
+  const isMarker = (text: string) => isNoUpdateAnswer(text) || (routineRun && isNoResponseRequestedAnswer(text));
   let quietSignal = noUpdateCalled;
   let reported = false;
   const markers = new Set<ConversationMessage>();
   for (const message of snapshot.messages) {
     if (!own(message) || isWorkNote(message)) continue;
     if (isTextAnswer(message)) {
-      if (noUpdateCalled || isNoUpdateAnswer(message.text)) {
+      if (noUpdateCalled || isMarker(message.text)) {
         markers.add(message);
         quietSignal = true;
         continue;
@@ -148,7 +180,7 @@ export function settleQuietRoutineTurn(
   let kept = 0;
   for (const message of snapshot.messages) {
     if (!reported && own(message)) {
-      if (keptQuietAnswer(message) || narration(message)) {
+      if ((keptQuietAnswer(message) && !isMarker(message.text)) || narration(message)) {
         snapshot.messages[kept++] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
       }
     } else if (!markers.has(message)) {

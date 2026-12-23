@@ -180,6 +180,8 @@ export const messages = {
   "error.remote.sessionNotActive": "Sesi jarak jauh tidak aktif.",
   "error.remote.accountSessionEnded": "Sesi akun telah berakhir.",
   "error.remote.hostOffline": "Host sedang offline.",
+  "error.remote.ownerSignedOutHere":
+    "Server ini ada di komputer ini. Server hanya berjalan selama akun pemiliknya masuk ke OpenBot di sini. Masuk dengan akun pemilik untuk membukanya.",
   "error.remote.sessionEnded": "Sesi jarak jauh berakhir.",
   "error.remote.ticketInvalidOrExpired": "Tiket jarak jauh tidak valid atau kedaluwarsa.",
   "error.remote.signalInvalidMessage": "Signal mengembalikan pesan yang tidak valid.",
@@ -223,6 +225,8 @@ export const messages = {
   "error.remote.hostRefused": "Host menolak permintaan ({status}).",
   "error.remote.formUnavailable": "Formulir ini sudah tidak tersedia.",
   "error.remote.hostedServerRemoval": "Gunakan Tagihan untuk menghapus server terkelola.",
+  "error.remote.hostInUseElsewhere":
+    "Salinan OpenBot lain sedang memakai server ini. Tutup OpenBot di komputer lain itu, atau coba lagi dalam 10 menit.",
   "error.remote.hostRemoved": "Pemilik menghapus server ini dari akun.",
   "error.remote.ownerTransferSelf": "Anda sudah memiliki server ini. Masukkan email pemilik baru.",
   "error.remote.ownerTransferHosted": "Pemilik server yang dikelola OpenBot tidak dapat diganti.",

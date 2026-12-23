@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} liegt im bereits hinzugefügten Ordner {parent}",
   "agentSettings.folders.protected":
     "Du kannst {folder} nicht hinzufügen: Der Ordner enthält OpenBot-Daten oder Dateien anderer Agenten",
+  "agentSettings.folders.wholeDrive": "{folder} ist ein ganzes Laufwerk. Füge einen Ordner darin hinzu",
   "agentSettings.folders.missing": "{folder} ist kein Ordner auf diesem Computer",
   "agentSettings.folders.limit": {
     one: "Du kannst höchstens {count} Ordner hinzufügen",
@@ -86,7 +87,7 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Wenn {model} sein Nutzungslimit erreicht, bevor {name} zu schreiben beginnt, fragt {name} dich, welches Modell verwendet werden soll.",
   "agentSettings.backupModels.introAutomatic":
-    "Wenn {model} sein Nutzungs- oder Ausgabenlimit erreicht, wechselt {name} zum ersten verfügbaren Modell in der Reihenfolge. {name} wechselt auch, wenn {model} mit einem Anbieterfehler scheitert, bevor {name} zu schreiben beginnt.",
+    "Wenn {model} sein Nutzungs- oder Ausgabenlimit erreicht, wechselt {name} zum ersten verfügbaren Modell in der Reihenfolge. {name} kann auch wechseln, wenn {model} mit einem Anbieterfehler scheitert.",
   "agentSettings.backupModels.ask": "Vor dem Wechsel fragen",
   "agentSettings.backupModels.order": "Reihenfolge",
   "agentSettings.backupModels.listLabel": "Ersatzmodelle in Reihenfolge",

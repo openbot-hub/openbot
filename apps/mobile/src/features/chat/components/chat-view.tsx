@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
+import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
@@ -21,7 +22,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { channelRecipient } from "@/features/channels/model/channel-draft";
 import type { ApprovalDecision, ApprovalScope } from "@/features/chat/components/chat-approval-card";
-import type { MentionReference, MentionSkill } from "@/features/chat/components/chat-composer";
+import type { MentionReference } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
@@ -42,6 +43,7 @@ import {
   type PendingChatMessage,
   presentChatMessages,
 } from "@/features/chat/model/chat-messages";
+import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, chatTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
@@ -73,6 +75,7 @@ import type { MobileAgentActivity } from "@/features/workspace/model/agent-activ
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { composerBottomGap, composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -190,7 +193,7 @@ export interface ChatViewProps {
   loadOlder: () => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
-  holdOpening?: boolean;
+  focusPending?: boolean;
   catchingUp?: boolean;
   onFocusPlaced?: () => void;
   detached?: boolean;
@@ -207,6 +210,7 @@ const SWIPE_FORWARD_DISTANCE = 72;
 const SWIPE_FORWARD_FLICK_DISTANCE = 32;
 const SWIPE_FORWARD_FLICK_VELOCITY = 650;
 const AWAIT_TURN_MS = 10_000;
+const SLOW_START_MS = 2_000;
 const noCallAction = () => undefined;
 const IDLE_CALL = {
   open: false,
@@ -305,7 +309,7 @@ export function ChatView({
   loadOlder,
   focusMessageId = null,
   focusUnread = false,
-  holdOpening = false,
+  focusPending = false,
   catchingUp = false,
   onFocusPlaced,
   detached = false,
@@ -361,7 +365,7 @@ export function ChatView({
   const reducedTransparency = useReducedTransparency();
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
   const insets = useSafeAreaInsets();
-  const keyboardOffset = Math.max(insets.bottom, 10) - 10;
+  const keyboardOffset = composerKeyboardOffset(insets.bottom);
   const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
     "foreground",
     "muted",
@@ -496,6 +500,17 @@ export function ChatView({
         router.push({
           pathname: "/turn-thinking",
           params: { channelId: thinkingChannelId, serverId: target.serverId, turnId },
+        });
+    },
+    [thinkingAgentId, thinkingChannelId, target.serverId],
+  );
+  const openNextTurn = useCallback(
+    (memberAgentId: string | undefined) => {
+      if (thinkingAgentId) router.push({ pathname: "/turn-thinking", params: { agentId: thinkingAgentId } });
+      else if (thinkingChannelId && memberAgentId)
+        router.push({
+          pathname: "/turn-thinking",
+          params: { channelId: thinkingChannelId, serverId: target.serverId, agentId: memberAgentId },
         });
     },
     [thinkingAgentId, thinkingChannelId, target.serverId],
@@ -663,6 +678,20 @@ export function ChatView({
   const lastUserId =
     messages.findLast((message) => message.kind === "message" && message.author === "user")?.id ?? null;
   const [awaitingTurn, setAwaitingTurn] = useState(false);
+  const startingDeliveryId =
+    target.kind === "agent" && activeTurnId === null
+      ? (queueDeliveries?.find((item) => item.status === "starting")?.id ?? null)
+      : null;
+  const [slowStartDeliveryId, setSlowStartDeliveryId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!startingDeliveryId) return;
+    const timer = setTimeout(() => setSlowStartDeliveryId(startingDeliveryId), SLOW_START_MS);
+    return () => clearTimeout(timer);
+  }, [startingDeliveryId]);
+  const startingProvider =
+    startingDeliveryId !== null && slowStartDeliveryId === startingDeliveryId && failureAgent?.provider
+      ? providerDisplayName(failureAgent.provider)
+      : undefined;
   const tailUserIndex = messages.findLastIndex((message) => message.kind === "message" && message.author === "user");
   const tailUser = messages[tailUserIndex];
   const turnShown =
@@ -697,7 +726,6 @@ export function ChatView({
     messages.some(rowShown),
     lastUserId,
     questionForm?.question ? (questionForm.messageId ?? null) : null,
-    holdOpening,
     catchingUp,
   );
   const atLatest = motion.atLatest;
@@ -707,6 +735,7 @@ export function ChatView({
       else motion.scrollToLatest();
       return;
     }
+    motion.expectLatest();
     void showLatestMessages().then(
       () => motion.returnToLatest(pin),
       () => undefined,
@@ -1295,6 +1324,7 @@ export function ChatView({
                 foreground={foreground}
                 liquidGlassAvailable={liquidGlassAvailable}
                 topInset={insets.top}
+                chatBackground={chatBackground}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
               />
@@ -1314,11 +1344,13 @@ export function ChatView({
                 swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
                 pullGesture={endPull.gesture}
                 pullShift={endPull.shift}
+                setTouchedPress={endPull.setTouchedPress}
                 agents={serverAgents}
                 target={target}
                 motion={motion}
                 sending={Boolean(sendingMessage)}
                 awaitingTurn={awaitingTurn}
+                startingProvider={startingProvider}
                 keyboardOffset={keyboardOffset}
                 canSend={serverOnline && canSend}
                 online={serverOnline}
@@ -1340,6 +1372,7 @@ export function ChatView({
                 activeTurnId={activeTurnId}
                 turnSummaries={turnSummaries}
                 onOpenTurn={opensTurns ? openTurn : undefined}
+                onOpenNextTurn={opensTurns ? openNextTurn : undefined}
                 onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
                 onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
                 onKeepWorking={target.kind === "agent" && writable ? keepWorking : undefined}
@@ -1390,11 +1423,13 @@ export function ChatView({
                 onLoadPrompt={loadPrompt}
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
+                focusPending={focusPending}
                 onFocusPlaced={onFocusPlaced}
                 upload={listUpload}
                 outboxStatuses={outboxStatuses}
               />
               <Animated.View
+                ref={motion.composerRef}
                 style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
                 pointerEvents="box-none"
                 onLayout={motion.onComposerLayout}
@@ -1402,11 +1437,12 @@ export function ChatView({
                 {onPullPastEnd !== null ? (
                   <ChatEndPullRing pull={endPull} target={target} leadAgentId={channelLeadAgentId} />
                 ) : null}
-                {!voiceOpen && (detached || !motion.atBottom) && motion.historyVisible && messages.length > 0 ? (
-                  <View className="absolute -top-14 self-center">
+                {!voiceOpen && motion.historyVisible && messages.length > 0 ? (
+                  <View className="absolute -top-14 self-center" pointerEvents="box-none">
                     <ChatGlassIconButton
                       accessibilityLabel={t("mobile.chat.scrollToLatest")}
                       fallbackBackground={fieldBackground}
+                      hidden={!detached && motion.atBottom}
                       liquidGlassAvailable={liquidGlassAvailable}
                       onPress={() => showLatest(true)}
                     >
@@ -1543,7 +1579,7 @@ export function ChatView({
                     style={{
                       paddingLeft: insets.left + 24,
                       paddingRight: insets.right + 24,
-                      paddingBottom: Math.max(insets.bottom, 10) + 6,
+                      paddingBottom: composerBottomGap(insets.bottom) + 6,
                     }}
                   >
                     {notice}
@@ -1584,6 +1620,7 @@ export function ChatView({
                     handoffFocusVersion={handoffFocusVersion}
                     onCancelReply={cancelReply}
                     mentionAgents={mentionAgents}
+                    mentionEveryone={target.kind === "channel" && mentionAgents.length > 1}
                     mentionSkills={mentionSkills}
                     mentionReferences={mentionReferences}
                     skillPickerVersion={skillPickerVersion}

@@ -42,6 +42,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} נמצאת בתיקייה המשותפת, ולכן {agent} כבר יכול לשנות אותה",
   "agentSettings.folders.inFolder": "{folder} נמצאת ב-{parent}, שכבר נוספה",
   "agentSettings.folders.protected": "אי אפשר להוסיף את {folder}: היא מכילה נתוני OpenBot או קבצים של סוכנים אחרים",
+  "agentSettings.folders.wholeDrive": "{folder} הוא כונן שלם. אפשר להוסיף תיקייה שבתוכו",
   "agentSettings.folders.missing": "{folder} אינה תיקייה במחשב הזה",
   "agentSettings.folders.limit": {
     one: "אפשר להוסיף תיקייה אחת לכל היותר",
@@ -90,7 +91,7 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "כש-{model} מגיע למגבלת השימוש שלו לפני ש-{name} מתחיל לכתוב, {name} שואל אותך באיזה מודל להשתמש.",
   "agentSettings.backupModels.introAutomatic":
-    "כש-{model} מגיע למגבלת השימוש או ההוצאות שלו, {name} עובר למודל הזמין הראשון לפי הסדר. {name} עובר גם כש-{model} נכשל בשגיאת ספק לפני ש-{name} מתחיל לכתוב.",
+    "כש-{model} מגיע למגבלת השימוש או ההוצאות שלו, {name} עובר למודל הזמין הראשון לפי הסדר. {name} יכול לעבור גם כש-{model} נכשל בשגיאת ספק.",
   "agentSettings.backupModels.ask": "לשאול לפני המעבר",
   "agentSettings.backupModels.order": "סדר",
   "agentSettings.backupModels.listLabel": "מודלי גיבוי, לפי הסדר",

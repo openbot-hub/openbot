@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder}은(는) 이미 추가된 {parent} 안에 있어요",
   "agentSettings.folders.protected":
     "{folder}은(는) 추가할 수 없어요. OpenBot 데이터나 다른 에이전트의 파일이 들어 있어요",
+  "agentSettings.folders.wholeDrive": "{folder}은(는) 드라이브 전체예요. 그 안의 폴더를 추가하세요",
   "agentSettings.folders.missing": "{folder}은(는) 이 컴퓨터의 폴더가 아니에요",
   "agentSettings.folders.limit": { other: "폴더는 최대 {count}개까지 추가할 수 있어요" },
   "agentSettings.folders.browse.places": "이동",
@@ -80,7 +81,7 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "{name}이(가) 글을 쓰기 시작하기 전에 {model}의 사용 한도에 도달하면, 어떤 모델을 사용할지 {name}이(가) 물어봐요.",
   "agentSettings.backupModels.introAutomatic":
-    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {name}이(가) 글을 쓰기 시작하기 전에 {model}이(가) 제공자 오류로 실패해도 전환해요.",
+    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {model}이(가) 제공자 오류로 실패해도 전환할 수 있어요.",
   "agentSettings.backupModels.ask": "전환 전에 묻기",
   "agentSettings.backupModels.order": "순서",
   "agentSettings.backupModels.listLabel": "백업 모델 (순서대로)",

@@ -859,6 +859,7 @@ const promptChatMessages: RendererAgentMessage[] = [
   },
   {
     id: "prompt-chat-agent",
+    turnId: "turn-prompt-questions",
     author: "agent",
     body: "I have a few decisions to confirm before I finish the setup.",
     time: "10:01",
@@ -1853,8 +1854,8 @@ export const AnsweredQuestionsInChat: Story = {
     messages: [
       ...promptChatMessages,
       {
-        id: "question-prompt:turn-answered:answered-auth",
-        turnId: "turn-answered",
+        id: "question-prompt:turn-prompt-questions:answered-auth",
+        turnId: "turn-prompt-questions",
         author: "agent",
         body: "",
         time: "10:02",
@@ -1868,6 +1869,7 @@ export const AnsweredQuestionsInChat: Story = {
       },
       {
         id: "answered-chat-agent",
+        turnId: "turn-prompt-questions",
         author: "agent",
         body: "Session cookies it is. I will keep the secrets where they are and ship to everyone.",
         time: "10:03",

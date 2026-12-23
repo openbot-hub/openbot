@@ -10,6 +10,7 @@ import {
   type ConversationMessage,
   latestTurnAnswer,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -22,6 +23,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const planFile = join(root, "plan.json");
+const releasePrefix = join(root, "release-");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -41,13 +43,14 @@ const listedAgents = z.object({ agents: z.array(z.object({ id: z.string() })) })
 const MEMBER = { id: "member-remote", name: "Sam" };
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
 const PLAN = ${JSON.stringify(planFile)};
+const RELEASE = ${JSON.stringify(releasePrefix)};
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let threads = 0;
@@ -63,6 +66,11 @@ const finish = (threadId, turnId, text = "Done.") => {
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
+const whenReleased = (step, run) => {
+  if (existsSync(RELEASE + step)) return run();
+  setTimeout(() => whenReleased(step, run), 10);
+};
+let limited = false;
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -86,6 +94,27 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
       if (step === "mcp-wait") return;
+      if (step === "reads-two-parts") {
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "part-" + turnId, text: "First part.", phase: "final_answer" } } });
+        return whenReleased(step, () => finish(params.threadId, turnId));
+      }
+      if (step === "reads-background") {
+        finish(params.threadId, turnId, "The build started.");
+        return whenReleased(step, () => {
+          const ownTurnId = "turn-" + process.pid + "-" + (++turns);
+          write({ method: "turn/started", params: { threadId: params.threadId, unprompted: true, turn: { id: ownTurnId } } });
+          finish(params.threadId, ownTurnId, "The build is complete.");
+        });
+      }
+      if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
+      if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));
+      if (step === "reads-limited" && !limited) {
+        limited = true;
+        const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "part-" + turnId, text: "Part before the limit.", phase: "final_answer" } } });
+        write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
+        return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
+      }
       if (step === "mcp-redact") return finish(params.threadId, turnId, "Result: mcp-test-private-value");
       if (step === "quiet-preview") return finish(params.threadId, turnId, "[[no-update]]");
       if (step === "fail-preview") {
@@ -413,6 +442,171 @@ async function checkDeletedPreviews() {
   pass("A quiet routine marker stays out of the preview", preview()?.preview === repeat);
 }
 
+async function checkTeammateReads() {
+  const coordinator = await create("Coordinator");
+  const worker = await create("Worker");
+  const scout = await runCauseEffect(
+    store.createAgent({ name: "Scout", description: "Finds sources.", avatarSeed: "scout", avatarHue: null }),
+  );
+  const request = (recipientId: string, text: string, expectsReply = true, replyToMessageId?: string) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [recipientId], text, expectsReply, replyToMessageId },
+  });
+  const addSteps = (steps: { [step: string]: ReturnType<typeof request> }) =>
+    writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), ...steps }));
+  addSteps({
+    "reads-delegate": request(worker.id, "Read the notes."),
+    "reads-chain": request(worker.id, "STEP:reads-ask-scout"),
+    "reads-ask-scout": request(scout.id, "STEP:reads-found"),
+    "reads-report": request(coordinator.id, "The source is ready.", false),
+    "reads-chain-silent": request(worker.id, "STEP:reads-ask-scout-silent"),
+    "reads-ask-scout-silent": request(scout.id, "Find the source."),
+    "reads-marked": request(worker.id, "STEP:reads-two-parts"),
+    "reads-update": request(worker.id, "The notes moved.", false),
+    "reads-ask-background": request(worker.id, "STEP:reads-background"),
+    "reads-ask-limited": request(worker.id, "STEP:reads-limited"),
+    "reads-ask-released": request(worker.id, "STEP:reads-released"),
+  });
+  const release = (step: string) => writeFileSync(`${releasePrefix}${step}`, "");
+  const openTurns = new Set<string>();
+  agents.on("event", (event) => {
+    if (event.type === "turn-started") openTurns.add(event.turnId);
+    if (event.type === "turn-completed") openTurns.delete(event.turnId);
+  });
+  const unread = (agentId: string) =>
+    database.connection
+      .prepare("SELECT 1 FROM projection_thread_reads WHERE thread_id = ? AND member_id = ?")
+      .get(store.get(agentId)?.threadId ?? "", PERSON.id) === undefined
+      ? null
+      : (agents.listConversationReads(PERSON.id)[agentId]?.unreadCount ?? null);
+  const answers = async (agentId: string) =>
+    (await runCauseEffect(agents.readConversation(agentId))).messages.filter((item) => item.author === "assistant");
+  const markRead = async (agentId: string) => {
+    const last = (await runCauseEffect(agents.readConversation(agentId))).messages.at(-1);
+    await runCauseEffect(agents.markConversationRead(agentId, PERSON.id, last?.id ?? null));
+  };
+  const settle = () =>
+    waitFor(
+      "the agents to finish",
+      () =>
+        openTurns.size === 0 &&
+        [coordinator, worker, scout].every((agent) =>
+          agents
+            .listQueue(agent.id)
+            .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+        ),
+    );
+  const ask = async (agentId: string, text: string) => {
+    await runCauseEffect(agents.sendMessage({ agentId, text }, PERSON));
+    if (text.startsWith("STEP:")) await stepResult(text.slice("STEP:".length));
+    await settle();
+  };
+  for (const agent of [coordinator, worker]) await markRead(agent.id);
+
+  const before = (await answers(worker.id)).length;
+  await ask(coordinator.id, "STEP:reads-delegate");
+  pass(
+    "The result that a teammate gave to the asking agent stays read",
+    unread(worker.id) === 0 && (await answers(worker.id)).length === before + 1,
+    String(unread(worker.id)),
+  );
+  pass("The asking agent's result for the person is unread", (unread(coordinator.id) ?? 0) > 0);
+
+  await markRead(coordinator.id);
+  await ask(coordinator.id, "STEP:reads-chain");
+  const scoutUnread = unread(scout.id);
+  pass(
+    "A chain of teammates leaves only the asked agent unread, also for an agent that the person never opened",
+    unread(worker.id) === 0 &&
+      scoutUnread === 0 &&
+      (await answers(scout.id)).length === 1 &&
+      (unread(coordinator.id) ?? 0) > 0,
+    `${unread(worker.id)} ${scoutUnread} ${unread(coordinator.id)}`,
+  );
+  await ask(coordinator.id, "STEP:reads-chain-silent");
+  pass(
+    "A teammate's work on another agent's answer is unread when the asking agent does not get it",
+    unread(worker.id) === 1 && unread(scout.id) === 0,
+    `${unread(worker.id)} ${unread(scout.id)}`,
+  );
+  await markRead(worker.id);
+
+  await ask(coordinator.id, "STEP:reads-update");
+  pass("The answer to an update that nobody else receives is unread", unread(worker.id) === 1);
+
+  await markRead(worker.id);
+  await ask(worker.id, "Say hello.");
+  pass("The answer to a direct message is unread", unread(worker.id) === 1);
+  await ask(coordinator.id, "STEP:reads-delegate");
+  pass("Work for a teammate keeps an earlier unread answer unread", (unread(worker.id) ?? 0) > 0);
+
+  await markRead(worker.id);
+  await runCauseEffect(agents.sendMessage({ agentId: coordinator.id, text: "STEP:reads-marked" }, PERSON));
+  const threadId = store.get(worker.id)?.threadId ?? "";
+  const part = await waitFor("the first part of the answer", () =>
+    database
+      .readConversationPage(worker.id, threadId, { type: "latest" }, 20)
+      .messages.find((item) => item.text === "First part."),
+  );
+  await runCauseEffect(agents.markConversationUnread(worker.id, PERSON.id, part.id));
+  release("reads-two-parts");
+  await settle();
+  pass("An answer that the person marked unread during the turn stays unread", (unread(worker.id) ?? 0) > 0);
+
+  await markRead(worker.id);
+  await ask(coordinator.id, "STEP:reads-delegate");
+  const result = agents
+    .listQueue(coordinator.id)
+    .deliveries.findLast(({ sender }) => sender.kind === "agent" && sender.agentId === worker.id);
+  addSteps({ "reads-follow-up": request(worker.id, "Read them again.", true, result?.messageId) });
+  const beforeFollowUp = (await answers(worker.id)).length;
+  await ask(coordinator.id, "STEP:reads-follow-up");
+  pass(
+    "A follow-up request that the asking agent sends as a reply stays read",
+    result !== undefined && unread(worker.id) === 0 && (await answers(worker.id)).length === beforeFollowUp + 1,
+    String(unread(worker.id)),
+  );
+
+  await ask(coordinator.id, "STEP:reads-ask-background");
+  release("reads-background");
+  const answered = (agentId: string, text: string) =>
+    waitFor(`the answer "${text}"`, () =>
+      database
+        .readConversationPage(agentId, store.get(agentId)?.threadId ?? "", { type: "latest" }, 20)
+        .messages.some((item) => item.text === text),
+    );
+  await answered(worker.id, "The build is complete.");
+  await settle();
+  pass(
+    "A later result of background work for a teammate stays read",
+    unread(worker.id) === 0 &&
+      agents.listQueue(coordinator.id).deliveries.some(({ text }) => text.includes("The build is complete.")),
+    String(unread(worker.id)),
+  );
+
+  await runCauseEffect(agents.sendMessage({ agentId: coordinator.id, text: "STEP:reads-ask-limited" }, PERSON));
+  await answered(worker.id, "Part before the limit.");
+  await waitFor("the usage limit", () =>
+    agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === worker.id),
+  );
+  await ask(worker.id, "Say hello.");
+  pass(
+    "Work for a teammate that a usage limit stopped hides no answer to the person",
+    (unread(worker.id) ?? 0) > 0,
+    String(unread(worker.id)),
+  );
+
+  await markRead(worker.id);
+  const leaving = await create("Leaving");
+  await runCauseEffect(agents.sendMessage({ agentId: leaving.id, text: "STEP:reads-ask-released" }, PERSON));
+  await stepResult("reads-ask-released");
+  await idle(leaving.id);
+  await runCauseEffect(agents.deleteAgent(leaving.id));
+  release("reads-released");
+  await settle();
+  pass("A result for an agent that was deleted is unread", unread(worker.id) === 1, String(unread(worker.id)));
+}
+
 const hiddenDeliveries = (agentId: string) =>
   agents.listQueue(agentId).deliveries.filter((delivery) => delivery.sender.kind === "agent").length;
 
@@ -459,6 +653,7 @@ try {
       "helper-read": { tool: "dashboard_page", args: { action: "read", pageId: "private" } },
       "mcp-approved": { tool: "send_message", args: { recipientAgentIds: [helper.id], text: "STEP:mcp-loop" } },
       "mcp-loop": { tool: "list_agents", args: {} },
+      "mcp-malformed": { tool: "send_message", args: '{"recipientAgentIds": [' },
       "mcp-delegate": { tool: "send_message", args: { recipientAgentIds: [helper.id], text: "MCP forwarding" } },
       "member-list": { tool: "list_agents", args: {} },
       "person-list": { tool: "list_agents", args: {} },
@@ -637,6 +832,7 @@ try {
     `${personToHelper.text} ${personChain.text}`,
   );
 
+  await checkTeammateReads();
   await checkDeletedPreviews();
   await checkPreviewOutsideSnapshot();
   await import("./openbot-mcp-remote-e2e");
@@ -680,9 +876,11 @@ try {
     "Revocation prevents a queued MCP task from starting",
     mailbox.getDelivery(revokedReceipt)?.delivery.turnId === null,
   );
+  const forwarded = await stepResult("mcp-delegate");
   pass(
     "An incoming MCP task cannot forward work through the agent router",
-    !(await stepResult("mcp-delegate")).success,
+    !forwarded.success && forwarded.text.includes(sourceText("error.agent.mcpTaskToolsOff")),
+    forwarded.text,
   );
   const onward = await stepResult("mcp-approved");
   pass(
@@ -690,7 +888,18 @@ try {
     onward.success && onward.text.includes("Done."),
     onward.text,
   );
-  pass("A delegated agent cannot delegate another hop", !(await stepResult("mcp-loop")).success);
+  const malformed = await stepResult("mcp-malformed");
+  pass(
+    "A permitted delegation with broken arguments keeps the argument error",
+    !malformed.success && malformed.text.includes(sourceText("error.agent.toolCallArgumentsNotObject")),
+    malformed.text,
+  );
+  const loop = await stepResult("mcp-loop");
+  pass(
+    "A delegated agent cannot delegate another hop",
+    !loop.success && loop.text.includes(sourceText("error.agent.mcpTaskToolsOff")),
+    loop.text,
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -1,5 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  CHANNEL_ASSIGNMENT_LIMIT,
+  CHANNEL_ASSIGNMENT_LIMIT_CHOICES,
   CHANNEL_PARALLEL_LIMIT,
   CHANNEL_PARALLEL_LIMIT_MAX,
   type Channel,
@@ -304,10 +306,12 @@ export function ChannelEditor(props: ChannelEditorProps) {
     const current = channel();
     return current && channels.parallelLimitSettings(current);
   };
-  const parallelLimitLabel = (limit: number) =>
-    limit === CHANNEL_PARALLEL_LIMIT
-      ? t("channel.parallel.default", { count: format.number(limit) })
-      : format.number(limit);
+  const assignmentLimitSettings = () => {
+    const current = channel();
+    return current && channels.assignmentLimitSettings(current);
+  };
+  const limitLabel = (limit: number, standard: number) =>
+    limit === standard ? t("channel.parallel.default", { count: format.number(limit) }) : format.number(limit);
   const pictureChannel = () => (channels.pictureSupported() ? channel() : undefined);
 
   async function selectIcon(icon: ChannelIcon): Promise<void> {
@@ -435,11 +439,33 @@ export function ChannelEditor(props: ChannelEditorProps) {
                 if (limit && limit !== settings().limit) void settings().onLimit(limit);
               }}
               itemComponent={(item) => (
-                <SelectItem item={item.item}>{parallelLimitLabel(item.item.rawValue)}</SelectItem>
+                <SelectItem item={item.item}>{limitLabel(item.item.rawValue, CHANNEL_PARALLEL_LIMIT)}</SelectItem>
               )}
             >
               <SelectTrigger aria-label={t("channel.parallel.label")}>
-                <SelectValue<number>>{() => parallelLimitLabel(settings().limit)}</SelectValue>
+                <SelectValue<number>>{() => limitLabel(settings().limit, CHANNEL_PARALLEL_LIMIT)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
+          </SettingsField>
+        )}
+      </Show>
+      <Show when={assignmentLimitSettings()}>
+        {(settings) => (
+          <SettingsField label={t("channel.handoffs.label")}>
+            <Select<number>
+              options={CHANNEL_ASSIGNMENT_LIMIT_CHOICES}
+              value={settings().limit}
+              disabled={channels.state.pending}
+              onChange={(limit) => {
+                if (limit && limit !== settings().limit) void settings().onLimit(limit);
+              }}
+              itemComponent={(item) => (
+                <SelectItem item={item.item}>{limitLabel(item.item.rawValue, CHANNEL_ASSIGNMENT_LIMIT)}</SelectItem>
+              )}
+            >
+              <SelectTrigger aria-label={t("channel.handoffs.label")}>
+                <SelectValue<number>>{() => limitLabel(settings().limit, CHANNEL_ASSIGNMENT_LIMIT)}</SelectValue>
               </SelectTrigger>
               <SelectContent />
             </Select>

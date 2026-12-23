@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
   "server.connection.planEnded": "انتهت خطة {name}",
   "server.connection.wakeFailed": "تعذّر بدء {name}",
   "server.connection.startTimeout": "لم يبدأ {name} في الوقت المحدد",
@@ -29,6 +30,7 @@ export const messages = {
   "server.connection.panelsFailed": "تعذّر تحميل بعض لوحات مساحة العمل. أعد المحاولة.",
   "server.connection.retry": "إعادة المحاولة",
   "server.connection.manage": "فتح الإعدادات",
+  "server.connection.switchAccount": "تبديل الحساب",
   "server.connection.restored": "تمت استعادة الاتصال بـ {name}",
   "server.connection.details": "التفاصيل",
 
@@ -601,14 +603,24 @@ export const messages = {
   "server.settings.hostKeyChanged": "آخر تغيير",
   "server.settings.hostKeyChangedDescription": "{date}. وقّع المفتاح السابق والمفتاح الجديد كلاهما على هذا التغيير.",
   "server.settings.hostKeyOwnerOnly": "يمكن للمالك فقط تغيير مفتاح الخادم.",
+  "server.settings.newServerTitle": "اجعل هذا خادمًا جديدًا",
+  "server.settings.newServerDescription":
+    "استخدم هذا عندما يكون هذا الحاسوب منسوخًا من حاسوب آخر، مثلًا باستخدام مساعد الترحيل، ولا يرى كل من الحاسوبين خادم الآخر.",
+  "server.settings.newServerAction": "خادم جديد",
+  "server.settings.newServerConfirmTitle": "هل تريد جعل هذا الحاسوب خادمًا جديدًا؟",
+  "server.settings.newServerConfirmDescription":
+    "يحصل هذا الحاسوب على هوية خادم جديدة. يبقى وكلاؤه ودردشاته وملفاته هنا. يبقى الخادم القديم على الحاسوب الآخر مع أعضائه ودعواته ورصيده ومواقعه المنشورة وروابط webhook وروابطه مع الخوادم الأخرى واتصالاته بـ Slack وDiscord وTelegram. على الخادم الجديد، ادعُ الأشخاص وانشر المواقع واربط الخوادم وتطبيقات الدردشة مرة أخرى.",
+  "server.settings.newServerDone": "أصبح هذا الحاسوب خادمًا جديدًا",
   "server.settings.removeTitle": "إزالة الخادم",
   "server.settings.removeDescription":
     "أزل هذا الخادم من خدمة الحساب لكل الأعضاء. استخدم هذا عندما لا يعود حاسوبه متاحًا.",
   "server.settings.removeConfirmTitle": "هل تريد إزالة {name}؟",
   "server.settings.removeConfirmDescription":
-    "يزيل هذا الخادم من خدمة الحساب لكل الأعضاء وينهي الوصول البعيد. تبقى الملفات والدردشات على حاسوبه سليمة. لاستخدامه مرة أخرى، سجّله من ذلك الحاسوب.",
+    "يزيل هذا الخادم من حسابك على كل أجهزتك ولكل الأعضاء، وينهي الوصول البعيد. تبقى الملفات والدردشات على حاسوبه سليمة. لاستخدامه مرة أخرى، فعّل نشر هذا الخادم في إعدادات الخادم > الأعضاء في تطبيق OpenBot على ذلك الحاسوب. إذا لم يكن على ذلك الحاسوب نافذة OpenBot، فشغّل openbot mobile-connect عليه. يحتاج الأعضاء الآخرون إلى دعوة جديدة.",
   "server.settings.removing": "جارٍ الإزالة…",
   "server.settings.removedTitle": "تمت إزالة {name}",
+  "server.settings.removedDescription":
+    "لاستخدامه مرة أخرى، فعّل نشر هذا الخادم في إعدادات الخادم > الأعضاء في تطبيق OpenBot على حاسوبه. إذا لم يكن على ذلك الحاسوب نافذة OpenBot، فشغّل openbot mobile-connect عليه.",
   "server.settings.leaveTitle": "مغادرة الخادم",
   "server.settings.leaveDescription": "أزل هذا الخادم من قائمة خوادمك. يبقى الخادم وأعضاؤه الآخرون.",
   "server.settings.leaveConfirmTitle": "هل تريد مغادرة {name}؟",

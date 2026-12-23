@@ -899,7 +899,8 @@ export function createMarketplaceController(
   const accountName = (app: MarketplacePluginApp, row: McpServerConfig) =>
     row.name === app.server.name ? app.name : row.name;
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
-    mcpAccountFragment(row.url) !== null || (app.server.transport === "http" && row.url === app.server.url);
+    mcpAccountFragment(row.url) !== null ||
+    (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
   function appConnection(app: MarketplacePluginApp): MarketplaceAppConnection {
     const rows = heldApps(app);
     const accounts = rows.map((row) => ({
@@ -957,6 +958,9 @@ export function createMarketplaceController(
       : null;
   });
 
+  const isCatalogServer = (server: McpServerConfig) =>
+    translatedPlugins().some((plugin) => plugin.apps.some((app) => isPluginAppConfig(server, app)));
+
   const apps = createMemo((): MarketplaceApp[] => {
     const plugins = translatedPlugins();
     return [
@@ -1000,7 +1004,7 @@ export function createMarketplaceController(
         }),
       ),
       ...servers()
-        .filter((server) => !plugins.some((plugin) => plugin.apps.some((app) => isPluginAppConfig(server, app))))
+        .filter((server) => !isCatalogServer(server))
         .map(
           (server): MarketplaceApp => ({
             kind: "custom",
@@ -1311,6 +1315,7 @@ export function createMarketplaceController(
 
   const mcpTools: McpServerTools = {
     servers,
+    isCatalogServer,
     signIns,
     save: async (config) => {
       const next = await changeMcpServers("mcp_server_saved", "mcp_server_save_failed", (serverId) =>
