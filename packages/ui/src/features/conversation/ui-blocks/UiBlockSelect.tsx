@@ -1,5 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@openbot/ui";
-import { createMemo, Show, useContext } from "solid-js";
+import { createMemo, createUniqueId, Show, useContext } from "solid-js";
 import { FieldContext } from "../../../form";
 
 export interface UiBlockSelectProps {
@@ -18,6 +18,7 @@ const optionKey = (option: string) => `option-${encodeURIComponent(option)}`;
 
 export function UiBlockSelect(props: UiBlockSelectProps) {
   const field = useContext(FieldContext);
+  const ownId = createUniqueId();
   const options = createMemo(() => {
     const unique = new Set(props.options);
     return props.emptyLabel !== undefined && !props.required ? ["", ...unique] : [...unique];
@@ -32,7 +33,7 @@ export function UiBlockSelect(props: UiBlockSelectProps) {
       optionTextValue={shown}
       value={selected()}
       placeholder={props.emptyLabel}
-      disabled={props.disabled}
+      disabled={props.disabled === true}
       placement="bottom-start"
       sameWidth={!props.inline}
       onChange={(option) => {
@@ -41,7 +42,7 @@ export function UiBlockSelect(props: UiBlockSelectProps) {
       itemComponent={(item) => <SelectItem item={item.item}>{shown(item.item.rawValue)}</SelectItem>}
     >
       <SelectTrigger
-        id={field?.controlId}
+        id={field?.controlId ?? ownId}
         aria-label={props.label}
         aria-describedby={field?.describedBy}
         aria-invalid={field?.invalid ? "true" : undefined}
