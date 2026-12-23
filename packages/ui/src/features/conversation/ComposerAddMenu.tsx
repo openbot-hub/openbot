@@ -131,7 +131,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
             <LabelTooltip content={t("composer.add.files")}>
               <LabelTooltipTrigger
                 type="button"
-                class="composer-button"
+                class="composer-button composer-attach-button"
                 aria-label={t("composer.add.files")}
                 disabled={props.disabled}
                 onClick={() => attach()()}

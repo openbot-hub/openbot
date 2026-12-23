@@ -1,4 +1,5 @@
 .composer-wrap {
+  container: composer / inline-size;
   position: relative;
   flex: 0 0 auto;
   padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
@@ -258,6 +259,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+@container composer (width < 520px) {
+  .composer:has(.voice-recording-status, .voice-model-progress, .composer-upload-cancel) .composer-attach-button {
+    display: none;
+  }
 }
 
 .voice-model-progress {
