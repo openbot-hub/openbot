@@ -30,9 +30,13 @@ const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight(?:\\/|$)/.exec(loca
 const phone = "__openbotRemote" in window;
 const TCP_RELAY_KEY = "openbot-remote-tcp-relay:" + sessionId;
 let tcpRelayOnly = false;
+let encoderSentFrame = false;
 try {
-  tcpRelayOnly = sessionStorage.getItem(TCP_RELAY_KEY) !== null;
+  const firstAttempt = sessionStorage.getItem(TCP_RELAY_KEY);
+  tcpRelayOnly = firstAttempt !== null;
+  encoderSentFrame = firstAttempt === "frame";
 } catch {}
+const needsOtherEncoder = () => ${switchesEncoder} && !started && !encoderSentFrame;
 const tcpRelayServers = (config) =>
   (config?.iceServers ?? []).flatMap((server) => {
     const urls = [server.urls ?? []].flat().filter((url) => /^turns?:.*[?&]transport=tcp$/i.test(url));
@@ -66,11 +70,12 @@ window.fetch = (input, init) => {
     if (update?.state === "error") {
       moonlightFailed = true;
       awaitsPicture = false;
-      const noPicture = !started && ${switchesEncoder} && (noPictureReported || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
+      const relayFailed = tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message);
+      const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
       if (noPicture) {
         for (const peer of peers) peer.close();
         followUp = () => report("error", ${JSON.stringify(noPictureText)}, true);
-      } else if (tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message)) followUp = () => report("error", tooSlowText());
+      } else if (relayFailed) followUp = () => report("error", tooSlowText());
     }
     if (update?.state === "connected" && !started) {
       awaitsPicture = true;
@@ -119,7 +124,7 @@ let connectedSince = 0;
 let offersTcpRelay = false;
 const connectOverTcpRelay = () => {
   try {
-    sessionStorage.setItem(TCP_RELAY_KEY, "1");
+    sessionStorage.setItem(TCP_RELAY_KEY, started ? "frame" : "no-frame");
   } catch {
     return false;
   }
@@ -180,7 +185,7 @@ const check = async () => {
   if (moonlightFailed || now - progress < (started ? ${STALL_MS} : (video ? ${FIRST_FRAME_MS} : ${NO_VIDEO_MS}) - (tcpRelayOnly ? ${TCP_RELAY_AFTER_MS} : 0))) return;
   stalled = true;
   stalledAt = decoded;
-  const noPicture = !started && ${switchesEncoder};
+  const noPicture = needsOtherEncoder();
   const slowText = tooSlowText();
   report("error", noPicture ? ${JSON.stringify(noPictureText)} : slowText, noPicture);
 };

@@ -704,7 +704,8 @@ a mark in `sessionStorage` tells the new page, and its waits before the first fr
 Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
 a private network route, and a live connection test do not change the route: the host closes a test
 session when its viewer reloads. When the TCP relay does not connect, the script shows the text about
-the slow connection after Moonlight's error. A slow stream that loses few packets is not restarted.
+the slow connection after Moonlight's error, or changes the encoder of a Windows host as below when
+neither attempt gave a frame. A slow stream that loses few packets is not restarted.
 
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can

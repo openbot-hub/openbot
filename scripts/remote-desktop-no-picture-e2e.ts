@@ -330,38 +330,59 @@ async function watchRelay(
 const states = (run: RelayRun) => run.reports.map((report) => report.state);
 
 async function checkRelayRoutes() {
-  const [switched, noVideo, tcpFails, slow, noTcpRelay, windows, lateSwitch, tcpUnreachable, notPaired] =
-    await Promise.all([
-      watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
-      watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
-      watchRelay(relayPage(ALL_RELAYS, "null", "null"), [
+  const [
+    switched,
+    noVideo,
+    tcpFails,
+    slow,
+    noTcpRelay,
+    windows,
+    lateSwitch,
+    tcpUnreachable,
+    notPaired,
+    windowsRelayFails,
+    windowsLossy,
+  ] = await Promise.all([
+    watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
+    watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
+    watchRelay(relayPage(ALL_RELAYS, "null", "null"), [
+      { forwardMs: 13_000, reportCount: 4 },
+      { forwardMs: 45_000, reportCount: 5 },
+    ]),
+    watchRelay(relayPage(ALL_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
+    watchRelay(relayPage(UDP_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
+    watchRelay(
+      relayPage(ALL_RELAYS, "null", "null"),
+      [
         { forwardMs: 13_000, reportCount: 4 },
-        { forwardMs: 45_000, reportCount: 5 },
-      ]),
-      watchRelay(relayPage(ALL_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
-      watchRelay(relayPage(UDP_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
-      watchRelay(
-        relayPage(ALL_RELAYS, "null", "null"),
-        [
-          { forwardMs: 13_000, reportCount: 4 },
-          { forwardMs: 29_000, reportCount: 5 },
-        ],
-        "win32",
-      ),
-      watchRelay(
-        relayPage(ALL_RELAYS, "null", "null"),
-        [
-          { forwardMs: 60_000, reportCount: 4 },
-          { forwardMs: 20_000, reportCount: 4 },
-        ],
-        "win32",
-      ),
-      watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_CONNECTED_TEXT), [{ forwardMs: 13_000, reportCount: 4 }]),
-      watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_PAIRED_TEXT), [
-        { forwardMs: 13_000, reportCount: 3 },
-        { forwardMs: 5_000, reportCount: 3 },
-      ]),
-    ]);
+        { forwardMs: 29_000, reportCount: 5 },
+      ],
+      "win32",
+    ),
+    watchRelay(
+      relayPage(ALL_RELAYS, "null", "null"),
+      [
+        { forwardMs: 60_000, reportCount: 4 },
+        { forwardMs: 20_000, reportCount: 4 },
+      ],
+      "win32",
+    ),
+    watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_CONNECTED_TEXT), [{ forwardMs: 13_000, reportCount: 4 }]),
+    watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_PAIRED_TEXT), [
+      { forwardMs: 13_000, reportCount: 3 },
+      { forwardMs: 5_000, reportCount: 3 },
+    ]),
+    watchRelay(
+      relayPage(ALL_RELAYS, "null", "null", NOT_CONNECTED_TEXT),
+      [{ forwardMs: 13_000, reportCount: 4 }],
+      "win32",
+    ),
+    watchRelay(
+      relayPage(ALL_RELAYS, LOST_VIDEO, "null", NOT_CONNECTED_TEXT),
+      [{ forwardMs: 13_000, reportCount: 5 }],
+      "win32",
+    ),
+  ]);
   for (const run of [switched, noVideo]) {
     assert.equal(run.loads, 2, "The viewer connects again one time.");
     assert.equal(run.config?.iceTransportPolicy, "relay");
@@ -386,7 +407,23 @@ async function checkRelayRoutes() {
   assert.equal(lateSwitch.reports.at(-1)?.state, "connecting", "A late change gives the TCP relay time to connect.");
   assert.equal(tcpUnreachable.reports.at(-1)?.message, TOO_SLOW_TEXT);
   assert.equal(notPaired.reports.at(-1)?.message, NOT_PAIRED_TEXT, "Another error keeps its own text.");
-  return { switched, noVideo, tcpFails, slow, noTcpRelay, windows, lateSwitch, tcpUnreachable, notPaired };
+  assert.equal(windowsRelayFails.reports.at(-1)?.noPicture, true, "The next connection uses the software encoder.");
+  assert.equal(windowsRelayFails.reports.at(-1)?.message, NO_PICTURE_TEXT);
+  assert.equal(windowsLossy.reports.at(-1)?.noPicture, undefined, "An encoder that sent a frame stays in use.");
+  assert.equal(windowsLossy.reports.at(-1)?.message, TOO_SLOW_TEXT);
+  return {
+    windowsRelayFails,
+    windowsLossy,
+    switched,
+    noVideo,
+    tcpFails,
+    slow,
+    noTcpRelay,
+    windows,
+    lateSwitch,
+    tcpUnreachable,
+    notPaired,
+  };
 }
 
 await mkdir(OUT, { recursive: true });
