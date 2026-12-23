@@ -1263,6 +1263,12 @@
       "detailSha256": "88966e086fdf70df13adb915d27e4d0f4673522e5af61ab93285119019e72bfb"
     },
     {
+      "slug": "rebots",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "e7e778667715982a14988d74442a3f0de8bf62b78500876cbcbb0597fb8360fa"
+    },
+    {
       "slug": "refero",
       "version": "1.0.0",
       "featured": false,
