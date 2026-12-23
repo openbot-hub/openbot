@@ -2237,7 +2237,7 @@ async function run() {
         };
         const givesStep = "give that step with the teammate's name and the exact message";
         const saysApproval = "the OpenBot user can approve it in the OpenBot app";
-        const staysQuiet = "do not say that something waits for approval";
+        const staysQuiet = "answer only NO_REPLY, unless your instructions say what to answer";
         const rules = (prompt: string) => [givesStep, saysApproval, staysQuiet].filter((rule) => prompt.includes(rule));
         try {
           const results: Record<string, string[]> = {};
