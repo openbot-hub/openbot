@@ -88,6 +88,22 @@ const CASES: Case[] = [
     preview: "5 $, puis 7 Md$ ici. Et x^2.",
     liveActivity: "• 5 $, puis 7 Md$ ici. • Et x².",
   },
+  {
+    name: "formulas-that-start-with-punctuation-after-a-token",
+    input: "**Domaine :** $]0,1[$, pas $.5$ et [lien](https://example.com) $:=$.",
+    math: ["]0,1[", ".5", ":="],
+    links: ["https://example.com"],
+    preview: "Domaine : ]0,1[, pas .5 et lien :=.",
+    liveActivity: "**Domaine :** \\]0,1\\[, pas .5 et lien :=.",
+  },
+  {
+    name: "one-digit-amounts-before-each-punctuation-mark",
+    input: "**Prix :** 5 $; puis 7 Md$ ici.\n\n5 $. Puis 7 Md$ ici.",
+    math: [],
+    links: [],
+    preview: "Prix : 5 $; puis 7 Md$ ici. 5 $. Puis 7 Md$ ici.",
+    liveActivity: "**Prix :** 5 $; puis 7 Md$ ici. 5 $. Puis 7 Md$ ici.",
+  },
 ];
 
 interface CaseResult {
