@@ -293,7 +293,9 @@ function RoutineRunRow({
               {step.text}
             </Typography.Paragraph>
           ))}
-          {answer ? <ChatMarkdown body={cleanAgentMessageText(answer)} color={colors.name} compact finished /> : null}
+          {answer ? (
+            <ChatMarkdown body={cleanAgentMessageText(answer)} color={colors.name} compact finished agentReply />
+          ) : null}
           {canOpen || showsStop ? (
             <View className="flex-row flex-wrap items-center gap-4">
               {canOpen ? <InlineAction label={action} disabled={opening} onPress={() => void open()} /> : null}
