@@ -25,8 +25,15 @@ const { t, errorMessage } = currentText();
 
 type Drafts = Record<string, ComposerDraft>;
 
+export interface ThreadImport {
+  key: string;
+  ended: Promise<void>;
+  end: () => void;
+}
+
 export interface ThreadComposerActionsDeps {
   props: ConversationProps;
+  imports: Map<string, ThreadImport>;
   threadDrafts: () => Drafts;
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   pastePreviews: () => readonly PastePreview[];
@@ -37,7 +44,7 @@ export interface ThreadComposerActionsDeps {
 }
 
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
-  const imports = new Map<string, { key: string; ended: Promise<void>; end: () => void }>();
+  const { imports } = deps;
 
   function trackImport(requestId: string, key: string): void {
     let end = () => {};

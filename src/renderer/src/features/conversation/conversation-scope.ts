@@ -1303,6 +1303,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const threadComposer = createThreadComposerActions({
     props,
+    imports: resources.threadImports,
     threadDrafts: controller.threadDrafts,
     setThreadDrafts: controller.setThreadDrafts,
     pastePreviews,
