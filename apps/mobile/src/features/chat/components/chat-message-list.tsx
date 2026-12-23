@@ -3,6 +3,7 @@ import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
+import { keptPlacedChatPages, type PlacedChatPages, withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentModelChoice,
@@ -160,6 +161,7 @@ import {
 } from "../model/message-file-target";
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
+import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
 import { isStreamingReply } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
@@ -354,6 +356,7 @@ interface ChatMessageListProps {
   swipeGesture?: ChatSwipeGesture;
   pullShift?: SharedValue<number>;
   pullGesture?: PanGesture;
+  setTouchedPress?: (press: (() => void) | null) => void;
   accessibilityHidden?: boolean;
   activity?: MobileAgentActivity;
   activities?: MobileAgentActivity[];
@@ -368,6 +371,7 @@ interface ChatMessageListProps {
   activeTurnId: string | null;
   turnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   onOpenTurn?: (turnId: string) => void;
+  onOpenNextTurn?: (agentId: string | undefined) => void;
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
@@ -466,6 +470,8 @@ interface MessageRowShared {
   fileAgentId: string | undefined;
   turnAttachments: (turnId: string, speakerId: string | undefined) => AttachmentSummary[];
   chatAttachments: () => AttachmentSummary[];
+  placedPages: PlacedChatPages;
+  placedPageMessages: ReadonlyMap<string, ChatBubbleMessage>;
   openSubagents: ((messageId: string) => void) | undefined;
   openMemoryChanges: ((messageId: string) => void) | undefined;
   loadPrompt: ((byUser: boolean) => Promise<void>) | undefined;
@@ -812,6 +818,18 @@ const MessageRow = memo(function MessageRow({
     () => chatMarkdownHasTable(fileBody, finishedBody, looseTables),
     [fileBody, finishedBody, looseTables],
   );
+  const pageIds = shared.placedPages.pagesByReply.get(message.id);
+  const placedPageMessages = shared.placedPageMessages;
+  const drawPage = useCallback(
+    (messageId: string) => {
+      const page = placedPageMessages.get(messageId);
+      const attachment = page?.attachments?.[0];
+      return page && attachment ? (
+        <ChatAttachmentView attachment={attachment} serverId={serverId} alignment="left" visual={page.visual} />
+      ) : null;
+    },
+    [placedPageMessages, serverId],
+  );
   const openFile = shared.openFile;
   const turnAttachments = shared.turnAttachments;
   const chatAttachments = shared.chatAttachments;
@@ -1121,11 +1139,13 @@ const MessageRow = memo(function MessageRow({
           </Button>
         ) : null}
         {message.body.trim() ? (
-          tableOutside && !selecting ? (
+          (tableOutside || pageIds) && !selecting ? (
             <ChatFileActionsContext value={openMessageFile}>
               <ChatMarkdown
                 {...markdownProps}
                 renderText={bubbleFor}
+                pageIds={pageIds}
+                renderPage={drawPage}
                 renderTable={message.kind === "message" && message.author === "user" ? sentTable : undefined}
                 tableFrame={tone ? tableOnColor : undefined}
                 chartWidth={
@@ -1561,6 +1581,37 @@ function useKeptValue<T>(value: T, same: (kept: T, next: T) => boolean): T {
   return value;
 }
 
+function samePlacedPages(kept: PlacedChatPages, next: PlacedChatPages): boolean {
+  return keptPlacedChatPages(kept, next) === kept;
+}
+
+function usePlacedPages(messages: ChatMessage[]): PlacedChatPages {
+  const placed = useMemo(() => placedPagesOf(messages), [messages]);
+  return useKeptValue(placed, samePlacedPages);
+}
+
+function samePageMessages(
+  kept: ReadonlyMap<string, ChatBubbleMessage>,
+  next: ReadonlyMap<string, ChatBubbleMessage>,
+): boolean {
+  return kept.size === next.size && [...next].every(([id, message]) => kept.get(id) === message);
+}
+
+function usePlacedPageMessages(messages: ChatMessage[], placed: PlacedChatPages) {
+  const pages = useMemo(
+    () =>
+      new Map(
+        placed.replyByPage.size
+          ? messages.flatMap((row) =>
+              row.kind === "message" && placed.replyByPage.has(row.id) ? [[row.id, row] as const] : [],
+            )
+          : [],
+      ),
+    [messages, placed],
+  );
+  return useKeptValue<ReadonlyMap<string, ChatBubbleMessage>>(pages, samePageMessages);
+}
+
 function onlyAttachmentNamed(attachments: readonly AttachmentSummary[], name: string) {
   const matches = new Map(
     attachments
@@ -1617,7 +1668,7 @@ const LIST_STYLE = { flex: 1 } as const;
 
 function messageCopyText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
-  return expandAttachmentReferences(expandChatTagReferences(message.body), (reference) =>
+  return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
     attachmentNames.get(reference.attachmentId),
   ).trim();
 }
@@ -1984,8 +2035,9 @@ export const ChatMessageList = memo(function ChatMessageList({
   online,
   appActive,
   activeTurnId,
-  turnSummaries,
+  turnSummaries: givenTurnSummaries,
   onOpenTurn,
+  onOpenNextTurn,
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
@@ -2036,12 +2088,13 @@ export const ChatMessageList = memo(function ChatMessageList({
   onSelectText,
   onSelectionChange,
   onDismissSelection,
-  focusMessageId = null,
+  focusMessageId: requestedFocusId = null,
   focusUnread = false,
   onFocusPlaced,
   swipeGesture,
   pullShift,
   pullGesture,
+  setTouchedPress,
 }: ChatMessageListProps) {
   const { t, format, sourceText } = useText();
   const isFocused = useIsFocused();
@@ -2169,11 +2222,23 @@ export const ChatMessageList = memo(function ChatMessageList({
     return { backgroundColor: `rgb(${r}, ${g}, ${b})` };
   });
 
+  const placedPages = usePlacedPages(messages);
+  const listedMessages = useMemo(
+    () =>
+      placedPages.replyByPage.size ? messages.filter((message) => !placedPages.replyByPage.has(message.id)) : messages,
+    [messages, placedPages],
+  );
+  const focusMessageId = requestedFocusId && (placedPages.replyByPage.get(requestedFocusId) ?? requestedFocusId);
+  const turnSummaries = useMemo(
+    () => summariesOnReplies(givenTurnSummaries, placedPages),
+    [givenTurnSummaries, placedPages],
+  );
+  const placedPageMessages = usePlacedPageMessages(messages, placedPages);
   const rowShown = useChatRowShown(turnSummaries);
   const listView = useMemo(
     () =>
       chatListView({
-        messages,
+        messages: listedMessages,
         shown: rowShown,
         focusMessageId,
         focusUnread,
@@ -2184,7 +2249,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         viewableImage: isViewableImage,
       }),
     [
-      messages,
+      listedMessages,
       rowShown,
       unreadLineMessageIds,
       focusMessageId,
@@ -2391,6 +2456,8 @@ export const ChatMessageList = memo(function ChatMessageList({
       fileAgentId: target.kind === "agent" ? target.id : undefined,
       turnAttachments,
       chatAttachments,
+      placedPages,
+      placedPageMessages,
       openSubagents: onOpenSubagents,
       openMemoryChanges: onOpenMemoryChanges,
       loadPrompt: onLoadPrompt,
@@ -2432,6 +2499,8 @@ export const ChatMessageList = memo(function ChatMessageList({
       target.id,
       turnAttachments,
       chatAttachments,
+      placedPages,
+      placedPageMessages,
       onOpenSubagents,
       onOpenMemoryChanges,
       onLoadPrompt,
@@ -2722,6 +2791,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
+    const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
+    const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
     if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
       return null;
     return {
@@ -2732,7 +2803,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       mood: animateActivity ? agentActivityMood(activity) : "idle",
       online,
       animateAvatar: animateActivity,
-      onPress: onOpenTurn && turnId ? () => onOpenTurn(turnId) : undefined,
+      onPress: turnId ? onOpenTurn && (() => onOpenTurn(turnId)) : replyExpected ? openNextTurn : undefined,
       shimmer:
         animateActivity &&
         motion.historyVisible &&
@@ -2952,6 +3023,7 @@ export const ChatMessageList = memo(function ChatMessageList({
             spec={spec}
             foreground={foreground ?? themeForeground}
             muted={muted ?? themeMuted}
+            setTouchedPress={setTouchedPress}
           />
         ))}
       </Animated.View>
@@ -2989,6 +3061,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -(pullShift?.get() ?? 0) }] }));
   const body = (
     <Animated.View
+      onTouchStartCapture={setTouchedPress && (() => setTouchedPress(null))}
       onTouchStart={selectingMessageId ? onTouchStart : undefined}
       onTouchEnd={selectingMessageId ? onTouchEnd : undefined}
       style={[{ flex: 1 }, historyState === "ready" ? motion.historyStyle : undefined, pullStyle]}

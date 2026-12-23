@@ -701,6 +701,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "이 {provider} 계정은 이미 연결되어 있어요.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google이 이미 연결된 {provider} 계정으로 로그인했어요. Google은 웹 브라우저에 로그인된 계정을 사용해요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
+  "error.provider.accountNeedsSignIn":
+    "이 {provider} 계정은 이미 목록에 있지만({account}) 다시 로그인해야 해요. 서버 설정 → 제공자에서 이 계정의 다시 로그인을 선택하세요.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google이 이미 목록에 있는 {provider} 계정({account})으로 로그인했지만, 이 계정은 다시 로그인해야 해요. 이 계정의 다시 로그인을 선택하세요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
   "error.provider.accountDefault": "첫 번째 {provider} 계정은 제거할 수 없어요.",
   "error.provider.accountUsesKey":
     "이 {provider} 계정은 저장된 API 키를 사용하므로 로그인이 없어요. 키는 서버 설정 → 제공자에서 변경하세요.",

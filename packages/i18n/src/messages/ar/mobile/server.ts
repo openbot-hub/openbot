@@ -1675,7 +1675,7 @@ export const messages = {
   "mobile.server.providers.accountFailedTitle": "تعذّر تغيير الحساب",
   "mobile.server.providers.accountName": "الاسم",
   "mobile.server.providers.accountNameHint": "لك ولمسؤولي هذا الخادم فقط. اتركه فارغًا لعرض البريد الإلكتروني.",
-  "mobile.server.providers.accountSignInAgain": "تسجيل الدخول مجددًا",
+  "mobile.server.providers.accountSignInAgain": "تسجيل الدخول مرة أخرى",
   "mobile.server.providers.accountSignInWithCode": "تسجيل الدخول برمز",
   "mobile.server.providers.accountsKeyHint":
     "يستخدم كل وكيل حسابًا واحدًا. اختره في إعدادات الوكيل. يحتاج الحساب الجديد إلى مفتاح API خاص به.",

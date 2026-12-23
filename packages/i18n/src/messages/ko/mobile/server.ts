@@ -1301,6 +1301,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "코드로 계정 추가",
   "mobile.server.providers.addAccountWithKey": "API 키로 계정 추가",
   "mobile.server.providers.accountFailedTitle": "계정을 변경할 수 없어요",
+  "mobile.server.providers.accountSignInAgain": "다시 로그인",
   "mobile.server.providers.accountSignInWithCode": "코드로 로그인",
   "mobile.server.providers.accountsKeyHint":
     "에이전트마다 계정 하나를 사용해요. 에이전트 설정에서 선택하세요. 새 계정에는 해당 계정의 API 키가 필요해요.",
