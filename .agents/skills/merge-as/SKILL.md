@@ -14,8 +14,9 @@ branch in this thread then uses that account.
 This skill never merges and never opens a pull request. The user asks for that
 after it.
 
-No other skill knows about this one. All its rules are in this file, so a
-person can remove the skill with its folder.
+`/as` is a short name for this skill (`.agents/skills/as/`). No other skill
+knows about this one, and all its rules are in this file. To remove it, a person
+deletes these two folders.
 
 When the user invokes this skill, they approve one author rewrite of this
 branch, one `--force-with-lease` push of it, and an approval of its pull
