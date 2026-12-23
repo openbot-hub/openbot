@@ -509,6 +509,7 @@ import {
   readMemberMessageStatsInWorker,
   readServerRecapInWorker,
   readUsageReportInWorker,
+  type UsageReportWorkerFailed,
 } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
@@ -3242,7 +3243,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly getMemberMessageStats = Effect.fn("AgentService.getMemberMessageStats")(function* (
     this: AgentService,
     senderIds: readonly string[],
-  ) {
+  ): Effect.fn.Return<SentMessageStats, AgentLifecycleFailed | UsageReportWorkerFailed> {
     const service = this;
     return yield* this.#messageReads.withPermits(1)(
       Effect.gen(function* () {
@@ -3264,7 +3265,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     person: ServerRecapPerson,
     hiddenAgentIds: readonly string[] = [],
     people: readonly ServerRecapPerson[] = [],
-  ) {
+  ): Effect.fn.Return<ServerRecap, AgentLifecycleFailed | UsageReportWorkerFailed> {
     const service = this;
     return yield* this.#serverRecapReads.withPermits(1)(
       Effect.gen(function* () {
