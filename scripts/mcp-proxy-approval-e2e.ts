@@ -350,6 +350,7 @@ const agents: Array<{ id: string; name: string; provider: AgentProviderId }> = [
 const shortLimitAgents: typeof agents = [
   { id: "agent-kimi", name: "Kimi agent", provider: "kimi" },
   { id: "agent-cursor", name: "Cursor agent", provider: "cursor" },
+  { id: "agent-deepseek", name: "DeepSeek agent", provider: "deepseek" },
   { id: "agent-copilot", name: "Copilot agent", provider: "copilot" },
 ];
 let openCodeVersion = "2.6.7";
@@ -613,6 +614,7 @@ try {
     const waits: Array<[string, number]> = [
       ["agent-kimi", 50],
       ["agent-cursor", 50],
+      ["agent-deepseek", 50],
       ["agent-copilot", 25],
       ["agent-codex", 165],
       ["agent-opencode", 165],

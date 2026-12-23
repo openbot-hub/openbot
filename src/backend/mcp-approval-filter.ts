@@ -1,4 +1,4 @@
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
 export const OPENCODE_SENDS_MCP_FORMS_SINCE: string | null = null;
@@ -34,6 +34,7 @@ const HELD_CALL_MS: Partial<Record<AgentProviderId, number>> = {
 };
 
 export function heldCallLimitMs(provider: AgentProviderId | undefined, openCodeVersion: string | null): number {
+  if (provider && isKeyOnlyProvider(provider)) return MINUTE_HELD_CALL_MS;
   if (provider !== "opencode") return (provider && HELD_CALL_MS[provider]) ?? UNKNOWN_HELD_CALL_MS;
   const [major = 0] = (openCodeVersion === null ? null : versionParts(openCodeVersion)) ?? [];
   return major >= 2 ? LONG_HELD_CALL_MS : NO_HELD_CALL_MS;
