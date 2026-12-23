@@ -230,7 +230,7 @@ export interface BrowserUploadAssignment {
   documentId: string;
 }
 
-export interface BrowserPageFileChooser {
+interface BrowserPageFileChooser {
   id: string;
   multiple: boolean;
   accept: string;
