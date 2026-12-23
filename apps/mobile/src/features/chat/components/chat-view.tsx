@@ -192,7 +192,7 @@ export interface ChatViewProps {
   loadOlder: () => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
-  holdOpening?: boolean;
+  focusPending?: boolean;
   catchingUp?: boolean;
   onFocusPlaced?: () => void;
   detached?: boolean;
@@ -307,7 +307,7 @@ export function ChatView({
   loadOlder,
   focusMessageId = null,
   focusUnread = false,
-  holdOpening = false,
+  focusPending = false,
   catchingUp = false,
   onFocusPlaced,
   detached = false,
@@ -710,7 +710,6 @@ export function ChatView({
     messages.some(rowShown),
     lastUserId,
     questionForm?.question ? (questionForm.messageId ?? null) : null,
-    holdOpening,
     catchingUp,
   );
   const atLatest = motion.atLatest;
@@ -720,6 +719,7 @@ export function ChatView({
       else motion.scrollToLatest();
       return;
     }
+    motion.expectLatest();
     void showLatestMessages().then(
       () => motion.returnToLatest(pin),
       () => undefined,
@@ -1406,11 +1406,13 @@ export function ChatView({
                 onLoadPrompt={loadPrompt}
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
+                focusPending={focusPending}
                 onFocusPlaced={onFocusPlaced}
                 upload={listUpload}
                 outboxStatuses={outboxStatuses}
               />
               <Animated.View
+                ref={motion.composerRef}
                 style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
                 pointerEvents="box-none"
                 onLayout={motion.onComposerLayout}

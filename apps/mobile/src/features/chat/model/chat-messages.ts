@@ -1357,6 +1357,10 @@ function rowMarkers(row: ChatRow): readonly { id: string }[] {
   return row.kind === "exchange-group" ? row.exchanges : row.kind === "routine-run-group" ? row.runs : [row];
 }
 
+export function lastRowMarkerId(row: ChatRow): string {
+  return rowMarkers(row).at(-1)?.id ?? row.id;
+}
+
 const routineRunGroups = new WeakMap<RoutineMarker, RoutineRunGroup>();
 const routineRowIds = new Map<string, string>();
 const REMEMBERED_ROW_IDS = 5_000;

@@ -265,6 +265,29 @@ reconnect cannot leave an invisible gap. Older-page responses do not advance the
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
 the complete history remains in the host database. Connection recovery prioritizes observed chats.
+After recovery, the phone also reads the newest page of saved chats that changed
+(`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
+on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
+
+The list gets its final position before the screen draws it: the rows are measured in the same JavaScript
+step that creates the list. So a chat never opens hidden, and nothing fades in. The patch of
+`@legendapp/list` does this (`placesBeforeDrawing`). `use-list-placement.ts` creates the list again when all
+rows are replaced or when the chat goes to another message, and `chat-list-stage.tsx` shows the old rows
+until the new list is ready. A flexible space above the first row (`startSpace`) takes size changes of rows
+and of the header above the viewport, because a native scroll correction can show one wrong frame. The space goes away when
+the reader comes near the first row. On Android the first drawing uses scroll offset 0, because Android
+applies a scroll offset before the new layout. A size change of one pixel or less is ignored: it comes from
+the rounding to whole pixels, and with `startSpace` it would start a new layout on every frame.
+
+A thread screen reserves the line for older messages from the start when the first answer of the host is
+full (`CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`), and shows the messages when the thread list is also there, because the
+branch line comes from that list. So neither line appears later and moves the thread.
+
+The list measures its header and footer in the same step in which their content changes
+(`reportHeaderSize`, `reportFooterSize`), and the activity row takes its space together with the sent message
+and shows 1-2 frames later. So the blank space under the message is calculated one time, and the scroll to it
+has the correct end. A waiting message has its creation time, so the day line above it does not appear later.
+
 Mobile chat keeps viewport and composer measurements in its motion controller. The last user
 message is the list's `anchoredEndSpace` anchor: the list adds a blank-space inset under it, and
 streamed replies consume that inset without autoscrolling. Initial history positioning and the

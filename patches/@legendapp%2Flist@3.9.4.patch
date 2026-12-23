@@ -1,37 +1,139 @@
+diff --git a/keyboard.d.ts b/keyboard.d.ts
+--- a/keyboard.d.ts
++++ b/keyboard.d.ts
+@@ -202,6 +202,8 @@ type LegendListRef$1 = {
+      * Values are merged on top of props/animated/native insets.
+      */
+     reportContentInset(inset?: Partial<Insets> | null): void;
++    reportHeaderSize(size: number): void;
++    reportFooterSize(size: number): void;
+     /**
+      * Scrolls a specific index into view.
+      * @param params - Parameters for scrolling.
+@@ -350,6 +352,7 @@ declare function useKeyboardScrollToEnd({ freeze: freezeProp, listRef }: UseKeyb
+ declare const KeyboardAwareLegendList: <ItemT>(props: Omit<AnimatedLegendListProps<ItemT>, "anchoredEndSpace" | "contentInsetEndAdjustment" | "renderScrollComponent"> & KeyboardChatScrollViewPropsUnique & {
+     anchoredEndSpace?: AnchoredEndSpaceConfig;
+     contentInsetEndAdjustment?: SharedValue<number>;
++    getOpeningEndInset?: () => number;
+     keyboardOffset?: number;
+ } & React.RefAttributes<LegendListRef>) => React.ReactElement | null;
+ 
 diff --git a/keyboard.js b/keyboard.js
 --- a/keyboard.js
 +++ b/keyboard.js
-@@ -48,6 +48,7 @@ function ReanimatedContentExtent({
+@@ -32,6 +32,29 @@ var Reanimated__default = /*#__PURE__*/_interopDefault(Reanimated);
+ 
+ // src/integrations/keyboard.tsx
+ var { typedForwardRef, useCombinedRef } = reactNative.internal;
++var END_SPACE_SHRINK_FRAMES = 15;
++var EXTENT_GUARD_FRAMES = 30;
++function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions) {
++  Reanimated.runOnUI((next) => {
++    "worklet";
++    targetEndSpace.value = next;
++    const movesContent = () => {
++      const { content, viewport } = dimensions.value;
++      return viewport <= 0 || scrollOffset.value + viewport > content + next + 1;
++    };
++    if (next >= endSpace.value || !movesContent()) {
++      endSpace.value = next;
++      return;
++    }
++    let framesLeft = END_SPACE_SHRINK_FRAMES;
++    const shrink = () => {
++      framesLeft -= 1;
++      if (framesLeft > 0 && movesContent()) requestAnimationFrame(shrink);
++      else endSpace.value = Math.max(next, targetEndSpace.value);
++    };
++    requestAnimationFrame(shrink);
++  })(value);
++}
+ function setOnUI(sharedValue, value) {
+   Reanimated.runOnUI((next) => {
+     "worklet";
+@@ -44,10 +67,16 @@ function ReanimatedContentExtent({
+   committedSize,
+   contentAlignItems,
+   contentRowGap = 0,
+-  footer
++  footer,
++  openingSpace = 0
  }) {
-   const holdShrink = React.useContext(HoldContentShrinkContext);
+-  const holdShrink = React.useContext(HoldContentShrinkContext);
++  const contentHold = React.useContext(HoldContentShrinkContext);
++  const holdShrink = !!contentHold;
++  const neededExtent = contentHold ? contentHold.neededExtent : void 0;
    const extent = Reanimated.useSharedValue(committedSize);
 +  const targetExtent = Reanimated.useSharedValue(committedSize);
++  const guardFrames = Reanimated.useSharedValue(0);
++  const isShrinking = Reanimated.useSharedValue(false);
    React.useLayoutEffect(() => {
      if (!holdShrink) {
        return;
-@@ -60,9 +61,19 @@ function ReanimatedContentExtent({
+@@ -60,18 +89,37 @@ function ReanimatedContentExtent({
          });
        })(committedSize);
      } else {
 -      setOnUI(extent, committedSize);
-+      Reanimated.runOnUI((next) => {
++      Reanimated.runOnUI((next, isAdjusting, outsideExtent) => {
 +        "worklet";
 +        targetExtent.value = next;
++        if (isAdjusting) guardFrames.value = EXTENT_GUARD_FRAMES;
 +        if (next >= extent.value) {
 +          extent.value = next;
 +          return;
 +        }
-+        requestAnimationFrame(() => {
-+          extent.value = targetExtent.value;
-+        });
-+      })(committedSize);
++        const shrink = () => {
++          guardFrames.value = Math.max(0, guardFrames.value - 1);
++          const needed = guardFrames.value > 0 && neededExtent ? neededExtent.value - outsideExtent : 0;
++          extent.value = Math.max(targetExtent.value, Math.min(extent.value, needed));
++          isShrinking.value = guardFrames.value > 0 && extent.value > targetExtent.value;
++          if (isShrinking.value) requestAnimationFrame(shrink);
++        };
++        if (isShrinking.value) return;
++        isShrinking.value = true;
++        requestAnimationFrame(shrink);
++      })(committedSize, contentHold.isAdjusting(), contentHold.getOutsideExtent());
      }
 -  }, [extent, holdShrink, committedSize]);
-+  }, [extent, targetExtent, holdShrink, committedSize]);
++  }, [extent, targetExtent, guardFrames, isShrinking, contentHold, holdShrink, neededExtent, committedSize]);
    const style = Reanimated.useAnimatedStyle(() => ({ minHeight: holdShrink ? extent.value : 0 }), [holdShrink]);
    const wrapperStyle = React.useMemo(
      () => contentRowGap || contentAlignItems ? [{ alignItems: contentAlignItems, rowGap: contentRowGap }, style] : style,
-@@ -242,13 +253,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     [contentAlignItems, contentRowGap, style]
+   );
++  const openingSpacer = openingSpace > 0 ? /* @__PURE__ */ React__namespace.createElement(Reanimated__default.default.View, { style: { height: openingSpace } }) : null;
+   if (footer) {
+-    return /* @__PURE__ */ React__namespace.createElement(Reanimated__default.default.View, { style: wrapperStyle }, children, footer);
++    return /* @__PURE__ */ React__namespace.createElement(React__namespace.Fragment, null, /* @__PURE__ */ React__namespace.createElement(Reanimated__default.default.View, { style: wrapperStyle }, children, footer), openingSpacer);
+   }
+-  return /* @__PURE__ */ React__namespace.createElement(React__namespace.Fragment, null, children && /* @__PURE__ */ React__namespace.createElement(Reanimated__default.default.View, { style }, children), footer);
++  return /* @__PURE__ */ React__namespace.createElement(React__namespace.Fragment, null, children && /* @__PURE__ */ React__namespace.createElement(Reanimated__default.default.View, { style }, children), footer, openingSpacer);
+ }
+ if (typeof __DEV__ !== "undefined" && __DEV__ && !reactNativeKeyboardController.KeyboardChatScrollView) {
+   console.warn(
+@@ -174,6 +222,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     applyWorkaroundForContentInsetHitTestBug,
+     contentInsetEndAdjustment,
+     freeze,
++    getOpeningEndInset,
+     keyboardLiftBehavior,
+     keyboardOffset,
+     refScrollView,
+@@ -184,10 +233,12 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   const staticContentInsetRef = React.useRef(rest.contentInset);
+   staticContentInsetRef.current = rest.contentInset;
+   const blankSpace = Reanimated.useSharedValue(0);
++  const targetBlankSpace = Reanimated.useSharedValue(0);
+   const scrollRef = Reanimated.useAnimatedRef();
+   const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
+   const scrollOffset = Reanimated.useScrollViewOffset(scrollRef);
+   const dimensions = Reanimated.useSharedValue({ content: 0, viewport: 0 });
++  const viewportHeight = Reanimated.useSharedValue(0);
+   const frozenClose = Reanimated.useSharedValue(false);
+   const closeOffset = Reanimated.useSharedValue(0);
+   const endScrollFreeze = typeof freeze === "object" ? getEndScrollFreeze(freeze) : void 0;
+@@ -242,13 +293,20 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      }
      return {
        ...anchoredEndSpace,
@@ -43,49 +145,200 @@ diff --git a/keyboard.js b/keyboard.js
 +      },
        onSizeChanged: (size) => {
          var _a2;
-         setOnUI(blankSpace, size);
+-        setOnUI(blankSpace, size);
++        if (reactNative$1.Platform.OS === "android") setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions);
++        else setOnUI(blankSpace, size);
          (_a2 = anchoredEndSpace.onSizeChanged) == null ? void 0 : _a2.call(anchoredEndSpace, size);
        }
      };
 -  }, [anchoredEndSpace, blankSpace]);
-+  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, endScrollFreeze, isHorizontal, keyboard, keyboardOffset]);
++  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset]);
    const staticBottomInset = reactNative$1.Platform.OS === "ios" ? (_b = (_a = rest.contentInset) == null ? void 0 : _a.bottom) != null ? _b : 0 : 0;
    const getEndInset = React.useCallback(
      (keyboardInset = 0) => {
+@@ -259,6 +317,29 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     },
+     [blankSpace, contentInsetEndAdjustment, dimensions, staticBottomInset]
+   );
++  const neededExtent = Reanimated.useDerivedValue(
++    () => {
++      var _a2;
++      const keyboardInset = Math.max(0, keyboard.value.height - (keyboardOffset != null ? keyboardOffset : 0) * keyboard.value.progress);
++      const endInset = Math.max(blankSpace.value, keyboardInset + ((_a2 = contentInsetEndAdjustment == null ? void 0 : contentInsetEndAdjustment.value) != null ? _a2 : 0));
++      return viewportHeight.value > 0 ? scrollOffset.value + viewportHeight.value - Math.min(viewportHeight.value, endInset) : 0;
++    },
++    [blankSpace, contentInsetEndAdjustment, keyboard, keyboardOffset, scrollOffset, viewportHeight]
++  );
++  const contentHold = React.useMemo(
++    () => anchoredEndSpace ? {
++      getOutsideExtent: () => {
++        var _a2, _b2, _c2;
++        return (_c2 = (_b2 = (_a2 = refLegendList.current) == null ? void 0 : _a2.getStartOffsetInternal) == null ? void 0 : _b2.call(_a2)) != null ? _c2 : 0;
++      },
++      isAdjusting: () => {
++        var _a2, _b2;
++        return !!((_b2 = (_a2 = refLegendList.current) == null ? void 0 : _a2.isAdjustMountPendingInternal) == null ? void 0 : _b2.call(_a2));
++      },
++      neededExtent
++    } : false,
++    [!!anchoredEndSpace, neededExtent]
++  );
+   const onContentInsetChange = React.useCallback(
+     (insets) => {
+       var _a2, _b2, _c, _d, _e, _f, _g, _h, _i;
+@@ -348,6 +429,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onLayout: (event) => {
+             var _a2;
+             dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            viewportHeight.value = event.nativeEvent.layout.height;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
+@@ -361,16 +443,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       freeze,
+       keyboardLiftBehavior,
+       keyboardOffset,
+-      onContentInsetChange
++      onContentInsetChange,
++      viewportHeight
+     ]
+   );
+   const AnimatedLegendListInternal = reanimated.AnimatedLegendList;
+-  return /* @__PURE__ */ React__namespace.createElement(HoldContentShrinkContext.Provider, { value: !!anchoredEndSpace }, /* @__PURE__ */ React__namespace.createElement(
++  return /* @__PURE__ */ React__namespace.createElement(HoldContentShrinkContext.Provider, { value: contentHold }, /* @__PURE__ */ React__namespace.createElement(
+     AnimatedLegendListInternal,
+     {
+       anchoredEndSpace: anchoredEndSpaceWithBlankSpace,
+       anchoredEndSpaceOwnerInternal: "scroll",
+       contentExtentComponentInternal: ReanimatedContentExtent,
++      getOpeningEndInsetInternal: getOpeningEndInset,
++      placesBeforeDrawingInternal: !!getOpeningEndInset,
+       ref: combinedRef,
+       refScrollView: combinedScrollRef,
+       renderScrollComponent: memoList,
 diff --git a/keyboard.mjs b/keyboard.mjs
 --- a/keyboard.mjs
 +++ b/keyboard.mjs
-@@ -24,6 +24,7 @@ function ReanimatedContentExtent({
+@@ -2,12 +2,35 @@ import * as React from 'react';
+ import { createContext, useRef, useCallback, useEffect, useMemo, useLayoutEffect, useContext } from 'react';
+ import { Platform } from 'react-native';
+ import { KeyboardChatScrollView, KeyboardController, useKeyboardHandler } from 'react-native-keyboard-controller';
+-import Reanimated, { useSharedValue, useAnimatedRef, useScrollViewOffset, useAnimatedReaction, runOnJS, scrollTo, makeMutable, runOnUI, useAnimatedStyle } from 'react-native-reanimated';
++import Reanimated, { useSharedValue, useAnimatedRef, useScrollViewOffset, useAnimatedReaction, runOnJS, scrollTo, makeMutable, runOnUI, useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
+ import { internal } from '@legendapp/list/react-native';
+ import { AnimatedLegendList } from '@legendapp/list/reanimated';
+ 
+ // src/integrations/keyboard.tsx
+ var { typedForwardRef, useCombinedRef } = internal;
++var END_SPACE_SHRINK_FRAMES = 15;
++var EXTENT_GUARD_FRAMES = 30;
++function setEndSpaceOnUI(endSpace, targetEndSpace, value, scrollOffset, dimensions) {
++  runOnUI((next) => {
++    "worklet";
++    targetEndSpace.value = next;
++    const movesContent = () => {
++      const { content, viewport } = dimensions.value;
++      return viewport <= 0 || scrollOffset.value + viewport > content + next + 1;
++    };
++    if (next >= endSpace.value || !movesContent()) {
++      endSpace.value = next;
++      return;
++    }
++    let framesLeft = END_SPACE_SHRINK_FRAMES;
++    const shrink = () => {
++      framesLeft -= 1;
++      if (framesLeft > 0 && movesContent()) requestAnimationFrame(shrink);
++      else endSpace.value = Math.max(next, targetEndSpace.value);
++    };
++    requestAnimationFrame(shrink);
++  })(value);
++}
+ function setOnUI(sharedValue, value) {
+   runOnUI((next) => {
+     "worklet";
+@@ -20,10 +43,16 @@ function ReanimatedContentExtent({
+   committedSize,
+   contentAlignItems,
+   contentRowGap = 0,
+-  footer
++  footer,
++  openingSpace = 0
  }) {
-   const holdShrink = useContext(HoldContentShrinkContext);
+-  const holdShrink = useContext(HoldContentShrinkContext);
++  const contentHold = useContext(HoldContentShrinkContext);
++  const holdShrink = !!contentHold;
++  const neededExtent = contentHold ? contentHold.neededExtent : void 0;
    const extent = useSharedValue(committedSize);
 +  const targetExtent = useSharedValue(committedSize);
++  const guardFrames = useSharedValue(0);
++  const isShrinking = useSharedValue(false);
    useLayoutEffect(() => {
      if (!holdShrink) {
        return;
-@@ -36,9 +37,19 @@ function ReanimatedContentExtent({
+@@ -36,18 +65,37 @@ function ReanimatedContentExtent({
          });
        })(committedSize);
      } else {
 -      setOnUI(extent, committedSize);
-+      runOnUI((next) => {
++      runOnUI((next, isAdjusting, outsideExtent) => {
 +        "worklet";
 +        targetExtent.value = next;
++        if (isAdjusting) guardFrames.value = EXTENT_GUARD_FRAMES;
 +        if (next >= extent.value) {
 +          extent.value = next;
 +          return;
 +        }
-+        requestAnimationFrame(() => {
-+          extent.value = targetExtent.value;
-+        });
-+      })(committedSize);
++        const shrink = () => {
++          guardFrames.value = Math.max(0, guardFrames.value - 1);
++          const needed = guardFrames.value > 0 && neededExtent ? neededExtent.value - outsideExtent : 0;
++          extent.value = Math.max(targetExtent.value, Math.min(extent.value, needed));
++          isShrinking.value = guardFrames.value > 0 && extent.value > targetExtent.value;
++          if (isShrinking.value) requestAnimationFrame(shrink);
++        };
++        if (isShrinking.value) return;
++        isShrinking.value = true;
++        requestAnimationFrame(shrink);
++      })(committedSize, contentHold.isAdjusting(), contentHold.getOutsideExtent());
      }
 -  }, [extent, holdShrink, committedSize]);
-+  }, [extent, targetExtent, holdShrink, committedSize]);
++  }, [extent, targetExtent, guardFrames, isShrinking, contentHold, holdShrink, neededExtent, committedSize]);
    const style = useAnimatedStyle(() => ({ minHeight: holdShrink ? extent.value : 0 }), [holdShrink]);
    const wrapperStyle = useMemo(
      () => contentRowGap || contentAlignItems ? [{ alignItems: contentAlignItems, rowGap: contentRowGap }, style] : style,
-@@ -218,13 +229,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     [contentAlignItems, contentRowGap, style]
+   );
++  const openingSpacer = openingSpace > 0 ? /* @__PURE__ */ React.createElement(Reanimated.View, { style: { height: openingSpace } }) : null;
+   if (footer) {
+-    return /* @__PURE__ */ React.createElement(Reanimated.View, { style: wrapperStyle }, children, footer);
++    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Reanimated.View, { style: wrapperStyle }, children, footer), openingSpacer);
+   }
+-  return /* @__PURE__ */ React.createElement(React.Fragment, null, children && /* @__PURE__ */ React.createElement(Reanimated.View, { style }, children), footer);
++  return /* @__PURE__ */ React.createElement(React.Fragment, null, children && /* @__PURE__ */ React.createElement(Reanimated.View, { style }, children), footer, openingSpacer);
+ }
+ if (typeof __DEV__ !== "undefined" && __DEV__ && !KeyboardChatScrollView) {
+   console.warn(
+@@ -150,6 +198,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     applyWorkaroundForContentInsetHitTestBug,
+     contentInsetEndAdjustment,
+     freeze,
++    getOpeningEndInset,
+     keyboardLiftBehavior,
+     keyboardOffset,
+     refScrollView,
+@@ -160,10 +209,12 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   const staticContentInsetRef = useRef(rest.contentInset);
+   staticContentInsetRef.current = rest.contentInset;
+   const blankSpace = useSharedValue(0);
++  const targetBlankSpace = useSharedValue(0);
+   const scrollRef = useAnimatedRef();
+   const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
+   const scrollOffset = useScrollViewOffset(scrollRef);
+   const dimensions = useSharedValue({ content: 0, viewport: 0 });
++  const viewportHeight = useSharedValue(0);
+   const frozenClose = useSharedValue(false);
+   const closeOffset = useSharedValue(0);
+   const endScrollFreeze = typeof freeze === "object" ? getEndScrollFreeze(freeze) : void 0;
+@@ -218,13 +269,20 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
      }
      return {
        ...anchoredEndSpace,
@@ -97,19 +350,164 @@ diff --git a/keyboard.mjs b/keyboard.mjs
 +      },
        onSizeChanged: (size) => {
          var _a2;
-         setOnUI(blankSpace, size);
+-        setOnUI(blankSpace, size);
++        if (Platform.OS === "android") setEndSpaceOnUI(blankSpace, targetBlankSpace, size, scrollOffset, dimensions);
++        else setOnUI(blankSpace, size);
          (_a2 = anchoredEndSpace.onSizeChanged) == null ? void 0 : _a2.call(anchoredEndSpace, size);
        }
      };
 -  }, [anchoredEndSpace, blankSpace]);
-+  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, endScrollFreeze, isHorizontal, keyboard, keyboardOffset]);
++  }, [anchoredEndSpace, blankSpace, contentInsetEndAdjustment, dimensions, endScrollFreeze, isHorizontal, keyboard, keyboardOffset, scrollOffset]);
    const staticBottomInset = Platform.OS === "ios" ? (_b = (_a = rest.contentInset) == null ? void 0 : _a.bottom) != null ? _b : 0 : 0;
    const getEndInset = useCallback(
      (keyboardInset = 0) => {
+@@ -235,6 +293,29 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     },
+     [blankSpace, contentInsetEndAdjustment, dimensions, staticBottomInset]
+   );
++  const neededExtent = useDerivedValue(
++    () => {
++      var _a2;
++      const keyboardInset = Math.max(0, keyboard.value.height - (keyboardOffset != null ? keyboardOffset : 0) * keyboard.value.progress);
++      const endInset = Math.max(blankSpace.value, keyboardInset + ((_a2 = contentInsetEndAdjustment == null ? void 0 : contentInsetEndAdjustment.value) != null ? _a2 : 0));
++      return viewportHeight.value > 0 ? scrollOffset.value + viewportHeight.value - Math.min(viewportHeight.value, endInset) : 0;
++    },
++    [blankSpace, contentInsetEndAdjustment, keyboard, keyboardOffset, scrollOffset, viewportHeight]
++  );
++  const contentHold = useMemo(
++    () => anchoredEndSpace ? {
++      getOutsideExtent: () => {
++        var _a2, _b2, _c2;
++        return (_c2 = (_b2 = (_a2 = refLegendList.current) == null ? void 0 : _a2.getStartOffsetInternal) == null ? void 0 : _b2.call(_a2)) != null ? _c2 : 0;
++      },
++      isAdjusting: () => {
++        var _a2, _b2;
++        return !!((_b2 = (_a2 = refLegendList.current) == null ? void 0 : _a2.isAdjustMountPendingInternal) == null ? void 0 : _b2.call(_a2));
++      },
++      neededExtent
++    } : false,
++    [!!anchoredEndSpace, neededExtent]
++  );
+   const onContentInsetChange = useCallback(
+     (insets) => {
+       var _a2, _b2, _c, _d, _e, _f, _g, _h, _i;
+@@ -324,6 +405,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onLayout: (event) => {
+             var _a2;
+             dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            viewportHeight.value = event.nativeEvent.layout.height;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
+@@ -337,16 +419,19 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       freeze,
+       keyboardLiftBehavior,
+       keyboardOffset,
+-      onContentInsetChange
++      onContentInsetChange,
++      viewportHeight
+     ]
+   );
+   const AnimatedLegendListInternal = AnimatedLegendList;
+-  return /* @__PURE__ */ React.createElement(HoldContentShrinkContext.Provider, { value: !!anchoredEndSpace }, /* @__PURE__ */ React.createElement(
++  return /* @__PURE__ */ React.createElement(HoldContentShrinkContext.Provider, { value: contentHold }, /* @__PURE__ */ React.createElement(
+     AnimatedLegendListInternal,
+     {
+       anchoredEndSpace: anchoredEndSpaceWithBlankSpace,
+       anchoredEndSpaceOwnerInternal: "scroll",
+       contentExtentComponentInternal: ReanimatedContentExtent,
++      getOpeningEndInsetInternal: getOpeningEndInset,
++      placesBeforeDrawingInternal: !!getOpeningEndInset,
+       ref: combinedRef,
+       refScrollView: combinedScrollRef,
+       renderScrollComponent: memoList,
+diff --git a/react-native.d.ts b/react-native.d.ts
+--- a/react-native.d.ts
++++ b/react-native.d.ts
+@@ -625,6 +625,7 @@ type LegendListState$1 = {
+     sizes: Map<string, number>;
+     start: number;
+     startBuffered: number;
++    startOffset: number;
+ };
+ type LegendListRef$1 = {
+     /** Cancels queued and active scrolling, settles its promise, and stops at the observed offset. */
+@@ -686,6 +687,8 @@ type LegendListRef$1 = {
+      * Values are merged on top of props/animated/native insets.
+      */
+     reportContentInset(inset?: Partial<Insets> | null): void;
++    reportHeaderSize(size: number): void;
++    reportFooterSize(size: number): void;
+     /**
+      * Scrolls a specific index into view.
+      * @param params - Parameters for scrolling.
 diff --git a/react-native.js b/react-native.js
 --- a/react-native.js
 +++ b/react-native.js
-@@ -1945,6 +1945,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -358,6 +358,24 @@ function getContentInsetEnd(ctx, contentInsetEndAdjustmentOverride) {
+ }
+ 
+ // src/state/getContentSize.ts
++var START_SPACE_SCREENS = 4;
++function getReservedStartSpace(state, offset) {
++  return offset > state.scrollLength ? Math.round(state.scrollLength * START_SPACE_SCREENS) : 0;
++}
++function getStartSpace(ctx) {
++  return ctx.values.get("startSpace") || 0;
++}
++function growsBelowAnimatedScroll(state) {
++  const { scrollingTo } = state;
++  return !!state.usesStartSpace && !!(scrollingTo == null ? void 0 : scrollingTo.animated) && !scrollingTo.isInitialScroll;
++}
++function absorbsInStartSpace(ctx, positionDiff) {
++  const { state } = ctx;
++  if (!state.usesStartSpace || !state.didFinishInitialScroll) return false;
++  if (state.isOpeningLifted) return true;
++  const nextSpace = getStartSpace(ctx) - positionDiff;
++  return nextSpace >= 0 && nextSpace <= state.scroll;
++}
+ function getContentSize(ctx, includeContentContainerMinSize = true) {
+   var _a4, _b, _c;
+   const { values, state } = ctx;
+@@ -369,7 +387,7 @@ function getContentSize(ctx, includeContentContainerMinSize = true) {
+   const contentInsetEnd = getContentInsetEnd(ctx);
+   const totalSize = (_b = (_a4 = state.pendingTotalSize) != null ? _a4 : state.totalSize) != null ? _b : values.get("totalSize");
+   const layoutSize = Math.max(0, totalSize - (state.props.data.length > 0 ? ctx.scrollAxisGap : 0));
+-  const contentSize = headerSize + footerSize + layoutSize + stylePaddingStart + alignItemsAtEndPadding + stylePaddingEnd;
++  const contentSize = getStartSpace(ctx) + headerSize + footerSize + layoutSize + stylePaddingStart + alignItemsAtEndPadding + stylePaddingEnd;
+   const inContentInset = Platform.OS === "web" || isHorizontalRTL(state) ? contentInsetEnd : state.props.anchoredEndSpace && state.props.anchoredEndSpaceOwner === "list" ? values.get("anchoredEndSpaceSize") || 0 : 0;
+   const containerSize = contentSize + inContentInset;
+   return (includeContentContainerMinSize ? Math.max(containerSize, (_c = state.props.contentContainerMinSize) != null ? _c : 0) : containerSize) + contentInsetEnd - inContentInset;
+@@ -596,7 +614,7 @@ function calculateOffsetForIndex(ctx, index) {
+ function getStartOffsetAdjustment(ctx) {
+   const { state } = ctx;
+   const stylePaddingStart = state.props.horizontal ? (isHorizontalRTL(state) ? state.props.stylePaddingRight : state.props.stylePaddingLeft) || 0 : peek$(ctx, "stylePaddingTop") || 0;
+-  return stylePaddingStart + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
++  return getStartSpace(ctx) + stylePaddingStart + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
+ }
+ function getItemSpaceOffset(ctx, scrollOffset, pending = ((_a4) => (_a4 = peek$(ctx, "scrollAdjustPending")) != null ? _a4 : 0)(), startOffset = getStartOffsetAdjustment(ctx)) {
+   return Math.round(scrollOffset + (pending - startOffset));
+@@ -1116,6 +1134,10 @@ function requestAdjust(ctx, positionDiff, source) {
+         state.scrollAdjustHandler.requestAdjust(scrollCorrection);
+       }
+     };
++    if (state.isOpeningUndrawn) {
++      moveUndrawnOpening(ctx, scroll + modelCorrection);
++      return;
++    }
+     state.scroll = scroll + modelCorrection;
+     if (state.userScrollContentSize !== void 0) {
+       state.userScrollContentSize += positionDiff;
+@@ -1245,7 +1267,7 @@ var checkThreshold = (distance, atThreshold, threshold, wasReached, snapshot, co
+ 
+ // src/utils/edgeReachedGate.ts
+ function getDistanceFromStart(ctx) {
+-  return ctx.state.scroll + getContentInsetTop(ctx);
++  return ctx.state.scroll + getContentInsetTop(ctx) - getStartSpace(ctx);
+ }
+ function resetSharedEdgeGateIfOutsideHysteresis(ctx) {
+   const state = ctx.state;
+@@ -1945,6 +1967,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
    const idsInViewWithPositions = [];
    const scrollTarget = scrollingTo == null ? void 0 : scrollingTo.index;
    const scrollingToViewPosition = scrollingTo == null ? void 0 : scrollingTo.viewPosition;
@@ -117,7 +515,7 @@ diff --git a/react-native.js b/react-native.js
    const isEndAnchoredScrollTarget = scrollTarget !== void 0 && state.props.data.length > 0 && scrollTarget >= state.props.data.length - 1 && (scrollingToViewPosition != null ? scrollingToViewPosition : 0) > 0;
    if (dataChanged && ((_a4 = state.visibleContentAnchor) == null ? void 0 : _a4.sizeOnly)) {
      state.visibleContentAnchor = void 0;
-@@ -2050,9 +2051,13 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -2050,9 +2073,13 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
                diff = Math.max(0, totalSize - state.scroll - state.scrollLength);
              } else {
                const maxScroll = getScrollRangeEnd(ctx, totalSize);
@@ -134,7 +532,24 @@ diff --git a/react-native.js b/react-native.js
              }
            }
            positionDiff = diff;
-@@ -2094,14 +2099,14 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -2078,7 +2105,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+               scrollingToViewPosition,
+               scrollingTo.viewPositionFallback
+             );
+-          } else {
++          } else if (!growsBelowAnimatedScroll(state)) {
+             positionDiff += (newSize - prevSize) * scrollingToViewPosition;
+           }
+           scrollingTo.itemSize = newSize;
+@@ -2091,17 +2118,22 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         now,
+         positionDiff
+       });
++      const canAbsorb = scrollTarget === void 0 || growsBelowAnimatedScroll(state);
++      if (canAbsorb && Math.abs(positionDiff) > MVCP_POSITION_EPSILON && absorbsInStartSpace(ctx, positionDiff)) {
++        set$(ctx, "startSpace", getStartSpace(ctx) - positionDiff);
++        positionDiff = 0;
++      }
        const follow = state.props.maintainScrollAtEnd;
        const shouldMaintainEnd = follow && !follow.animated && (dataChanged ? shouldMaintainScrollAtEndOnDataChange(state) : adjustmentSource === "item-size" ? follow.onItemLayout : adjustmentSource === "layout" && follow.onLayout) && state.didFinishInitialScroll && !state.isDragging && state.userScrollContentSize === void 0 && !state.visibleContentAnchor && !state.scrollingTo && !((_a5 = ctx.scrollRequestTracker) == null ? void 0 : _a5.isWaitingToRun()) && peek$(ctx, "isFollowingEnd");
        if (shouldMaintainEnd) {
@@ -152,7 +567,7 @@ diff --git a/react-native.js b/react-native.js
          const maxScroll = getScrollRangeEnd(ctx);
          if (state.scroll > maxScroll + MVCP_POSITION_EPSILON) {
            const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
-@@ -2450,7 +2455,7 @@ function reissueClampedNativeEndScroll(ctx) {
+@@ -2450,7 +2482,7 @@ function reissueClampedNativeEndScroll(ctx) {
    if ((target == null ? void 0 : target.isScrollToEnd) && !target.animated && !((_a4 = ctx.scrollRequestTracker) == null ? void 0 : _a4.isWaitingToRun())) {
      const targetOffset = getCurrentTargetOffset(ctx, target);
      const distanceToTarget = targetOffset - ((_b = state.lastNativeScroll) != null ? _b : state.scroll);
@@ -161,7 +576,19 @@ diff --git a/react-native.js b/react-native.js
        (_c = state.refScroller.current) == null ? void 0 : _c.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, targetOffset) });
      }
    }
-@@ -2697,7 +2702,7 @@ function getResolvedScrollCompletionState(ctx, scrollingTo) {
+@@ -2526,6 +2558,11 @@ function doMaintainScrollAtEnd(ctx, options) {
+     return false;
+   }
+   state.pendingMaintainScrollAtEnd = false;
++  if (state.usesStartSpace) {
++    const endOffset = getScrollRangeEnd(ctx);
++    if (state.isOpeningUndrawn) moveUndrawnOpening(ctx, endOffset);
++    if (Math.abs(endOffset - state.scroll) <= 1) return true;
++  }
+   const contentSize = getContentSize(ctx);
+   if (contentSize < state.scrollLength) {
+     state.scroll = clampScrollOffset(ctx, 0);
+@@ -2697,7 +2734,7 @@ function getResolvedScrollCompletionState(ctx, scrollingTo) {
  }
  function checkFinishedScrollFrame(ctx) {
    const scrollingTo = ctx.state.scrollingTo;
@@ -170,7 +597,7 @@ diff --git a/react-native.js b/react-native.js
      return;
    }
    const { state } = ctx;
-@@ -2712,6 +2717,7 @@ function scrollToFallbackOffset(ctx, offset, animated = false) {
+@@ -2712,6 +2749,7 @@ function scrollToFallbackOffset(ctx, offset, animated = false) {
    if (Platform.OS !== "web") {
      ctx.state.initialMountAdjusts = void 0;
    }
@@ -178,7 +605,7 @@ diff --git a/react-native.js b/react-native.js
    (_a4 = ctx.state.refScroller.current) == null ? void 0 : _a4.scrollTo({ animated, ...getNativeScrollPoint(ctx, offset) });
  }
  function getRetryTargetOffset(ctx, scrollingTo) {
-@@ -2744,7 +2750,9 @@ function checkFinishedScrollFallback(ctx) {
+@@ -2744,7 +2782,9 @@ function checkFinishedScrollFallback(ctx) {
    const checkHasScrolled = () => {
      var _a4, _b;
      const isStillScrollingTo = state.scrollingTo;
@@ -189,10 +616,27 @@ diff --git a/react-native.js b/react-native.js
        numChecks++;
        const isNativeInitialPending = isNativeInitialNonZeroTarget(state) && !state.hasScrolled;
        const maxChecks = !silentInitialDispatch && isNativeInitialPending ? INITIAL_SCROLL_MAX_FALLBACK_CHECKS : 5;
-@@ -2798,6 +2806,31 @@ function checkFinishedScrollFallback(ctx) {
+@@ -2798,6 +2838,48 @@ function checkFinishedScrollFallback(ctx) {
  }
  
  // src/core/doScrollTo.native.ts
++var ADJUST_RECONCILE_MS = 250;
++function precedesAdjustMount(state) {
++  return Platform.OS === "android" && !!state.props.contentExtentComponentInternal && !state.isDragging && !state.isMomentumScrolling && state.scheduledWork.has("adjustMount");
++}
++function reconcileScrollAfterAdjustMount(ctx) {
++  const { state } = ctx;
++  state.scheduledWork.timeout(
++    () => {
++      const observed = state.lastNativeScroll;
++      if (observed === void 0 || state.scrollingTo || state.isDragging || state.isMomentumScrolling || state.scheduledWork.has("adjustMount") || Math.abs(observed - state.scroll) <= 1) return;
++      state.scrollPending = observed;
++      updateScroll(ctx, observed, true, { markHasScrolled: false });
++    },
++    ADJUST_RECONCILE_MS,
++    "adjustReconcile"
++  );
++}
 +function isScrollCommandHeld(state) {
 +  return state.heldScrollCommandTarget !== void 0 && state.heldScrollCommandTarget === state.scrollingTo;
 +}
@@ -221,7 +665,7 @@ diff --git a/react-native.js b/react-native.js
  function doScrollTo(ctx, params) {
    const state = ctx.state;
    const { animated, horizontal, isInitialScroll, offset } = params;
-@@ -2811,7 +2844,9 @@ function doScrollTo(ctx, params) {
+@@ -2811,7 +2893,9 @@ function doScrollTo(ctx, params) {
      state.userScrollContentSize = void 0;
      state.initialMountAdjusts = void 0;
    }
@@ -232,14 +676,236 @@ diff --git a/react-native.js b/react-native.js
    if (isInitialScroll) {
      initialScrollCompletion.markInitialScrollNativeDispatch(state);
    }
-@@ -5498,6 +5533,33 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -3137,6 +3221,9 @@ function checkAllSizesKnown(state, start, end) {
+ var DEFAULT_BOOTSTRAP_REVEAL_EPSILON = 1;
+ var DEFAULT_BOOTSTRAP_REVEAL_MAX_FRAMES = 8;
+ var DEFAULT_BOOTSTRAP_REVEAL_MAX_PASSES = 24;
++var OPENING_SPACE_LIMIT_MS = 1e3;
++var LIFTED_OPENING_FRAMES = 2;
++var LANDING_WAIT_FRAMES = 12;
+ var BOOTSTRAP_REVEAL_ABORT_WARNING = "LegendList bootstrap initial scroll aborted after exceeding convergence bounds.";
+ function getBootstrapInitialScrollSession(state) {
+   var _a4;
+@@ -3227,6 +3314,10 @@ function startBootstrapInitialScrollSession(state, options) {
+   });
+ }
+ function queueBootstrapInitialScrollReevaluation(state) {
++  if (state.placesBeforeDrawing) {
++    state.bootstrapPassQueued = true;
++    return;
++  }
+   requestAnimationFrame(() => {
+     var _a4;
+     if (!state.isUnmounted && getBootstrapInitialScrollSession(state)) {
+@@ -3555,6 +3646,106 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
+     }
+   }
+ }
++function predictOpeningEndInset(ctx) {
++  const { state } = ctx;
++  const { getOpeningEndInset } = state.props;
++  const measuredEndSpace = getMeasuredEndSpaceSize(ctx);
++  const endSpace = measuredEndSpace === void 0 ? peek$(ctx, "anchoredEndSpaceSize") || 0 : measuredEndSpace;
++  const bottom = Math.max(endSpace, getOpeningEndInset ? getOpeningEndInset() : 0);
++  if (state.contentInsetOverride && state.contentInsetOverride.bottom === bottom) return;
++  state.contentInsetOverride = { left: 0, right: 0, top: 0, ...state.contentInsetOverride, bottom };
++  state.awaitsPredictedInsetReport = true;
++  updateContentMetricsState(ctx);
++}
++function placeOpeningBeforeDrawing(ctx, resolvedOffset) {
++  const { state } = ctx;
++  const endInset = getContentInsetEnd(ctx);
++  state.usesStartSpace = true;
++  state.placesBeforeDrawing = false;
++  state.isOpeningUndrawn = true;
++  state.openingEndInset = endInset;
++  set$(ctx, "openingSpace", endInset);
++  if (Platform.OS === "android") {
++    state.isOpeningLifted = true;
++    set$(ctx, "startSpace", -resolvedOffset);
++    afterFrames(LIFTED_OPENING_FRAMES, () => landLiftedOpening(ctx));
++    resolvedOffset = 0;
++  } else {
++    const startSpace = getReservedStartSpace(state, resolvedOffset);
++    set$(ctx, "startSpace", startSpace);
++    resolvedOffset += startSpace;
++    state.setOpeningOffset(resolvedOffset);
++  }
++  state.scheduledWork.timeout(() => clearOpeningSpace(ctx), OPENING_SPACE_LIMIT_MS, "openingSpace");
++  state.clearPreservedInitialScrollOnNextFinish = true;
++  finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
++}
++function afterFrames(frames, run) {
++  requestAnimationFrame(() => {
++    if (frames > 1) afterFrames(frames - 1, run);
++    else run();
++  });
++}
++function confirmLandedOpening(ctx) {
++  const { state } = ctx;
++  const isMoving = state.isDragging || state.isMomentumScrolling || state.scrollingTo;
++  if (state.isUnmounted || isMoving || !state.refScroller.current) return;
++  state.refScroller.current.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, state.scroll) });
++}
++function landLiftedOpening(ctx, framesLeft = LANDING_WAIT_FRAMES) {
++  const { state } = ctx;
++  if (!state.isOpeningLifted || state.isUnmounted) return;
++  if (state.openingEndInset !== void 0 && !state.hasNativeOpeningInset && !state.isDragging && framesLeft > 0) {
++    afterFrames(1, () => landLiftedOpening(ctx, framesLeft - 1));
++    return;
++  }
++  state.isOpeningLifted = false;
++  state.isOpeningUndrawn = false;
++  const lift = -getStartSpace(ctx);
++  const reserve = getReservedStartSpace(state, lift);
++  if (lift + reserve === 0) return;
++  set$(ctx, "startSpace", reserve);
++  requestAdjust(ctx, lift + reserve);
++  afterFrames(1, () => confirmLandedOpening(ctx));
++}
++function moveUndrawnOpening(ctx, offset) {
++  const { state } = ctx;
++  if (state.isOpeningLifted) {
++    set$(ctx, "startSpace", getStartSpace(ctx) - offset + state.scroll);
++    return;
++  }
++  state.scroll = offset;
++  state.scrollPending = offset;
++  state.scrollPrev = offset;
++  state.setOpeningOffset(offset);
++}
++function followOpeningEndInset(ctx) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0) return;
++  predictOpeningEndInset(ctx);
++  state.openingEndInset = getContentInsetEnd(ctx);
++  set$(ctx, "openingSpace", state.openingEndInset);
++}
++function clearOpeningSpace(ctx) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0) return;
++  state.openingEndInset = void 0;
++  state.scheduledWork.cancel("openingSpace");
++  set$(ctx, "openingSpace", 0);
++}
++function releaseOpeningSpace(ctx, inset) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0 || !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
++  const clearAfterLanding = () => {
++    if (state.isUnmounted) return;
++    if (state.isOpeningLifted) afterFrames(1, clearAfterLanding);
++    else clearOpeningSpace(ctx);
++  };
++  requestAnimationFrame(() => {
++    state.hasNativeOpeningInset = true;
++    requestAnimationFrame(clearAfterLanding);
++  });
++}
+ function evaluateBootstrapInitialScroll(ctx) {
+   var _a4, _b;
+   const state = ctx.state;
+@@ -3567,6 +3758,7 @@ function evaluateBootstrapInitialScroll(ctx) {
+   if (abortBootstrapRevealIfNeeded(ctx, bootstrapInitialScroll)) {
+     return;
+   }
++  if (state.placesBeforeDrawing) predictOpeningEndInset(ctx);
+   if (initialScroll.index !== void 0 && state.startBuffered >= 0 && state.endBuffered >= 0 && initialScroll.index >= state.startBuffered && initialScroll.index <= state.endBuffered) {
+     bootstrapInitialScroll.targetIndexSeed = void 0;
+   }
+@@ -3608,6 +3800,10 @@ function evaluateBootstrapInitialScroll(ctx) {
+     queueBootstrapInitialScrollReevaluation(state);
+     return;
+   }
++  if (state.placesBeforeDrawing) {
++    placeOpeningBeforeDrawing(ctx, resolvedOffset);
++    return;
++  }
+   if (Platform.OS !== "web" && Platform.OS !== "android" && Math.abs(bootstrapInitialScroll.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedBootstrapInitialScrollOffset(state) - resolvedOffset) <= 1) {
+     finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
+   } else {
+@@ -3983,7 +4179,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
+ }
+ function handleInitialScrollLayoutReady(ctx) {
+   var _a4;
+-  if (!ctx.state.initialScroll) {
++  if (!ctx.state.initialScroll || ctx.state.openingEndInset !== void 0) {
+     return;
+   }
+   const runScroll = () => advanceCurrentInitialScrollSession(ctx, { forceScroll: true });
+@@ -4980,6 +5176,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
+   visibleRange.endBuffered = endBuffered;
+   finishRange(ctx, visibleRange, scrollLength, viewability);
+ }
++function collapseStartSpaceNearStart(ctx) {
++  const { state } = ctx;
++  const space = getStartSpace(ctx);
++  const isUserScroll = state.isDragging || state.isMomentumScrolling;
++  const isStatusBarScroll = Platform.OS === "ios" && !isUserScroll && !state.scrollingTo && state.scroll < state.scrollPrev - 1;
++  if (space <= 0 || !isUserScroll && !isStatusBarScroll) return;
++  if (state.startBuffered !== 0 || getDistanceFromStart(ctx) > state.scrollLength) return;
++  set$(ctx, "startSpace", 0);
++  requestAdjust(ctx, -space, "item-size");
++  if (isStatusBarScroll) {
++    afterFrames(1, () => {
++      if (!state.isUnmounted && state.refScroller.current) state.refScroller.current.scrollTo({ animated: true, x: 0, y: 0 });
++    });
++  }
++}
+ function schedulePendingDataChangeLayout(ctx) {
+   const state = ctx.state;
+   state.scheduledWork.microtask(() => {
+@@ -5032,7 +5243,7 @@ function calculateItemsInView(ctx, params = {}) {
+     const includeContentContainerMinSize = Platform.OS === "web" || !isHorizontalRTL(state);
+     let totalSize = getContentSize(ctx, includeContentContainerMinSize);
+     let changedContainerIds;
+-    const topPad = getStartOffsetAdjustment(ctx);
++    let topPad = getStartOffsetAdjustment(ctx);
+     const numColumns = peek$(ctx, "numColumns");
+     const speed = (_b = params.scrollVelocity) != null ? _b : getScrollVelocity(state);
+     const scrollExtra = 0;
+@@ -5053,8 +5264,9 @@ function calculateItemsInView(ctx, params = {}) {
+       nativeScrollState = nextScrollState;
+       scrollAdjustPending = (_a5 = peek$(ctx, "scrollAdjustPending")) != null ? _a5 : 0;
+       scroll = getItemSpaceOffset(ctx, nextScrollState + scrollExtra, scrollAdjustPending, topPad);
+-      if (!state.props.hasExternalScroll && scroll + scrollLength > totalSize) {
+-        scroll = Math.max(0, totalSize - scrollLength);
++      const itemsEnd = totalSize - getStartSpace(ctx);
++      if (!state.props.hasExternalScroll && scroll + scrollLength > itemsEnd) {
++        scroll = Math.max(0, itemsEnd - scrollLength);
+       }
+     };
+     updateScroll2(scrollState);
+@@ -5170,8 +5382,11 @@ function calculateItemsInView(ctx, params = {}) {
+     const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
+     checkMVCP == null ? void 0 : checkMVCP();
+     const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
+-    if (didMVCPAdjustScroll) {
+-      updateScroll2(state.scroll);
++    const nextTopPad = getStartOffsetAdjustment(ctx);
++    if (didMVCPAdjustScroll || nextTopPad !== topPad) {
++      topPad = nextTopPad;
++      totalSize = getContentSize(ctx, includeContentContainerMinSize);
++      updateScroll2(didMVCPAdjustScroll ? state.scroll : nativeScrollState);
+       updateScrollRange();
+     }
+     if (dataChanged) {
+@@ -5494,10 +5709,42 @@ function calculateItemsInView(ctx, params = {}) {
+     }
+     finishRange(ctx, visibleRange, scrollLength, viewability, phase, finishSticky);
+   });
++  if (state.bootstrapPassQueued) {
++    state.bootstrapPassQueued = false;
++    calculateItemsInView(ctx, { forceFullItemPositions: true });
++  }
++  collapseStartSpaceNearStart(ctx);
+   return result;
  }
  
  // src/core/updateAnchoredEndSpace.ts
 +function getEndInsetForEndSpace(ctx, endSpaceSize) {
 +  const { contentInsetOverride, props } = ctx.state;
 +  const getMinimumEndInset = props.anchoredEndSpace == null ? void 0 : props.anchoredEndSpace.getMinimumEndInsetInternal;
-+  if (Platform.OS !== "android" || !contentInsetOverride || !getMinimumEndInset) return void 0;
++  if (Platform.OS === "web" || !contentInsetOverride || !getMinimumEndInset) return void 0;
 +  return Math.max(endSpaceSize, getMinimumEndInset());
 +}
 +function getMeasuredEndSpaceSize(ctx) {
@@ -266,10 +932,11 @@ diff --git a/react-native.js b/react-native.js
  function maybeUpdateAnchoredEndSpace(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -5549,6 +5611,11 @@ function maybeUpdateAnchoredEndSpace(ctx) {
+@@ -5549,6 +5796,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
    state.anchoredEndSpacePendingReady = !isReady;
    if (canApplySizeChange && didSizeChange) {
      set$(ctx, "anchoredEndSpaceSize", nextSize);
++    followOpeningEndInset(ctx);
 +    const nextEndInset = getEndInsetForEndSpace(ctx, nextSize);
 +    if (nextEndInset !== void 0) {
 +      if (nextEndInset !== state.contentInsetOverride.bottom) state.awaitsPredictedInsetReport = true;
@@ -278,7 +945,133 @@ diff --git a/react-native.js b/react-native.js
      (_a4 = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onSizeChanged) == null ? void 0 : _a4.call(anchoredEndSpace, nextSize);
    }
    if (canApplySizeChange && didEffectiveSizeChange) {
-@@ -8071,6 +8138,7 @@ var ScrollAdjustHandler = class {
+@@ -5566,7 +5819,8 @@ var PixelRatio = ReactNative.PixelRatio;
+ 
+ // src/utils/layoutMeasurement.ts
+ var FLOATING_POINT_SLACK = 0.01;
+-var NATIVE_LAYOUT_MEASUREMENT_EPSILON = 1 / PixelRatio.get() + FLOATING_POINT_SLACK;
++var SIZE_ROUNDING_ERROR = 1 / 16;
++var NATIVE_LAYOUT_MEASUREMENT_EPSILON = 1 / PixelRatio.get() + (Platform.OS === "web" ? 0 : SIZE_ROUNDING_ERROR) + FLOATING_POINT_SLACK;
+ function isWithinEpsilon(delta) {
+   return Math.abs(delta) <= NATIVE_LAYOUT_MEASUREMENT_EPSILON;
+ }
+@@ -5623,6 +5877,7 @@ function batchItemSizeUpdates(runUpdates) {
+ }
+ function mergeItemSizeUpdateResult(result, next) {
+   result.didChange || (result.didChange = next.didChange);
++  result.didMeasure || (result.didMeasure = next.didMeasure);
+   result.didMeasureUserScrollAnchorResetItem || (result.didMeasureUserScrollAnchorResetItem = next.didMeasureUserScrollAnchorResetItem);
+   result.needsRecalculate || (result.needsRecalculate = next.needsRecalculate);
+   result.shouldMaintainScrollAtEnd || (result.shouldMaintainScrollAtEnd = next.shouldMaintainScrollAtEnd);
+@@ -5658,6 +5913,8 @@ function flushItemSizeUpdates(ctx, result) {
+   if (result.didChange) {
+     maybeUpdateAnchoredEndSpace(ctx);
+     checkThresholds(ctx);
++  } else if (result.didMeasure) {
++    maybeUpdateAnchoredEndSpace(ctx);
+   }
+   if (result.shouldMaintainScrollAtEnd && Platform.OS !== "web") {
+     doMaintainScrollAtEnd(ctx, { immediate: true });
+@@ -5772,6 +6029,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+     const canMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout) || wasPendingEndMeasurement || !!state.pendingMaintainScrollAtEnd);
+     return {
+       didChange: diff !== 0,
++      didMeasure: prevSizeKnown === void 0,
+       didMeasureUserScrollAnchorResetItem,
+       needsRecalculate,
+       shouldMaintainScrollAtEnd: canMaintainScrollAtEnd
+@@ -5779,6 +6037,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+   }
+   return {
+     didChange: diff !== 0,
++    didMeasure: prevSizeKnown === void 0,
+     didMeasureUserScrollAnchorResetItem
+   };
+ }
+@@ -6861,11 +7120,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+   const animatedSize = useValue$("totalSize");
+   const minSize = useCommittedMinSize();
+   const size = isFabric && !ctx.state.props.anchoredEndSpace ? minSize : animatedSize;
+-  const [readyToRender, numColumns, otherAxisSize = 0, footerSize = 0] = useArr$([
++  const [readyToRender, numColumns, otherAxisSize = 0, footerSize = 0, openingSpace = 0] = useArr$([
+     "readyToRender",
+     "numColumns",
+     "otherAxisSize",
+-    "footerSize"
++    "footerSize",
++    "openingSpace"
+   ]);
+   const showEstimatedItems = !!ctx.state.hasEstimatedInitialLayout && !hasActiveInitialScroll(ctx.state);
+   const canShowItems = !!readyToRender || showEstimatedItems;
+@@ -6907,7 +7167,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+         committedSize: rowsExtent + footerExtent,
+         contentAlignItems: ctx.state.props.contentContainerAlignItems,
+         contentRowGap,
+-        footer
++        footer,
++        openingSpace
+       },
+       layer
+     );
+@@ -6968,6 +7229,10 @@ function getAutoOtherAxisStyle({
+   }
+   return horizontal ? { height: otherAxisSize } : { width: otherAxisSize };
+ }
++function StartSpace() {
++  const [startSpace = 0] = useArr$(["startSpace"]);
++  return startSpace === 0 ? null : /* @__PURE__ */ React2__namespace.createElement(ReactNative.View, { style: startSpace > 0 ? { height: startSpace } : { marginTop: startSpace } });
++}
+ function ScrollAdjust() {
+   var _a4;
+   const ctx = useStateContext();
+@@ -7010,13 +7275,26 @@ function shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, nextHeaderSize
+   const previousHeaderEnd = (leadingPadding || 0) + previousHeaderSize;
+   return Platform.OS === "web" && props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
+ }
++function holdPositionForHeaderSize(ctx, sizeDiff, previousHeaderSize) {
++  const { state } = ctx;
++  if (!state.usesStartSpace || !state.didFinishInitialScroll) return;
++  if (state.scrollingTo && !growsBelowAnimatedScroll(state)) return;
++  if (getDistanceFromStart(ctx) < (state.props.stylePaddingTop || 0) + previousHeaderSize) return;
++  if (absorbsInStartSpace(ctx, sizeDiff)) {
++    set$(ctx, "startSpace", getStartSpace(ctx) - sizeDiff);
++  } else {
++    requestAdjust(ctx, sizeDiff);
++  }
++}
+ function setHeaderSize(ctx, size) {
+   const { state } = ctx;
+   const previousHeaderSize = peek$(ctx, "headerSize") || 0;
+-  const didChange = previousHeaderSize !== size;
++  const isNoise = Platform.OS !== "web" && state.didMeasureHeader && isNativeLayoutNoise(size - previousHeaderSize);
++  const didChange = previousHeaderSize !== size && !isNoise;
+   const hasMeasuredOrEstimatedHeaderBaseline = state.didMeasureHeader || previousHeaderSize > SCROLL_ADJUST_EPSILON;
+   if (didChange) {
+     set$(ctx, "headerSize", size);
++    if (hasMeasuredOrEstimatedHeaderBaseline) holdPositionForHeaderSize(ctx, size - previousHeaderSize, previousHeaderSize);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+       requestAdjust(ctx, size - previousHeaderSize);
+@@ -7259,6 +7537,7 @@ var ListComponent = typedMemo(function ListComponent2({
+       style: autoOtherAxisStyle ? [autoOtherAxisStyle, style] : style
+     },
+     Platform.OS !== "web" && /* @__PURE__ */ React2__namespace.createElement(ScrollAdjust, null),
++    Platform.OS !== "web" && /* @__PURE__ */ React2__namespace.createElement(StartSpace, null),
+     ListHeaderComponent && /* @__PURE__ */ React2__namespace.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
+     ListEmptyComponent && getComponent(ListEmptyComponent),
+     shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React2__namespace.createElement(AlignItemsAtEndSpacer, { horizontal }),
+@@ -7817,6 +8096,10 @@ function onScroll(ctx, event, notify = true) {
+   const previousNativeScroll = state.lastNativeScroll;
+   state.lastNativeScroll = newScroll;
+   state.lastNativeScrollTime = Date.now();
++  if (precedesAdjustMount(state)) {
++    reconcileScrollAfterAdjustMount(ctx);
++    return;
++  }
+   if (state.scheduledWork.has("appScrollRearm")) armAppScrollRearm(ctx);
+   if (!state.props.hasExternalScroll && state.scrollingTo && !state.scrollingTo.animated && state.scrollingTo.offset >= newScroll) {
+     const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
+@@ -8071,6 +8354,7 @@ var ScrollAdjustHandler = class {
        set$(this.ctx, "scrollAdjustPending", this.pendingAdjust);
      } else {
        this.appliedAdjust += add;
@@ -286,21 +1079,168 @@ diff --git a/react-native.js b/react-native.js
        if (Platform.OS === "web") this.webAdjustSignal = this.appliedAdjust;
        set$(this.ctx, "scrollAdjust", this.appliedAdjust);
      }
-@@ -8511,8 +8579,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8511,8 +8795,11 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      (_b = state.triggerCalculateItemsInView) == null ? void 0 : _b.call(state, { doMVCP: mode === "sizes", forceFullItemPositions: true });
    };
    const reportContentInset = (inset, follow = true) => {
 -    const didChange = setContentInsetOverride(ctx, inset);
++    if (state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
 +    const didChange = setContentInsetOverride(ctx, inset) || !!state.awaitsPredictedInsetReport;
++    releaseOpeningSpace(ctx, inset);
      updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
 +    state.awaitsPredictedInsetReport = false;
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
+@@ -8583,10 +8870,18 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
+       sizes: state.sizesKnown,
+       start: state.startNoBuffer,
+-      startBuffered: state.startBuffered
++      startBuffered: state.startBuffered,
++      startOffset: getStartOffsetAdjustment(ctx)
+     }),
+     reportContentInset,
++    reportHeaderSize: (size) => setHeaderSize(ctx, size),
++    reportFooterSize: (size) => {
++      var _a4;
++      if (setFooterSize(ctx, size) && ((_a4 = ctx.state.props.maintainScrollAtEnd) == null ? void 0 : _a4.onFooterLayout)) doMaintainScrollAtEnd(ctx);
++    },
+     reportContentInsetForScrollInternal: (inset) => reportContentInset(inset, false),
++    isAdjustMountPendingInternal: () => state.scheduledWork.has("adjustMount"),
++    getStartOffsetInternal: () => getStartOffsetAdjustment(ctx),
+     reportViewabilityInsetEndInternal: (inset) => {
+       var _a4;
+       const next = Number.isFinite(inset) ? Math.max(0, inset) : 0;
+@@ -8993,7 +9288,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+   const {
+     anchoredEndSpaceOwnerInternal,
+     contentExtentComponentInternal,
++    getOpeningEndInsetInternal,
+     hasItemLayoutAnimationInternal,
++    placesBeforeDrawingInternal,
+     positionComponentInternal,
+     stickyPositionComponentInternal,
+     ...restProps
+@@ -9139,6 +9436,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+         nativeMarginTop: 0,
+         pendingDataComparison: void 0,
+         pendingNativeMVCPAdjust: void 0,
++        placesBeforeDrawing: IsNewArchitecture && !!placesBeforeDrawingInternal && usesBootstrapInitialScroll && dataProp.length > 0,
+         positionRecalculationStartIndex: 0,
+         positions: [],
+         props: {},
+@@ -9244,6 +9542,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     estimatedItemSize,
+     getFixedItemSize: useWrapIfItem(getFixedItemSize),
+     getItemType: wrappedGetItemType,
++    getOpeningEndInset: getOpeningEndInsetInternal,
+     hasExternalScroll,
+     hasItemLayoutAnimationInternal,
+     hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,
+@@ -9335,15 +9634,31 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+       true
+     );
+   }
+-  const initialContentOffset = React2.useMemo(() => {
++  const keptInitialContentOffset = React2.useRef(void 0);
++  const [openingOffset, setOpeningOffset] = React2.useState(void 0);
++  state.setOpeningOffset = setOpeningOffset;
++  const seedContentOffset = React2.useMemo(() => {
+     var _a5, _b2;
+     const initialScroll = state.initialScroll;
+-    if (!initialScroll) {
+-      return void 0;
++    if (placesBeforeDrawingInternal) return void 0;
++    if (!initialScroll || keptInitialContentOffset.current !== void 0) {
++      return keptInitialContentOffset.current;
+     }
+     const resolvedOffset = (_a5 = initialScroll.contentOffset) != null ? _a5 : resolveInitialScrollOffset(ctx, initialScroll);
+-    return usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
++    keptInitialContentOffset.current = usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
++    return keptInitialContentOffset.current;
+   }, [usesBootstrapInitialScroll]);
++  const initialContentOffset = openingOffset != null ? openingOffset : seedContentOffset;
++  React2.useLayoutEffect(() => {
++    if (!state.placesBeforeDrawing) return;
++    const frame = requestAnimationFrame(() => {
++      state.isOpeningUndrawn = false;
++      if (!state.placesBeforeDrawing) return;
++      state.placesBeforeDrawing = false;
++      queueBootstrapInitialScrollReevaluation(state);
++    });
++    return () => cancelAnimationFrame(frame);
++  }, []);
+   React2.useLayoutEffect(() => {
+     state.isUnmounted = false;
+     if (state.userScrollContentSize !== void 0 || state.isMomentumScrolling) armUserScrollSettle(ctx);
 diff --git a/react-native.mjs b/react-native.mjs
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -1924,6 +1924,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -337,6 +337,24 @@ function getContentInsetEnd(ctx, contentInsetEndAdjustmentOverride) {
+ }
+ 
+ // src/state/getContentSize.ts
++var START_SPACE_SCREENS = 4;
++function getReservedStartSpace(state, offset) {
++  return offset > state.scrollLength ? Math.round(state.scrollLength * START_SPACE_SCREENS) : 0;
++}
++function getStartSpace(ctx) {
++  return ctx.values.get("startSpace") || 0;
++}
++function growsBelowAnimatedScroll(state) {
++  const { scrollingTo } = state;
++  return !!state.usesStartSpace && !!(scrollingTo == null ? void 0 : scrollingTo.animated) && !scrollingTo.isInitialScroll;
++}
++function absorbsInStartSpace(ctx, positionDiff) {
++  const { state } = ctx;
++  if (!state.usesStartSpace || !state.didFinishInitialScroll) return false;
++  if (state.isOpeningLifted) return true;
++  const nextSpace = getStartSpace(ctx) - positionDiff;
++  return nextSpace >= 0 && nextSpace <= state.scroll;
++}
+ function getContentSize(ctx, includeContentContainerMinSize = true) {
+   var _a4, _b, _c;
+   const { values, state } = ctx;
+@@ -348,7 +366,7 @@ function getContentSize(ctx, includeContentContainerMinSize = true) {
+   const contentInsetEnd = getContentInsetEnd(ctx);
+   const totalSize = (_b = (_a4 = state.pendingTotalSize) != null ? _a4 : state.totalSize) != null ? _b : values.get("totalSize");
+   const layoutSize = Math.max(0, totalSize - (state.props.data.length > 0 ? ctx.scrollAxisGap : 0));
+-  const contentSize = headerSize + footerSize + layoutSize + stylePaddingStart + alignItemsAtEndPadding + stylePaddingEnd;
++  const contentSize = getStartSpace(ctx) + headerSize + footerSize + layoutSize + stylePaddingStart + alignItemsAtEndPadding + stylePaddingEnd;
+   const inContentInset = Platform.OS === "web" || isHorizontalRTL(state) ? contentInsetEnd : state.props.anchoredEndSpace && state.props.anchoredEndSpaceOwner === "list" ? values.get("anchoredEndSpaceSize") || 0 : 0;
+   const containerSize = contentSize + inContentInset;
+   return (includeContentContainerMinSize ? Math.max(containerSize, (_c = state.props.contentContainerMinSize) != null ? _c : 0) : containerSize) + contentInsetEnd - inContentInset;
+@@ -575,7 +593,7 @@ function calculateOffsetForIndex(ctx, index) {
+ function getStartOffsetAdjustment(ctx) {
+   const { state } = ctx;
+   const stylePaddingStart = state.props.horizontal ? (isHorizontalRTL(state) ? state.props.stylePaddingRight : state.props.stylePaddingLeft) || 0 : peek$(ctx, "stylePaddingTop") || 0;
+-  return stylePaddingStart + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
++  return getStartSpace(ctx) + stylePaddingStart + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
+ }
+ function getItemSpaceOffset(ctx, scrollOffset, pending = ((_a4) => (_a4 = peek$(ctx, "scrollAdjustPending")) != null ? _a4 : 0)(), startOffset = getStartOffsetAdjustment(ctx)) {
+   return Math.round(scrollOffset + (pending - startOffset));
+@@ -1095,6 +1113,10 @@ function requestAdjust(ctx, positionDiff, source) {
+         state.scrollAdjustHandler.requestAdjust(scrollCorrection);
+       }
+     };
++    if (state.isOpeningUndrawn) {
++      moveUndrawnOpening(ctx, scroll + modelCorrection);
++      return;
++    }
+     state.scroll = scroll + modelCorrection;
+     if (state.userScrollContentSize !== void 0) {
+       state.userScrollContentSize += positionDiff;
+@@ -1224,7 +1246,7 @@ var checkThreshold = (distance, atThreshold, threshold, wasReached, snapshot, co
+ 
+ // src/utils/edgeReachedGate.ts
+ function getDistanceFromStart(ctx) {
+-  return ctx.state.scroll + getContentInsetTop(ctx);
++  return ctx.state.scroll + getContentInsetTop(ctx) - getStartSpace(ctx);
+ }
+ function resetSharedEdgeGateIfOutsideHysteresis(ctx) {
+   const state = ctx.state;
+@@ -1924,6 +1946,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
    const idsInViewWithPositions = [];
    const scrollTarget = scrollingTo == null ? void 0 : scrollingTo.index;
    const scrollingToViewPosition = scrollingTo == null ? void 0 : scrollingTo.viewPosition;
@@ -308,7 +1248,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    const isEndAnchoredScrollTarget = scrollTarget !== void 0 && state.props.data.length > 0 && scrollTarget >= state.props.data.length - 1 && (scrollingToViewPosition != null ? scrollingToViewPosition : 0) > 0;
    if (dataChanged && ((_a4 = state.visibleContentAnchor) == null ? void 0 : _a4.sizeOnly)) {
      state.visibleContentAnchor = void 0;
-@@ -2029,9 +2030,13 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -2029,9 +2052,13 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
                diff = Math.max(0, totalSize - state.scroll - state.scrollLength);
              } else {
                const maxScroll = getScrollRangeEnd(ctx, totalSize);
@@ -325,7 +1265,24 @@ diff --git a/react-native.mjs b/react-native.mjs
              }
            }
            positionDiff = diff;
-@@ -2073,14 +2078,14 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+@@ -2057,7 +2084,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+               scrollingToViewPosition,
+               scrollingTo.viewPositionFallback
+             );
+-          } else {
++          } else if (!growsBelowAnimatedScroll(state)) {
+             positionDiff += (newSize - prevSize) * scrollingToViewPosition;
+           }
+           scrollingTo.itemSize = newSize;
+@@ -2070,17 +2097,22 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         now,
+         positionDiff
+       });
++      const canAbsorb = scrollTarget === void 0 || growsBelowAnimatedScroll(state);
++      if (canAbsorb && Math.abs(positionDiff) > MVCP_POSITION_EPSILON && absorbsInStartSpace(ctx, positionDiff)) {
++        set$(ctx, "startSpace", getStartSpace(ctx) - positionDiff);
++        positionDiff = 0;
++      }
        const follow = state.props.maintainScrollAtEnd;
        const shouldMaintainEnd = follow && !follow.animated && (dataChanged ? shouldMaintainScrollAtEndOnDataChange(state) : adjustmentSource === "item-size" ? follow.onItemLayout : adjustmentSource === "layout" && follow.onLayout) && state.didFinishInitialScroll && !state.isDragging && state.userScrollContentSize === void 0 && !state.visibleContentAnchor && !state.scrollingTo && !((_a5 = ctx.scrollRequestTracker) == null ? void 0 : _a5.isWaitingToRun()) && peek$(ctx, "isFollowingEnd");
        if (shouldMaintainEnd) {
@@ -343,7 +1300,7 @@ diff --git a/react-native.mjs b/react-native.mjs
          const maxScroll = getScrollRangeEnd(ctx);
          if (state.scroll > maxScroll + MVCP_POSITION_EPSILON) {
            const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
-@@ -2429,7 +2434,7 @@ function reissueClampedNativeEndScroll(ctx) {
+@@ -2429,7 +2461,7 @@ function reissueClampedNativeEndScroll(ctx) {
    if ((target == null ? void 0 : target.isScrollToEnd) && !target.animated && !((_a4 = ctx.scrollRequestTracker) == null ? void 0 : _a4.isWaitingToRun())) {
      const targetOffset = getCurrentTargetOffset(ctx, target);
      const distanceToTarget = targetOffset - ((_b = state.lastNativeScroll) != null ? _b : state.scroll);
@@ -352,7 +1309,19 @@ diff --git a/react-native.mjs b/react-native.mjs
        (_c = state.refScroller.current) == null ? void 0 : _c.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, targetOffset) });
      }
    }
-@@ -2676,7 +2681,7 @@ function getResolvedScrollCompletionState(ctx, scrollingTo) {
+@@ -2505,6 +2537,11 @@ function doMaintainScrollAtEnd(ctx, options) {
+     return false;
+   }
+   state.pendingMaintainScrollAtEnd = false;
++  if (state.usesStartSpace) {
++    const endOffset = getScrollRangeEnd(ctx);
++    if (state.isOpeningUndrawn) moveUndrawnOpening(ctx, endOffset);
++    if (Math.abs(endOffset - state.scroll) <= 1) return true;
++  }
+   const contentSize = getContentSize(ctx);
+   if (contentSize < state.scrollLength) {
+     state.scroll = clampScrollOffset(ctx, 0);
+@@ -2676,7 +2713,7 @@ function getResolvedScrollCompletionState(ctx, scrollingTo) {
  }
  function checkFinishedScrollFrame(ctx) {
    const scrollingTo = ctx.state.scrollingTo;
@@ -361,7 +1330,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      return;
    }
    const { state } = ctx;
-@@ -2691,6 +2696,7 @@ function scrollToFallbackOffset(ctx, offset, animated = false) {
+@@ -2691,6 +2728,7 @@ function scrollToFallbackOffset(ctx, offset, animated = false) {
    if (Platform.OS !== "web") {
      ctx.state.initialMountAdjusts = void 0;
    }
@@ -369,7 +1338,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    (_a4 = ctx.state.refScroller.current) == null ? void 0 : _a4.scrollTo({ animated, ...getNativeScrollPoint(ctx, offset) });
  }
  function getRetryTargetOffset(ctx, scrollingTo) {
-@@ -2723,7 +2729,9 @@ function checkFinishedScrollFallback(ctx) {
+@@ -2723,7 +2761,9 @@ function checkFinishedScrollFallback(ctx) {
    const checkHasScrolled = () => {
      var _a4, _b;
      const isStillScrollingTo = state.scrollingTo;
@@ -380,10 +1349,27 @@ diff --git a/react-native.mjs b/react-native.mjs
        numChecks++;
        const isNativeInitialPending = isNativeInitialNonZeroTarget(state) && !state.hasScrolled;
        const maxChecks = !silentInitialDispatch && isNativeInitialPending ? INITIAL_SCROLL_MAX_FALLBACK_CHECKS : 5;
-@@ -2777,6 +2785,31 @@ function checkFinishedScrollFallback(ctx) {
+@@ -2777,6 +2817,48 @@ function checkFinishedScrollFallback(ctx) {
  }
  
  // src/core/doScrollTo.native.ts
++var ADJUST_RECONCILE_MS = 250;
++function precedesAdjustMount(state) {
++  return Platform.OS === "android" && !!state.props.contentExtentComponentInternal && !state.isDragging && !state.isMomentumScrolling && state.scheduledWork.has("adjustMount");
++}
++function reconcileScrollAfterAdjustMount(ctx) {
++  const { state } = ctx;
++  state.scheduledWork.timeout(
++    () => {
++      const observed = state.lastNativeScroll;
++      if (observed === void 0 || state.scrollingTo || state.isDragging || state.isMomentumScrolling || state.scheduledWork.has("adjustMount") || Math.abs(observed - state.scroll) <= 1) return;
++      state.scrollPending = observed;
++      updateScroll(ctx, observed, true, { markHasScrolled: false });
++    },
++    ADJUST_RECONCILE_MS,
++    "adjustReconcile"
++  );
++}
 +function isScrollCommandHeld(state) {
 +  return state.heldScrollCommandTarget !== void 0 && state.heldScrollCommandTarget === state.scrollingTo;
 +}
@@ -412,7 +1398,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  function doScrollTo(ctx, params) {
    const state = ctx.state;
    const { animated, horizontal, isInitialScroll, offset } = params;
-@@ -2790,7 +2823,9 @@ function doScrollTo(ctx, params) {
+@@ -2790,7 +2872,9 @@ function doScrollTo(ctx, params) {
      state.userScrollContentSize = void 0;
      state.initialMountAdjusts = void 0;
    }
@@ -423,14 +1409,236 @@ diff --git a/react-native.mjs b/react-native.mjs
    if (isInitialScroll) {
      initialScrollCompletion.markInitialScrollNativeDispatch(state);
    }
-@@ -5477,6 +5512,33 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -3116,6 +3200,9 @@ function checkAllSizesKnown(state, start, end) {
+ var DEFAULT_BOOTSTRAP_REVEAL_EPSILON = 1;
+ var DEFAULT_BOOTSTRAP_REVEAL_MAX_FRAMES = 8;
+ var DEFAULT_BOOTSTRAP_REVEAL_MAX_PASSES = 24;
++var OPENING_SPACE_LIMIT_MS = 1e3;
++var LIFTED_OPENING_FRAMES = 2;
++var LANDING_WAIT_FRAMES = 12;
+ var BOOTSTRAP_REVEAL_ABORT_WARNING = "LegendList bootstrap initial scroll aborted after exceeding convergence bounds.";
+ function getBootstrapInitialScrollSession(state) {
+   var _a4;
+@@ -3206,6 +3293,10 @@ function startBootstrapInitialScrollSession(state, options) {
+   });
+ }
+ function queueBootstrapInitialScrollReevaluation(state) {
++  if (state.placesBeforeDrawing) {
++    state.bootstrapPassQueued = true;
++    return;
++  }
+   requestAnimationFrame(() => {
+     var _a4;
+     if (!state.isUnmounted && getBootstrapInitialScrollSession(state)) {
+@@ -3534,6 +3625,106 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
+     }
+   }
+ }
++function predictOpeningEndInset(ctx) {
++  const { state } = ctx;
++  const { getOpeningEndInset } = state.props;
++  const measuredEndSpace = getMeasuredEndSpaceSize(ctx);
++  const endSpace = measuredEndSpace === void 0 ? peek$(ctx, "anchoredEndSpaceSize") || 0 : measuredEndSpace;
++  const bottom = Math.max(endSpace, getOpeningEndInset ? getOpeningEndInset() : 0);
++  if (state.contentInsetOverride && state.contentInsetOverride.bottom === bottom) return;
++  state.contentInsetOverride = { left: 0, right: 0, top: 0, ...state.contentInsetOverride, bottom };
++  state.awaitsPredictedInsetReport = true;
++  updateContentMetricsState(ctx);
++}
++function placeOpeningBeforeDrawing(ctx, resolvedOffset) {
++  const { state } = ctx;
++  const endInset = getContentInsetEnd(ctx);
++  state.usesStartSpace = true;
++  state.placesBeforeDrawing = false;
++  state.isOpeningUndrawn = true;
++  state.openingEndInset = endInset;
++  set$(ctx, "openingSpace", endInset);
++  if (Platform.OS === "android") {
++    state.isOpeningLifted = true;
++    set$(ctx, "startSpace", -resolvedOffset);
++    afterFrames(LIFTED_OPENING_FRAMES, () => landLiftedOpening(ctx));
++    resolvedOffset = 0;
++  } else {
++    const startSpace = getReservedStartSpace(state, resolvedOffset);
++    set$(ctx, "startSpace", startSpace);
++    resolvedOffset += startSpace;
++    state.setOpeningOffset(resolvedOffset);
++  }
++  state.scheduledWork.timeout(() => clearOpeningSpace(ctx), OPENING_SPACE_LIMIT_MS, "openingSpace");
++  state.clearPreservedInitialScrollOnNextFinish = true;
++  finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
++}
++function afterFrames(frames, run) {
++  requestAnimationFrame(() => {
++    if (frames > 1) afterFrames(frames - 1, run);
++    else run();
++  });
++}
++function confirmLandedOpening(ctx) {
++  const { state } = ctx;
++  const isMoving = state.isDragging || state.isMomentumScrolling || state.scrollingTo;
++  if (state.isUnmounted || isMoving || !state.refScroller.current) return;
++  state.refScroller.current.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, state.scroll) });
++}
++function landLiftedOpening(ctx, framesLeft = LANDING_WAIT_FRAMES) {
++  const { state } = ctx;
++  if (!state.isOpeningLifted || state.isUnmounted) return;
++  if (state.openingEndInset !== void 0 && !state.hasNativeOpeningInset && !state.isDragging && framesLeft > 0) {
++    afterFrames(1, () => landLiftedOpening(ctx, framesLeft - 1));
++    return;
++  }
++  state.isOpeningLifted = false;
++  state.isOpeningUndrawn = false;
++  const lift = -getStartSpace(ctx);
++  const reserve = getReservedStartSpace(state, lift);
++  if (lift + reserve === 0) return;
++  set$(ctx, "startSpace", reserve);
++  requestAdjust(ctx, lift + reserve);
++  afterFrames(1, () => confirmLandedOpening(ctx));
++}
++function moveUndrawnOpening(ctx, offset) {
++  const { state } = ctx;
++  if (state.isOpeningLifted) {
++    set$(ctx, "startSpace", getStartSpace(ctx) - offset + state.scroll);
++    return;
++  }
++  state.scroll = offset;
++  state.scrollPending = offset;
++  state.scrollPrev = offset;
++  state.setOpeningOffset(offset);
++}
++function followOpeningEndInset(ctx) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0) return;
++  predictOpeningEndInset(ctx);
++  state.openingEndInset = getContentInsetEnd(ctx);
++  set$(ctx, "openingSpace", state.openingEndInset);
++}
++function clearOpeningSpace(ctx) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0) return;
++  state.openingEndInset = void 0;
++  state.scheduledWork.cancel("openingSpace");
++  set$(ctx, "openingSpace", 0);
++}
++function releaseOpeningSpace(ctx, inset) {
++  const { state } = ctx;
++  if (state.openingEndInset === void 0 || !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
++  const clearAfterLanding = () => {
++    if (state.isUnmounted) return;
++    if (state.isOpeningLifted) afterFrames(1, clearAfterLanding);
++    else clearOpeningSpace(ctx);
++  };
++  requestAnimationFrame(() => {
++    state.hasNativeOpeningInset = true;
++    requestAnimationFrame(clearAfterLanding);
++  });
++}
+ function evaluateBootstrapInitialScroll(ctx) {
+   var _a4, _b;
+   const state = ctx.state;
+@@ -3546,6 +3737,7 @@ function evaluateBootstrapInitialScroll(ctx) {
+   if (abortBootstrapRevealIfNeeded(ctx, bootstrapInitialScroll)) {
+     return;
+   }
++  if (state.placesBeforeDrawing) predictOpeningEndInset(ctx);
+   if (initialScroll.index !== void 0 && state.startBuffered >= 0 && state.endBuffered >= 0 && initialScroll.index >= state.startBuffered && initialScroll.index <= state.endBuffered) {
+     bootstrapInitialScroll.targetIndexSeed = void 0;
+   }
+@@ -3587,6 +3779,10 @@ function evaluateBootstrapInitialScroll(ctx) {
+     queueBootstrapInitialScrollReevaluation(state);
+     return;
+   }
++  if (state.placesBeforeDrawing) {
++    placeOpeningBeforeDrawing(ctx, resolvedOffset);
++    return;
++  }
+   if (Platform.OS !== "web" && Platform.OS !== "android" && Math.abs(bootstrapInitialScroll.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedBootstrapInitialScrollOffset(state) - resolvedOffset) <= 1) {
+     finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
+   } else {
+@@ -3962,7 +4158,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
+ }
+ function handleInitialScrollLayoutReady(ctx) {
+   var _a4;
+-  if (!ctx.state.initialScroll) {
++  if (!ctx.state.initialScroll || ctx.state.openingEndInset !== void 0) {
+     return;
+   }
+   const runScroll = () => advanceCurrentInitialScrollSession(ctx, { forceScroll: true });
+@@ -4959,6 +5155,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
+   visibleRange.endBuffered = endBuffered;
+   finishRange(ctx, visibleRange, scrollLength, viewability);
+ }
++function collapseStartSpaceNearStart(ctx) {
++  const { state } = ctx;
++  const space = getStartSpace(ctx);
++  const isUserScroll = state.isDragging || state.isMomentumScrolling;
++  const isStatusBarScroll = Platform.OS === "ios" && !isUserScroll && !state.scrollingTo && state.scroll < state.scrollPrev - 1;
++  if (space <= 0 || !isUserScroll && !isStatusBarScroll) return;
++  if (state.startBuffered !== 0 || getDistanceFromStart(ctx) > state.scrollLength) return;
++  set$(ctx, "startSpace", 0);
++  requestAdjust(ctx, -space, "item-size");
++  if (isStatusBarScroll) {
++    afterFrames(1, () => {
++      if (!state.isUnmounted && state.refScroller.current) state.refScroller.current.scrollTo({ animated: true, x: 0, y: 0 });
++    });
++  }
++}
+ function schedulePendingDataChangeLayout(ctx) {
+   const state = ctx.state;
+   state.scheduledWork.microtask(() => {
+@@ -5011,7 +5222,7 @@ function calculateItemsInView(ctx, params = {}) {
+     const includeContentContainerMinSize = Platform.OS === "web" || !isHorizontalRTL(state);
+     let totalSize = getContentSize(ctx, includeContentContainerMinSize);
+     let changedContainerIds;
+-    const topPad = getStartOffsetAdjustment(ctx);
++    let topPad = getStartOffsetAdjustment(ctx);
+     const numColumns = peek$(ctx, "numColumns");
+     const speed = (_b = params.scrollVelocity) != null ? _b : getScrollVelocity(state);
+     const scrollExtra = 0;
+@@ -5032,8 +5243,9 @@ function calculateItemsInView(ctx, params = {}) {
+       nativeScrollState = nextScrollState;
+       scrollAdjustPending = (_a5 = peek$(ctx, "scrollAdjustPending")) != null ? _a5 : 0;
+       scroll = getItemSpaceOffset(ctx, nextScrollState + scrollExtra, scrollAdjustPending, topPad);
+-      if (!state.props.hasExternalScroll && scroll + scrollLength > totalSize) {
+-        scroll = Math.max(0, totalSize - scrollLength);
++      const itemsEnd = totalSize - getStartSpace(ctx);
++      if (!state.props.hasExternalScroll && scroll + scrollLength > itemsEnd) {
++        scroll = Math.max(0, itemsEnd - scrollLength);
+       }
+     };
+     updateScroll2(scrollState);
+@@ -5149,8 +5361,11 @@ function calculateItemsInView(ctx, params = {}) {
+     const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
+     checkMVCP == null ? void 0 : checkMVCP();
+     const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
+-    if (didMVCPAdjustScroll) {
+-      updateScroll2(state.scroll);
++    const nextTopPad = getStartOffsetAdjustment(ctx);
++    if (didMVCPAdjustScroll || nextTopPad !== topPad) {
++      topPad = nextTopPad;
++      totalSize = getContentSize(ctx, includeContentContainerMinSize);
++      updateScroll2(didMVCPAdjustScroll ? state.scroll : nativeScrollState);
+       updateScrollRange();
+     }
+     if (dataChanged) {
+@@ -5473,10 +5688,42 @@ function calculateItemsInView(ctx, params = {}) {
+     }
+     finishRange(ctx, visibleRange, scrollLength, viewability, phase, finishSticky);
+   });
++  if (state.bootstrapPassQueued) {
++    state.bootstrapPassQueued = false;
++    calculateItemsInView(ctx, { forceFullItemPositions: true });
++  }
++  collapseStartSpaceNearStart(ctx);
+   return result;
  }
  
  // src/core/updateAnchoredEndSpace.ts
 +function getEndInsetForEndSpace(ctx, endSpaceSize) {
 +  const { contentInsetOverride, props } = ctx.state;
 +  const getMinimumEndInset = props.anchoredEndSpace == null ? void 0 : props.anchoredEndSpace.getMinimumEndInsetInternal;
-+  if (Platform.OS !== "android" || !contentInsetOverride || !getMinimumEndInset) return void 0;
++  if (Platform.OS === "web" || !contentInsetOverride || !getMinimumEndInset) return void 0;
 +  return Math.max(endSpaceSize, getMinimumEndInset());
 +}
 +function getMeasuredEndSpaceSize(ctx) {
@@ -457,10 +1665,11 @@ diff --git a/react-native.mjs b/react-native.mjs
  function maybeUpdateAnchoredEndSpace(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -5528,6 +5590,11 @@ function maybeUpdateAnchoredEndSpace(ctx) {
+@@ -5528,6 +5775,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
    state.anchoredEndSpacePendingReady = !isReady;
    if (canApplySizeChange && didSizeChange) {
      set$(ctx, "anchoredEndSpaceSize", nextSize);
++    followOpeningEndInset(ctx);
 +    const nextEndInset = getEndInsetForEndSpace(ctx, nextSize);
 +    if (nextEndInset !== void 0) {
 +      if (nextEndInset !== state.contentInsetOverride.bottom) state.awaitsPredictedInsetReport = true;
@@ -469,7 +1678,133 @@ diff --git a/react-native.mjs b/react-native.mjs
      (_a4 = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onSizeChanged) == null ? void 0 : _a4.call(anchoredEndSpace, nextSize);
    }
    if (canApplySizeChange && didEffectiveSizeChange) {
-@@ -8050,6 +8117,7 @@ var ScrollAdjustHandler = class {
+@@ -5545,7 +5798,8 @@ var PixelRatio = PixelRatio$1;
+ 
+ // src/utils/layoutMeasurement.ts
+ var FLOATING_POINT_SLACK = 0.01;
+-var NATIVE_LAYOUT_MEASUREMENT_EPSILON = 1 / PixelRatio.get() + FLOATING_POINT_SLACK;
++var SIZE_ROUNDING_ERROR = 1 / 16;
++var NATIVE_LAYOUT_MEASUREMENT_EPSILON = 1 / PixelRatio.get() + (Platform.OS === "web" ? 0 : SIZE_ROUNDING_ERROR) + FLOATING_POINT_SLACK;
+ function isWithinEpsilon(delta) {
+   return Math.abs(delta) <= NATIVE_LAYOUT_MEASUREMENT_EPSILON;
+ }
+@@ -5602,6 +5856,7 @@ function batchItemSizeUpdates(runUpdates) {
+ }
+ function mergeItemSizeUpdateResult(result, next) {
+   result.didChange || (result.didChange = next.didChange);
++  result.didMeasure || (result.didMeasure = next.didMeasure);
+   result.didMeasureUserScrollAnchorResetItem || (result.didMeasureUserScrollAnchorResetItem = next.didMeasureUserScrollAnchorResetItem);
+   result.needsRecalculate || (result.needsRecalculate = next.needsRecalculate);
+   result.shouldMaintainScrollAtEnd || (result.shouldMaintainScrollAtEnd = next.shouldMaintainScrollAtEnd);
+@@ -5637,6 +5892,8 @@ function flushItemSizeUpdates(ctx, result) {
+   if (result.didChange) {
+     maybeUpdateAnchoredEndSpace(ctx);
+     checkThresholds(ctx);
++  } else if (result.didMeasure) {
++    maybeUpdateAnchoredEndSpace(ctx);
+   }
+   if (result.shouldMaintainScrollAtEnd && Platform.OS !== "web") {
+     doMaintainScrollAtEnd(ctx, { immediate: true });
+@@ -5751,6 +6008,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+     const canMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout) || wasPendingEndMeasurement || !!state.pendingMaintainScrollAtEnd);
+     return {
+       didChange: diff !== 0,
++      didMeasure: prevSizeKnown === void 0,
+       didMeasureUserScrollAnchorResetItem,
+       needsRecalculate,
+       shouldMaintainScrollAtEnd: canMaintainScrollAtEnd
+@@ -5758,6 +6016,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+   }
+   return {
+     didChange: diff !== 0,
++    didMeasure: prevSizeKnown === void 0,
+     didMeasureUserScrollAnchorResetItem
+   };
+ }
+@@ -6840,11 +7099,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+   const animatedSize = useValue$("totalSize");
+   const minSize = useCommittedMinSize();
+   const size = isFabric && !ctx.state.props.anchoredEndSpace ? minSize : animatedSize;
+-  const [readyToRender, numColumns, otherAxisSize = 0, footerSize = 0] = useArr$([
++  const [readyToRender, numColumns, otherAxisSize = 0, footerSize = 0, openingSpace = 0] = useArr$([
+     "readyToRender",
+     "numColumns",
+     "otherAxisSize",
+-    "footerSize"
++    "footerSize",
++    "openingSpace"
+   ]);
+   const showEstimatedItems = !!ctx.state.hasEstimatedInitialLayout && !hasActiveInitialScroll(ctx.state);
+   const canShowItems = !!readyToRender || showEstimatedItems;
+@@ -6886,7 +7146,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+         committedSize: rowsExtent + footerExtent,
+         contentAlignItems: ctx.state.props.contentContainerAlignItems,
+         contentRowGap,
+-        footer
++        footer,
++        openingSpace
+       },
+       layer
+     );
+@@ -6947,6 +7208,10 @@ function getAutoOtherAxisStyle({
+   }
+   return horizontal ? { height: otherAxisSize } : { width: otherAxisSize };
+ }
++function StartSpace() {
++  const [startSpace = 0] = useArr$(["startSpace"]);
++  return startSpace === 0 ? null : /* @__PURE__ */ React2.createElement(View$1, { style: startSpace > 0 ? { height: startSpace } : { marginTop: startSpace } });
++}
+ function ScrollAdjust() {
+   var _a4;
+   const ctx = useStateContext();
+@@ -6989,13 +7254,26 @@ function shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, nextHeaderSize
+   const previousHeaderEnd = (leadingPadding || 0) + previousHeaderSize;
+   return Platform.OS === "web" && props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
+ }
++function holdPositionForHeaderSize(ctx, sizeDiff, previousHeaderSize) {
++  const { state } = ctx;
++  if (!state.usesStartSpace || !state.didFinishInitialScroll) return;
++  if (state.scrollingTo && !growsBelowAnimatedScroll(state)) return;
++  if (getDistanceFromStart(ctx) < (state.props.stylePaddingTop || 0) + previousHeaderSize) return;
++  if (absorbsInStartSpace(ctx, sizeDiff)) {
++    set$(ctx, "startSpace", getStartSpace(ctx) - sizeDiff);
++  } else {
++    requestAdjust(ctx, sizeDiff);
++  }
++}
+ function setHeaderSize(ctx, size) {
+   const { state } = ctx;
+   const previousHeaderSize = peek$(ctx, "headerSize") || 0;
+-  const didChange = previousHeaderSize !== size;
++  const isNoise = Platform.OS !== "web" && state.didMeasureHeader && isNativeLayoutNoise(size - previousHeaderSize);
++  const didChange = previousHeaderSize !== size && !isNoise;
+   const hasMeasuredOrEstimatedHeaderBaseline = state.didMeasureHeader || previousHeaderSize > SCROLL_ADJUST_EPSILON;
+   if (didChange) {
+     set$(ctx, "headerSize", size);
++    if (hasMeasuredOrEstimatedHeaderBaseline) holdPositionForHeaderSize(ctx, size - previousHeaderSize, previousHeaderSize);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+       requestAdjust(ctx, size - previousHeaderSize);
+@@ -7238,6 +7516,7 @@ var ListComponent = typedMemo(function ListComponent2({
+       style: autoOtherAxisStyle ? [autoOtherAxisStyle, style] : style
+     },
+     Platform.OS !== "web" && /* @__PURE__ */ React2.createElement(ScrollAdjust, null),
++    Platform.OS !== "web" && /* @__PURE__ */ React2.createElement(StartSpace, null),
+     ListHeaderComponent && /* @__PURE__ */ React2.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
+     ListEmptyComponent && getComponent(ListEmptyComponent),
+     shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React2.createElement(AlignItemsAtEndSpacer, { horizontal }),
+@@ -7796,6 +8075,10 @@ function onScroll(ctx, event, notify = true) {
+   const previousNativeScroll = state.lastNativeScroll;
+   state.lastNativeScroll = newScroll;
+   state.lastNativeScrollTime = Date.now();
++  if (precedesAdjustMount(state)) {
++    reconcileScrollAfterAdjustMount(ctx);
++    return;
++  }
+   if (state.scheduledWork.has("appScrollRearm")) armAppScrollRearm(ctx);
+   if (!state.props.hasExternalScroll && state.scrollingTo && !state.scrollingTo.animated && state.scrollingTo.offset >= newScroll) {
+     const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
+@@ -8050,6 +8333,7 @@ var ScrollAdjustHandler = class {
        set$(this.ctx, "scrollAdjustPending", this.pendingAdjust);
      } else {
        this.appliedAdjust += add;
@@ -477,14 +1812,98 @@ diff --git a/react-native.mjs b/react-native.mjs
        if (Platform.OS === "web") this.webAdjustSignal = this.appliedAdjust;
        set$(this.ctx, "scrollAdjust", this.appliedAdjust);
      }
-@@ -8490,8 +8558,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8490,8 +8774,11 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      (_b = state.triggerCalculateItemsInView) == null ? void 0 : _b.call(state, { doMVCP: mode === "sizes", forceFullItemPositions: true });
    };
    const reportContentInset = (inset, follow = true) => {
 -    const didChange = setContentInsetOverride(ctx, inset);
++    if (state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
 +    const didChange = setContentInsetOverride(ctx, inset) || !!state.awaitsPredictedInsetReport;
++    releaseOpeningSpace(ctx, inset);
      updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
 +    state.awaitsPredictedInsetReport = false;
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
+@@ -8562,10 +8849,18 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
+       sizes: state.sizesKnown,
+       start: state.startNoBuffer,
+-      startBuffered: state.startBuffered
++      startBuffered: state.startBuffered,
++      startOffset: getStartOffsetAdjustment(ctx)
+     }),
+     reportContentInset,
++    reportHeaderSize: (size) => setHeaderSize(ctx, size),
++    reportFooterSize: (size) => {
++      var _a4;
++      if (setFooterSize(ctx, size) && ((_a4 = ctx.state.props.maintainScrollAtEnd) == null ? void 0 : _a4.onFooterLayout)) doMaintainScrollAtEnd(ctx);
++    },
+     reportContentInsetForScrollInternal: (inset) => reportContentInset(inset, false),
++    isAdjustMountPendingInternal: () => state.scheduledWork.has("adjustMount"),
++    getStartOffsetInternal: () => getStartOffsetAdjustment(ctx),
+     reportViewabilityInsetEndInternal: (inset) => {
+       var _a4;
+       const next = Number.isFinite(inset) ? Math.max(0, inset) : 0;
+@@ -8972,7 +9267,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+   const {
+     anchoredEndSpaceOwnerInternal,
+     contentExtentComponentInternal,
++    getOpeningEndInsetInternal,
+     hasItemLayoutAnimationInternal,
++    placesBeforeDrawingInternal,
+     positionComponentInternal,
+     stickyPositionComponentInternal,
+     ...restProps
+@@ -9118,6 +9415,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+         nativeMarginTop: 0,
+         pendingDataComparison: void 0,
+         pendingNativeMVCPAdjust: void 0,
++        placesBeforeDrawing: IsNewArchitecture && !!placesBeforeDrawingInternal && usesBootstrapInitialScroll && dataProp.length > 0,
+         positionRecalculationStartIndex: 0,
+         positions: [],
+         props: {},
+@@ -9223,6 +9521,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     estimatedItemSize,
+     getFixedItemSize: useWrapIfItem(getFixedItemSize),
+     getItemType: wrappedGetItemType,
++    getOpeningEndInset: getOpeningEndInsetInternal,
+     hasExternalScroll,
+     hasItemLayoutAnimationInternal,
+     hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,
+@@ -9314,15 +9613,31 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+       true
+     );
+   }
+-  const initialContentOffset = useMemo(() => {
++  const keptInitialContentOffset = useRef(void 0);
++  const [openingOffset, setOpeningOffset] = useState(void 0);
++  state.setOpeningOffset = setOpeningOffset;
++  const seedContentOffset = useMemo(() => {
+     var _a5, _b2;
+     const initialScroll = state.initialScroll;
+-    if (!initialScroll) {
+-      return void 0;
++    if (placesBeforeDrawingInternal) return void 0;
++    if (!initialScroll || keptInitialContentOffset.current !== void 0) {
++      return keptInitialContentOffset.current;
+     }
+     const resolvedOffset = (_a5 = initialScroll.contentOffset) != null ? _a5 : resolveInitialScrollOffset(ctx, initialScroll);
+-    return usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
++    keptInitialContentOffset.current = usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
++    return keptInitialContentOffset.current;
+   }, [usesBootstrapInitialScroll]);
++  const initialContentOffset = openingOffset != null ? openingOffset : seedContentOffset;
++  useLayoutEffect(() => {
++    if (!state.placesBeforeDrawing) return;
++    const frame = requestAnimationFrame(() => {
++      state.isOpeningUndrawn = false;
++      if (!state.placesBeforeDrawing) return;
++      state.placesBeforeDrawing = false;
++      queueBootstrapInitialScrollReevaluation(state);
++    });
++    return () => cancelAnimationFrame(frame);
++  }, []);
+   useLayoutEffect(() => {
+     state.isUnmounted = false;
+     if (state.userScrollContentSize !== void 0 || state.isMomentumScrolling) armUserScrollSettle(ctx);

@@ -431,7 +431,6 @@ function ChannelChat({
             : null
       }
       focusUnread={!opensAtQuestion}
-      holdOpening={opensAtQuestion || opensAtUnread}
       onFocusPlaced={placeOpening}
       readBoundary={throughSequence ? String(throughSequence) : null}
       markRead={markRead}
