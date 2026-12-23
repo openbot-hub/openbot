@@ -2678,6 +2678,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       createHostRequestActions({
         whenConnected: connectionWaits.whenConnected,
         request,
+        cancelDownload: (serverId, file) => connections.current.get(serverId)?.client.cancelDownload(file),
         teamApi,
         queryClient,
         queryScope,

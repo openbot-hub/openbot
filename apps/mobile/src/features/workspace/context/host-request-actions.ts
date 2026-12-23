@@ -926,14 +926,53 @@ type HostRequestActions = Pick<
   | "hasAttachmentCopies"
   | "downloadAttachmentCopy"
   | "prioritizeAttachmentDownload"
+  | "cancelAttachmentDownload"
   | "downloadMessageFile"
   | "findWorkspacePath"
 >;
 
-const savedDownloads = new Map<
-  string,
-  { promise: Promise<RemoteFileUpload>; wanted: ((() => boolean) | undefined)[] }
->();
+interface SavedDownload {
+  file: string;
+  promise: Promise<RemoteFileUpload>;
+  ended: Promise<void>;
+  wanted: ((() => boolean) | undefined)[];
+  status: { cancelled: boolean };
+  cancel: (error: Error) => void;
+}
+
+const savedDownloads = new Map<string, SavedDownload>();
+
+function startSavedDownload(
+  savedKey: string,
+  file: string,
+  wanted: SavedDownload["wanted"],
+  run: (cancelled: () => boolean) => Promise<RemoteFileUpload>,
+): Promise<RemoteFileUpload> {
+  let cancel: SavedDownload["cancel"] = () => undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    cancel = reject;
+  });
+  const previous = savedDownloads.get(savedKey)?.ended;
+  const status = { cancelled: false };
+  const cancelled = () => status.cancelled;
+  const started = previous ? previous.then(() => run(cancelled)) : run(cancelled);
+  const entry: SavedDownload = {
+    file,
+    promise: Promise.race([started, stopped]),
+    ended: started.then(
+      () => undefined,
+      () => undefined,
+    ),
+    wanted,
+    status,
+    cancel,
+  };
+  savedDownloads.set(savedKey, entry);
+  void entry.ended.then(() => {
+    if (savedDownloads.get(savedKey) === entry) savedDownloads.delete(savedKey);
+  });
+  return entry.promise;
+}
 
 function decodeDashboardPageResponse(value: unknown): DashboardPageView | null {
   if (!isDynamicRecord(value)) throw new Error("The host returned an invalid Dashboard page.");
@@ -1099,6 +1138,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
 export function createHostRequestActions({
   whenConnected,
   request,
+  cancelDownload,
   teamApi,
   queryClient,
   queryScope,
@@ -1109,6 +1149,7 @@ export function createHostRequestActions({
 }: {
   whenConnected: (serverId: string) => Promise<void>;
   request: WorkspaceRequest;
+  cancelDownload: (serverId: string, file: string) => void;
   teamApi: (serverId: string, onUploadProgress?: (fraction: number) => void) => TeamApiRequest;
   queryClient: QueryClient;
   queryScope: QueryScope;
@@ -2636,31 +2677,51 @@ export function createHostRequestActions({
           ? largeAttachmentDownloads
           : attachmentDownloads;
       const running = savedKey ? savedDownloads.get(savedKey) : undefined;
-      if (running) {
+      if (running && !running.status.cancelled) {
         running.wanted.push(wanted);
         if (tapped) queue.prioritize(key);
         return running.promise;
       }
       const wants = [wanted];
       const stillWanted = () => wants.some((check) => check?.() !== false);
-      const download = () =>
-        !stillWanted()
-          ? Promise.reject(new Error(sourceText("error.remote.downloadStopped")))
-          : request(
-              "GET",
-              TEAM_API_ROUTES.attachment(attachmentId),
-              (value) => decodeHostFile(value, largeDownload?.file),
-              undefined,
-              serverId,
-              undefined,
-              undefined,
-              largeDownload,
-              progress,
-            );
-      if (!savedKey) return queue.run(key, download, tapped);
-      const started = queue.run(key, download, tapped).finally(() => savedDownloads.delete(savedKey));
-      savedDownloads.set(savedKey, { promise: started, wanted: wants });
-      return started;
+      const download = async (cancelled: () => boolean) => {
+        const stopUnwanted = () => {
+          if (cancelled() || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
+        };
+        stopUnwanted();
+        await whenConnected(serverId);
+        stopUnwanted();
+        return request(
+          "GET",
+          TEAM_API_ROUTES.attachment(attachmentId),
+          (value) => decodeHostFile(value, largeDownload?.file),
+          undefined,
+          serverId,
+          undefined,
+          undefined,
+          largeDownload,
+          progress && {
+            size: progress.size,
+            onProgress: (received, total) => {
+              if (!cancelled()) progress.onProgress(received, total);
+            },
+          },
+        );
+      };
+      if (!savedKey || !file) return queue.run(key, () => download(() => false), tapped);
+      return startSavedDownload(savedKey, file, wants, (cancelled) =>
+        queue.run(key, () => download(cancelled), tapped),
+      );
+    },
+    cancelAttachmentDownload: (serverId, attachmentId) => {
+      const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
+      for (const [savedKey, entry] of savedDownloads) {
+        if (!savedKey.startsWith(prefix) || entry.status.cancelled) continue;
+        entry.status.cancelled = true;
+        entry.wanted.splice(0, entry.wanted.length, () => false);
+        entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+        cancelDownload(serverId, entry.file);
+      }
     },
     hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
     downloadAttachmentCopy: (serverId, attachmentId, wanted) =>

@@ -2816,13 +2816,17 @@ select Skip.
 
 ## Agent access
 
-Agents currently use `danger-full-access` with `approvalPolicy: never`. They can read and modify local
-files, run programs, use the network, and control the embedded browser without an OpenBot confirmation
-dialog. This is an explicit product behavior, not a host security boundary. Keep backups and do not
-give an agent a task you would not allow a local command-line tool to perform.
+By default, agents have Full access. They can read and modify local files, run programs, use the
+network, and control the embedded browser without an OpenBot confirmation dialog. This is an explicit
+product behavior, not a host security boundary. To limit an agent, select **Workspace only** or
+**Ask first** under **Permissions** in its settings. The options depend on the provider and operating
+system. Keep backups and do not give an agent a task you would not allow a local command-line tool to
+perform.
 
-On first launch, OpenBot explains this access and does not start the agent services until you
-explicitly accept it. The acceptance record stays in OpenBot's local application-support directory.
+During setup, OpenBot links to the Terms of Service, which describe this access, and to this policy.
+When you continue, you accept the terms. There is no separate acceptance step for agent access, and
+the local agent service starts when the app opens. When you finish setup, OpenBot saves the time and
+your selected provider and model in its local application-support directory.
 
 You can turn on **Read selected text aloud** in **Settings → Keyboard**. It is off by default.
 When this setting is on, OpenBot checks for changes to the selection in the active app.
