@@ -1,5 +1,6 @@
 import type { AgentProfile } from "@openbot/ui/data";
 import { AwaitingReplies, type AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
+import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { requireFixture, STORY_AGENTS } from "../src/preview/fixtures";
@@ -38,6 +39,46 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Waiting: Story = {};
+
+export const TeammateThreads: Story = {
+  args: {
+    onOpenThread: fn(),
+    onStop: fn(),
+    stopDisplay: "icon",
+    renderResult: (body: string) => (
+      <MarkdownMessageText body={body} agents={STORY_AGENTS} onSelectAgent={fn()} onOpenLink={fn()} />
+    ),
+    items: [
+      {
+        id: "thread-pricing",
+        agent: research,
+        name: research.name,
+        state: "replied",
+        thread: { taskId: "pricing", title: "Competitor pricing" },
+        preview: "All three charge per seat. Only Northwind has a free plan.",
+        result:
+          "All three charge per seat.\n\n| Company | Per seat | Free plan |\n| --- | --- | --- |\n| Northwind | $12 | Yes |\n| Fernway | $18 | No |",
+        stoppable: false,
+      },
+      {
+        id: "thread-sources",
+        agent: research,
+        name: research.name,
+        state: "working",
+        thread: { taskId: "sources", title: "Launch post sources" },
+        preview: "Opening source 6 of 9",
+      },
+      {
+        id: "thread-quotes",
+        agent: research,
+        name: research.name,
+        state: "working",
+        thread: { taskId: "quotes", title: "Customer quotes" },
+        wait: { kind: "waiting", reason: "question", detail: "Can I use the interview with Maya?" },
+      },
+    ],
+  },
+};
 
 export const Collapsed: Story = { args: { defaultOpen: false } };
 

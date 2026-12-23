@@ -71,6 +71,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addRecipientThreads } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
@@ -2352,6 +2353,7 @@ export function createRemoteTeamPeer(
           addPromptQuestionDetails(decoded.event, frame.payload);
           addPromptCloseReasons(decoded.event, frame.payload);
           addPromptAnsweringAgents(decoded.event, frame.payload);
+          addRecipientThreads(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);
         addAttachmentDimensions(decoded.event, frame.payload);
@@ -3461,6 +3463,7 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addPromptQuestionDetails(decoded, wire);
     addPromptCloseReasons(decoded, wire);
     addPromptAnsweringAgents(decoded, wire);
+    addRecipientThreads(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);
 }
@@ -3470,6 +3473,7 @@ function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unkn
     addPromptQuestionDetails(decoded, wire);
     addPromptCloseReasons(decoded, wire);
     addPromptAnsweringAgents(decoded, wire);
+    addRecipientThreads(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
     addReplySteps(decoded, wire);
   }

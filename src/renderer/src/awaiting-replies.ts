@@ -13,7 +13,9 @@ import {
   type AwaitingReplyState,
   awaitingReplyEnded,
 } from "@openbot/ui/features/conversation/AwaitingReplies";
+import { localizeTeammateReply } from "@openbot/ui/features/conversation/teammate-reply-labels";
 import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { currentText } from "@openbot/ui/text";
 
 const PREVIEW_LIMIT = 160;
@@ -24,6 +26,14 @@ export interface AgentAwaitingInput {
   agents: readonly AgentProfile[];
   self: AgentProfile | undefined;
   waits?: Record<string, SidebarAgentWait> | undefined;
+  teammateThreads?: TeammateThreads | undefined;
+}
+
+export interface TeammateThreads {
+  task: (agentId: string, taskId: string) => AgentTask | undefined;
+  waitsFor: (task: AgentTask) => SidebarWaitReason | undefined;
+  canStop: (agentId: string) => boolean;
+  stop: (agentId: string, taskId: string) => void;
 }
 
 export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyItem[] {
@@ -38,12 +48,37 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       name: agent?.name ?? t("chat.activity.agentFallback"),
       state,
       ...(reply
-        ? { preview: previewText(replyResult(reply.text), input.agents), detail: readsNext, deliveryId: reply.id }
+        ? {
+            preview: previewText(replyResult(reply.text), input.agents),
+            result: localizeTeammateReply(reply.text, t),
+            detail: readsNext,
+            deliveryId: reply.id,
+          }
         : {}),
     };
   };
   const lastUserIndex = input.messages.findLastIndex((message) => message.author === "you");
   const lastRequestIndex = lastRequestIndexByRecipient(input.messages);
+  const lastThreadIndex = lastRequestIndexByThread(input.messages);
+  const threadRow = (row: AwaitingReplyItem, agentId: string, thread: { taskId: string; title: string }) => {
+    const task = input.teammateThreads?.task(agentId, thread.taskId);
+    const reason = task && !awaitingReplyEnded(row.state) ? input.teammateThreads?.waitsFor(task) : undefined;
+    const running = row.state === "working" && task !== undefined && input.teammateThreads?.canStop(agentId) === true;
+    return {
+      ...row,
+      thread: { taskId: thread.taskId, title: task?.title ?? thread.title },
+      ...(row.state === "working" && task?.progress ? { preview: task.progress } : {}),
+      ...(reason ? { wait: { kind: "waiting" as const, reason, detail: null } } : {}),
+      ...(running ? { stoppable: true } : {}),
+    };
+  };
+  const threadResult = (exchangeId: string, agentId: string) =>
+    input.messages.findLast(
+      ({ exchange }) =>
+        exchange?.direction === "incoming" &&
+        exchange.senderAgentId === agentId &&
+        exchange.replyToMessageId === exchangeId,
+    );
   const rows: AwaitingReplyItem[] = [];
   const waitHolders = new Map<string, AwaitingReplyItem>();
   const shownReplies = new Set<string>();
@@ -59,9 +94,38 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
           candidate.sender.agentId === delivery.recipientAgentId,
       );
       const id = `${exchange.messageId}:${delivery.recipientAgentId}`;
+      const thread = exchange.recipientThread;
       if (reply) {
         shownReplies.add(reply.id);
-        rows.push(rowFor(delivery.recipientAgentId, "replied", id, reply));
+        if (!thread || delivery.status !== "interrupted") {
+          const row = rowFor(delivery.recipientAgentId, "replied", id, reply);
+          rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
+          continue;
+        }
+      }
+      if (thread) {
+        const stopped = delivery.status === "interrupted";
+        const result = stopped ? undefined : threadResult(exchange.messageId, delivery.recipientAgentId);
+        const threadState = result ? "replied" : stopped ? "stopped" : deliveryState(delivery.status);
+        const replaced = index < lastUserIndex || index < (lastThreadIndex.get(thread.taskId) ?? index);
+        if (!threadState || (awaitingReplyEnded(threadState) && replaced)) continue;
+        const row = rowFor(delivery.recipientAgentId, threadState, id);
+        rows.push(
+          threadRow(
+            {
+              ...row,
+              ...(result
+                ? {
+                    preview: previewText(replyResult(result.body), input.agents),
+                    result: localizeTeammateReply(result.body, t),
+                  }
+                : {}),
+              ...(threadState === "asked" && row.agent ? { deliveryId: delivery.id } : { stoppable: false }),
+            },
+            delivery.recipientAgentId,
+            thread,
+          ),
+        );
         continue;
       }
       const state = deliveryState(delivery.status);
@@ -156,6 +220,15 @@ function lastRequestIndexByRecipient(messages: readonly AgentMessage[]): Map<str
     const exchange = message.exchange;
     if (exchange?.direction !== "outgoing" || exchange.expectsReply === false) return;
     for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
+  });
+  return last;
+}
+
+function lastRequestIndexByThread(messages: readonly AgentMessage[]): Map<string, number> {
+  const last = new Map<string, number>();
+  messages.forEach(({ exchange }, index) => {
+    if (exchange?.direction === "outgoing" && exchange.recipientThread)
+      last.set(exchange.recipientThread.taskId, index);
   });
   return last;
 }

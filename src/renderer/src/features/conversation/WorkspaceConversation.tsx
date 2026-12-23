@@ -38,6 +38,7 @@ import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
+import { teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
@@ -516,6 +517,19 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
     });
   });
+  const shownTeammateThreads = createMemo(() =>
+    agentTasks.available()
+      ? teammateThreads(
+          agentTasks,
+          {
+            approvals: approvals(),
+            prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
+            takeovers: pendingTakeovers(),
+          },
+          canChatWithAgent,
+        )
+      : undefined,
+  );
   const openThreadId = () => threads()?.open?.threadId;
   const shownThreadId = () => {
     const open = threads()?.open;
@@ -715,6 +729,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         messageFocusRequest={messageFocusRequest()}
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
+        teammateThreads={shownTeammateThreads()}
         agentTakeoverTabIds={agentTakeoverTabs()}
         takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}
         onUpdateAgent={updateConversationAgent}

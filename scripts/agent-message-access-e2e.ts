@@ -106,6 +106,7 @@ const answer = (message) => {
           finish(params.threadId, ownTurnId, "The build is complete.");
         });
       }
+      if (step?.startsWith("held-")) return whenReleased(step, () => finish(params.threadId, turnId, "Result of " + step));
       if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
       if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));
       if (step === "reads-limited" && !limited) {
@@ -440,6 +441,163 @@ async function checkDeletedPreviews() {
   assert.ok(after.messages.every((item) => item.text !== "[[no-update]]"));
   await remove(recent.id);
   pass("A quiet routine marker stays out of the preview", preview()?.preview === repeat);
+}
+
+interface TeammateMessage {
+  recipientAgentIds?: string[];
+  text: string;
+  newThreadTitle?: string;
+  replyToMessageId?: string;
+}
+
+async function checkTeammateThreads() {
+  const lead = await create("Lead");
+  const worker = await create("Builder");
+  const spare = await create("Spare");
+  const addStep = (step: string, args: TeammateMessage) =>
+    writeFileSync(
+      planFile,
+      JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [step]: { tool: "send_message", args } }),
+    );
+  const ask = async (step: string, args: TeammateMessage) => {
+    addStep(step, { recipientAgentIds: [worker.id], ...args });
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `STEP:${step}` }, PERSON));
+    return stepResult(step);
+  };
+  const release = (step: string) => writeFileSync(`${releasePrefix}${step}`, "");
+  const threads = () => agents.listTasks(worker.id).tasks.filter((task) => task.state !== "closed");
+  const chat = (agentId: string) => runCauseEffect(agents.readConversation(agentId));
+  const thread = (taskId: string) => agents.readTask(worker.id, taskId);
+  const resultOf = async (text: string) => {
+    let found: ConversationMessage | undefined;
+    await waitFor(`the ${text} result`, () => {
+      const messageId = mailbox
+        .conversationMessages(lead.id)
+        .find((message) => message.exchange?.direction === "incoming" && message.text.includes(text));
+      found = messageId;
+      return messageId;
+    });
+    await idle(lead.id);
+    assert.ok(found?.exchange);
+    return found.exchange;
+  };
+
+  const before = (await chat(worker.id)).messages.length;
+  const pricing = await ask("thread-pricing", { text: "STEP:held-pricing", newThreadTitle: "Competitor pricing" });
+  const sources = await ask("thread-sources", { text: "STEP:held-sources", newThreadTitle: "Launch sources" });
+  pass("An agent can start threads in a teammate", pricing.success && sources.success, pricing.text);
+  await waitFor("both threads to run", () => threads().filter((task) => task.state === "running").length === 2);
+  pass(
+    "The threads have the given titles and name the agent that started them",
+    threads()
+      .map((task) => `${task.title}:${task.startedByAgentId === lead.id}`)
+      .sort()
+      .join() === "Competitor pricing:true,Launch sources:true",
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: worker.id, text: "Are you free?" }, PERSON));
+  await waitFor("the teammate's own chat to answer", () =>
+    mailbox.conversationMessages(worker.id).some((message) => message.text === "Are you free?" && message.turnId),
+  );
+  await waitFor("the teammate's own chat to end", () =>
+    agents
+      .listQueue(worker.id)
+      .deliveries.every((delivery) => delivery.text !== "Are you free?" || delivery.status === "completed"),
+  );
+  pass(
+    "The teammate's own chat answers while both threads run",
+    threads().filter((task) => task.state === "running").length === 2,
+  );
+  const sent = (await chat(lead.id)).messages.flatMap(({ exchange }) =>
+    exchange?.direction === "outgoing" ? [exchange.recipientThread?.title] : [],
+  );
+  pass("The sender's chat names each thread", sent.join() === "Competitor pricing,Launch sources", sent.join());
+
+  release("held-pricing");
+  const pricingResult = await resultOf("Result of held-pricing");
+  pass(
+    "One result comes back while the other thread still runs",
+    threads().some((task) => task.state === "running"),
+  );
+  release("held-sources");
+  await resultOf("Result of held-sources");
+  await idle(worker.id);
+  const own = (await chat(worker.id)).messages;
+  pass(
+    "The teammate's own chat has no brief, result or task report of the threads",
+    own.length === before + 2 && own.every((message) => !message.text.includes("held-")),
+    own.map((message) => message.text).join(" | "),
+  );
+
+  const unread = () => agents.listTaskReads(worker.id, PERSON.id).reduce((sum, read) => sum + read.unreadCount, 0);
+  await waitFor("the threads to be read", () => unread() === 0);
+  pass("Threads that work for a teammate leave no unread badge", unread() === 0);
+  const pricingThread = threads().find((task) => task.title === "Competitor pricing");
+  assert.ok(pricingThread);
+  const followUp = await ask("thread-follow-up", {
+    text: "Add the yearly prices.",
+    replyToMessageId: pricingResult.messageId,
+  });
+  pass("A follow-up on a result is accepted", followUp.success, followUp.text);
+  await waitFor("the follow-up result", () =>
+    mailbox
+      .conversationMessages(lead.id)
+      .some((message) => message.exchange?.direction === "incoming" && message.text === "Done."),
+  );
+  pass(
+    "The follow-up continues the same thread",
+    threads().length === 2 &&
+      thread(pricingThread.id).messages.some((message) => message.text === "Add the yearly prices."),
+  );
+
+  await idle(worker.id);
+  await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: pricingThread.id }));
+  await ask("thread-reopen", { text: "Add the free plans.", replyToMessageId: pricingResult.messageId });
+  await waitFor("the archived thread to open again", () => threads().some((task) => task.id === pricingThread.id));
+  await idle(worker.id);
+  pass(
+    "A follow-up opens an archived thread again",
+    thread(pricingThread.id).messages.some((message) => message.text === "Add the free plans."),
+  );
+
+  await ask("thread-stopped", { text: "STEP:held-stopped", newThreadTitle: "Stopped" });
+  const stoppedThread = await waitFor("the thread to run", () =>
+    threads().find((task) => task.title === "Stopped" && task.activeTurnId),
+  );
+  await runCauseEffect(agents.stopTask({ agentId: worker.id, taskId: stoppedThread.id }));
+  await resultOf("the user stopped this thread");
+  pass("The agent that sent the work learns that the user stopped its thread", true);
+  await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: stoppedThread.id }));
+
+  const group = await ask("thread-group", {
+    recipientAgentIds: [worker.id, spare.id],
+    text: "Read this.",
+    newThreadTitle: "Group",
+  });
+  const both = await ask("thread-both", {
+    text: "Read this.",
+    newThreadTitle: "Both",
+    replyToMessageId: pricingResult.messageId,
+  });
+  pass(
+    "A new thread takes one recipient and no reply",
+    !group.success && !both.success && threads().length === 2,
+    `${group.text} ${both.text}`,
+  );
+
+  for (let index = 0; index < 8; index += 1)
+    await ask(`thread-fill-${index}`, { text: `STEP:held-fill-${index}`, newThreadTitle: `Fill ${index}` });
+  const count = threads().length;
+  const refused = await ask("thread-ninth", { text: "STEP:held-ninth", newThreadTitle: "Ninth" });
+  pass(
+    "A ninth unfinished thread is refused, sends nothing and leaves no thread",
+    !refused.success &&
+      threads().length === count &&
+      !mailbox.conversationMessages(lead.id).some((message) => message.text === "STEP:held-ninth"),
+    refused.text,
+  );
+  for (let index = 0; index < 8; index += 1) release(`held-fill-${index}`);
+  await idle(worker.id);
+  await idle(lead.id);
 }
 
 async function checkTeammateReads() {
@@ -833,6 +991,8 @@ try {
   );
 
   await checkTeammateReads();
+
+  await checkTeammateThreads();
   await checkDeletedPreviews();
   await checkPreviewOutsideSnapshot();
   await import("./openbot-mcp-remote-e2e");

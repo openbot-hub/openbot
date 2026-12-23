@@ -361,6 +361,7 @@ import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templa
 import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
+import { teammateThreads } from "../agent-threads/teammate-threads";
 import {
   agentErrorDetails,
   claimErrorToast,
@@ -3335,6 +3336,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     waits: threadWaits,
   });
   createNewestThreadLoading({ tasks: () => agentThreads()?.tasks, agents: () => workspace.state.agents });
+  const shownTeammateThreads = createMemo(() => {
+    const tasks = agentThreads()?.tasks;
+    return tasks?.available() ? teammateThreads(tasks, threadWaits(), canChatWithAgent) : undefined;
+  });
   const hostUsageLimits = createMemo(() => {
     const hostId = workspace.state.host?.hostId;
     if (!hostId) return undefined;
@@ -5309,6 +5314,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     void select(id);
                   }}
                   agentWaits={agentWaits()}
+                  teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
                   takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}
                   onUpdateAgent={async (agentId, updates) => {

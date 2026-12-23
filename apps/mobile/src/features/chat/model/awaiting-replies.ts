@@ -12,6 +12,7 @@ export interface AwaitingReply {
   preview: string | null;
   deliveryId: string | null;
   wait: MobileAgentWait | null;
+  threadTitle?: string;
   channel?: { id: string; name: string; agentIds: string[] };
 }
 
@@ -47,6 +48,7 @@ export function awaitingReplies(
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
           wait: null,
+          ...(exchange.recipientThread ? { threadTitle: exchange.recipientThread.title } : {}),
         });
         continue;
       }
@@ -60,6 +62,7 @@ export function awaitingReplies(
         preview: null,
         deliveryId: null,
         wait: null,
+        ...(exchange.recipientThread ? { threadTitle: exchange.recipientThread.title } : {}),
       };
       rows.push(row);
       if (state !== "failed") claimWait(waitHolders, row);

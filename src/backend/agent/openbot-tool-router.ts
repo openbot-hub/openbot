@@ -5490,6 +5490,20 @@ export class OpenBotToolRouter {
         throw new Error("expectsReply must be a boolean.");
       }
 
+      const newThreadTitle = params.arguments.newThreadTitle;
+      if (newThreadTitle !== undefined && (!isString(newThreadTitle) || !newThreadTitle.trim())) {
+        throw new Error("newThreadTitle must be a short title.");
+      }
+      const [threadAgentId] = recipientValues;
+      if (newThreadTitle !== undefined && (recipientValues.length !== 1 || threadAgentId === undefined))
+        return openBotToolFailure(
+          "newThreadTitle works with one recipient. Send one message for each recipient and each job.",
+        );
+      if (newThreadTitle !== undefined && replyToMessageId)
+        return openBotToolFailure(
+          "Pass newThreadTitle for new work, or replyToMessageId to continue the thread of that message, not both.",
+        );
+
       const { turnDeliveries, messagingReturn, senderTaskId } = this.#turnRequestContext(
         senderAgentId,
         params.turnId,
@@ -5532,11 +5546,21 @@ export class OpenBotToolRouter {
         threadRequestIds.map((requestId) => this.#mailbox.answerTaskId(senderAgentId, requestId, recipientValues)),
       );
       const [answerTaskId = null] = answerTaskIds.size === 1 ? answerTaskIds : [];
-      const taskId = answerTaskId && this.#tasks.threadId(answerTaskId) !== null ? answerTaskId : undefined;
+      const continuedTaskId =
+        replyTo && threadAgentId !== undefined && recipientValues.length === 1
+          ? this.#mailbox.threadStartedInTeammate(senderAgentId, replyTo, threadAgentId)
+          : null;
+      const taskId =
+        answerTaskId && this.#tasks.threadId(answerTaskId) !== null
+          ? answerTaskId
+          : continuedTaskId && threadAgentId && this.#tasks.reopenForTeammate(threadAgentId, continuedTaskId)
+            ? continuedTaskId
+            : undefined;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
       const text = params.arguments.text;
-      const receipt = yield* this.#mailbox
-        .enqueue({
+      const idempotencyKey = toolCallIdempotencyKey(params);
+      const enqueue = (laneTaskId: string | undefined) =>
+        this.#mailbox.enqueue({
           sender: { kind: "agent", agentId: senderAgentId },
           ...(requesterIds.length > 0 ? { requesterIds } : {}),
           recipientAgentIds: recipientValues,
@@ -5547,17 +5571,38 @@ export class OpenBotToolRouter {
           ...(messaging ? { messaging } : {}),
           ...(messagingReturn ? { messagingReturn } : {}),
           ...(senderTaskId ? { senderTaskId } : {}),
-          ...(taskId ? { taskId } : {}),
-          idempotencyKey: toolCallIdempotencyKey(params),
-        })
-        .pipe(toToolOperationFailed);
+          ...(laneTaskId ? { taskId: laneTaskId } : {}),
+          idempotencyKey,
+        });
+      const started =
+        newThreadTitle !== undefined && threadAgentId !== undefined
+          ? yield* this.#tasks
+              .startForTeammate(
+                threadAgentId,
+                newThreadTitle,
+                () => this.#mailbox.taskIdForKey(idempotencyKey),
+                enqueue,
+              )
+              .pipe(toToolOperationFailed)
+          : null;
+      if (started && started.status !== "started") return openBotToolFailure(TEAMMATE_THREAD_REFUSED[started.status]);
+      const receipt = started ? started.receipt : yield* enqueue(taskId).pipe(toToolOperationFailed);
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
       return {
         success: true,
-        contentItems: [{ type: "inputText", text: JSON.stringify({ ...receipt, deliveries }) }],
+        contentItems: [
+          {
+            type: "inputText",
+            text: JSON.stringify({
+              ...receipt,
+              deliveries,
+              ...(started ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {}),
+            }),
+          },
+        ],
       };
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
@@ -5591,6 +5636,14 @@ const QUIET_MARKER_NOTE = `This turn ends without a message or a notification. E
 
 const STATIC_PAGE_NOTE =
   "Remote content is off on this server, so the user sees the page without scripts and remote files until they click Run page. If the page needs them, tell the user to click Run page.";
+
+const TEAMMATE_THREAD_NOTE =
+  "The work runs in its own thread of the recipient, and its result comes back to you. To continue it later, reply to that result with replyToMessageId.";
+
+const TEAMMATE_THREAD_REFUSED = {
+  busy: "The recipient already has 8 unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.",
+  full: "The recipient has no room for a new thread, so no thread started and nothing was sent. Send the work without newThreadTitle to the recipient's main chat.",
+} as const;
 
 const RECIPIENT_QUEUES_NOTE =
   "The recipient's While working setting is Queue, so the message waits for its next turn. The user can set it to Steer.";

@@ -1966,6 +1966,22 @@ back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
+recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
+limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
+message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
+thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task
+report for the main chat of its owner, is not in the owner's note of open threads, and `message_task` and
+`close_task` refuse it. Its result goes to the sender, with the thread in `senderTaskId`, and stays out of
+the owner's main chat. A message with `replyToMessageId` of that result, or of the request, continues the
+thread and opens it again when it is archived. The sender's outgoing `exchange` has `recipientThread`
+(task ID and title), and the task has `startedByAgentId`. A host sends both only to a client with
+`teammate-threads-v1`; another client shows the request as before. When the user stops such a thread, the
+sender gets a note that says so and that it must not send the request again unless the user asks. A
+completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
+with its title, progress, result, Open and Stop (`src/renderer/src/awaiting-replies.ts`).
+
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
 a text question, the relay queues a message from the asker for the requester, or for the side thread

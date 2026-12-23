@@ -657,7 +657,9 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const stopAwaitingReply = (rowId: string) => {
     const row = awaitingReplies().find((item) => item.id === rowId);
-    if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
+    if (row?.agent && row.thread && row.state === "working")
+      props.teammateThreads?.stop(row.agent.id, row.thread.taskId);
+    else if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
   };
   const activity = createActivityStore({
     props,

@@ -356,6 +356,9 @@ export interface AgentThreadSelectionActions {
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage, sourceText } = useText();
   const canSend = () => !props.readOnly;
+  const starterName = () =>
+    props.agents.find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
+    (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const attention = children(() => !props.readOnly && props.attention);
   const [sending, setSending] = createSignal(false);
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
@@ -1155,9 +1158,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               !sourceTextValues(props.task.title, "status.agent.meetThreadTitle")
             }
           >
-            <p class="agent-thread-origin">
-              {t("conversation.threads.view.startedByAgent", { name: props.agent.name })}
-            </p>
+            <p class="agent-thread-origin">{t("conversation.threads.view.startedByAgent", { name: starterName() })}</p>
           </Show>
           <For each={shownRows()} keyed={(message) => message.id}>
             {(message, index) => {

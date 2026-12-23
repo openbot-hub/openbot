@@ -1,4 +1,5 @@
-import { Button, IconButton, X } from "@openbot/ui";
+import { Button, ChevronDown, IconButton, X } from "@openbot/ui";
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
@@ -24,6 +25,8 @@ export interface AwaitingReplyItem {
   wait?: SidebarAgentWait | undefined;
   stoppable?: boolean | undefined;
   channelId?: string | undefined;
+  thread?: { taskId: string; title: string } | undefined;
+  result?: string | undefined;
 }
 
 function openRepliesFirst(items: readonly AwaitingReplyItem[]): AwaitingReplyItem[] {
@@ -38,6 +41,8 @@ export interface AwaitingReplyListProps {
   onDismiss?: () => void;
   onOpenAgent?: ((agentId: string) => void) | undefined;
   onOpenChannel?: ((channelId: string) => void) | undefined;
+  onOpenThread?: ((agentId: string, taskId: string) => void) | undefined;
+  renderResult?: ((text: string) => JSX.Element) | undefined;
   onSteer?: ((deliveryId: string) => void) | undefined;
   onStop?: ((id: string) => void) | undefined;
   stopDisplay?: "button" | "icon" | undefined;
@@ -73,6 +78,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   const panelId = createUniqueId();
   const playState = createTaskListPlayState();
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const [shownResultId, setShownResultId] = createSignal<string | null>(null);
   const rows = createMemo(() => openRepliesFirst(props.items));
   const total = () => props.items.length;
   const done = () => props.items.filter((item) => item.state === "replied").length;
@@ -103,6 +109,13 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
     if (channelId && openChannel) return { label: t("chat.awaiting.openChannel"), run: () => openChannel(channelId) };
     const wait = item.wait;
     const agentId = item.agent?.id;
+    const thread = item.thread;
+    const openThread = props.onOpenThread;
+    if (thread && agentId && openThread)
+      return {
+        label: wait?.kind === "waiting" ? t(SIDEBAR_WAIT_ACTION[wait.reason]) : t("common.open"),
+        run: () => openThread(agentId, thread.taskId),
+      };
     const open = props.onOpenAgent;
     if (wait?.kind !== "waiting" || !agentId || !open) return undefined;
     return { label: t(SIDEBAR_WAIT_ACTION[wait.reason]), run: () => open(agentId) };
@@ -174,6 +187,17 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
           <For each={rows()} keyed={(item) => item.id}>
             {(item, index) => {
               const rowId = createUniqueId();
+              const result = () => (props.renderResult ? item().result : undefined);
+              const resultShown = () => result() !== undefined && shownResultId() === item().id;
+              const resultExpanded = () => (resultShown() ? "true" : "false");
+              const label = () => (
+                <>
+                  <span id={`${rowId}-name`} class="awaiting-replies-name">
+                    {item().thread?.title ?? item().name}
+                  </span>
+                  <Show when={preview(item())}>{(text) => <span class="awaiting-replies-preview">{text()}</span>}</Show>
+                </>
+              );
               return (
                 <li
                   class="task-list-item awaiting-replies-item"
@@ -187,14 +211,20 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                     seed={item().agent ? undefined : item().name}
                     class="awaiting-replies-avatar"
                   />
-                  <span class="awaiting-replies-text">
-                    <span id={`${rowId}-name`} class="awaiting-replies-name">
-                      {item().name}
-                    </span>
-                    <Show when={preview(item())}>
-                      {(text) => <span class="awaiting-replies-preview">{text()}</span>}
-                    </Show>
-                  </span>
+                  <Show when={result() !== undefined} fallback={<span class="awaiting-replies-text">{label()}</span>}>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      class="awaiting-replies-text awaiting-replies-toggle"
+                      aria-expanded={resultExpanded()}
+                      aria-controls={`${rowId}-result`}
+                      data-cuelume-tap={resultShown() ? "close" : "open"}
+                      onClick={() => setShownResultId(resultShown() ? null : item().id)}
+                    >
+                      {label()}
+                      <ChevronDown class="awaiting-replies-chevron" aria-hidden="true" />
+                    </Button>
+                  </Show>
                   <span class="awaiting-replies-state">
                     <Show when={item().detail}>
                       {(detail) => <span class="awaiting-replies-detail">{detail()}</span>}
@@ -263,6 +293,9 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                       </Button>
                     )}
                   </Show>
+                  <div id={`${rowId}-result`} class="awaiting-replies-result" hidden={!resultShown()}>
+                    <Show when={resultShown() ? result() : undefined}>{(text) => props.renderResult?.(text())}</Show>
+                  </div>
                 </li>
               );
             }}
