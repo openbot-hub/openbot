@@ -174,7 +174,8 @@ export const messages = {
     "Ajan, çalışma alanı ve paylaşılan klasör üzerinden bilgisayara tam erişimle çalışır.",
   "agentSettings.runtime.askNote":
     "Bir OpenBot aracı kullanmadan veya bir site yayımlamadan önce ve sağlayıcısı onay istediğinde size sorar.",
-  "agentSettings.runtime.fullNote": "Size sorduğu sorular hariç, sormadan hareket eder.",
+  "agentSettings.runtime.fullNote":
+    "Size sorduğu sorular ve sohbet uygulamalarındaki paylaşımlar hariç, sormadan hareket eder.",
   "agentSettings.access.workspace": "Sadece çalışma alanı",
   "agentSettings.access.ask": "Önce sor",
   "agentSettings.access.full": "Tam erişim",

@@ -165,7 +165,7 @@ export const messages = {
   "agentSettings.runtime.notAvailable": "還不能用",
   "agentSettings.runtime.fullAccessNote": "助手擁有完整的電腦存取權限，從其工作區和共享資料夾執行。",
   "agentSettings.runtime.askNote": "使用 OpenBot 工具或發布網站之前，以及供應商請求批准時，它會先詢問你。",
-  "agentSettings.runtime.fullNote": "它會直接行動而不詢問，向你提出的問題除外。",
+  "agentSettings.runtime.fullNote": "它會直接行動而不詢問，向你提出的問題和在聊天應用中發帖除外。",
   "agentSettings.access.workspace": "僅限工作區",
   "agentSettings.access.ask": "先詢問",
   "agentSettings.access.full": "完全訪問",

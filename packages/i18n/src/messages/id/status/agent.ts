@@ -302,6 +302,7 @@ export const messages = {
   "status.agent.mcpServerDisable": "Nonaktifkan server MCP {name} untuk semua agen di server ini.",
   "status.agent.mcpServerRemove": "Hapus server MCP {name} beserta data masuknya dari semua agen di server ini.",
   "status.agent.mcpToolCall": "Jalankan alat {tool} dari server MCP {name}.",
+  "status.agent.messagingPost": "Posting ke {place} di {workspace}:\n{post}",
   "status.agent.mcpSignInRequested":
     "Server MCP {name} meminta Anda masuk. Masuk dari Marketplace > Aplikasi > {name}.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",

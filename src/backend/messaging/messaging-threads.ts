@@ -17,8 +17,9 @@ import {
 } from "@openbot/contracts/ipc";
 import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-api";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, redactPostText } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
+import type { ToolApprovalDecision } from "../agent/attention-registry";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
@@ -317,6 +318,22 @@ function stoppedConnectionText(platform: MessagingPlatform, reason: MessagingSto
     return `This Telegram group became a supergroup and got a new id, so this link does not run. The bot is still in the group. Tell the user to link the group again in ${apps} > Link a chat.`;
   return `This Telegram chat link does not run: the bot was removed from the chat, or the group became a supergroup and got a new id. Tell the user to check that the bot is in the chat, then link the chat again in ${apps} > Link a chat.`;
 }
+function embedTexts(embed: DiscordEmbed): (string | undefined)[] {
+  return [
+    embed.author?.name,
+    embed.author?.url,
+    embed.author?.icon_url,
+    embed.title,
+    embed.url,
+    embed.description,
+    ...(embed.fields ?? []).flatMap((field) => [field.name, field.value]),
+    embed.image?.url,
+    embed.thumbnail?.url,
+    embed.footer?.text,
+    embed.footer?.icon_url,
+  ];
+}
+
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
@@ -339,6 +356,7 @@ export class MessagingThreads {
   readonly #stopsBeforeStart = new Set<string>();
   readonly #finishedTurns = new Set<string>();
   readonly #progress = new Map<string, { id: string; texts: Set<string> }>();
+  readonly #placeNames = new Map<string, Map<string, string>>();
   readonly #guided = new Map<string, { sessionId: string; memories: string }>();
   readonly #prepared = new Map<
     string,
@@ -496,6 +514,7 @@ export class MessagingThreads {
     tool: string,
     args: unknown,
     openFiles: (paths: string[]) => Effect.Effect<MessagingAnswerFile[], AttachmentOperationError>,
+    approvePost?: (reason: string) => Effect.Effect<ToolApprovalDecision>,
   ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
     if (
       tool === "messaging_history" &&
@@ -549,6 +568,27 @@ export class MessagingThreads {
       if ("error" in read) return openBotToolFailure(read.error);
       return historyResult(read.history, "channel");
     }
+    const files = call.tool === "messaging_post" && call.files.length ? yield* openFiles(call.files) : [];
+    if (call.tool === "messaging_post" && approvePost) {
+      const decision = yield* approvePost(
+        sourceText("status.agent.messagingPost", {
+          place: yield* this.#placeName(outbound, record.connectionId, call.place),
+          workspace: `${record.workspaceName} (${PLATFORM_NAMES[record.platform]})`,
+          post: redactPostText(
+            [call.text, ...files.map((file) => file.name), ...call.embeds.flatMap(embedTexts)]
+              .filter((part): part is string => Boolean(part))
+              .join("\n"),
+          ),
+        }),
+      );
+      if (decision === "cancel")
+        return openBotToolResult({ status: "cancelled", next: "Nobody answered the card, so nothing was posted." });
+      if (decision !== "accept")
+        return openBotToolResult({
+          status: "declined",
+          next: "The user selected Deny, so nothing was posted. Do not post it another way, and do not ask again for this post.",
+        });
+    }
     const answer =
       call.tool === "messaging_list_places"
         ? yield* outbound.places(record.connectionId).pipe(
@@ -560,7 +600,7 @@ export class MessagingThreads {
               record.connectionId,
               { platformChannelId: call.place, replyThreadId: call.replyTo },
               call.text,
-              call.files.length ? yield* openFiles(call.files) : [],
+              files,
               call.embeds,
             )
             .pipe(Effect.provideService(WhatsAppPostNeedsConfirmation, true));
@@ -577,6 +617,7 @@ export class MessagingThreads {
         text: ping.text,
       });
     if ("error" in answer) return openBotToolFailure(answer.error);
+    if ("places" in answer) this.#rememberPlaces(record.connectionId, answer.places);
     if (call.tool === "messaging_post" && "posted" in answer)
       this.#turnOrigins
         .get(turn.turnId)
@@ -602,6 +643,26 @@ export class MessagingThreads {
       ids.add(origin.authorId);
     }
     return ids.size ? { ids: [...ids] } : { error: POST_CHANGE_OTHER_PLACE };
+  }
+
+  readonly #placeName = Effect.fn("MessagingThreads.placeName")(function* (
+    this: MessagingThreads,
+    outbound: MessagingOutbound,
+    connectionId: string,
+    placeId: string,
+  ) {
+    const known = this.#placeNames.get(connectionId)?.get(placeId);
+    if (known) return known;
+    const listed = yield* outbound.places(connectionId).pipe(
+      Effect.timeout(CONTEXT_TIMEOUT_MS),
+      Effect.catch(() => Effect.succeed({ error: "" })),
+    );
+    if ("places" in listed) this.#rememberPlaces(connectionId, listed.places);
+    return this.#placeNames.get(connectionId)?.get(placeId) ?? placeId;
+  });
+
+  #rememberPlaces(connectionId: string, places: readonly MessagingPlace[]): void {
+    this.#placeNames.set(connectionId, new Map(places.map((place) => [place.id, place.name])));
   }
 
   readonly recordPings = Effect.fn("MessagingThreads.recordPings")(function* (

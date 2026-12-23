@@ -653,6 +653,7 @@ export interface OpenBotToolRouterHooks {
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  selfStartedOrigins(turnId: string): readonly string[];
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -2838,6 +2839,26 @@ export class OpenBotToolRouter {
               ),
             (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
           ),
+        params.tool === "messaging_post" && this.#postNeedsApproval(senderAgentId, params.turnId, executionThreadId)
+          ? (reason) =>
+              this.#attention.awaitToolApproval(
+                client,
+                request,
+                {
+                  requestId: request.id,
+                  agentId: senderAgentId,
+                  threadId: executionThreadId,
+                  turnId: params.turnId,
+                  kind: "permissions",
+                  command: null,
+                  cwd: null,
+                  reason,
+                  grantRoot: null,
+                  permissions: null,
+                },
+                { alwaysAsk: true, callAgain: true },
+              )
+          : undefined,
       );
     if (params.tool.startsWith("messaging_")) {
       const link = this.#messaging.store.linkForThread(executionThreadId);
@@ -4450,6 +4471,17 @@ export class OpenBotToolRouter {
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId)
     );
+  }
+
+  #postNeedsApproval(agentId: string, turnId: string, executionThreadId: string): boolean {
+    if (this.#messaging.store.linkForThread(executionThreadId) && !this.#store.ownsThread(executionThreadId))
+      return false;
+    const { personAsked, untraced, origins, routine } = this.#mailbox.turnTrace(agentId, turnId, {
+      continuedTurns: (id) => this.#hooks.selfStartedOrigins(id),
+      channelRequest: (requestMessageId) => this.#channels.handoffOrigins(requestMessageId),
+      channelDelivery: (channelId, deliveryId) => this.#channels.deliveryOrigins(channelId, deliveryId),
+    });
+    return personAsked || untraced || (origins.length === 0 && !routine);
   }
 
   #requestedByPerson(agentId: string, turnId: string, threadId: string): boolean {

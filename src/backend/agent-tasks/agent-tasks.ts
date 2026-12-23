@@ -51,7 +51,9 @@ import {
   type MailboxStore,
   SHOWN_TASK_REPORT_KEY_PREFIX,
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
+  TASK_REPORT_KEY_PREFIX,
   type TaskWork,
+  taskMessageKey,
 } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
@@ -88,7 +90,6 @@ const DIRECT_REPORTS_KEPT = 200;
 const BRIEF_TURNS_KEPT = 200;
 
 const SHOWN_TASK_REPORT_PREFIX = "task-report:";
-const TASK_REPORT_KEY_PREFIX = "task-report:";
 
 const OPEN_THREADS_IN_TURN_NOTE = 12;
 
@@ -874,9 +875,7 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<OpenBotToolResponse> {
     const task = this.#startedBy(caller.agentId, input.taskId);
     if (!task) return openBotToolFailure(sourceText("error.backend.taskNotFound"));
-    const idempotencyKey = `message-task:${createHash("sha256")
-      .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
-      .digest("hex")}`;
+    const idempotencyKey = taskMessageKey("message-task", caller.agentId, params);
     if (this.#mailbox.deliveryForKey(idempotencyKey)) return messagedTaskResult(task, false);
     const running = task.closedAt === null && !this.#finished(task);
     if (!running && this.#unfinishedTasks(caller.agentId) >= AGENT_STARTED_UNFINISHED_TASKS)
@@ -945,9 +944,7 @@ export class AgentTasks implements TaskLanes {
     caller: AgentTaskCaller,
     input: z.infer<typeof startTaskToolSchema>,
   ): Effect.fn.Return<OpenBotToolResponse> {
-    const idempotencyKey = `start-task:${createHash("sha256")
-      .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
-      .digest("hex")}`;
+    const idempotencyKey = taskMessageKey("start-task", caller.agentId, params);
     const started = this.#mailbox.deliveryForKey(idempotencyKey);
     const startedTaskId = started ? this.#mailbox.taskIdForDelivery(started.delivery.id) : null;
     const startedTask = startedTaskId ? this.#store.task(startedTaskId) : null;

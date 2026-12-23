@@ -165,7 +165,7 @@ export const messages = {
   "agentSettings.runtime.askNote":
     "Agen meminta izin sebelum menggunakan alat OpenBot atau menerbitkan situs, serta saat penyedianya meminta persetujuan.",
   "agentSettings.runtime.fullNote":
-    "Agen bertindak tanpa meminta izin, kecuali jika perlu mengajukan pertanyaan kepada Anda.",
+    "Agen bertindak tanpa meminta izin, kecuali jika perlu mengajukan pertanyaan kepada Anda dan untuk posting ke aplikasi obrolan.",
   "agentSettings.access.workspace": "Hanya ruang kerja",
   "agentSettings.access.ask": "Tanya dulu",
   "agentSettings.access.full": "Akses penuh",

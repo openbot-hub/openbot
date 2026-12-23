@@ -176,7 +176,8 @@ export const messages = {
 
   "agentSettings.runtime.askNote":
     "Ti chiede prima di usare un tool di OpenBot o pubblicare un sito, e quando il suo provider chiede un'approvazione.",
-  "agentSettings.runtime.fullNote": "Agisce senza chiedere, tranne per le domande che ti rivolge.",
+  "agentSettings.runtime.fullNote":
+    "Agisce senza chiedere, tranne per le domande che ti rivolge e i post nelle app di chat.",
   "agentSettings.access.workspace": "Limitato al workspace",
 
   "agentSettings.access.ask": "Chiedi prima",

@@ -97,7 +97,7 @@ import {
   ChannelStore,
   channelRoutingText,
 } from "./channel-store";
-import type { CommittedChannelAttachments, DeliveryContext, MailboxStore } from "./mailbox-store";
+import type { CommittedChannelAttachments, DeliveryContext, MailboxStore, TurnWork } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
@@ -233,7 +233,7 @@ export class ChannelService {
   readonly #summaries = new Map<string, Fiber.Fiber<void>>();
   #stopped = false;
   readonly #wakeAgain = new Set<string>();
-  readonly #handoffTurns = new Map<string, string>();
+  readonly #handoffTurns = new Map<string, { channelId: string; turnId: string }>();
   readonly #resourceQueue = new Set<string>();
   readonly #heldBehind = new Map<string, Set<string>>();
   readonly #waitingForAgents = new Set<string>();
@@ -347,11 +347,11 @@ export class ChannelService {
   });
 
   handoffTurnId(requestMessageId: string): string | null {
-    return this.#handoffTurns.get(requestMessageId) ?? null;
+    return this.#handoffTurns.get(requestMessageId)?.turnId ?? null;
   }
 
-  #rememberHandoffTurn(requestMessageId: string, turnId: string): void {
-    this.#handoffTurns.set(requestMessageId, turnId);
+  #rememberHandoffTurn(requestMessageId: string, channelId: string, turnId: string): void {
+    this.#handoffTurns.set(requestMessageId, { channelId, turnId });
     for (const oldest of this.#handoffTurns.keys()) {
       if (this.#handoffTurns.size <= HANDOFF_TURN_LIMIT) break;
       this.#handoffTurns.delete(oldest);
@@ -1225,7 +1225,7 @@ export class ChannelService {
         this.store.update(current, { messages: [request], tasks: [task, ...others] }, operationId),
       );
     }).pipe(Effect.onExit((exit) => this.#finishTransfers(committed, Exit.isSuccess(exit))));
-    if (command.senderTurnId) this.#rememberHandoffTurn(id, command.senderTurnId);
+    if (command.senderTurnId) this.#rememberHandoffTurn(id, channel.id, command.senderTurnId);
     this.publish(channel.id);
     yield* this.wake(channel.id);
     return result;
@@ -3618,6 +3618,45 @@ export class ChannelService {
     };
   });
 
+  deliveryOrigins(channelId: string, deliveryId: string): TurnWork | null {
+    const assignment = this.store.assignments(channelId).find((item) => item.deliveryId === deliveryId);
+    const tasks = assignment ? this.store.tasks(channelId) : [];
+    const task = tasks.find((item) => item.id === assignment?.taskId);
+    return task ? this.#workOrigins(channelId, tasks, new Set([task.rootTaskId])) : null;
+  }
+
+  handoffOrigins(requestMessageId: string): TurnWork | null {
+    const handoff = this.#handoffTurns.get(requestMessageId);
+    if (!handoff) return null;
+    const tasks = this.store.tasks(handoff.channelId);
+    const rootTaskIds = tasks
+      .filter((item) => item.requestMessageId === requestMessageId || item.sourceMessageIds.includes(requestMessageId))
+      .map((item) => item.rootTaskId);
+    return rootTaskIds.length > 0 ? this.#workOrigins(handoff.channelId, tasks, new Set(rootTaskIds)) : null;
+  }
+
+  #workOrigins(channelId: string, tasks: readonly ChannelTask[], rootTaskIds: ReadonlySet<string>): TurnWork {
+    const origins = { personAsked: false, routine: false };
+    const handoffs: { agentId: string; turnId: string }[] = [];
+    const work = tasks.filter((item) => rootTaskIds.has(item.rootTaskId));
+    const taskIds = new Set(work.map((item) => item.id));
+    const requestIds = this.store
+      .messagesMentioning(channelId, 0, [...taskIds])
+      .flatMap((message) => (message.taskId !== null && taskIds.has(message.taskId) ? [message.id] : []));
+    for (const item of work) requestIds.push(item.requestMessageId, ...item.sourceMessageIds);
+    for (const id of new Set(requestIds)) {
+      const request = this.store.message(channelId, id);
+      if (!request) origins.personAsked = true;
+      if (request?.author.kind !== "member") continue;
+      const agentId = channelHandoffSenderAgentId(request);
+      const turnId = this.handoffTurnId(id);
+      if (agentId && turnId) handoffs.push({ agentId, turnId });
+      else if (request.author.id.startsWith("routine:")) origins.routine = true;
+      else origins.personAsked = true;
+    }
+    return { ...origins, handoffs };
+  }
+
   readonly tool = Effect.fn("ChannelService.tool")(function* (
     this: ChannelService,
     channelId: string,
@@ -4010,6 +4049,14 @@ export class ChannelService {
       return refuse(
         "Each dependency must be the id of another task in this channel that does not depend on this task.",
       );
+    const earlierRequests = task.sourceMessageIds.filter(
+      (id) => (this.store.message(channelId, id)?.author.kind ?? "member") === "member",
+    );
+    const transferSources = [...new Set([...sourceMessageIds, ...earlierRequests])];
+    if (tool === "channel_transfer" && transferSources.length > INPUT_LIMITS.agents)
+      return refuse(
+        `Give fewer source messages. A task holds at most ${INPUT_LIMITS.agents}, with its earlier requests.`,
+      );
     const next =
       tool === "channel_transfer"
         ? {
@@ -4017,7 +4064,7 @@ export class ChannelService {
             ownerAgentId: args.recipientAgentId,
             instruction: args.task,
             expectedResult: args.expectedResult,
-            sourceMessageIds,
+            sourceMessageIds: transferSources,
             resources,
             dependencies: [...new Set([...task.dependencies, ...dependencies])],
             state: "queued" as const,

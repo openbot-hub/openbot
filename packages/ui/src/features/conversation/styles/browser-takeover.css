@@ -168,6 +168,10 @@
   animation: approval-card-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
 }
 
+.approval-card:not(.media-approval-card) .ui-block-subtitle {
+  white-space: pre-wrap;
+}
+
 .approval-button {
   border-radius: var(--openbot-radius-pill);
   font-size: var(--openbot-text-lg);

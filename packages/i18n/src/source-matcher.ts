@@ -14,6 +14,7 @@ interface Template {
 }
 
 const NESTED_PLACEHOLDERS = new Set(["reason", "detail"]);
+const MULTILINE_PLACEHOLDERS = new Set([...NESTED_PLACEHOLDERS, "post"]);
 const MAX_NESTING = 2;
 const BUCKET_LENGTH = 4;
 const CACHE_LIMIT = 256;
@@ -31,7 +32,7 @@ function forms(message: Message): readonly string[] {
 
 function placeholderPattern(name: string) {
   if (name === "count") return "(-?\\d+(?:\\.\\d+)?)";
-  if (name === "reason" || name === "detail") return "([\\s\\S]+?)";
+  if (MULTILINE_PLACEHOLDERS.has(name)) return "([\\s\\S]+?)";
   return "([^\\n]+?)";
 }
 

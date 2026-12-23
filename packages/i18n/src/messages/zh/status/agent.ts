@@ -179,6 +179,7 @@ export const messages = {
   "status.agent.mcpServerDisable": "为此服务器上的每个助手关闭 MCP 服务器 {name}。",
   "status.agent.mcpServerRemove": "从此服务器上的每个助手移除 MCP 服务器 {name} 及其登录信息。",
   "status.agent.mcpToolCall": "运行 MCP 服务器 {name} 的工具 {tool}。",
+  "status.agent.messagingPost": "发布到 {workspace} 的 {place}：\n{post}",
   "status.agent.mcpSignInRequested": "MCP 服务器 {name} 需要登录。请在 市场、应用、{name} 中登录。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",
   "status.agent.emailClosedByMessage": "邮件未发送。因新消息而关闭。",

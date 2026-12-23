@@ -198,7 +198,8 @@ export const messages = {
 
   "agentSettings.runtime.askNote":
     "Агент спрашивает вас, прежде чем использовать инструмент OpenBot или опубликовать сайт, а также когда его провайдер запрашивает одобрение.",
-  "agentSettings.runtime.fullNote": "Он действует без подтверждений, кроме вопросов, которые задаёт вам.",
+  "agentSettings.runtime.fullNote":
+    "Он действует без подтверждений, кроме вопросов, которые задаёт вам, и публикаций в чат-приложениях.",
 
   "agentSettings.access.workspace": "Рабочее пространство",
   "agentSettings.access.ask": "Сначала спрашивать",
