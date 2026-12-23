@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
@@ -14,7 +14,12 @@ function writeSignInLog(line: string): void {
   const flag = (name: string) => process.argv.find((arg) => arg.startsWith(name))?.slice(name.length) ?? "";
   const folder = join(flag("--gemini-dir="), flag("--app-data-dir="), "log");
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, `acp-server-20261223_000000-${process.pid}.log`), `${line}\n`);
+  const file = join(folder, `acp-server-20261223_000000-${process.pid}.log`);
+  writeFileSync(file, `${line}\n`);
+  const offsetFile = process.env.FAKE_CLOCK_OFFSET ?? "";
+  if (!existsSync(offsetFile)) return;
+  const writtenAt = new Date(Date.now() + Number(readFileSync(offsetFile, "utf8")));
+  utimesSync(file, writtenAt, writtenAt);
 }
 
 if (process.argv.includes("--version")) {
@@ -44,6 +49,11 @@ serveFakeAcpAgent({
   "session/new": openSession,
   "session/load": openSession,
   "session/prompt": (request, peer) => {
+    logEntry({ method: request.method, pid: process.pid });
+    if (existsSync(process.env.FAKE_PROMPT_FAILS ?? "")) {
+      peer.fail(request, { code: -32603, message: "UNAVAILABLE (code 503): The service is currently unavailable." });
+      return;
+    }
     peer.say(request.params.sessionId ?? "", "OK");
     peer.reply(request, { stopReason: "end_turn" });
   },

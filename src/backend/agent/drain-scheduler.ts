@@ -24,6 +24,7 @@ import {
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSettingsConflictError,
+  ProviderSignInEndedError,
   ProviderSignInUnreachableError,
   ProviderStoppedError,
   ProviderTurnActiveError,
@@ -1564,6 +1565,8 @@ export class DrainScheduler {
           const recipient = this.#store.get(delivery.recipientAgentId);
           const providerStopped = error instanceof ProviderStoppedError;
           const signInUnreachable = error instanceof ProviderSignInUnreachableError;
+          const leavesMoveUp = this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
+          const leavesEndedSignIn = leavesMoveUp && error instanceof ProviderSignInEndedError;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
@@ -1579,7 +1582,10 @@ export class DrainScheduler {
           if (
             error instanceof ProviderTurnActiveError ||
             resumeTimedOut ||
-            (recipient && this.#providers.signInRequired(providerForAgent(recipient)) && this.#waitsForSignIn(delivery))
+            (recipient &&
+              !leavesEndedSignIn &&
+              this.#providers.signInRequired(providerForAgent(recipient)) &&
+              this.#waitsForSignIn(delivery))
           ) {
             if (
               (error instanceof ProviderTurnActiveError || resumeTimedOut) &&
@@ -1608,7 +1614,6 @@ export class DrainScheduler {
           }
           const modelLimited = error instanceof ProviderModelLimitedError;
           const modelNotOffered = error instanceof ProviderModelNotOfferedError;
-          const leavesMoveUp = this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
           const mayFailOver =
             leavesMoveUp ||
             (!channelDelivery && !messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
@@ -1659,7 +1664,10 @@ export class DrainScheduler {
             error instanceof RetryableSessionSetupError &&
             !isPlanLimitDiagnostic(error.message);
           if (
-            (providerStartFailed || sessionOpenTimedOut || sessionSetupFailed || signInUnreachable) &&
+            (providerStartFailed ||
+              sessionOpenTimedOut ||
+              sessionSetupFailed ||
+              (signInUnreachable && !leavesMoveUp)) &&
             recipient &&
             batch.length === 1 &&
             this.#mayRetryStart(context, error, laneId)

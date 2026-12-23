@@ -1575,8 +1575,12 @@ the log of that process (`sessionSignInRefusal`, by its process ID) before it as
   `error.provider.geminiSignInCheckUnreachable`.
 - No such line: the main connection decides. When it accepts the sign-in, only the refused process closes.
 
+An agent that just moved back up to Gemini does not wait in these two cases. After the quick tries, or at
+once when Google ended the sign-in (`ProviderSignInEndedError`), it goes back down to the lower backup.
+
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
-`scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases.
+`scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and
+`scripts/backup-model-failover-e2e.ts` checks the move back down.
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other
