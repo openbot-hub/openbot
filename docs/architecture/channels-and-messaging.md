@@ -959,7 +959,9 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   capability, because Signal closes a socket on a frame it does not know. Signal accepts only the
   methods and parameters of `TelegramCallParams`, as strict objects, only for a chat routed to that
   socket, and `answerCallbackQuery` only for a press it delivered to it. It returns only message IDs
-  and tokens. `getFile` and `sendDocument` give signed one-use tokens for
+  and tokens. A refused call gives the error code, the text and, when the group became a supergroup,
+  the new chat ID in the optional `migratedTo`. The host then stops that connection. A Signal without
+  the field gives the same stop, from the error text, but the host does not know the new chat. `getFile` and `sendDocument` give signed one-use tokens for
   `GET /v1/telegram/files/<token>` and `POST /v1/telegram/uploads/<token>` (20 MB).
 - **Conversations.** In a supergroup, each reply chain is one conversation: Telegram gives it a
   `message_thread_id`, the ID of its first message. A forum topic is one conversation, a direct chat
