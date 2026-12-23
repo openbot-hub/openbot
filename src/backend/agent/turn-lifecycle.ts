@@ -468,6 +468,7 @@ export interface TurnHooks {
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
+  workflowRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   waitOpenInChat(agentId: string, taskId: string | null): boolean;
   waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
   routineRunEndedQuiet?(turnId: string): void;
@@ -695,6 +696,7 @@ export class TurnLifecycle {
   readonly #turnTimings = new Map<string, TurnTiming>();
   readonly #limitedTurns = new Map<string, number | null>();
   readonly #backupWaitTurns = new Set<string>();
+  readonly #creditsRefusedTurns = new Set<string>();
   readonly #failoverTurns = new Map<string, HeldProviderError>();
   readonly #compactionFailures = new Map<string, HeldProviderError & { stalled?: true; loop?: true; exited?: true }>();
   readonly #compactionDeadlines = new Map<string, NodeJS.Timeout>();
@@ -1057,6 +1059,7 @@ export class TurnLifecycle {
     this.#retryNotices.clear();
     this.#limitedTurns.clear();
     this.#backupWaitTurns.clear();
+    this.#creditsRefusedTurns.clear();
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
     this.#lastResults.clear();
@@ -1318,6 +1321,7 @@ export class TurnLifecycle {
   ): FinishCheckMode {
     if (deliveries.length === 0 || this.#planContinuation.limit <= 0) return "no";
     if (deliveries.every(({ delivery }) => this.#mailbox.isReminderDelivery(delivery.id))) return "no";
+    if (deliveries.every(({ workflowRunReport }) => workflowRunReport !== undefined)) return "no";
     if (
       !deliveries.every(
         ({ delivery, channelId }) =>
@@ -2225,7 +2229,8 @@ export class TurnLifecycle {
       this.#mailbox.awaitsTeammate(agentId, taskId, null) ||
       this.#teammateWorksInBackground(agentId, taskId) ||
       this.#hooks.awaitsChannelResult(agentId, taskId, null) ||
-      this.#hooks.briefedTaskWorks(agentId, taskId, null)
+      this.#hooks.briefedTaskWorks(agentId, taskId, null) ||
+      this.#hooks.workflowRunWorks(agentId, taskId, null)
     );
   }
 
@@ -2500,9 +2505,10 @@ export class TurnLifecycle {
     windowReset: number | null,
     turn: RunningTurn | undefined,
   ) {
-    if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run);
+    if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run, false, true);
     else {
       const { resetDelayMs, spent, refused, notOffered, unlicensed, usageLimit } = this.#failureFlags(failover);
+      const { causeCode, provider } = failover.context;
       this.#usageLimits.failed(
         agentId,
         model,
@@ -2514,8 +2520,8 @@ export class TurnLifecycle {
         unlicensed,
         usageLimit,
         run,
+        isRefusedGeminiToken(provider, failover.message) ? "authentication" : causeCode,
       );
-      const { causeCode } = failover.context;
       const balanceEmpty = resetDelayMs === null && (spent || causeCode === "billing");
       this.#usageLimits.refused(agentId, causeCode, balanceEmpty, model, run);
     }
@@ -3208,6 +3214,7 @@ export class TurnLifecycle {
         if (turnId && this.#runningTurns.has(turnId)) {
           this.#limitedTurns.set(turnId, resetsAt);
           this.#backupWaitTurns.delete(turnId);
+          if (isRecord(params) && params.creditsRefused === true) this.#creditsRefusedTurns.add(turnId);
         }
         return;
       }
@@ -4158,6 +4165,7 @@ export class TurnLifecycle {
       const resetsAt = this.#limitedTurns.get(turnId) ?? null;
       this.#limitedTurns.delete(turnId);
       const backupWait = this.#backupWaitTurns.delete(turnId);
+      const creditsRefused = this.#creditsRefusedTurns.delete(turnId);
       const failover = this.#failoverTurns.get(turnId);
       this.#failoverTurns.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
@@ -4417,7 +4425,7 @@ export class TurnLifecycle {
           undefined,
           resumed.continuations,
         );
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -4439,7 +4447,7 @@ export class TurnLifecycle {
         const waiting = deliveries.filter((delivery) => !answered.has(delivery));
         const resume = continuing ? yield* continuedWork : undefined;
         yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, waiting, resume, running?.failureReports);
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -4498,7 +4506,7 @@ export class TurnLifecycle {
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
       else if (compactionFailure && status === "failed" && !failover)
         this.#showFailoverError(agentId, threadId, compactionFailure);
-      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
+      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused);
       else if (status === "completed")
         yield* this.#usageLimits.completed(
           agentId,
@@ -4519,9 +4527,13 @@ export class TurnLifecycle {
       const failure = refusedFailure ?? safetyFailure ?? reportedError;
       if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId);
       if (refused || safetyFailure !== null) {
+        const refusedContext =
+          refused && failureCause === "context_too_long"
+            ? { causeCode: failureCause, provider: running.client.provider, model, turnId }
+            : undefined;
         const context =
           safetyFailure === null || block === undefined
-            ? undefined
+            ? refusedContext
             : { causeCode: "content_blocked" as const, provider: block.provider, model, turnId };
         if (laneTaskId !== null && failure !== undefined) {
           this.#hooks.emitFailure?.({ code: "agent_error", agentId, causeCode: classifyFailure(failure), ...context });
@@ -4625,6 +4637,7 @@ export class TurnLifecycle {
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
+        !this.#hooks.workflowRunWorks(agentId, laneTaskId, requestTurns) &&
         !this.#onlyRepliesToWaitedRequest(agentId, deliveries)
           ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
@@ -5271,6 +5284,7 @@ export class TurnLifecycle {
     this.#freshSessionTurns.delete(turnId);
     this.#limitedTurns.delete(turnId);
     this.#backupWaitTurns.delete(turnId);
+    this.#creditsRefusedTurns.delete(turnId);
     this.#failoverTurns.delete(turnId);
     this.#compactionFailures.delete(turnId);
     this.#contextFullTurns.delete(turnId);
