@@ -218,6 +218,8 @@ export const messages = {
   "error.remote.hostRefused": "رفض المضيف الطلب ({status}).",
   "error.remote.formUnavailable": "هذا النموذج لم يعد متاحًا.",
   "error.remote.hostedServerRemoval": "استخدم «الفوترة» لحذف خادم مستضاف.",
+  "error.remote.hostInUseElsewhere":
+    "تستخدم نسخة أخرى من OpenBot هذا الخادم الآن. أغلق OpenBot على الكمبيوتر الآخر، أو حاول مرة أخرى بعد 10 دقائق.",
   "error.remote.hostRemoved": "أزال المالك هذا الخادم من الحساب.",
   "error.remote.ownerTransferSelf": "أنت بالفعل مالك هذا الخادم. أدخل البريد الإلكتروني للمالك الجديد.",
   "error.remote.ownerTransferHosted": "لا يمكن تغيير مالك خادم تستضيفه OpenBot.",

@@ -102,6 +102,12 @@ const upgraded = new Map<string, string | null>([
   [OLDER_RELAY_CHAT, null],
   [UPGRADED_FILE_CHAT, null],
 ]);
+const MOVED_CHAT = "-1001000000001";
+const KICKED_CHAT = "-1001000000002";
+const forbidden = new Map([
+  [MOVED_CHAT, "forbidden"],
+  [KICKED_CHAT, "Forbidden: bot was kicked from the supergroup chat"],
+]);
 const unlinked: string[] = [];
 const placements: DynamicRecord[] = [];
 
@@ -128,6 +134,8 @@ const ingress: MessagingIngress = {
       params: TelegramCallParams[M],
     ): Effect.Effect<TelegramCallResult, MessagingAdapterError> {
       assert.equal(botId, BOT);
+      const refusal = "chat_id" in params ? forbidden.get(String(params.chat_id)) : undefined;
+      if (refusal) return Effect.fail(new MessagingAdapterError({ cause: new TelegramCallError(403, refusal, null) }));
       if ("file_name" in params) return Effect.succeed({ uploadToken: String(params.chat_id) });
       if (method !== "sendMessage" || !("text" in params)) return Effect.succeed({});
       if ("chat_id" in params && upgraded.has(String(params.chat_id))) return upgradedChat(String(params.chat_id));
@@ -408,7 +416,7 @@ try {
 
   const upgradedLinks = new Map<string, string>();
   await boot(async (threads) => {
-    for (const chatId of [...upgraded.keys(), NEW_CHAT_WITH_ID])
+    for (const chatId of [...upgraded.keys(), NEW_CHAT_WITH_ID, ...forbidden.keys()])
       upgradedLinks.set(chatId, await linkGroup(threads, chatId));
   });
 
@@ -450,6 +458,22 @@ try {
         assert.equal(credentials.status(link(chatId)), "saved");
         return { first: first.result, second: second.result };
       });
+
+    await step("a refusal from Signal names the lost link, and Telegram's own 403 does not", async () => {
+      const refusedPost = async (chatId: string, post: DynamicRecord) => {
+        const posted = await call(threads, "messaging_post", { connection: link(chatId), place: chatId, ...post });
+        assert.equal(posted.success, false, JSON.stringify(posted.result));
+        return String(posted.result.error);
+      };
+      const moved = await refusedPost(MOVED_CHAT, { text: "Report" });
+      const movedFile = await refusedPost(MOVED_CHAT, { files: [file] });
+      const kicked = await refusedPost(KICKED_CHAT, { text: "Report" });
+      for (const error of [moved, movedFile])
+        assert.match(error, /not linked to this OpenBot server now.*select Reconnect/u);
+      assert.match(kicked, /telegram_403/u);
+      assert.ok(!kicked.includes("not linked"), kicked);
+      return { moved, movedFile, kicked };
+    });
 
     await step("the link to the new group and an unrelated refusal keep their state", async () => {
       const posted = await call(threads, "messaging_post", {

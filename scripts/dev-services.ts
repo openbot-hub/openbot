@@ -14,6 +14,7 @@ import {
   readDevelopmentInstanceId,
 } from "../src/main/development-profile";
 import { developmentRemoteConnectionPath } from "../src/main/development-runtime-directory";
+import { devActivityFile, type UsedDevApp } from "./dev-automation/dev-activity-file";
 import {
   type DevInstanceRecord,
   removeDevInstanceRecord,
@@ -30,6 +31,7 @@ import {
   writeDevStackRecord,
 } from "./dev-automation/stack-registry";
 import { stopGroupWhenSupervisorExits } from "./dev-automation/supervisor-guard";
+import { readDevIdleMinutes, stopWhenAppsAreUnused } from "./dev-idle-stop";
 import { devServerCommand, devServerEnvironment } from "./dev-server-command";
 import { attachSlackTunnels } from "./dev-slack-tunnels";
 import { attachMobileTunnels } from "./dev-tunnels";
@@ -133,6 +135,8 @@ export function createDevelopmentServiceSpec(
   }
 
   const isTestClient = name === "test-client";
+  const remoteDebuggingPort =
+    readPort(childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT) ?? DEFAULT_REMOTE_DEBUGGING_PORTS[name];
   const outputDirectory = isTestClient ? "out-dev-test-client" : "out-dev-app";
   return {
     name,
@@ -150,9 +154,8 @@ export function createDevelopmentServiceSpec(
       OPENBOT_DEV_RENDERER_PORT:
         childEnvironment.OPENBOT_DEV_RENDERER_PORT ??
         String(isTestClient ? DEFAULT_RENDERER_PORTS["test-client"] : DEFAULT_RENDERER_PORTS.app),
-      OPENBOT_DEV_REMOTE_DEBUGGING_PORT:
-        childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT ??
-        String(isTestClient ? DEFAULT_REMOTE_DEBUGGING_PORTS["test-client"] : DEFAULT_REMOTE_DEBUGGING_PORTS.app),
+      OPENBOT_DEV_REMOTE_DEBUGGING_PORT: String(remoteDebuggingPort),
+      OPENBOT_DEV_ACTIVITY_FILE: devActivityFile(projectRoot, remoteDebuggingPort),
       OPENBOT_DEV_REMOTE_ROLE: childEnvironment.OPENBOT_DEV_REMOTE_ROLE ?? (isTestClient ? "client" : "host"),
     },
   };
@@ -179,6 +182,14 @@ export function createDevInstanceRecord(
     pid,
     startedAt,
   };
+}
+
+function usedDevApps(specs: readonly DevelopmentServiceSpec[]): UsedDevApp[] {
+  return specs.flatMap(({ env }) => {
+    const remoteDebuggingPort = readPort(env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT);
+    const activityFile = env.OPENBOT_DEV_ACTIVITY_FILE;
+    return remoteDebuggingPort && activityFile ? [{ activityFile, remoteDebuggingPort }] : [];
+  });
 }
 
 export function developmentProfileToSeed(
@@ -286,6 +297,7 @@ async function main(): Promise<void> {
   if (!dryRun && prepareDevelopmentEnvironment() === "created") {
     logger.info("Prepared local development state.");
   }
+  const idleMinutes = slack || tunnel ? 0 : readDevIdleMinutes();
   const services = servicesForTarget(target);
   const developmentEnvironment = dryRun ? {} : await loadDevelopmentEnvironment(projectRoot);
   const sharedEnvironment = developmentEnvironmentForTarget(target);
@@ -352,7 +364,7 @@ async function main(): Promise<void> {
       : null;
 
   try {
-    await runDevelopmentServices(specs, stack, readyFile);
+    await runDevelopmentServices(specs, stack, readyFile, idleMinutes);
   } catch (error) {
     closeTunnels?.();
     throw error;
@@ -494,12 +506,15 @@ async function runDevelopmentServices(
   specs: DevelopmentServiceSpec[],
   stack: DevStackRecord | null,
   readyFile: string,
+  idleMinutes: number,
 ): Promise<void> {
   rmSync(readyFile, { force: true });
   logger.info(`Starting: ${specs.map((spec) => spec.name).join(", ")}`);
   const processes = new Map<DevelopmentService, ChildProcess>();
   const publishedInstances: DevInstanceRecord[] = [];
+  const apps = usedDevApps(specs);
   let stopping = false;
+  let idleStop: { cancel(): void } | undefined;
 
   const unpublishInstances = (): void => {
     while (publishedInstances.length > 0) {
@@ -511,12 +526,14 @@ async function runDevelopmentServices(
   const stopAll = async (signal: NodeJS.Signals): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    idleStop?.cancel();
     unpublishInstances();
     rmSync(readyFile, { force: true });
     await stopOwnedProcesses([...processes.values()], signal);
     if (stack) removeDevStackRecord(stack);
     const app = specs.find((spec) => spec.name === "app");
     if (app) rmSync(developmentRemoteConnectionPath(app.env), { force: true });
+    for (const { activityFile } of apps) rmSync(activityFile, { force: true });
   };
 
   process.once("SIGINT", () => void stopAll("SIGTERM").then(() => process.exit(130)));
@@ -606,6 +623,13 @@ async function runDevelopmentServices(
     if (stopping) return;
     mkdirSync(dirname(readyFile), { recursive: true });
     writeFileSync(readyFile, "");
+    idleStop = stopWhenAppsAreUnused(apps, idleMinutes, () => {
+      logger.info(
+        `Stopping: nothing used this dev app for ${idleMinutes} minutes. Start it again with bun run dev. ` +
+          "OPENBOT_DEV_IDLE_MINUTES=0 keeps it running.",
+      );
+      void stopAll("SIGTERM").then(() => process.exit(0));
+    });
   } catch (error) {
     await stopAll("SIGTERM");
     throw error;

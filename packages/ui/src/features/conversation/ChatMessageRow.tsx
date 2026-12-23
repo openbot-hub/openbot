@@ -56,6 +56,7 @@ export interface ChatMessageRowProps {
   menu?: (() => JSX.Element) | undefined;
   children?: JSX.Element;
   steps?: JSX.Element;
+  failedSteps?: JSX.Element;
   actionsBeside?: boolean | undefined;
   actionRow?: boolean | undefined;
   actionTime?: boolean | undefined;
@@ -195,7 +196,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     );
   };
   const extra = children(() => props.children);
-  const steps = children(() => props.steps);
   const messageBody = (frame?: (content: JSX.Element, imagesOnly: () => boolean) => JSX.Element) => (
     <MessageBody
       frame={frame}
@@ -293,6 +293,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const markBelowBubble = () => props.actionRow === false || (beside() && own());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
+      {props.failedSteps}
       {props.actions}
       <Show when={props.actionTime !== false && (!props.showAuthor || own())}>
         <time class="message-time" datetime={props.message.createdAt}>
@@ -300,9 +301,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         </time>
       </Show>
       <Show when={!markBelowBubble()}>{pinnedMark()}</Show>
-      <Show when={steps.toArray().length > 0}>
-        <div class="message-steps">{steps()}</div>
-      </Show>
     </div>
   );
   const body = (): JSX.Element => (
@@ -359,6 +357,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </div>
           </Show>
           <Show when={props.actionRow !== false && beside()}>{actionRow()}</Show>
+          {props.steps}
         </div>
         <Show when={markBelowBubble()}>{pinnedMark()}</Show>
         <Show when={props.actionRow !== false && !beside()}>{actionRow()}</Show>

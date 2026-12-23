@@ -24,7 +24,7 @@ import { attachmentCall } from "../src/backend/attachment-effects";
 import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
@@ -975,6 +975,27 @@ async function main(): Promise<void> {
     if (!requestedImage.contentItems.some((item) => item.type === "inputImage")) {
       throw new Error("A requested snapshot image was skipped.");
     }
+    for (const image of ["always", "auto"]) {
+      const result = await callBrowserTool(
+        browser,
+        "snapshot",
+        { tabId: v2Tab.id, image, full: true },
+        { readsOnlyText: true },
+      );
+      const payload = toolTextPayload(result);
+      const note = payload?.image;
+      if (
+        !result.success ||
+        result.contentItems.some((item) => item.type === "inputImage") ||
+        !Array.isArray(payload?.elements) ||
+        !isDynamicRecord(note) ||
+        note.included !== false ||
+        note.reason !== TEXT_ONLY_MODEL_IMAGE_NOTE
+      ) {
+        throw new Error(`A snapshot with image ${image} for a text-only model is wrong: ${JSON.stringify(note)}`);
+      }
+    }
+    process.stdout.write("BrowserHost: snapshots for a text-only model passed.\n");
     const v2Elements = v2Snapshot.elements.filter(isDynamicRecord);
     if (!v2Elements.some((element) => element.name === "Shadow action")) {
       throw new Error("V2 snapshot did not pierce shadow DOM.");

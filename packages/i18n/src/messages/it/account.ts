@@ -74,6 +74,7 @@ export const messages = {
   "account.login.connectingDescription": "Avvio del servizio account. Di solito basta un momento.",
   "account.login.unavailableDescription": "In questo momento OpenBot non riesce a raggiungere il servizio account.",
   "account.login.signInDescription": "Accedi con la tua email oppure crea un account. Riceverai un codice monouso.",
+  "account.login.emailStepDescription": "Accedi con la tua email oppure crea un account.",
   "account.login.keyringChangedDescription":
     "Il portachiavi di sistema ha perso il tuo ultimo accesso. Ora OpenBot conserva gli accessi in un proprio file su questo computer. Accedi ancora una volta.",
   "account.login.codeAccepted": "Il tuo codice è stato accettato.",
@@ -104,7 +105,6 @@ export const messages = {
   "account.login.resendFailed": "Qualcosa è andato storto durante l’invio di un nuovo codice. Riprova.",
   "account.login.stillUnreachable": "Il servizio account è ancora irraggiungibile per OpenBot.",
   "account.login.resetFailed": "OpenBot non è riuscito a riavviare l’accesso. Riprova.",
-  "account.login.codeHint": "Per continuare, digita tutti gli 8 caratteri.",
   "account.login.verified": "Codice verificato. Sto aprendo OpenBot…",
   "account.login.developmentCode": "Codice per lo sviluppo: {code}",
   "account.login.sendNewCode": "Richiedi un nuovo codice",

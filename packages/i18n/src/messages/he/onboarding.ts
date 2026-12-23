@@ -126,8 +126,9 @@ export const messages = {
   "onboarding.chat.placeholder": "שם (לא חובה)",
   "onboarding.chat.greet": "נעים להכיר, {name}!",
   "onboarding.history.privacy":
-    "אפשר להשתמש במינוי שלך. אבדוק גם את הצ׳אטים האחרונים שלך במחשב הזה כדי להציע עוזרי AI. הם נשארים כאן.",
+    "אפשר להשתמש במינוי שלך. ה-AI של המינוי קורא גם את הצ׳אטים האחרונים שלך מהמחשב הזה כדי ליצור לך עוזרי AI. אף אחד אחר לא מקבל אותם.",
   "onboarding.history.question": "את מי להוסיף לצוות שלך?",
+  "onboarding.history.preparing": "הצוות שלך בהכנה…",
   "onboarding.history.found": "בחרתי אותם לפי הצ׳אטים האחרונים שלך ב־{provider}. כל סוכן הוא עוזר AI לסוג עבודה אחד.",
   "onboarding.history.mixed": "בחרתי אותם לפי הצ׳אטים האחרונים שלך ב־{provider} והמטרה שלך.",
   "onboarding.history.empty": "בצ׳אטים האחרונים שלך ב־{provider} אין דפוס ברור, ולכן ההצעות האלה מתאימות למטרה שלך.",

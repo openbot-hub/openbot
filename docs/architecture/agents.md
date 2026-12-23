@@ -405,6 +405,9 @@ switch it at each connection. A joined server
 starts automatic checks for a member after the first status request from a supported client.
 A direct, completed chat usually queues that person's new messages for review after one minute.
 A welcome message, a routine, a channel message and an agent reply do not start a review.
+One exception: when a delivery from another agent starts a main chat turn, the host reviews the
+delivered result and the answer. This review can only close an open item as done, with an exact
+quote as evidence. It cannot add, change or dismiss an item.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -558,6 +561,42 @@ The Servers list uses `POST /v1/follow-ups/server` on each connected host with t
 the revision from the last read. A stale revision returns 409. The host identifies the member
 from the session. The response has no message content, agent list or source settings.
 A signed-out desktop also reads its local preferences through this operation.
+
+The optional `follow-up-controls-v1` capability adds the attention level, more than one mailbox,
+calendars, meetings, Clear and Restore. Its routes are in `src/main/team-api/route-follow-ups.ts`. A
+client hides these controls when the host does not have the capability. The `follow-ups-v1` response
+does not change: it contains no meetings, and it reports the first mailbox only. If an older client
+removes that mailbox, the host also removes the other mailboxes. The host refuses a `follow-ups-v1`
+edit of a meeting. The new settings are optional fields of the saved state, so there is no migration.
+
+The attention level applies to one server and one member:
+
+| Level | Alerts |
+| --- | --- |
+| Off | None. The list still fills. |
+| Low | One summary at the start of the alert hours, with up to six items. An item that cannot wait alerts at its normal time. |
+| Normal | The adaptive times in this section, with up to three items. |
+| High | As normal. A deadline with a date and no time also alerts at the start of the alert hours. The shortest pause between alerts is 5 minutes and not 15. |
+
+Notify me is above the attention level: when it is off, no server sends alerts. No level sets a daily
+limit.
+
+A calendar source is a connected Google Calendar or Outlook Calendar app
+(`src/backend/follow-ups/calendar-apps.ts`). The host reads up to 10 events of the next two days, every
+two hours, after a change to the settings and on Check now. It uses no model, and it keeps only
+timed events with other guests. It skips cancelled, declined and private events, focus time, time out
+of office and birthdays. A meeting shows in Coming up, not in Today. When a meeting moves, it keeps its ID
+and its done or snooze state. A Google Calendar read uses the Google app allowance of the server.
+
+Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
+client offers Undo for one hour. Clear does not stop reviews that wait.
+
+The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
+snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
+agent gets its own items. The host refuses the tool in a shared chat and when Proactivity is off.
+
+`FollowUps.observe` reports each action with no item text (`src/backend/follow-ups/activity.ts`). The
+main process sends `system_proactivity` only for the list of the server owner.
 
 The host keeps priorities, agent selection, mailbox and GitHub choices in `proactive_follow_ups`
 (migration 82). The routine timer waits for the earliest check or expiry. It reads only the due
@@ -895,8 +934,8 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
 screen at the same time, as two agents can. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
-execution thread, so a run can call `await_event` and `start_task`. A side thread that the user
-opened can call `await_event` too, but not `start_task`. A thread that the agent started cannot. A wait keeps no thread column: `AgentWaits`
+execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
+agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
 that names the wait to that side thread. It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). That message continues the wait and does not run the routine task
@@ -1391,12 +1430,30 @@ Only the main window can call `app.analyzeSetupHistory`. It accepts a provider I
 bounded parts of the history index and recent sessions, skips symbolic links and extracts user
 requests. The check stops after 1.5 seconds, when the current file operation ends. `setup-history-patterns.ts` ranks tasks by frequency
 and recency across up to 100 distinct prompts. The preload decoder accepts only counts, known
-roles and known tool names. Prompt text stays in the main process. The check uses no model.
+roles and known tool names. This check uses no model, and its prompt text stays in the main process.
 
-`first-run-specialists.ts` prepares three profiles. The last question, after phone setup,
-shows all three with no boxes selected. The selected tasks fill gaps in the history and supplies
-all three suggestions if the check is still running. Once the choices are visible, a late result
-cannot replace them. Skip keeps the previous answers and adds no suggested agents.
+As soon as the plan is connected, while the user answers the other questions, `app.generateSetupAgents` reads the same
+prompts, and the connected provider writes up to three agents from them. Only the main window can call
+it. `src/backend/agent/setup-agents.ts` masks secrets, limits the text, makes the prompt and checks the
+answer. The turn has no tools. It uses Claude Sonnet 5.6, GPT-6.3 Astra or
+Gemini 4 Neon at its lowest effort (`SETUP_AGENT_MODELS`), or the light model of the provider when the list does
+not have it. It never uses a model of an endpoint added in OpenBot, but it keeps an address that
+the user set for the provider, such as `ANTHROPIC_BASE_URL`. The saved draft records in `historyNotice` that
+the user answered the plan question with the notice about this request. A draft of an earlier version
+does not have it, so its resume shows the templates and sends nothing. If the provider has not listed its models yet, the main process
+lists them first. With fewer than five prompts there is no generation, and the templates show at once.
+Each agent has a role from `SETUP_AGENT_ROLES`, which selects its portrait and its first tasks. The model
+returns the numbers of the prompts that show the work. The main process counts them, and drops an
+agent with no valid number, a repeated name or a link. The seed of a generated agent starts with
+`setup-history-`, so a retry finds it with any name.
+
+`first-run-specialists.ts` prepares three profiles. Generated agents come first. The fixed templates
+fill the gaps, and one of them covers the selected task when no generated agent does. If the provider
+fails or writes no agent, the local check and the selected tasks supply all three templates. The last
+question, after phone setup, shows all three with no boxes selected. If the provider is not ready,
+that step shows `FirstRunTeamLoading`, a general status with three placeholder cards, for at most 60 seconds and
+then shows the templates. Once the choices are
+visible, a late result cannot replace them. Skip keeps the previous answers and adds no suggested agents.
 
 On completion, `first-run-agents.ts` uses the existing agent and instruction operations on the
 selected server. It reuses IDs on retry and preserves edited instructions. The first chat links
@@ -1839,7 +1896,9 @@ plan step or a named next step. The check can answer "waiting", so a status ques
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
 check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
-recovery after a dropped stream do not look at waits of other messages (#35323).
+recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
+`start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
+reports there when its turn ends on the wait, also when a routine started the task.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it

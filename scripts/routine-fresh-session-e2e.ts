@@ -63,6 +63,8 @@ const CARD_MARK = "CARD-CHECK";
 const SIDE_MARK = "SIDE-WORK";
 const QUIET_MARK = "QUIET-CHECK";
 const SUBAGENT_MARK = "SUBAGENT-RUN";
+const TASK_START_MARK = "START-LOG-TASK";
+const TASK_BRIEF_MARK = "LOG-TASK-BRIEF";
 const vaultFixture = {
   origin: "https://routine.openbot.test",
   login: "routine-login",
@@ -229,6 +231,8 @@ const answer = (message) => {
       const second = current.includes(${JSON.stringify(SECOND_MARK)});
       const subagent = current.includes(${JSON.stringify(SUBAGENT_MARK)});
       const routine = !second && current.includes(${JSON.stringify(ROUTINE_MARK)});
+      const startsTask = current.includes(${JSON.stringify(TASK_START_MARK)});
+      const briefed = !startsTask && current.includes(${JSON.stringify(TASK_BRIEF_MARK)});
       const file = current.match(/FILE-CHECK: <([^>]+)>/);
       const reply = file ? "Report ready. [Report](" + file[1] + ")" : quiet ? "[[no-update]]" : side ? "The side result is amber." : card ? "Card result: 42." : second ? "Second routine report: the docs are current." : routine ? "Routine report " + (++reports) + ": the build is green." : "Done.";
       const answerTurn = () => {
@@ -279,6 +283,10 @@ const answer = (message) => {
       }
       const calls = routine ? ${JSON.stringify(vaultSteps)} : second ? [
         { tool: "await_event", arguments: { note: "Report when the docs change." } },
+      ] : startsTask ? [
+        { tool: "start_task", arguments: { title: "Check the logs", brief: ${JSON.stringify(TASK_BRIEF_MARK)} + ": check the logs after the alert and report." } },
+      ] : briefed ? [
+        { tool: "await_event", arguments: { note: "Log check runs." } },
       ] : [];
       return callNext({ calls, finish, threadId: params.threadId, turnId });
     }
@@ -353,6 +361,7 @@ const report: {
   runStatuses?: string[];
   runMarkersInChat?: string[];
   waitInRoutineThread?: unknown[];
+  waitInStartedTask?: unknown;
   digestInNextTurn?: { marker: boolean; answers: string[] };
   chatRoutine?: { threads: number; answersInChat: number; runStatus: string };
   checks: { name: string; passed: boolean }[];
@@ -1808,6 +1817,24 @@ try {
   pass(
     "Importing the same history preserves the answer and its read status",
     (await recoveredReplies()).length === 1 && reportedOnce(),
+  );
+
+  await send(agent.id, `${TASK_START_MARK}: start a task that checks the logs.`, "chat turn that starts a task");
+  const briefTurn = await waitFor("the started task's first turn", () =>
+    fakeEntries().find((entry) => entry.method === "turn/start" && entry.text?.includes(TASK_BRIEF_MARK)),
+  );
+  const taskWait = await waitFor("the started task's wait result", () =>
+    fakeEntries().find(
+      (entry) => entry.method === "tool-result" && entry.tool === "await_event" && entry.turnId === briefTurn.turnId,
+    ),
+  );
+  const startedTask = agents.listTasks(agent.id).tasks.find((task) => task.title === "Check the logs");
+  report.waitInStartedTask = taskWait.result ?? taskWait.error ?? null;
+  pass(
+    "A side thread that the agent started can open a wait",
+    taskWait.result?.success === true &&
+      startedTask?.origin === "agent" &&
+      agents.listWaits(agent.id).waits.some((wait) => wait.note === "Log check runs."),
   );
   report.passed = true;
 } catch (error) {

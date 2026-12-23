@@ -425,7 +425,7 @@ It also records the topic and result of a contact form send, and whether a retur
 completed or was cancelled, for a plan, a license or the billing portal. The contact form message,
 name and email are not sent to analytics.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
-approval, queue, routine, workflow, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
+approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
@@ -443,7 +443,10 @@ such as Slack; channel events send no channel name. Message events can send the 
 attached files (image, document, spreadsheet, ZIP or other), never their names or types. For each
 webhook request that reaches the computer, the app records the kind of owner (agent, channel or
 workflow), the request format (OpenBot, Standard Webhooks or URL token), the result, the HTTP status, the body size and the times, at most 60 each minute; it
-never sends the URL, a route or delivery ID, the secret, the URL token, the event type or the body. Event properties are limited to metadata such as counts, result states, timing, provider,
+never sends the URL, a route or delivery ID, the secret, the URL token, the event type or the body.
+For your own Proactivity list on your server, the app records the kind of action, such as an alert,
+Done or Dismiss, with the kind of source, the topic, the attention level and a count. It never sends
+the text of an item, a name, a mailbox or a calendar, and it records nothing for joined members. Event properties are limited to metadata such as counts, result states, timing, provider,
 model, reasoning effort, application version, operating system, and coarse failure codes. Voice events
 send only lengths, times, counts, the chosen voice (for example `F1`), whether the server is local or
 remote, and whether speech recognition runs on the computer or in the cloud. They never send what
@@ -1447,6 +1450,10 @@ servers start selected. Each server stores your choice for your account. The Ser
 does not load saved messages or drafts. Turning a server off stops checks and alerts for
 you on that server. You stay connected. Your sources and saved items stay on the server.
 
+Each server also stores the attention level that you select for it: off, low, normal or high.
+The level changes the time and the number of the alerts. It does not change what the server reads
+or what it sends to a model provider.
+
 Choose topics in Settings > Proactivity. When you turn a topic off, its saved items stay on
 the server until they expire or you delete them.
 They stay out of the list, alerts and review prompts. The model still checks new messages for
@@ -1460,6 +1467,15 @@ It can ask the agent to help with the next step in its reply or check a conditio
 This instruction adds no reminder text, draft or message from another chat to the request.
 In a shared agent chat, people with access can read your messages and the agent's replies.
 They do not get your private list.
+
+When another agent delivers a result to your main chat, the server can review that result and the
+answer of your agent. OpenBot sends redacted excerpts of both to the model provider of your agent.
+This review can only close an open item. It cannot add an item.
+
+In a chat that only you can see, an agent can use a tool to read your open items and to close or
+snooze them. The agent's model provider then receives the items. The primary agent gets the items of
+all your agents on that server. Another agent gets only its own items. The tool does not work in a
+shared chat or when Proactivity is off.
 
 For standard checks, an agent can write to you in a main chat that only you can see.
 The queue stores a reference to your reminders without the plan text or drafts. OpenBot
@@ -1482,7 +1498,8 @@ private alert with no reminder text. You also get this alert if you change the p
 or account after the agent reviews a plan from chat. If the agent fails before it can reply,
 OpenBot can send the same private alert while the plan is still due.
 
-If you enable mail, OpenBot checks the selected mailbox and its Sent folder. The selected agent's
+If you enable mail, OpenBot checks each selected mailbox and its Sent folder. You select one agent
+for each mailbox. That agent's
 provider can receive excerpts of new mail that can need a reply. Your client shows masked mailbox names.
 If you give the agent a name, subject and deadline for a reply, the server can keep these
 details and a private draft with your follow-up. It compares new mail with the recipient
@@ -1491,10 +1508,18 @@ the check when it verifies a reply or reaches the deadline. The server can show 
 result and a draft in your private chat without a new model request. You can dismiss
 the follow-up or remove the mailbox to stop the check.
 
+If you enable a calendar, the server reads it through the Google Calendar or Outlook Calendar app
+that is connected to that server. It reads the events of the next two days, every two hours and
+when you ask for a check. It keeps the title, the start time and up to three guest names of a
+meeting with other people. It removes links from the title. It skips all-day, cancelled, declined
+and private events. The read uses no model. A check-in about a meeting sends the title, start time
+and guest names to the selected agent's model provider. The server removes a meeting one day after
+it starts. A read of Google Calendar counts as a Google app call of that server.
+
 If you enable GitHub, OpenBot checks
 the status of pull requests that you link. When you stop a check, the server keeps it for 7 days
-so that you can watch it again. When you turn GitHub off, the server removes them. Both sources require an account connection and permission
-to administer that server. Both are off by default.
+so that you can watch it again. When you turn GitHub off, the server removes them. Mail, calendars and GitHub require an account connection and permission
+to administer that server. All are off by default.
 
 The server keeps your Proactivity items, quoted text, drafts and source references in its SQLite database.
 For the primary agent, it can keep up to 60 dated message references for seven days.
@@ -1520,7 +1545,8 @@ Settings > Proactivity > Proactivity data.
 A Proactivity alert has no source text or draft.
 Other members do not get your list. A person with access to the server's database can read its data.
 OpenBot removes completed and dismissed items after 30 days. It can remove them earlier when the list
-is full. Pinned open items stay until you unpin or close them or remove their source. Other open
+is full. When you clear the list, the server keeps the cleared items for one day so that you can
+restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
 items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
 lose access to it, the server keeps that agent's items out of your list until the agent is
 available again. They still expire on their dates, and deletion of the agent removes them. Delete
@@ -2100,11 +2126,12 @@ Network traffic can also occur when:
   stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
   the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
-  a voice conversation. While the microphone records, or when a voice conversation turn ends, OpenBot streams the
-  audio and the chosen language to `api.elevenlabs.io` with the user's own API key, and receives the
-  text. Nothing else is sent: no conversation, file or agent instruction. ElevenLabs handles the
-  audio and the text under its own policy and the user's ElevenLabs plan. The local models send
-  nothing;
+  a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
+  language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
+  OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
+  request with the same key. In both cases it receives the text. Nothing else is sent: no
+  conversation, file or agent instruction. ElevenLabs handles the audio and the text under its own
+  policy and the user's ElevenLabs plan. The local models send nothing;
 - the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
   dictates or talks in a voice conversation. When the recording stops, or when a voice conversation turn ends,
   OpenBot sends the recorded audio, the chosen model and, when the user set one, the language to
@@ -2798,16 +2825,29 @@ as a shared team inbox.
 ## Agent suggestions during desktop setup
 
 When you connect ChatGPT, Claude or Gemini during desktop setup, OpenBot automatically checks
-the local history of Codex, Claude Code or Gemini for that provider. It uses this history to
-suggest three agents. The files can include work from other sign-ins under the same computer
+the local history of Codex, Claude Code or Gemini for that provider. The AI of that provider reads
+this history and writes the agents that OpenBot suggests. The files can include work from other sign-ins under the same computer
 account. OpenBot does not request online chat history.
 
-OpenBot uses up to 100 recent, distinct user prompts to identify common tasks and tools.
-It does this in memory. It does not import, save or send the prompts for this check.
-Only task categories, counts and recognized tool names go to the setup screen.
-All three boxes start clear. You can skip the suggestions. When you finish setup, OpenBot saves
+After you choose a plan and it is connected, OpenBot sends up to 100 recent, distinct user prompts to
+that provider in one request. The request includes at most the first 400 characters of each prompt
+and 24,000 characters in total. OpenBot first masks the secrets that it recognizes: known key formats
+and the secrets saved in OpenBot. Other private text in a prompt stays in the request. The request
+uses your plan. It includes prompts from other sign-ins under the same computer account. OpenBot
+does not send the prompts to its account service, to an endpoint that you added in OpenBot, to another
+provider or to analytics, and it does not import or save them. If you set another address for the
+provider, such as a company gateway in the settings of Claude Code, this request goes to that address,
+as the other requests to that provider do. If you choose the free models, OpenBot does not send this
+history. If you resume a setup that an earlier version started, OpenBot does not send it until you
+choose a plan again.
+
+OpenBot also compares the prompts with a fixed list of tasks and tools on this computer. It uses the
+result to suggest ready-made agents when the provider writes none. Only the suggested agents, task
+categories, counts and recognized tool names go to the setup screen.
+All boxes start clear. You can skip the suggestions. When you finish setup, OpenBot saves
 only the profiles you select on the workspace host. Their descriptions and instructions can
-include the tool names you saw. As with other agents, the provider can receive the instructions.
+describe the work and the tools in your history. As with other agents, the provider can receive the
+instructions.
 
 OpenBot also saves the name and the first tasks that you enter during setup. They go
 in the instructions of your OpenBot agent on the workspace host. The provider of that agent can

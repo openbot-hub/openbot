@@ -67,8 +67,11 @@ export class AgentWaits {
     return { agentId, waits: this.#store.list(agentId) };
   }
 
-  openInChat(agentId: string, taskId: string | null): boolean {
-    return this.#store.list(agentId).some((wait) => this.#requestChatOf(wait) === taskId);
+  openInChat(agentId: string, isChat: (taskId: string | null) => boolean): boolean {
+    return this.#store.list(agentId).some((wait) => {
+      const taskId = this.#requestChatOf(wait);
+      return taskId !== undefined && isChat(taskId);
+    });
   }
 
   servesDeliveries(agentId: string, deliveryIds: readonly string[]): boolean {

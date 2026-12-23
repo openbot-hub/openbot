@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "修复 {pull} 的检查",
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 检查失败。",
+  "status.agent.followUpsMeetingReason": "与会者：{people}",
   "status.agent.mcpToolApproval": "使用 {app} 应用：{tool}",
   "status.agent.mcpConsentAllowOnce": "允许一次",
   "status.agent.mcpConsentAllowOnceDetail": "允许 {name} 的这次请求。",
@@ -139,6 +140,7 @@ export const messages = {
   "status.agent.skillUsing": "正在调用技能 {name}…",
   "status.agent.backdropSetting": "正在更改背景…",
   "status.agent.dashboardUpdating": "正在更新仪表板…",
+  "status.agent.followUpsUpdating": "正在检查主动性…",
   "status.agent.widgetUpdating": "正在更新主屏幕小组件…",
   "status.agent.skillReading": "正在阅读技能…",
   "status.agent.toolStepFailed": "一个工具步骤失败；正在查看结果并决定下一步尝试什么…",
