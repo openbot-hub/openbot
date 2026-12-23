@@ -13,7 +13,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
-import { Agent } from "undici";
+import { Dispatcher, getGlobalDispatcher } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
@@ -65,7 +65,6 @@ const REQUEST_TOO_LARGE_CODE = -32000;
 const LEADING_REQUEST_ID =
   /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")/u;
 const TRAILING_REQUEST_ID = /,\s*"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")\s*\}\s*$/u;
-const largeUploads = new Agent({ headersTimeout: 0 });
 const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
 
@@ -878,6 +877,14 @@ function refusedRequestId(head: Buffer, tail: Buffer): JsonRpcId | undefined {
   }
 }
 
+class WithoutHeaderLimit extends Dispatcher {
+  override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
+    return getGlobalDispatcher().dispatch({ ...options, headersTimeout: 0 }, handler);
+  }
+}
+
+const withoutHeaderLimit = new WithoutHeaderLimit();
+
 const send = Effect.fn("McpOAuthProxy.send")(function* (
   target: McpOAuthProxyTarget,
   token: string,
@@ -905,7 +912,7 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
         method,
         headers,
         ...(body ? { body } : {}),
-        ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: largeUploads } : {}),
+        ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: withoutHeaderLimit } : {}),
         redirect: "manual",
       },
       controller,
