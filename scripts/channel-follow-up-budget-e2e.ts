@@ -22,7 +22,6 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-follow-up-budget-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
 const WAIT_MS = 5_000;
-const PARENT_CHANGED = "The parent request changed.";
 
 interface CaseReport {
   rootAssignmentCountBefore: number;
@@ -275,7 +274,7 @@ try {
     replyRoot.subtasks.map((task) => task.id),
   );
   assert.equal(report.cases.replyToRoot.rootAssignmentCountAfter, 0, "A follow-up to the lead kept the count.");
-  assert.deepEqual(report.cases.replyToRoot.subtaskErrors, [PARENT_CHANGED, PARENT_CHANGED]);
+  assert.deepEqual(report.cases.replyToRoot.subtaskErrors, [null, null]);
   settle(replyRoot.channelId);
 
   const replySubtask = await withSubtasks("Reply to a member", { assignmentCount: 5 });
@@ -314,7 +313,7 @@ try {
     routedTasks,
   );
   assert.equal(report.cases.leadRouting.rootAssignmentCountAfter, 0, "A routed follow-up kept the count.");
-  assert.deepEqual(report.cases.leadRouting.subtaskErrors, [PARENT_CHANGED, PARENT_CHANGED]);
+  assert.deepEqual(report.cases.leadRouting.subtaskErrors, [null, null]);
   settle(routed.channelId);
 
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });

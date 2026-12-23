@@ -68,7 +68,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   },
   {
     name: "channel_cancel",
-    description: `Cancel a run that you own when a person asks to drop that work. Give the taskId of its request message or of a subtask: the whole run ends, with its running and queued subtasks. Messages stay. Not for the run of your current task. ${PERSON_ONLY}`,
+    description: `Cancel a run that you own when a person asks you to drop that work. Give the taskId of its request message or of a subtask: the whole run ends. In your current task, give the taskId of a part you gave out: only that one part ends. ${PERSON_ONLY}`,
     shape: { taskId: z.string().min(1).max(INPUT_LIMITS.identifier) },
   },
   {

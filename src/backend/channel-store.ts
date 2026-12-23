@@ -161,6 +161,7 @@ export interface ChannelAssignment {
   agentId: string;
   taskRevision: number;
   requestMessageId: string | null;
+  steeredRequestMessageId?: string;
   resources: string[];
   deliveryId: string | null;
   turnId: string | null;
@@ -880,9 +881,11 @@ export class ChannelStore {
       for (const id of assignment.awaitedTaskIds) read.set(id, order);
       readAt.set(assignment.taskId, read);
     });
+    const cancelled = new Set(tasks.filter(({ state }) => state === "cancelled").map(({ id }) => id));
     return tasks.map((task) => {
       if (task.state !== "waiting") return task;
       const seenDependencies = task.dependencies.filter((id) => {
+        if (cancelled.has(id)) return true;
         const at = readAt.get(task.id)?.get(id);
         return at !== undefined && (started.get(id) ?? -1) < at;
       });
@@ -1720,6 +1723,9 @@ function decodeAssignment(value: unknown): ChannelAssignment {
     agentId: value.agentId,
     taskRevision: value.taskRevision,
     requestMessageId: typeof value.requestMessageId === "string" ? value.requestMessageId : null,
+    ...(typeof value.steeredRequestMessageId === "string"
+      ? { steeredRequestMessageId: value.steeredRequestMessageId }
+      : {}),
     resources: Array.isArray(value.resources) && value.resources.every(isString) ? value.resources : ["host"],
     awaitedTaskIds: value.awaitedTaskIds,
     pendingRevision: value.pendingRevision,

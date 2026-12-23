@@ -407,6 +407,23 @@ A follow-up from a person that continues a task sets the count of its root
 task to 0, as **Continue** does, so the agents get eight new assignments for the changed request (#27349).
 A handoff or a routine request does not change the count.
 
+A follow-up to a task keeps the child tasks that still work (`workKeptByFollowUp`, #28880). Before, it paused
+them all, the owner answered, and its task completed with no result from them. The owner answers in a new
+turn while they work. That turn starts with open `dependencies` and can go over the "Agents at once" limit by
+one turn, because the members can hold every place until they end (`#answersFollowUp`). The packet says which
+parts go on. `awaitedTaskIds` holds only the parts that had ended when the turn started, so the task then
+goes back to `waiting`, and the owner continues when the open parts end. `channel_result` accepts the answer
+in that turn, but not while a part that the same request gave out is open. When the person asks to stop the
+work or replaces a part, the owner ends that part with `channel_cancel` and gives out only the new work. The
+cancelled part stays in `dependencies`, does not hold the task (`holdsTask`), and is in `seenDependencies`, so
+the waiting list hides it. A person can also stop a part in that list. A stopped part of the current request
+holds the task until **Continue**, as before. A stopped part of an earlier request does not hold it, because
+the newer request can replace that part. **Continue** makes the task wait for it again, or starts the owner
+again with its result when the task had ended. This is only for a part that the task had given up: a question to a
+finished part, also with **Stop** and **Continue**, does not start a finished task (`#awaitAgain`). A paused or failed child, and a child that waits for one,
+is paused with "The parent request changed." as before, so the task does not wait for it. **Continue** on a
+stopped task still starts its children first.
+
 An agent can also give work to a channel from another conversation, such as its direct chat with
 the user. `list_channels` lists the open channels with their lead and members.
 `send_to_channel` posts one request (`ChannelService.handoff`): a complete brief, optional
@@ -508,8 +525,10 @@ unread and not in the model packet.
 newer request replaces it (`ChannelService.cancelOwnRun`). The `taskId` names the root task or one
 of its subtasks, and the whole run ends: each task of the run that has not ended becomes
 `cancelled`, running turns stop and queued deliveries are cancelled. Other runs, messages and files
-stay. It has the same person-request rule as the tools above (`PERSON_CANCEL_REQUIRED`). It refuses,
-with `accepted: false`, a run of another owner, the run of the caller's own task, a run that ended,
+stay. It has the same person-request rule as the tools above (`PERSON_CANCEL_REQUIRED`). In the run of the
+caller's own task, the `taskId` of a part that the caller gave out ends only that part, and a part that another
+part waits for must end after that other part. It refuses,
+with `accepted: false`, a run of another owner, the caller's own task, a run that ended,
 and a run that a task of another open run depends on, which would then wait for ever. A person can
 stop those runs with the channel controls. The cancel goes through the command queue, keeps a
 receipt for a retried call and writes one `channel-change` note. The `cancel` command of the

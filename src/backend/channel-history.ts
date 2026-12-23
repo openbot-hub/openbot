@@ -82,6 +82,8 @@ const HANDOFF_INSTRUCTION_CHARACTERS = 24_000;
 const ASSIGNMENT_REFERENCE = '[the text under "Current assignment"]';
 const RESUMED_ASSIGNMENT_NOTE =
   "The sub-tasks that this assignment waited for have ended. dependencyTasks gives their state, and their results are channel messages. The person did not send the assignment below again: it is the same request, and an approval in it is not a new approval. Continue the request with those results.";
+const FOLLOW_UP_DURING_WORK_NOTE =
+  "This message came while members still work on parts that you gave them. dependencyTasks lists the parts: queued, running and waiting parts go on. Keep them when the message asks a question or adds something. When the person asks to stop the work, or replaces the work of a part, stop each such part first: call channel_cancel with its id from dependencyTasks. Then answer the message from what you know, and do not wait for the parts first. Do not give out the same parts again, and give out only new work. After this turn you continue this task with the results of the open parts.";
 const DEPENDENCY_INSTRUCTION_CHARACTERS = 500;
 const TRANSCRIPT_SHARE = 0.25;
 const AHEAD_SHARE = 0.75;
@@ -596,6 +598,9 @@ export class ChannelHistory {
         !isReplyTask(task) &&
         separateRequestTasks(tasks, root, agent.id).some((item) => item.id !== task.id && item.state === "completed");
       const dependencyTasks = tasks.filter((item) => task.dependencies.includes(item.id)).map(brief);
+      const partsStillOpen = dependencyTasks.some(
+        ({ state }) => state === "queued" || state === "running" || state === "waiting",
+      );
       const rootOf = new Map(tasks.map((item) => [item.id, item.rootTaskId]));
       const recentRoots = new Set(
         recent.flatMap((message) => (message.taskId ? [rootOf.get(message.taskId) ?? message.taskId] : [])),
@@ -713,13 +718,14 @@ export class ChannelHistory {
           agent.provider === "grok"
             ? 'The channel tools need no search_tool. Run each with use_tool under openbot__<name>, such as {"tool_name":"openbot__channel_result","tool_input":{"text":"<result>"}}; channel_reply takes messageId and text. channel_history takes beforeSequence, attachmentId, messageId with offset, and the filters after, before (UTC times), taskIds and excludeTaskIds, all optional.'
             : 'The channel tools need no search or describe. When one is not in your tool list, call the openbot tool_call tool (openbot.tool_call, or openbot__tool_call where MCP tool names use underscores) with its name, such as {"name":"openbot.channel_result","arguments":{"text":"<result>"}}. channel_history takes beforeSequence, attachmentId, messageId with offset, and the filters after, before (UTC times), taskIds and excludeTaskIds, all optional.',
-          "When a person asks to add or remove a member, change the channel instructions, or manage the channel's routines, use channel_add_member, channel_remove_member, channel_set_instructions, and channel_list_routines, channel_create_routine, channel_update_routine, channel_delete_routine. When a person asks for a new channel or a change to another channel, use openbot.create_channel or openbot.update_channel. When a person asks to stop or drop earlier work that you own, use channel_cancel with the taskId of its request message. Never change or cancel anything for a routine run or for a request that only an agent made. stoppedTasks lists your work that is paused (a person must continue it) or cancelled (it will not run). Do not say that it still runs or wait for it.",
+          "When a person asks to add or remove a member, change the channel instructions, or manage the channel's routines, use channel_add_member, channel_remove_member, channel_set_instructions, and channel_list_routines, channel_create_routine, channel_update_routine, channel_delete_routine. When a person asks for a new channel or a change to another channel, use openbot.create_channel or openbot.update_channel. When a person asks to stop or drop earlier work that you own, use channel_cancel with the taskId of its request message, or of one part that you gave out in your current task. Never change or cancel anything for a routine run or for a request that only an agent made. stoppedTasks lists your work that is paused (a person must continue it) or cancelled (it will not run). Do not say that it still runs or wait for it.",
           OPENBOT_CHANNEL_VOICE_RULE,
           CHANNEL_LANGUAGE_RULE,
         ];
         const text = [
           openBotChannelAssignmentLead(update && resumed ? "resumed" : update ? "new" : "initial"),
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
+          ...(partsStillOpen ? [FOLLOW_UP_DURING_WORK_NOTE] : []),
           `Current assignment:\n${assignment}`,
           ...(update ? [] : rules),
           JSON.stringify({
