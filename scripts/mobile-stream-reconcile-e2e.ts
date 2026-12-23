@@ -2,7 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
+import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
+import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
 import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/stream-reveal-pool";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
 import { MobileConversationStore } from "../apps/mobile/src/features/workspace/model/conversation-store";
@@ -636,8 +638,91 @@ async function failedLoadOfAnEndedConnection() {
   unsubscribe();
 }
 
+function notificationCopies() {
+  const reply: ConversationMessage = {
+    id: REPLY,
+    turnId: TURN,
+    author: "assistant",
+    source: "assistant",
+    text: "Once upon a time there was a fox.",
+    createdAt: CREATED_AT,
+    status: "completed",
+  };
+  const saved = (activeTurnId: string | null, messages: ConversationMessage[]) => {
+    const store = new MobileConversationStore(createFrames().schedule);
+    store.restore(
+      decodeConversationPage({
+        agentId: AGENT,
+        threadId: THREAD,
+        revision: 1,
+        activeTurnId,
+        messages,
+        references: {},
+        pageInfo: { hasOlder: false, olderCursor: null },
+      }),
+    );
+    return store;
+  };
+  const notify = (store: MobileConversationStore, truncated: boolean) =>
+    store.applyPushPreview({
+      agentId: AGENT,
+      threadId: THREAD,
+      messageId: REPLY,
+      text: "Once upon a time…",
+      createdAt: CREATED_AT,
+      ...(truncated ? { truncated } : {}),
+    });
+  const shown = (store: MobileConversationStore) => {
+    const conversation = store.get(AGENT);
+    const rows = projectChatMessages(conversation?.messages ?? []);
+    const last = rows.at(-1);
+    return {
+      works: savedChatWorks(rows, conversation?.activeTurnId ?? null),
+      body: last?.kind === "message" ? last.body : null,
+      streaming: last?.kind === "message" && last.streaming,
+    };
+  };
+
+  for (const activeTurnId of [null, TURN]) {
+    const store = saved(activeTurnId, [userMessage]);
+    notify(store, true);
+    const copy = shown(store);
+    const name = activeTurnId ? "a chat saved during the turn" : "a saved chat";
+    check(`notification copy: a shortened reply in ${name} shows no work`, !copy.works, copy);
+    check(`notification copy: a shortened reply in ${name} stays incomplete`, copy.streaming, copy);
+    check(
+      `notification copy: the saved page of ${name} does not keep the copy`,
+      store.cachedPage(AGENT)?.messages.length === 1,
+    );
+    store.applyPage({
+      agentId: AGENT,
+      threadId: THREAD,
+      revision: 2,
+      activeTurnId: null,
+      messages: [userMessage, reply],
+      references: {},
+      pageInfo: { hasOlder: false, olderCursor: null },
+    });
+    const loaded = shown(store);
+    check(
+      `notification copy: the full reply replaces the copy in ${name}`,
+      loaded.body === reply.text && !loaded.streaming && !loaded.works,
+      loaded,
+    );
+  }
+  const whole = saved(null, [userMessage]);
+  notify(whole, false);
+  check("notification copy: a whole reply is complete", !shown(whole).works && !shown(whole).streaming);
+  check(
+    "a chat saved during a reply still shows work",
+    shown(saved(TURN, [userMessage, { ...reply, status: "streaming" }])).works,
+  );
+  check("a chat saved before the first word still shows work", shown(saved(TURN, [userMessage])).works);
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
+  notificationCopies();
   await refreshSavedHistory();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();

@@ -577,6 +577,7 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_ROUTES,
   type LiveVoiceEvent,
   liveVoiceEvent,
@@ -758,6 +759,12 @@ import {
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
+import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
+import {
+  ROUTINE_RECOVERY_CAPABILITY,
+  ROUTINE_RECOVERY_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -1967,7 +1974,24 @@ const fakeEvents: HostEventsApi = {
     }),
   sendTestEvent: notInThisCheck,
   listActivity: notInThisCheck,
-  listRoutineRuns: notInThisCheck,
+  listRoutineRuns: ({ routineId }) =>
+    Effect.succeed([
+      {
+        id: "run-quiet",
+        routineId,
+        triggerId: "trigger-ada",
+        kind: "scheduled",
+        scheduledFor: "2026-12-22T08:00:00.000Z",
+        routineName: "Pickup scan",
+        instruction: "Send nothing when nothing is new.",
+        status: "succeeded",
+        error: null,
+        quiet: true,
+        createdAt: "2026-12-22T08:00:00.000Z",
+        updatedAt: "2026-12-22T08:01:00.000Z",
+        deliveryId: "delivery-quiet",
+      },
+    ]),
   getWebhookDomain: () => Effect.sync(() => ({ domain: fakeWebhookDomain })),
   setWebhookDomain: (input) =>
     Effect.sync(() => {
@@ -22010,6 +22034,33 @@ try {
   }
 
   {
+    const listRuns = (capabilities: string[]) =>
+      call("POST", ROUTINE_RECOVERY_ROUTES.listRuns, {
+        token: adaToken,
+        json: { owner: { kind: "agent", id: "agent-ada" }, routineId: "routine-ada", limit: 10 },
+        capabilities,
+      });
+    const current = await listRuns([ROUTINE_RECOVERY_CAPABILITY, ROUTINE_QUIET_RUNS_CAPABILITY]);
+    const older = await listRuns([ROUTINE_RECOVERY_CAPABILITY]);
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const olderPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const [currentRun] = decodeEventRoutineRuns(current.body);
+    const [olderRun] = decodeEventRoutineRuns(older.body);
+    check(
+      "the run history says that a run had nothing new only to a client with routine-quiet-runs-v1",
+      current.status === 200 &&
+        older.status === 200 &&
+        currentRun?.quiet === true &&
+        olderRun !== undefined &&
+        !("quiet" in olderRun) &&
+        isDeepStrictEqual({ ...olderRun, quiet: true }, currentRun) &&
+        list(field(compatibility.body, "capabilities")).includes(ROUTINE_QUIET_RUNS_CAPABILITY) &&
+        !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_QUIET_RUNS_CAPABILITY),
+      [summary(current), summary(older)],
+    );
+  }
+
+  {
     const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_PAUSE_REASONS_CAPABILITY];
     const saves = () => [...callsOf("updateRoutine"), ...callsOf("saveRoutineRecord")];
     const savesBefore = saves().length;
@@ -23234,6 +23285,37 @@ try {
           false,
         ]),
       [summary(noSignIn), callsOf("startLiveVoice").at(-1)],
+    );
+    const v10 = {
+      capabilities: [LIVE_VOICE_CAPABILITY, LIVE_VOICE_MODEL_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const startsBeforeModel = starts();
+    const wrongModel = await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-6.3-astra" },
+    });
+    const startsAfterWrongModel = starts();
+    await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+    });
+    check(
+      "a member starts live voice with a GPT-Live model, a protocol 9 peer does not see the choice, and another model starts no voice (#37766)",
+      list(field(current.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        wrongModel.status === 400 &&
+        startsAfterWrongModel === startsBeforeModel &&
+        isDeepStrictEqual(callsOf("startLiveVoice").at(-1), [
+          { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+          null,
+          bobId,
+          bobId,
+          false,
+        ]),
+      [summary(wrongModel), callsOf("startLiveVoice").at(-1)],
     );
     const codexFailed = await call("POST", LIVE_VOICE_ROUTES.start, {
       token: bobToken,

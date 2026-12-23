@@ -250,6 +250,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Su questo computer Codex usa un altro fornitore di modelli, e quel fornitore non usa un accesso a ChatGPT o una chiave API di OpenAI. Gli agenti ChatGPT possono già usare quel fornitore. Per usare il tuo account ChatGPT, reimposta OpenAI come fornitore di modelli di Codex.",
   "error.provider.signInExpired": "L'accesso a {provider} è scaduto. Accedi di nuovo per continuare.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude non può rinnovare l'accesso perché la sua cartella {path} non è disponibile. Collega l'unità che contiene questa cartella o rinomina il collegamento così che Claude possa creare una nuova cartella. Poi riprova.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude non può rinnovare l'accesso perché non può scrivere nella sua cartella {path}. Concedi al tuo account utente l'accesso in scrittura a questa cartella, poi invia di nuovo il messaggio.",
   "error.provider.cliActivateFailed": "Attivazione della CLI gestita non riuscita.",
   "error.provider.noMainlandChinaSignIn": "{provider} non ha un accesso per la Cina continentale.",
   "error.provider.cliNewVersionNotStarted": "La nuova versione non si è avviata.",
@@ -377,6 +381,8 @@ export const messages = {
     "{provider} ha eseguito alcuni passaggi, poi ha chiuso il turno senza risposta. Chiedi all'agente cosa ha fatto prima di inviare di nuovo la stessa richiesta.",
   "error.provider.stepsWithoutAnswer":
     "{provider} ha eseguito alcuni passaggi, ma non ha risposto. Chiedi all'agente cosa ha fatto prima di riprovare.",
+  "error.provider.routineNoReport":
+    "{provider} ha eseguito alcuni passaggi, ma non ha inviato alcun report. Apri l'esecuzione per vedere cosa ha fatto l'agente prima di eseguire di nuovo la routine.",
   "error.provider.acpRefusedNoReason": "{provider} si è fermato senza risposta. Invia di nuovo il messaggio.",
   "error.provider.channelNoAnswer":
     "{provider} ha terminato il turno senza risposta. Nel canale, fai clic su Continua per eseguire di nuovo l'attività, o su Riassegna per darla a un altro membro.",
@@ -595,6 +601,8 @@ export const messages = {
     "OpenCode ha rifiutato la richiesta senza indicarne la causa. Può succedere in una chat lunga o dopo un cambio di modello. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello o un impegno minore.",
   "error.provider.opencodeInputRefused":
     "Il modello ha rifiutato il contenuto di questa chat senza indicarne la causa. Può dipendere da un file nella chat, come un PDF o un’immagine. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Invia di nuovo il messaggio senza il file, oppure scegli un altro modello.",
+  "error.provider.opencodeImageRequestCancelled":
+    "Il fornitore del modello ha interrotto la richiesta con la tua immagine senza indicarne la causa. OpenBot continua questa chat senza l’immagine. Invia di nuovo il messaggio senza l’immagine, oppure scegli un modello che può leggere le immagini.",
   "error.provider.opencodeCompactionFailed":
     "Il modello non è riuscito a riassumere questa chat lunga per liberare spazio nella finestra di contesto. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Riprova. Se l’errore continua, scegli un modello più potente.",
   "error.provider.museMcpStartupFault":

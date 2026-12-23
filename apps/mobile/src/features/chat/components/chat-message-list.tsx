@@ -162,7 +162,7 @@ import {
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
 import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
-import { isStreamingReply } from "../model/reply-reveal";
+import { isReplyInProgress, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
@@ -2756,7 +2756,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     );
     const replying = messages.some(
       (message) =>
-        isStreamingReply(message) &&
+        isReplyInProgress(message) &&
         message.kind === "message" &&
         message.body.trim() &&
         (!activity?.agentId || !message.speaker || message.speaker.id === activity.agentId),
@@ -2807,8 +2807,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     const turnId = activity?.turnId ?? activeTurnId;
     const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
     const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
-    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
-      return null;
+    if (!(activity || sending || awaitingTurn || savedChatWorks(messages, activeTurnId) || pendingReveal)) return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,

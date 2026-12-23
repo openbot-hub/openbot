@@ -676,6 +676,7 @@ export interface SpeechSettings {
   speed: SpeechSpeed;
   codexLive: boolean;
   codexLiveVoice: CodexLiveVoice | null;
+  codexLiveModel: CodexLiveModel | null;
   geminiLive: boolean;
   turnPauseMs: VoiceTurnPause;
 }
@@ -689,6 +690,7 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   speed: 1,
   codexLive: false,
   codexLiveVoice: null,
+  codexLiveModel: null,
   geminiLive: false,
   turnPauseMs: 1_500,
 };
@@ -721,6 +723,13 @@ export const CODEX_LIVE_VOICES = [
   "viola",
 ] as const;
 export type CodexLiveVoice = (typeof CODEX_LIVE_VOICES)[number];
+
+export const CODEX_LIVE_MODELS = ["gpt-live-1.2"] as const;
+export type CodexLiveModel = (typeof CODEX_LIVE_MODELS)[number];
+
+export const CODEX_LIVE_MODEL_NAMES = {
+  "gpt-live-1.2": "GPT-Live-1.2",
+} as const satisfies Record<CodexLiveModel, string>;
 
 export interface VoiceLiveStart {
   agentId: string;
@@ -832,6 +841,10 @@ export function isXaiSpeechVoice(value: unknown): value is XaiSpeechVoice {
 
 export function isCodexLiveVoice(value: unknown): value is CodexLiveVoice {
   return isOneOf(CODEX_LIVE_VOICES, value);
+}
+
+export function isCodexLiveModel(value: unknown): value is CodexLiveModel {
+  return isOneOf(CODEX_LIVE_MODELS, value);
 }
 
 export function isSpeechSpeed(value: unknown): value is SpeechSpeed {
