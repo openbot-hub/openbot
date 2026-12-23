@@ -139,8 +139,10 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
   const ownerId = untrack(() => conversationOwnerId(props));
-  const shownKind = (): VoiceConversationKind | null =>
-    ownerId && controller.voiceSessions.ownVoice(ownerId) ? "transcribed" : kind();
+  const usesOwnVoice = createMemo<boolean>(
+    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId)),
+  );
+  const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
     void chooseVoiceKind(server, codexReady, ports).then(setKind, () =>
       setKind(ports.codex ? "codex-live" : "transcribed"),
