@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit } from "effect";
-import { type Session, session, type WebContents, webContents } from "electron";
+import { type DownloadItem, type Event, type Session, session, type WebContents, webContents } from "electron";
 
 const logger = createOpenBotLogger("private-session-pool");
 const PAGE_CLOSE_WAIT_MS = 5_000;
@@ -20,6 +20,14 @@ const pageDestroyed = (contents: WebContents) =>
       contents.off("destroyed", done);
     });
   });
+
+function trackDownload(downloads: Set<DownloadItem>, event: Event, item: DownloadItem): void {
+  downloads.add(item);
+  item.once("done", () => downloads.delete(item));
+  queueMicrotask(() => {
+    if (event.defaultPrevented) downloads.delete(item);
+  });
+}
 
 async function flushTlsTickets(target: Session): Promise<void> {
   target.setSSLConfig({ minVersion: "tls1.3" });
@@ -52,7 +60,7 @@ const wipe = (target: Session) =>
 
 export class PrivateSessionPool {
   readonly #name: string;
-  readonly #used = new Set<Session>();
+  readonly #used = new Map<Session, Set<DownloadItem>>();
   readonly #wiped: Session[] = [];
 
   constructor(name: string) {
@@ -61,7 +69,9 @@ export class PrivateSessionPool {
 
   take(): Session {
     const taken = this.#wiped.pop() ?? session.fromPartition(`${this.#name}-${randomUUID()}`, { cache: false });
-    this.#used.add(taken);
+    const downloads = new Set<DownloadItem>();
+    this.#used.set(taken, downloads);
+    taken.on("will-download", (event, item) => trackDownload(downloads, event, item));
     return taken;
   }
 
@@ -70,11 +80,18 @@ export class PrivateSessionPool {
     target: Session,
     closingPages: readonly WebContents[],
   ) {
-    if (!this.#used.has(target)) return;
+    const downloads = this.#used.get(target);
+    if (!downloads) return;
     yield* Effect.forEach(closingPages, pageDestroyed, { concurrency: "unbounded", discard: true }).pipe(
       Effect.timeoutOption(PAGE_CLOSE_WAIT_MS),
     );
     if (openSessionPages(target).length > 0) {
+      yield* Effect.tryPromise(() => target.clearStorageData()).pipe(Effect.ignore);
+      return;
+    }
+    const [active] = downloads;
+    if (active) {
+      active.once("done", () => Effect.runFork(this.release(target, [])));
       yield* Effect.tryPromise(() => target.clearStorageData()).pipe(Effect.ignore);
       return;
     }

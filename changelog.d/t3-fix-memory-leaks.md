@@ -10,5 +10,4 @@
 - The web client releases the memory of saved files and of sent pictures. Before, it kept them until
   you closed the page.
 - Private browser tabs, sign-in windows and human check windows release their memory when they close.
-  Before, each one kept about 1 MB until OpenBot closed. A download that is not finished in a private
-  tab stops when you close the tab.
+  Before, each one kept about 1 MB until OpenBot closed.

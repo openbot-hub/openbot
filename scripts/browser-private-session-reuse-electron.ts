@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 import { promisify } from "node:util";
 import { redactText } from "@openbot/logging";
-import { app, BrowserWindow, type Session, type WebContents, webContents } from "electron";
+import { app, BrowserWindow, type DownloadItem, type Session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { PrivateSessionPool } from "../src/backend/private-session-pool";
@@ -29,6 +29,7 @@ const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const USES = 12;
+const SLOW_FILE_BYTES = 200_000;
 const SITE = "site.probe.test";
 app.commandLine.appendSwitch("host-resolver-rules", `MAP ${SITE} 127.0.0.1`);
 
@@ -48,8 +49,11 @@ interface SeenRequest {
 }
 
 const NO_DATA: PageData = { cookie: "", local: null, caches: 0, databases: 0, workers: 0 };
-const observed: { sessions: Record<string, number>; oldWipe?: unknown; fullWipe?: unknown } = { sessions: {} };
+const observed: { sessions: Record<string, number>; closeMs?: number[]; oldWipe?: unknown; fullWipe?: unknown } = {
+  sessions: {},
+};
 let seen: SeenRequest[] = [];
+let finishSlowFile: (() => void) | undefined;
 
 const page = `<!doctype html><meta charset="utf-8"><title>Site</title><script>
 window.found = (async () => ({
@@ -85,6 +89,14 @@ function site(request: IncomingMessage, response: ServerResponse): void {
   if (path === "/worker.js") {
     response.setHeader("Content-Type", "text/javascript");
     response.end("self.addEventListener('install', () => self.skipWaiting());");
+    return;
+  }
+  if (path === "/slow-file") {
+    response.setHeader("Content-Type", "application/octet-stream");
+    response.setHeader("Content-Disposition", "attachment; filename=slow.bin");
+    response.setHeader("Content-Length", SLOW_FILE_BYTES);
+    response.write(Buffer.alloc(SLOW_FILE_BYTES / 2, 1));
+    finishSlowFile = () => response.end(Buffer.alloc(SLOW_FILE_BYTES / 2, 2));
     return;
   }
   if (path === "/protected" && !request.headers.authorization) {
@@ -142,6 +154,41 @@ async function main(): Promise<void> {
     await runCauseEffect(host.close(second.id));
     recordCases("open-private-tabs-stay-apart");
 
+    const downloading = await privatePage(host, `${origin}/`);
+    const downloadSession = downloading.contents.session;
+    await downloading.contents.executeJavaScript("window.mark()");
+    const started = once(downloadSession, "will-download");
+    downloading.contents.downloadURL(`${origin}/slow-file`);
+    const item: DownloadItem = (await started)[1];
+    await runCauseEffect(host.close(downloading.id));
+    assert.equal(item.getState(), "progressing", "The download stopped when its private tab closed.");
+    assert.equal((await downloadSession.cookies.get({})).length, 0);
+    const during = await privatePage(host, `${origin}/`);
+    assert.notEqual(during.contents.session, downloadSession, "A session with a download was given again.");
+    const saved = item.getSavePath();
+    const wipedAfterDownload = lastWipeStep(downloadSession);
+    const done = once(item, "done");
+    assert(finishSlowFile);
+    finishSlowFile();
+    assert.equal((await done)[1], "completed");
+    assert.equal((await readFile(saved)).length, SLOW_FILE_BYTES);
+    await wipedAfterDownload;
+    const after = await privatePage(host, `${origin}/`);
+    assert.equal(after.contents.session, downloadSession, "The session of an ended download was not used again.");
+    assert.deepEqual(await marks(after.contents), NO_DATA);
+    await runCauseEffect(host.close(after.id));
+    await runCauseEffect(host.close(during.id));
+    recordCases("download-continues-after-private-tab-closes");
+
+    const closeMs: number[] = [];
+    for (let index = 0; index < USES; index += 1) {
+      const tab = await privatePage(host, `${origin}/`);
+      const from = performance.now();
+      await runCauseEffect(host.close(tab.id));
+      closeMs.push(Math.round(performance.now() - from));
+    }
+    observed.closeMs = closeMs;
+
     const privateSessions = new Set<Session>();
     const collectSession = (created: Session) => privateSessions.add(created);
     app.on("session-created", collectSession);
@@ -160,7 +207,7 @@ async function main(): Promise<void> {
       await loaded(contents);
       assert.equal(contents.session.isPersistent(), false);
       assert.equal(contents.session.cookies.listenerCount("changed"), 1);
-      assert.equal(contents.session.listenerCount("will-download"), 1);
+      assert.equal(contents.session.listenerCount("will-download"), 2);
       await visit(contents);
       await runCauseEffect(signIns.discard());
       await opened;
