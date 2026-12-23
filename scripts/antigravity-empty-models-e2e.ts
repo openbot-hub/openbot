@@ -73,6 +73,7 @@ interface Report {
   alwaysEmpty?: StartResult;
   reasons?: Record<string, StartResult>;
   connectRefused?: ConnectResult;
+  connectRefusedAfterStartLimit?: ConnectResult;
   connectUnverified?: ConnectResult;
 }
 
@@ -110,7 +111,7 @@ async function startAntigravity(
   return { sessions, models: [], error: cause instanceof Error ? cause.message : String(cause) };
 }
 
-async function connectAfter(name: string, failure: string): Promise<ConnectResult> {
+async function connectAfter(name: string, failure: string, failedStarts = 1): Promise<ConnectResult> {
   const folder = join(root, name);
   const executable = join(folder, "bin", "antigravity");
   const failureFile = join(root, `${name}.failures`);
@@ -157,6 +158,8 @@ async function connectAfter(name: string, failure: string): Promise<ConnectResul
   const steps = async () => (await readFile(signInLog, "utf8").catch(() => "")).split("\n").filter(Boolean);
   try {
     await runCauseEffect(runtime.start());
+    for (let start = 1; start < failedStarts; start += 1)
+      await runCauseEffect(runtime.ensureProvider("antigravity").pipe(Effect.ignore));
     const before = runtime.status().providers?.find((row) => row.id === "antigravity")?.message;
     await runCauseEffect(runtime.connectProvider("antigravity", () => Promise.resolve()));
     await waitForProvider("the Google sign-in to start", async () => (await steps()).includes("authenticate"));
@@ -206,6 +209,13 @@ try {
     report.connectRefused.steps,
     ["logout", "authenticate"],
     "Connect ends the refused sign-in, so the user can choose a different Google account.",
+  );
+
+  report.connectRefusedAfterStartLimit = await connectAfter("connect-refused-start-limit", REFUSED, 4);
+  assert.deepEqual(
+    report.connectRefusedAfterStartLimit,
+    report.connectRefused,
+    "The reason and the new sign-in stay after the start limit.",
   );
 
   report.connectUnverified = await connectAfter("connect-unverified", VERIFY);

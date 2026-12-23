@@ -1599,7 +1599,7 @@ verification request wins, then another `PERMISSION_DENIED (code 403)`. The netw
 failure in each such line. A 401, a 503, an unknown line or no line keeps `error.provider.geminiNoModels`.
 No log text or link reaches the user. `authenticate` accepts a saved sign-in without a page, so Connect signs
 out first when Google refuses the account. The user can then choose a different one. An account that needs
-verification keeps its sign-in. `scripts/antigravity-empty-models-e2e.ts` checks each case.
+verification keeps its sign-in. Both texts stay after the start limit (`keepsStartReason`). `scripts/antigravity-empty-models-e2e.ts` checks each case.
 
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
