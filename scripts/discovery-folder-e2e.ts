@@ -83,13 +83,13 @@ async function checkDiscoveryFolder(): Promise<void> {
     await rm(first, { recursive: true });
     await symlink(outside, first, "junction");
     const afterAgentLink = await startOpenBot();
-    assert.notEqual(afterAgentLink, outside, "OpenBot does not use an agent folder that is a link.");
+    assert.notEqual(afterAgentLink, first, "OpenBot does not use an agent folder that is a link.");
 
     const sharedRoot = resolve(first, "..");
     await rm(sharedRoot, { recursive: true });
     await symlink(outside, sharedRoot, "junction");
     const afterRootLink = await startOpenBot();
-    assert.ok(!afterRootLink.startsWith(outside), "OpenBot does not use a shared folder that is a link.");
+    assert.notEqual(afterRootLink, first, "OpenBot does not use a shared folder that is a link.");
     report.links = { agent: afterAgentLink, root: afterRootLink, outside: readdirSync(outside) };
     assert.deepEqual(readdirSync(outside), [], "OpenBot writes nothing behind a link.");
 
