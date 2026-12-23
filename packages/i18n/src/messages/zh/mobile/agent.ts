@@ -154,8 +154,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "此主机不支持技能。请在主机上更新 OpenBot。",
   "mobile.agent.info.noSkills": "暂无技能。",
   "mobile.agent.info.skillsManaged": "此智能体的技能在主机上管理。",
-  "mobile.agent.info.skillsAddOnComputer":
-    "点 + 可与此智能体一起创建技能。市场中的技能请在电脑上的 OpenBot 或网页应用中添加。",
+  "mobile.agent.info.skillsAddInMarketplace": "点 + 可与此智能体一起创建技能。其他技能请从市场添加。",
   "mobile.agent.info.filesUnsupported": "此主机不支持文件管理。请在主机上更新 OpenBot。",
   "mobile.agent.info.memoryGone": "此记忆已不可用。",
   "mobile.agent.info.routineGone": "此自动化任务已不可用。",
@@ -409,7 +408,7 @@ export const messages = {
   "mobile.agent.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },
   "mobile.agent.backupModels.intro": "如果 {model} 在 {name} 开始输出之前就用完了额度，{name} 会询问你要用哪个模型。",
   "mobile.agent.backupModels.introAutomatic":
-    "如果 {model} 用完了额度或达到支出上限，{name} 会按顺序切换到第一个可用模型。如果 {model} 在 {name} 开始输出之前出现服务商错误，{name} 也会切换。",
+    "如果 {model} 用完了额度或达到支出上限，{name} 会按顺序切换到第一个可用模型。如果 {model} 出现服务商错误，{name} 也可能会切换。",
   "mobile.agent.backupModels.ask": "切换前询问",
   "mobile.agent.backupModels.order": "顺序",
   "mobile.agent.backupModels.empty": "未设置顺序。{name} 会列出每个可用模型供你选择。",

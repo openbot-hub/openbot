@@ -97,6 +97,16 @@ export const messages = {
     "O modelo está no limite da capacidade. O provedor vai tentar de novo em alguns minutos. Para continuar agora, pare o turno e escolha outro modelo.",
   "error.backend.providerRetrying":
     "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingNetwork":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, a conexão com o provedor falhou. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingTimeout":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o provedor não respondeu a tempo. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingRateLimited":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. O provedor está limitando as solicitações no momento, então isso pode levar alguns minutos. Para continuar agora, pare o turno e escolha outro modelo.",
+  "error.backend.providerRetryingServerError":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o servidor do provedor estava ocupado ou teve um erro. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingSignIn":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o provedor não aceitou o login. Se o agente não continuar, pare o turno.",
   "error.backend.providerRetryingLargeContext":
     "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Este chat usa {percent}% da janela de contexto do modelo. Se o agente não continuar, pare o turno: o OpenBot compacta o chat antes da próxima mensagem.",
   "error.backend.sharedDataUnavailable": "Os dados compartilhados não estão acessíveis.",
@@ -132,6 +142,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Esta solicitação excede o limite de contexto de roteamento. Selecione um membro ou envie uma solicitação mais curta.",
   "error.backend.channelTaskMemberRequired": "Selecione o membro responsável por esta tarefa.",
+  "error.backend.channelPromptBlocked":
+    "O Codex bloqueou a solicitação antes do início da tarefa. Altere a solicitação ou reatribua a tarefa.",
   "error.backend.channelTaskStopped": "Parada. Continue ou reatribua esta tarefa.",
   "error.backend.channelSteerUnconfirmed":
     "O agente não confirmou que recebeu sua nova mensagem. Confira a última resposta dele e depois continue ou reatribua esta tarefa.",
@@ -156,6 +168,8 @@ export const messages = {
     "O modelo do líder atingiu o limite de uso. Escolha um membro ou outro modelo para o líder.",
   "error.backend.channelLeadBlocked":
     "O provedor do líder bloqueou esta solicitação. Altere a solicitação ou escolha um membro.",
+  "error.backend.channelLeadSafetyBlocked":
+    "O modelo do líder bloqueou esta solicitação por causa das regras de segurança dele. Mensagens anteriores deste canal também podem causar isso. Para continuar, reatribua esta tarefa a um membro. Ou selecione Cancelar tarefa, inicie uma nova conversa em Configurações do canal e envie a solicitação de novo com outras palavras.",
   "error.backend.channelLeadNoAnswer":
     "O modelo do líder não deu nenhuma resposta. Tente novamente ou escolha um membro.",
   "error.backend.channelLeadProviderError":
@@ -282,6 +296,8 @@ export const messages = {
     "O turno deste agente trabalha na sua mensagem e também numa mensagem do usuário ou de outro agente. Só o usuário pode pará-lo, com Parar agente no chat desse agente.",
   "error.backend.interruptStarting":
     "Este agente ainda está iniciando um turno. Tente de novo depois que o turno começar.",
+  "error.backend.interruptStartingCancelled":
+    "Suas solicitações na fila foram canceladas. O turno ainda está começando. Para interrompê-lo, tente novamente depois que ele começar.",
   "error.backend.interruptNoSession":
     "O OpenBot não consegue interromper este agente porque a sessão do provedor dele está indisponível.",
   "error.backend.memoryTextRequired": "O texto da memória é obrigatório.",
@@ -330,6 +346,8 @@ export const messages = {
     "O servidor não aceitou o login. Entre novamente. Se o problema continuar, verifique se sua conta está no mesmo site ou região que este app.",
   "error.backend.mcpSignInAccountRefused":
     "O servidor recusou a conta com que você entrou. Verifique se essa conta pode usar o serviço. Para usar outra conta, saia e entre de novo.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "O servidor recusou esta conta. Verifique se a conta tem acesso ou troque de conta no navegador e tente novamente.",
   "error.backend.mcpSignInClientRefused":
     "O servidor de login não aceitou o OpenBot ao concluir o login. Entre de novo: o OpenBot se registra outra vez no servidor.",
   "error.backend.googleSignInNeedsAccount":
@@ -342,11 +360,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} parou: este servidor usou o limite mensal de créditos para os apps do Google. Um proprietário ou administrador pode alterar o limite em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} parou: este servidor não tem créditos suficientes para mais chamadas aos apps do Google. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
+    "{service} parou: este servidor usou as chamadas grátis aos apps do Google deste mês e não tem créditos suficientes para mais. Novas chamadas grátis começam no próximo mês. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "O OpenBot não consegue obter créditos para as chamadas ao {service} agora. Tente de novo mais tarde.",
   "error.backend.googleAppsMonthlyLimit":
     "Este servidor não tem mais chamadas pagas aos apps do Google este mês. Adicione créditos e tente de novo.",
+  "error.backend.googleCalendarWithheld":
+    "O Google recusou esta solicitação: uma regra de proteção de dados do Google protege um ou mais dos calendários ou eventos incluídos. O OpenBot não pode mudar essa regra. Para ler eventos, tente de novo só com o calendário principal ou com um período menor.",
   "error.backend.mcpSignInAppRefused":
     "O servidor de login não aceitou o app de login deste servidor. Confira o ID do cliente e o segredo do cliente do app de login e entre de novo.",
   "error.backend.mcpSignInAppSecretMissing":
@@ -387,6 +407,10 @@ export const messages = {
   "error.backend.mcpServerExited":
     "O servidor parou antes de responder. Execute o comando em um terminal para ver o erro.",
   "error.backend.mcpServerExitedWithOutput": "O servidor parou antes de responder. Ele escreveu: {detail}",
+  "error.backend.mcpServerExitedWithCode":
+    "O servidor parou com o código de saída {code} antes de responder. Ele escreveu: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "O servidor parou com o código de saída {code} antes de responder e não escreveu nenhum texto de erro. O OpenBot o inicia com menos variáveis de ambiente que um terminal, e não na pasta do terminal. Se ele precisar de uma variável, como uma chave de API, adicione o nome dela em Variáveis de ambiente repassadas: o servidor então recebe o valor do computador que executa o OpenBot. Se ele ler arquivos de uma pasta, defina Pasta de trabalho para essa pasta: então só os agentes Claude e Codex recebem este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "O servidor não iniciou, porque o download falhou. Verifique a conexão com a internet e tente novamente.",
   "error.backend.mcpServerFailedToStart": "O servidor não iniciou: {reason}",
@@ -403,6 +427,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "O servidor MCP parou antes de responder a esta chamada.",
   "error.backend.mcpToolSchemaRefused":
     "A ferramenta {tool} dele tem um formato de entrada que este provedor não consegue ler. Agentes de outros provedores continuam recebendo o servidor.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "O modelo de um agente do OpenCode não consegue ler o formato de entrada da ferramenta {tool} de {name}, então o agente funciona sem {name} nesse chat. Para usar {name}, escolha outro modelo e inicie um novo chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} não conseguiu usar o servidor MCP {name} porque o servidor pede que você entre. Abra {name} na Loja, Apps, e escolha Entrar.",
   "error.backend.mcpServerKeyForProvider":
@@ -523,6 +549,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Somente mensagens na fila podem orientar o turno ativo.",
   "error.backend.promptInactive": "Este prompt não está mais ativo.",
   "error.backend.promptAnswerMismatch": "Uma resposta do prompt não corresponde a uma pergunta ativa.",
+  "error.backend.promptChoiceOnly": "Esta pergunta aceita apenas as opções listadas. Responda com uma delas.",
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",
@@ -595,6 +622,8 @@ export const messages = {
   "error.backend.browserViewProtected": "A visualização do navegador fica protegida durante a autenticação.",
   "error.backend.browserPreviewPageChanged": "A página do navegador mudou durante a prévia. Tente de novo.",
   "error.backend.browserInputProtected": "A entrada do navegador fica protegida durante a autenticação.",
+  "error.backend.browserScreenshotViewportCut":
+    "A captura de tela não pôde mostrar toda a área de visualização emulada, porque a visualização do navegador mudou de tamanho durante a captura. Faça a captura de tela de novo.",
   "error.backend.mcpServerHttpCredentials":
     "O servidor respondeu {status}. Verifique a chave de API ou outras credenciais.",
   "error.backend.mcpServerHttpUrl":

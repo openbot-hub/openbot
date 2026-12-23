@@ -35,7 +35,7 @@ import { closedQuestionTitle } from "./prompts";
 import type { ProviderRuntime } from "./provider-runtime";
 import { answeredRequestId } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
-import { isCodexMissingRollout, isCodexRolloutPending, providerForAgent } from "./thread-items";
+import { isCodexMissingRollout, isCodexRolloutPending, isTextBeforeWake, providerForAgent } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
@@ -72,6 +72,7 @@ export interface BootRecoveryHooks {
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled?(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
   taskOpen(taskId: string): boolean;
+  startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
   redactModelText(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
@@ -106,6 +107,7 @@ export class BootRecovery {
   readonly #orphanedDeliveryIds = new Set<string>();
   readonly #recoveringDeliveryIds = new Set<string>();
   readonly #lostToProviderExit = new Map<string, string | null>();
+  readonly #leftToStart = new Set<string>();
   readonly #unreadableHistory = new Set<string>();
   readonly #restartNoticeThreads = new Set<string>();
   #historyCompacted = false;
@@ -169,6 +171,22 @@ export class BootRecovery {
     this.#lostToProviderExit.set(deliveryId, lowMemoryStop);
   }
 
+  forgetRequeuedProviderExit(deliveryId: string): void {
+    if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return;
+    if (this.#lostToProviderExit.delete(deliveryId)) this.#orphanedDeliveryIds.delete(deliveryId);
+  }
+
+  startEnded(deliveryIds: readonly string[], turnRunning: (turnId: string) => boolean): boolean {
+    let unsettled = false;
+    for (const id of deliveryIds) {
+      if (!this.#leftToStart.delete(id)) continue;
+      const delivery = this.#mailbox.getDelivery(id)?.delivery;
+      if (delivery?.turnId && !turnRunning(delivery.turnId)) unsettled = true;
+      else if (this.#lostToProviderExit.delete(id)) this.#orphanedDeliveryIds.delete(id);
+    }
+    return unsettled;
+  }
+
   #personTurnWithoutAnswer(
     delivery: UnresolvedDelivery,
     agentId: string,
@@ -186,10 +204,18 @@ export class BootRecovery {
         (context) =>
           (context?.delivery.status !== "starting" && context?.delivery.status !== "running") || fromPerson(context),
       ) &&
-      !this.#conversation
-        .ensureSnapshot(agentId, threadId)
-        .messages.some((message) => message.turnId === turnId && isAgentAnswer(message))
+      !this.#answeredTurn(agentId, threadId, turnId)
     );
+  }
+
+  #answeredTurn(agentId: string, threadId: string, turnId: string): boolean {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const wakesInTurn = agent !== undefined && providerForAgent(agent) === "antigravity";
+    return this.#conversation
+      .ensureSnapshot(agentId, threadId)
+      .messages.some(
+        (message) => message.turnId === turnId && isAgentAnswer(message) && !(wakesInTurn && isTextBeforeWake(message)),
+      );
   }
 
   isOrphanedDelivery(deliveryId: string): boolean {
@@ -206,7 +232,8 @@ export class BootRecovery {
       if (
         delivery &&
         (delivery.status === "starting" || delivery.status === "running") &&
-        this.#inOwnChatOf(delivery, agentId)
+        this.#inOwnChatOf(delivery, agentId) &&
+        !this.#hooks.startInProgress(id)
       )
         return true;
     }
@@ -233,9 +260,7 @@ export class BootRecovery {
   ): boolean {
     return (
       this.#personMessageInOwnChat(delivery, agent, threadId) &&
-      !this.#conversation
-        .ensureSnapshot(agent.id, threadId)
-        .messages.some((message) => turnId !== null && message.turnId === turnId && isAgentAnswer(message))
+      (turnId === null || !this.#answeredTurn(agent.id, threadId, turnId))
     );
   }
 
@@ -286,6 +311,10 @@ export class BootRecovery {
     }
     for (const { delivery } of unresolved) {
       if (ownChatAgentId !== undefined && !this.#inOwnChatOf(delivery, ownChatAgentId)) continue;
+      if (this.#lostToProviderExit.has(delivery.id) && this.#hooks.startInProgress(delivery.id)) {
+        this.#leftToStart.add(delivery.id);
+        continue;
+      }
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
       this.#recoveringDeliveryIds.add(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
@@ -669,6 +698,9 @@ export class BootRecovery {
         );
       }
     }
+  });
+
+  readonly compactImportedHistory = Effect.fn("BootRecovery.compactImportedHistory")(function* (this: BootRecovery) {
     if (this.#historyCompacted) return;
     this.#historyCompacted = true;
     yield* compactImportedProviderHistory(this.#store.database).pipe(

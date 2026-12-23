@@ -334,6 +334,7 @@ async function refusePathNames(): Promise<CaseDetails> {
         },
         fixture.agentId,
         () => false,
+        () => "not_person",
       ),
     );
     assert.ok(result && JSON.stringify(result).includes("scripts"), "The agent tool refuses a path.");
@@ -362,6 +363,7 @@ async function agentToolSetsAndRemoves(): Promise<CaseDetails> {
           },
           fixture.agentId,
           () => false,
+          () => "not_person",
         ),
       );
     await update("feed-check.sh");
@@ -409,6 +411,7 @@ async function otherAgentCannotSetScript(): Promise<CaseDetails> {
           },
           other.id,
           () => false,
+          () => "not_person",
         ),
       );
     const updated = await call("update_routine", {

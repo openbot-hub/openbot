@@ -166,8 +166,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Этот хост не умеет работать с навыками. Обновите OpenBot на хосте.",
   "mobile.agent.info.noSkills": "Пока нет ни одного навыка.",
   "mobile.agent.info.skillsManaged": "Навыками этого агента управляют на стороне хоста.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Нажмите +, чтобы создать навык вместе с этим агентом. Навыки из маркетплейса добавляйте в OpenBot на компьютере или в веб-приложении.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Нажмите +, чтобы создать навык вместе с этим агентом. Другие навыки добавляйте из каталога.",
   "mobile.agent.info.filesUnsupported": "Этот хост не умеет управлять файлами. Обновите OpenBot на хосте.",
   "mobile.agent.info.memoryGone": "Эта запись памяти уже недоступна.",
   "mobile.agent.info.routineGone": "Эта регулярная задача уже недоступна.",
@@ -444,7 +444,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Если {model} достигнет лимита использования до того, как {name} начнёт писать, {name} спросит вас, какую модель использовать.",
   "mobile.agent.backupModels.introAutomatic":
-    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также переключится, если {model} завершится с ошибкой провайдера до того, как {name} начнёт писать.",
+    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
   "mobile.agent.backupModels.ask": "Спрашивать перед переключением",
   "mobile.agent.backupModels.order": "Порядок",
   "mobile.agent.backupModels.empty": "Порядок не задан. {name} предлагает каждую доступную модель.",

@@ -504,20 +504,19 @@ export const enforceGitHubTokenRateLimit = Effect.fn("GitHub.enforceTokenRateLim
   }
 });
 
-export const enforceFeedbackSearchRateLimit = Effect.fn("GitHub.enforceFeedbackSearchRateLimit")(function* (
+export const enforceFeedbackFollowUpRateLimit = Effect.fn("GitHub.enforceFeedbackFollowUpRateLimit")(function* (
   userId: string,
-  operation: "search" | "follow-up" = "search",
 ) {
   const limiter = requireWorkerBindings(env).FEEDBACK_RATE_LIMITER;
   const unavailable = () =>
     new GitHubInstallationTokensError(503, "feedback_unavailable", "Feedback is not available.");
   if (!limiter) return yield* unavailable();
   const result = yield* Effect.tryPromise({
-    try: () => limiter.limit({ key: `${operation}:${userId}` }),
+    try: () => limiter.limit({ key: `follow-up:${userId}` }),
     catch: unavailable,
   });
   if (!result.success) {
-    return yield* new GitHubInstallationTokensError(429, "rate_limited", "Too many searches. Try again later.");
+    return yield* new GitHubInstallationTokensError(429, "rate_limited", "Too many requests. Try again later.");
   }
 });
 

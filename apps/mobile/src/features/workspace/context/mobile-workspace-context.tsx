@@ -105,6 +105,7 @@ import { LOCAL_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/local
 import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { MCP_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-access-v1";
+import { MCP_SIGN_IN_APP_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
 import { MEDIA_APPROVAL_CHOICE_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
@@ -156,6 +157,7 @@ import {
 import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { SKILL_LIBRARY_CAPABILITY } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
@@ -269,6 +271,7 @@ import { QuickActionsSync } from "@/features/quick-actions/quick-actions-sync";
 import { perfMarks, routinePerfMarks } from "@/features/screen-metrics/perf-marks";
 import { workloadProbe } from "@/features/screen-metrics/workload-probe";
 import { forgetMcpSignInReturns, retainMcpSignInReturns } from "@/features/servers/model/mcp-sign-in-returns";
+import { forgetSavedPlanLimits, retainSavedPlanLimits } from "@/features/servers/model/plan-limits-file";
 import { forgetAgentBackdrops, retainAgentBackdrops } from "@/features/settings/model/chat-backdrop";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { clearNotificationRules, setNotificationRules } from "@/features/settings/model/notification-rules";
@@ -909,6 +912,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetHealthAlwaysAllowed(serverIds);
       forgetSignalHomes(serverIds);
       forgetMcpSignInReturns(serverIds);
+      forgetSavedPlanLimits(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
@@ -954,6 +958,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainHealthAlwaysAllowed,
           retainSignalHomes,
           retainMcpSignInReturns,
+          retainSavedPlanLimits,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);
@@ -3538,6 +3543,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       capabilities: ServerCapabilities,
       online: (server: MobileServer) => boolean,
     ): ServerChecks => {
+      const serves = (serverId: string, capability: string) =>
+        servers.some((server) => server.id === serverId && online(server)) &&
+        hasCapability(capabilities, serverId, capability);
       const administers = (serverId: string, capability: string) => {
         const server = servers.find((candidate) => candidate.id === serverId);
         return Boolean(
@@ -3549,11 +3557,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       };
       const managesMcp = (serverId: string) =>
         administers(serverId, MCP_SERVERS_CAPABILITY) ||
-        Boolean(
-          servers.some((server) => server.id === serverId && online(server)) &&
-            hasCapability(capabilities, serverId, MCP_SERVERS_CAPABILITY) &&
-            hasCapability(capabilities, serverId, MCP_MEMBER_ACCESS_CAPABILITY),
-        );
+        (serves(serverId, MCP_SERVERS_CAPABILITY) &&
+          hasCapability(capabilities, serverId, MCP_MEMBER_ACCESS_CAPABILITY));
       return {
         ...createHostRequestChecks(capabilities),
         canEditServerIdentity: (serverId) => administers(serverId, HOST_ADMIN_CAPABILITY),
@@ -3574,42 +3579,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageServerAgentLimit: (serverId) => administers(serverId, HOST_AGENT_LIMIT_CAPABILITY),
         canManageServerVoiceModel: (serverId) => administers(serverId, HOST_VOICE_MODEL_CAPABILITY),
         canManageServerSignalHome: (serverId) => administers(serverId, HOST_SIGNAL_HOME_CAPABILITY),
-        servesServerSignalHome: (serverId) => {
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, HOST_SIGNAL_HOME_CAPABILITY),
-          );
-        },
+        servesServerSignalHome: (serverId) => serves(serverId, HOST_SIGNAL_HOME_CAPABILITY),
         canReadMachineMetrics: (serverId) => administers(serverId, MACHINE_RESOURCES_CAPABILITY),
         canManageAgentMemoryLimit: (serverId) => administers(serverId, AGENT_MEMORY_LIMIT_CAPABILITY),
         canManageMediaApprovalCredits: (serverId) => administers(serverId, MEDIA_APPROVAL_CREDITS_CAPABILITY),
         canManageGoogleAppsUsage: (serverId) => administers(serverId, GOOGLE_APPS_USAGE_CAPABILITY),
-        canChooseCreditAsks: (serverId) => {
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY),
-          );
-        },
+        canChooseCreditAsks: (serverId) => serves(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY),
         canControlMeet: (serverId) => administers(serverId, AGENT_MEET_CAPABILITY),
         canRetryMeet: (serverId) => administers(serverId, AGENT_MEET_RECOVERY_CAPABILITY),
         canManageMeetModel: (serverId) => administers(serverId, AGENT_MEET_MODEL_CAPABILITY),
-        canRetryTurn: (serverId) => {
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, AGENT_TURN_RETRY_CAPABILITY),
-          );
-        },
+        canRetryTurn: (serverId) => serves(serverId, AGENT_TURN_RETRY_CAPABILITY),
         canRetryTurnOnModel: (serverId) => administers(serverId, AGENT_TURN_RETRY_CAPABILITY),
         canManageMemoryReview: (serverId) => administers(serverId, MEMORY_REVIEW_CAPABILITY),
         canManageSkillLearning: (serverId) => administers(serverId, SKILL_LEARNING_CAPABILITY),
         canManageBrowsingMemory: (serverId) => administers(serverId, BROWSING_MEMORY_CAPABILITY),
         canManageRemoteChatContent: (serverId) => administers(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
-        servesRemoteChatContent: (serverId) => {
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
-          );
-        },
+        servesRemoteChatContent: (serverId) => serves(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
         predatesRemoteChatContent: (serverId) => {
           const server = servers.find((candidate) => candidate.id === serverId);
           return Boolean(
@@ -3621,12 +3606,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         },
         canManageServerPersonality: (serverId) => administers(serverId, HOST_PERSONALITY_CAPABILITY),
         canManageServerSharedInstructions: (serverId) => administers(serverId, HOST_SHARED_INSTRUCTIONS_CAPABILITY),
-        servesServerPersonality: (serverId) => {
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, HOST_PERSONALITY_CAPABILITY),
-          );
-        },
+        servesServerPersonality: (serverId) => serves(serverId, HOST_PERSONALITY_CAPABILITY),
         canManageServerRoles: (serverId) => administers(serverId, AGENT_ACCESS_CAPABILITY),
         canReadServerAudit: (serverId) => administers(serverId, SERVER_AUDIT_CAPABILITY),
         hasAgentAccessLimits: (serverId) => {
@@ -3646,15 +3626,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageVault: (serverId) => administers(serverId, VAULT_CAPABILITY),
         canSaveVaultRequest: (serverId) => {
           if (administers(serverId, VAULT_CAPABILITY)) return true;
-          const server = servers.find((candidate) => candidate.id === serverId);
-          return Boolean(
-            server && online(server) && hasCapability(capabilities, serverId, VAULT_MEMBER_SAVE_CAPABILITY),
-          );
+          return serves(serverId, VAULT_MEMBER_SAVE_CAPABILITY);
         },
         canImportVault: (serverId) => administers(serverId, VAULT_IMPORT_CAPABILITY),
-        canImportAgents: (serverId) =>
-          servers.some((server) => server.id === serverId && online(server)) &&
-          hasCapability(capabilities, serverId, AGENT_IMPORT_CAPABILITY),
+        canImportAgents: (serverId) => serves(serverId, AGENT_IMPORT_CAPABILITY),
         canTransferServer: (serverId) => administers(serverId, INSTANCE_TRANSFER_CAPABILITY),
         canManageVaultApiKeys: (serverId) => administers(serverId, VAULT_V2_CAPABILITY),
         canManageVaultTwoStep: (serverId) => administers(serverId, VAULT_V3_CAPABILITY),
@@ -3672,9 +3647,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         },
         canReadServerRelease: (serverId) => hasCapability(capabilities, serverId, HOST_RELEASE_CAPABILITY),
         canSetServerEarlyAccess: (serverId) => administers(serverId, HOST_UPDATE_EARLY_ACCESS_CAPABILITY),
-        canViewHostedSites: (serverId) =>
-          servers.some((server) => server.id === serverId && online(server)) &&
-          hasCapability(capabilities, serverId, HOSTED_SITES_CAPABILITY),
+        canViewHostedSites: (serverId) => serves(serverId, HOSTED_SITES_CAPABILITY),
         canDeleteHostedSites: (serverId) => administers(serverId, HOSTED_SITES_CAPABILITY),
         canManageEmail: (serverId) => administers(serverId, EMAIL_CAPABILITY),
         canManageProviders: (serverId) => administers(serverId, PROVIDERS_ADMIN_CAPABILITY),
@@ -3682,6 +3655,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageMcpServers: managesMcp,
         canRelayMcpSignIn: (serverId) =>
           managesMcp(serverId) && hasCapability(capabilities, serverId, SIGN_IN_RELAY_CAPABILITY),
+        canSetMcpSignInApp: (serverId) =>
+          managesMcp(serverId) && hasCapability(capabilities, serverId, MCP_SIGN_IN_APP_CAPABILITY),
         canReturnMcpSignInToApp: (serverId) => hasCapability(capabilities, serverId, SIGN_IN_RELAY_RETURN_CAPABILITY),
         macAppsUnavailable: (serverId) => hasCapability(capabilities, serverId, MAC_APPS_LIMIT_CAPABILITY),
         hostLoadsPluginCatalog: (serverId) => hasCapability(capabilities, serverId, PLUGIN_CATALOG_CAPABILITY),
@@ -3698,6 +3673,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageRoutineCheckScripts: (serverId) => administers(serverId, ROUTINE_CHECK_SCRIPTS_CAPABILITY),
         canGiveWebhookSecretToAgent: (serverId) => administers(serverId, WEBHOOK_AGENT_SECRET_CAPABILITY),
         canManageAgentSkills: (serverId) => administers(serverId, SKILLS_ADMIN_CAPABILITY),
+        canInstallLibrarySkills: (serverId) =>
+          administers(serverId, SKILL_LIBRARY_CAPABILITY) && administers(serverId, SKILLS_ADMIN_CAPABILITY),
         canManageSharedTables: (serverId) => administers(serverId, SHARED_TABLES_CAPABILITY),
         canManageAgentFolders: (serverId) => administers(serverId, AGENT_FOLDERS_CAPABILITY),
         canManageChannelFolders: (serverId) => administers(serverId, CHANNEL_FOLDERS_CAPABILITY),

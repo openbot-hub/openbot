@@ -53,7 +53,7 @@ import type { SidePanelsState } from "./stores/panels-store";
 import { createPendingSendStore } from "./stores/pending-send-store";
 import type { SideQuestionState } from "./stores/side-question-store";
 import { createVoiceSessions } from "./stores/voice-session-store";
-import type { VoiceCloudStream } from "./stores/voice-store";
+import type { KeptVoiceRecordings, VoiceCloudStream } from "./stores/voice-store";
 import type { VoiceStopNotice } from "./voice-status";
 
 export interface FeedbackFix {
@@ -91,6 +91,7 @@ interface ConversationResources {
   voiceElapsedTimer: ReturnType<typeof setInterval> | undefined;
   voiceChunks: Blob[];
   voiceLiveRequest: Promise<void> | undefined;
+  keptVoiceRecordings: KeptVoiceRecordings;
   voiceCloudStream: VoiceCloudStream | undefined;
   voiceMeterStop: (() => void) | undefined;
   voiceAgentId: string | undefined;
@@ -121,6 +122,8 @@ interface ConversationResources {
     }
   >;
 }
+
+const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
@@ -169,6 +172,7 @@ export function createStableConversationState(
   const pendingSends = createPendingSendStore();
   const attachmentUploads = createAttachmentUploadStore();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
+  const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
   const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
@@ -291,6 +295,24 @@ export function createStableConversationState(
     readStoredBounds(BROWSER_WINDOW_STORAGE_KEY),
   );
   const [sidePanelWidth, setSidePanelWidth] = createSignal(readSidePanelWidth());
+  const [keptVoiceRecordingsVersion, setKeptVoiceRecordingsVersion] = createSignal(0);
+  const keptVoiceRecordings: KeptVoiceRecordings = {
+    entries: new Map(),
+    version: keptVoiceRecordingsVersion,
+    changed: () => setKeptVoiceRecordingsVersion((version) => version + 1),
+  };
+  createEffect(conversationErrors, (errors) => {
+    const restored: Record<string, string> = {};
+    for (const [key, kept] of keptVoiceRecordings.entries) {
+      if (errors[key] === undefined) restored[key] = kept.message;
+    }
+    if (Object.keys(restored).length > 0) setConversationErrors((current) => ({ ...current, ...restored }));
+  });
+  function forgetKeptVoiceRecordings(): void {
+    if (keptVoiceRecordings.entries.size === 0) return;
+    keptVoiceRecordings.entries.clear();
+    keptVoiceRecordings.changed();
+  }
   const resources: ConversationResources = {
     agentActivityLabels: new Map(),
     turnRuntimes: new Map(),
@@ -305,6 +327,7 @@ export function createStableConversationState(
     voiceElapsedTimer: undefined,
     voiceChunks: [],
     voiceLiveRequest: undefined,
+    keptVoiceRecordings,
     voiceCloudStream: undefined,
     voiceMeterStop: undefined,
     voiceAgentId: undefined,
@@ -390,6 +413,22 @@ export function createStableConversationState(
         delete current[key];
       });
     },
+    typedPromptAnswers,
+    keepTypedPromptAnswers(key: string, answers: Record<string, string> | undefined) {
+      setTypedPromptAnswers((kept) => {
+        if (!answers) {
+          delete kept[key];
+          return;
+        }
+        kept[key] = answers;
+        for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
+      });
+    },
+    clearTypedPromptAnswers() {
+      setTypedPromptAnswers((kept) => {
+        for (const key of Object.keys(kept)) delete kept[key];
+      });
+    },
     appendChannelText(target: { serverId: string; channelId: string }, text: string) {
       const key = composerDraftKey({ serverId: target.serverId, agentId: target.channelId });
       setChannelDrafts((current) => ({ ...current, [key]: appendDraftText(current[key] ?? EMPTY_DRAFT, text) }));
@@ -426,6 +465,7 @@ export function createStableConversationState(
     restoredAttachmentDraftKeys,
     conversationErrors,
     setConversationErrors,
+    forgetKeptVoiceRecordings,
     conversationErrorRuns,
     setConversationErrorRuns,
     composerErrors,

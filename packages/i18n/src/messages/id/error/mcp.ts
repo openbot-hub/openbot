@@ -5,6 +5,9 @@ export const messages = {
   "error.mcp.managementFailed":
     "OpenBot gagal memperbarui akses MCP. Periksa nama koneksi, izin, dan batas, lalu coba lagi.",
   "error.mcp.publicAddressUnavailable": "Alamat HTTPS publik belum siap. Coba lagi dalam satu menit.",
+  "error.mcp.linkOwner":
+    "Server ini tidak dapat ditautkan. Pastikan keduanya dipublikasikan ke akun pemilik yang sama.",
+  "error.mcp.linkCheckFailed": "OpenBot tidak dapat memeriksa akun server. Coba lagi nanti.",
   "error.mcp.linkUnavailable":
     "Server ini tidak dapat ditautkan dengan server lain. Publikasikan ke akun Anda terlebih dahulu.",
   "error.mcp.redirectByName": "Alamat ini tidak dapat dijangkau melalui namanya.",

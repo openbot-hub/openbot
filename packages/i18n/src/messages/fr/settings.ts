@@ -55,7 +55,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animation des icônes",
   "settings.iconAnimations.description": "Les icônes rebondissent au survol des commandes.",
   "settings.startupAnimation.title": "Animation de démarrage",
-  "settings.startupAnimation.description": "Affiche l’animation des agents pendant l’ouverture d’OpenBot.",
+  "settings.startupAnimation.description": "Affiche une animation pendant l’ouverture d’OpenBot.",
   "settings.logoColor.title": "Couleur du logo",
   "settings.logoColor.description": "Affichée dans le Dock, la barre des tâches et l’îlot dynamique.",
   "settings.logoColor.buildNote":
@@ -198,6 +198,50 @@ export const messages = {
   "settings.agentDefaults.setAllLabel": "Régler {setting} pour tous les agents",
   "settings.agentDefaults.agentLabel": "{setting} pour {agent}",
   "settings.agentDefaults.loadFailed": "Impossible de lire les agents.",
+  "settings.agentModels.section": "Modèles",
+  "settings.agentModels.title": "Modèle et effort",
+  "settings.agentModels.inUse": {
+    one: "{count} modèle utilisé",
+    many: "{count} modèles utilisés",
+    other: "{count} modèles utilisés",
+  },
+  "settings.agentModels.agentLabel": "Modèle de {name}",
+  "settings.agentModels.changeAll": "Tout changer",
+  "settings.agentModels.changeAllLabel": "Changer le modèle de plusieurs agents",
+  "settings.agentModels.shown": {
+    one: "{count} agent affiché",
+    many: "{count} agents affichés",
+    other: "{count} agents affichés",
+  },
+  "settings.agentModels.onModel": "Agents sur {model}",
+  "settings.agentModels.changeOnModel": "Changer les agents sur {model}",
+  "settings.agentModels.change": {
+    one: "Changer {count} agent",
+    many: "Changer {count} agents",
+    other: "Changer {count} agents",
+  },
+  "settings.agentModels.newModel": "Nouveau modèle",
+  "settings.agentModels.alreadyUse": {
+    one: "{count} agent l’utilise déjà.",
+    many: "{count} agents l’utilisent déjà.",
+    other: "{count} agents l’utilisent déjà.",
+  },
+  "settings.agentModels.cannotUse": {
+    one: "{count} agent travaille uniquement dans son dossier et ne peut pas l’utiliser.",
+    many: "{count} agents travaillent uniquement dans leurs dossiers et ne peuvent pas l’utiliser.",
+    other: "{count} agents travaillent uniquement dans leurs dossiers et ne peuvent pas l’utiliser.",
+  },
+  "settings.agentModels.changed": {
+    one: "{count} agent passé à {model}",
+    many: "{count} agents passés à {model}",
+    other: "{count} agents passés à {model}",
+  },
+  "settings.agentModels.changeFailed": {
+    one: "{count} agent n’a pas pu être changé.",
+    many: "{count} agents n’ont pas pu être changés.",
+    other: "{count} agents n’ont pas pu être changés.",
+  },
+  "settings.agentModels.loadFailed": "Impossible de lire les modèles.",
   "settings.commitCoAuthor.sectionTitle": "Commits Git",
   "settings.commitCoAuthor.title": "Créditer OpenBot dans les commits",
   "settings.commitCoAuthor.description":
@@ -892,7 +936,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
-    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex détecte la fin elle-même.",
+    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex et Gemini détecte la fin elle-même.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personnalisée",
   "settings.voice.pause.range": "Saisissez une durée de {min} à {max} secondes.",
@@ -1163,6 +1207,12 @@ export const messages = {
     "{server} a déjà des agents avec ces noms : {names}. La copie ajoute un deuxième agent pour chacun. Chaque copie est un agent distinct, avec ses propres discussions, fichiers et souvenirs.",
   "settings.transfer.copy.duplicatesConfirm": "Copier les doublons",
   "settings.transfer.copy.copying": "Copie…",
+  "settings.transfer.copy.preparing": "Préparation des agents sur {server}…",
+  "settings.transfer.copy.downloading": "Réception des agents depuis {server}…",
+  "settings.transfer.copy.uploading": "Envoi des agents vers {server}…",
+  "settings.transfer.copy.installing": "Ajout des agents à {server}…",
+  "settings.transfer.copy.stalled":
+    "Aucune donnée depuis 30 secondes. OpenBot réessaie. Si le serveur ne répond pas, la copie s'arrête et affiche une erreur.",
   "settings.transfer.copy.done": {
     one: "{count} agent copié vers {server}.",
     other: "{count} agents copiés vers {server}.",

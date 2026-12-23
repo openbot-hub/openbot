@@ -115,6 +115,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{total} yanıtın {done} tanesi geldi",
   "chat.awaiting.ended": "İstekler sona erdi",
+  "chat.awaiting.allIn": "Tüm yanıtlar alındı",
   "chat.awaiting.endedCount": "{done} yanıtlandı · {failed} başarısız",
   "chat.awaiting.endedSummary": "{done} yanıtlandı, {failed} başarısız",
   "chat.awaiting.state.asked": "Soru iletildi",
@@ -575,7 +576,7 @@ export const messages = {
   "chat.reference.open.thread": "{name} mesaj dizisini aç",
   "chat.feedbackSent.title": "Geri bildirimin için teşekkürler 🙏",
   "chat.feedbackSent.badge": "Gönderildi",
-  "chat.feedbackSent.body": "OpenBot ekibi okuyup ilgilenecek 💜",
+  "chat.feedbackSent.body": "OpenBot ekibi okuyacak. Daha önce bildirildiyse o issue'ya bağlayacağız 💜",
   "chat.feedbackSent.openNamed": "GitHub'da #{number} numaralı issue'yu aç",
   "chat.feedbackSent.remove": "Kaldır",
   "chat.feedbackSent.removeConfirm":
@@ -599,6 +600,15 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot bu raporu sohbette bulamıyor.",
   "chat.feedbackSent.removeMoved":
     "OpenBot bu raporu kaldıramıyor. Rapor GitHub'da başka bir yere taşındı. OpenBot ekibinden kaldırmasını isteyin.",
+  "chat.feedbackKnown.title": "Bunu zaten takip ediyoruz",
+  "chat.feedbackKnown.badge": "Biliniyor",
+  "chat.feedbackKnown.body":
+    "Bunu daha önce biri bildirdi. Bildiriminiz, ekibin ne kadar yaygın olduğunu görmesine yardımcı olur.",
+  "chat.feedbackKnown.issueBody": "Bildiriminiz #{number} numaralı issue'ya bağlandı. İlerlemeyi oradan takip edin.",
+  "chat.feedbackDone.title": "Bu tamamlandı 🎉",
+  "chat.feedbackDone.badge": "Tamamlandı",
+  "chat.feedbackDone.body": "Bunu en yeni OpenBot sürümüyle veya bir sonrakiyle alırsınız.",
+  "chat.feedbackDone.versionBody": "OpenBot {version} sürümünde var. Almak için OpenBot'u güncelleyin.",
   "chat.feedbackWithdrawn.title": "Rapor kaldırıldı",
   "chat.feedbackWithdrawn.badge": "Kaldırıldı",
   "chat.feedbackWithdrawn.body":

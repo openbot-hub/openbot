@@ -18,7 +18,6 @@ const config: KnipConfig = {
   ignoreBinaries: [
     "adb",
     "age",
-    "agy",
     "java",
     "xterm",
     "ssh-keygen",
@@ -45,7 +44,6 @@ const config: KnipConfig = {
     "dbus-run-session",
     "dbus-daemon",
     "xcode-select",
-    "xcrun",
     "sips",
     "iconutil",
     "swiftc",
@@ -82,7 +80,6 @@ const config: KnipConfig = {
         "pdfjs-dist",
         "@noble/hashes",
         "@cacheable/node-cache",
-        "@hapi/boom",
         "@noble/curves",
         "async-mutex",
         "long",
@@ -129,20 +126,19 @@ const config: KnipConfig = {
         "src/features/share/extension/share-sender.ts",
       ],
       project: ["src/**/*.{ts,tsx}", "plugins/**/*.{js,ts}", "scripts/*.ts"],
-      ignoreDependencies: [
-        "openbot-original-react-native",
-        "@expo/config-plugins",
-        "expo-device-hub",
-        "@expo/plist",
-        "expo-symbols",
-      ],
+      ignoreDependencies: ["openbot-original-react-native", "@expo/config-plugins", "expo-device-hub", "@expo/plist"],
     },
     "remote/api": {
       entry: ["src/capacity-report.ts"],
       project: ["src/**/*.ts"],
     },
     "packages/i18n": {
-      entry: ["src/lazy-catalogs.ts", "src/mobile-catalogs.native.ts", "src/source-catalogs.native.ts"],
+      entry: [
+        "src/disk-catalogs.ts",
+        "src/lazy-catalogs.ts",
+        "src/mobile-catalogs.native.ts",
+        "src/source-catalogs.native.ts",
+      ],
       project: ["src/**/*.{ts,tsx,css}"],
     },
     "packages/whatsapp": {

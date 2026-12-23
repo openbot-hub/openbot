@@ -16,6 +16,7 @@ import { limitProcessOutputDrain, type ProcessLaunch } from "./process-launch";
 import { launchedProcessOutput } from "./process-launch-output";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 import { PROVIDER_PROCESS_GROUP, readProcessGroupOutput } from "./provider-process-group";
+import { isWindowsFileBlock } from "./windows-file-block";
 
 export { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli-version";
 
@@ -23,6 +24,7 @@ const execFileAsync = promisify(execFile);
 const logger = createOpenBotLogger("provider-runtime");
 const loggedStartFailures = new Set<string>();
 const managedStartFailures = new Map<string, symbol>();
+const windowsBlockedCopies = new Set<string>();
 const MINIMUM_CODEX_VERSION = [0, 156, 0] as const;
 const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
 const MINIMUM_GROK_VERSION = [1, 0, 5] as const;
@@ -134,9 +136,7 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
       );
       if (Result.isSuccess(attempt)) {
         const cli = attempt.success;
-        if (cli.source === "managed" || cli.executable === configured || (yield* hasCodeModeHost(cli.executable))) {
-          return cli;
-        }
+        if (yield* isCompleteCodex(cli, configured)) return cli;
         incomplete ??= { ...cli, incomplete: true };
         continue;
       }
@@ -301,6 +301,13 @@ const hasCodeModeHost = Effect.fn("Cli.hasCodeModeHost")((executable: string) =>
     return true;
   }).pipe(Effect.orElseSucceed(() => true)),
 );
+
+export const isCompleteCodex = Effect.fn("Cli.isCompleteCodex")(function* (
+  cli: Pick<AgentCliInfo, "executable" | "source">,
+  configured = configuredCliPath("codex"),
+) {
+  return cli.source === "managed" || cli.executable === configured || (yield* hasCodeModeHost(cli.executable));
+});
 
 export const resolveClaudeCli: CliResolver<ClaudeCliInfo> = Effect.fn("Cli.resolveClaudeCli")(
   function* (input: CliResolveInput = {}): Effect.fn.Return<ClaudeCliInfo, ProviderClientOperationError> {
@@ -606,6 +613,7 @@ export const resolveClineCli: CliResolver<ClineCliInfo> = Effect.fn("Cli.resolve
       const error = attempt.failure.cause;
 
       if (isCliTimeout(error)) throw error;
+      if (!(error instanceof CodexCliError)) logStartFailure("cline", candidate, error);
       failures.push(
         error instanceof CodexCliError
           ? error
@@ -799,6 +807,10 @@ export function codexTakesDynamicSubagentTools(version: string): boolean {
   return isMinimumVersion(version, [0, 162, 0]);
 }
 
+export function codexReportsThreadMcpTools(version: string): boolean {
+  return isMinimumVersion(version, [0, 159, 0]);
+}
+
 export function codexTakesMcpToolListChanged(version: string): boolean {
   return isMinimumVersion(version, [0, 164, 0]);
 }
@@ -862,13 +874,8 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     else if (isCliTimeout(cause)) return yield* Effect.fail(attempt.failure);
     else {
       failedSource ??= candidate.source;
-      windowsBlocked ||= isWindowsSpawnBlock(cause);
-      const failure = startFailure(cause);
-      const logged = `${candidate.executable}\0${failure.code}\0${failure.signal ?? ""}`;
-      if (!loggedStartFailures.has(logged)) {
-        loggedStartFailures.add(logged);
-        logger.warn("Provider CLI did not start.", { provider, source: candidate.source, ...failure });
-      }
+      windowsBlocked ||= isWindowsFileBlock(cause);
+      logStartFailure(provider, candidate, cause);
     }
   }
   if (outdated) return yield* Effect.fail(providerFailure(outdated));
@@ -886,14 +893,16 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
   );
 });
 
-function isWindowsSpawnBlock(cause: unknown): boolean {
-  return (
-    process.platform === "win32" &&
-    isDynamicRecord(cause) &&
-    cause.code === "UNKNOWN" &&
-    typeof cause.syscall === "string" &&
-    cause.syscall.startsWith("spawn")
-  );
+function logStartFailure(
+  provider: AgentProviderId,
+  candidate: { readonly executable: string; readonly source: "system" | "managed" },
+  cause: unknown,
+): void {
+  const failure = startFailure(cause);
+  const logged = `${candidate.executable}\0${failure.code}\0${failure.signal ?? ""}`;
+  if (loggedStartFailures.has(logged)) return;
+  loggedStartFailures.add(logged);
+  logger.warn("Provider CLI did not start.", { provider, source: candidate.source, ...failure });
 }
 
 function startFailure(cause: unknown): { code: string | number | null; signal?: string } {
@@ -1286,6 +1295,10 @@ function windowsPathKey(folder: string): string {
   return folder.trim().replace(/\\+$/u, "").toLowerCase();
 }
 
+function windowsPathName(environment: NodeJS.ProcessEnv): string {
+  return Object.keys(environment).find((key) => key.toUpperCase() === "PATH") ?? "Path";
+}
+
 function windowsPathValue(environment: NodeJS.ProcessEnv): string {
   return Object.entries(environment).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
 }
@@ -1572,12 +1585,19 @@ export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
 
+const CMD_PATH_MAX_LENGTH = 8191;
+
+const windowsLaunchPath = Effect.fn("Cli.windowsLaunchPath")(function* () {
+  const path = windowsPathWithRegistry(process.env, yield* windowsRegistryPathFolders());
+  return path !== null && path.length <= CMD_PATH_MAX_LENGTH ? path : null;
+});
+
 export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
   executable: string,
   source: "system" | "managed" | undefined,
   platform: NodeJS.Platform = process.platform,
 ) {
-  if (platform === "win32") return null;
+  if (platform === "win32") return yield* windowsLaunchPath();
   const folders = (yield* agentLaunchPath(platform))?.split(delimiter) ?? [];
   const own = dirname(executable);
   if (source === "system" && !folders.includes(own)) folders.push(own);
@@ -1585,7 +1605,8 @@ export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
 });
 
 export function cliPathEnvironment(cli: { readonly launchPath?: string }): Record<string, string> {
-  return cli.launchPath ? { PATH: cli.launchPath } : {};
+  if (!cli.launchPath) return {};
+  return { [process.platform === "win32" ? windowsPathName(process.env) : "PATH"]: cli.launchPath };
 }
 
 function posixFallbackPaths(
@@ -1692,6 +1713,7 @@ export function windowsLauncherScriptTarget(script: string, args: readonly strin
 }
 
 const CLI_VERSION_MAX_BUFFER_BYTES = 64 * 1024;
+const STDIN_OPEN_SCRIPT_VERSION_READS: ReadonlySet<AgentProviderId> = new Set(["opencode"]);
 
 interface VersionReadOptions {
   readonly timeout: number;
@@ -1702,12 +1724,14 @@ function launchedVersionOutput(
   launchProcess: ProcessLaunch,
   target: VersionTarget,
   { timeout, env }: VersionReadOptions,
+  keepStdinOpen = false,
 ): Effect.Effect<{ stdout: string }, ProviderClientOperationError> {
   return launchedProcessOutput(launchProcess, {
     ...target,
     env,
     timeoutMs: timeout,
     maxBuffer: CLI_VERSION_MAX_BUFFER_BYTES,
+    keepStdinOpen,
   }).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
 }
 
@@ -1738,14 +1762,15 @@ function versionOutput(
   launchPath: { launchPath?: string },
   options: VersionReadOptions,
   launchProcess: ProcessLaunch | undefined,
+  scriptKeepsStdinOpen: boolean,
 ): Effect.Effect<{ stdout: string }, ProviderClientOperationError> {
+  const env = { ...options.env, ...cliPathEnvironment(launchPath) };
   if (isWindowsLauncherScript(candidate)) {
     const target = windowsLauncherScriptTarget(candidate, args);
     return launchProcess
-      ? launchedVersionOutput(launchProcess, target, options)
-      : execFileVersionOutput(target, options);
+      ? launchedVersionOutput(launchProcess, target, { ...options, env }, scriptKeepsStdinOpen)
+      : execFileVersionOutput(target, { ...options, env });
   }
-  const env = { ...options.env, ...cliPathEnvironment(launchPath) };
   if (PROVIDER_PROCESS_GROUP) {
     return Effect.tryPromise({
       try: (signal) =>
@@ -1764,8 +1789,14 @@ function versionOutput(
     : execFileVersionOutput(target, { ...options, env });
 }
 
-export function noteManagedStartFailure(executable: string): void {
+export function noteManagedStartFailure(executable: string, windowsBlocked = false): void {
   managedStartFailures.set(executable, Symbol(executable));
+  if (windowsBlocked) windowsBlockedCopies.add(executable);
+  else windowsBlockedCopies.delete(executable);
+}
+
+export function isWindowsBlockedCopy(executable: string | null | undefined): boolean {
+  return executable != null && windowsBlockedCopies.has(executable);
 }
 
 export function managedStartFailure(executable: string): symbol | null {
@@ -1793,10 +1824,11 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
     launch,
     { timeout, env: { ...process.env, ...providerEnv } },
     launchProcess,
+    STDIN_OPEN_SCRIPT_VERSION_READS.has(provider),
   ).pipe(
     Effect.mapError((failure) => {
       if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) {
-        if (source === "managed") noteManagedStartFailure(candidate);
+        if (source === "managed") noteManagedStartFailure(candidate, isWindowsFileBlock(failure.cause));
         return failure;
       }
       if (slow) slowVersionReads.delete(candidate);
@@ -1810,8 +1842,10 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
     }),
   );
   if (source === "managed") {
-    if (/\d+\.\d+/u.test(output.stdout)) managedStartFailures.delete(candidate);
-    else noteManagedStartFailure(candidate);
+    if (/\d+\.\d+/u.test(output.stdout)) {
+      managedStartFailures.delete(candidate);
+      windowsBlockedCopies.delete(candidate);
+    } else noteManagedStartFailure(candidate);
   }
   if (keptKey !== null) keepVersionRead(keptKey, output.stdout);
   return { stdout: output.stdout, launch };

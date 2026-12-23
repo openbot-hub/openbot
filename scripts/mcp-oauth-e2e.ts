@@ -20,6 +20,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
+import { handleMcpServerTool, mcpServersFromGateway } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { toMcpOperationError } from "../src/backend/mcp-effects";
 import {
@@ -45,6 +46,10 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-oauth-e2e");
 const REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
 const DEADLINE_MS = 10_000;
 const EMPTY_REPLIES_PATH = "/empty-replies";
+const MB = 1024 * 1024;
+const PROXY_MAX_BODY_MB = 64;
+const RESOURCE_MAX_BODY_MB = 48;
+const heldCalls: { open: () => void; gate: Promise<void> } = { open: () => {}, gate: Promise.resolve() };
 
 type TokenMode = "rotate" | "invalid_grant" | "invalid_client" | "unsupported_grant_type" | "server_error" | "drop";
 
@@ -664,6 +669,7 @@ async function startResourceServer(authorizationServer: string) {
   const waiters: Array<() => void> = [];
   const valid = new Set(["access-on-file"]);
   let refusing = false;
+  let requiredScope: string | null = null;
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const clients: Array<ReturnType<Server["getClientVersion"]>> = [];
   const server = createServer(async (request, response) => {
@@ -691,6 +697,11 @@ async function startResourceServer(authorizationServer: string) {
     const emptyReplies = url.pathname === EMPTY_REPLIES_PATH;
     if (url.pathname !== "/mcp" && !emptyReplies) return json(response, 404, {});
     const bearer = request.headers.authorization?.replace(/^Bearer /u, "") ?? "";
+    if (requiredScope !== null && request.method === "POST") {
+      const scope = requiredScope ? `, scope="${requiredScope}"` : "";
+      response.writeHead(403, { "www-authenticate": `Bearer error="insufficient_scope"${scope}` });
+      return response.end();
+    }
     if (!valid.has(bearer) || refusing) {
       const error = refusing ? 'error="insufficient_scope", ' : "";
       response.writeHead(401, {
@@ -708,6 +719,7 @@ async function startResourceServer(authorizationServer: string) {
     let transport = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
     if (!transport) {
       const created = new StreamableHTTPServerTransport({
+        maxRequestBodySize: RESOURCE_MAX_BODY_MB * MB,
         sessionIdGenerator: randomUUID,
         onsessioninitialized: (id) => {
           sessions.set(id, created);
@@ -730,6 +742,9 @@ async function startResourceServer(authorizationServer: string) {
     hits,
     clients,
     valid,
+    requireScope: (scope: string | null) => {
+      requiredScope = scope;
+    },
     setRefusing: (refuse: boolean) => {
       refusing = refuse;
     },
@@ -760,9 +775,17 @@ function mcpServer() {
     tools: [
       { name: "echo", inputSchema: { type: "object", properties: { text: { type: "string" } } } },
       { name: "notify", inputSchema: { type: "object" } },
+      { name: "hold", inputSchema: { type: "object", properties: { text: { type: "string" } } } },
     ],
   }));
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    if (request.params.name === "hold") {
+      const progressToken = request.params._meta?.progressToken;
+      if (progressToken !== undefined)
+        await extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress: 1 } });
+      await heldCalls.gate;
+      return { content: [{ type: "text", text: String(request.params.arguments?.text ?? "").length.toString() }] };
+    }
     if (request.params.name === "notify") {
       await server.sendToolListChanged();
       return { content: [{ type: "text", text: "sent" }] };
@@ -802,7 +825,7 @@ const INITIALIZE = JSON.stringify({
   params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1.0.0" } },
 });
 
-function rawPost(url: string, headers: Record<string, string>): Promise<number> {
+function rawPost(url: string, headers: Record<string, string>, body = INITIALIZE): Promise<number> {
   return new Promise((done, reject) => {
     const request = httpRequest(
       url,
@@ -816,8 +839,39 @@ function rawPost(url: string, headers: Record<string, string>): Promise<number> 
       },
     );
     request.on("error", reject);
-    request.end(INITIALIZE);
+    request.end(body);
   });
+}
+
+function largePost(
+  url: string,
+  bearer: string,
+  body: { head: string; fill: number; tail: string },
+  declareLength: boolean,
+) {
+  const length = Buffer.byteLength(body.head) + body.fill + Buffer.byteLength(body.tail);
+  const request = httpRequest(url, {
+    method: "POST",
+    headers: {
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      authorization: `Bearer ${bearer}`,
+      ...(declareLength ? { "content-length": String(length) } : {}),
+    },
+  });
+  const answer = new Promise<{ status: number; text: string }>((done, reject) => {
+    request.on("response", (response) => {
+      const parts: Buffer[] = [];
+      response.on("data", (part: Buffer) => parts.push(part));
+      response.on("end", () => done({ status: response.statusCode ?? 0, text: Buffer.concat(parts).toString("utf8") }));
+    });
+    request.on("error", reject);
+  });
+  const write = (data: string | Buffer) =>
+    new Promise<void>((done, reject) => request.write(data, (error) => (error ? reject(error) : done())));
+  const sent = write(body.head).then(() => write(Buffer.alloc(body.fill - 1, "a")));
+  const finish = () => sent.then(() => void request.end(`a${body.tail}`));
+  return { sent, answer, finish };
 }
 
 function textOf(result: Awaited<ReturnType<Client["callTool"]>>): string {
@@ -859,7 +913,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
   try {
     await runCauseEffect(database.initialize());
     const servers = new McpServerStore(database);
-    const row = (name: string, path: string): McpServerConfig =>
+    const row = (name: string, path: string, headers = [{ key: "X-Row-Key", value: "row-secret" }]): McpServerConfig =>
       servers.save({
         id: "",
         name,
@@ -871,7 +925,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
         envPassthrough: [],
         workingDirectory: "",
         url: `${resource.base}${path}`,
-        headers: [{ key: "X-Row-Key", value: "row-secret" }],
+        headers,
       });
     const direct = row("Resource", "/mcp");
     const moved = row("Moved", "/moved");
@@ -1070,11 +1124,72 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       403,
     );
     assert.equal(await rawPost(directRoute.url, { authorization: `Bearer ${movedRoute.bearer}` }), 403);
+    const oversized = "x".repeat((PROXY_MAX_BODY_MB + 6) * MB);
+    assert.equal(await rawPost(directRoute.url, { authorization: `Bearer ${directRoute.bearer}` }, oversized), 413);
     assert.equal(resource.hits.length, hitsBefore, "A refused request reached the server.");
     assert.equal(await rawPost(awayRoute.url, { authorization: `Bearer ${awayRoute.bearer}` }), 502);
     const movedClient = await connect(movedRoute.url, movedRoute.bearer);
     assert.equal(textOf(await movedClient.callTool({ name: "echo", arguments: { text: "moved" } })), "moved");
-    const refused = { otherHost: 403, otherRouteBearer: 403, crossOriginRedirect: 502, sameOriginRedirect: "followed" };
+    const refused = {
+      otherHost: 403,
+      otherRouteBearer: 403,
+      largeBody: 413,
+      crossOriginRedirect: 502,
+      sameOriginRedirect: "followed",
+    };
+
+    const testConnection = async (config: McpServerConfig) => {
+      const cards: string[] = [];
+      const response = await runCauseEffect(
+        handleMcpServerTool(mcpServersFromGateway(gateway), {
+          tool: "test_mcp_server",
+          agentId: "chief",
+          threadId: "chief",
+          inAgentTask: false,
+          arguments: { name: config.name },
+          approve: () => Effect.succeed(false),
+          keysFromPerson: () => Effect.succeed(false),
+          requestSignIn: (server) =>
+            Effect.sync(() => {
+              cards.push(server.id);
+            }),
+          added: () => Effect.void,
+          removed: () => Effect.void,
+        }),
+      );
+      const item = response.contentItems[0];
+      assert.ok(response.success && item?.type === "inputText");
+      const result = JSON.parse(item.text);
+      assert.deepEqual(cards, result.status === "needs_sign_in" ? [config.id] : []);
+      return result;
+    };
+    const original = records.get(direct.url);
+    assert.ok(original?.tokens);
+    records.set(direct.url, { ...original, tokens: { ...original.tokens, scope: "account:read" } });
+    resource.requireScope("account:read billing:read row-secret access-on-file refresh-on-file");
+    const denied = await client
+      .callTool({ name: "echo", arguments: { text: "more" } })
+      .catch((error: unknown) => error);
+    assert.ok(denied instanceof McpError && denied.code === -32001);
+    resource.requireScope(null);
+    const permission = await testConnection(direct);
+    assert.equal(permission.status, "needs_sign_in");
+    assert.equal(permission.server.signedIn, false);
+    assert.equal(permission.server.needsSignIn, true);
+    assert.equal(permission.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
+    assert.deepEqual(permission.requestedScopes, ["billing:read"]);
+    assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "still works" } })), "still works");
+    resource.valid.add("access-rotated");
+    assert.equal(await runCauseEffect(oauth.refreshAccessToken(direct.url, "access-on-file")), "access-rotated");
+    const afterRefresh = await testConnection(direct);
+    assert.ok(afterRefresh.requestedScopes.includes("billing:read"));
+    assert.doesNotMatch(JSON.stringify(afterRefresh), /access-on-file|refresh-on-file|row-secret/u);
+    records.set(direct.url, original);
+    const restored = await testConnection(direct);
+    assert.equal(restored.status, "ready");
+    assert.equal(restored.observation, undefined);
+    assert.equal(restored.requestedScopes, undefined);
+    const scopeTest = { named: permission.requestedScopes, signInKept: true, cleared: true };
 
     resource.valid.clear();
     resource.valid.add("access-rotated");
@@ -1084,7 +1199,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(resource.hits.at(-1)?.authorization, "Bearer access-rotated");
     const midSessionRefresh = { refreshes: 1, text: "renewed" };
 
-    const account = row("Resource Work", "/mcp#account-e2e-work");
+    const account = row("Resource Work", "/mcp#account-e2e-work", []);
     const accountRecord = freshRecord(auth.base, account.url);
     records.set(
       account.url,
@@ -1107,6 +1222,19 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-rotated");
     assert.ok(!resource.hits.some((hit) => hit.path.includes("account")), "The account fragment went upstream.");
     const accountRefresh = { ownSignInRefreshed: true, fragmentUpstream: false };
+
+    const savedAccount = records.get(account.url);
+    assert.ok(savedAccount?.tokens);
+    auth.reset();
+    resource.requireScope("");
+    const unnamed = await testConnection(account);
+    resource.requireScope(null);
+    assert.equal(unnamed.status, "needs_sign_in");
+    assert.equal(unnamed.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
+    assert.equal(unnamed.requestedScopes, undefined);
+    assert.equal(auth.hits.filter((hit) => hit.path === "/token").length, 0);
+    assert.equal(records.get(account.url)?.tokens?.access_token, savedAccount.tokens.access_token);
+    records.set(account.url, savedAccount);
 
     const staleToken = () => {
       const current = records.get(direct.url);
@@ -1146,6 +1274,11 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.ok(unrenewed.message.includes(sourceText("error.backend.mcpOAuthSignInNeeded")), unrenewed.message);
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-stale", "A failed renewal ended the sign-in.");
     assert.equal(typeof records.get(direct.url)?.renewalFailedAt, "number");
+    const failed = records.get(direct.url);
+    assert.ok(failed);
+    records.set(direct.url, { ...failed, neededScope: "billing:read" });
+    assert.equal(gateway.additionalScopes(direct), undefined);
+    records.set(direct.url, failed);
     assert.equal(oauth.signedIn(direct.url), true);
     assert.equal(oauth.needsSignIn(direct.url), true);
     assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "again" } })), "again");
@@ -1183,6 +1316,99 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       unreachedSignInServerKeepsSignIn: true,
       closedConnectionKeepsSignIn: true,
       unreachedTestSaysTryAgain: true,
+    };
+
+    const postsUpstream = () => resource.hits.filter((hit) => hit.path === "/mcp" && hit.method === "POST").length;
+    const callError = (text: string) =>
+      client.callTool({ name: "echo", arguments: { text } }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+    staleToken();
+    auth.reset();
+    const reportedSize = "a".repeat(45 * MB);
+    const echoed = textOf(await client.callTool({ name: "echo", arguments: { text: reportedSize } }));
+    assert.equal(echoed.length, reportedSize.length, "A request larger than 4 MB did not come through the proxy.");
+    assert.equal(auth.hits.filter((hit) => hit.path === "/token").length, 1, "The large request did not renew.");
+    const serverRefusal = await callError("a".repeat(56 * MB));
+    assert.ok(serverRefusal instanceof Error, "The server's own size refusal did not reach the client.");
+    assert.ok(serverRefusal.message.includes("Payload Too Large"), serverRefusal.message);
+    const postsBeforeTooLarge = postsUpstream();
+    const tooLargeText = sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: PROXY_MAX_BODY_MB });
+    const tooLarge = await callError("a".repeat((PROXY_MAX_BODY_MB + 6) * MB));
+    assert.ok(tooLarge instanceof McpError, "The proxy's size refusal was not a JSON-RPC error.");
+    assert.equal(tooLarge.code, -32000);
+    assert.ok(tooLarge.message.includes(tooLargeText), tooLarge.message);
+    const leading = {
+      head: '{"jsonrpc":"2.0","id":"upload-1","method":"tools/call","params":{"arguments":{"text":"',
+      tail: '"}}}',
+    };
+    const chunked = largePost(
+      directRoute.url,
+      directRoute.bearer,
+      { ...leading, fill: (PROXY_MAX_BODY_MB + 6) * MB },
+      false,
+    );
+    await chunked.finish();
+    const chunkedAnswer = await chunked.answer;
+    assert.equal(chunkedAnswer.status, 200);
+    assert.deepEqual(JSON.parse(chunkedAnswer.text), {
+      jsonrpc: "2.0",
+      id: "upload-1",
+      error: { code: -32000, message: tooLargeText },
+    });
+    assert.equal(postsUpstream(), postsBeforeTooLarge, "A request over the proxy limit reached the server.");
+    const fullFill = PROXY_MAX_BODY_MB * MB - Buffer.byteLength(leading.head) - Buffer.byteLength(leading.tail);
+    const held = [largePost(directRoute.url, directRoute.bearer, { ...leading, fill: fullFill }, true)];
+    await Promise.all(held.map((post) => post.sent));
+    const small = largePost(
+      directRoute.url,
+      directRoute.bearer,
+      { head: '{"jsonrpc":"2.0","id":"small-1","method":"ping","params":{"x":"', fill: 1, tail: '"}}' },
+      true,
+    );
+    await small.finish();
+    const smallAnswer = await small.answer;
+    const crowded = largePost(directRoute.url, directRoute.bearer, { ...leading, fill: 20 * MB }, true);
+    await crowded.finish();
+    const crowdedAnswer = await crowded.answer;
+    assert.equal(crowdedAnswer.status, 200);
+    assert.deepEqual(JSON.parse(crowdedAnswer.text).error, {
+      code: -32000,
+      message: sourceText("error.backend.mcpOAuthProxyBusy"),
+    });
+    for (const post of held) await post.finish();
+    await Promise.all(held.map((post) => post.answer));
+    assert.ok(!smallAnswer.text.includes(sourceText("error.backend.mcpOAuthProxyBusy")), smallAnswer.text);
+    const afterRelease = "a".repeat(20 * MB);
+    const released = textOf(await client.callTool({ name: "echo", arguments: { text: afterRelease } }));
+    assert.equal(released.length, afterRelease.length, "The proxy kept the space of finished requests.");
+    heldCalls.gate = new Promise<void>((open) => {
+      heldCalls.open = open;
+    });
+    let holding: ReturnType<Client["callTool"]> | undefined;
+    await new Promise<void>((streaming) => {
+      holding = client.callTool({ name: "hold", arguments: { text: "a".repeat(44 * MB) } }, undefined, {
+        onprogress: () => streaming(),
+      });
+    });
+    const whileHeld = "a".repeat(44 * MB);
+    const passedWhileHeld = textOf(await client.callTool({ name: "echo", arguments: { text: whileHeld } }));
+    assert.equal(passedWhileHeld.length, whileHeld.length, "Open answers kept the space of bodies already sent.");
+    heldCalls.open();
+    assert.ok(holding);
+    assert.equal(textOf(await holding), String(44 * MB));
+    const largeRequests = {
+      reportedUploadMb: 45,
+      renewedAndSentAgain: true,
+      serverRefusalPassedThrough: true,
+      proxyLimitMb: PROXY_MAX_BODY_MB,
+      refusalCode: tooLarge.code,
+      leadingIdChunkedRefusal: "upload-1",
+      busyRefusal: true,
+      smallRequestWhileFull: "not refused",
+      spaceReleased: true,
+      spaceFreeWhileAnswerStreams: true,
     };
 
     const beforeUnusable = records.get(direct.url);
@@ -1277,8 +1503,10 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       clientIdentity,
       refused,
       midSessionRefresh,
+      scopeTest,
       accountRefresh,
       refusedWithSignIn,
+      largeRequests,
       unusableSignInEnded,
       signedOut,
       expiredWithoutRefresh,

@@ -4,6 +4,7 @@ import { extname, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import type { AgentDockAgent, AgentDockInputRect, AgentDockPresentation } from "@openbot/contracts/ipc";
 import { IPC_ENDPOINTS } from "@openbot/contracts/ipc";
+import { translateFor } from "@openbot/i18n";
 import { Effect, Schema } from "effect";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
 import { AgentDockWindowController } from "../src/main/agent-dock-window";
@@ -215,7 +216,7 @@ async function start(): Promise<void> {
   controller = new AgentDockWindowController({
     windowKind: aboveAppsWindowKind(process.env.OPENBOT_E2E_SERVER === "1"),
     createWindow: (bounds) => {
-      const window = createAgentDockWindow(bounds);
+      const window = createAgentDockWindow(bounds, translateFor("en"));
       window.webContents.on("console-message", (details) => {
         if (details.level === "error") rendererErrors.push(details.message);
         const missing = /No handler registered for '([^']+)'/u.exec(details.message);

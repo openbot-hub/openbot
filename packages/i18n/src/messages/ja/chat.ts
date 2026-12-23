@@ -112,6 +112,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{total} 件中 {done} 件の返信を受信",
   "chat.awaiting.ended": "依頼が終了しました",
+  "chat.awaiting.allIn": "すべての返信を受信",
   "chat.awaiting.endedCount": "返信済み {done} · 失敗 {failed}",
   "chat.awaiting.endedSummary": "返信済み {done}、失敗 {failed}",
   "chat.awaiting.state.asked": "依頼済み",
@@ -547,7 +548,7 @@ export const messages = {
   "chat.reference.open.thread": "スレッド {name} を開く",
   "chat.feedbackSent.title": "フィードバックありがとうございます 🙏",
   "chat.feedbackSent.badge": "送信済み",
-  "chat.feedbackSent.body": "OpenBot チームが確認して対応します 💜",
+  "chat.feedbackSent.body": "OpenBot チームが確認します。すでに報告済みの場合は、その issue に関連付けます 💜",
   "chat.feedbackSent.openNamed": "GitHub で issue #{number} を開く",
   "chat.feedbackSent.remove": "削除",
   "chat.feedbackSent.removeConfirm":
@@ -571,6 +572,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot はチャット内にこのレポートを見つけられません。",
   "chat.feedbackSent.removeMoved":
     "OpenBot はこのレポートを削除できません。GitHub の別の場所に移動されました。OpenBot チームに削除を依頼してください。",
+  "chat.feedbackKnown.title": "すでに対応を追跡しています",
+  "chat.feedbackKnown.badge": "既知",
+  "chat.feedbackKnown.body": "以前にも報告されています。あなたの報告は、発生頻度の把握に役立ちます。",
+  "chat.feedbackKnown.issueBody": "あなたの報告は issue #{number} に関連付けられています。進捗はそちらで確認できます。",
+  "chat.feedbackDone.title": "対応が完了しました 🎉",
+  "chat.feedbackDone.badge": "完了",
+  "chat.feedbackDone.body": "OpenBot の最新バージョン、または次のバージョンで利用できます。",
+  "chat.feedbackDone.versionBody": "OpenBot {version} に含まれています。OpenBot を更新してください。",
   "chat.feedbackWithdrawn.title": "レポートを削除しました",
   "chat.feedbackWithdrawn.badge": "削除済み",
   "chat.feedbackWithdrawn.body":

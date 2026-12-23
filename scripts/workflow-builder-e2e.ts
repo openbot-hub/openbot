@@ -506,6 +506,8 @@ try {
           peerHarnessUpdate: unused,
           peerModelSettingsUpdate: unused,
           remove: unused,
+          listUnreadable: notUsed,
+          removeUnreadable: unused,
         },
         pasteSignIn: false,
       },

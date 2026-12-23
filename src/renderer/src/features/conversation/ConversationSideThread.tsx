@@ -22,6 +22,7 @@ import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
+import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -33,6 +34,7 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { createPlacedPages } from "./placed-pages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
@@ -69,6 +71,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     openWaitingAgent,
     shownSubagentId,
     toggleSubagentPanel,
+    typedPromptAnswersOf,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
@@ -76,6 +79,10 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     taskId === undefined ? undefined : view.backgroundWorkSince?.(taskId);
   const { t, errorMessage } = useText();
   const { card: nearPaymentCard } = useNearPaymentApproval(() => nearWalletApi(view.server, view.runtime));
+  const { card: cardPaymentCard } = useCardPaymentApproval(
+    () => view.server,
+    () => view.runtime,
+  );
   const readingPlaces = createMemo(() => threadReadingPlaces(view.server?.id ?? LOCAL_SERVER_ID));
   const failureToast = (fallback: AppTextKey) => ({
     onError: (error: unknown) => {
@@ -99,9 +106,14 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       ? naturalThreadRows(messages, view.agent?.provider, streamHeld, showAcpNotes())
       : classicThreadRows(messages, view.agent?.provider),
   );
+  const placedPages = createPlacedPages(
+    shownMessages,
+    untrack(() => conversationRuntime(view).visualPage),
+  );
   const turnSteps = createTurnSteps({
     messages: () => messages,
     lines: () => undefined,
+    pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     activeTurnId: () => thread()?.task.activeTurnId,
   });
   const turnTrace = useTurnTrace({
@@ -192,6 +204,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     agents: () => view.agents,
     onSelectAgent: (agentId) => view.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    typedAnswers: typedPromptAnswersOf,
   });
   const branch = () => {
     if (!view.threads?.onBranch) return undefined;
@@ -265,6 +278,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             agent={current().agent}
             agents={view.agents}
             messages={shownMessages()}
+            placedPages={placedPages()}
             skills={installedSkills()}
             skillsLoadFailed={installedSkillsLoadFailed()}
             mcpServers={mcpServers()}
@@ -294,8 +308,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
             onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
-            onOpenFile={(kind, agentId, path, asWritten) =>
-              fromThread(() => openThreadFile(kind, agentId, path, asWritten))
+            onOpenFile={(kind, agentId, path, asWritten, cutPath) =>
+              fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }
             onSelectAgent={view.onSelectAgent}
             onOpenWaitingAgent={openWaitingAgent}
@@ -309,13 +323,15 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onRespondApproval={(decision) =>
               current().thread.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
             }
-            approvalCard={(approval) =>
-              nearPaymentCard(
-                approval,
-                () => current().thread.onRespondApproval("accept", failureToast("prompt.approval.answerFailed")),
-                () => current().thread.onRespondApproval("decline", failureToast("prompt.approval.answerFailed")),
-              )
-            }
+            approvalCard={(approval) => {
+              const accept = () =>
+                answerShownApproval(approval, current().thread.approval, () =>
+                  current().thread.onRespondApproval("accept", failureToast("prompt.approval.answerFailed")),
+                );
+              const decline = () =>
+                current().thread.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
+              return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);
+            }}
             context={contextUsageView(current().thread.contextState)}
             onCompactContext={current().thread.onCompactContext}
             waitsForAnswer={waitsForAnswer()}

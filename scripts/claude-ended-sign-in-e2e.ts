@@ -19,6 +19,8 @@ const home = join(root, "home");
 const claudeHome = join(root, "own-sign-in");
 const startLog = join(root, "claude-starts.jsonl");
 const executable = join(root, "claude");
+const refusalFile = join(root, "refusal");
+const sessionLog = join(root, "claude-sessions.log");
 for (const name of Object.keys(process.env)) if (/^(ANTHROPIC|CLAUDE)/.test(name)) delete process.env[name];
 process.env.HOME = home;
 process.env.CLAUDE_CONFIG_DIR = claudeHome;
@@ -54,15 +56,24 @@ if (command === "auth logout") {
   fs.rmSync(credentialsPath, { force: true });
   process.exit(0);
 }
+if (command.startsWith("auth login")) {
+  const credentials = readJson(credentialsPath);
+  credentials.claudeAiOauth = { ...credentials.claudeAiOauth, accessToken: "rt-login", refreshToken: "rt-login" };
+  fs.writeFileSync(credentialsPath, JSON.stringify(credentials));
+  process.exit(0);
+}
 const plan = Boolean(readJson(credentialsPath).claudeAiOauth?.refreshToken);
 if (command === "auth status --json") {
   process.stdout.write(JSON.stringify(key
     ? { loggedIn: true, authMethod: "api_key", apiProvider: "firstParty", apiKeySource: "ANTHROPIC_API_KEY" }
+    : [process.env, readJson(join(folder, "settings.json")).env ?? {}].some((env) => env.CLAUDE_CODE_OAUTH_TOKEN || env.ANTHROPIC_AUTH_TOKEN)
+      ? { loggedIn: true, authMethod: "oauth_token", apiProvider: "firstParty" }
     : plan
       ? { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: "owner@example.invalid", subscriptionType: "max" }
       : { loggedIn: false, authMethod: "none", apiProvider: "firstParty" }));
   process.exit(0);
 }
+fs.appendFileSync(${JSON.stringify(sessionLog)}, "session" + NL);
 const write = (message) => process.stdout.write(JSON.stringify(message) + NL);
 const option = (name) => { const index = args.indexOf(name); return index < 0 ? null : args[index + 1]; };
 const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
@@ -82,6 +93,19 @@ process.stdin.on("data", (chunk) => {
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [] } } });
     else if (message.type === "user") {
       fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other" }) + NL);
+      const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
+      const refusal = local ? null : (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      if (refusal !== null) {
+        write({ type: "assistant", error: "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+          message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: refusal }],
+            stop_reason: "stop_sequence", stop_sequence: "", usage: { input_tokens: 0, output_tokens: 0 } } });
+        write({ type: "result", subtype: "success", is_error: true, result: refusal, session_id: sessionId, uuid: randomUUID(),
+          duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+        continue;
+      }
+      if (!local) write({ type: "assistant", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+        message: { id: randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(MODEL)}, content: [{ type: "text", text: "Done." }],
+          stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
       write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
         duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
     }
@@ -163,9 +187,10 @@ function writeSignIn(refreshToken: string) {
   );
 }
 
-async function openService(name: string, startKey: string | null) {
+async function openService(name: string, startKey: string | null, startVariables: Record<string, string> = {}) {
   const userData = join(root, name);
   let key = startKey;
+  let variables = startVariables;
   const accounts = new ProviderAccountStore(
     join(userData, "openbot-provider-accounts-v1.json"),
     join(userData, "provider-accounts"),
@@ -179,7 +204,11 @@ async function openService(name: string, startKey: string | null) {
     mailbox,
     browser,
     providerAccounts: accounts,
-    credentials: { ...NO_PROVIDER_CREDENTIALS, apiKey: (provider) => (provider === "claude" ? key : null) },
+    credentials: {
+      ...NO_PROVIDER_CREDENTIALS,
+      apiKey: (provider) => (provider === "claude" ? key : null),
+      providerEnvironment: (provider) => (provider === "claude" ? variables : {}),
+    },
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   });
@@ -230,6 +259,11 @@ async function openService(name: string, startKey: string | null) {
           }),
         ),
       ),
+    starts: () => completeLines(readFileSync(sessionLog, "utf8")).filter(Boolean).length,
+    saveVariables: (value: Record<string, string>) => {
+      variables = value;
+      return runCauseEffect(agents.providerSpawnSettingsChanged("claude"));
+    },
     close: async () => {
       await runCauseEffect(agents.stop()).catch(() => {});
       database.close();
@@ -362,11 +396,265 @@ async function firstKeyAfterTerminalSignIn() {
   }
 }
 
+const TOKEN_REFUSED = "Failed to authenticate. API Error: 401 OAuth access token is invalid.";
+const KEY_REFUSED = "Invalid API key · Fix external API key";
+
+type Service = Awaited<ReturnType<typeof openService>>;
+
+const ownRow = (service: Service) => {
+  const row = service.account(DEFAULT_PROVIDER_ACCOUNT_ID);
+  return { state: row?.state, message: row?.message };
+};
+
+const showsRefusal = (service: Service, reason: string) => {
+  const row = ownRow(service);
+  return service.claude()?.state === "available" && row.state === "error" && row.message === reason;
+};
+
+async function restart(service: Service) {
+  const starts = service.starts();
+  await runCauseEffect(service.agents.restartProvider("claude"));
+  await waitFor("Claude to start again", () => service.starts() > starts && service.claude()?.state === "available");
+}
+
+async function refusedPlan() {
+  writeSignIn("rt-refused");
+  const service = await openService("refused-plan", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Refused", "REFUSED-FIRST");
+    pass("Before a refusal, the default account is connected", ownRow(service).state === "connected", ownRow(service));
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const refused = await service.send(agent, "REFUSED-PLAN");
+    pass(
+      "A refused plan sign-in marks the default account and gives the reason",
+      refused.status === "failed" && showsRefusal(service, EXPIRED),
+      { refused, row: ownRow(service) },
+    );
+    await restart(service);
+    pass(
+      "A restart with the same sign-in keeps the mark, also when Claude Code says that it is signed in",
+      showsRefusal(service, EXPIRED),
+      ownRow(service),
+    );
+    const again = await service.send(agent, "REFUSED-AGAIN");
+    pass("The agent still tries the next message", again.turns.length > 0 && again.error === EXPIRED, again);
+
+    const local = await service.send(agent, "LOCAL-COMMAND");
+    pass(
+      "A command that Claude Code answers itself keeps the mark",
+      local.status === "completed" && showsRefusal(service, EXPIRED),
+      { local, row: ownRow(service) },
+    );
+    await rm(refusalFile);
+    const works = await service.send(agent, "REFUSED-WORKS");
+    pass(
+      "A turn that works makes the default account connected again",
+      works.status === "completed" && ownRow(service).state === "connected",
+      { works, row: ownRow(service) },
+    );
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await service.send(agent, "REFUSED-LOGIN");
+    assert.ok(showsRefusal(service, EXPIRED));
+    await runCauseEffect(service.agents.connectProvider("claude", async () => {}));
+    await waitFor("the new sign-in to end the mark", () => ownRow(service).state === "connected");
+    pass(
+      "Sign in again ends the mark, also for the same account",
+      readFileSync(join(claudeHome, ".credentials.json"), "utf8").includes("rt-login"),
+      ownRow(service),
+    );
+
+    await service.send(agent, "REFUSED-LOGOUT");
+    assert.ok(showsRefusal(service, EXPIRED));
+    writeSignIn("");
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("Claude to ask for a sign-in", () => service.claude()?.state === "sign-in-required");
+    writeSignIn("rt-new");
+    await runCauseEffect(service.agents.restartProvider("claude")).catch(() => {});
+    await waitFor("Claude to be available after a new sign-in", () => service.claude()?.state === "available");
+    pass(
+      "After a sign-out and a new sign-in, the default account has no old mark",
+      ownRow(service).state === "connected",
+      ownRow(service),
+    );
+
+    await service.send(agent, "REFUSED-KEY");
+    assert.ok(showsRefusal(service, EXPIRED));
+    const starts = service.starts();
+    await service.saveKey(KEY);
+    await waitFor(
+      "Claude to start with the key",
+      () => service.starts() > starts && service.claude()?.state === "available",
+    );
+    pass("A saved key for another account keeps the mark", showsRefusal(service, EXPIRED), ownRow(service));
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedSavedKey() {
+  await rm(claudeHome, { recursive: true, force: true });
+  mkdirSync(claudeHome, { recursive: true });
+  const service = await openService("refused-saved-key", KEY);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Saved", "SAVED-KEY-FIRST");
+    writeFileSync(refusalFile, KEY_REFUSED);
+    await service.send(agent, "SAVED-KEY-REFUSED");
+    pass(
+      "A refused saved key marks the default account that runs on it",
+      showsRefusal(service, sourceText("error.provider.accountKeySignedOut", { provider: "Claude" })),
+      ownRow(service),
+    );
+    await service.saveKey(`${KEY}-new`);
+    await waitFor("Claude to be available on the new key", () => service.claude()?.state === "available");
+    pass("A new key ends the mark", ownRow(service).state === "connected", ownRow(service));
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedCredential(
+  name: string,
+  variable: string,
+  refusal: string,
+  reason: "error.provider.claudeEnvTokenRefused" | "error.provider.claudeExternalApiKeyRefused",
+) {
+  process.env[variable] = "e2e-host-credential";
+  const service = await openService(name, null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create(name, `${name}-FIRST`);
+    writeFileSync(refusalFile, refusal);
+    await service.send(agent, `${name}-REFUSED`);
+    pass(`A refused ${variable} of the host is named`, showsRefusal(service, sourceText(reason)), ownRow(service));
+    await rm(refusalFile);
+    await service.send(agent, `${name}-WORKS`);
+    pass(`A turn that works ends the mark of ${variable}`, ownRow(service).state === "connected", ownRow(service));
+  } finally {
+    delete process.env[variable];
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedTokenSetting() {
+  writeSignIn("rt-setting");
+  const service = await openService("token-setting", null, { CLAUDE_CODE_OAUTH_TOKEN: "e2e-setting-token" });
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Setting", "SETTING-FIRST");
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await service.send(agent, "SETTING-REFUSED");
+    const reason = sourceText("error.provider.claudeEnvTokenRefusedSetting");
+    pass("A refused token of the Environment section is named", showsRefusal(service, reason), ownRow(service));
+    const starts = service.starts();
+    await runCauseEffect(service.agents.connectProvider("claude", async () => {}));
+    await waitFor(
+      "the sign-in to end",
+      () => service.starts() > starts && service.claude()?.connectionState !== "connecting",
+    );
+    pass(
+      "A new sign-in does not hide a refused token, because the token still runs",
+      readFileSync(join(claudeHome, ".credentials.json"), "utf8").includes("rt-login") && showsRefusal(service, reason),
+      ownRow(service),
+    );
+    await service.saveVariables({ CLAUDE_CODE_OAUTH_TOKEN: "e2e-setting-token", OTHER: "1" });
+    pass("A change of another variable keeps the mark", showsRefusal(service, reason), ownRow(service));
+    await service.saveVariables({});
+    pass("Removal of the token ends the mark", ownRow(service).state === "connected", ownRow(service));
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedSettingsFile() {
+  for (const [variable, named] of [
+    ["CLAUDE_CODE_OAUTH_TOKEN", true],
+    ["ANTHROPIC_AUTH_TOKEN", false],
+  ] as const) {
+    writeFileSync(join(claudeHome, "settings.json"), JSON.stringify({ env: { [variable]: "e2e-file-token" } }));
+    const service = await openService(`settings-file-${variable}`, null);
+    try {
+      await runCauseEffect(service.agents.initialize());
+      const agent = await service.create("File", `${variable}-FILE-FIRST`);
+      writeFileSync(refusalFile, TOKEN_REFUSED);
+      await service.send(agent, `${variable}-FILE-REFUSED`);
+      pass(
+        named
+          ? "A refused token of the Claude Code settings is named"
+          : "A refused ANTHROPIC_AUTH_TOKEN is not named as another token",
+        named
+          ? showsRefusal(service, sourceText("error.provider.claudeEnvTokenRefused"))
+          : ownRow(service).state === "connected",
+        ownRow(service),
+      );
+    } finally {
+      await rm(join(claudeHome, "settings.json"), { force: true });
+      await rm(refusalFile, { force: true });
+      await service.close();
+    }
+  }
+}
+
+async function otherRefusals() {
+  writeSignIn("rt-other");
+  const service = await openService("other-refusals", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Other", "OTHER-FIRST");
+    writeFileSync(refusalFile, "Failed to authenticate. API Error: 403 Request not allowed");
+    const denied = await service.send(agent, "OTHER-DENIED");
+    pass(
+      "A 403 access refusal does not mark the default account",
+      denied.status === "failed" && ownRow(service).state === "connected",
+      { denied, row: ownRow(service) },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+  process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
+  const custom = await openService("custom-address", null);
+  try {
+    await runCauseEffect(custom.agents.initialize());
+    const agent = await custom.create("Custom", "CUSTOM-FIRST");
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const refused = await custom.send(agent, "CUSTOM-REFUSED");
+    pass(
+      "A refusal of a custom API address does not mark the default account",
+      refused.status === "failed" && ownRow(custom).state === "connected",
+      { refused, row: ownRow(custom) },
+    );
+  } finally {
+    delete process.env.ANTHROPIC_BASE_URL;
+    await rm(refusalFile, { force: true });
+    await custom.close();
+  }
+}
+
 await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
+  await refusedPlan();
+  await refusedSavedKey();
+  await refusedCredential(
+    "host-token",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    TOKEN_REFUSED,
+    "error.provider.claudeEnvTokenRefused",
+  );
+  await refusedCredential("host-key", "ANTHROPIC_API_KEY", KEY_REFUSED, "error.provider.claudeExternalApiKeyRefused");
+  await refusedTokenSetting();
+  await refusedSettingsFile();
+  await otherRefusals();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -124,6 +124,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     sharedFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),
+    findWorkspacePath: (agentId, path) => agent.findWorkspacePath({ agentId, path }),
     readSpreadsheetCell: (input) => agent.readSpreadsheetCell(input),
     editSpreadsheetCell: (input) => agent.editSpreadsheetCell(input),
     react: (input) => agent.setMessageReaction(input),

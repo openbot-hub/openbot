@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentTask, RespondToPromptInput } from "@openbot/contracts/ipc";
+import { type AgentTask, latestTurnFailureNotice, type RespondToPromptInput } from "@openbot/contracts/ipc";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -95,7 +95,7 @@ import { addStartedTask, loadNewestTaskConversation } from "@/features/workspace
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { InlineAction, LoadFailedView } from "@/shared/components/states/state-views";
-import { composerBottomGap, composerKeyboardOffset } from "@/shared/lib/composer-metrics";
+import { composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
@@ -227,7 +227,7 @@ function AgentTaskChat({
   focusMessageId: string | null;
   focusRunId: string | null;
 }) {
-  const { t, errorMessage } = useText();
+  const { t, errorMessage, sourceText } = useText();
   const leaveTask = useLeaveChat();
   const { serverId, id: agentId } = target;
   const queryScope = useQueryScope();
@@ -262,6 +262,7 @@ function AgentTaskChat({
     loadArchivedRoutineTask,
     loadAgentTaskConversation,
     sendAgentTaskMessage,
+    controlAgentTask,
     respondToTaskPrompt,
     respondToApproval,
     readWholeApproval,
@@ -324,15 +325,24 @@ function AgentTaskChat({
   const accountUserId = useMobileSession().session?.user.id ?? null;
   const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
   const activeTurnId = task?.activeTurnId ?? null;
+  const currentFailure =
+    task?.state === "idle" && task.outcome === "failed" && threadMessages
+      ? latestTurnFailureNotice(threadMessages)
+      : undefined;
   const messages = useMemo(
     () =>
       threadMessages
         ? withQuestionContext(
-            projectChatMessages(threadMessages, memberId, accountUserId, progressUpdates),
+            projectChatMessages(
+              currentFailure ? threadMessages.slice(0, -1) : threadMessages,
+              memberId,
+              accountUserId,
+              progressUpdates,
+            ),
             activeTurnId,
           )
         : NO_MESSAGES,
-    [threadMessages, memberId, accountUserId, progressUpdates, activeTurnId],
+    [threadMessages, memberId, accountUserId, progressUpdates, activeTurnId, currentFailure],
   );
   const branching = useBranchThread({
     serverId,
@@ -569,7 +579,7 @@ function AgentTaskChat({
     if (shownWithoutFocus) setUnreadOpening("done");
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
-  const canSend = canChat && online && !closed && (!isDraft || enabled);
+  const canSend = canChat && online && (!isDraft || enabled);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   const forgetOlderMessage = older.forget;
@@ -582,7 +592,7 @@ function AgentTaskChat({
     [removeMessage, forgetOlderMessage, queryClient, queryScope, serverId, taskId],
   );
   const deleteMessage = canChat && removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
-  const replyMessage = canChat && repliesAllowed && !isDraft && !closed ? replyToMessage : undefined;
+  const replyMessage = canChat && repliesAllowed && !isDraft ? replyToMessage : undefined;
   const dictation = useComposerDictation({
     enabled: isFocused && canSend,
     focused: isFocused,
@@ -692,6 +702,7 @@ function AgentTaskChat({
       submittedReply?.id ?? null,
     ]);
     try {
+      if (closed) await controlAgentTask("reopen", { agentId, taskId }, serverId);
       await withFiles((attachmentDraftIds) =>
         sendAgentTaskMessage(
           {
@@ -782,15 +793,17 @@ function AgentTaskChat({
               {t("mobile.server.threads.failedTitle")}
             </Typography.Paragraph>
             <Typography.Paragraph type="body-xs" className="text-danger-text">
-              {task.error?.trim()
-                ? errorMessage(task.error, t("mobile.chat.failure.fallback"))
-                : t("mobile.server.threads.failedBody")}
+              {currentFailure
+                ? sourceText(currentFailure.text)
+                : task.error?.trim()
+                  ? errorMessage(task.error, t("mobile.chat.failure.fallback"))
+                  : t("mobile.server.threads.failedBody")}
             </Typography.Paragraph>
           </View>
         ) : null}
       </View>
     ) : null;
-  }, [isDraft, task, listLimit, t, errorMessage, target.name]);
+  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
   const browserShown = browserAllowed && online && browserViewAvailable;
@@ -892,7 +905,7 @@ function AgentTaskChat({
           sending={sending}
           awaitingTurn={awaitingTurn}
           keyboardOffset={keyboardOffset}
-          canSend={canSend}
+          canSend={canSend && !closed}
           online={online}
           activity={activity}
           historyState={
@@ -1003,20 +1016,7 @@ function AgentTaskChat({
               {sendError}
             </Typography.Paragraph>
           ) : null}
-          {closed ? (
-            <Typography.Paragraph
-              type="body-xs"
-              align="center"
-              className="pt-2 text-text-secondary"
-              style={{
-                paddingLeft: insets.left + 24,
-                paddingRight: insets.right + 24,
-                paddingBottom: composerBottomGap(insets.bottom) + 6,
-              }}
-            >
-              {t("mobile.server.threads.closedNote")}
-            </Typography.Paragraph>
-          ) : !canChat ? null : secretRequest ? (
+          {!canChat ? null : secretRequest ? (
             <BrowserSecretComposer
               key={`${serverId}:${secretRequest.requestId}`}
               request={secretRequest}
@@ -1060,9 +1060,11 @@ function AgentTaskChat({
                   : isDraft
                     ? t("mobile.chat.threads.draftPlaceholder", { name: target.name })
                     : t(
-                        task?.state === "running" || task?.state === "queued"
-                          ? "mobile.server.threads.messagePlaceholder"
-                          : "mobile.server.threads.continuePlaceholder",
+                        closed
+                          ? "mobile.server.threads.restorePlaceholder"
+                          : task?.state === "running" || task?.state === "queued"
+                            ? "mobile.server.threads.messagePlaceholder"
+                            : "mobile.server.threads.continuePlaceholder",
                       )
               }
               bottomInset={insets.bottom}

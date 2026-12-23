@@ -148,8 +148,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "โฮสต์นี้ไม่รองรับสกิล อัปเดต OpenBot บนโฮสต์",
   "mobile.agent.info.noSkills": "ยังไม่มีสกิล",
   "mobile.agent.info.skillsManaged": "สกิลของเอเจนต์นี้จัดการบนโฮสต์",
-  "mobile.agent.info.skillsAddOnComputer":
-    "ใช้ + เพื่อสร้างสกิลกับเอเจนต์นี้ เพิ่มสกิลจากมาร์เก็ตเพลสได้ใน OpenBot บนคอมพิวเตอร์หรือในเว็บแอป",
+  "mobile.agent.info.skillsAddInMarketplace": "ใช้ + เพื่อสร้างสกิลกับเอเจนต์นี้ เพิ่มสกิลอื่นได้จากมาร์เก็ตเพลส",
   "mobile.agent.info.filesUnsupported": "โฮสต์นี้ไม่รองรับการจัดการไฟล์ อัปเดต OpenBot บนโฮสต์",
   "mobile.agent.info.memoryGone": "ความจำนี้ไม่พร้อมใช้งานแล้ว",
   "mobile.agent.info.routineGone": "งานประจำนี้ไม่พร้อมใช้งานแล้ว",
@@ -400,7 +399,7 @@ export const messages = {
   "mobile.agent.backupModels.valueCount": { other: "{mode} · {count}" },
   "mobile.agent.backupModels.intro": "เมื่อ {model} ถึงขีดจำกัดการใช้งานก่อนที่ {name} จะเริ่มเขียน {name} จะถามคุณว่าจะใช้โมเดลใด",
   "mobile.agent.backupModels.introAutomatic":
-    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่พร้อมใช้งานตามลำดับ {name} จะเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดของผู้ให้บริการก่อนที่ {name} จะเริ่มเขียน",
+    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่พร้อมใช้งานตามลำดับ {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดของผู้ให้บริการ",
   "mobile.agent.backupModels.ask": "ถามก่อนเปลี่ยน",
   "mobile.agent.backupModels.order": "ลำดับ",
   "mobile.agent.backupModels.empty": "ยังไม่ได้ตั้งลำดับ {name} จะเสนอทุกโมเดลที่พร้อมใช้งาน",

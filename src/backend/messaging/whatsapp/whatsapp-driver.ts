@@ -391,7 +391,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     if (!message) return yield* new MessagingAdapterError({ cause: new Error("file_unavailable") });
     const session = this.#handle.session;
     yield* Effect.tryPromise({
-      try: () => downloadWhatsAppMedia(session, message, destination, maxBytes),
+      try: (signal) => downloadWhatsAppMedia(session, message, destination, maxBytes, signal),
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
   });

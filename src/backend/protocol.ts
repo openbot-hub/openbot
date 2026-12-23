@@ -78,6 +78,13 @@ export const CLAUDE_API_KEY_ACCOUNT_TYPE = "claude-api-key";
 
 export const CLAUDE_CLI_API_KEY_ACCOUNT_TYPE = "claude-cli-api-key";
 
+export const CREDENTIAL_REFUSAL_KINDS = ["sign-in", "saved-key", "variable"] as const;
+
+export interface CredentialRefusal {
+  readonly kind: (typeof CREDENTIAL_REFUSAL_KINDS)[number];
+  readonly reason: string;
+}
+
 export const CODEX_MODEL_PROVIDER_ACCOUNT_TYPE = "codex-model-provider";
 
 export function isCodexLoginType(type: string | undefined): boolean {
@@ -465,6 +472,7 @@ function decodeRateLimit(value: unknown): AccountRateLimitResult | null | undefi
 
 function decodeRateLimitCredits(value: unknown): AccountRateLimitResult["credits"] {
   if (value === undefined) return value;
+  if (isDynamicRecord(value) && typeof value.available === "boolean") return { available: value.available };
   if (!isDynamicRecord(value) || typeof value.hasCredits !== "boolean" || typeof value.unlimited !== "boolean")
     return null;
   return { available: value.hasCredits || value.unlimited };

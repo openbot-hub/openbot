@@ -52,6 +52,7 @@ function isWholeWord(token: Token): boolean {
     token.type === "skillMention" ||
     token.type === "tabMention" ||
     token.type === "code" ||
+    token.type === "chatPage" ||
     token.type === "inlineMath" ||
     token.type === "blockMath"
   );

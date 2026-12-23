@@ -27,7 +27,7 @@ import { classifyUserError } from "@openbot/user-errors";
 import { flush, onSettled } from "solid-js";
 import { agentBackdropPages, showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
-import { playCompletionSoundForAgentEvent, prepareCompletionSound } from "../../completion-sound";
+import { playCompletionSoundForAgentEvent } from "../../completion-sound";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -147,6 +147,7 @@ export function AgentEventBridge() {
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
+    setAgentFailedModels,
     setWaitedUsageLimits,
     setContextStates,
     setThreadContextStates,
@@ -355,7 +356,6 @@ export function AgentEventBridge() {
         setActiveTurns((current) =>
           current[event.agentId] === event.turnId ? current : { ...current, [event.agentId]: event.turnId },
         );
-        if (soundLevel(event.agentId) === "all" && !platform.secondaryWindow) prepareCompletionSound();
         return;
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
@@ -485,6 +485,7 @@ export function AgentEventBridge() {
           agentName: agent.name,
           model: event.model,
           reason: event.reason,
+          returnsInMinutes: event.returnsInMinutes,
         });
         return;
       }
@@ -656,6 +657,7 @@ export function AgentEventBridge() {
     );
     setUsageLimitedModels((current) => keepEqualList(current, [...(snapshot.usageLimitedModels ?? [])]));
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
+    setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(
         current,
@@ -731,7 +733,6 @@ export function AgentEventBridge() {
   }
 
   onSettled(() => {
-    if (soundLevel(null) === "all" && !platform.secondaryWindow) prepareCompletionSound();
     setAgentSpeechVoices((serverId, agentId) =>
       serverId === activeServerId() ? agentList().find((agent) => agent.id === agentId)?.spokenVoice : undefined,
     );
