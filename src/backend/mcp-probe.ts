@@ -791,10 +791,6 @@ class TailedStdioTransport implements Transport {
     });
   }
 
-  get pid(): number | null {
-    return this.#child?.pid ?? null;
-  }
-
   start(): Promise<void> {
     if (this.#started) return Promise.reject(new Error("The MCP server process is already started."));
     this.#started = true;
@@ -1122,11 +1118,6 @@ const offersSignIn = Effect.fnUntraced(function* (url: string, remainingMs: numb
 const closeQuietlyEffect = Effect.fnUntraced(function* (client: ProbeClient, transport: Pick<Transport, "close">) {
   yield* probeIo(() => client.close()).pipe(Effect.catch(() => Effect.void));
   yield* probeIo(() => transport.close()).pipe(Effect.catch(() => Effect.void));
-  const pid = transport instanceof TailedStdioTransport ? transport.pid : null;
-  if (pid === null) return;
-  yield* Effect.try({ try: () => process.kill(pid, "SIGKILL"), catch: (cause) => new McpProbeFailure({ cause }) }).pipe(
-    Effect.catch(() => Effect.void),
-  );
 });
 
 class McpTimeout extends Error {
