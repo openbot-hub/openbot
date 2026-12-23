@@ -1307,6 +1307,8 @@ export const messages = {
     "Уже идёт другая привязка. Дождитесь её завершения и повторите попытку.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot не может связаться с WhatsApp. Проверьте подключение к интернету.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp не принял подключение от OpenBot. Подождите несколько минут и повторите попытку.",
   "mobile.server.connectors.whatsapp.tryAgain": "Повторить",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Этот новый агент отвечает на сообщения для OpenBot на {number} и на каждом номере, который вы привяжете позже.",
@@ -2309,6 +2311,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
   "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
   "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",
+  "mobile.server.dashboard.dataTable": "Таблица с данными",
+  "mobile.server.dashboard.pageStatic":
+    "Показано без скриптов и внешнего контента, потому что внешний контент на этом сервере выключен.",
+  "mobile.server.dashboard.quote": "Цитировать",
   "mobile.server.providers.updateAllFailedTitle": "Некоторые обновления не запустились",
   "mobile.server.route.googleApps": "Приложения Google",
   "mobile.server.googleApps.unsupported":
@@ -2346,6 +2352,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Баланс",
   "mobile.server.googleApps.addCredits": "Добавить кредиты",
   "mobile.server.googleApps.addCreditsHint": "Перенесите кредиты со своего аккаунта на этот сервер.",
+  "mobile.server.googleApps.noBuyInApp": "В приложении нельзя купить кредиты.",
   "mobile.server.googleApps.limitSection": "Месячный лимит кредитов",
   "mobile.server.googleApps.limit": "Месячный лимит кредитов",
   "mobile.server.googleApps.limitAmount": "Лимит",

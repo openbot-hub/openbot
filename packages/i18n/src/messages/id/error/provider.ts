@@ -519,6 +519,10 @@ export const messages = {
     "Obrolan ini terlalu panjang untuk {provider}. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru. Kirim ulang pesan Anda. Jika pesan ini muncul lagi, buka pengaturan agen dan mulai obrolan baru.",
   "error.provider.codexContextRestarted":
     "Obrolan ini terlalu panjang untuk {provider}. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru dan mengirim ulang pesan Anda.",
+  "error.provider.codexCompactionRefused":
+    "{provider} menolak memadatkan obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru. Agen mungkin melupakan detail lama. Kirim ulang pesan Anda. Jika pesan ini muncul lagi, mulai obrolan baru.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} menolak memadatkan obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru dan mengirim ulang pesan Anda. Agen mungkin melupakan detail lama.",
   "error.provider.claudeApiKeyNoCredit":
     "Saldo kredit kunci API Anthropic terlalu rendah. Paket Claude tidak menanggung biaya permintaan dengan kunci API. Tambahkan kredit di Anthropic Console atau masuk ke Claude di Pengaturan dan pilih akun Claude di menu model agen.",
   "error.provider.claudeAccountNoCredit":
@@ -535,6 +539,8 @@ export const messages = {
     "Layanan Claude memblokir permintaan ini. Biasanya ini masalah singkat di pihak Claude, bukan masalah akun Anda. Kirim ulang pesan dalam beberapa menit.",
   "error.provider.foreignReasoning":
     "{provider} tidak menerima penalaran sebelumnya dalam obrolan ini karena penalaran itu diterima oleh akun atau kunci API lain. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.pinnedReasoning":
+    "{provider} tidak dapat mengirim obrolan ini ke penyedia model yang diizinkan oleh pengaturan {provider} Anda karena hanya penyedia yang membuat penalaran sebelumnya dalam obrolan ini yang dapat membacanya. Kirim ulang pesan Anda untuk memulai sesi {provider} baru dengan riwayat obrolan.",
   "error.provider.blankHistoryText":
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat pesan kosong. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.duplicateToolResult":

@@ -185,6 +185,7 @@ import {
 import { startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
+import { EncodedFileChunk, readFileChunkText, WebRtcPacketText } from "./webrtc-packet-text";
 
 export type RemoteTeamEvent = AgentEvent | TeamRealtimeEvent | LiveVoiceEvent;
 
@@ -733,6 +734,14 @@ export function createRemoteTeamPeer(
       await runPeerEffect(sendPayload(state, "desktop", data));
     },
     cancelUpload: () => runPeerEffect(files.cancelUpload()),
+    cancelDownload: (file: string) =>
+      runPeerEffect(
+        downloads.cancelTarget(file, (requestId, error) => {
+          const pending = pendingRequests.get(requestId);
+          pendingRequests.delete(requestId);
+          pending?.reject(error);
+        }),
+      ),
     setTyping(agentId: string | null, typing: boolean) {
       const state = peer;
       if (!state || !isPeerOnline(state)) return;
@@ -2030,6 +2039,10 @@ export function createRemoteTeamPeer(
               if (state.channels[kind] !== channel || state.closed) return;
               const decoded = yield* Effect.try({
                 try: () => {
+                  if (data instanceof WebRtcPacketText)
+                    return (
+                      (kind === "files" ? readFileChunkText(data) : null) ?? state.decoders[kind]?.push(data.bytes())
+                    );
                   if (!isString(data) && !(data instanceof ArrayBuffer)) {
                     throw new Error("The host sent unsupported binary data.");
                   }
@@ -2134,13 +2147,18 @@ export function createRemoteTeamPeer(
     state.lastProofAt = state.lastAnswerAt;
   }
 
-  function handleChannelData(state: PeerState, kind: ChannelKind, data: string | ArrayBuffer, actions: ActionsRef) {
+  function handleChannelData(
+    state: PeerState,
+    kind: ChannelKind,
+    data: string | ArrayBuffer | EncodedFileChunk,
+    actions: ActionsRef,
+  ) {
     return Effect.fn("RemotePeer.handleChannelData")(function* () {
       if (state.closed || peer !== state) return;
       if (kind === "desktop") {
         if (!state.authenticated)
           return yield* new RemotePeerError({ message: "The host sent stream data before authentication." });
-        actions.current.onHostStreamData?.(data);
+        if (!(data instanceof EncodedFileChunk)) actions.current.onHostStreamData?.(data);
         return;
       }
       if (kind === "files") {

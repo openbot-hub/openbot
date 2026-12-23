@@ -2,9 +2,9 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   CODEX_LIVE_VOICES,
   type CodexLiveVoice,
+  chosenSpeechVoice,
   cloudSpeechModel,
   type DictationKeyProvider,
-  ELEVENLABS_SPEECH_VOICES,
   ELEVENLABS_VOICE_MODEL_ID,
   GEMINI_LIVE_PROVIDER_NAME,
   isElevenLabsSpeechVoice,
@@ -13,10 +13,10 @@ import {
   isVoiceTurnPause,
   isXaiSpeechVoice,
   LOCAL_SERVER_ID,
+  localVoiceModelBytes,
   modelLanguage,
   SPEECH_MODEL,
   SPEECH_MODEL_ID,
-  SPEECH_VOICES,
   type SpeechKeyProvider,
   type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
@@ -27,8 +27,6 @@ import {
   type VoiceModelId,
   type VoiceModelInfo,
   WHISPER_LANGUAGES,
-  whisperModelBytes,
-  XAI_SPEECH_VOICES,
 } from "@openbot/contracts/ipc";
 import { shortVoiceServerModel, voiceServerHost } from "@openbot/contracts/voice-server";
 import type { AppTextKey } from "@openbot/i18n";
@@ -74,14 +72,9 @@ import {
   listenModel,
   type ModelKind,
   SPEAK_MODELS,
+  SPEECH_VOICE_OPTIONS,
   VOICE_LANGUAGE_NAME,
 } from "./voice-model-catalog";
-
-const VOICE_OPTIONS: Record<"local" | SpeechKeyProvider, string[]> = {
-  local: [...SPEECH_VOICES],
-  elevenlabs: [...ELEVENLABS_SPEECH_VOICES],
-  xai: [...XAI_SPEECH_VOICES],
-};
 
 const FIXED_LANGUAGE: Partial<Record<VoiceModelInfo["id"], { language: VoiceLanguage; description: AppTextKey }>> = {
   "parakeet-ultra": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
@@ -278,7 +271,9 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   };
   const languageDescription = (): string => {
     if (parakeetFindsLanguage())
-      return t("settings.voice.language.parakeetChoose", { size: format.fileSize(whisperModelBytes()) });
+      return t("settings.voice.language.parakeetChoose", {
+        size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
+      });
     const fixed = fixedLanguage();
     if (fixed) return t(fixed.description);
     return t(modelLanguages() ? "settings.voice.language.modelLanguages" : "settings.voice.language.description");
@@ -401,14 +396,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   };
   const activeSpeak = () => SPEAK_MODELS.find((model) => model.id === speechModel());
 
-  const voiceOptions = (): string[] => VOICE_OPTIONS[speechCloud()?.provider ?? "local"];
+  const voiceOptions = (): string[] => SPEECH_VOICE_OPTIONS[speechCloud()?.provider ?? "local"];
   const chosenVoice = (): string | null => {
     const saved = speech().settings;
-    if (!saved) return null;
-    const provider = speechCloud()?.provider;
-    if (provider === "elevenlabs") return saved.elevenLabsVoice;
-    if (provider === "xai") return saved.xaiVoice;
-    return saved.voice;
+    return saved && chosenSpeechVoice(saved);
   };
   const chooseVoice = (voice: string) => {
     if (voice === chosenVoice()) return;

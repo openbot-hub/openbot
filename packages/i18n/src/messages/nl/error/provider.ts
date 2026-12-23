@@ -516,6 +516,10 @@ export const messages = {
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. Stuur je bericht opnieuw. Als deze melding terugkomt, open dan de instellingen van de agent en start een nieuwe chat.",
   "error.provider.codexContextRestarted":
     "Deze chat is te lang geworden voor {provider}. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis en je bericht opnieuw verstuurd.",
+  "error.provider.codexCompactionRefused":
+    "{provider} heeft geweigerd deze chat te comprimeren. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis. De agent kan oudere details vergeten. Stuur je bericht opnieuw. Als deze melding terugkomt, start dan een nieuwe chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} heeft geweigerd deze chat te comprimeren. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis en je bericht opnieuw verstuurd. De agent kan oudere details vergeten.",
   "error.provider.claudeApiKeyNoCredit":
     "De Anthropic-API-sleutel heeft geen API-tegoed. Een Claude-abonnement betaalt geen verzoeken met een API-sleutel. Voeg tegoed toe in de Anthropic Console, of log bij Instellingen in bij Claude en kies het Claude-account in het modelmenu van de agent.",
   "error.provider.claudeAccountNoCredit":
@@ -532,6 +536,8 @@ export const messages = {
     "De Claude-dienst heeft dit verzoek geblokkeerd. Meestal is dit een kort probleem bij Claude, geen probleem met je account. Stuur het bericht over een paar minuten opnieuw.",
   "error.provider.foreignReasoning":
     "{provider} heeft het eerdere redeneren in deze chat niet geaccepteerd, omdat een ander account of een andere API-sleutel het heeft ontvangen. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.pinnedReasoning":
+    "{provider} kon deze chat niet naar een modelaanbieder sturen die je {provider}-instellingen toestaan, omdat alleen de aanbieder die het eerdere redeneren in deze chat heeft gemaakt het kan lezen. Stuur je bericht opnieuw om een nieuwe {provider}-sessie met de chatgeschiedenis te starten.",
   "error.provider.blankHistoryText":
     "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis een leeg bericht bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.duplicateToolResult":

@@ -73,9 +73,11 @@ export interface AgentClient {
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
   readonly openCodeExecute?: (model: string) => boolean;
   readonly sessionMcpServerName?: (config: McpServerConfig, cwd: string) => string;
+  readonly holdsRetiredMcpServers?: () => boolean;
   readonly imageInput?: (externalThreadId: string) => boolean;
   readonly structuredOutput?: boolean;
   readonly canReleaseProcess?: () => boolean;
+  readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;

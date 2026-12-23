@@ -62,7 +62,7 @@ import {
   type ServerClaim,
   serverInstallItemType,
 } from "@openbot/contracts/hosted-servers";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentApproval,
   AgentModelChoice,
@@ -123,7 +123,7 @@ import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
 import type { AgentWaits } from "../agent-waits/agent-waits";
-import { attachmentCall, attachmentFailure } from "../attachment-effects";
+import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
@@ -187,6 +187,7 @@ import {
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
+import { rememberNewest } from "../remember-newest";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
@@ -466,6 +467,7 @@ const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-pinnable-chat": "This chat keeps no pins. Pins are only in your own chat and its side threads.",
 };
 const FEEDBACK_URL_LIMIT = 8000;
+const REMEMBERED_THREAD_LIMIT = 4_096;
 const COMMAND_OUTPUT_LIMIT = 32_000;
 
 function commandResults(results: readonly CommandWaitResult[], multiple: boolean, redact: (text: string) => string) {
@@ -524,6 +526,8 @@ const FEEDBACK_ERRORS = 5;
 const FEEDBACK_ERROR_AGE_MS = 60 * 60 * 1000;
 const FEEDBACK_ERROR_LENGTH = 280;
 const FEEDBACK_ERROR_THREADS = 200;
+const FEEDBACK_NEW_REPORT_MS = 60 * 60_000;
+const FEEDBACK_NEW_REPORT_RECHECK_MS = 2 * 60_000;
 const ROUTINE_RUN_TURNS = 200;
 
 interface RoutineRunTurn {
@@ -672,6 +676,7 @@ export interface OpenBotToolRouterHooks {
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
+  feedbackSent(agentId: string, threadId: string, issue: number): void;
 }
 
 export interface OpenBotToolRouterOptions {
@@ -1076,7 +1081,8 @@ export class OpenBotToolRouter {
                 );
                 return;
               }
-              if (givesBrowserSchemas(result)) this.#browserSchemasGiven.add(params.threadId);
+              if (givesBrowserSchemas(result))
+                rememberNewest(this.#browserSchemasGiven, params.threadId, REMEMBERED_THREAD_LIMIT);
               const signIns = yield* this.#searchSignIns(agentId, params);
               if (request.signal?.aborted || !client.running) return;
               const deferredMcp =
@@ -2071,6 +2077,7 @@ export class OpenBotToolRouter {
   readonly checkFeedback = Effect.fn("OpenBotToolRouter.checkFeedback")(function* (
     this: OpenBotToolRouter,
     snapshot: ConversationSnapshot,
+    sentIssue?: number,
   ) {
     const sender = this.#feedback;
     const { agentId, threadId } = snapshot;
@@ -2079,7 +2086,8 @@ export class OpenBotToolRouter {
     for (const message of snapshot.messages.slice(-100).reverse()) {
       const issue = feedbackSentIssue(message);
       if (!issue || issue.withdrawn || !message.turnId || now - Date.parse(message.createdAt) > 14 * 86400000) continue;
-      if ((this.#feedbackChecks.get(issue.number) ?? 0) > now) continue;
+      if (sentIssue === undefined ? (this.#feedbackChecks.get(issue.number) ?? 0) > now : issue.number !== sentIssue)
+        continue;
       this.#feedbackChecks.delete(issue.number);
       this.#feedbackChecks.set(issue.number, now + 6 * 3600000);
       if (this.#feedbackChecks.size > FEEDBACK_ERROR_THREADS) {
@@ -2091,6 +2099,8 @@ export class OpenBotToolRouter {
         this.#feedbackChecks.set(issue.number, now + 5 * 60000);
         return;
       }
+      if (check.status?.kind === "open" && now - Date.parse(message.createdAt) < FEEDBACK_NEW_REPORT_MS)
+        this.#feedbackChecks.set(issue.number, now + FEEDBACK_NEW_REPORT_RECHECK_MS);
       if (!sender.signedIn()) return;
       if (check.status)
         yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status) ?? Effect.void;
@@ -2309,19 +2319,16 @@ export class OpenBotToolRouter {
     }
     const issue = sent.success;
     const card = yield* Effect.result(
-      toolStep(() =>
-        this.#postSystemCard(
-          senderAgentId,
-          this.#conversation.publicThreadId(senderAgentId, params.threadId),
-          params.turnId,
-          {
-            itemType: feedbackSentItemType(issue.number),
-            text: sourceText("status.agent.feedbackSent", { title: feedback.title }),
-            eventType: "feedback.sent",
-            detail: {},
-          },
-        ),
-      ),
+      toolStep(() => {
+        const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+        this.#postSystemCard(senderAgentId, threadId, params.turnId, {
+          itemType: feedbackSentItemType(issue.number),
+          text: sourceText("status.agent.feedbackSent", { title: feedback.title }),
+          eventType: "feedback.sent",
+          detail: {},
+        });
+        this.#hooks.feedbackSent(senderAgentId, threadId, issue.number);
+      }),
     );
     if (Result.isFailure(card))
       logger.warn("The feedback card could not be added.", { error: toLogValue(card.failure.cause) });
@@ -2562,7 +2569,7 @@ export class OpenBotToolRouter {
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
     const args = serverInstallCommandToolSchema.parse(params.arguments ?? {}, { reportInput: true });
     const name = parseHostedServerName(args.name);
-    if (!name) return openBotToolFailure("Use a server name of 6 to 32 characters, with letters or digits.");
+    if (!name) return openBotToolFailure("Use a server name of 6 to 32 characters, with no line breaks.");
     const claims = this.#serverClaims;
     if (!claims)
       return openBotToolFailure(
@@ -2842,14 +2849,9 @@ export class OpenBotToolRouter {
           Effect.acquireUseRelease(
             this.#attachments.openSources(senderAgentId, paths, { allowAnyReadablePath: false }),
             (sources) =>
-              Effect.forEach(sources, (source) =>
-                Effect.gen(function* () {
+              Effect.succeed(
+                sources.map((source) => {
                   const name = basename(source.path);
-                  const { size } = yield* attachmentCall(() => source.handle.stat());
-                  if (size > ATTACHMENT_LIMITS.fileBytes)
-                    return yield* attachmentFailure(
-                      new Error(`${name} is larger than ${ATTACHMENT_LIMITS.fileBytes} bytes.`),
-                    );
                   return { name, path: source.path, mimeType: attachmentMimeTypeForName(name) };
                 }),
               ),
@@ -4420,7 +4422,7 @@ export class OpenBotToolRouter {
     const lastCard = messages.findLastIndex((message) => message.itemType === card.itemType);
     const unanswered = lastCard >= 0 && !messages.slice(lastCard + 1).some((message) => message.author === "user");
     if (unanswered && this.#taskSignInCards.has(posted)) return;
-    this.#taskSignInCards.add(posted);
+    rememberNewest(this.#taskSignInCards, posted, REMEMBERED_THREAD_LIMIT);
     this.#postSystemCard(agentId, mainThreadId, undefined, card);
     this.#hooks.mcpSignInRequested(agentId, mainThreadId, config.name);
   }
@@ -4553,7 +4555,7 @@ export class OpenBotToolRouter {
 
   #withBrowserPrimer(threadId: string, result: DynamicToolResult): DynamicToolResult {
     if (this.#browserSchemasGiven.has(threadId)) return result;
-    this.#browserSchemasGiven.add(threadId);
+    rememberNewest(this.#browserSchemasGiven, threadId, REMEMBERED_THREAD_LIMIT);
     return {
       ...result,
       contentItems: [
@@ -4694,7 +4696,7 @@ export class OpenBotToolRouter {
     this.#postSystemCard(agentId, threadId, turnId, {
       itemType: googleAppsStopItemType(stop),
       text: sourceText(
-        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsNoCredits",
+        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsBuyOnComputer",
         { service: GOOGLE_APP_NAMES[stop.app] },
       ),
       eventType: "google-apps.stopped",

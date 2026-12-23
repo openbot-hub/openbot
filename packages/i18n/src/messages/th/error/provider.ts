@@ -457,6 +457,10 @@ export const messages = {
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เปิดการตั้งค่าของเอเจนต์และเริ่มแชทใหม่",
   "error.provider.codexContextRestarted":
     "แชทนี้ยาวเกินไปสำหรับ {provider} OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว",
+  "error.provider.codexCompactionRefused":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดแล้ว เอเจนต์อาจลืมรายละเอียดเก่า ส่งข้อความของคุณอีกครั้ง หากข้อความนี้ปรากฏอีก ให้เริ่มแชทใหม่",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว เอเจนต์อาจลืมรายละเอียดเก่า",
   "error.provider.claudeApiKeyNoCredit":
     "ยอดเครดิตของ Anthropic API key ต่ำเกินไป แพ็กเกจ Claude ไม่ได้จ่ายค่าคำขอที่ใช้ API key เพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชี Claude ในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeAccountNoCredit":
@@ -473,6 +477,8 @@ export const messages = {
     "บริการของ Claude บล็อกคำขอนี้ โดยปกติเป็นปัญหาชั่วคราวฝั่ง Claude ไม่ใช่ปัญหาของบัญชีคุณ ส่งข้อความอีกครั้งในอีกสักครู่",
   "error.provider.foreignReasoning":
     "{provider} ไม่ยอมรับการใช้เหตุผลก่อนหน้าในแชทนี้ เพราะบัญชีหรือ API key อื่นเป็นผู้รับ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.pinnedReasoning":
+    "{provider} ส่งแชทนี้ไปยังผู้ให้บริการโมเดลที่การตั้งค่า {provider} อนุญาตไม่ได้ เพราะมีเพียงผู้ให้บริการที่สร้างการใช้เหตุผลก่อนหน้าในแชทนี้เท่านั้นที่อ่านได้ ส่งข้อความอีกครั้งเพื่อเริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท",
   "error.provider.blankHistoryText":
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีข้อความว่าง OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.duplicateToolResult":

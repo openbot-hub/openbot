@@ -25,6 +25,8 @@ import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
+import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
@@ -54,6 +56,7 @@ const stalledResponses: ServerResponse[] = [];
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  if (answerLateDraw(url.pathname, response)) return;
   if (url.pathname === "/slow-script-page") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<main></main><script src="/slow-script.js${url.search}"></script>`);
@@ -270,6 +273,21 @@ const server = createServer((request, response) => {
     });
     response.write("stalled download");
     setTimeout(() => response.destroy(), 30_000).unref();
+    return;
+  }
+  if (url.pathname === "/hidden-code-field" || url.pathname === "/hidden-code-done") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      url.pathname === "/hidden-code-done" ? "<h1>Signed in</h1>" : hiddenCodeFieldPage(url.search.slice(1)),
+    );
+    return;
+  }
+  if (url.pathname === "/frame-without-scripts" || url.pathname === "/page-without-scripts") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    if (url.pathname === "/page-without-scripts") response.setHeader("content-security-policy", "sandbox");
+    response.end(
+      `<!doctype html><title>No scripts</title><h1>Report</h1>${url.pathname === "/frame-without-scripts" ? '<iframe sandbox="" srcdoc="<p>Static text</p>"></iframe>' : ""}`,
+    );
     return;
   }
   if (url.pathname.startsWith("/file-input-")) {
@@ -695,6 +713,9 @@ const SCENARIOS = [
   "slow-script-page",
   "select-postback",
   "file-input-pages",
+  "hidden-code-field",
+  "no-scripts",
+  "late-draw",
 ];
 
 void main().catch((error) => {
@@ -806,6 +827,12 @@ async function main(): Promise<void> {
           await runSelectPostbackScenario(browser, origin);
         } else if (scenario === "file-input-pages") {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "hidden-code-field") {
+          await runHiddenCodeFieldScenario(browser, origin);
+        } else if (scenario === "late-draw") {
+          await runLateDrawScenario(browser, origin);
+        } else if (scenario === "no-scripts") {
+          await runNoScriptsScenario(browser, origin);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -837,6 +864,8 @@ async function main(): Promise<void> {
     await runTypingFocusScenario(browser, origin);
     await runTypingAtFocusScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
+    await runNoScriptsScenario(browser, origin);
+    await runLateDrawScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -900,6 +929,7 @@ async function main(): Promise<void> {
     await runRedirectNavigationScenario(browser, origin);
     await runSelectPostbackScenario(browser, origin);
     await runFileInputPagesScenario(browser, origin, temporaryRoot);
+    await runHiddenCodeFieldScenario(browser, origin);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
@@ -2295,7 +2325,7 @@ async function main(): Promise<void> {
     await runToolBoundaryScenario(browser, origin);
     await runPopupScenario(browser, origin);
     await runAgentTabBackgroundScenario(browser, origin);
-    await runSecretHandoffScenario(browser, origin);
+    if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
     if (!controlPhases.includes("open:acting") || !controlPhases.includes("open:waiting")) {
       throw new Error(`Browser control lifecycle was not reported: ${controlPhases.join(", ")}`);
     }
@@ -5251,6 +5281,24 @@ function toolTextPayload(result: DynamicToolResult): DynamicRecord | undefined {
 function toolError(result: DynamicToolResult): string {
   const item = result.contentItems.find((candidate) => candidate.type === "inputText");
   return item?.type === "inputText" ? item.text : "unknown browser tool error";
+}
+
+async function runNoScriptsScenario(browser: BrowserHost, origin: string): Promise<void> {
+  for (const path of ["/frame-without-scripts", "/page-without-scripts"]) {
+    const tab = await runCauseEffect(browser.open(`${origin}${path}`, "smoke-thread", "smoke-bot"));
+    try {
+      const evaluated = await callBrowserTool(browser, "evaluate", { tabId: tab.id, expression: "document.title" });
+      if (!evaluated.success) throw new Error(`Evaluate failed on ${path}: ${toolError(evaluated)}`);
+      const quiet = await callBrowserTool(browser, "wait_for", { tabId: tab.id, state: "dom-quiet", timeoutMs: 5_000 });
+      if (!quiet.success) throw new Error(`DOM-quiet wait failed on ${path}: ${toolError(quiet)}`);
+      const output = JSON.stringify([evaluated.contentItems, quiet.contentItems]);
+      if (path === "/frame-without-scripts" && output.includes("Blocked script execution")) {
+        throw new Error("The browser reported its own blocked timer as a page error.");
+      }
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
 }
 
 async function runIdentityScenario(browser: BrowserHost, origin: string): Promise<void> {

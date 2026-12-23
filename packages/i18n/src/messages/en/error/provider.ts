@@ -502,6 +502,10 @@ export const messages = defineMessages("error.provider", {
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history and sent your message again.",
+  "error.provider.codexCompactionRefused":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history. The agent can forget older details. Send your message again. If this message comes back, start a new chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history and sent your message again. The agent can forget older details.",
   "error.provider.claudeApiKeyNoCredit":
     "The credit balance of the Anthropic API key is too low. A Claude plan does not pay for requests with an API key. Add credit in the Anthropic Console, or sign in to Claude in Settings and select the Claude account in the agent's model menu.",
   "error.provider.claudeAccountNoCredit":
@@ -518,6 +522,8 @@ export const messages = defineMessages("error.provider", {
     "Claude's service blocked this request. This is usually a short problem on Claude's side, not a problem with your account. Send the message again in a few minutes.",
   "error.provider.foreignReasoning":
     "{provider} did not accept the earlier reasoning in this chat, because a different account or API key received it. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.pinnedReasoning":
+    "{provider} could not send this chat to a model provider that your {provider} settings allow, because only the provider that made the earlier reasoning in this chat can read it. Send your message again to start a new {provider} session with the chat history.",
   "error.provider.blankHistoryText":
     "The model did not accept this chat, because its saved history has an empty message. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.duplicateToolResult":

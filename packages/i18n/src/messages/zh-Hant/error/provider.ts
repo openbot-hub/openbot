@@ -455,6 +455,10 @@ export const messages = {
     "此聊天對 {provider} 來說已經太長。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話。請重新發送你的訊息。如果此提示再次出現，請開啟智慧體設定並開始新聊天。",
   "error.provider.codexContextRestarted":
     "此聊天對 {provider} 來說已經太長。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話，並重新發送了你的訊息。",
+  "error.provider.codexCompactionRefused":
+    "{provider} 拒絕壓縮此聊天。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話。智慧體可能會忘記較早的細節。請重新發送你的訊息。如果此提示再次出現，請開始新聊天。",
+  "error.provider.codexCompactionRestarted":
+    "{provider} 拒絕壓縮此聊天。OpenBot 已使用最近的聊天記錄啟動新的 {provider} 會話，並重新發送了你的訊息。智慧體可能會忘記較早的細節。",
   "error.provider.claudeApiKeyNoCredit":
     "該 Anthropic API 金鑰沒有 API 額度。Claude 方案不支付使用 API 金鑰的請求。請在 Anthropic Console 中儲值，或在設定中登入 Claude，並在智慧體的模型選單中選擇 Claude 帳號。",
   "error.provider.claudeAccountNoCredit":
@@ -471,6 +475,8 @@ export const messages = {
     "Claude 服務攔截了這個請求。這通常是 Claude 方面的短暫問題，不是你的帳號問題。請過幾分鐘再發送一次訊息。",
   "error.provider.foreignReasoning":
     "{provider} 不接受該對話中之前的推理內容，因為它是由另一個帳戶或 API 金鑰收到的。OpenBot 已帶著對話歷史開啟了新的 {provider} 會話。請重試。",
+  "error.provider.pinnedReasoning":
+    "{provider} 無法將該對話傳送到你的 {provider} 設定所允許的模型供應商，因為該對話中之前的推理內容只有生成它的供應商才能讀取。請重新發送訊息，以帶著對話歷史開啟新的 {provider} 會話。",
   "error.provider.blankHistoryText":
     "已儲存的歷史記錄中有一條空訊息，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
   "error.provider.duplicateToolResult":

@@ -529,6 +529,10 @@ export const messages = {
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. Invia di nuovo il messaggio. Se questo avviso ricompare, apri le impostazioni dell'agente e avvia una nuova chat.",
   "error.provider.codexContextRestarted":
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio.",
+  "error.provider.codexCompactionRefused":
+    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. L'agente può dimenticare i dettagli meno recenti. Invia di nuovo il messaggio. Se questo avviso ricompare, avvia una nuova chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio. L'agente può dimenticare i dettagli meno recenti.",
   "error.provider.claudeApiKeyNoCredit":
     "La chiave API di Anthropic non ha credito API. Un piano Claude non paga le richieste fatte con una chiave API. Aggiungi credito nella Anthropic Console, oppure accedi a Claude nelle Impostazioni e seleziona l'account Claude nel menu dei modelli dell'agente.",
   "error.provider.claudeAccountNoCredit":
@@ -545,6 +549,8 @@ export const messages = {
     "Il servizio di Claude ha bloccato questa richiesta. Di solito è un breve problema di Claude, non del tuo account. Invia di nuovo il messaggio tra qualche minuto.",
   "error.provider.foreignReasoning":
     "{provider} non ha accettato il ragionamento precedente di questa chat, perché lo aveva ricevuto un altro account o un’altra chiave API. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
+  "error.provider.pinnedReasoning":
+    "{provider} non ha potuto inviare questa chat a nessun provider di modelli consentito dalle tue impostazioni di {provider}, perché solo il provider che ha prodotto il ragionamento precedente di questa chat può leggerlo. Invia di nuovo il messaggio per avviare una nuova sessione di {provider} con la cronologia della chat.",
   "error.provider.blankHistoryText":
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene un messaggio vuoto. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.duplicateToolResult":

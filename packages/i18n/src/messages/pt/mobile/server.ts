@@ -1209,6 +1209,8 @@ export const messages = {
     "Outra vinculação está em andamento. Aguarde até que ela termine e tente novamente.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "O OpenBot não consegue acessar o WhatsApp. Verifique a conexão com a internet.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "O WhatsApp não aceitou a conexão do OpenBot. Aguarde alguns minutos e tente novamente.",
   "mobile.server.connectors.whatsapp.tryAgain": "Tentar de novo",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Este novo agente responde às mensagens para o OpenBot em {number} e em cada número que você vincular depois.",
@@ -2106,6 +2108,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Atualize o cartão do painel “{title}” (ID {id}) com dados atuais.",
   "mobile.server.dashboard.changeFailed": "A alteração no painel não foi guardada.",
   "mobile.server.dashboard.tryAgain": "Tente novamente.",
+  "mobile.server.dashboard.dataTable": "Tabela de dados",
+  "mobile.server.dashboard.pageStatic":
+    "Exibida sem scripts e conteúdo remoto porque o conteúdo remoto está desativado neste servidor.",
+  "mobile.server.dashboard.quote": "Citar",
   "mobile.server.providers.updateAllFailedTitle": "Algumas atualizações não começaram",
   "mobile.server.route.googleApps": "Apps do Google",
   "mobile.server.googleApps.unsupported":
@@ -2134,6 +2140,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Adicionar créditos",
   "mobile.server.googleApps.addCreditsHint": "Mova créditos da sua conta para este servidor.",
+  "mobile.server.googleApps.noBuyInApp": "Você não pode comprar créditos no app.",
   "mobile.server.googleApps.limitSection": "Limite mensal de créditos",
   "mobile.server.googleApps.limit": "Limite mensal de créditos",
   "mobile.server.googleApps.limitAmount": "Limite",

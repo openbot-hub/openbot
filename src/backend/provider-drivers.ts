@@ -31,7 +31,6 @@ import {
 } from "./acp-flavor";
 import {
   ANTIGRAVITY_ACP_FLAVOR,
-  antigravityGeminiHome,
   antigravitySignInRefusal,
   GEMINI_DIR_FLAG,
   geminiSavedKeyLimitFailure,
@@ -52,6 +51,12 @@ import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
+import {
+  antigravityAppDataDir,
+  antigravityAppDataName,
+  antigravityGeminiHome,
+  prepareOwnAntigravityAppData,
+} from "./antigravity-app-data";
 import { antigravitySignInFile, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
@@ -107,6 +112,7 @@ import { MuseAgentClient } from "./muse-client";
 import { isPublicAddress } from "./network-address";
 import {
   openCodeAgentDefaultsEnv,
+  openCodeUserConfigFiles,
   openCodeUserConfigHasMediaSetup,
   openCodeUserExperimental,
 } from "./opencode-agent-defaults";
@@ -408,16 +414,10 @@ function antigravitySettingsUnreadable(appDataDir: string): boolean {
 
 const ANTIGRAVITY_ENV = { WSL_DISTRO_NAME: "OpenBot", ...ANTIGRAVITY_UPDATE_ENV };
 
-const ANTIGRAVITY_APP_DATA = "antigravity-acp";
-
-function antigravityAppDataDir(env: Readonly<Record<string, string | undefined>>): string {
-  return join(antigravityGeminiHome(env), ANTIGRAVITY_APP_DATA);
-}
-
 const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
   "acp",
   `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`,
-  `--app-data-dir=${ANTIGRAVITY_APP_DATA}`,
+  `--app-data-dir=${antigravityAppDataName(env)}`,
 ];
 
 function antigravityCommandHooks(version: string, directory: string | undefined): string[] {
@@ -697,6 +697,7 @@ export interface BuiltInProviderDriver {
   id: AgentProviderId;
   signIn: ProviderSignIn;
   signInFiles?(): readonly string[];
+  modelFiles?(environment: NodeJS.ProcessEnv): readonly string[];
   rechecksFirstSignInFailure?: boolean;
   retriesUsageAfterRecovery?: boolean;
   hasSavedSignIn?(): boolean;
@@ -825,6 +826,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     id: "pi",
     signIn: { kind: "terminal", timeoutMs: CLI_LOGIN_TIMEOUT_MS },
     signInFiles: () => ["auth.json", "models.json"].map((name) => join(piAgentDirectory(), name)),
+    modelFiles: (environment) => [join(piAgentDirectory(environment), "models.json")],
     catalog: { relistWhileRunning: true },
     resolveCli: resolvePiCli,
     createClient: (cli, timeout, context, confinement) => piClient("pi", cli, timeout, context, confinement),
@@ -1077,11 +1079,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       ),
     authState: (account) => ({ kind: "grok", email: account?.email ?? null }),
     validateAccount: () => undefined,
-    catalog: { partialListAtStart: true, relistAfterStart: true },
+    catalog: { partialListAtStart: true, relistAfterStart: true, relistWhileRunning: true },
   },
   {
     id: "opencode",
     signIn: { kind: "external" },
+    modelFiles: openCodeUserConfigFiles,
     catalog: {
       hiddenWhenSignedOut: true,
       partialListAtStart: true,
@@ -1236,10 +1239,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       supports: (cli) => antigravityTakesStateFolders(cli.version),
       usageLeavesSession: true,
       readIdleUsage: readAntigravityPlanUsage,
-      readOwnEmail: () => readAntigravityEmail(ownAntigravityTokenFile()),
+      readOwnEmail: () =>
+        prepareOwnAntigravityAppData(process.env).pipe(
+          Effect.andThen(Effect.suspend(() => readAntigravityEmail(ownAntigravityTokenFile()))),
+        ),
     },
     signOut: {
-      argv: antigravityArgv(process.env),
+      get argv() {
+        return antigravityArgv(process.env);
+      },
       env: () => ({ ...ANTIGRAVITY_ENV }),
       timeoutMs: 30_000,
       acpLogout: true,
@@ -1251,7 +1259,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       partialListAtStart: true,
       relistAfterStart: true,
     },
-    resolveCli: resolveAntigravityCli,
+    resolveCli: (input) => prepareOwnAntigravityAppData(process.env).pipe(Effect.andThen(resolveAntigravityCli(input))),
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,

@@ -521,6 +521,10 @@ export const messages = {
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
   "error.provider.codexContextRestarted":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo.",
+  "error.provider.codexCompactionRefused":
+    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. El agente puede olvidar detalles antiguos. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, inicia un chat nuevo.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} ha rechazado compactar este chat. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat y ha enviado tu mensaje de nuevo. El agente puede olvidar detalles antiguos.",
   "error.provider.claudeApiKeyNoCredit":
     "La clave de API de Anthropic no tiene crédito de API. Un plan de Claude no paga las solicitudes con una clave de API. Añade crédito en la Anthropic Console, o inicia sesión en Claude en Ajustes y selecciona la cuenta de Claude en el menú de modelos del agente.",
   "error.provider.claudeAccountNoCredit":
@@ -537,6 +541,8 @@ export const messages = {
     "El servicio de Claude bloqueó esta solicitud. Suele ser un problema breve de Claude, no de tu cuenta. Vuelve a enviar el mensaje en unos minutos.",
   "error.provider.foreignReasoning":
     "{provider} no aceptó el razonamiento anterior de este chat porque lo recibió otra cuenta o clave de API. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.pinnedReasoning":
+    "{provider} no pudo enviar este chat a ningún proveedor de modelos que permita tu configuración de {provider}, porque solo el proveedor que creó el razonamiento anterior de este chat puede leerlo. Vuelve a enviar tu mensaje para iniciar una nueva sesión de {provider} con el historial del chat.",
   "error.provider.blankHistoryText":
     "El modelo no aceptó este chat porque su historial guardado tiene un mensaje vacío. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
   "error.provider.duplicateToolResult":

@@ -5,6 +5,7 @@ import type { StorybookConfig } from "storybook-solidjs-vite";
 import { mergeConfig, type PluginOption } from "vite";
 import { threeGameLibraryAsset } from "../scripts/three-game-library-vite-plugin";
 import { chatVisualPages } from "./chat-visual-pages";
+import { stopWhenIdle } from "./idle-stop";
 
 const config = {
   stories: [
@@ -19,7 +20,7 @@ const config = {
   framework: {
     name: "storybook-solidjs-vite",
     options: {
-      docgen: process.env.OPENBOT_STORYBOOK_CHECK === "true" ? false : undefined,
+      docgen: process.env.OPENBOT_STORYBOOK_DOCGEN === "true" ? undefined : false,
     },
   },
   viteFinal: async (viteConfig) => {
@@ -27,6 +28,7 @@ const config = {
       plugins: [
         tailwindcss({ optimize: false }),
         chatVisualPages(),
+        stopWhenIdle(),
         threeGameLibraryAsset(resolve(import.meta.dirname, "..")),
       ],
       build: {

@@ -509,6 +509,10 @@ export const messages = {
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
   "error.provider.codexContextRestarted":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość.",
+  "error.provider.codexCompactionRefused":
+    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Agent może zapomnieć starsze szczegóły. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, rozpocznij nowy czat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość. Agent może zapomnieć starsze szczegóły.",
   "error.provider.claudeApiKeyNoCredit":
     "Klucz API Anthropic nie ma środków API. Plan Claude nie płaci za zapytania z kluczem API. Doładuj środki w Anthropic Console albo zaloguj się do Claude w Ustawieniach i wybierz konto Claude w menu modeli agenta.",
   "error.provider.claudeAccountNoCredit":
@@ -525,6 +529,8 @@ export const messages = {
     "Usługa Claude zablokowała to zapytanie. Zwykle to krótki problem po stronie Claude, a nie problem z Twoim kontem. Wyślij wiadomość ponownie za kilka minut.",
   "error.provider.foreignReasoning":
     "Dostawca {provider} nie przyjął wcześniejszego rozumowania z tego czatu, ponieważ otrzymało je inne konto lub inny klucz API. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
+  "error.provider.pinnedReasoning":
+    "Dostawca {provider} nie mógł wysłać tego czatu do żadnego dostawcy modeli dozwolonego w ustawieniach {provider}, ponieważ wcześniejsze rozumowanie z tego czatu może odczytać tylko dostawca, który je utworzył. Wyślij wiadomość ponownie, aby rozpocząć nową sesję {provider} z historią czatu.",
   "error.provider.blankHistoryText":
     "Model nie przyjął tego czatu, ponieważ jego zapisana historia zawiera pustą wiadomość. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.duplicateToolResult":

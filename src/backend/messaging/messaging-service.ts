@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DISCORD_ORCHESTRATOR_AVATAR } from "@openbot/contracts/discord-app";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -102,6 +102,7 @@ import {
   type SkippedUpload,
   type StatusReaction,
   TelegramCallError,
+  type TelegramKnownRefusal,
   WhatsAppAnswerPartlySent,
   WhatsAppFailureSend,
   WhatsAppNoDeviceList,
@@ -1385,6 +1386,7 @@ export class MessagingService {
           );
           end.unref?.();
         },
+        chatMoved: (migratedTo) => this.#dispatch(this.#stopMovedTelegramChat(live, migratedTo)),
       }),
       transport: null,
       identity: null,
@@ -1521,6 +1523,18 @@ export class MessagingService {
       yield* this.#credentials
         .set(connectionId, { ...values, migratedTo })
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
+  });
+
+  readonly #stopMovedTelegramChat = Effect.fn("MessagingService.stopMovedTelegramChat")(function* (
+    this: MessagingService,
+    live: LiveConnection,
+    migratedTo: string | null,
+  ) {
+    const { connectionId } = live.record;
+    if (live.reported === "removed" || this.#live.get(connectionId) !== live) return;
+    live.reported = "removed";
+    if (migratedTo) yield* this.#rememberTelegramMove(connectionId, migratedTo);
+    yield* this.#setState(live, "removed");
   });
 
   #stopReason(connectionId: string): MessagingStopReason | null {
@@ -2048,6 +2062,12 @@ export class MessagingService {
         error: "A Telegram connection posts only in its own chat. Use the connection of that chat.",
         failure: "refused" as const,
       };
+    const oversize = yield* filesOverLimit(live.adapter, files);
+    if (oversize.length)
+      return {
+        error: `Nothing was posted. ${oversize.map(({ name, skip }) => `${name}: ${uploadSkipText(skip)}`).join(" ")} Make the file smaller or split it, or post a link to it.`,
+        failure: "refused" as const,
+      };
     const guildId = live.record.platform === "discord" ? live.identity.workspaceId : null;
     const text = redactPostText(markdown);
     const botUserId = live.identity.botUserId;
@@ -2157,7 +2177,9 @@ export class MessagingService {
           return Effect.succeed(
             failure.cause instanceof WhatsAppNoDeviceList
               ? { error: refusal(failure), failure: "not-running" as const }
-              : { error, failure: "unknown" as const },
+              : telegramKnownRefusal(failure)
+                ? { error: refusal(failure), failure: "refused" as const }
+                : { error, failure: "unknown" as const },
           );
         return uploadFiles.pipe(
           Effect.map((upload) => ({
@@ -3016,6 +3038,21 @@ interface PostFileUpload {
   reasons: SkippedReasons;
 }
 
+const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
+  const oversize: SkippedUpload[] = [];
+  for (const file of files) {
+    const limit = adapter.fileBytesLimit?.(file) ?? ATTACHMENT_LIMITS.fileBytes;
+    const size = yield* Effect.promise(() =>
+      stat(file.path).then(
+        (info) => info.size,
+        () => 0,
+      ),
+    );
+    if (size > limit) oversize.push({ name: file.name, skip: { reason: "too_large", limitBytes: limit } });
+  }
+  return oversize;
+});
+
 function unconfirmedPostFilesNote(files: MessagingAnswerFile[], skipped: string[]): string {
   if (!files.length) return "";
   return skipped.length ? ` These files were not sent: ${skipped.join(", ")}.` : " The files of this post were sent.";
@@ -3112,6 +3149,13 @@ const TELEGRAM_RELAY_REFUSALS = new Map([
   ["telegram_504 timeout", TELEGRAM_RELAY_TIMEOUT],
 ]);
 
+const TELEGRAM_KNOWN_REFUSALS: Record<TelegramKnownRefusal, string> = {
+  chat_moved:
+    "Telegram refused this call: the group became a supergroup and got a new id, so this connection does not reach it. Call openbot.messaging_list_places without connection. When the list has another connection for this group, post there. When it has none, tell the user to open Marketplace > Apps > Telegram, and to link the group again with Link a chat.",
+  no_topic:
+    "Telegram refused this call: this chat has no forum topic with the id in replyTo. The connection and place ids are not the cause. Use the id of a topic that exists, or leave replyTo out to post outside a topic.",
+};
+
 function uploadSkipText(skip: MessagingUploadSkip): string {
   switch (skip.reason) {
     case "empty":
@@ -3126,6 +3170,9 @@ function uploadSkipText(skip: MessagingUploadSkip): string {
       return `${TELEGRAM_RELAY_TIMEOUT} The file can be in the place already: do not post it again only because of this.`;
     case "no_device_list":
       return "WhatsApp did not answer when OpenBot asked where to deliver this file, so the file was not sent. You can post the file again in a few minutes.";
+    case "chat_moved":
+    case "no_topic":
+      return TELEGRAM_KNOWN_REFUSALS[skip.reason];
     case "refused":
       return `The platform refused it: ${skip.code}.`;
   }
@@ -3169,6 +3216,10 @@ function telegramNotReady(state: IngressState, failure: IngressFailure | null): 
   return new MessagingOperationFailed({ cause: new Error(text) });
 }
 
+function telegramKnownRefusal(failure: MessagingAdapterError): TelegramKnownRefusal | null {
+  return failure.cause instanceof TelegramCallError ? failure.cause.knownRefusal : null;
+}
+
 function refusal(failure: MessagingAdapterError): string {
   const cause = failure.cause;
   if (cause instanceof WhatsAppRefusedError)
@@ -3180,6 +3231,8 @@ function refusal(failure: MessagingAdapterError): string {
   const relay =
     cause instanceof TelegramCallError ? TELEGRAM_RELAY_REFUSALS.get(`${cause.code} ${cause.message}`) : undefined;
   if (relay) return relay;
+  const known = telegramKnownRefusal(failure);
+  if (known) return TELEGRAM_KNOWN_REFUSALS[known];
   const code =
     cause instanceof SlackApiError || cause instanceof DiscordApiError || cause instanceof TelegramCallError
       ? cause.code

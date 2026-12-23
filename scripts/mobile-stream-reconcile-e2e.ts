@@ -6,6 +6,7 @@ import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
 import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/stream-reveal-pool";
+import { runningTurnProof } from "../apps/mobile/src/features/chat/model/turn-thinking";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
 import { MobileConversationStore } from "../apps/mobile/src/features/workspace/model/conversation-store";
 
@@ -480,6 +481,37 @@ async function refreshSavedHistory() {
     "a shorter refresh cannot restore a deleted row from a cache without counts",
     previous.cachedPage(AGENT)?.messages[0]?.id === "77",
   );
+  const long = new MobileConversationStore(createFrames().schedule);
+  const closeLong = long.subscribe(AGENT, () => {});
+  const recent = Array.from({ length: 40 }, (_, index) => ({ ...userMessage, id: `recent-${index}` }));
+  const past = Array.from({ length: 40 }, (_, index) => ({ ...userMessage, id: `past-${index}` }));
+  const [quoted, oldQuoted] = ["quoted", "old-quoted"].map((id) => ({ ...userMessage, id }));
+  if (!quoted || !oldQuoted) throw new Error("The replied messages are missing.");
+  long.applyPage(
+    decodeConversationPage({
+      ...page(1, [{ ...userMessage, id: "reply", replyToMessageId: quoted.id }, ...recent]),
+      references: { quoted },
+      pageInfo: { hasOlder: true, olderCount: 41, olderCursor: "older" },
+    }),
+  );
+  await long.loadOlder(
+    AGENT,
+    async () => ({
+      ...page(1, [{ ...userMessage, id: "old-reply", replyToMessageId: oldQuoted.id }, ...past]),
+      references: { "old-quoted": oldQuoted },
+    }),
+    () => true,
+  );
+  const openReferences = Object.keys(long.get(AGENT)?.references ?? {}).sort();
+  closeLong();
+  const closedReferences = Object.keys(long.get(AGENT)?.references ?? {});
+  check(
+    "a closed long chat keeps only the replied messages that its kept rows show",
+    openReferences.join(",") === "old-quoted,quoted" &&
+      closedReferences.join(",") === "quoted" &&
+      long.get(AGENT)?.messages.length === 41,
+    { openReferences, closedReferences },
+  );
 }
 
 async function failedLoads() {
@@ -720,6 +752,80 @@ function notificationCopies() {
   check("a chat saved before the first word still shows work", shown(saved(TURN, [userMessage])).works);
 }
 
+async function oldCopyIsNotLive() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  store.restore(page(10, [userMessage]));
+  const proof = (connected: boolean, liveTurnId: string | null = null) =>
+    runningTurnProof({
+      connected,
+      latestPage: store.latestPageState(AGENT),
+      turnId: store.get(AGENT)?.activeTurnId ?? null,
+      liveTurnId,
+    });
+  let shown = proof(true);
+  const unsubscribe = store.subscribe(AGENT, () => {
+    shown = proof(true);
+  });
+  check("old copy: not live while the phone is offline", proof(false, TURN) === "offline");
+  check("old copy: not live before the first load", proof(true) === "unconfirmed");
+  const failing = deferred<void>();
+  const failed = store.loadLatest(
+    AGENT,
+    async () => {
+      await failing.promise;
+      throw new Error("The desktop request timed out.");
+    },
+    () => true,
+  );
+  check("old copy: the panel hears that a load started", shown === "checking", shown);
+  check("old copy: a saved live turn does not confirm it during a load", proof(true, TURN) === "checking");
+  failing.resolve();
+  await failed.catch(() => undefined);
+  check("old copy: a failed load says so and is not live", shown === "failed", shown);
+  check("old copy: live when the host says that the turn runs", proof(true, TURN) === "confirmed");
+  const same = page(10, [userMessage]);
+  await store.loadLatest(
+    AGENT,
+    async () => same,
+    () => true,
+  );
+  check("old copy: the panel hears that an unchanged page is current", shown === "confirmed", shown);
+  const refresh = deferred<ConversationPage>();
+  const refreshed = store.loadLatest(
+    AGENT,
+    () => refresh.promise,
+    () => true,
+    true,
+  );
+  check("a refresh of a current chat keeps it live", shown === "confirmed", shown);
+  refresh.resolve(same);
+  await refreshed;
+  store.cancelRequests();
+  check("old copy: the panel hears that the app left the screen", shown === "unconfirmed", shown);
+  await store.loadLatest(
+    AGENT,
+    async () => ({ ...page(20, [userMessage, replyMessage("Done.")]), activeTurnId: null }),
+    () => true,
+  );
+  check("old copy: an ended turn is not active after a load", store.get(AGENT)?.activeTurnId === null);
+  store.applyAround({ ...page(5, [{ ...userMessage, id: "older" }]), pageInfo: { hasOlder: true, olderCursor: "c" } });
+  await store.loadLatest(
+    AGENT,
+    async () => ({
+      ...page(30, [{ ...userMessage, id: "newer" }]),
+      activeTurnId: null,
+      pageInfo: { hasOlder: true, olderCursor: "d" },
+    }),
+    () => true,
+  );
+  check(
+    "a chat open at an older message does not call its old turn live",
+    store.get(AGENT)?.activeTurnId === TURN && shown === "unconfirmed",
+    shown,
+  );
+  unsubscribe();
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
@@ -728,6 +834,7 @@ async function run() {
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();
   await failedLoadOfAnEndedConnection();
+  await oldCopyIsNotLive();
   const stream = await streamWithInvalidation();
   const commentary = await commentaryDeltaDuringLoad();
   const newerPage = await newerPageDropsOldDeltas();

@@ -605,6 +605,7 @@ export class ThreadLifecycle {
     if (databaseSessionId) yield* threadIo(() => rm(this.workStepsPath(databaseSessionId), { force: true }));
     if (!this.#store.database.listProviderSessionIds(sessionId).some((id) => id !== databaseSessionId))
       yield* threadIo(() => rm(this.legacyWorkStepsPath(sessionId), { force: true }));
+    this.#givenTurnContext.delete(sessionId);
     this.#pendingHandoffs.delete(sessionId);
     this.#routineSources.delete(sessionId);
   }, Effect.uninterruptible).bind(this);
@@ -639,6 +640,7 @@ export class ThreadLifecycle {
   }).bind(this);
 
   dispose(): void {
+    this.#givenTurnContext.clear();
     this.#pendingHandoffs.clear();
     this.#routineSources.clear();
     this.#failedTurnImages.clear();
@@ -1078,9 +1080,11 @@ export class ThreadLifecycle {
         } else if (client.mcpToolsFixedAtStart?.(externalThreadId)) {
           yield* this.#writeToolManifest(externalThreadId, mcpSet, []);
         }
-        const handoff = yield* this.buildProviderHandoff(agent.id, publicThreadId).pipe(
-          Effect.catchDefect((cause) => Effect.fail(new ThreadOperationFailed({ cause }))),
-        );
+        const handoff = yield* this.buildProviderHandoff(
+          agent.id,
+          publicThreadId,
+          client.provider === "codex" && startReason !== "missing-session" ? client : undefined,
+        ).pipe(Effect.catchDefect((cause) => Effect.fail(new ThreadOperationFailed({ cause }))));
         if (handoff) {
           yield* threadIo(() =>
             mkdir(join(this.#store.database.userDataPath, "provider-handoffs"), { recursive: true, mode: 0o700 }),
@@ -2149,8 +2153,8 @@ export class ThreadLifecycle {
   readonly readWorkSteps = Effect.fn("ThreadLifecycle.readWorkSteps")(function* (
     this: ThreadLifecycle,
     session: ProviderSession,
+    client: AgentClient | undefined = this.#conversation.loadedClientFor(session.externalSessionId),
   ) {
-    const client = this.#conversation.loadedClientFor(session.externalSessionId);
     if (!client || client.provider !== session.provider) return null;
     return yield* withTimeout(
       readCapturedSteps(client, session.externalSessionId),
@@ -2183,10 +2187,24 @@ export class ThreadLifecycle {
     );
   }).bind(this);
 
+  readonly #lastSessionWorkSteps = Effect.fn("ThreadLifecycle.lastSessionWorkSteps")(function* (
+    this: ThreadLifecycle,
+    session: ProviderSession,
+    client: AgentClient,
+  ) {
+    const saved = yield* this.capturedWorkSteps(session);
+    if (saved) return saved;
+    const steps = yield* this.readWorkSteps(session, client);
+    if (steps === null) return null;
+    yield* this.saveWorkSteps(session, steps);
+    return decodeCapturedSteps(steps);
+  });
+
   readonly buildProviderHandoff = Effect.fn("ThreadLifecycle.buildProviderHandoff")(function* (
     this: ThreadLifecycle,
     agentId: string,
     threadId: string,
+    client?: AgentClient,
   ) {
     if (this.#conversation.isExecutionThread(threadId) && !this.#conversation.isTaskThread(threadId)) return null;
     const sessions = this.#store.database.listProviderSessions(threadId);
@@ -2205,7 +2223,13 @@ export class ThreadLifecycle {
       const key = `${session.id}:${row.message.turnId}`;
       if (turns.has(key)) continue;
       turns.add(key);
-      if (!captures.has(session.id)) captures.set(session.id, yield* this.capturedWorkSteps(session));
+      if (!captures.has(session.id))
+        captures.set(
+          session.id,
+          client && session === sessions.at(-1)
+            ? yield* this.#lastSessionWorkSteps(session, client)
+            : yield* this.capturedWorkSteps(session),
+        );
       const text = captures.get(session.id)?.get(row.message.turnId);
       if (text) steps.set(row.message.id, text);
     }

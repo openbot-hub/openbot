@@ -27,7 +27,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, slugifyTeamServerName } from "@openbot/contracts/validation";
+import { normalizeEmailAddress, type ServerNameIssue, serverNameIssue } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
@@ -1693,16 +1693,15 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
+export function serverNameIssueText(issue: ServerNameIssue): string {
+  return issue === "length"
+    ? sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName })
+    : sourceText("error.team.serverNameControlCharacters");
+}
+
 export function validateServerName(value: string): void {
-  const normalized = value.trim();
-  if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
-    throw new TeamStoreError(
-      sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName }),
-    );
-  }
-  if (slugifyTeamServerName(normalized).length < INPUT_LIMITS.serverNameMin) {
-    throw new TeamStoreError(sourceText("error.team.serverNameHostname"));
-  }
+  const issue = serverNameIssue(value);
+  if (issue) throw new TeamStoreError(serverNameIssueText(issue));
 }
 
 function validateUsername(value: string): void {

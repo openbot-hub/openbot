@@ -125,6 +125,8 @@ export interface AcpFlavor {
     contextUse: () => AcpContextUse | null,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
+  planLimit?(error: unknown): boolean;
+  continuesAfterWork?(error: unknown): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,
@@ -260,6 +262,7 @@ export interface AcpFlavor {
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
   quietAnswerMarker?: true;
+  trailingAnswerMarkers?: readonly string[];
   openCodeExecute?: true;
   contextCompaction?: "handoff" | "events";
   compactsItself?: true;
@@ -919,11 +922,14 @@ function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicReco
   };
 }
 
+export const ANTIGRAVITY_GOAL_MARKERS: readonly string[] = ["<!-- GOAL_COMPLETE -->", "<!-- GOAL_CANCELLED -->"];
+
 const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
   toolCallRunsHiddenMcpTools: true,
   promptUsage: antigravityUsageWithCachedInput,
   elicitationQuestionInTitle: true,
+  trailingAnswerMarkers: ANTIGRAVITY_GOAL_MARKERS,
 };
 
 function startsKiroSubagent(update: SessionUpdate): boolean {
