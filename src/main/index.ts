@@ -2207,7 +2207,6 @@ if (!hasSingleInstanceLock) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
         }
       });
-      earlyRenderer?.release();
       await runCauseEffect(dynamicIsland.initialize()).catch((error) =>
         logger.error("Unable to initialize Dynamic Island:", toLogValue(error)),
       );
@@ -2216,6 +2215,7 @@ if (!hasSingleInstanceLock) {
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       reconcileDynamicIsland();
+      earlyRenderer?.release();
       await (earlyRenderer ? earlyRenderer.loaded : windows.loadRenderer(mainWindow));
       performance.mark("openbot:renderer-loaded");
       startAttempts?.finished();
