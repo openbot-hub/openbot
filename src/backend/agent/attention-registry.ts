@@ -139,9 +139,9 @@ import {
   closedQuestionTitle,
   commandText,
   confirmedActionPromptResult,
-  DENIAL_NOTE,
   DENIAL_NOTE_ID_PREFIX,
   declinedMcpElicitationText,
+  denialNote,
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
@@ -1646,7 +1646,7 @@ export class AttentionRegistry {
     if (allowance) this.#answerAllowedForRequest(allowance, responder);
   }, Effect.uninterruptible).bind(this);
 
-  #noteDenial({ client, params }: PendingApproval): Effect.Effect<void> {
+  #noteDenial({ approval, client, params }: PendingApproval): Effect.Effect<void> {
     const threadId = getString(params, "threadId");
     const turnId = getString(params, "turnId");
     if (client.provider !== "codex" || !threadId || !turnId) return Effect.void;
@@ -1655,7 +1655,7 @@ export class AttentionRegistry {
       expectedTurnId: turnId,
       clientUserMessageId: `${DENIAL_NOTE_ID_PREFIX}${randomUUID()}`,
       hostNote: true,
-      input: [{ type: "text", text: DENIAL_NOTE }],
+      input: [{ type: "text", text: denialNote(approval) }],
     };
     return client
       .request("turn/steer", note, decodeRecordResponse)

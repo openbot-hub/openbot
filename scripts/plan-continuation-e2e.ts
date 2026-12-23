@@ -4025,7 +4025,12 @@ try {
         ["steer", "approval"],
         "The agent gets the denial note before the answer to its approval.",
       );
-      assert.ok(denial[0]?.text?.includes("The user selected Deny"), "The note says that the user denied the action.");
+      assert.ok(
+        denial[0]?.text?.includes(
+          "The user selected Deny on the approval card for this action (command: touch notes.txt)",
+        ),
+        "The note names the action that the user denied.",
+      );
       assert.equal(denial[1]?.decision, "decline");
       assert.ok(
         !chatMessages(agent.id).some((message) => message.text?.includes("openbot_denial_note")),
