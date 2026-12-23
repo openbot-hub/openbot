@@ -1365,7 +1365,7 @@ export class BrowserCdpEngine {
           if (documentGeneration !== this.#documentGeneration)
             return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
           navigationGeneration = this.#navigationGeneration;
-          if (drawn && !drawn[0].controlsIncomplete) [parsed, focus] = drawn;
+          if (drawn) [parsed, focus] = drawn;
           challenge = yield* detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]);
         }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
