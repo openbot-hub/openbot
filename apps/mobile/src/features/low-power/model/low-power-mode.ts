@@ -7,6 +7,7 @@ export const LOW_POWER_START_LEVELS = [10, 15, 20, 30] as const;
 export type LowPowerStartLevel = (typeof LOW_POWER_START_LEVELS)[number];
 
 const RECOVERY_PERCENT = 5;
+const FULL_POWER_MS = 12 * 60 * 60 * 1_000;
 
 export interface PowerReading {
   percent: number | null;
@@ -20,14 +21,14 @@ export interface LowPowerSettings {
   auto: boolean;
   startLevel: LowPowerStartLevel;
   parts: Readonly<Record<LowPowerPart, boolean>>;
-  keepsFullPower: boolean;
+  batteryLow: boolean;
+  fullPowerSince: number | null;
   noticeSeen: boolean;
 }
 
 interface LowPowerState extends LowPowerSettings {
   ready: boolean;
   power: PowerReading | null;
-  batteryLow: boolean;
   active: boolean;
   notice: LowPowerNotice | null;
 }
@@ -36,7 +37,8 @@ export const DEFAULT_LOW_POWER_SETTINGS: LowPowerSettings = {
   auto: true,
   startLevel: 15,
   parts: { motion: true, chats: true, files: true, refresh: true, haptics: true },
-  keepsFullPower: false,
+  batteryLow: false,
+  fullPowerSince: null,
   noticeSeen: false,
 };
 
@@ -44,7 +46,6 @@ export const useLowPowerMode = create<LowPowerState>(() => ({
   ...DEFAULT_LOW_POWER_SETTINGS,
   ready: false,
   power: null,
-  batteryLow: false,
   active: false,
   notice: null,
 }));
@@ -52,6 +53,11 @@ export const useLowPowerMode = create<LowPowerState>(() => ({
 function batteryIsLow(power: PowerReading, startLevel: number, wasLow: boolean): boolean {
   if (power.charging || power.percent === null) return false;
   return power.percent <= startLevel || (wasLow && power.percent < startLevel + RECOVERY_PERCENT);
+}
+
+function fullPowerLasts(since: number | null): boolean {
+  const age = since === null ? FULL_POWER_MS : Date.now() - since;
+  return age >= 0 && age < FULL_POWER_MS;
 }
 
 function nextNotice(current: LowPowerState, active: boolean, byUser: boolean): LowPowerNotice | null {
@@ -67,12 +73,12 @@ function change(patch: Partial<LowPowerState>, byUser: boolean): void {
     if (!next.ready || !next.power) return next;
     const batteryLow = batteryIsLow(next.power, next.startLevel, next.batteryLow);
     const needed = batteryLow || next.power.systemSaver;
-    const keepsFullPower = next.keepsFullPower && needed;
-    const active = next.auto && needed && !keepsFullPower;
+    const fullPowerSince = needed && fullPowerLasts(next.fullPowerSince) ? next.fullPowerSince : null;
+    const active = next.auto && needed && fullPowerSince === null;
     return {
       ...next,
       batteryLow,
-      keepsFullPower,
+      fullPowerSince,
       active,
       notice: nextNotice(current, active, byUser),
       noticeSeen: active && (next.noticeSeen || byUser),
@@ -89,11 +95,11 @@ export function readPower(power: PowerReading): void {
 }
 
 export function setAutoLowPower(auto: boolean): void {
-  change({ auto, keepsFullPower: false }, true);
+  change({ auto, fullPowerSince: null }, true);
 }
 
 export function setLowPowerStartLevel(startLevel: LowPowerStartLevel): void {
-  change({ startLevel, batteryLow: false, keepsFullPower: false }, true);
+  change({ startLevel, batteryLow: false, fullPowerSince: null }, true);
 }
 
 export function setLowPowerPart(part: LowPowerPart, reduced: boolean): void {
@@ -101,7 +107,7 @@ export function setLowPowerPart(part: LowPowerPart, reduced: boolean): void {
 }
 
 export function keepFullPower(): void {
-  change({ keepsFullPower: true }, true);
+  change({ fullPowerSince: Date.now() }, true);
 }
 
 export function lowPowerNoticeShown(): void {

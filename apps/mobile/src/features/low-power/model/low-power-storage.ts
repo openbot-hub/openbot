@@ -21,19 +21,21 @@ export function decodeLowPowerSettings(stored: string | null): LowPowerSettings 
   const fields = storedFields(stored) ?? new Map<string, unknown>();
   const defaults = DEFAULT_LOW_POWER_SETTINGS;
   const parts = { ...defaults.parts };
+  const fullPowerSince = fields.get("fullPowerSince");
   for (const part of LOW_POWER_PARTS) parts[part] = flag(fields.get(part), parts[part]);
   return {
     auto: flag(fields.get("auto"), defaults.auto),
     startLevel: LOW_POWER_START_LEVELS.find((level) => level === fields.get("startLevel")) ?? defaults.startLevel,
     parts,
-    keepsFullPower: flag(fields.get("keepsFullPower"), false),
+    batteryLow: flag(fields.get("batteryLow"), false),
+    fullPowerSince: typeof fullPowerSince === "number" ? fullPowerSince : null,
     noticeSeen: flag(fields.get("noticeSeen"), false),
   };
 }
 
 function storedValue(): string {
-  const { auto, startLevel, parts, keepsFullPower, noticeSeen } = useLowPowerMode.getState();
-  return JSON.stringify({ auto, startLevel, ...parts, keepsFullPower, noticeSeen });
+  const { auto, startLevel, parts, batteryLow, fullPowerSince, noticeSeen } = useLowPowerMode.getState();
+  return JSON.stringify({ auto, startLevel, ...parts, batteryLow, fullPowerSince, noticeSeen });
 }
 
 export function saveLowPowerSettings(): Promise<void> {
@@ -41,13 +43,19 @@ export function saveLowPowerSettings(): Promise<void> {
 }
 
 export function loadLowPowerSettings(): void {
-  if (!useLowPowerMode.getState().ready) restoreLowPowerSettings(decodeLowPowerSettings(SecureStore.getItem(key)));
+  if (useLowPowerMode.getState().ready) return;
+  restoreLowPowerSettings(decodeLowPowerSettings(SecureStore.getItem(key)));
+  saveLowPowerProgress();
 }
 
-export function saveLowPowerProgress(): () => void {
-  return useLowPowerMode.subscribe((state, previous) => {
-    if (!previous.ready) return;
-    if (state.keepsFullPower === previous.keepsFullPower && state.noticeSeen === previous.noticeSeen) return;
+function saveLowPowerProgress(): void {
+  useLowPowerMode.subscribe((state, previous) => {
+    if (
+      state.batteryLow === previous.batteryLow &&
+      state.fullPowerSince === previous.fullPowerSince &&
+      state.noticeSeen === previous.noticeSeen
+    )
+      return;
     void saveLowPowerSettings().catch(() => undefined);
   });
 }

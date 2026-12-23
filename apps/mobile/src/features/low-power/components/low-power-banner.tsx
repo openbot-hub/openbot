@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { Button, Typography } from "heroui-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import Animated, {
   type SharedValue,
@@ -135,9 +135,13 @@ export function LowPowerBlock({
     const timer = setTimeout(closeLowPowerNotice, FULL_POWER_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice, seen]);
+  const announced = useRef<LowPowerNotice | null>(null);
   useEffect(() => {
-    if (seen) AccessibilityInfo.announceForAccessibility(title);
-  }, [seen, title]);
+    if (!notice) announced.current = null;
+    if (!seen || announced.current === notice) return;
+    announced.current = notice;
+    AccessibilityInfo.announceForAccessibility(title);
+  }, [notice, seen, title]);
 
   const blockStyle = useAnimatedStyle(() => ({
     opacity: measured && !hidden ? 1 : 0,

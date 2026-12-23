@@ -481,12 +481,10 @@ const CACHE_WRITE_MAX_WAIT_MS = 10_000;
 const READ_LATEST_PAGE_SIZE = 24;
 const UNMETERED_WARM_CHATS = { agents: 30, channels: 12 };
 const METERED_WARM_CHATS = { agents: 10, channels: 4 };
-const LOW_POWER_WARM_CHATS = { agents: 0, channels: 0 };
 const WARM_GAP_MS = 150;
 
 const WARM_WAIT_STEPS = 20;
 async function chatPrefetchLimits() {
-  if (lowPowerReduces("chats")) return LOW_POWER_WARM_CHATS;
   const network = await getNetworkStateAsync().catch(() => undefined);
   switch (network?.type) {
     case NetworkStateType.WIFI:
@@ -1806,6 +1804,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       };
 
       async function prefetch() {
+        if (lowPowerReduces("chats")) return;
         const limits = await chatPrefetchLimits();
         const state = await channelStore.whenListed(serverId, 5_000);
         if (!eligible()) return;
@@ -1819,6 +1818,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const { id } of byRecency.slice(0, limits.channels)) {
           await yieldToVisibleChat(reading);
           if (!eligible()) return;
+          if (lowPowerReduces("chats")) break;
           const received = await channelStore.prefetch(serverId, id).catch(() => false);
           changed ||= received;
         }
@@ -1826,6 +1826,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const id of queued) {
           await yieldToVisibleChat(reading);
           if (!eligible()) return;
+          if (lowPowerReduces("chats")) break;
           if (!missing(id) || !(await readPage(id, false))) continue;
           conversationStore.markWarmed(id);
           changed = true;

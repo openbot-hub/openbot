@@ -553,7 +553,7 @@ switching on and off around the start level. iOS gives the battery level in step
 - The block at the top of Home tells that the mode is on (`LowPowerBlock`). It has the look and the
   place of the update block, and the update block waits for it. It stays until the user taps OK or Keep
   full power, and it does not come back at the next start of the app. Keep full power lasts until the
-  battery is charged or the battery saver is off. "Back to full power" closes after 4 seconds, and shows
+  battery is charged or the battery saver is off, and 12 hours at most. "Back to full power" closes after 4 seconds, and shows
   only when the user saw the first block. A change that the user makes in Settings shows no block.
 - This is an exception to the rule for the state Done ("No toast or badge"): the phone makes this
   change, not the user.

@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { AppState } from "react-native";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { DEFAULT_LOW_POWER_SETTINGS, readPower, restoreLowPowerSettings, useLowPowerMode } from "./low-power-mode";
-import { loadLowPowerSettings, saveLowPowerProgress } from "./low-power-storage";
+import { loadLowPowerSettings } from "./low-power-storage";
 
 const battery: typeof import("expo-battery") | null = requireOptionalNativeModule("ExpoBattery")
   ? require("expo-battery")
@@ -54,7 +54,6 @@ export async function startLowPowerMode(): Promise<void> {
     supportLog.add("warn", "app", `Low power settings not read: ${supportLogValue(error)}`);
     restoreLowPowerSettings(DEFAULT_LOW_POWER_SETTINGS);
   }
-  saveLowPowerProgress();
   useLowPowerMode.subscribe((state, previous) => {
     if (state.active !== previous.active)
       supportLog.add("info", "app", `Low power mode ${state.active ? "on" : "off"}, battery ${state.power?.percent}%`);
