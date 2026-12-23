@@ -400,6 +400,7 @@ export interface ProviderHooks {
   bindClient(client: AgentClient): void;
   onProvidersReady(): Effect.Effect<void, ProviderOperationFailed>;
   onProviderLost(client: AgentClient, lowMemoryStop: string | null): void;
+  onProviderNotBack?(provider: AgentProvider): void;
   onClientStopped(client: AgentClient): Effect.Effect<void>;
   isStopping(): boolean;
   isProviderBusy(provider: AgentProvider): boolean;
@@ -542,6 +543,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #servedTurn = new WeakSet<AgentClient>();
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   readonly #exitRecovery = new Set<AgentProvider>();
+  readonly #restarting = new Set<AgentProvider>();
   readonly #notFoundWithoutShell = new Set<AgentProvider>();
   #recoveringLoginPath = false;
   #disposals = 0;
@@ -3244,6 +3246,10 @@ export class ProviderRuntime implements ProviderPort {
     return this.#confined.has(agentId) || this.#confinedStarts.has(agentId);
   }
 
+  restartPending(provider: AgentProvider): boolean {
+    return this.#restartTimers.has(provider) || this.#restarting.has(provider);
+  }
+
   ownProcessGone(agent: AgentSummary): boolean {
     return this.#ownProcessFor(agent) !== null && !this.#confined.has(agent.id);
   }
@@ -5044,6 +5050,7 @@ export class ProviderRuntime implements ProviderPort {
                 : `${providerLabel(client.provider)} stopped repeatedly. Restart OpenBot after checking the CLI.`,
             },
       );
+      this.#hooks.onProviderNotBack?.(client.provider);
       return;
     }
 
@@ -5073,7 +5080,19 @@ export class ProviderRuntime implements ProviderPort {
       provider,
       setTimeout(() => {
         this.#restartTimers.delete(provider);
-        Effect.runFork(this.#restart(provider, afterTimeout).pipe(Effect.forkIn(this.#scope)));
+        this.#restarting.add(provider);
+        Effect.runFork(
+          this.#restart(provider, afterTimeout).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                this.#restarting.delete(provider);
+                if (!this.#clients.has(provider) && !this.#restartTimers.has(provider))
+                  this.#hooks.onProviderNotBack?.(provider);
+              }),
+            ),
+            Effect.forkIn(this.#scope),
+          ),
+        );
       }, delayMs),
     );
   }
@@ -5168,10 +5187,12 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #resetRestarts(provider: AgentProvider): void {
+    const cancelled = this.#restartTimers.has(provider);
     this.#restartAttempts.delete(provider);
     this.#endSignInRecheck(provider);
     clearTimeout(this.#restartTimers.get(provider));
     this.#restartTimers.delete(provider);
+    if (cancelled) this.#hooks.onProviderNotBack?.(provider);
   }
 
   readonly #restart = Effect.fn("ProviderRuntime.restart")(function* (

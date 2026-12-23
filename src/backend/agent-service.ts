@@ -1562,6 +1562,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
           );
         },
+        onProviderNotBack: (provider) => {
+          Effect.runFork(
+            this.#boot.reconcileUnresolvedDeliveries({ lostProvider: provider }).pipe(
+              Effect.catch((failure) => Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause))),
+              Effect.forkIn(this.#scope),
+            ),
+          );
+        },
         onClientStopped: (client) =>
           Effect.gen({ self: this }, function* () {
             this.#attention.clearPrompts(client);
@@ -5324,7 +5332,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!this.#mayRecoverOrphanedDeliveries(agentId)) return;
     logger.warn("A message that no provider runs held the agent's queue. OpenBot settles it again.", { agentId });
     yield* this.#boot
-      .reconcileUnresolvedDeliveries(agentId)
+      .reconcileUnresolvedDeliveries({ ownChatAgentId: agentId })
       .pipe(
         Effect.catch((failure) =>
           Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
@@ -10172,14 +10180,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const turnClient = this.#turn.turnClient(turnId);
     if (
       !mayStop &&
-      this.#providers.ownProcessGone(agent) &&
+      (this.#providers.ownProcessGone(agent) || this.#turnWaitsAfterProviderExit(agentId, turnId)) &&
       !turnClient?.running &&
       !this.#turn.isCompleting(turnId) &&
       !this.#turn.hasEnded(turnId)
     ) {
       const settled = yield* this.#settleTurnWithoutProvider(agentId, turnId, executionThreadId);
       if (settled)
-        logger.warn("Stop found a turn whose own provider process is gone. It ended as interrupted.", {
+        logger.warn("Stop found a turn whose provider process is gone. It ended as interrupted.", {
           agentId,
           turnId,
         });
@@ -10242,6 +10250,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     return true;
   }, Effect.uninterruptible);
+
+  #turnWaitsAfterProviderExit(agentId: string, turnId: string): boolean {
+    return this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => this.#boot.waitsAfterProviderExit(delivery.id));
+  }
 
   readonly #settleTurnWithoutProvider = Effect.fn("AgentService.settleTurnWithoutProvider")(function* (
     this: AgentService,

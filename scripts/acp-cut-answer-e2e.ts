@@ -23,7 +23,11 @@ interface CaseOptions {
   agents?: number;
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
+  devin?: boolean;
   stop?: boolean;
+  noRestart?: boolean;
+  before?: readonly string[];
+  otherProvider?: boolean;
   queued?: boolean;
   staysAlive?: boolean;
 }
@@ -37,6 +41,7 @@ interface CaseResult {
   continuationKnowsQuestion: boolean;
   notices: number;
   partialShown: number;
+  streaming: number;
   secondPrompts: number;
   secondStatus: string | null;
   routineRun?: { status: string; error: string | null };
@@ -56,6 +61,27 @@ const CASES: Record<string, CaseOptions> = {
   queued: { message: "CUT-PARTIAL please", queued: true },
   "unread-steer": { message: "CUT-PARTIAL please", queued: true, env: { FAKE_STEER: "unread" } },
   "read-steer": { message: "CUT-PARTIAL please", queued: true, env: { FAKE_STEER: "read" } },
+  "prompt-steer": {
+    message: "CUT-PARTIAL please",
+    queued: true,
+    devin: true,
+    env: { FAKE_STEER: "prompt", FAKE_MODEL: "swe-fake" },
+  },
+  "no-restart": { message: "CUT-PARTIAL please", noRestart: true, env: { FAKE_RESTART: "refuse" } },
+  "no-restart-other-ready": {
+    message: "CUT-PARTIAL please",
+    noRestart: true,
+    otherProvider: true,
+    env: { FAKE_RESTART: "refuse" },
+  },
+  "no-restart-tools": { message: "CUT-TOOLS please", noRestart: true, env: { FAKE_RESTART: "refuse" } },
+  "gives-up": {
+    message: "CUT-PARTIAL please",
+    noRestart: true,
+    env: { FAKE_CUTS: "99" },
+    before: ["CUT-TOOLS one", "CUT-TOOLS two", "CUT-TOOLS three"],
+  },
+  "stop-in-restart": { message: "CUT-PARTIAL please", noRestart: true, stop: true, env: { FAKE_RESTART: "hang" } },
   relay: { message: "CUT-PARTIAL please", custom: true },
   custom: { message: "CUT-PARTIAL please", env: { FAKE_NO_LOAD: "1" }, custom: true },
   routine: { message: "CUT-PARTIAL please", kind: "routine" },
@@ -69,9 +95,10 @@ const CASES: Record<string, CaseOptions> = {
 async function runCase(name: string, options: CaseOptions): Promise<CaseResult> {
   const root = await mkdtemp(join(tmpdir(), `openbot-acp-cut-${name}-`));
   const log = join(root, "requests.jsonl");
-  const executable = join(root, "opencode");
+  const executable = join(root, options.devin ? "devin" : "opencode");
   process.env.HOME = root;
-  if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
+  if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
+  else if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
   const { AgentService } = await import("../src/backend/agent-service");
   const { AgentStore } = await import("../src/backend/agent-store");
   const { CustomAgentStore } = await import("../src/main/custom-agent-store");
@@ -80,6 +107,11 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
   await installFakeAgent(executable, "acp-cut-answer", { FAKE_LOG: log, ...options.env });
+  if (options.otherProvider) {
+    const devin = join(root, "devin");
+    process.env.OPENBOT_DEVIN_PATH = devin;
+    await installFakeAgent(devin, "acp-cut-answer", { FAKE_LOG: join(root, "other.jsonl"), FAKE_MODEL: "swe-fake" });
+  }
   if (options.staysAlive) {
     const program = join(root, "program");
     await rename(executable, program);
@@ -89,7 +121,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       { mode: 0o755 },
     );
   }
-  const provider = options.custom ? "acp" : "opencode";
+  const provider = options.custom ? "acp" : options.devin ? "devin" : "opencode";
   const customAgents = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
   await runCauseEffect(customAgents.load());
   if (options.custom)
@@ -105,7 +137,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     mailbox,
     browser: idleAgentBrowser,
     preferredProvider: provider,
-    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider),
+    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(options.otherProvider && id === "devin")),
     busyMessageMode: () => (options.env?.FAKE_STEER ? "steer" : "queue"),
     credentials: { ...NO_PROVIDER_CREDENTIALS, customAgents: () => customAgents.configs() },
   });
@@ -211,6 +243,11 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
         ),
       );
     } else {
+      for (const text of options.before ?? []) {
+        await runCauseEffect(agents.sendMessage({ agentId: first, text }));
+        await waitFor("an earlier message", () => idle(first));
+        await new Promise((done) => setTimeout(done, 1_500));
+      }
       await Promise.all(ids.map((agentId) => runCauseEffect(agents.sendMessage({ agentId, text: options.message }))));
       if (options.queued) {
         await waitFor("the cut turn to start", async () => (await records()).length > before);
@@ -219,7 +256,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     }
     await waitFor("the cut", async () => (await records()).some((record) => record.event === "cut"));
     if (options.stop) {
-      await new Promise((done) => setTimeout(done, 300));
+      await new Promise((done) => setTimeout(done, options.noRestart ? 2_500 : 300));
       const turnId = mailbox.listQueue(first).deliveries.find((delivery) => delivery.status === "running")?.turnId;
       assert.ok(turnId, "The cut turn waits for the exit.");
       await runCauseEffect(agents.interrupt(first, turnId));
@@ -246,10 +283,12 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     );
     let notices = 0;
     let partialShown = 0;
+    let streaming = 0;
     for (const agentId of ids) {
       const snapshot = await runCauseEffect(agents.readConversation(agentId));
       notices += snapshot.messages.filter((message) => message.text === CONTINUES).length;
       partialShown += snapshot.messages.filter((message) => message.text === PARTIAL).length;
+      streaming += snapshot.messages.filter((message) => message.status === "streaming").length;
     }
     const result: CaseResult = {
       statuses: cutDeliveries.map((delivery) => delivery.status),
@@ -260,6 +299,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       continuationKnowsQuestion: continuations.every((record) => record.text?.includes("CUT-PARTIAL")),
       notices,
       partialShown,
+      streaming,
       secondPrompts: prompts.filter((record) => record.text?.includes(SECOND_MESSAGE)).length,
       secondStatus: queue.find((delivery) => delivery.text === SECOND_MESSAGE)?.status ?? null,
       ...(run ? { routineRun: { status: run.status, error: run.error ?? null } } : {}),
@@ -273,6 +313,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
         : {}),
       next: "",
     };
+    if (options.noRestart) return result;
     await runCauseEffect(agents.sendMessage({ agentId: target, text: "Next question." }));
     await waitFor("the next message", () => idle(target));
     result.next =
@@ -316,6 +357,25 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   queued: { statuses: ["failed"], errors: [CUT_OFF], prompts: 2, continuations: 0, notices: 0, next: "completed" },
   "unread-steer": { statuses: ["failed"], continuations: 0, notices: 0, secondPrompts: 1, secondStatus: "completed" },
   "read-steer": { statuses: ["completed"], errors: [], continuations: 1, notices: 1, secondPrompts: 0 },
+  "prompt-steer": { statuses: ["failed"], continuations: 0, notices: 0, secondPrompts: 1, secondStatus: "failed" },
+  "no-restart": { statuses: ["failed"], errors: [CUT_OFF], prompts: 1, continuations: 0, notices: 0, partialShown: 1 },
+  "no-restart-other-ready": {
+    statuses: ["failed"],
+    errors: [CUT_OFF],
+    prompts: 1,
+    continuations: 0,
+    notices: 0,
+    partialShown: 1,
+  },
+  "no-restart-tools": { ...refused, partialShown: 0 },
+  "gives-up": {
+    statuses: ["failed", "failed", "failed", "failed"],
+    errors: [SEND_AGAIN, SEND_AGAIN, SEND_AGAIN, CUT_OFF],
+    prompts: 4,
+    continuations: 0,
+    partialShown: 1,
+  },
+  "stop-in-restart": { statuses: ["interrupted"], errors: [], prompts: 1, continuations: 0, notices: 0 },
   relay: { ...continued, next: "completed" },
   custom: { ...continued, continuationKnowsQuestion: true, next: "completed" },
   routine: failedRun,
@@ -353,6 +413,7 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
   try {
     assert.ok(typeof result === "object", String(result));
     assert.deepEqual({ ...result, ...expected }, result);
+    assert.equal(result.streaming, 0);
     if (result.routineRun) assert.equal(result.routineRun.status, "failed");
   } catch (error) {
     failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);

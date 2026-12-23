@@ -13,13 +13,14 @@ const together = Number(process.env.FAKE_TOGETHER ?? "1");
 const loadsSessions = process.env.FAKE_NO_LOAD !== "1";
 const exitMode = process.env.FAKE_EXIT ?? "exit";
 const steer = process.env.FAKE_STEER;
-const models = {
-  currentModelId: "opencode/big-pickle",
-  availableModels: [{ modelId: "opencode/big-pickle", name: "Big Pickle" }],
-};
+const restart = process.env.FAKE_RESTART;
+const modelId = process.env.FAKE_MODEL ?? "opencode/big-pickle";
+const models = { currentModelId: modelId, availableModels: [{ modelId, name: "Fake Model" }] };
 const cuts = () => (existsSync(log) ? readFileSync(log, "utf8").split('"event":"cut"').length - 1 : 0);
 let count = 0;
 let waiting = 0;
+let answering = false;
+if (restart === "refuse" && cuts() > 0) process.exit(1);
 
 function end() {
   logEntry({ event: "cut", pid: process.pid });
@@ -29,14 +30,20 @@ function end() {
 }
 
 serveFakeAcpAgent({
-  initialize: (request, peer) =>
+  initialize: (request, peer) => {
+    if (restart === "hang" && cuts() > 0) return;
     peer.reply(request, {
       protocolVersion: 1,
       agentCapabilities: loadsSessions
-        ? { loadSession: true, sessionCapabilities: { resume: {} } }
+        ? {
+            loadSession: true,
+            sessionCapabilities: { resume: {} },
+            ...(steer === "prompt" ? { _meta: { "cognition.ai/midTurnPrompts": true } } : {}),
+          }
         : { loadSession: false },
-      ...(steer ? { _meta: { steering: { supported: true } } } : {}),
-    }),
+      ...(steer === "read" || steer === "unread" ? { _meta: { steering: { supported: true } } } : {}),
+    });
+  },
   "session/new": (request, peer) => peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models }),
   "session/resume": (request, peer) => peer.reply(request, { models }),
   "session/load": (request, peer) => peer.reply(request, { models }),
@@ -44,6 +51,10 @@ serveFakeAcpAgent({
     const { sessionId } = request.params;
     const text = (request.params.prompt ?? []).map((part) => part.text ?? "").join("\n");
     logEntry({ event: "prompt", pid: process.pid, text });
+    if (steer === "prompt" && answering) {
+      setTimeout(end, 600);
+      return;
+    }
     const continued = text.includes("Your last turn stopped before you finished");
     const cut = (text.includes("CUT-") || continued) && cuts() < cutLimit;
     if (!cut) {
@@ -51,6 +62,7 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
+    answering = true;
     if (text.includes("CUT-TOOLS"))
       peer.update(sessionId, {
         sessionUpdate: "tool_call",
