@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, PLAN_CONTINUATION_ITEM_TYPE, TURN_FAILURE_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type ConversationMessage,
+  PLAN_CONTINUATION_ITEM_TYPE,
+  TURN_FAILURE_NOTICE_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -27,6 +34,13 @@ import {
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
+
+const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
+const {
+  toAgentMessages,
+}: { toAgentMessages(messages: readonly ConversationMessage[]): { kind: string; body: string }[] } = await import(
+  DESKTOP_PROJECTION_MODULE
+);
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
@@ -212,6 +226,17 @@ interface HermesCase {
   error: string | null;
 }
 
+interface NextStepNotes {
+  kind: string;
+  desktop: string[];
+  phone: string[];
+  notes: string[];
+  checked: string[];
+  history: string[];
+  preview: string;
+  hiddenNotes: number;
+}
+
 interface RelayPlanContinuation {
   status: string | null;
   prompts: number;
@@ -219,7 +244,20 @@ interface RelayPlanContinuation {
   notes: string[];
   unansweredErrors: string[];
   teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
+  nextSteps: NextStepNotes[];
+  chatAppAnswers: (string | null)[];
 }
+
+const NOTHING_CONTINUED: RelayPlanContinuation = {
+  status: null,
+  prompts: 0,
+  errors: [],
+  notes: [],
+  unansweredErrors: [],
+  teammateResult: null,
+  nextSteps: [],
+  chatAppAnswers: [],
+};
 
 interface Report {
   passed: boolean;
@@ -230,6 +268,7 @@ interface Report {
   hermesReasoningBlocks: HermesBlockCase[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
+  checkedRelay: RelayPlanContinuation | null;
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -265,8 +304,9 @@ async function runRelayPlanContinuation(
   parent: string,
   provider: "acp" | "cursor",
   model: string,
+  finishCheck = false,
 ): Promise<RelayPlanContinuation> {
-  const root = join(parent, `${provider}-relay`);
+  const root = join(parent, `${provider}-relay${finishCheck ? "-check" : ""}`);
   const executable = join(root, "bin", "relay");
   const log = join(root, "relay.jsonl");
   const release = join(root, "release");
@@ -298,6 +338,7 @@ async function runRelayPlanContinuation(
       customAgents: () => customAgents.configs(),
     },
     cacheExpiryCompaction: () => false,
+    finishCheck,
   });
   const errors: string[] = [];
   agents.on("event", (event) => {
@@ -329,6 +370,58 @@ async function runRelayPlanContinuation(
       );
       return created;
     };
+    const readNotesTurns = async (kind: string): Promise<NextStepNotes> => {
+      const reader = await createAgent(`Reader ${kind}`);
+      const readerThread = store.list().find((item) => item.id === reader.id)?.threadId ?? "";
+      const readerPrompts = (await prompts()).length;
+      const text = `READ ${kind}`;
+      await runCauseEffect(agents.sendMessage({ agentId: reader.id, text }));
+      if (kind === "LATER" || kind === "STOP") {
+        const turnId = await waitForProvider(
+          "the reader to continue",
+          async () =>
+            (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30") &&
+            database.readActiveTurnId(reader.id, readerThread),
+        );
+        if (kind === "STOP") await runCauseEffect(agents.interrupt(reader.id, turnId));
+        else {
+          await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
+          await writeFile(release, "");
+        }
+      }
+      const messages = () => {
+        const page = database.readConversationPage(reader.id, readerThread, { type: "latest" }, 200).messages;
+        return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === text) + 1);
+      };
+      if (finishCheck)
+        await waitForProvider("the final answer", () => messages().some(({ text }) => text === "The notes say hello."));
+      await waitForProvider(`the request "${text}" to settle`, () => {
+        const found = agents.listQueue(reader.id).deliveries.find((item) => item.text === text);
+        return found && SETTLED.includes(found.status) && idle(reader.id);
+      });
+      const saved = messages();
+      return {
+        kind,
+        desktop: toAgentMessages(saved).flatMap((row) => (row.kind === "text" ? [row.body] : [])),
+        phone: projectChatMessages(saved).flatMap((row) => (row.kind === "message" ? [row.body] : [])),
+        notes: saved.flatMap((message) => (message.itemType === "commentary" ? [message.text] : [])),
+        checked: [...new Set(saved.flatMap((message) => message.turnId ?? []))].flatMap(
+          (turnId) => turnAnswerOrAnnouncement(saved, turnId, provider)?.text ?? [],
+        ),
+        history: database
+          .readAgentHistory(reader.id, readerThread, { limit: 50, progressNotes: true })
+          .messages.map((row) => row.message.text),
+        preview: store.list().find((item) => item.id === reader.id)?.preview ?? "",
+        hiddenNotes: (await prompts())
+          .slice(readerPrompts)
+          .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
+      };
+    };
+    const nextSteps: NextStepNotes[] = [];
+    if (finishCheck) {
+      for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
+      return { ...NOTHING_CONTINUED, nextSteps };
+    }
     const agent = await createAgent("Relay");
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
     if (!threadId) throw new Error("The relay agent has no chat thread.");
@@ -366,12 +459,49 @@ async function runRelayPlanContinuation(
       return teammate;
     };
     const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
+    if (provider === "acp")
+      for (const kind of ["NOTES", "RESULT", "EMPTY", "FAIL", "STOP", "LATER"])
+        nextSteps.push(await readNotesTurns(kind));
+    const readMainChatLinkAnswers = async () => {
+      const reader = await createAgent("Reader CHAT");
+      const answers: (string | null)[] = [];
+      agents.messaging.onActivity((activity) => {
+        if (activity.type === "finished") answers.push(activity.answer);
+      });
+      const { connectionId } = agents.messaging.store.ensureConnection("telegram", "bot-e2e", "OpenBot e2e");
+      const place = {
+        connectionId,
+        agentId: reader.id,
+        platformChannelId: "chat-e2e",
+        threadKey: "chat-e2e",
+        isDirect: true,
+        title: "Relay chat",
+      };
+      const { linkId } = agents.messaging.store.ensureLink(place);
+      database.connection
+        .prepare("UPDATE projection_messaging_threads SET thread_id = ? WHERE link_id = ?")
+        .run(store.list().find((item) => item.id === reader.id)?.threadId ?? "", linkId);
+      await runCauseEffect(
+        agents.messaging.receive({
+          ...place,
+          text: "READ NOTES",
+          sourcePaths: [],
+          origin: { authorId: "author-e2e", authorName: "Author", platformMessageId: "message-1" },
+          idempotencyKey: "messaging:chat-e2e:message-1",
+        }),
+      );
+      await waitForProvider("the chat app to get the result", () => answers.includes("The notes say hello."));
+      return answers;
+    };
+    const chatAppAnswers = provider === "acp" ? await readMainChatLinkAnswers() : [];
     return {
       status: delivery.status,
       prompts: promptCount,
       errors: errors.slice(errorsBefore, errorsAfterPlan),
       unansweredErrors,
       teammateResult,
+      nextSteps,
+      chatAppAnswers,
       notes: shown
         .slice(turnStart + 1)
         .filter(
@@ -396,6 +526,7 @@ const report: Report = {
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
+  checkedRelay: null,
 };
 const clients: AgentClient[] = [];
 
@@ -627,6 +758,7 @@ try {
   }
 
   report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);
+  report.checkedRelay = await runRelayPlanContinuation(root, "acp", RELAY_MODEL, true);
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
   for (const [provider, plan] of [
     ["Relay", report.relayPlanContinuation],
@@ -652,6 +784,58 @@ try {
     { status: "completed", teammateWorks: true, errors: [] },
     "Cursor: an empty turn for a teammate result ends quietly while another teammate still works.",
   );
+
+  const announced = (part: number) => `The user wants the notes. Now I will check part ${part} of the file.`;
+  const results = [1, 2, 3, 4].map((part) => `Part ${part} costs 42 EUR. Now I will check the next part.`);
+  const checkedSteps = new Map(report.checkedRelay.nextSteps.map((found) => [found.kind, found]));
+  const nextSteps = new Map(report.relayPlanContinuation.nextSteps.map((found) => [found.kind, found]));
+  for (const [kind, shown, hiddenNotes] of [
+    ["NOTES", ["The notes say hello."], 4],
+    ["RESULT", [...results, "The notes say hello."], 0],
+    ["EMPTY", [announced(5)], 4],
+    ["FAIL", [announced(3)], 2],
+    ["STOP", [announced(2)], 1],
+    ["LATER", [announced(3), "ANSWER this first", "Done."], 1],
+  ] as const) {
+    const found = nextSteps.get(kind);
+    assert.ok(found, `${kind}: the case ran.`);
+    const rows = (texts: readonly string[]) => (kind === "LATER" ? texts.toSorted() : texts);
+    assert.deepEqual(rows(found.desktop), rows(shown), `${kind}: the messages of the desktop chat.`);
+    assert.deepEqual(rows(found.phone), rows(shown), `${kind}: the messages of the phone chat.`);
+    assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages do not stay in the chat.`);
+    assert.ok(found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
+  }
+  const prices = [1, 2, 3, 4].map(
+    (part) => `The user asked for the price of part ${part} and it is 42 EUR. Now I will check the next part.`,
+  );
+  for (const [kind, shown] of [
+    ["NOTES", ["The notes say hello."]],
+    ["QUOTE", ["The notes say hello."]],
+    ["PLAN", ["The notes say hello."]],
+    ["PRICE", [...prices, "The notes say hello."]],
+  ] as const) {
+    const found = checkedSteps.get(kind);
+    assert.deepEqual(found?.desktop, shown, `${kind} with a finish check: the messages of the desktop chat.`);
+    assert.deepEqual(found?.phone, shown, `${kind} with a finish check: the messages of the phone chat.`);
+  }
+  const announcements = [2, 3, 4, 5].map(announced);
+  const kept = nextSteps.get("NOTES");
+  assert.deepEqual(
+    kept?.notes.filter((note) => note.startsWith("The user")),
+    announcements,
+    "The announcements are step notes.",
+  );
+  assert.deepEqual(
+    kept?.checked,
+    [...announcements, "The notes say hello."],
+    "The finish check gets the announcements.",
+  );
+  assert.deepEqual(
+    report.relayPlanContinuation.chatAppAnswers,
+    [...announcements, "The notes say hello."],
+    "A chat app linked to the main chat gets the text of each turn, and no missing answer.",
+  );
+  for (const note of announcements) assert.ok(kept?.history.includes(note), "The agent can read its announcements.");
 
   report.passed = true;
 } finally {

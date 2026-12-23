@@ -52,6 +52,7 @@ import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
+import { noFilePickerIsOpen } from "./linux-file-picker-portal";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
@@ -1314,6 +1315,20 @@ export function showMainWindow(window: BrowserWindow): void {
     presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
     app.focus({ steal: true });
   });
+}
+
+function shownWithoutFocus(window: BrowserWindow): boolean {
+  return !window.isMinimized() && window.isVisible() && !window.isFocused() && window.isEnabled();
+}
+
+export async function bringBackMainWindow(window: BrowserWindow): Promise<void> {
+  const wayland = process.platform === "linux" && !usesX11Windows();
+  const maybeMinimizedByDesktop = wayland && !onTilingLinuxDesktop && shownWithoutFocus(window);
+  showMainWindow(window);
+  if (!maybeMinimizedByDesktop || !(await Effect.runPromise(noFilePickerIsOpen()))) return;
+  if (windowsKeptHidden || window.isDestroyed() || !shownWithoutFocus(window)) return;
+  window.hide();
+  showMainWindow(window);
 }
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {

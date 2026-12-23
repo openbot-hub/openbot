@@ -1116,6 +1116,9 @@ function continuationCountLines(position: ContinuationPosition): string[] {
 const BRIEFED_THREAD_ANSWER_LINE =
   "OpenBot shows only the last answer of this thread to the user. End with your complete final answer, in the form that the brief asks for, also when this work changes nothing. Do not mention this note or a check.";
 
+const HIDDEN_ANSWER_LINE =
+  "Your last message does not stay in the chat. When the request is done, give the user the complete result, also when you already have it.";
+
 const CONTINUATION_STOP_RULE =
   "If a step fails, check what happened. Correct the cause or try another permitted method. Respect refusals and required approvals. Finish independent work before you stop. If you must wait or need the user, say what you tried and what you still need.";
 
@@ -1123,12 +1126,13 @@ export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,
   briefedThread: boolean,
+  answerShown: boolean,
 ): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended while your plan still had open steps:",
     ...steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`),
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action.",
-    ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : []),
+    ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : answerShown ? [] : [HIDDEN_ANSWER_LINE]),
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
@@ -1145,12 +1149,23 @@ export function restatedContinuationInput(request: readonly DeliveryInputItem[],
   );
 }
 
-export function nextStepContinuationPrompt(position: ContinuationPosition, briefedThread: boolean): string {
+const NEXT_STEP_SHOWN_ANSWER_LINE =
+  "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.";
+
+const NEXT_STEP_HIDDEN_ANSWER_LINE = `Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. ${HIDDEN_ANSWER_LINE}`;
+
+export function nextStepContinuationPrompt(
+  position: ContinuationPosition,
+  briefedThread: boolean,
+  answerShown: boolean,
+): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
     briefedThread
       ? `Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. ${BRIEFED_THREAD_ANSWER_LINE}`
-      : "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.",
+      : answerShown
+        ? NEXT_STEP_SHOWN_ANSWER_LINE
+        : NEXT_STEP_HIDDEN_ANSWER_LINE,
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),

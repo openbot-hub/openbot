@@ -193,7 +193,17 @@ keeps the newest quiet turns and the newest such turns in memory only, so after 
 shows.
 
 A completed turn that a teammate's message started (`origin: "agent"`: a request from another agent,
-or its answer) is work between agents. Its answer shows in the chat and counts as unread, but the
+or its answer) is work between agents. When its result goes back to the agent that asked, the host
+moves the read mark of each person over the turn (`ConversationReader.keepTurnsRead`), so the chat
+shows the work but gets no unread badge: only the agent that the person asked has a new message. The
+host follows each delivery of the turn back, also through answers and the results of side threads
+(`MailboxStore.turnWorksForTeammate`). The turn stays unread when one of them leads to a person or a
+routine, when an answer or a side thread started the turn and the turn sent nothing to the agent that
+asked, when the message was an update (`expectsReply: false`), when the message answered this agent's
+own request with a question, when the asking agent is deleted, when the turn failed or stopped, when
+the person had an earlier unread message, when a message that waits has an earlier place in the chat
+(its answer would go behind the read mark), or when the person marked the chat as unread during the
+turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
 approval, a browser step and a failed turn still notify. So does the result of a task: its turn has
@@ -2014,6 +2024,16 @@ Gemini (Antigravity) can write its reply and then run one more tool step before 
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
 the other providers keep the rule above.
+
+An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
+then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.
+The last announcement stays a message, so a request never ends with no text, also after a failure, Stop or a
+restart. When a later turn of the request completes with an answer, `TurnLifecycle` changes the earlier
+announcements to step notes (`moveAnnouncementsToSteps`), as for text before a tool step. This applies to each
+turn that OpenBot continued: for a named next step, an open plan or the finish check. An answer with a result, a
+file or more than 400 characters stays a message. In `onlyAnnouncesNextStep`, each part of the text must announce
+a step or repeat the request with no second fact. The note for the next turn asks for the complete result, and the
+finish check still gets the text as an earlier answer. `scripts/acp-flavor-e2e.ts` checks these paths.
 
 A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
 as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report
