@@ -714,6 +714,10 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.gptLive.automatic": "Automatic",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI speaks with this voice in your next voice conversation. With Automatic, OpenAI chooses the voice. An agent that has its own voice in Voice conversation uses that voice.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Automatic",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Applies to your next voice conversation. Automatic keeps the standard model. A server on an older OpenBot version also uses the standard model.",
   "mobile.settings.voice.gptLive.serversTitle": "Servers",
   "mobile.settings.voice.gptLive.serversFooter":
     "Tap a server that needs a sign-in to connect Codex with a ChatGPT account. Only an owner or admin sees the sign-in of a server.",

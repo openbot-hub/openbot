@@ -640,6 +640,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Automática",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI habla con esta voz en tu próxima conversación de voz. Con Automática, OpenAI elige la voz. Un agente con su propia voz en Conversación de voz usa esa voz.",
+  "mobile.settings.voice.gptLive.model": "Modelo",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Automático",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Se aplica a tu próxima conversación de voz. Automático mantiene el modelo estándar. Un servidor con una versión anterior de OpenBot también usa el modelo estándar.",
   "mobile.settings.voice.gptLive.serversTitle": "Servidores",
   "mobile.settings.voice.gptLive.serversFooter":
     "Toca un servidor que necesite iniciar sesión para conectar Codex con una cuenta de ChatGPT. Solo un propietario o administrador ve la sesión de un servidor.",

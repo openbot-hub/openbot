@@ -714,6 +714,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Otomatis",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI menggunakan suara ini dalam percakapan suara Anda berikutnya. Jika Anda memilih Otomatis, OpenAI memilih suaranya. Agen yang memiliki suara sendiri di Percakapan suara menggunakan suara tersebut.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Otomatis",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Berlaku untuk percakapan suara Anda berikutnya. Otomatis mempertahankan model standar. Server dengan versi OpenBot yang lebih lama juga menggunakan model standar.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
   "mobile.settings.voice.gptLive.serversFooter":
     "Ketuk server yang memerlukan proses masuk untuk menghubungkan Codex dengan akun ChatGPT. Hanya pemilik atau admin yang dapat melihat data masuk server.",

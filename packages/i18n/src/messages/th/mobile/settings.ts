@@ -682,6 +682,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "อัตโนมัติ",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI จะพูดด้วยเสียงนี้ในบทสนทนาด้วยเสียงครั้งถัดไป เมื่อเลือก อัตโนมัติ OpenAI จะเลือกเสียงเอง เอเจนต์ที่มีเสียงของตนเองใน บทสนทนาด้วยเสียง จะใช้เสียงนั้น",
+  "mobile.settings.voice.gptLive.model": "โมเดล",
+  "mobile.settings.voice.gptLive.modelAutomatic": "อัตโนมัติ",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "มีผลกับบทสนทนาด้วยเสียงครั้งถัดไป อัตโนมัติ จะใช้โมเดลมาตรฐานเหมือนเดิม เซิร์ฟเวอร์ที่ใช้ OpenBot เวอร์ชันเก่ากว่าก็ใช้โมเดลมาตรฐานเช่นกัน",
   "mobile.settings.voice.gptLive.serversTitle": "เซิร์ฟเวอร์",
   "mobile.settings.voice.gptLive.serversFooter":
     "แตะเซิร์ฟเวอร์ที่ต้องลงชื่อเข้าใช้เพื่อเชื่อมต่อ Codex กับบัญชี ChatGPT เฉพาะเจ้าของหรือผู้ดูแลเท่านั้นที่เห็นการลงชื่อเข้าใช้ของเซิร์ฟเวอร์",

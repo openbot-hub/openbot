@@ -659,6 +659,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Автоматически",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI говорит этим голосом в следующем голосовом разговоре. При выборе «Автоматически» голос выбирает OpenAI. Агент со своим голосом в «Голосовом разговоре» использует этот голос.",
+  "mobile.settings.voice.gptLive.model": "Модель",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Автоматически",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Применяется к следующему голосовому разговору. При выборе «Автоматически» остаётся стандартная модель. Сервер с более старой версией OpenBot тоже использует стандартную модель.",
   "mobile.settings.voice.gptLive.serversTitle": "Серверы",
   "mobile.settings.voice.gptLive.serversFooter":
     "Нажмите на сервер, которому нужен вход, чтобы подключить Codex к аккаунту ChatGPT. Вход сервера видят только владелец и администратор.",
