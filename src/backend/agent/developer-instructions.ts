@@ -31,6 +31,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { MACOS_UNRESOLVED_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -77,9 +78,6 @@ const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in in
 const BACKGROUND_REFUSAL_RULE =
   " After background_unavailable, read the window again. If the action did not happen, do only that action again with delivery_mode foreground: turning on Computer Use allows this. Do not say that an app is unavailable before this.";
 
-const MACOS_UNRESOLVED_WINDOW_RULE =
-  " When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
-
 const MACOS_IPHONE_MIRRORING_RULE =
   " iPhone Mirroring ignores clicks and scrolls sent to its window, in both delivery modes, and still answers unverifiable. To tap or scroll on the mirrored iPhone, use scope desktop, which reaches only the main display: when the mirror window is on another display, move it to the main display with set_window_frame, or ask the user in one plain sentence to drag it there. Before each click or scroll, call bring_to_front with the mirror's pid and window_id, because desktop input goes to the window in front. Then take x,y from get_desktop_state, use click or scroll with scope desktop and no pid or window_id, and read the window again.";
 
@@ -95,7 +93,7 @@ function browserTakeoverExample(platform: NodeJS.Platform) {
 
 function inputRefusalRules(platform: NodeJS.Platform, onWayland: boolean, foregroundInput: boolean): string {
   if (platform === "darwin")
-    return MACOS_UNRESOLVED_WINDOW_RULE + MACOS_IPHONE_MIRRORING_RULE + BACKGROUND_REFUSAL_RULE;
+    return ` ${MACOS_UNRESOLVED_WINDOW_RULE}${MACOS_IPHONE_MIRRORING_RULE}${BACKGROUND_REFUSAL_RULE}`;
   if (foregroundInput) return X11_FOREGROUND_RULE;
   return onWayland ? BACKGROUND_REFUSAL_RULE + WAYLAND_FOREGROUND_REFUSAL_RULE : BACKGROUND_REFUSAL_RULE;
 }
@@ -175,6 +173,7 @@ export interface DeveloperInstructionOptions {
   computerUseForegroundInput?: boolean;
   httpMcpServers?: boolean;
   mcpApps?: boolean;
+  higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
   catalogAsMcpTools?: boolean;
@@ -189,6 +188,9 @@ export interface DeveloperInstructionOptions {
   memoryReview?: boolean;
   skillRevision?: boolean;
 }
+
+const HIGGSFIELD_PROJECT_RULE =
+  "Higgsfield: list_projects also returns contest projects (surface contests). For them, get_project and get_project_brief answer Project not found: this is not missing access and needs no sign-in or browser. Work through the project's root folder, whose id is the project id: read it with get_folder, attach files with attach_project_assets (a video is video_input; media_input answers Cinema resource not found), and confirm them with list_project_assets. To generate for any project that the user names, send its folder id as params.folder_id, not project_id. If the folder is refused, do not generate without it: that spends credits on a file outside the project. Stop and tell the user. After you generate, confirm with list_project_assets that the file is in the project.";
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
@@ -437,7 +439,7 @@ export function steerNote(sender: "user" | "teammate"): string {
 
 export const BASH_STEER_NOTE = [
   STEER_NOTE_START,
-  "Answer the next message now and apply it to the work in progress. If Bash moved to the background, the same command is still running. Do not start it again or poll its output file. If only that command remains, end your turn after you reply. Its completion notice will wake you. Then read its output and finish the work.",
+  'Answer the next message now and apply it to the work in progress. If Bash moved to the background, OpenBot did it to deliver this message. Claude Code writes "manually backgrounded by user" for each move that OpenBot makes, so that text is wrong here: the user did nothing. If the user asks why, say that OpenBot moved it so that you could answer. The same command is still running. Do not start it again or poll its output file. If only that command remains, end your turn after you reply. Its completion notice will wake you. Then read its output and finish the work.',
   "</openbot_steer>",
 ].join("\n");
 
@@ -654,6 +656,7 @@ export function developerInstructionParts(
             'OpenBot does not show the views of MCP tools. When a tool result says that a diagram, chart, or other view is displayed, rendered, or shown, that is not true here: the user sees nothing. Then do not write that it is shown or that the diagram "shows" something. You must put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. A link that the tool returned can come in addition, not instead.',
           ]
         : []),
+      ...(options.higgsfieldApp ? [HIGGSFIELD_PROJECT_RULE] : []),
       ...(options.deferredMcpServers?.length
         ? [
             agent.provider === "opencode"
