@@ -230,10 +230,11 @@ export class SelectionSpeech {
       if (request.localModelReady) return;
       const status = yield* this.#options.speech
         .prepareLocalModel(() => this.#options.notify("downloading"))
-        .pipe(Effect.mapError(() => "model" as const));
+        .pipe(Effect.catch(() => Effect.succeed("model" as const)));
+      request.localModelReady = status === "ready";
+      if (request.controls.modelId !== modelId) continue;
       if (status !== "ready") return yield* Effect.fail(status);
-      request.localModelReady = true;
-      if (request.controls.modelId === modelId) return;
+      return;
     }
   }).bind(this);
 

@@ -6,7 +6,7 @@
 ### Changed
 
 - The pop-up of **Read selected text aloud** is smaller, changes its size smoothly, and shows moving dots while the voice model starts.
-- When you use **Read selected text aloud** often, Supertonic 3 stays loaded for 10 minutes. Before, it unloaded each time you stopped a reading.
+- When you use **Read selected text aloud** often, Supertonic 3 stays loaded for 10 minutes. Before, it unloaded after 60 seconds, or immediately when you stopped it while it prepared audio.
 - **Read selected text aloud** now has its own page in Settings, **Read aloud**, with its switch, shortcut, voice and speed. Before, it was on the Keyboard page.
 
 ### Fixed

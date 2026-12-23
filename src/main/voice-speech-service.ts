@@ -389,7 +389,12 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
           return Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.speech.timedOut")) }));
         },
       }),
-      Effect.ensuring(Effect.sync(() => this.#scheduleIdleStop())),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#host || loadOnly) this.#scheduleIdleStop();
+          else this.#loadIfKept();
+        }),
+      ),
     );
   }
 

@@ -323,7 +323,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.shortcuts.readSelection.description",
         searchKeys: ["settings.voice.speech.speed.title", "settings.voice.speech.voice.title"],
       },
-      { titleKey: "settings.readAloud.voice.title" },
+      { titleKey: "settings.readAloud.voice.title", searchKeys: ["settings.readAloud.keepLoaded.title"] },
     ],
   },
   {

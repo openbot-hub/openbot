@@ -5,6 +5,7 @@ import { DEFAULT_SPEECH_SETTINGS, type SelectionSpeechControls, SPEECH_MODEL_ID 
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { decodeSelectionSpeech } from "../preload/shortcut-decoding";
+import { selectedText } from "./selected-text";
 import { SelectionSpeech } from "./selection-speech";
 
 const SECRET = `sk-ant-api03-${"a1B2c3D4".repeat(8)}`;
@@ -88,6 +89,24 @@ it("masks secrets in each part before a cloud provider gets it", async () => {
   expect(sent).toContain("for the test.");
   expect(sent).not.toContain(SECRET);
   expect(speakLocal).not.toHaveBeenCalled();
+});
+
+it("masks secrets past the JSON scan limit before the reader splits the text", async () => {
+  const value = (index: number) => `correct horse ${index} battery`;
+  const lines = Array.from({ length: 40 }, (_, index) =>
+    JSON.stringify({ id: index, name: "DB_PASSWORD", note: "A note. ".repeat(index), value: value(index) }),
+  );
+  const read = (text: string) =>
+    Effect.runPromise(
+      selectedText({ platform: "linux", hasAccessibility: () => true, linuxSelection: async () => text }),
+    );
+  const text = await read(`First line.\n${lines.join("\n")}`);
+  expect(text).toContain("First line.");
+  expect(lines.filter((_, index) => text.includes(value(index)))).toEqual([]);
+  const plain = Array.from({ length: 40 }, (_, index) => JSON.stringify({ id: index, note: "Ada wrote this." })).join(
+    "\n",
+  );
+  expect(await read(plain)).toBe(plain);
 });
 
 it("keeps the text on this computer while the reader has no model choice of its own", async () => {
