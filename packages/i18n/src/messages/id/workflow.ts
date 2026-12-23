@@ -75,6 +75,7 @@ export const messages = {
   "workflow.node.result.title": "Hasil",
   "workflow.node.result.copy": "Salin hasil",
   "workflow.node.result.empty": "Tidak ada keluaran",
+  "workflow.node.result.inputShortened": "Masukan terlalu panjang. Langkah ini tidak menerima semuanya.",
   "workflow.node.result.yes": "Ya",
   "workflow.node.result.no": "Tidak",
   "workflow.node.result.list": "Hasil",
@@ -410,6 +411,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "workflow.github.alert.noEvent": "Pemicu bukan peristiwa GitHub. Pilih repositori dan ambil nomor dari masukan.",
   "workflow.github.alert.pullRequestOnly": "{action} hanya berlaku untuk pull request. Pemicu ini dimulai oleh isu.",
   "workflow.github.history.name": "Peristiwa",

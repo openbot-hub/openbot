@@ -407,12 +407,12 @@ export const messages = {
   "mobile.server.threads.stop": "Zatrzymaj wątek",
   "mobile.server.threads.close": "Archiwizuj",
   "mobile.server.threads.reopen": "Przywróć",
-  "mobile.server.threads.closedNote": "Ten wątek jest zarchiwizowany. Przywróć go, aby wysłać wiadomość.",
   "mobile.server.threads.queued": "Wiadomości czekające w tym wątku",
   "mobile.server.threads.failedTitle": "Wątek nie powiódł się",
   "mobile.server.threads.failedBody": "Dostawca nie podał przyczyny. Wyślij wiadomość, aby spróbować ponownie.",
   "mobile.server.threads.messagePlaceholder": "Wiadomość do wątku",
   "mobile.server.threads.continuePlaceholder": "Kontynuuj wątek",
+  "mobile.server.threads.restorePlaceholder": "Wyślij wiadomość, aby przywrócić ten wątek",
   "mobile.server.threads.notFound": "Tego wątku nie ma już na serwerze.",
   "mobile.server.threads.error.start": "Nie udało się rozpocząć wątku.",
   "mobile.server.threads.error.send": "Nie udało się wysłać wiadomości do wątku.",
@@ -913,6 +913,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
+  "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
+  "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit na dzień (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Wpisz kwotę większą niż 0, np. 50 lub 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "To więcej niż limit dzienny.",
+  "mobile.server.vault.cardSpent": "{spent} z {limit} dziś",
+  "mobile.server.vault.cardAsks": "Agenci pytają przed każdą płatnością",
+  "mobile.server.vault.fillSitesFooter": "Agenci pytają właściciela, zanim użyją tej karty w innej witrynie.",
   "mobile.server.route.connectors": "Konektory",
   "mobile.server.connectors.unavailable":
     "Połącz się z tym serwerem jako właściciel lub administrator, aby zarządzać jego konektorami.",
@@ -1307,6 +1315,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.failedBusy": "Trwa inne łączenie. Poczekaj, aż się skończy, i spróbuj ponownie.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot nie może połączyć się z WhatsApp. Sprawdź połączenie z internetem.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp nie przyjął połączenia z OpenBot. Odczekaj kilka minut i spróbuj ponownie.",
   "mobile.server.connectors.whatsapp.tryAgain": "Ponów",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Ten nowy agent odpowiada na wiadomości do OpenBot na numerze {number} i na każdym numerze, który połączysz później.",
@@ -1470,6 +1480,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Dodaj konto kodem",
   "mobile.server.providers.addAccountWithKey": "Dodaj konto kluczem API",
   "mobile.server.providers.accountFailedTitle": "Nie udało się zmienić konta",
+  "mobile.server.providers.accountSignInAgain": "Zaloguj się ponownie",
   "mobile.server.providers.accountSignInWithCode": "Zaloguj się kodem",
   "mobile.server.providers.accountsKeyHint":
     "Każdy agent używa jednego konta. Wybierz je w ustawieniach agenta. Nowe konto wymaga klucza API tego konta.",
@@ -1623,6 +1634,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Nie udało się usunąć środowiska",
   "mobile.server.acpRegistry.cancelFailedTitle": "Nie udało się anulować instalacji",
   "mobile.server.customProviders.removeFailedTitle": "Nie udało się usunąć endpointu",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint bez nazwy",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
   "mobile.server.mcp.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby zarządzać tutaj jego serwerami MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Zaktualizuj OpenBot na tym serwerze, aby wybrać, kto dostaje jego serwery MCP.",
@@ -1696,6 +1712,33 @@ export const messages = {
     "Ten serwer MCP prosi o zalogowanie. Stuknij Zaloguj się, a potem przetestuj ponownie.",
   "mobile.server.mcp.signInNotOffered":
     "Ten serwer nie pozwala OpenBot się zalogować. Serwer, który przyjmuje klucz w adresie lub w nagłówkach, nie wymaga logowania: stuknij Testuj połączenie, aby sprawdzić, czy znajduje narzędzia. Jeśli nie znajduje żadnych, połącz się w inny sposób, na przykład przez lokalny serwer MCP.",
+  "mobile.server.mcp.signInApp.needed":
+    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Otwórz Aplikacja logowania na tej stronie, dodaj własną aplikację, a potem stuknij Zaloguj się.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Najpierw zapisz ten serwer. Potem otwórz go ponownie, stuknij Testuj połączenie i dodaj aplikację logowania.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. W OpenBot na komputerze otwórz ten serwer w Marketplace, Aplikacje, kliknij Testuj połączenie i dodaj aplikację logowania. Potem zaloguj się tutaj.",
+  "mobile.server.mcp.signInApp.title": "Aplikacja logowania",
+  "mobile.server.mcp.signInApp.description":
+    "Użyj aplikacji OAuth zarejestrowanej u dostawcy serwera. OpenBot używa jej, gdy serwer nie może sam zarejestrować OpenBot. Zostaw puste, aby OpenBot zarejestrował się sam.",
+  "mobile.server.mcp.signInApp.loadFailed": "Nie udało się odczytać aplikacji logowania.",
+  "mobile.server.mcp.signInApp.callbackUrl": "Adres URL wywołania zwrotnego",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Dodaj dokładnie ten adres URL do dozwolonych adresów przekierowania aplikacji.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "Brak dostępnego adresu URL wywołania zwrotnego.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Kopiuj adres URL wywołania zwrotnego",
+  "mobile.server.mcp.signInApp.clientId": "Identyfikator klienta",
+  "mobile.server.mcp.signInApp.clientSecret": "Sekret klienta",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Opcjonalnie. Tylko dla aplikacji, która ma sekret.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Sekret zapisany. Wpisz nowy sekret, aby go zastąpić.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Sekret zostanie usunięty, gdy zapiszesz aplikację.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Usuń sekret",
+  "mobile.server.mcp.signInApp.scopes": "Zakresy",
+  "mobile.server.mcp.signInApp.scopesHint": "Opcjonalnie. Oddziel zakresy spacjami.",
+  "mobile.server.mcp.signInApp.save": "Zapisz aplikację",
+  "mobile.server.mcp.signInApp.remove": "Usuń aplikację",
+  "mobile.server.mcp.signInApp.removeTitle": "Usunąć aplikację logowania?",
+  "mobile.server.mcp.signInApp.removeBody": "Spowoduje to też wylogowanie OpenBot z tego serwera MCP.",
   "mobile.server.mcp.signedInDescription": "{server} jest zalogowany do tego serwera MCP.",
   "mobile.server.mcp.signOut": "Wyloguj",
   "mobile.server.mcp.saveFailed": "Nie udało się zapisać zmiany. Spróbuj ponownie.",
@@ -2079,6 +2122,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importuj: {agents}",
   "mobile.server.import.importBoth": "Importuj: {agents} i {channels}",
   "mobile.server.import.importing": "Importowanie…",
+  "mobile.server.import.waitForResult":
+    "Agenci mogą się pojawić, zanim OpenBot zakończy import plików, umiejętności, wspomnień i kanałów. Poczekaj na wynik. Nie uruchamiaj importu ponownie.",
   "mobile.server.import.applyFailed": "Import nie został ukończony.",
   "mobile.server.import.duplicatesTitle": "Importować zduplikowanych agentów?",
   "mobile.server.import.duplicatesBody":
@@ -2280,6 +2325,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
   "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
   "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",
+  "mobile.server.dashboard.dataTable": "Tabela danych",
+  "mobile.server.dashboard.pageStatic":
+    "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",
+  "mobile.server.dashboard.quote": "Cytuj",
   "mobile.server.providers.updateAllFailedTitle": "Niektóre aktualizacje się nie rozpoczęły",
   "mobile.server.route.googleApps": "Aplikacje Google",
   "mobile.server.googleApps.unsupported":

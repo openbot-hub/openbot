@@ -8,6 +8,7 @@ export const messages = {
   "prompt.question.answersSent": "Réponses envoyées",
   "prompt.question.skipped": "Ignorée",
   "prompt.question.privateAnswer": "Réponse privée",
+  "prompt.question.copyUnsent": "Copier la réponse non envoyée",
   "prompt.question.next": "Suivant",
   "prompt.question.privatePlaceholder": "Saisissez une réponse privée",
   "prompt.question.customAnswerFor": "Réponse personnalisée pour : {question}",

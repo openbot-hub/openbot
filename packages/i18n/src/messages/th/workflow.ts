@@ -79,6 +79,7 @@ export const messages = {
   "workflow.node.result.title": "ผลลัพธ์",
   "workflow.node.result.copy": "คัดลอกผลลัพธ์",
   "workflow.node.result.empty": "ไม่มีเอาต์พุต",
+  "workflow.node.result.inputShortened": "ข้อมูลนำเข้ายาวเกินไป ขั้นตอนนี้ได้รับไม่ครบ",
   "workflow.node.result.yes": "ใช่",
   "workflow.node.result.no": "ไม่",
   "workflow.node.result.list": "ผลลัพธ์",
@@ -422,6 +423,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot มองไม่เห็น {repository} บน GitHub",
   "workflow.github.alert.readOnly": "OpenBot เปลี่ยนแปลง Issue และ Pull request ใน {repository} ไม่ได้",
   "workflow.github.alert.eventsOff": "GitHub ยังไม่ได้ส่งเหตุการณ์จาก {repository}",
+  "workflow.github.alert.notReceiving":
+    "OpenBot ไม่ได้รับเหตุการณ์จาก {repository} ในขณะนี้ เหตุการณ์ใหม่จะไม่เริ่มการรันจนกว่าจะเชื่อมต่อได้อีกครั้ง",
   "workflow.github.alert.noEvent": "ทริกเกอร์ไม่ใช่เหตุการณ์ GitHub เลือกที่เก็บ และนำหมายเลขจากอินพุต",
   "workflow.github.alert.pullRequestOnly": "{action} ใช้ได้กับ Pull request เท่านั้น ทริกเกอร์เริ่มจาก Issue",
   "workflow.github.history.name": "เหตุการณ์",

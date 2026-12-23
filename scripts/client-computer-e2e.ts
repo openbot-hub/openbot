@@ -544,6 +544,38 @@ async function main() {
       !afterStop.success && text(afterStop) === text(stopped),
       { afterStop },
     );
+
+    const sentHere = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, "chat", true),
+    );
+    const namedComputer = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "screenshot", machine: "Office Linux workstation" },
+        "chat",
+        true,
+      ),
+    );
+    const sentHereList = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "list_machines" }, "chat", true),
+    );
+    check(
+      "with no shared computer, list_machines from the computer that runs the agent gives both the own-computer text and the steps to share another computer",
+      !sentHereList.success &&
+        text(sentHereList).includes("you already run on that computer") &&
+        text(sentHereList).includes("Your computer, and make sure that Share this computer with agents is on"),
+      { sentHereList },
+    );
+    check(
+      "with no shared computer, a message typed on the computer that runs the agent gets the own-computer text, and a request for another named computer still gets not-shared",
+      !sentHere.success &&
+        text(sentHere).includes("you already run on that computer") &&
+        !namedComputer.success &&
+        text(namedComputer) === text(stopped),
+      { sentHere, namedComputer },
+    );
   } finally {
     client.dispose();
     second.dispose();

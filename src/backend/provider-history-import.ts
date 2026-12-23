@@ -1,5 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { type AgentProviderId, type ConversationMessage, ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  AGENT_WELCOME_ITEM_TYPE,
+  type AgentProviderId,
+  type ConversationMessage,
+  ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
 import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
@@ -16,8 +21,14 @@ import {
   teammateRequest,
   teammateUpdate,
 } from "./agent/routine-quiet-runs";
-import { mergeProviderHistoryMessages, messagesFromThreadItems, threadTurnBaseTime } from "./conversation-snapshots";
+import {
+  isClaudeReasoning,
+  mergeProviderHistoryMessages,
+  messagesFromThreadItems,
+  threadTurnBaseTime,
+} from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
+import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
 import type { DeliveryContext } from "./mailbox-store";
 import { runIdOrigins } from "./message-run-ids";
 import type { ThreadItem } from "./protocol";
@@ -58,9 +69,13 @@ interface ProviderHistoryImportDatabase {
     messages: readonly ConversationMessage[];
     throughItemIndex?: number;
     complete: boolean;
-    compact?: boolean;
     detail?: unknown;
   }): void;
+  compactImportedProviderHistoryTurn(
+    sessionId: string,
+    turnId: string,
+    after?: ProviderHistoryItemCursor,
+  ): ProviderHistoryItemCursor | null;
 }
 
 export interface ProviderHistoryImportInput {
@@ -350,6 +365,18 @@ function importCompletedTurn(
       const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
         maskedReply(toLiveTurn(message), input.redactModelText),
       );
+      const first = page[0];
+      const prompt = pageMessages[0];
+      if (
+        first?.itemIndex === 0 &&
+        first.item.type === "userMessage" &&
+        !first.item.clientId &&
+        first.item.content?.every((part) => part.type === "text") &&
+        prompt?.author === "user" &&
+        prompt.id === first.item.id &&
+        (yield* providerSync(() => matchesStoredWelcome(input, liveTurnId, prompt.text)))
+      )
+        pageMessages.shift();
       let reconciled = pageMessages;
       if (input.provider === "claude") {
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
@@ -364,7 +391,6 @@ function importCompletedTurn(
           messages: reconciled,
           ...(last === undefined ? {} : { throughItemIndex: last.itemIndex }),
           complete,
-          compact: input.provider === "codex" || input.provider === "claude",
           detail: {
             provider: input.provider,
             externalSessionId: input.externalSessionId,
@@ -377,7 +403,25 @@ function importCompletedTurn(
       if (page.length === 0) complete = true;
       yield* Effect.yieldNow;
     }
+    if (input.provider === "codex" || input.provider === "claude") yield* compactTurn(input, fragment.turnId);
     return importedCount;
+  });
+}
+
+function compactTurn(
+  input: ProviderHistoryImportInput,
+  turnId: string,
+): Effect.Effect<void, ProviderClientOperationError> {
+  return Effect.gen(function* () {
+    let after: ProviderHistoryItemCursor | undefined;
+    for (;;) {
+      const next = yield* providerSync(() =>
+        input.database.compactImportedProviderHistoryTurn(input.sessionId, turnId, after),
+      );
+      if (next === null) return;
+      after = next;
+      yield* Effect.yieldNow;
+    }
   });
 }
 
@@ -543,6 +587,17 @@ function keptRoutineMessage(routine: Exclude<RoutineTurnAnswers, "none">, provid
   };
 }
 
+function matchesStoredWelcome(input: ProviderHistoryImportInput, turnId: string, text: string): boolean {
+  const row = input.database.connection
+    .prepare(
+      `SELECT message_json FROM projection_thread_messages
+       WHERE thread_id = ? AND turn_id = ? AND author = 'user' AND item_type = ?
+       LIMIT 1`,
+    )
+    .get(input.publicThreadId, turnId, AGENT_WELCOME_ITEM_TYPE);
+  return decodeStoredMessageRow(row)?.text === text;
+}
+
 function storedPromptTurnId(
   database: ProviderHistoryImportDatabase,
   threadId: string,
@@ -588,14 +643,15 @@ function readStoredTurnMessages(
   turnId: string,
   imported: readonly ConversationMessage[],
 ): ConversationMessage[] {
+  const narrationLimit = imported.some(isClaudeReasoning) ? -1 : 1;
   const identityRows = database.connection
     .prepare(
       `SELECT message_id FROM projection_thread_messages
        WHERE thread_id = ? AND turn_id = ?
          AND substr(message_id, 1, ?) = ?
-       LIMIT 1`,
+       LIMIT ?`,
     )
-    .all(threadId, turnId, `${turnId}:narration:`.length, `${turnId}:narration:`);
+    .all(threadId, turnId, `${turnId}:narration:`.length, `${turnId}:narration:`, narrationLimit);
   const identityIds = identityRows.flatMap((row) => {
     const value = databaseRow(row);
     if (!value) return [];

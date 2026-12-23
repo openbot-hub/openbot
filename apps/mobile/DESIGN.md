@@ -133,6 +133,14 @@ threads of that agent.
   A completed, read thread shows “Done” in muted text. The “more” link also uses muted text.
 - A title that the model still names shows the thinking shine. The new title fades in.
 - The threads of one agent show its picture beside the big title. Neither screen shows the server name.
+- The order of the agents and threads stays the same while the screen is open, so a row cannot move
+  under the finger just before a tap (`features/workspace/components/use-held-order.ts`). The status,
+  time and unread marks stay live. The list takes the order when its threads, unread replies and
+  requests are loaded. It sorts again when the user comes back to the screen or the app, and after a
+  reconnect. A new thread goes below the threads of its agent. A thread that arrives or leaves waits
+  while a finger is on the list or the list scrolls.
+- The thread menu in the chat header keeps its order in the same way while the chat is open. It sorts
+  again when the user comes back to the chat or opens a different thread.
 - The rows move with `LinearTransition` on the UI thread.
 - The + of all threads opens the agent search sheet (`new-task`); an agent opens its draft thread, the
   same page as "New thread" in the agent chat. The + of one agent opens that draft thread directly.
@@ -152,7 +160,10 @@ into the menu. Android shows the categories as one more group of the menu, not a
 Android menu draws a sub-menu as a layer under its row, which runs off the screen above a bottom field.
 The Android menu opens above a button in the lower half of the screen and fits its height to the room
 there. Each filter that is set shows as a token in the field, and a tap on a token removes it. A filter or a query turns the overview into one grouped list in place;
-there is no results overlay. A close button comes in beside the field while it has focus or text.
+there is no results overlay. The skills that the server keeps in its own library, and that the catalog
+does not have, are a group above that list ("Skills on this server") with six rows and See all. They have no
+category, so a category filter hides them. A tap opens
+the agent choice at once, because the host sends no page for them. A close button comes in beside the field while it has focus or text.
 
 A listing opens as one sheet with a nested stack. The first page shows the listing as the desktop
 page does: one header card on the listing's gradient (`ListingGradient`, the still colours of the
@@ -162,6 +173,19 @@ installs. A skill opens the agent choice as the next page, and an app that asks 
 sign-in opens its connect page; each page has its own `SheetSaveAction`. The arrow on an example request is the desktop Try: it puts the request
 (a skill keeps its `@[name](skill:id)` marker) in an agent's message field and the chat replaces the
 sheet, as Agent info > Skills does for a new skill. Several agents that can use it are a native menu.
+
+## Files in a chat message
+
+Two or more images in a message show as one card stack (`ChatImageGallery`), and two or more videos
+and documents as another (`ChatFileStack`). Both use `ChatCardStack`, so the size, the swipe and the
+motion are the same. One file keeps its own card. An audio file always keeps its player.
+
+- A video cover shows its first frame, a play button, the name, the length and the size. A document
+  cover shows a page in the color of its type (`FILE_TONE_COLORS`), the name and the size.
+- A cover has one control: download, a progress ring with a stop button, or retry. A file over
+  10 MB waits for a tap, unless automatic download is on. Its cover has no picture until then.
+- The count under the stack opens the gallery page (`image-gallery-screen.tsx`). It has the
+  same covers in a grid, and a native menu with Download all, Save all to Files and Share all.
 
 ## Wide windows and foldables
 
@@ -390,7 +414,10 @@ PIN page, keeps the opaque native header. A page that puts a `Stack.SearchBar` i
 audit log) sets `androidNativeHeader`, because the custom header cannot draw it. Before Android 12, and at the top of a sheet with no header, the
 content fades into a 32 dp masked `bg-sheet` layer below the opaque header.
 The fade follows the same rule as the iOS blur. A sticky custom header, such as search, uses the opaque `bg-sheet` color. Chat and drawer
-edges keep their canvas effect.
+edges keep their canvas effect. On Android the chat header sets `androidBarCover`: the chat background
+color covers the status bar fully and the header buttons at 88%, then fades out, so old messages
+almost do not show between the buttons. The status lines above the message box ("Checking for new messages",
+"Reconnecting") are a `bg-control` capsule, because messages and the backdrop pass behind them.
 
 The values belong to `packages/brand/src/tokens.css` and `tokens-native.css`; `global.css` only
 maps them to utilities. Do not copy these hex values into components.
@@ -542,6 +569,11 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
 - An agent page (`set_backdrop`) shows in a web view with no touches. A build without the web view
   module does not offer it. The phone keeps the newest page of the open chat's agent, and deletes it
   at sign-out and when its server goes.
+- An agent page can bring two bubble colors. The color of the reader's messages follows the Bubble
+  style. The color of agent replies is always a tint on the surface color, 30% in the dark theme and
+  22% in the light theme, as on the desktop, so the text of a reply keeps its colors
+  (`useBackdropReplyFill`). With See-through bubbles, the tint is translucent. Tables and cards out of
+  a bubble keep the control fill.
 - Bubbles are solid by default: the see-through fill of a bubble with no color (the control fill at
   60%) and of another member (their color at 22%) is mixed onto the chat background or the backdrop
   base, so nothing shows through it and a chat with no backdrop looks as before. The card of a table

@@ -53,6 +53,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     startedBrowserElementPickers,
     liveViewTakeoverFocus,
     clearTakeoverPageFocus,
+    browserPressHold,
   } = useConversationViewScope();
   const { t } = useText();
   const controls = createBrowserFullViewControls();
@@ -192,6 +193,8 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       liveViewClipboard={serverSupportsCapability(props.server, "browser-view-clipboard")}
       liveViewFocus={full() && liveViewTakeoverFocus()}
       onLiveViewFocused={clearTakeoverPageFocus}
+      onLiveViewPress={full() ? browserPressHold.press : undefined}
+      onLiveViewLeave={full() ? browserPressHold.leave : undefined}
       pageShownElsewhere={nativePageShownElsewhere() ? pageShownHere : undefined}
       onBack={() => setActiveRightPanel("browser")}
       onOpenFullView={full() ? undefined : () => setActiveRightPanel("browser-expanded")}

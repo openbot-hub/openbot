@@ -105,6 +105,7 @@ import { CreditService, isCreditCheckoutEvent, isCreditInvoiceEvent } from "./cr
 import type { HostedFailure } from "./hosted-server-service";
 import {
   type FailedLicenseInvoice,
+  isBeforeFirstPayment,
   LicenseService,
   type LicenseServiceOptions,
   type LicenseSync,
@@ -1759,7 +1760,19 @@ export class BillingService {
         !others.some((row) => isOneOf(BILLING_SUBSCRIPTION_STATUSES, row.status) && isOpenBillingStatus(row.status))
       : undefined;
     const cancelFeedback = subscriptionCancelFeedback(subscription);
-    if (action) this.#trackChange(action, previous, current, reactivated, cancelFeedback);
+    const planEnd =
+      action === "plan_ended"
+        ? {
+            endReason: planEndReason(previous),
+            beforeFirstPayment: isBeforeFirstPayment(
+              previous?.status ?? null,
+              subscription,
+              key.interval,
+              subscriptionPeriodEnd(subscription),
+            ),
+          }
+        : {};
+    if (action) this.#trackChange(action, previous, current, reactivated, planEnd, cancelFeedback);
     if (action && this.#sales && isBillingHistoryLifecycleAction(action))
       yield* this.#sales
         .lifecycle({
@@ -1776,7 +1789,7 @@ export class BillingService {
           cancelAtPeriodEnd,
           direction: action === "plan_changed" ? planChangeDirection(previous, current) : null,
           ...(reactivated === undefined ? {} : { reactivated }),
-          ...(action === "plan_ended" ? { endReason: planEndReason(previous) } : {}),
+          ...planEnd,
           changedAt: readAt,
         })
         .pipe(Effect.catch(() => Effect.sync(() => console.warn("billing: billing history change was not saved"))));
@@ -1807,7 +1820,7 @@ export class BillingService {
         },
       );
       if (event === "cancel_reason_given" && reported === event)
-        this.#trackChange(event, previous, current, undefined, cancelFeedback);
+        this.#trackChange(event, previous, current, undefined, {}, cancelFeedback);
     }
     if (others?.length === 0 && serverId) yield* this.#firstPlanStarted(ownerId, serverId, key.plan);
     const onSubscriptionSynced = dependencies.onSubscriptionSynced;
@@ -1918,6 +1931,7 @@ export class BillingService {
     previous: StoredSubscription | null,
     current: SyncedSubscription & { amount: number | null },
     reactivated: boolean | undefined,
+    planEnd: { endReason?: PlanEndReason; beforeFirstPayment?: boolean },
     cancelFeedback: CancelFeedback | null,
   ): void {
     const direction = action === "plan_changed" ? planChangeDirection(previous, current) : null;
@@ -1931,7 +1945,7 @@ export class BillingService {
       amount: current.amount,
       ...(direction ? { direction } : {}),
       ...(reactivated === undefined ? {} : { reactivated }),
-      ...(action === "plan_ended" ? { endReason: planEndReason(previous) } : {}),
+      ...planEnd,
       ...(action === "cancel_scheduled" || action === "cancel_reason_given" ? { cancelFeedback } : {}),
     });
   }

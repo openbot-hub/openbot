@@ -51,7 +51,7 @@ export const messages = defineMessages("settings", {
   "settings.iconAnimations.title": "Icon animations",
   "settings.iconAnimations.description": "Icons bounce when you point to a control.",
   "settings.startupAnimation.title": "Startup animation",
-  "settings.startupAnimation.description": "Show the agent animation while OpenBot opens.",
+  "settings.startupAnimation.description": "Show an animation while OpenBot opens.",
   "settings.logoColor.title": "Logo color",
   "settings.logoColor.description": "Shown in the Dock, the taskbar and the Dynamic Island.",
   "settings.logoColor.buildNote": "This build keeps its own logo color. The choice applies to the release app.",
@@ -888,7 +888,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
-    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex live voice finds the end itself.",
+    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex and Gemini live voice find the end themselves.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Custom",
   "settings.voice.pause.range": "Enter {min} to {max} seconds.",
@@ -1007,6 +1007,10 @@ export const messages = defineMessages("settings", {
   "settings.voice.live.accountAutomatic": "Automatic",
   "settings.voice.live.accountDescription":
     "The ChatGPT account that live voice uses. Choose an account whose plan includes voice.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Automatic",
+  "settings.voice.live.modelDescription":
+    "Applies to your next voice conversation. Automatic keeps the standard model. A server on an older OpenBot version also uses the standard model.",
   "settings.voice.server.section": "Voice server",
   "settings.voice.server.title": "OpenAI-compatible server",
   "settings.voice.server.notSetUp": "Not set up",
@@ -1027,6 +1031,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.server.route.speechModel": "Spoken replies model",
   "settings.voice.server.route.voice": "Voice",
   "settings.voice.server.route.missing": "Not on this server",
+  "settings.voice.server.route.other": "Other models on this server",
   "settings.voice.server.connect": "Connect",
   "settings.voice.server.connecting": "Connecting…",
   "settings.voice.server.probeFailed": "Could not connect to the voice server.",
@@ -1206,6 +1211,12 @@ export const messages = defineMessages("settings", {
     "{server} already has agents with these names: {names}. The copy adds a second agent for each one. Each copy is a separate agent with its own chats, files, and memories.",
   "settings.transfer.copy.duplicatesConfirm": "Copy duplicates",
   "settings.transfer.copy.copying": "Copying…",
+  "settings.transfer.copy.preparing": "Preparing the agents on {server}…",
+  "settings.transfer.copy.downloading": "Receiving the agents from {server}…",
+  "settings.transfer.copy.uploading": "Sending the agents to {server}…",
+  "settings.transfer.copy.installing": "Adding the agents to {server}…",
+  "settings.transfer.copy.stalled":
+    "No data came for 30 seconds. OpenBot tries again. If the server does not answer, the copy stops and shows an error.",
   "settings.transfer.copy.done": {
     one: "{count} agent copied to {server}.",
     other: "{count} agents copied to {server}.",

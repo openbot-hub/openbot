@@ -247,6 +247,7 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Nascondi output",
   "mobile.workflow.run.answerYes": "Risposta: sì",
   "mobile.workflow.run.answerNo": "Risposta: no",
+  "mobile.workflow.run.inputShortened": "L’input era troppo lungo. Questo passaggio non l’ha ricevuto per intero.",
   "mobile.workflow.run.approve": "Approva",
   "mobile.workflow.run.decline": "Rifiuta",
   "mobile.workflow.run.retry": "Riprova passo",
@@ -333,6 +334,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot non vede {repository} su GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot non può modificare issue e pull request in {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub non invia ancora eventi da {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot non riceve eventi da {repository} in questo momento. I nuovi eventi non avviano esecuzioni finché non si riconnette.",
   "mobile.workflow.github.alert.noEvent":
     "Il trigger non è un evento GitHub. Scegli un repository e prendi il numero dall'input.",
   "mobile.workflow.github.alert.pullRequestOnly":

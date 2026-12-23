@@ -2,16 +2,31 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS, PLAN_CONTINUATION_ITEM_TYPE, TURN_FAILURE_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
+import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
+import { AgentService } from "../src/backend/agent-service";
+import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MailboxStore } from "../src/backend/mailbox-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+  xorCipher,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
@@ -49,6 +64,8 @@ const LOAD_ERRORS = [
   ["model-refused-alias", REFUSED_TWICE],
   ["model-list-failed", BOTH_KEPT],
   ["damaged-store", BOTH_REPLACED],
+  ["damaged-store-bare", CUSTOM_AGENT_ONLY],
+  ["internal-classified", BOTH_KEPT],
   ["unreadable-store", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
   ["invalid-id", CUSTOM_AGENT_ONLY],
@@ -57,6 +74,20 @@ const LOAD_ERRORS = [
   ["unknown-id-other", BOTH_KEPT],
 ] as const satisfies readonly (readonly [string, Readonly<Record<Command, Expected>>])[];
 type LoadError = (typeof LOAD_ERRORS)[number][0];
+
+const BUDGET_NOTICE =
+  "No response was returned because static system messages and tool definitions exceed this model's context budget.";
+const CHECK_NOTICE =
+  "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const RESENT_NOTICE = "BUDGET_RESENT";
+const NO_WORK_CASES = [
+  ["BUDGET", "context_too_long", BUDGET_NOTICE],
+  ["CHECK", "content_blocked", CHECK_NOTICE],
+  ["CHECK_USAGE", "content_blocked", CHECK_NOTICE],
+  ["BUDGET_QUOTED", null, null],
+  ["TEXT_ONLY", null, null],
+] as const;
 
 interface CaseResult {
   command: (typeof COMMANDS)[number];
@@ -181,12 +212,178 @@ interface HermesCase {
   error: string | null;
 }
 
+interface RelayPlanContinuation {
+  status: string | null;
+  prompts: number;
+  errors: string[];
+  notes: string[];
+  unansweredErrors: string[];
+  teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
+}
+
 interface Report {
   passed: boolean;
   cases: CaseResult[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
+  noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  relayPlanContinuation: RelayPlanContinuation | null;
+  cursorPlanContinuation: RelayPlanContinuation | null;
+}
+
+const RELAY_AGENT_ID = "relay-agent";
+const RELAY_MODEL = `${RELAY_AGENT_ID}/relay`;
+const RELAY_REQUEST = "DISPATCH the report job";
+const UNANSWERED_REQUEST = "Stay silent";
+const CURSOR_VERSION = "2026.12.02-5c6ebdc";
+const SETTLED = ["completed", "failed", "interrupted", "cancelled"];
+
+const unusedBrowserCall = () => Effect.die(new Error("Not used by this check."));
+const noBrowser: AgentBrowserHost = {
+  listTabs: () => [],
+  toolCanUseTab: () => false,
+  beginTakeover: unusedBrowserCall,
+  endTakeover: () => {},
+  userControlTabFor: () => null,
+  awaitUserControlRelease: unusedBrowserCall,
+  resolveUploadTarget: unusedBrowserCall,
+  handleDynamicTool: unusedBrowserCall,
+  onChanged: () => () => {},
+  onControlChanged: () => () => {},
+  onDocumentChanged: () => () => {},
+  clearControls: () => {},
+  endControl: () => {},
+  close: () => Effect.void,
+  clearAgentSession: () => Effect.void,
+  shareTab: () => undefined,
+  unshareThread: () => undefined,
+  agentTab: () => null,
+};
+
+async function runRelayPlanContinuation(
+  parent: string,
+  provider: "acp" | "cursor",
+  model: string,
+): Promise<RelayPlanContinuation> {
+  const root = join(parent, `${provider}-relay`);
+  const executable = join(root, "bin", "relay");
+  const log = join(root, "relay.jsonl");
+  const release = join(root, "release");
+  const userData = join(root, "user-data");
+  await installFakeAgent(executable, "acp-plan-relay", {
+    FAKE_LOG: log,
+    FAKE_RELEASE: release,
+    FAKE_VERSION: CURSOR_VERSION,
+  });
+  process.env.OPENBOT_CURSOR_PATH = executable;
+  process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
+  const customAgents = new CustomAgentStore({ path: join(root, "agents.json"), cipher: xorCipher });
+  await runCauseEffect(customAgents.load());
+  await runCauseEffect(
+    customAgents.save({ id: RELAY_AGENT_ID, name: "Relay", command: executable, args: [], env: [], usagePrompt: null }),
+  );
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, join(root, "home"), database);
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
+    browser: noBrowser,
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
+    credentials: {
+      apiKey: () => null,
+      customProviders: () => [],
+      mcpServers: () => [],
+      customAgents: () => customAgents.configs(),
+    },
+    cacheExpiryCompaction: () => false,
+  });
+  const errors: string[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "error") errors.push(event.message);
+  });
+  const idle = (agentId: string) =>
+    !agents
+      .listQueue(agentId)
+      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+  const prompts = async () =>
+    (await readJsonl<{ method: string; text?: string }>(log)).filter((entry) => entry.method === "session/prompt");
+  try {
+    await runCauseEffect(agents.initialize());
+    const createAgent = async (name: string) => {
+      const created = await runCauseEffect(
+        agents.createAgent({
+          name,
+          description: "Sends work to a webhook.",
+          avatarSeed: "relay",
+          avatarHue: null,
+          initialMessage: "ANSWER the first message",
+          provider,
+          model,
+        }),
+      );
+      await waitForProvider(
+        `the first turn of ${name} to end`,
+        () => idle(created.id) && agents.listQueue(created.id).deliveries.length,
+      );
+      return created;
+    };
+    const agent = await createAgent("Relay");
+    const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
+    if (!threadId) throw new Error("The relay agent has no chat thread.");
+    const promptsBefore = (await prompts()).length;
+    const errorsBefore = errors.length;
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: RELAY_REQUEST }));
+    const settle = (text: string) =>
+      waitForProvider(`the request "${text}" to settle`, () => {
+        const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
+        return found && SETTLED.includes(found.status) && idle(agent.id) ? found : null;
+      });
+    const delivery = await settle(RELAY_REQUEST);
+    const shown = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
+    const turnStart = shown.findLastIndex((message) => message.author === "user" && message.text === RELAY_REQUEST);
+    const promptCount = (await prompts()).length - promptsBefore;
+    const errorsAfterPlan = errors.length;
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: UNANSWERED_REQUEST }));
+    await settle(UNANSWERED_REQUEST);
+    const unansweredErrors = errors.slice(errorsAfterPlan);
+    const readTeammateResult = async () => {
+      const [quick, slow] = [await createAgent("Quick"), await createAgent("Slow")];
+      const errorsBeforeTeam = errors.length;
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `TEAM ${quick.id} ${slow.id}` }));
+      const result = await waitForProvider("the turn for the first teammate result to settle", () => {
+        const found = agents.listQueue(agent.id).deliveries.find((item) => item.sender.kind === "agent");
+        return found && SETTLED.includes(found.status) && idle(agent.id) ? found : null;
+      });
+      const teammate = {
+        status: result.status,
+        teammateWorks: !idle(slow.id),
+        errors: errors.slice(errorsBeforeTeam),
+      };
+      await writeFile(release, "");
+      await waitForProvider("the slow teammate to end", () => idle(slow.id) && idle(agent.id));
+      return teammate;
+    };
+    const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
+    return {
+      status: delivery.status,
+      prompts: promptCount,
+      errors: errors.slice(errorsBefore, errorsAfterPlan),
+      unansweredErrors,
+      teammateResult,
+      notes: shown
+        .slice(turnStart + 1)
+        .filter(
+          (message) =>
+            message.itemType === PLAN_CONTINUATION_ITEM_TYPE || message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE,
+        )
+        .map((message) => message.text),
+    };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+  }
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-flavor-e2e-"));
@@ -196,6 +393,9 @@ const report: Report = {
   hermesEmptyReply: [],
   hermesFailures: [],
   hermesReasoningBlocks: [],
+  noWorkNotices: [],
+  relayPlanContinuation: null,
+  cursorPlanContinuation: null,
 };
 const clients: AgentClient[] = [];
 
@@ -387,6 +587,71 @@ try {
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
   }
+
+  for (const flavor of NO_WORK_FLAVORS) {
+    const client = new AcpAgentClient({ executable: hermes, version: "0.23.3", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: customAgentFlavor(flavor),
+      argv: ["acp"],
+      env: {},
+      label: "Custom agent",
+      signInMessage: "Sign in to the fake agent.",
+      redactValues: () => ["test-secret-value"],
+    });
+    clients.push(client);
+    client.start();
+    const threadId = await startThread(client, { cwd: workspace });
+    let cause: string | null = null;
+    client.on("notification", (n) => {
+      if (n.method === "error") cause = getString(n.params, "causeCode");
+    });
+    if (flavor === "hermes") {
+      cause = null;
+      const resent = await runTurn(client, threadId, { text: `NOWORK:${RESENT_NOTICE}`, timeoutMs: 10_000 });
+      report.noWorkNotices.push({ flavor, reply: RESENT_NOTICE, status: resent.status, cause, error: resent.error });
+      assert.equal(resent.status, "failed", "custom hermes: a notice that is streamed and then sent again fails.");
+      assert.equal(cause, "context_too_long", "custom hermes: the cause of the resent notice.");
+      assert.equal(resent.error, BUDGET_NOTICE, "custom hermes: the resent notice is the turn error once.");
+    }
+    for (const [reply, expectedCause, expectedError] of NO_WORK_CASES) {
+      cause = null;
+      const result = await runTurn(client, threadId, { text: `NOWORK:${reply}`, timeoutMs: 10_000 });
+      report.noWorkNotices.push({ flavor, reply, status: result.status, cause, error: result.error });
+      const name = `custom ${flavor}, ${reply}`;
+      assert.equal(result.status, expectedCause ? "failed" : "completed", `${name}: the turn status.`);
+      assert.equal(cause, expectedCause, `${name}: the failure cause.`);
+      assert.equal(result.error, expectedError, `${name}: the turn error is the provider notice.`);
+      if (expectedCause) assert.equal(result.reply, "", `${name}: the notice is not the agent's reply.`);
+      else assert.ok(result.reply.length > 0, `${name}: the answer stays the agent's reply.`);
+    }
+  }
+
+  report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);
+  report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
+  for (const [provider, plan] of [
+    ["Relay", report.relayPlanContinuation],
+    ["Cursor", report.cursorPlanContinuation],
+  ] as const) {
+    const name = `${provider} plan`;
+    assert.equal(plan.status, "completed", `${name}: the request ends as completed.`);
+    assert.equal(plan.prompts, 2, `${name}: the agent gets the request and one automatic continuation.`);
+    assert.deepEqual(plan.errors, [], `${name}: the empty automatic continuation shows no error.`);
+    assert.deepEqual(
+      plan.notes,
+      [sourceText("status.agent.planContinues", { current: 1, limit: 30 }), sourceText("status.agent.planStopped")],
+      `${name}: the chat shows the continuation and the plan stop, with no retry warning.`,
+    );
+    assert.deepEqual(
+      plan.unansweredErrors,
+      [sourceText("error.provider.acpNoAnswer", { provider })],
+      `${provider}: a user message with no answer shows the no-answer error.`,
+    );
+  }
+  assert.deepEqual(
+    report.cursorPlanContinuation.teammateResult,
+    { status: "completed", teammateWorks: true, errors: [] },
+    "Cursor: an empty turn for a teammate result ends quietly while another teammate still works.",
+  );
 
   report.passed = true;
 } finally {

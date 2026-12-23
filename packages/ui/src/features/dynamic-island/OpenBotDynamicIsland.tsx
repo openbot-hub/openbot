@@ -18,6 +18,7 @@ import {
   dynamicIslandCompactHeight,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
+import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
   ArrowUp,
@@ -1034,7 +1035,7 @@ function ExpandedContent(props: {
               <DynamicIslandIdentity
                 name={message().agent.name}
                 status={t("island.status.replied")}
-                description={message().text}
+                description={replyPreviewText(message().text)}
                 trailing={<time datetime={message().createdAt}>{t("chat.day.now")}</time>}
               />
             </IslandContentSwap>
@@ -1620,6 +1621,10 @@ function IslandReplyField(props: {
       </IconButton>
     </form>
   );
+}
+
+function replyPreviewText(reply: string): string {
+  return markdownPlainText(reply).replace(/\n\s*\n/gu, "\n") || reply;
 }
 
 function IslandActionError(props: { message: UserErrorDetails | undefined }): JSX.Element {

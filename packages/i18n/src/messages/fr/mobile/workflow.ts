@@ -247,6 +247,7 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Masquer la sortie",
   "mobile.workflow.run.answerYes": "Réponse : oui",
   "mobile.workflow.run.answerNo": "Réponse : non",
+  "mobile.workflow.run.inputShortened": "L’entrée était trop longue. Cette étape ne l’a pas reçue en entier.",
   "mobile.workflow.run.approve": "Approuver",
   "mobile.workflow.run.decline": "Refuser",
   "mobile.workflow.run.retry": "Réessayer",
@@ -333,6 +334,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot ne voit pas {repository} sur GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot ne peut pas modifier les issues et pull requests de {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub n’envoie pas encore d’événements de {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot ne reçoit pas d’événements de {repository} pour le moment. Les nouveaux événements ne lancent aucune exécution tant qu’il n’est pas reconnecté.",
   "mobile.workflow.github.alert.noEvent":
     "Le déclencheur n’est pas un événement GitHub. Choisissez un dépôt et prenez le numéro dans l’entrée.",
   "mobile.workflow.github.alert.pullRequestOnly":

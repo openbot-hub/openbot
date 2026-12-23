@@ -30,7 +30,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Masukkan ID model.",
   "customProvider.error.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "customProvider.error.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "customProvider.error.contextWindowInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
   "customProvider.error.maxOutputInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Output maksimum memerlukan jendela konteks.",
@@ -247,4 +247,10 @@ export const messages = {
   "customProvider.list.confirmTitle": "Hapus {name}?",
   "customProvider.list.confirmDescription":
     "Kunci API akan dihapus, modelnya hilang dari daftar pilihan, dan agen yang menggunakannya beralih ke model bawaan.",
+  "customProvider.unreadable.unnamed": "Endpoint tanpa nama",
+  "customProvider.unreadable.summary": "Tidak dapat dibaca: {names}",
+  "customProvider.unreadable.description":
+    "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
+  "customProvider.unreadable.confirmDescription":
+    "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -73,10 +73,12 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   running = false;
   readonly spoken: string[] = [];
   readonly answers: string[] = [];
+  readonly notes: string[] = [];
   readonly interrupted: string[] = [];
   readonly stopAllowed = Deferred.makeUnsafe<void>();
   threadConfig: ReturnType<typeof getRecord> | null = null;
   threadModel: string | null = null;
+  voiceStart: ReturnType<typeof getRecord> | null = null;
   codexConfig: CodexVoiceConfig = {};
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
@@ -102,6 +104,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
         return decode({ thread: { id: THREAD } });
       }
       if (method === "thread/realtime/start") {
+        this.voiceStart = isRecord(params) ? params : null;
         this.managed = isRecord(params) && params.clientManagedHandoffs === true;
         this.emit("notification", { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } });
       }
@@ -115,9 +118,10 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           if ((yield* Deferred.await(gate)) === "refuse")
             return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
         }
-        const final = speech.startsWith("Final answer: ");
-        const text = final ? decodeQuotedAnswer(speech.slice("Final answer: ".length)) : speech;
-        if (final) this.answers.push(text);
+        const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
+        const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
+        if (label === "Final answer") this.answers.push(text);
+        if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
         this.emit("speech", text);
       }
@@ -175,12 +179,17 @@ const server = new VoiceServer();
 const delivered: LiveVoiceRelayed[] = [];
 const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
+let summaryText = "Summary with private-value.";
 const prepared: string[] = [];
 const routes: { provider: unknown; model: string | null }[] = [];
+let voiceModel: { model: unknown; voice: unknown } | null = null;
 const refusals: { signedOut: boolean; text: string | null }[] = [];
 const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
 let busy = false;
+const queuedIds = new Set<string>();
+const noticeDelays: Deferred.Deferred<void>[] = [];
+const cancelledDelays = new Set<Deferred.Deferred<void>>();
 let sendError: Error | null = null;
 let sendGate: Deferred.Deferred<void> | null = null;
 let signedOut = false;
@@ -201,14 +210,27 @@ const voice = new LiveVoice({
       assert.deepEqual(sender, owner.sender);
       if (sendError) return yield* Effect.fail({ cause: sendError });
       delivered.push(relayed);
+      if (busy) queuedIds.add(String(delivered.length));
       server.emit("delivery", relayed);
       if (sendGate) yield* Deferred.await(sendGate);
       return String(delivered.length);
     }),
   reply: () => answer,
-  turn: () => deliveryTurn,
+  turn: (id) => (queuedIds.has(id) ? null : deliveryTurn),
   questions: (agentId, turnId, requestId) =>
     agentId === agent.id && turnId === "agent-turn" ? (pendingCards.get(requestId) ?? null) : null,
+  queued: (id) => queuedIds.has(id),
+  queueNoticeDelay: Effect.suspend(() => {
+    const delay = Deferred.makeUnsafe<void>();
+    noticeDelays.push(delay);
+    return Deferred.await(delay).pipe(
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          cancelledDelays.add(delay);
+        }),
+      ),
+    );
+  }),
   busy: () => busy,
   answer: (_agentId, _threadId, turnId) => {
     if (turnId === "typed-turn") return "Typed **private**-value.";
@@ -217,7 +239,7 @@ const voice = new LiveVoice({
   summarize: (_agentId, prompt) =>
     Effect.sync(() => {
       summaries.push(prompt);
-      return "Summary with private-value.";
+      return summaryText;
     }),
   emit: (event, memberId) => {
     assert.equal(memberId, owner.memberId);
@@ -307,6 +329,23 @@ const completed = (turnId = "agent-turn") =>
     status: "completed",
   });
 
+async function askWhileBusy(question: string) {
+  const received = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+  server.userSays(question);
+  server.handoff(`busy-${delivered.length}`, question);
+  await received;
+}
+
+function pendingNotice() {
+  const delay = noticeDelays.at(-1);
+  assert.ok(delay && !Deferred.isDoneUnsafe(delay) && !cancelledDelays.has(delay));
+  return delay;
+}
+
+function queueChanged() {
+  voice.observe({ type: "queue-changed", snapshot: { agentId: agent.id, deliveries: [] } });
+}
+
 try {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
   assert.equal(server.threadConfig?.include_environment_context, false);
@@ -368,11 +407,15 @@ try {
 
   answer = null;
   busy = true;
-  server.userSays("Check the booking.");
-  const queued = await server.speechAfter(() => server.handoff("check", "Check the booking."));
+  const beforeQueue = server.spoken.length;
+  await askWhileBusy("Check the booking.");
+  assert.equal(server.spoken.length, beforeQueue);
+  const queued = await server.speechAfter(() => Deferred.doneUnsafe(pendingNotice(), Effect.void));
   assert.match(queued, /queue/);
   server.handoff("check-again", "Check the booking.");
   busy = false;
+  queuedIds.clear();
+  queueChanged();
   server.userSays("And my seat.");
   const progress = await server.speechAfter(() =>
     voice.observe({
@@ -472,6 +515,8 @@ try {
   assert.equal(summaries.length, 1);
   assert.ok(!summaries[0]?.includes("private-value"));
   assert.ok(summaries[0]?.endsWith("Report on redacted."));
+  assert.equal(server.answers.at(-1), "Summary with redacted.");
+  assert.deepEqual(server.notes, []);
 
   server.userSays("Where is the guide?");
   answer = { success: true, text: `See the [guide](https://example.org/${"page".repeat(160)}) for details.` };
@@ -626,7 +671,26 @@ try {
   answer = { success: false, text: "Cannot find private-value. ".repeat(400) };
   assert.equal(await server.speechAfter(() => server.handoff("cannot-find", "Check my seat.")), failed);
   assert.equal(summaries.length, beforeErrors);
-  assert.equal(delivered.at(-1)?.shown, "Check my seat.");
+  assert.deepEqual(
+    server.notes.splice(0),
+    ["Cannot send redacted.", failed, failed],
+    "A failure is an OpenBot note, not an answer.",
+  );
+
+  summaryText = " ";
+  answer = { success: true, text: `${atLimit} Report without a summary.` };
+  server.userSays("Read the other report.");
+  const noSummary = await server.speechAfter(() => server.handoff("no-summary", "Read the other report."));
+  assert.equal(noSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
+  summaryText = "Summary with private-value.";
+
+  const noAnswer = "The agent finished and gave no answer.";
+  answer = { success: true, text: noAnswer, note: true };
+  server.userSays("Read the empty report.");
+  assert.equal(await server.speechAfter(() => server.handoff("no-answer", "Read the empty report.")), noAnswer);
+  assert.deepEqual(server.notes.splice(0), [noAnswer], "The note about a missing answer is not an answer.");
+  assert.equal(delivered.at(-1)?.shown, "Read the empty report.");
 
   const finish = (turnId: string, text: string) => {
     answer = { success: true, text, turnId };
@@ -752,8 +816,83 @@ try {
     ["I cannot find the plane.", "I cannot find the plane."],
     "A failure is always said.",
   );
+  assert.deepEqual(server.notes, ["I cannot find the plane."], "Only the failure is an OpenBot note.");
   deliveryTurn = "agent-turn";
 
+  busy = true;
+  answer = null;
+  const beforeWaits = server.spoken.length;
+  await askWhileBusy("Which train?");
+  const fast = pendingNotice();
+  queuedIds.clear();
+  answer = { success: true, text: "The express." };
+  assert.equal(await server.speechAfter(queueChanged), "The express.");
+  assert.ok(cancelledDelays.has(fast));
+
+  answer = null;
+  await askWhileBusy("Which carriage?");
+  const joined = pendingNotice();
+  queuedIds.clear();
+  queueChanged();
+  assert.ok(cancelledDelays.has(joined));
+
+  await askWhileBusy("Which track?");
+  queuedIds.clear();
+  Deferred.doneUnsafe(pendingNotice(), Effect.void);
+  assert.deepEqual(server.spoken.slice(beforeWaits), ["The express."]);
+
+  await askWhileBusy("Check the platform.");
+  const early = pendingNotice();
+  queuedIds.clear();
+  assert.equal(
+    await server.speechAfter(() =>
+      voice.observe({
+        type: "conversation",
+        snapshot: {
+          agentId: agent.id,
+          threadId: agent.threadId,
+          revision: 2,
+          activeTurnId: "agent-turn",
+          messages: [
+            {
+              id: "msg_aae2",
+              author: "assistant",
+              turnId: "agent-turn",
+              status: "completed",
+              itemType: "commentary",
+              createdAt: new Date().toISOString(),
+              text: "Checking the platform.",
+            },
+          ],
+        },
+      }),
+    ),
+    "Checking the platform.",
+  );
+  assert.ok(cancelledDelays.has(early));
+
+  await askWhileBusy("Check the arrival.");
+  const overlap = pendingNotice();
+  await askWhileBusy("Check the departure.");
+  assert.equal(await server.speechAfter(() => Deferred.doneUnsafe(overlap, Effect.void)), queued);
+  const delayCount = noticeDelays.length;
+  busy = false;
+  queueChanged();
+  busy = true;
+  queueChanged();
+  await askWhileBusy("Check the connection.");
+  queueChanged();
+  assert.equal(noticeDelays.length, delayCount);
+  queuedIds.clear();
+  queueChanged();
+  await askWhileBusy("Check the next service.");
+  assert.equal(await server.speechAfter(() => Deferred.doneUnsafe(pendingNotice(), Effect.void)), queued);
+  assert.deepEqual(server.spoken.slice(beforeWaits), ["The express.", "Checking the platform.", queued, queued]);
+
+  queuedIds.clear();
+  queueChanged();
+  await askWhileBusy("Check the last service.");
+  const atStop = pendingNotice();
   const beforeStop = delivered.length;
   server.userSays("Unfinished", false);
   server.handoff("unfinished", "Unfinished sentence.");
@@ -764,6 +903,7 @@ try {
   server.handoff("after-stop", "Ignore this.");
   Deferred.doneUnsafe(server.stopAllowed, Effect.void);
   await stopped;
+  assert.ok(cancelledDelays.has(atStop));
   assert.equal(delivered.length, beforeStop);
   assert.equal(events.at(-1)?.type, "ended");
   assert.deepEqual(server.interrupted, []);
@@ -786,6 +926,11 @@ try {
   const keyedGatewayRoute = await startAgain();
   assert.deepEqual([keyedGatewayRoute.provider, keyedGatewayRoute.model], [null, agent.model]);
   routes.push(defaultRoute, gatewayRoute, realtimeGatewayRoute, keyedGatewayRoute);
+
+  assert.equal(server.voiceStart && "model" in server.voiceStart, false);
+  await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", model: "gpt-live-1.2" }, "maple", owner));
+  voiceModel = { model: server.voiceStart?.model, voice: server.voiceStart?.voice };
+  assert.deepEqual(voiceModel, { model: "gpt-live-1.2", voice: "maple" });
 
   const signedInText = await refusedText();
   assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
@@ -810,6 +955,7 @@ const report = {
   summaries: summaries.length,
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),
+  voiceModel,
   refusals,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

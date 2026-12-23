@@ -97,6 +97,7 @@ export const messages = {
   "workflow.node.result.title": "Wynik",
   "workflow.node.result.copy": "Kopiuj wynik",
   "workflow.node.result.empty": "Brak danych wyjściowych",
+  "workflow.node.result.inputShortened": "Dane wejściowe były za długie. Ten krok nie dostał ich w całości.",
   "workflow.node.result.yes": "Tak",
   "workflow.node.result.no": "Nie",
   "workflow.node.result.list": "Wyniki",
@@ -456,6 +457,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot nie widzi {repository} w GitHub.",
   "workflow.github.alert.readOnly": "OpenBot nie może zmieniać zgłoszeń ani pull requestów w {repository}.",
   "workflow.github.alert.eventsOff": "GitHub nie wysyła jeszcze zdarzeń z {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot nie odbiera teraz zdarzeń z {repository}. Nowe zdarzenia nie uruchomią przebiegów, dopóki połączenie nie wróci.",
   "workflow.github.alert.noEvent": "Wyzwalacz nie jest zdarzeniem GitHub. Wybierz repozytorium i weź numer z wejścia.",
   "workflow.github.alert.pullRequestOnly":
     "„{action}” działa tylko dla pull requestów. Wyzwalacz uruchamia się dla zgłoszeń.",

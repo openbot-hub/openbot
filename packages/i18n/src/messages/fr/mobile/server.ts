@@ -354,12 +354,12 @@ export const messages = {
   "mobile.server.threads.stop": "Arrêter le fil",
   "mobile.server.threads.close": "Archiver",
   "mobile.server.threads.reopen": "Restaurer",
-  "mobile.server.threads.closedNote": "Ce fil est archivé. Restaurez-le pour envoyer un message.",
   "mobile.server.threads.queued": "Messages en attente dans ce fil",
   "mobile.server.threads.failedTitle": "Le fil a échoué",
   "mobile.server.threads.failedBody": "Le fournisseur n’a donné aucune raison. Envoyez un message pour réessayer.",
   "mobile.server.threads.messagePlaceholder": "Message au fil",
   "mobile.server.threads.continuePlaceholder": "Continuer le fil",
+  "mobile.server.threads.restorePlaceholder": "Envoyez un message pour restaurer ce fil",
   "mobile.server.threads.notFound": "Ce fil n’est plus sur le serveur.",
   "mobile.server.threads.error.start": "Impossible de démarrer le fil.",
   "mobile.server.threads.error.send": "Impossible d’envoyer le message au fil.",
@@ -827,6 +827,15 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Pour utiliser votre ordinateur, partagez-le dans l’application de bureau OpenBot.",
   "mobile.server.vault.importFailedTitle": "Impossible d’importer les mots de passe",
+  "mobile.server.vault.payWithoutAsking": "Payer sans demander",
+  "mobile.server.vault.cardLimitPayment": "Limite par paiement (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite par jour (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Saisissez un montant supérieur à 0, par exemple 50 ou 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "C’est plus que la limite quotidienne.",
+  "mobile.server.vault.cardSpent": "{spent} sur {limit} aujourd’hui",
+  "mobile.server.vault.cardAsks": "Les agents demandent avant chaque paiement",
+  "mobile.server.vault.fillSitesFooter":
+    "Les agents demandent au propriétaire avant d'utiliser cette carte sur un autre site.",
   "mobile.server.route.connectors": "Connecteurs",
   "mobile.server.connectors.unavailable":
     "Connectez-vous à ce serveur en tant que propriétaire ou administrateur pour gérer ses connecteurs.",
@@ -1199,6 +1208,8 @@ export const messages = {
     "Une autre association est en cours. Attendez qu’elle se termine, puis réessayez.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot ne peut pas joindre WhatsApp. Vérifiez la connexion Internet.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp n’a pas accepté la connexion d’OpenBot. Patientez quelques minutes, puis réessayez.",
   "mobile.server.connectors.whatsapp.tryAgain": "Réessayer",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Ce nouvel agent répond aux messages destinés à OpenBot sur {number} et sur chaque numéro que vous associerez plus tard.",
@@ -1362,6 +1373,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Ajouter un compte par code",
   "mobile.server.providers.addAccountWithKey": "Ajouter un compte par clé d’API",
   "mobile.server.providers.accountFailedTitle": "Impossible de modifier le compte",
+  "mobile.server.providers.accountSignInAgain": "Se reconnecter",
   "mobile.server.providers.accountSignInWithCode": "Connexion par code",
   "mobile.server.providers.accountsKeyHint":
     "Chaque agent utilise un compte. Choisissez-le dans les réglages de l'agent. Un nouveau compte a besoin d'une clé API de ce compte.",
@@ -1512,6 +1524,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Impossible de supprimer le runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossible d’annuler l’installation",
   "mobile.server.customProviders.removeFailedTitle": "Impossible de supprimer le point de terminaison",
+  "mobile.server.customProviders.unreadableUnnamed": "Point de terminaison sans nom",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot ne peut pas lire ce point de terminaison enregistré, donc les agents ne peuvent pas utiliser ses modèles. Supprimez-le, puis ajoutez-le de nouveau.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Son adresse, ses modèles et sa clé API enregistrés sont supprimés. Vous ne pouvez pas annuler cette action.",
   "mobile.server.mcp.unsupported": "Mettez à jour OpenBot sur ce serveur pour gérer ses serveurs MCP ici.",
   "mobile.server.mcp.accessUnsupported":
     "Mettez à jour OpenBot sur ce serveur pour choisir qui reçoit ses serveurs MCP.",
@@ -1580,6 +1597,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Ce serveur MCP demande une connexion. Touchez Se connecter, puis testez à nouveau.",
   "mobile.server.mcp.signInNotOffered":
     "Ce serveur ne permet pas à OpenBot de se connecter. Un serveur qui accepte une clé dans son adresse ou dans les en-têtes n’a pas besoin de connexion : touchez Tester la connexion pour voir s’il trouve les outils. S’il n’en trouve aucun, connectez-vous autrement, par exemple avec un serveur MCP local.",
+  "mobile.server.mcp.signInApp.needed":
+    "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Ouvrez App de connexion sur cette page, ajoutez votre propre app, puis touchez Se connecter.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Enregistrez d’abord ce serveur. Rouvrez-le ensuite, touchez Tester la connexion et ajoutez une app de connexion.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Dans OpenBot sur un ordinateur, ouvrez ce serveur dans Marketplace, Apps, cliquez sur Tester la connexion et ajoutez une app de connexion. Connectez-vous ensuite ici.",
+  "mobile.server.mcp.signInApp.title": "App de connexion",
+  "mobile.server.mcp.signInApp.description":
+    "Utilisez une app OAuth que vous avez enregistrée auprès du fournisseur du serveur. OpenBot l’utilise quand le serveur ne peut pas enregistrer OpenBot lui-même. Laissez vide pour qu’OpenBot s’enregistre.",
+  "mobile.server.mcp.signInApp.loadFailed": "Impossible de lire l’app de connexion.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL de rappel",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Ajoutez exactement cette URL aux URL de redirection autorisées de l’app.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "Aucune URL de rappel n’est disponible.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Copier l’URL de rappel",
+  "mobile.server.mcp.signInApp.clientId": "ID client",
+  "mobile.server.mcp.signInApp.clientSecret": "Secret client",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Facultatif. Uniquement pour une app qui a un secret.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Secret enregistré. Saisissez un nouveau secret pour le remplacer.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Le secret est supprimé quand vous enregistrez l’app.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Supprimer le secret",
+  "mobile.server.mcp.signInApp.scopes": "Portées",
+  "mobile.server.mcp.signInApp.scopesHint": "Facultatif. Séparez les portées par des espaces.",
+  "mobile.server.mcp.signInApp.save": "Enregistrer l’app",
+  "mobile.server.mcp.signInApp.remove": "Supprimer l’app",
+  "mobile.server.mcp.signInApp.removeTitle": "Retirer l’app de connexion ?",
+  "mobile.server.mcp.signInApp.removeBody": "Cela déconnecte aussi OpenBot de ce serveur MCP.",
   "mobile.server.mcp.signedInDescription": "{server} est connecté à ce serveur MCP.",
   "mobile.server.mcp.signOut": "Se déconnecter",
   "mobile.server.mcp.saveFailed": "Impossible d’enregistrer la modification. Réessayez.",
@@ -1891,6 +1935,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importer {agents}",
   "mobile.server.import.importBoth": "Importer {agents} et {channels}",
   "mobile.server.import.importing": "Import…",
+  "mobile.server.import.waitForResult":
+    "Les agents peuvent apparaître avant la fin de l’importation des fichiers, des compétences, des souvenirs et des canaux. Attendez le résultat. Ne relancez pas l’importation.",
   "mobile.server.import.applyFailed": "L’import ne s’est pas terminé.",
   "mobile.server.import.duplicatesTitle": "Importer des agents en double ?",
   "mobile.server.import.duplicatesBody":
@@ -2073,6 +2119,10 @@ export const messages = {
     "Mets à jour la carte du tableau de bord « {title} » (ID {id}) avec des données actuelles.",
   "mobile.server.dashboard.changeFailed": "La modification du tableau de bord n’a pas été enregistrée.",
   "mobile.server.dashboard.tryAgain": "Réessayez.",
+  "mobile.server.dashboard.dataTable": "Tableau de données",
+  "mobile.server.dashboard.pageStatic":
+    "Affichée sans scripts ni contenu distant, car le contenu distant est désactivé sur ce serveur.",
+  "mobile.server.dashboard.quote": "Citer",
   "mobile.server.providers.updateAllFailedTitle": "Certaines mises à jour n’ont pas démarré",
   "mobile.server.route.googleApps": "Applications Google",
   "mobile.server.googleApps.unsupported":

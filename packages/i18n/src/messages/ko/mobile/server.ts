@@ -343,12 +343,12 @@ export const messages = {
   "mobile.server.threads.stop": "스레드 중지",
   "mobile.server.threads.close": "보관",
   "mobile.server.threads.reopen": "복원",
-  "mobile.server.threads.closedNote": "이 스레드는 보관되었어요. 메시지를 보내려면 복원하세요.",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
   "mobile.server.threads.failedBody": "제공자가 이유를 알려주지 않았어요. 메시지를 보내 다시 시도해 주세요.",
   "mobile.server.threads.messagePlaceholder": "스레드에 메시지",
   "mobile.server.threads.continuePlaceholder": "스레드 계속하기",
+  "mobile.server.threads.restorePlaceholder": "메시지를 보내면 이 스레드가 복원돼요",
   "mobile.server.threads.notFound": "이 스레드는 더 이상 서버에 없어요.",
   "mobile.server.threads.error.start": "스레드를 시작할 수 없어요.",
   "mobile.server.threads.error.send": "스레드에 메시지를 보낼 수 없어요.",
@@ -785,6 +785,14 @@ export const messages = {
     "‘자동’은 서버를 실행하는 컴퓨터의 프록시 설정을 사용해요. 변경하면 프로필의 열린 탭이 닫혀요.",
   "mobile.server.browserProxies.shareHint": "내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 공유하세요.",
   "mobile.server.vault.importFailedTitle": "비밀번호를 가져올 수 없어요",
+  "mobile.server.vault.payWithoutAsking": "확인 없이 결제",
+  "mobile.server.vault.cardLimitPayment": "결제당 한도(USD)",
+  "mobile.server.vault.cardLimitDay": "하루 한도(USD)",
+  "mobile.server.vault.cardLimitInvalid": "0보다 큰 금액을 입력하세요(예: 50, 12.50).",
+  "mobile.server.vault.cardLimitOverDay": "일일 한도보다 커요.",
+  "mobile.server.vault.cardSpent": "오늘 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "에이전트가 결제할 때마다 확인을 요청해요",
+  "mobile.server.vault.fillSitesFooter": "에이전트는 다른 사이트에서 이 카드를 사용하기 전에 소유자에게 묻습니다.",
   "mobile.server.route.connectors": "커넥터",
   "mobile.server.connectors.unavailable": "커넥터를 관리하려면 소유자나 관리자로 이 서버에 연결하세요.",
   "mobile.server.connectors.unsupported": "여기에서 커넥터를 관리하려면 이 서버의 OpenBot을 업데이트해 주세요.",
@@ -1136,6 +1144,8 @@ export const messages = {
     "다른 연결이 진행 중이에요. 끝날 때까지 기다린 다음 다시 시도해 주세요.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot이 WhatsApp에 연결할 수 없어요. 인터넷 연결을 확인하세요.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp이 OpenBot의 연결을 받아들이지 않았어요. 몇 분 기다린 다음 다시 시도해 주세요.",
   "mobile.server.connectors.whatsapp.tryAgain": "다시 시도",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "이 새 에이전트가 {number} 및 이후에 연결하는 모든 번호에서 OpenBot에게 오는 메시지에 답해요.",
@@ -1293,6 +1303,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "코드로 계정 추가",
   "mobile.server.providers.addAccountWithKey": "API 키로 계정 추가",
   "mobile.server.providers.accountFailedTitle": "계정을 변경할 수 없어요",
+  "mobile.server.providers.accountSignInAgain": "다시 로그인",
   "mobile.server.providers.accountSignInWithCode": "코드로 로그인",
   "mobile.server.providers.accountsKeyHint":
     "에이전트마다 계정 하나를 사용해요. 에이전트 설정에서 선택하세요. 새 계정에는 해당 계정의 API 키가 필요해요.",
@@ -1437,6 +1448,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "런타임을 제거할 수 없어요",
   "mobile.server.acpRegistry.cancelFailedTitle": "설치를 취소할 수 없어요",
   "mobile.server.customProviders.removeFailedTitle": "엔드포인트를 제거할 수 없어요",
+  "mobile.server.customProviders.unreadableUnnamed": "이름 없는 엔드포인트",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot이 저장된 이 엔드포인트를 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 제거한 다음 다시 추가하세요.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "저장된 주소, 모델, API 키가 삭제돼요. 이 작업은 되돌릴 수 없어요.",
   "mobile.server.mcp.unsupported": "여기에서 MCP 서버를 관리하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.accessUnsupported": "MCP 서버를 받을 대상을 선택하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.loading": "MCP 서버 불러오는 중…",
@@ -1500,6 +1516,32 @@ export const messages = {
   "mobile.server.mcp.signInHere": "이 MCP 서버는 로그인을 요청합니다. 로그인을 탭한 다음 다시 테스트하세요.",
   "mobile.server.mcp.signInNotOffered":
     "이 서버는 OpenBot의 로그인을 허용하지 않아요. 주소나 헤더의 키를 받는 서버는 로그인이 필요 없어요. 연결 테스트를 탭해 도구를 찾는지 확인하세요. 도구를 찾지 못하면 로컬 MCP 서버 같은 다른 방법으로 연결하세요.",
+  "mobile.server.mcp.signInApp.needed":
+    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 이 페이지에서 로그인 앱을 열고 내 앱을 추가한 다음 로그인을 탭하세요.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 먼저 이 서버를 저장하세요. 그런 다음 다시 열고 연결 테스트를 탭한 후 로그인 앱을 추가하세요.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 컴퓨터의 OpenBot에서 마켓플레이스, 앱으로 이동해 이 서버를 열고 연결 테스트를 클릭한 다음 로그인 앱을 추가하세요. 그런 다음 여기에서 로그인하세요.",
+  "mobile.server.mcp.signInApp.title": "로그인 앱",
+  "mobile.server.mcp.signInApp.description":
+    "서버 제공자에 직접 등록한 OAuth 앱을 사용하세요. 서버가 OpenBot을 직접 등록할 수 없을 때 OpenBot이 이 앱을 사용해요. 비워 두면 OpenBot이 등록해요.",
+  "mobile.server.mcp.signInApp.loadFailed": "로그인 앱을 읽지 못했어요.",
+  "mobile.server.mcp.signInApp.callbackUrl": "콜백 URL",
+  "mobile.server.mcp.signInApp.callbackUrlHint": "이 URL을 그대로 앱의 허용된 리디렉션 URL에 추가하세요.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "사용할 수 있는 콜백 URL이 없어요.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "콜백 URL 복사",
+  "mobile.server.mcp.signInApp.clientId": "클라이언트 ID",
+  "mobile.server.mcp.signInApp.clientSecret": "클라이언트 시크릿",
+  "mobile.server.mcp.signInApp.clientSecretHint": "선택 사항이에요. 시크릿이 있는 앱에만 필요해요.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "시크릿이 저장되었어요. 바꾸려면 새 시크릿을 입력하세요.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "앱을 저장하면 시크릿이 삭제돼요.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "시크릿 삭제",
+  "mobile.server.mcp.signInApp.scopes": "스코프",
+  "mobile.server.mcp.signInApp.scopesHint": "선택 사항이에요. 스코프는 공백으로 구분하세요.",
+  "mobile.server.mcp.signInApp.save": "앱 저장",
+  "mobile.server.mcp.signInApp.remove": "앱 삭제",
+  "mobile.server.mcp.signInApp.removeTitle": "로그인 앱을 삭제할까요?",
+  "mobile.server.mcp.signInApp.removeBody": "OpenBot이 이 MCP 서버에서도 로그아웃돼요.",
   "mobile.server.mcp.signedInDescription": "{server}이(가) 이 MCP 서버에 로그인되어 있어요.",
   "mobile.server.mcp.signOut": "로그아웃",
   "mobile.server.mcp.saveFailed": "변경 사항을 저장하지 못했어요. 다시 시도해 주세요.",
@@ -1806,6 +1848,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} 가져오기",
   "mobile.server.import.importBoth": "{agents}와 {channels} 가져오기",
   "mobile.server.import.importing": "가져오는 중…",
+  "mobile.server.import.waitForResult":
+    "파일, 스킬, 메모리, 채널 가져오기가 끝나기 전에 에이전트가 표시될 수 있습니다. 가져오기를 다시 시작하지 말고 결과가 나올 때까지 기다리세요.",
   "mobile.server.import.applyFailed": "가져오기를 끝내지 못했어요.",
   "mobile.server.import.duplicatesTitle": "중복된 에이전트를 가져올까요?",
   "mobile.server.import.duplicatesBody":
@@ -1967,6 +2011,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "대시보드 카드 “{title}”(ID {id})을 최신 데이터로 업데이트해 주세요.",
   "mobile.server.dashboard.changeFailed": "대시보드 변경 사항이 저장되지 않았습니다.",
   "mobile.server.dashboard.tryAgain": "다시 시도하세요.",
+  "mobile.server.dashboard.dataTable": "데이터 표",
+  "mobile.server.dashboard.pageStatic": "이 서버에서 원격 콘텐츠가 꺼져 있어 스크립트와 원격 콘텐츠 없이 표시합니다.",
+  "mobile.server.dashboard.quote": "인용",
   "mobile.server.providers.updateAllFailedTitle": "일부 업데이트가 시작되지 않았어요",
   "mobile.server.route.googleApps": "Google 앱",
   "mobile.server.googleApps.unsupported":

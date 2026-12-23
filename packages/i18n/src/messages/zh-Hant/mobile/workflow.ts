@@ -233,6 +233,7 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "隱藏輸出",
   "mobile.workflow.run.answerYes": "回答：是",
   "mobile.workflow.run.answerNo": "回答：否",
+  "mobile.workflow.run.inputShortened": "輸入過長。此步驟只收到了部分輸入。",
   "mobile.workflow.run.approve": "批准",
   "mobile.workflow.run.decline": "拒絕",
   "mobile.workflow.run.retry": "重試步驟",
@@ -315,6 +316,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot 在 GitHub 上看不到 {repository}。",
   "mobile.workflow.github.alert.readOnly": "OpenBot 無法更改 {repository} 中的議題和拉取請求。",
   "mobile.workflow.github.alert.eventsOff": "GitHub 尚未傳送來自 {repository} 的事件。",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot 目前收不到來自 {repository} 的事件。重新連線之前，新事件不會啟動執行。",
   "mobile.workflow.github.alert.noEvent": "該觸發器不是 GitHub 事件。選擇一個儲存庫，並從輸入中取得編號。",
   "mobile.workflow.github.alert.pullRequestOnly": "{action} 僅適用於拉取請求。該觸發器在議題上啟動。",
   "mobile.workflow.github.runLastEvent": "用最近的事件執行",

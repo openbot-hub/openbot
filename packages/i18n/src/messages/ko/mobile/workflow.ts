@@ -238,6 +238,7 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "출력 숨기기",
   "mobile.workflow.run.answerYes": "답: 예",
   "mobile.workflow.run.answerNo": "답: 아니요",
+  "mobile.workflow.run.inputShortened": "입력이 너무 길었습니다. 이 단계는 입력의 일부만 받았습니다.",
   "mobile.workflow.run.approve": "승인",
   "mobile.workflow.run.decline": "거절",
   "mobile.workflow.run.retry": "단계 재시도",
@@ -321,6 +322,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot이 GitHub에서 {repository}을(를) 볼 수 없어요.",
   "mobile.workflow.github.alert.readOnly": "OpenBot이 {repository}의 이슈와 풀 리퀘스트를 변경할 수 없어요.",
   "mobile.workflow.github.alert.eventsOff": "GitHub가 아직 {repository}의 이벤트를 보내지 않아요.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot이 지금 {repository}의 이벤트를 받지 못하고 있어요. 다시 연결될 때까지 새 이벤트로 실행이 시작되지 않아요.",
   "mobile.workflow.github.alert.noEvent":
     "트리거가 GitHub 이벤트가 아니에요. 저장소를 선택하고, 번호는 입력에서 가져오세요.",
   "mobile.workflow.github.alert.pullRequestOnly":

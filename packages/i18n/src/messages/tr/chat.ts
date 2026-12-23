@@ -575,7 +575,7 @@ export const messages = {
   "chat.reference.open.tab": "{name} tarayıcı sekmesini göster",
   "chat.reference.open.thread": "{name} mesaj dizisini aç",
   "chat.feedbackSent.title": "Geri bildirimin için teşekkürler 🙏",
-  "chat.feedbackSent.body": "OpenBot ekibi okuyup ilgilenecek 💜",
+  "chat.feedbackSent.body": "OpenBot ekibi okuyacak. Daha önce bildirildiyse o issue'ya bağlayacağız 💜",
   "chat.feedbackSent.openNamed": "GitHub'da #{number} numaralı issue'yu aç",
   "chat.feedbackSent.remove": "Kaldır",
   "chat.feedbackSent.removeConfirm":
@@ -599,6 +599,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot bu raporu sohbette bulamıyor.",
   "chat.feedbackSent.removeMoved":
     "OpenBot bu raporu kaldıramıyor. Rapor GitHub'da başka bir yere taşındı. OpenBot ekibinden kaldırmasını isteyin.",
+  "chat.feedbackKnown.title": "Bunu zaten takip ediyoruz",
+  "chat.feedbackKnown.body":
+    "Bunu daha önce biri bildirdi. Bildiriminiz, ekibin ne kadar yaygın olduğunu görmesine yardımcı olur.",
+  "chat.feedbackKnown.issueBody": "Bildiriminiz #{number} numaralı issue'ya bağlandı. İlerlemeyi oradan takip edin.",
+  "chat.feedbackDone.title": "Bu tamamlandı 🎉",
+  "chat.feedbackDone.body": "Bunu en yeni OpenBot sürümüyle veya bir sonrakiyle alırsınız.",
+  "chat.feedbackDone.versionBody": "OpenBot {version} sürümünde var. Almak için OpenBot'u güncelleyin.",
   "chat.feedbackWithdrawn.title": "Rapor kaldırıldı",
   "chat.feedbackWithdrawn.body":
     "Raporunuz artık GitHub'da değil. Düzeltilmiş bir rapor göndermek için ajandan isteyin.",

@@ -42,6 +42,7 @@ import {
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
+  isMediaUnreadableDiagnostic,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -128,6 +129,13 @@ function isForeignReasoningError(message: string): boolean {
   );
 }
 
+function isPinnedReasoningError(message: string): boolean {
+  return (
+    /\bencrypted payloads can only be replayed to the endpoint that created them\b/i.test(message) ||
+    /\bpinned to endpoint that produced the request.s encrypted payloads\b/i.test(message)
+  );
+}
+
 function isBlankHistoryText(message: string): boolean {
   return /\btext content blocks must (?:contain non-whitespace text|be non-empty)\b/i.test(message);
 }
@@ -138,6 +146,10 @@ function isDuplicateToolResult(message: string): boolean {
 
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
+}
+
+function isCodexUnmatchedToolOutput(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /\bNo tool call found for (?:custom tool|function) call output\b/i.test(message);
 }
 
 function isCodexBareBadRequest(provider: AgentProvider, message: string): boolean {
@@ -218,6 +230,13 @@ function isUnsendableOpenCodeMedia(provider: AgentProvider, message: string): bo
   );
 }
 
+export function cancelledImageRequestFailure(provider: AgentProvider, message: string): string | null {
+  return provider === "opencode" &&
+    /\bProvider request failed with HTTP 499\b|\bThe operation was cancelled\./u.test(message)
+    ? sourceText("error.provider.opencodeImageRequestCancelled")
+    : null;
+}
+
 function isMuseMcpStartupFault(provider: AgentProvider, message: string): boolean {
   return provider === "muse" && /\bMCP startup audit failed\b/i.test(message);
 }
@@ -239,6 +258,10 @@ function isMissingOpenCodeSession(provider: AgentProvider, message: string): boo
 
 function reachedSessionTurnLimit(message: string): boolean {
   return /\bsession_turn_limit_exceeded\b|\bhas reached \d+ model turns\b/iu.test(message);
+}
+
+function isClaudeCompactionStop(provider: AgentProvider, message: string): boolean {
+  return provider === "claude" && /^Autocompact is thrashing\b/u.test(message);
 }
 
 function isClaudeContextOverflow(provider: AgentProvider, message: string): boolean {
@@ -292,11 +315,14 @@ export function refusedSessionFailure(
 ): string | null {
   if (isForeignReasoningError(message))
     return sourceText("error.provider.foreignReasoning", { provider: providerLabel(provider) });
+  if (isPinnedReasoningError(message))
+    return sourceText("error.provider.pinnedReasoning", { provider: providerLabel(provider) });
   if (isBlankHistoryText(message))
     return sourceText("error.provider.blankHistoryText", { provider: providerLabel(provider) });
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: providerLabel(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
+  if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
@@ -311,6 +337,8 @@ export function refusedSessionFailure(
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
   if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
+  if (isMediaUnreadableDiagnostic(message))
+    return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
   if (isRequestBodyLimitDiagnostic(message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
@@ -333,6 +361,7 @@ export function refusedSessionFailure(
   if (isMissingClaudeSession(provider, message)) return sourceText("error.provider.claudeSessionMissing");
   if (isRefusedClaudeMcpHistory(provider, message)) return sourceText("error.provider.claudeMcpHistoryRefused");
   if (isMissingOpenCodeSession(provider, message)) return sourceText("error.provider.opencodeSessionMissing");
+  if (isClaudeCompactionStop(provider, message)) return sourceText("error.provider.claudeCompactionStopped");
   if (isClaudeContextOverflow(provider, message)) return sourceText("error.provider.claudeContextFull");
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
@@ -608,7 +637,7 @@ export function openBotTool(item: ThreadItem): string | null {
 
 const TOOL_LOADING_NAMES: ReadonlySet<string> = new Set(["toolsearch", "tool_search", "tool_describe"]);
 
-function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
+export function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
   const name = (getString(item, "name") ?? getString(item, "tool") ?? "").toLowerCase();
   return TOOL_LOADING_NAMES.has(name) || (openBot !== null && TOOL_LOADING_NAMES.has(openBot));
 }

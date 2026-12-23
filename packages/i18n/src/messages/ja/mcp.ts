@@ -104,6 +104,8 @@ export const messages = {
   "mcp.panel.notTested": "まだテストしていません。",
   "mcp.panel.signIn": "サインイン",
   "mcp.panel.signOut": "サインアウト",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot はすでに {name} にサインインしています。もう一度サインインするには、「サインアウト」を選んでから「サインイン」を選んでください。",
   "mcp.panel.cancelSignIn": "サインインをキャンセル",
   "mcp.panel.useAddress": "このアドレスを使う",
   "mcp.panel.signInTo": "{name} にサインイン",
@@ -114,6 +116,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "{host} でサインインページを開いています。OpenBot は {count} 分後に待機をやめます。",
   },
+  "mcp.panel.addSignInApp": "サインインアプリを追加",
   "mcp.panel.appTitle": "サインインアプリ",
   "mcp.panel.appDescription":
     "サーバーのプロバイダーに登録した OAuth アプリを使います。サーバーが OpenBot を自動で登録できない場合に OpenBot がこのアプリを使います。OpenBot に自動で登録させる場合は空のままにしてください。",

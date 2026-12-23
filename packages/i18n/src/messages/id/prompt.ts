@@ -8,6 +8,7 @@ export const messages = {
   "prompt.question.answersSent": "Jawaban dikirim",
   "prompt.question.skipped": "Dilewati",
   "prompt.question.privateAnswer": "Jawaban pribadi",
+  "prompt.question.copyUnsent": "Salin jawaban yang belum terkirim",
   "prompt.question.next": "Berikutnya",
   "prompt.question.privatePlaceholder": "Masukkan jawaban pribadi",
   "prompt.question.customAnswerFor": "Jawaban khusus untuk: {question}",

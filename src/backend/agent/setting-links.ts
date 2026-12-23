@@ -508,6 +508,10 @@ const MEMBERS_SECTION: NameKeys = {
   computer: "server.settings.membersTitle",
   phone: "mobile.server.settings.members",
 };
+const REMOTE_DESKTOP_SECTION: NameKeys = {
+  computer: "server.settings.desktopTitle",
+  phone: "mobile.app.route.remoteDesktop",
+};
 const TRANSFER_SECTION: NameKeys = {
   computer: "server.settings.transferTitle",
   phone: "mobile.server.settings.transfer",
@@ -532,6 +536,7 @@ interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
   matchesQuery?: (query: readonly string[]) => boolean;
   foundWithoutServerWord?: readonly string[];
+  shownBesideOthers?: true;
   answersProviderAccountQuestion?: true;
 }
 
@@ -545,6 +550,12 @@ const PROVIDER_WORDS: readonly string[] = [
 ];
 const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
 const ACCOUNT_WORDS = ["account", "subscription"];
+const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
+const OWN_COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
+const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user"];
+const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague", "coworker", "family"];
+const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
+const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -580,6 +591,20 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     words:
       "publish published unpublished reachable reach online offline remote access share sharing other devices device phone mobile extension web another second",
     foundWithoutServerWord: ["publish", "published", "reachable"],
+  },
+  {
+    title: "Remote desktop",
+    section: REMOTE_DESKTOP_SECTION,
+    place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). On the phone app: open the server menu (Open servers), then Control computer. To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app.`,
+    about:
+      "Shows the screen of the computer that runs a server, and the user controls it from another computer or the phone. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
+    words: ["remote desktop control screen sharing mouse keyboard", ...REMOTE_DESKTOP_TOOLS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => REMOTE_DESKTOP_TOOLS.includes(term)) ||
+      query.join(" ").includes("remote desktop") ||
+      (query.some((term) => hits(term, ["remote", ...SERVER_TERMS])) &&
+        query.some((term) => REMOTE_DESKTOP_ACTIONS.includes(term))),
+    shownBesideOthers: true,
   },
   {
     title: "Transfer",
@@ -690,6 +715,19 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
     words: "switch change select pick list menu rail layout other",
   },
+  {
+    title: "Share this computer with agents",
+    section: GENERAL_SECTION,
+    place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents. The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
+    about:
+      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. The server of this computer does not show it: its agents already run on this computer.",
+    words: "sharing shared let allow use connected user",
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
+      query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&
+      (query.some((term) => hits(term, ["agent"])) || !query.some((term) => hits(term, PEOPLE_TERMS))),
+    shownBesideOthers: true,
+  },
 ];
 
 const CHAT_PLACES: readonly SettingLinkEntry[] = [
@@ -737,7 +775,7 @@ const PHONE_PLACES: readonly PhonePlaceEntry[] = [
     place:
       "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {
@@ -779,8 +817,6 @@ export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
   return rankPlaces(CHAT_PLACES, terms(query), limit);
 }
 
-const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
-
 export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const queryTerms = terms(query);
   const asksAboutProviderAccount =
@@ -796,7 +832,9 @@ export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   });
   if (places.length === 0) return [];
   const scored = queryTerms.filter((term) => !hits(term, SERVER_TERMS));
-  return rankPlaces(places, scored, limit);
+  const besideOthers = new Set(places.flatMap(({ title, shownBesideOthers }) => (shownBesideOthers ? [title] : [])));
+  let others = 0;
+  return rankPlaces(places, scored, places.length).filter(({ title }) => besideOthers.has(title) || ++others <= limit);
 }
 
 type NamesByLanguage = Partial<Record<TranslatedLocale, string>>;

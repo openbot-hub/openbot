@@ -85,6 +85,7 @@ import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
 import { HostedUpsellRoutinesNotice, hostedUpsellRoutineCreated } from "../servers/hosted-server-upsell-controller";
+import type { RoutinePreset, RoutineSelectionRequest } from "./conversation-types";
 import { trackRoutineAction } from "./routine-analytics";
 import {
   isEventRoutine,
@@ -98,16 +99,10 @@ import {
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 import { createWebhookStatusRetry } from "./webhook-status-retry";
 
-export interface RoutineSelectionRequest {
-  routineId: string | null;
-  routineName: string;
-  nonce: number;
-}
-
 type PendingRoutineExit =
   | "list"
   | "close"
-  | "new"
+  | { kind: "new"; preset: RoutinePreset | undefined }
   | { kind: "routine-selection"; routine: RoutineEditorRecord | null; routineName: string }
   | { kind: "conversation-message"; messageId: string; routineId: string | null }
   | { kind: "routine-thread"; routineId: string }
@@ -116,6 +111,7 @@ type PendingRoutineExit =
 export type DetailLeaveGuard = (leave: () => void) => void;
 
 interface RoutineDraft {
+  onCreated?: (() => void) | undefined;
   id: string | null;
   name: string;
   instruction: string;
@@ -440,7 +436,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       if (!loaded) return;
       untrack(() => {
         if (request.routineId === null) {
-          requestExit("new");
+          requestExit({ kind: "new", preset: request.preset });
           return;
         }
         requestRoutineSelection(request, currentRoutines.find((routine) => routine.id === request.routineId) ?? null);
@@ -533,7 +529,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     void loadResultOptions();
   }
 
-  function createDraft(): void {
+  function createDraft(preset?: RoutinePreset): void {
+    const schedule = preset?.schedule ?? NEW_ROUTINE_SCHEDULE;
     draftBase = null;
     setConfirmDelete(false);
     setRuns([]);
@@ -542,11 +539,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setDirty(false);
     setDraft({
       id: null,
-      name: "",
-      instruction: "",
+      name: preset?.name ?? "",
+      instruction: preset?.instruction ?? "",
+      onCreated: preset?.onCreated,
       active: true,
-      schedule: routineScheduleFromDraft(NEW_ROUTINE_SCHEDULE),
-      scheduleDraft: NEW_ROUTINE_SCHEDULE,
+      schedule: routineScheduleFromDraft(schedule),
+      scheduleDraft: schedule,
       limitPolicy: "wait",
       missedPolicy: "skip",
       runIn: "chat",
@@ -641,8 +639,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       props.onClose?.();
       return;
     }
-    if (target === "new") {
-      createDraft();
+    if (target.kind === "new") {
+      createDraft(target.preset);
       return;
     }
     if (target.kind === "conversation-message") {
@@ -688,9 +686,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     changeDraft((value) => ({ ...value, endsAt, ...(resumes ? { active: true } : {}) }));
   }
 
+  function canSave(current: RoutineDraft) {
+    return dirty() || (current.id === null && validDraft(current));
+  }
+
   async function saveDraft(): Promise<void> {
     const current = draft();
-    if (!current || !dirty() || saving()) return;
+    if (!current || !canSave(current) || saving()) return;
     if (!validDraft(current)) {
       setShowErrors(true);
       return;
@@ -751,7 +753,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const placeSaved = !props.port.runIn || saved.runIn === current.runIn;
       if (!placeSaved) setError(t("routine.settings.runInSaveFailed"));
       if (draftRevision === savingRevision && destinationSaved && placeSaved) setDirty(false);
-      if (!current.id) void loadRuns(saved.id);
+      if (!current.id) {
+        current.onCreated?.();
+        void loadRuns(saved.id);
+      }
       if (result.secret && draft()?.id === saved.id) {
         const secret: WebhookSecret = {
           secret: result.secret,
@@ -1162,7 +1167,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
             type="button"
             class="settings-panel-nav-button"
             aria-label={t("routine.settings.create")}
-            onClick={createDraft}
+            onClick={() => createDraft()}
           >
             <Plus aria-hidden="true" />
           </Button>
@@ -1275,11 +1280,26 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       </>
                     }
                   >
-                    <Button variant="destructive" type="button" size="sm" onClick={() => setConfirmDelete(true)}>
-                      {t("common.delete")}
-                    </Button>
                     <Show
-                      when={dirty()}
+                      when={current().id}
+                      fallback={
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          size="sm"
+                          disabled={saving()}
+                          onClick={() => requestExit("list")}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      }
+                    >
+                      <Button variant="destructive" type="button" size="sm" onClick={() => setConfirmDelete(true)}>
+                        {t("common.delete")}
+                      </Button>
+                    </Show>
+                    <Show
+                      when={canSave(current())}
                       fallback={
                         <>
                           <Show when={props.port.runCommand && current().id}>

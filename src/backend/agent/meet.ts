@@ -149,11 +149,13 @@ interface Meeting {
   fiber: Fiber.Fiber<void>;
 }
 
+type LostSpeech = "no text" | "queue full" | "call ended";
 type SpeechRead = Fiber.Fiber<{ text: string; name: string } | null, unknown>;
 
 export interface AgentMeetOptions {
   browser: BrowserHost;
   transcribe: (pcm: Uint8Array, modelId: MeetModelId) => Effect.Effect<string, unknown>;
+  hasSpeech: (pcm: Uint8Array) => Effect.Effect<boolean, unknown>;
   models: {
     defaultModel: () => MeetModelId;
     available: () => Effect.Effect<{ available: MeetModelId[]; serverModelName: string | null }, unknown>;
@@ -222,6 +224,7 @@ const Room = Schema.Struct({
   present: Schema.Boolean,
   people: Schema.NullOr(Schema.Number),
   ambiguousNames: Schema.Array(Schema.String),
+  participants: Schema.Array(Schema.String),
   messages: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String })),
 });
 const aloneGraceMs = 10000;
@@ -782,6 +785,7 @@ export class AgentMeet {
                   if (now - aloneSince >= aloneGraceMs) break;
                 } else aloneSince = undefined;
                 replies.observeNames(room.ambiguousNames);
+                replies.observeParticipants(room.participants);
                 for (const message of room.messages) replies.queueChat(message.name, message.text, message.id);
                 if (room.messages.length) yield* replies.start();
               }
@@ -854,7 +858,9 @@ export class AgentMeet {
     }).pipe(
       Effect.interruptible,
       Effect.timeout(5000),
-      Effect.catch(() => Effect.andThen(reading ? Fiber.interrupt(reading) : Effect.void, this.#gap(agentId, id))),
+      Effect.catch(() =>
+        Effect.andThen(reading ? Fiber.interrupt(reading) : Effect.void, this.#gap(agentId, id, "call ended")),
+      ),
     );
     if (page.isDestroyed()) return;
     yield* Effect.gen(function* () {
@@ -877,8 +883,9 @@ export class AgentMeet {
     }).pipe(Effect.timeout(3500), Effect.ignore);
   });
 
-  #gap(agentId: string, id: string) {
+  #gap(agentId: string, id: string, reason: LostSpeech) {
     return browserSync(() => {
+      logger.warn("Google Meet speech was not transcribed.", { reason });
       if (this.#chat.exists(agentId))
         this.#chat.publish(agentId, sourceText("status.agent.meetGap"), false, undefined, id);
     }).pipe(Effect.ignore);
@@ -934,7 +941,8 @@ export class AgentMeet {
     if (text.trim() && this.#chat.agents.get(agentId)) {
       yield* browserSync(() => this.#chat.publish(agentId, text, true, name || undefined, id));
     }
-    if (!text.trim() || ("gap" in raw && raw.gap === true)) yield* this.#gap(agentId, id);
+    if ("gap" in raw && raw.gap === true) yield* this.#gap(agentId, id, "queue full");
+    else if (!text.trim() && (yield* this.#options.hasSpeech(audio))) yield* this.#gap(agentId, id, "no text");
     return { text, name };
   });
 }

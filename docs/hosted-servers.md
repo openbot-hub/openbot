@@ -1420,7 +1420,11 @@ To set it up, or to install changed units or a new Node or Bun version:
    change the firewall or the SSH settings, and does not restart a service. It prints the public key of the
    job. The private key does not leave the core server.
 2. Add that key, with no options, to `/etc/ssh/openbot-operator-keys/root` of each pool machine. A machine
-   that the bootstrap prepares later gets it from the list.
+   that `prepare` prepares later gets it from the list. A Contabo machine that the Worker orders and prepares
+   does not read the list: it gets only the `openbot-operator-*` SSH key secrets of the Contabo account.
+   Make sure that the key of the job is one of them. `buy`, and a reinstall of a Contabo machine by
+   `leaseweb-pool.ts`, add a secret for each key of the list that has none. Without the secret, the job
+   cannot sign in to these machines.
 3. Send the settings: `bunx @dotenvx/dotenvx@2.38.2 run --quiet -f apps/auth-api/.env.production -fk
    <root>/.env.keys -- bun scripts/pool-operator/environment.ts root@<core server>`. Send them again after a
    key changes.
@@ -1430,9 +1434,9 @@ To set it up, or to install changed units or a new Node or Bun version:
 Before you restart the core server, stop the timer and wait until the service is not active. A move that
 the restart stops leaves its server offline until the lease of 6 hours ends. To remove the job, disable the
 timer, delete `pool-operator-keys` and the `pool-operator` line of `authorized_keys2`, remove the key from
-each pool machine, and replace each setting that it had.
-`bun run test:pool-operator` checks the runner and the settings, and `bun run test:hosted-late-move-alert`
-checks the alerts of the Worker.
+each pool machine, delete its `openbot-operator-*` secret in the Contabo account, and replace each setting
+that it had.
+`bun run test:pool-operator` checks the runner and the settings.
 
 #### Discord messages of a plan move
 
@@ -2312,8 +2316,18 @@ ready VPS of the plan in the locations of its currency.
 An archive can take long enough for another run to move a server. Before the first SSH connection
 to the source VPS, `sync` and `moves` check the server in D1 again. They skip the move if the server
 no longer needs it or if its machine, plan, currency or move start time changed. They also skip a
-direct move while another run holds its lease. A change to a saved SSH host key on the current
-source VPS still stops the move.
+direct move while another run holds its lease.
+
+A plan move saves each SSH host key under a name made of the machine and the server
+(`openbot-<provider>-<machine ID>-<server ID>`, the `HostKeyAlias` of `ssh`), not under the address. An
+operator or the Worker can reinstall a machine between two servers, which gives it a new host key, and
+the computer that does the move does not know it. Thus:
+
+- Before the first SSH connection to a free machine of the pool, the move removes the saved keys of that
+  machine, for its address and for the server, and accepts the key that the machine shows.
+- The first SSH connection to a source VPS for a server accepts its key. When the key changes while the
+  same server is on that VPS, the move stops with an alert. After you make sure that the VPS is correct,
+  run `ssh-keygen -R <name>` as the user of the move.
 
 The archive has `/home/user` and `/srv/openbot-hosted`: the database, the agents and their files, the
 vault and the other encrypted stores, the sign-ins of the providers, the browser profiles, and the GNOME
@@ -2841,7 +2855,6 @@ minutes after the payment and one time. It needs `OPENPANEL_CLIENT_ID` and `OPEN
 too. A first purchase sends no payment message: the start of its subscription already sent the `New`
 message. An imported payment, a $0 paid invoice (a trial start or a $0 proration) and a checkout step
 send no message either. An account that is gone shows as `unknown account`.
-`bun run test:billing-sale-alert` checks the messages.
 
 The amount of a purchase message is the list amount of one period, before a discount. A license at the
 bundle price adds `bundle`. A claim in `billing_webhook_events` stops a second message for one change:

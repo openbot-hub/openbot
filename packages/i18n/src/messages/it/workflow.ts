@@ -80,6 +80,7 @@ export const messages = {
   "workflow.node.result.title": "Risultato",
   "workflow.node.result.copy": "Copia risultato",
   "workflow.node.result.empty": "Nessun output",
+  "workflow.node.result.inputShortened": "L’input era troppo lungo. Questo passaggio non l’ha ricevuto per intero.",
   "workflow.node.result.yes": "Sì",
   "workflow.node.result.no": "No",
   "workflow.node.result.list": "Risultati",
@@ -425,6 +426,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot non vede {repository} su GitHub.",
   "workflow.github.alert.readOnly": "OpenBot non può modificare issue e pull request in {repository}.",
   "workflow.github.alert.eventsOff": "GitHub non invia ancora eventi da {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot non riceve eventi da {repository} in questo momento. I nuovi eventi non avviano esecuzioni finché non si riconnette.",
   "workflow.github.alert.noEvent":
     "Il trigger non è un evento GitHub. Scegli un repository e prendi il numero dall'input.",
   "workflow.github.alert.pullRequestOnly": "{action} funziona solo sulle pull request. Il trigger parte dalle issue.",

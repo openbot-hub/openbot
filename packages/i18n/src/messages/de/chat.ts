@@ -590,7 +590,7 @@ export const messages = {
   "chat.reference.open.tab": "Browser-Tab {name} anzeigen",
   "chat.reference.open.thread": "Thread {name} öffnen",
   "chat.feedbackSent.title": "Danke für dein Feedback 🙏",
-  "chat.feedbackSent.body": "Das OpenBot-Team liest es und kümmert sich darum 💜",
+  "chat.feedbackSent.body": "Das OpenBot-Team liest es. Ist es schon gemeldet, verknüpfen wir es mit dem Issue 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} auf GitHub öffnen",
   "chat.feedbackSent.remove": "Entfernen",
   "chat.feedbackSent.removeConfirm":
@@ -617,6 +617,12 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot findet diesen Bericht nicht im Chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot kann diesen Bericht nicht entfernen. Er wurde an eine andere Stelle auf GitHub verschoben. Bitte das OpenBot-Team, ihn zu entfernen.",
+  "chat.feedbackKnown.title": "Das ist uns schon bekannt",
+  "chat.feedbackKnown.body": "Das hat schon jemand gemeldet. Dein Bericht zeigt dem Team, wie häufig es vorkommt.",
+  "chat.feedbackKnown.issueBody": "Dein Bericht ist mit Issue #{number} verknüpft. Dort siehst du den Fortschritt.",
+  "chat.feedbackDone.title": "Das ist erledigt 🎉",
+  "chat.feedbackDone.body": "Du bekommst es mit der neuesten Version von OpenBot oder mit der nächsten.",
+  "chat.feedbackDone.versionBody": "Es ist in OpenBot {version}. Aktualisiere OpenBot, um es zu bekommen.",
   "chat.feedbackWithdrawn.title": "Bericht entfernt",
   "chat.feedbackWithdrawn.body":
     "Dein Bericht ist nicht mehr auf GitHub. Um einen korrigierten Bericht zu senden, bitte den Agenten darum.",

@@ -50,6 +50,8 @@ import {
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
 import { nodeTimezone, runtimeFields } from "./workflow-graph";
+import type { WorkflowRunStarter } from "./workflow-run-starter";
+import { isOpenRun } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
 import type { WorkflowsHandle } from "./workflows";
 
@@ -63,6 +65,7 @@ export type WorkflowTools = Pick<
   | "remove"
   | "saveGraph"
   | "startRun"
+  | "agentRunWorks"
   | "runStep"
   | "runs"
   | "run"
@@ -689,8 +692,31 @@ const PROBLEM_TEXT: Record<string, string> = {
   duplicate: "the edge is there twice",
 };
 
-function graphProblem(graph: WorkflowGraph): string | null {
-  if (!isWorkflowGraph(graph)) return "The workflow is over a limit or has an invalid node or field.";
+function nodeRef(ids: Record<string, string>, nodeId: string): string {
+  return Object.entries(ids).find(([, id]) => id === nodeId)?.[0] ?? nodeId;
+}
+
+function limitProblem({ nodes, edges }: WorkflowGraph, ids: Record<string, string>): string | null {
+  const { workflowNodes, workflowEdges, workflowNodeFields, workflowNodeText } = INPUT_LIMITS;
+  if (nodes.length > workflowNodes)
+    return `A workflow holds at most ${workflowNodes} nodes, and this edit makes ${nodes.length}. Notes, texts and shapes count.`;
+  if (edges.length > workflowEdges)
+    return `A workflow holds at most ${workflowEdges} edges, and this edit makes ${edges.length}.`;
+  for (const node of nodes) {
+    const fields = Object.entries(node.fields);
+    if (fields.length > workflowNodeFields)
+      return `Node ${nodeRef(ids, node.id)}: a node holds at most ${workflowNodeFields} fields, and this edit makes ${fields.length}.`;
+    for (const [name, value] of fields)
+      if (typeof value === "string" && value.length > workflowNodeText)
+        return `Node ${nodeRef(ids, node.id)}: ${name} holds at most ${workflowNodeText} characters, and this edit gives ${value.length}.`;
+  }
+  return null;
+}
+
+function graphProblem({ graph, ids }: { graph: WorkflowGraph; ids: Record<string, string> }): string | null {
+  const overLimit = limitProblem(graph, ids);
+  if (overLimit) return overLimit;
+  if (!isWorkflowGraph(graph)) return "The workflow has an invalid node or field.";
   const found = workflowGraphProblemAt(graph);
   if (!found) return null;
   return `Edge ${found.edge.from} -> ${found.edge.to}: ${PROBLEM_TEXT[found.problem] ?? found.problem}.`;
@@ -703,12 +729,11 @@ function newAnswerProblems(
   const known = new Set(workflowAnswerProblems(before).map((problem) => JSON.stringify(problem)));
   const found = workflowAnswerProblems(applied.graph).filter((problem) => !known.has(JSON.stringify(problem)));
   const named = (problem: WorkflowAnswerProblem) => {
-    const ref = Object.entries(applied.ids).find(([, id]) => id === problem.nodeId)?.[0];
     const text =
       problem.code === "template" && !hasTypedAnswerSource(applied.graph, problem.nodeId)
         ? workflowLiteralTemplateText(problem)
         : workflowAnswerProblemText(problem);
-    return `Node ${ref ?? problem.nodeId}: ${text}`;
+    return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}`;
   };
   const refused = found.find((problem) => problem.code !== "template");
   return {
@@ -775,6 +800,9 @@ function compactRun(detail: WorkflowRunDetail, nodes: ReadonlyMap<string, Workfl
   };
 }
 
+const RUN_REPORT_FOLLOWS =
+  "OpenBot starts a new turn for you when this run ends. Do not poll it. Do the rest of the request, tell the user that the workflow runs, and end your turn.";
+
 export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   tool: string,
   args: unknown,
@@ -785,6 +813,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   scheduleTimezone: string | undefined,
   confirmDelete: (title: string) => Effect.Effect<boolean, ToolOperationFailed>,
   member: WorkflowMemberAccess | null = null,
+  starter?: WorkflowRunStarter,
 ) {
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
@@ -825,7 +854,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied.graph) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -881,7 +910,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied.graph) ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({
@@ -938,8 +967,14 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
           ...(input.fromNodeId === undefined ? {} : { fromNodeId: input.fromNodeId }),
         },
         input.input,
+        starter,
       );
-      return openBotToolResult({ runId: detail.run.id, number: detail.run.number, status: detail.run.status });
+      return openBotToolResult({
+        runId: detail.run.id,
+        number: detail.run.number,
+        status: detail.run.status,
+        ...(starter && isOpenRun(detail.run) ? { next: RUN_REPORT_FOLLOWS } : {}),
+      });
     }
     const input = yield* toolStep(() => runsSchema.parse(args));
     const nodes = new Map((yield* seen(input.workflowId)).graph.nodes.map((node) => [node.id, node]));

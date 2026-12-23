@@ -80,6 +80,7 @@ export const messages = {
   "workflow.node.result.title": "Ergebnis",
   "workflow.node.result.copy": "Ergebnis kopieren",
   "workflow.node.result.empty": "Keine Ausgabe",
+  "workflow.node.result.inputShortened": "Die Eingabe war zu lang. Dieser Schritt hat nicht alles erhalten.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nein",
   "workflow.node.result.list": "Ergebnisse",
@@ -425,6 +426,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot kann {repository} auf GitHub nicht sehen.",
   "workflow.github.alert.readOnly": "OpenBot kann Issues und Pull Requests in {repository} nicht ändern.",
   "workflow.github.alert.eventsOff": "GitHub sendet noch keine Ereignisse aus {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot empfängt gerade keine Ereignisse aus {repository}. Neue Ereignisse starten keine Läufe, bis die Verbindung wieder steht.",
   "workflow.github.alert.noEvent":
     "Der Auslöser ist kein GitHub-Ereignis. Wähle ein Repository und nimm die Nummer aus der Eingabe.",
   "workflow.github.alert.pullRequestOnly":

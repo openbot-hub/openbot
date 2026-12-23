@@ -59,8 +59,10 @@ import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
@@ -68,6 +70,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -181,6 +184,7 @@ import {
 import { startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
+import { EncodedFileChunk, readFileChunkText, WebRtcPacketText } from "./webrtc-packet-text";
 
 export type RemoteTeamEvent = AgentEvent | TeamRealtimeEvent | LiveVoiceEvent;
 
@@ -435,11 +439,11 @@ interface PendingRequest {
 }
 
 interface PeerState {
-  generation: number;
   hostId: string;
   hostPublicKey: string;
   sessionId: string;
   ticket: string;
+  handshakeTicket: string | null;
   resumeToken: string | null;
   resumeFrom: string | null;
   signalUrl: string;
@@ -729,6 +733,14 @@ export function createRemoteTeamPeer(
       await runPeerEffect(sendPayload(state, "desktop", data));
     },
     cancelUpload: () => runPeerEffect(files.cancelUpload()),
+    cancelDownload: (file: string) =>
+      runPeerEffect(
+        downloads.cancelTarget(file, (requestId, error) => {
+          const pending = pendingRequests.get(requestId);
+          pendingRequests.delete(requestId);
+          pending?.reject(error);
+        }),
+      ),
     setTyping(agentId: string | null, typing: boolean) {
       const state = peer;
       if (!state || !isPeerOnline(state)) return;
@@ -1248,11 +1260,11 @@ export function createRemoteTeamPeer(
       const usableSocket = preparedSocket && expectedSignalUrl === bootstrap.signalUrl ? preparedSocket : null;
       if (preparedSocket && !usableSocket) preparedSocket.close();
       const state: PeerState = {
-        generation: currentGeneration,
         hostId,
         hostPublicKey,
         sessionId: bootstrap.sessionId,
         ticket: bootstrap.ticket,
+        handshakeTicket: null,
         resumeToken: null,
         resumeFrom: null,
         signalUrl: bootstrap.signalUrl,
@@ -2026,6 +2038,10 @@ export function createRemoteTeamPeer(
               if (state.channels[kind] !== channel || state.closed) return;
               const decoded = yield* Effect.try({
                 try: () => {
+                  if (data instanceof WebRtcPacketText)
+                    return (
+                      (kind === "files" ? readFileChunkText(data) : null) ?? state.decoders[kind]?.push(data.bytes())
+                    );
                   if (!isString(data) && !(data instanceof ArrayBuffer)) {
                     throw new Error("The host sent unsupported binary data.");
                   }
@@ -2093,11 +2109,13 @@ export function createRemoteTeamPeer(
       state.binding = binding;
       yield* refreshExpiringTicket(state, actions);
       if (state.closed || peer !== state || state.binding !== binding) return;
+      const ticket = state.ticket;
+      state.handshakeTicket = ticket;
       const transcript = yield* peerDecode(() =>
         teamProtocolV2AuthenticationTranscript({
           hostId: state.hostId,
           sessionId: state.sessionId,
-          ticket: state.ticket,
+          ticket,
           clientPublicKey: state.clientPublicKey,
           clientNonce: state.clientNonce,
           clientFingerprint: binding.clientFingerprint,
@@ -2112,7 +2130,7 @@ export function createRemoteTeamPeer(
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "auth-init",
-            ticket: state.ticket,
+            ticket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             signature: bytesToBase64Url(signature),
@@ -2128,13 +2146,18 @@ export function createRemoteTeamPeer(
     state.lastProofAt = state.lastAnswerAt;
   }
 
-  function handleChannelData(state: PeerState, kind: ChannelKind, data: string | ArrayBuffer, actions: ActionsRef) {
+  function handleChannelData(
+    state: PeerState,
+    kind: ChannelKind,
+    data: string | ArrayBuffer | EncodedFileChunk,
+    actions: ActionsRef,
+  ) {
     return Effect.fn("RemotePeer.handleChannelData")(function* () {
       if (state.closed || peer !== state) return;
       if (kind === "desktop") {
         if (!state.authenticated)
           return yield* new RemotePeerError({ message: "The host sent stream data before authentication." });
-        actions.current.onHostStreamData?.(data);
+        if (!(data instanceof EncodedFileChunk)) actions.current.onHostStreamData?.(data);
         return;
       }
       if (kind === "files") {
@@ -2321,9 +2344,12 @@ export function createRemoteTeamPeer(
           addUiBlockVaultRequests(decoded.event, frame.payload);
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
+          addUiBlockAdminActions(decoded.event, frame.payload);
+          addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
+          addPromptCloseReasons(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);
         addAttachmentDimensions(decoded.event, frame.payload);
@@ -2339,14 +2365,14 @@ export function createRemoteTeamPeer(
   function handleAuthenticationFrameEffect(state: PeerState, frame: TeamProtocolV2AuthFrame) {
     return Effect.fn("RemotePeer.handleAuthenticationFrame")(function* () {
       if (frame.type === "auth-ready") {
-        if (!state.binding || frame.clientNonce !== state.clientNonce)
+        const { binding, handshakeTicket } = state;
+        if (!binding || handshakeTicket === null || frame.clientNonce !== state.clientNonce)
           return yield* new RemotePeerError({ message: "Host authentication did not match." });
-        const binding = state.binding;
         const transcript = yield* peerDecode(() =>
           teamProtocolV2AuthenticationTranscript({
             hostId: state.hostId,
             sessionId: state.sessionId,
-            ticket: state.ticket,
+            ticket: handshakeTicket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             hostNonce: frame.hostNonce,
@@ -2550,8 +2576,7 @@ export function createRemoteTeamPeer(
                   providerManyAccountsV2: true,
                 }),
               )
-            : // A caller names a provider and model on agent creation only when the host advertises
-              yield* peerDecode(() =>
+            : yield* peerDecode(() =>
                 encodeTeamProtocolV10WebRtcHttpRequest(method, path, body, {
                   preserveSemanticTags: true,
                   agentCreateModel: true,
@@ -3427,15 +3452,23 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockVaultRequests(decoded, wire);
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
+    addPromptCloseReasons(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);
 }
 
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) addPromptQuestionDetails(decoded, wire);
+  if (sendsBlockExtensions(state)) {
+    addPromptQuestionDetails(decoded, wire);
+    addPromptCloseReasons(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
+  }
   return withWireAttachmentDimensions(decoded, wire);
 }
 

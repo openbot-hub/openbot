@@ -6,6 +6,7 @@ import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
+import { waitsForIdleInstall } from "@openbot/ui/features/updates/update-status";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, Show } from "solid-js";
@@ -19,6 +20,8 @@ import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
 import { serverHasEmail } from "../email/email-access";
+import { createEmailNotice } from "../email/email-notice";
+import { desktopEmailHost } from "../email/email-port";
 import {
   hostedPlanStorageGb,
   LIBRARY_FILES_INPUT,
@@ -119,8 +122,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       ? windowPage.page() !== "agents" || layout.narrowPane() === "conversation"
       : layout.leftPanelCompact();
   const updateNotice = () => {
-    const phase = updates.status().phase;
+    const status = updates.status();
+    const phase = status.phase;
     if (!sidebarHidden() || !isUpdateActivePhase(phase)) return undefined;
+    if (waitsForIdleInstall(status)) return text.t("account.update.waiting");
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
   const tasksAvailable = () => {
@@ -139,6 +144,12 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function emailRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasEmail(activeServer()) && usage.emailEnabled() === true ? windowPage.openEmail : undefined;
   }
+  const emailPageOpen = () => windowPage.page() === "email";
+  const emailNotice = createEmailNotice({
+    serverId: () => (emailRailAction() && (!props.hidden || emailPageOpen()) ? activeServer()?.id : undefined),
+    host: desktopEmailHost,
+    pageOpen: emailPageOpen,
+  });
   function emailWindowAction(): (() => void) | undefined {
     const server = activeServer();
     if (!server || !emailRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
@@ -239,6 +250,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onCrmConnectors={crmConnectorsAction()}
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
+      emailNotice={emailNotice()}
       onCredits={creditsRailAction()}
       creditWallet={creditWallet()}
       onCreditMove={creditMove.open}

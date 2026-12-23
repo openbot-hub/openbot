@@ -18,6 +18,13 @@ same as on the web view path, so hosts need no change.
 bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
 counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
 when more than 16 MB waits. Check it when you update `react-native-webrtc`.
+`react-native-webrtc` gives each received packet to JavaScript as base64 text and decodes it there, which
+blocks the JavaScript thread for about 2.4 ms for each 60 KB of a download. `keepFilePacketsAsText`
+(`apps/mobile/src/features/workspace/model/file-packets.ts`) keeps the packets of the `files` channel as
+text, and `readFileChunkText` (`packages/team-client/src/webrtc-packet-text.ts`) reads only their
+header. The text of the file part goes to the native file writer, because the 63 header bytes and the
+60 KB parts of the host end on a base64 boundary. A packet with another shape uses the usual decode.
+Run `bun scripts/mobile-native-team-transport-e2e.ts --files` when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
@@ -658,8 +665,12 @@ The optional `agent-waits-v1` capability (protocol 9 only) adds `POST /v1/agent-
 agent in the composer of a joined server, with Cancel. `src/main/team-api/route-agent-waits.ts` owns
 the authorization. A hidden or missing agent gets 404; a cancel needs `chat` on the agent (else 403).
 The host cuts each request text to 2,000 characters. A wait that is already closed gets 409 with the
-host's sentence. The host sends no event when a wait changes, so a client reads the list again after a
-cancel and when a turn of the agent starts or ends.
+host's sentence. A client reads the list again after a cancel and when a turn of the agent starts or
+ends. The optional `agent-waits-events-v1` capability (protocol 10 only) adds the event
+`{ type: "waits-invalidated", agentId }` (`team-protocol/agent-waits-events-v1.ts`). The host sends it
+each time a wait of the agent opens, wakes, closes or is cancelled, also in a side thread or a channel,
+and only to a member with `chat` on the agent. The event has no wait data: the client reads the list
+again. A client of a host without the capability keeps only the turn reads.
 
 The optional `pending-approval-v1` capability (protocol 9 only) adds `POST /v1/agent-approvals/read`
 (`agentId`, `requestId`). It returns `{ approval }`, the whole copy of one approval that the agent waits
@@ -975,6 +986,17 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
+to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
+individual agent and avatar responses, and roster changes. The host rejects a request
+to delete this agent even when the client lacks the capability. An administrator gets
+HTTP 409. The usual permission checks still apply to all other roles.
+
+The optional `agent-quiet-start-v1` capability (protocol 10) adds `quietStart: true` to
+`POST /v1/agents`. The host then creates the agent without its first turn. Another value gets HTTP 400.
+`initialMessage` stays required. A client sends the field only when the host has the capability;
+without it, the new agent says hello as before. `scripts/agent-create-retry-e2e.ts` checks the route.
 
 The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,

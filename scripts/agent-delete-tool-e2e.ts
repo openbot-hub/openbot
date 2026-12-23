@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { parseCreateAgent } from "../src/main/ipc/agent-inputs";
 import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-delete-tool-e2e");
@@ -22,7 +23,7 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
-const { AgentService } = await import("../src/backend/agent-service");
+const { AgentLifecycleFailed, AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -312,6 +313,53 @@ try {
   const editorB = await profile("Editor B");
   const keeper = await profile("Keeper");
   const twinB = await profile("Editor B");
+  const setup = parseCreateAgent({
+    setupGuide: true,
+    name: "OpenBot",
+    description: "Research",
+    avatarSeed: "openbot:face:243",
+    avatarHue: null,
+    initialMessage: "Welcome.",
+  });
+  const failed = await Effect.runPromise(
+    Effect.result(
+      agents.createAgent(
+        setup,
+        () => Effect.fail(new AgentLifecycleFailed({ operation: "setup", cause: new Error("Cannot finish setup.") })),
+        undefined,
+        PERSON,
+        true,
+      ),
+    ),
+  );
+  pass(
+    "An unfinished setup leaves no protected agent",
+    failed._tag === "Failure" && !agents.listAgents().some((agent) => agent.setupGuide),
+  );
+  const guide = await runCauseEffect(agents.createAgent(setup, undefined, undefined, PERSON, true));
+  await idle(guide.id);
+  assert.equal(guide.title, "");
+  assert.equal(guide.setupGuide, true);
+  const messages = mailbox.conversationMessages(guide.id);
+  const before = store.get(guide.id);
+  await assert.rejects(runCauseEffect(store.deleteAgent(guide.id)), {
+    message: sourceText("error.agent.setupGuideProtected"),
+  });
+  await assert.rejects(runCauseEffect(agents.deleteAgent(guide.id)), {
+    message: sourceText("error.agent.setupGuideProtected"),
+  });
+  assert.deepEqual(store.get(guide.id), before);
+  assert.deepEqual(mailbox.conversationMessages(guide.id), messages);
+  const protectedCall = await callFromChat("delete the setup agent", chief.id, [editorA.id, guide.id]);
+  pass(
+    "A request that includes the setup agent deletes nothing and shows no approval card",
+    !protectedCall.success &&
+      protectedCall.text.includes(sourceText("error.agent.setupGuideProtected")) &&
+      exists(guide.id) &&
+      exists(editorA.id) &&
+      approvals.length === 0,
+    protectedCall.text,
+  );
   const ids = new Set(agents.listAgents().map((agent) => agent.id));
   const folderContext = { agentIds: ids, fileAgent: () => undefined };
   await runCauseEffect(
@@ -359,7 +407,8 @@ try {
   const declined = await declinedCall;
   pass(
     "A deletion waits for the owner's card, which names the agents, also with Full access",
-    declinedCard.reason === sourceText("status.agent.deleteAgents", { agents: `Editor A, Editor B (${editorB.id})` }),
+    declinedCard.reason ===
+      sourceText("status.agent.deleteAgentsWithProviderHistory", { agents: `Editor A, Editor B (${editorB.id})` }),
     String(declinedCard.reason),
   );
   pass(

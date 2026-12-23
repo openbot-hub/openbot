@@ -1,3 +1,4 @@
+import { type FeedbackOutcome, feedbackIssueUrl } from "@openbot/contracts/feedback";
 import type { WithdrawFeedbackStatus } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { Button, buttonVariants, ExternalLink, MessageSquareText, Pencil, Trash2 } from "@openbot/ui";
@@ -14,6 +15,13 @@ const WITHDRAW_FAILURES = {
   moved: "chat.feedbackSent.removeMoved",
 } as const satisfies Record<Exclude<WithdrawFeedbackStatus, "withdrawn">, AppTextKey>;
 
+const CARD_TITLE = {
+  sent: "chat.feedbackSent.title",
+  known: "chat.feedbackKnown.title",
+  done: "chat.feedbackDone.title",
+  withdrawn: "chat.feedbackWithdrawn.title",
+} as const satisfies Record<string, AppTextKey>;
+
 type Step = "closed" | "choosing" | "confirming";
 
 export function FeedbackSentCard(props: {
@@ -21,6 +29,7 @@ export function FeedbackSentCard(props: {
   number: number;
   url: string;
   withdrawn?: boolean | undefined;
+  outcome?: FeedbackOutcome | null | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
   onFix?: (() => void) | undefined;
   onWithdraw?: (() => Promise<WithdrawFeedbackStatus>) | undefined;
@@ -34,6 +43,29 @@ export function FeedbackSentCard(props: {
   const [composerFilled, setComposerFilled] = createSignal(false);
   const [failure, setFailure] = createSignal<AppTextKey | null>(null);
   const withdrawn = () => props.withdrawn === true || removed();
+  const state = () => {
+    if (withdrawn()) return "withdrawn";
+    return props.outcome?.kind ?? "sent";
+  };
+  const original = () => (props.outcome?.kind === "known" ? props.outcome.original : null);
+  const linkNumber = () => original() ?? props.number;
+  const linkUrl = () => {
+    const issue = original();
+    return issue === null ? props.url : feedbackIssueUrl(issue);
+  };
+  const body = () => {
+    const outcome = props.outcome;
+    if (withdrawn()) return t("chat.feedbackWithdrawn.body");
+    if (outcome?.kind === "known")
+      return outcome.original === null
+        ? t("chat.feedbackKnown.body")
+        : t("chat.feedbackKnown.issueBody", { number: String(outcome.original) });
+    if (outcome?.kind === "done")
+      return outcome.version === null
+        ? t("chat.feedbackDone.body")
+        : t("chat.feedbackDone.versionBody", { version: outcome.version });
+    return t("chat.feedbackSent.body");
+  };
   const canChange = () => props.onFix !== undefined && (props.onWithdraw ?? props.onAskRemove) !== undefined;
 
   const fillComposer = (fill: () => void) => {
@@ -72,8 +104,8 @@ export function FeedbackSentCard(props: {
       status="pending"
       report
       icon={<MessageSquareText />}
-      title={t(withdrawn() ? "chat.feedbackWithdrawn.title" : "chat.feedbackSent.title")}
-      subtitle={t(withdrawn() ? "chat.feedbackWithdrawn.body" : "chat.feedbackSent.body")}
+      title={t(CARD_TITLE[state()])}
+      subtitle={body()}
       actions={
         <Show when={!withdrawn()}>
           <Show when={canChange()}>
@@ -94,17 +126,17 @@ export function FeedbackSentCard(props: {
           </Show>
           <a
             class={buttonVariants({ variant: "ghost", size: "sm" })}
-            href={props.url}
+            href={linkUrl()}
             target="_blank"
             rel="noreferrer"
             onClick={(event) => {
               if (!props.onOpenLink) return;
               event.preventDefault();
-              props.onOpenLink(props.url);
+              props.onOpenLink(linkUrl());
             }}
-            aria-label={t("chat.feedbackSent.openNamed", { number: String(props.number) })}
+            aria-label={t("chat.feedbackSent.openNamed", { number: String(linkNumber()) })}
           >
-            #{props.number}
+            #{linkNumber()}
             <ExternalLink data-icon="inline-end" aria-hidden="true" />
           </a>
         </Show>

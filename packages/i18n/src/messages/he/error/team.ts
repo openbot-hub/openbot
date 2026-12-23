@@ -49,6 +49,9 @@ export const messages = {
   "error.team.agentNotFound": "הסוכן לא נמצא.",
   "error.team.routeNotFound": "הנתיב לא נמצא.",
   "error.team.requestFailed": "הבקשה נכשלה.",
+  "error.team.browserPageNotOpened": "הדפדפן בשרת לא הצליח לפתוח את הדף הזה. ודאו שהכתובת עובדת בשרת.",
+  "error.team.browserProfileProxyFailed":
+    "הדף לא נפתח כי הפרוקסי של פרופיל הדפדפן הזה לא עונה או דחה את ההתחברות. בעלים או מנהל יכולים לבדוק את הפרוקסי.",
   "error.team.tooManySignInAttempts": "יותר מדי ניסיונות התחברות. אפשר לנסות שוב מאוחר יותר.",
   "error.team.newAddressSignInLimit":
     "לכתובת האימייל הזו עדיין אין חשבון OpenBot, ולכן היא מקבלת רק מעט קודי התחברות. אפשר לנסות שוב מאוחר יותר.",
@@ -149,6 +152,7 @@ export const messages = {
   "error.team.localServersUnsupported": "שרתים במחשב הזה אינם נתמכים בחיבור הזה.",
   "error.team.routineResultsUnsupported": "יעדי שגרות אינם נתמכים בחיבור הזה.",
   "error.team.agentMemoryLimitUnsupported": "מגבלת הזיכרון של הסוכן אינה נתמכת בחיבור הזה.",
+  "error.team.retentionUnsupported": "הגדרות שמירת הנתונים אינן נתמכות בחיבור הזה.",
   "error.team.agentMemoryArchiveUnsupported": "השרת הזה לא יכול להעביר זיכרונות לארכיון. יש לעדכן את השרת.",
   "error.team.agentFoldersUnsupported": "תיקיות סוכנים אינן נתמכות בחיבור הזה.",
   "error.team.channelFoldersUnsupported": "תיקיות ערוצים אינן נתמכות בחיבור הזה.",

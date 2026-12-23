@@ -29,6 +29,11 @@ The thinking dots and turning arc show while the agent prepares a reply. An uplo
 OpenBot uses no physical camera or microphone.
 
 During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
+A common greeting before the name also works in each language of the app, such as “Hej OpenBot” or “Cześć Chief”.
+Other words before the name do not. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
+The transcript can still mix languages. Each call finds the language itself, and Parakeet accepts no language setting.
+A different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
+Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a person with that name was visible in the call, also after that person left.
 The agent continues to listen while it answers. It handles new questions in order.
 The transcript card and panel show progress. These updates do not add transcript lines.
 For a slower question, the agent can post short progress messages in Meet chat before the answer.
@@ -86,6 +91,7 @@ It does not change dictation, the agent’s reply model or how the agent answers
   A live reconnect keeps this choice. After you leave, the next call uses the host default.
 - If the selected model is unavailable or fails, OpenBot tries local Parakeet for this call and shows a notice.
   The saved choice stays the same. If you change the voice server address or model, select it again for Meet.
+- If a sound gives no text, OpenBot checks it for speech with the local speech detector. It shows "Some speech could not be transcribed." only when the sound has speech, or when the check cannot run. It also shows the notice when the queue is full, or when the call ends before the last transcription.
 
 ### If the agent cannot join
 
@@ -105,13 +111,6 @@ Run `bun scripts/meet-thread-e2e.ts --storybook=<url>` in a second terminal.
 The test uses sample meetings in the desktop renderer. It does not join a call or share files.
 It checks live thread protection, Retry, the archive, file previews, search and replies. It checks that the transcript has no file controls.
 The result is in `.openbot-build/meet-thread-e2e/report.json`.
-
-## Check a slow Meet page
-
-Run `bun scripts/meet-slow-page-e2e.ts`. On Linux without a display, put `xvfb-run -a` before the command.
-The test uses a local page instead of Google Meet. It needs no Google account or network and takes about 2.5 minutes.
-It checks pages that load for 50 and 130 seconds, a slow form and request, a loaded page without a guest form, and a slow Meet start page.
-The result is in `.openbot-build/meet-slow-page/report.json`.
 
 ## Check speech models without a Google account
 
@@ -198,7 +197,8 @@ Sending a message in OpenBot does not reconnect to Meet or post the message in M
 On a phone, select **Open work thread** in the transcript to read the messages and open files.
 A reconnect from a saved transcript starts a new call. The first request in that call starts a new work thread.
 The meeting session cannot read your other chats, work folders or accounts. It cannot run commands.
-The agent uses its selected model. Public searches use Codex and require a connected Codex provider.
+The agent uses its selected model. Public searches use Codex and require a connected ChatGPT provider in **Server settings > Providers**, also for an agent on a different provider.
+If a search fails, the reply says why: ChatGPT is not connected, its usage limit is reached, too many searches are running, or the search did not finish.
 Say the public topic words in the request. The search tool accepts only words from that request.
 Each request can run two searches and make one file. The limit is 12 files per call.
 A workbook can have up to 150 rows and 20 columns. A document can have up to 24,000 characters.

@@ -48,6 +48,10 @@ export const messages = defineMessages("error.team", {
   "error.team.agentNotFound": "Agent not found.",
   "error.team.routeNotFound": "Route not found.",
   "error.team.requestFailed": "Request failed.",
+  "error.team.browserPageNotOpened":
+    "The browser on the server could not open this page. Make sure that the address works on the server.",
+  "error.team.browserProfileProxyFailed":
+    "The page did not open because the proxy of this browser profile does not answer or refused the sign-in. An owner or admin can check the proxy.",
   "error.team.tooManySignInAttempts": "Too many sign-in attempts. Try again later.",
   "error.team.newAddressSignInLimit":
     "This email address has no OpenBot account yet, so it gets only a few sign-in codes. Try again later.",
@@ -158,6 +162,7 @@ export const messages = defineMessages("error.team", {
   "error.team.localServersUnsupported": "Servers on this computer are not supported by this connection.",
   "error.team.routineResultsUnsupported": "Routine destinations are not supported by this connection.",
   "error.team.agentMemoryLimitUnsupported": "The agent memory limit is not supported by this connection.",
+  "error.team.retentionUnsupported": "Data retention settings are not supported by this connection.",
   "error.team.agentMemoryArchiveUnsupported": "This server cannot archive memories. Update the server.",
   "error.team.agentFoldersUnsupported": "The agent folders are not supported by this connection.",
   "error.team.channelFoldersUnsupported": "The channel folders are not supported by this connection.",

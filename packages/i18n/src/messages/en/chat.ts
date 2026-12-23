@@ -586,7 +586,7 @@ export const messages = defineMessages("chat", {
   "chat.reference.open.tab": "Show browser tab {name}",
   "chat.reference.open.thread": "Open thread {name}",
   "chat.feedbackSent.title": "Thank you for your feedback 🙏",
-  "chat.feedbackSent.body": "The OpenBot team will read it and take care of it 💜",
+  "chat.feedbackSent.body": "The OpenBot team will read it. If it is already reported, we link it to that issue 💜",
   "chat.feedbackSent.openNamed": "Open issue #{number} on GitHub",
   "chat.feedbackSent.remove": "Remove",
   "chat.feedbackSent.removeConfirm":
@@ -611,6 +611,12 @@ export const messages = defineMessages("chat", {
   "chat.feedbackSent.removeNotFound": "OpenBot cannot find this report in the chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot cannot remove this report. It moved to another place on GitHub. Ask the OpenBot team to remove it.",
+  "chat.feedbackKnown.title": "We already track this",
+  "chat.feedbackKnown.body": "Someone reported this before. Your report helps the team see how common it is.",
+  "chat.feedbackKnown.issueBody": "Your report is linked to issue #{number}. Follow the progress there.",
+  "chat.feedbackDone.title": "This is done 🎉",
+  "chat.feedbackDone.body": "You get it with the newest version of OpenBot, or with the next one.",
+  "chat.feedbackDone.versionBody": "It is in OpenBot {version}. Update OpenBot to get it.",
   "chat.feedbackWithdrawn.title": "Report removed",
   "chat.feedbackWithdrawn.body": "Your report is not on GitHub anymore. To send a corrected report, ask the agent.",
   "chat.remoteContent.pictureNotLoaded":

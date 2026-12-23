@@ -2,7 +2,7 @@ import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protoc
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
-import { createMemo, Loading, Show } from "solid-js";
+import { createMemo, Loading, Show, untrack } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { QuestionPromptBubble, UiBlockPrompt } from "./conversation-cards";
@@ -20,7 +20,10 @@ export function ConversationQuestionPrompt(props: {
     openExternalMessageUrl,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
-    typedPromptAnswersOfOpenPrompt,
+    typedPromptAnswersKey,
+    typedPromptAnswersOf,
+    keepConfirmingAction,
+    confirmingActionOfOpenPrompt,
   } = useConversationViewScope();
   let cachedPrompt: { key: string; prompt: NonNullable<ConversationProps["prompt"]> } | null = null;
   const promptKey = (prompt: NonNullable<ConversationProps["prompt"]>) =>
@@ -50,8 +53,9 @@ export function ConversationQuestionPrompt(props: {
         };
         const presentResolution = () =>
           view.onPromptResolutionPresented?.(entry.prompt.agentId, entry.prompt.turnId, entry.prompt.requestId);
+        const answersKey = untrack(() => typedPromptAnswersKey(entry.key));
         const keepDrafts = (drafts: Record<string, string> | undefined) => {
-          if (keyedPrompt() === entry) keepTypedPromptAnswers(drafts);
+          if (drafts === undefined || keyedPrompt() === entry) keepTypedPromptAnswers(answersKey, drafts);
         };
         return (
           <CardAgent agent={view.agents.find((agent) => agent.id === entry.prompt.agentId)}>
@@ -63,7 +67,7 @@ export function ConversationQuestionPrompt(props: {
                     questions={shownQuestions()}
                     elementRef={(element) => props.elementRef?.(element)}
                     registerComposerAnswer={props.registerComposerAnswer}
-                    drafts={typedPromptAnswersOfOpenPrompt()}
+                    drafts={typedPromptAnswersOf(entry.key)}
                     onDraftsChange={keepDrafts}
                     sendShortcut={deviceSendShortcut(view.platform)}
                     onSubmit={answer}
@@ -82,7 +86,10 @@ export function ConversationQuestionPrompt(props: {
                     elementRef={(element) => props.elementRef?.(element)}
                     onAnswer={answer}
                     canEditPreview={serverSupportsCapability(view.server, UI_BLOCK_PREVIEW_EDIT_CAPABILITY)}
+                    answersAsMember={view.server?.kind === "remote" && view.server.role === "member"}
                     onUnsentPreviewChange={keepUnsentPromptAnswer}
+                    confirmingActionId={confirmingActionOfOpenPrompt()}
+                    onConfirmingChange={keepConfirmingAction}
                     onUnsavedKeyChange={props.onUnsavedKeyChange}
                     onAnswered={presentResolution}
                   />

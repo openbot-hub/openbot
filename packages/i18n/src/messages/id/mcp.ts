@@ -105,6 +105,7 @@ export const messages = {
   "mcp.panel.notTested": "Belum diuji.",
   "mcp.panel.signIn": "Masuk",
   "mcp.panel.signOut": "Keluar",
+  "mcp.panel.alreadySignedIn": "OpenBot sudah masuk ke {name}. Untuk masuk lagi, pilih “Keluar”, lalu “Masuk”.",
   "mcp.panel.cancelSignIn": "Batalkan proses masuk",
   "mcp.panel.useAddress": "Gunakan alamat ini",
   "mcp.panel.signInTo": "Masuk ke {name}",
@@ -115,6 +116,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
   },
+  "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",
   "mcp.panel.appDescription":
     "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",
