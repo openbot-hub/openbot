@@ -253,32 +253,41 @@ async function polledJob(workspace: string): Promise<void> {
   );
 }
 
-async function silentSubagent(workspace: string): Promise<void> {
-  const executable = join(root, "silent-subagent", "bin", "opencode");
+async function subagentAnswers(workspace: string): Promise<void> {
+  const executable = join(root, "subagent-answers", "bin", "opencode");
   await installFakeAgent(executable, "opencode-background-turn", {
-    FAKE_LOG: join(root, "silent-subagent.jsonl"),
+    FAKE_LOG: join(root, "subagent-answers.jsonl"),
     FAKE_RELEASE: release,
   });
   const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: workspace });
-  const events = record(client, thread);
-  assert.equal((await runTurn(client, thread, { text: "silent child" })).status, "completed");
-  const ended = await events.until(
-    "both silent subagents to end",
-    (event) => event.subagents?.length === 2 && !event.subagents.includes("running"),
-  );
   const noAnswer = sourceText("error.provider.opencodeSubagentNoAnswer");
-  assert.deepEqual(
-    [ended.subagents, ended.subagentErrors],
-    [
+  const ends = async (text: string, statuses: string[], errors: (string | null)[], message: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const ended = await events.until(
+      `the subagents of "${text}" to end`,
+      (event) => event.subagents?.length === 2 && !event.subagents.includes("running"),
+    );
+    assert.deepEqual([ended.subagents, ended.subagentErrors], [statuses, errors], message);
+  };
+  await Promise.all([
+    ends(
+      "silent child",
       ["failed", "failed"],
       [noAnswer, noAnswer],
-    ],
-    "A subagent with no text after its last tool call, or with no text at all, fails with a reason.",
-  );
+      "A subagent with no text after its last tool call, or with no text at all, fails with a reason.",
+    ),
+    ends(
+      "structured child",
+      ["completed", "failed"],
+      [null, noAnswer],
+      "An accepted structured result is an answer, also before another tool call. A refused one is not.",
+    ),
+  ]);
 }
 
 async function ownCommandTurn(workspace: string, version: string, env: Readonly<Record<string, string>>) {
@@ -360,7 +369,7 @@ try {
     sentTurns(workspace, "2.4.0"),
     polledJob(workspace),
     ownCommands(workspace),
-    silentSubagent(workspace),
+    subagentAnswers(workspace),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

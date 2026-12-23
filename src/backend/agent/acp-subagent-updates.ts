@@ -133,6 +133,8 @@ const OPENCODE_LAUNCH_LIMIT = 24;
 
 const OPENCODE_STREAM_LIMIT = 2_000;
 
+const OPENCODE_RESULT_TOOL = "structured_output";
+
 export function foldOpenCodeLaunch(
   state: SubagentState,
   launches: OpenCodeLaunches,
@@ -210,7 +212,7 @@ export function foldOpenCodeChildUpdate(
     if (nested) return null;
     const status = params.status;
     if (status === "created" || status === "running") {
-      state.answered.delete(id);
+      state.answers.delete(id);
       if (subagent) {
         if (subagent.status === "running") return null;
         subagent.status = "running";
@@ -235,11 +237,12 @@ export function foldOpenCodeChildUpdate(
     }
     if (!subagent) return null;
     state.streams.delete(id);
-    const answered = state.answered.delete(id);
+    const answer = state.answers.get(id);
+    state.answers.delete(id);
     const error = isRecord(params.error) && isString(params.error.message) ? params.error.message : null;
     const ended =
       status === "completed"
-        ? answered
+        ? answer?.text || answer?.result
           ? endSubagent(subagent, "completed", now)
           : endSubagent(subagent, "failed", now, sourceText("error.provider.opencodeSubagentNoAnswer"))
         : status === "failed"
@@ -251,8 +254,7 @@ export function foldOpenCodeChildUpdate(
   }
   if (params.type !== "update" || !subagent || subagent.status !== "running" || !isRecord(params.update)) return null;
   const update = params.update;
-  if (!nested && update.sessionUpdate === "tool_call") state.answered.delete(id);
-  if (!nested && update.sessionUpdate === "agent_message_chunk" && hasChunkText(update)) state.answered.add(id);
+  if (!nested) noteOpenCodeAnswer(state, id, update);
   if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
     if (!isString(update.toolCallId)) return null;
     const previous = subagent.steps.find((step) => step.id === update.toolCallId);
@@ -289,6 +291,18 @@ export function foldOpenCodeChildUpdate(
   const started = !subagent.steps.some((step) => step.id === stepId);
   const pushed = pushSubagentStep(subagent, { id: stepId, kind, text: previous + chunk });
   return pushed && started ? subagentChange(state, state.turnOf.get(id)) : null;
+}
+
+function noteOpenCodeAnswer(state: SubagentState, id: string, update: DynamicRecord): void {
+  const answer = state.answers.get(id) ?? { text: false, result: false, resultCalls: new Set() };
+  state.answers.set(id, answer);
+  if (update.sessionUpdate === "agent_message_chunk" && hasChunkText(update)) answer.text = true;
+  if (!isString(update.toolCallId)) return;
+  if (update.sessionUpdate === "tool_call") {
+    answer.text = false;
+    if (update.name === OPENCODE_RESULT_TOOL) answer.resultCalls.add(update.toolCallId);
+  }
+  if (update.status === "completed" && answer.resultCalls.has(update.toolCallId)) answer.result = true;
 }
 
 function hasChunkText(update: DynamicRecord): boolean {
