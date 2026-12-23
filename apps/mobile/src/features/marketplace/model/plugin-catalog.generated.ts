@@ -806,12 +806,12 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
   {
     slug: "paper",
     name: "Paper",
-    tagline: "Design canvas built on HTML and CSS",
+    tagline: "Uses Paper Desktop",
     description:
       "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
     category: "design",
     creatorName: "Paper",
-    version: "1.0.1",
+    version: "1.0.2",
     prompts: [
       {
         id: "prompt-implement",
@@ -831,6 +831,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         description:
           "Reads and writes the open Paper Desktop file, over the local MCP server that the Paper CLI relays. Needs Paper Desktop with a file open.",
         server: { name: "paper", transport: "stdio", command: "~/.paper/bin/paper", args: ["mcp"] },
+      },
+    ],
+  },
+  {
+    slug: "paper-cloud",
+    name: "Paper Cloud",
+    tagline: "No Paper Desktop needed",
+    description:
+      "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
+    category: "design",
+    creatorName: "Paper",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+      { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
+    ],
+    websiteUrl: "https://paper.design",
+    privacyPolicyUrl: "https://paper.design/legal/privacy",
+    termsUrl: "https://paper.design/legal/tos",
+    featured: false,
+    apps: [
+      {
+        id: "app-paper-cloud-mcp",
+        name: "Paper Cloud",
+        description:
+          "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
+        server: {
+          name: "paper-cloud",
+          transport: "http",
+          url: "https://mcp.paper.design",
+          auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
+        },
       },
     ],
   },
@@ -2049,6 +2081,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
               ],
             },
           ],
+        },
+      },
+    ],
+  },
+  {
+    slug: "plugent",
+    name: "Plugent",
+    tagline: "Analytics, ads, shops and Polish e-invoices",
+    description:
+      "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
+    category: "automation",
+    creatorName: "Plugent",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-traffic", text: "Compare our website traffic by channel for this week and last week." },
+      { id: "prompt-orders", text: "List the shop orders that are paid but not shipped." },
+      { id: "prompt-invoices", text: "Summarize last month's purchase invoices from KSeF by seller." },
+    ],
+    websiteUrl: "https://plugent.eu/en",
+    privacyPolicyUrl: "https://plugent.eu/en/privacy",
+    termsUrl: "https://plugent.eu/en/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-plugent-mcp",
+        name: "Plugent",
+        description: "The business apps that you connect in your Plugent account.",
+        server: {
+          name: "plugent",
+          transport: "http",
+          url: "https://app.plugent.eu/mcp",
+          auth: [{ id: "plugent-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],
@@ -4224,36 +4288,6 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
-    slug: "excalidraw",
-    name: "Excalidraw",
-    tagline: "Hand-drawn diagrams",
-    description:
-      "Excalidraw lets agents draw hand-drawn style diagrams in the chat and export them to excalidraw.com as a shareable link. It needs no account and no key.",
-    category: "design",
-    creatorName: "Excalidraw",
-    version: "1.0.0",
-    prompts: [
-      {
-        id: "prompt-architecture",
-        text: "Draw a diagram of a web app with a load balancer, two API servers, and a database.",
-      },
-      { id: "prompt-flow", text: "Sketch the sign-up flow from landing page to first login." },
-      { id: "prompt-export", text: "Export this diagram to Excalidraw and give me the link." },
-    ],
-    websiteUrl: "https://excalidraw.com",
-    privacyPolicyUrl: "https://plus.excalidraw.com/privacy-policy",
-    termsUrl: "https://plus.excalidraw.com/terms-of-service",
-    featured: false,
-    apps: [
-      {
-        id: "app-excalidraw-mcp",
-        name: "Excalidraw",
-        description: "Diagram drawing and export, over the Excalidraw MCP server with no sign-in.",
-        server: { name: "excalidraw", transport: "http", url: "https://mcp.excalidraw.com/mcp" },
-      },
-    ],
-  },
-  {
     slug: "extend",
     name: "Extend",
     tagline: "Virtual cards and spend",
@@ -5056,41 +5090,6 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://app.hex.tech/mcp",
           auth: [{ id: "hex-oauth", kind: "link", label: "Sign in" }],
-        },
-      },
-    ],
-  },
-  {
-    slug: "heyreach",
-    name: "HeyReach",
-    tagline: "LinkedIn outreach campaigns",
-    description:
-      "HeyReach lets agents read LinkedIn outreach campaigns, lead lists, and conversations in the signed-in HeyReach workspace. Each user signs in to their own HeyReach account through the browser.",
-    category: "automation",
-    creatorName: "HeyReach",
-    version: "1.0.0",
-    prompts: [
-      { id: "prompt-campaign-stats", text: "How are my active campaigns doing on acceptance and reply rates?" },
-      { id: "prompt-replies", text: "List the leads who replied this week and what they said." },
-      {
-        id: "prompt-draft-message",
-        text: "Draft a short LinkedIn follow-up for a lead who accepted but did not reply.",
-      },
-    ],
-    websiteUrl: "https://www.heyreach.io",
-    privacyPolicyUrl: "https://www.heyreach.io/privacy-policy",
-    termsUrl: "https://www.heyreach.io/terms-of-service",
-    featured: false,
-    apps: [
-      {
-        id: "app-heyreach-mcp",
-        name: "HeyReach",
-        description: "Campaign, lead list, and conversation access, over HeyReach's MCP server with browser sign-in.",
-        server: {
-          name: "heyreach",
-          transport: "http",
-          url: "https://mcp.heyreach.io/mcp",
-          auth: [{ id: "heyreach-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],
@@ -6415,6 +6414,41 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://mcp.monday.com/mcp",
           auth: [{ id: "monday-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "monid",
+    name: "Monid",
+    tagline: "Paid web, social and company data tools",
+    description:
+      "Monid gives your agents one place to find and run data tools from many providers, such as web search, social media posts and company data. Sign in with your Monid account. Search and price checks are free. Each paid tool that an agent runs uses your Monid balance, so ask the agent for the price first. Your requests go through Monid to the provider of the tool.",
+    category: "research",
+    creatorName: "Monid",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-price", text: "Use Monid to find a tool that reads X posts and tell me its price. Do not run it." },
+      {
+        id: "prompt-posts",
+        text: "Find recent X posts about AI agents with Monid and summarize them. Tell me the price first.",
+      },
+      { id: "prompt-tools", text: "Which company data tools does Monid have, and what does each one cost?" },
+    ],
+    websiteUrl: "https://monid.ai",
+    privacyPolicyUrl: "https://monid.ai/legal/privacy",
+    termsUrl: "https://monid.ai/legal/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-monid-mcp",
+        name: "Monid",
+        description: "Search, price checks and paid runs of data tools, over Monid's MCP server with browser sign-in.",
+        server: {
+          name: "monid",
+          transport: "http",
+          url: "https://mcp.monid.ai/v1",
+          auth: [{ id: "monid-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],

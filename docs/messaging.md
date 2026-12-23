@@ -229,6 +229,8 @@ the WhatsApp Orchestrator is deleted with its conversations, as for Slack.
 
 - A direct chat is one conversation. In a group, a mention of the number starts a conversation, and
   a reply to a message of it continues it without a mention. Other messages of the group start nothing.
+  OpenBot tells the agent when a group message mentions the number. This comes from WhatsApp's own
+  mention list, not from the text.
 - 👀 on your message means it arrived. "Working on it…" is replaced by the answer within 15 minutes;
   later, the answer is a new message. ✅ (done), ❌ (failed) or 🫡 (stopped) on your message shows the end.
 - An answer or a post that mentions a person as `@<user ID>` (the phone number) pings that person. An
@@ -428,6 +430,8 @@ while this computer has no Signal connection is lost, except for a hosted server
 - In a basic Telegram group (not a supergroup), OpenBot finds the reply chain in memory. After a
   restart, a reply to an older message starts a new conversation.
 - When a Telegram group becomes a supergroup, it gets a new ID. OpenBot shows the chat as removed.
+  When OpenBot misses that update, it shows the chat as removed after Telegram refuses the first call
+  to the old ID.
   Link the group again with "Link a chat". The old chat keeps its saved history until you disconnect
   it. Agents see a chat that does not run in `messaging_list_places` with a `stopped` text that says
   why and what the user must do.

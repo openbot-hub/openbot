@@ -167,6 +167,8 @@ export const messages = {
   "error.remote.sessionNotActive": "เซสชันระยะไกลไม่ได้ใช้งานอยู่",
   "error.remote.accountSessionEnded": "เซสชันบัญชีสิ้นสุดแล้ว",
   "error.remote.hostOffline": "โฮสต์ออฟไลน์อยู่",
+  "error.remote.ownerSignedOutHere":
+    "เซิร์ฟเวอร์นี้อยู่บนคอมพิวเตอร์เครื่องนี้ ซึ่งจะทำงานเฉพาะเมื่อบัญชีเจ้าของลงชื่อเข้าใช้ OpenBot ที่นี่อยู่ ลงชื่อเข้าใช้ด้วยบัญชีเจ้าของเพื่อเปิด",
   "error.remote.sessionEnded": "เซสชันระยะไกลสิ้นสุดแล้ว",
   "error.remote.ticketInvalidOrExpired": "ตั๋วระยะไกลไม่ถูกต้องหรือหมดอายุ",
   "error.remote.signalInvalidMessage": "Signal ส่งข้อความที่ไม่ถูกต้อง",
@@ -206,6 +208,8 @@ export const messages = {
   "error.remote.hostRefused": "โฮสต์ปฏิเสธคำขอ ({status})",
   "error.remote.formUnavailable": "แบบฟอร์มนี้ไม่พร้อมใช้งานแล้ว",
   "error.remote.hostedServerRemoval": "ใช้หน้าการชำระเงินเพื่อลบเซิร์ฟเวอร์โฮสต์",
+  "error.remote.hostInUseElsewhere":
+    "OpenBot อีกชุดหนึ่งกำลังใช้เซิร์ฟเวอร์นี้อยู่ ปิด OpenBot บนคอมพิวเตอร์อีกเครื่อง หรือลองอีกครั้งใน 10 นาที",
   "error.remote.hostRemoved": "เจ้าของนำเซิร์ฟเวอร์นี้ออกจากบัญชีแล้ว",
   "error.remote.ownerTransferSelf": "คุณเป็นเจ้าของเซิร์ฟเวอร์นี้อยู่แล้ว ป้อนอีเมลของเจ้าของใหม่",
   "error.remote.ownerTransferHosted": "เซิร์ฟเวอร์ที่ OpenBot โฮสต์ไม่สามารถเปลี่ยนเจ้าของได้",

@@ -78,6 +78,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Сообщение от страницы",
   "browser.liveView.dialog.waiting": "Страница ждёт вашего ответа.",
   "browser.liveView.dialog.ok": "ОК",
+  "browser.liveView.files.site": "Загрузка на {site}",
+  "browser.liveView.files.page": "Загрузка на эту страницу",
+  "browser.liveView.files.choose": "Выбрать на этом компьютере…",
+  "browser.liveView.files.failed": "Не удалось добавить файлы на эту страницу. Повторите попытку.",
   "browser.previews.label": "Предпросмотр браузера",
   "browser.previews.resize": "Изменить ширину правой панели",
   "browser.previews.empty": "Вкладок браузера нет",
@@ -293,7 +297,12 @@ export const messages = {
   "browser.location.block": "Блокировать",
   "browser.location.allow": "Разрешить",
   "browser.location.allowAlways": "Разрешать всегда",
-  "browser.location.unavailable": "Не удалось получить местоположение этого устройства.",
+  "browser.location.retry":
+    "Не удалось получить местоположение этого устройства. Нажмите «Разрешить», чтобы попробовать снова, или «Блокировать».",
+  "browser.location.denied":
+    "Это устройство не передало своё местоположение. Включите геолокацию для OpenBot в настройках этого устройства или браузера, затем снова нажмите «Разрешить». Чтобы остановить запрос, нажмите «Блокировать».",
+  "browser.location.deniedMac":
+    "Этот Mac не передал своё местоположение. Откройте Системные настройки > Конфиденциальность и безопасность > Службы геолокации, включите службы геолокации и OpenBot, затем снова нажмите «Разрешить». Чтобы остановить запрос, нажмите «Блокировать».",
   "browser.location.answerFailed": "Не удалось ответить на запрос местоположения.",
   "browser.elementNotes.pick": "Комментировать элементы",
   "browser.elementNotes.list": "Заметки к элементам страницы",

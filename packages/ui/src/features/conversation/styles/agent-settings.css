@@ -129,6 +129,11 @@
   white-space: nowrap;
 }
 
+.agent-routine-row small.agent-routine-wrapped-line {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .agent-routine-row strong {
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
@@ -354,6 +359,7 @@
 
 .agent-routine-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -433,6 +439,7 @@
 }
 
 .agent-routine-instruction-field textarea {
+  field-sizing: fixed;
   height: 158px;
   min-height: 158px;
   max-height: 158px;
@@ -532,6 +539,12 @@
   color: var(--openbot-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.agent-routine-skip-note {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .agent-routine-history-error {

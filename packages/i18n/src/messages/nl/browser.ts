@@ -75,6 +75,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Deze pagina meldt",
   "browser.liveView.dialog.waiting": "De pagina wacht op je antwoord.",
   "browser.liveView.dialog.ok": "OK",
+  "browser.liveView.files.site": "Uploaden naar {site}",
+  "browser.liveView.files.page": "Uploaden naar deze pagina",
+  "browser.liveView.files.choose": "Kies van deze computer…",
+  "browser.liveView.files.failed": "De bestanden konden niet aan deze pagina worden toegevoegd. Probeer het opnieuw.",
   "browser.previews.label": "Browservoorbeelden",
   "browser.previews.resize": "Grootte van rechterpaneel wijzigen",
   "browser.previews.empty": "Geen browsertabbladen",
@@ -278,7 +282,12 @@ export const messages = {
   "browser.location.block": "Blokkeren",
   "browser.location.allow": "Toestaan",
   "browser.location.allowAlways": "Altijd toestaan",
-  "browser.location.unavailable": "Kan de locatie van dit apparaat niet ophalen.",
+  "browser.location.retry":
+    "Kan de locatie van dit apparaat niet ophalen. Klik op Toestaan om het opnieuw te proberen, of op Blokkeren.",
+  "browser.location.denied":
+    "Dit apparaat heeft zijn locatie niet gedeeld. Zet locatie voor OpenBot aan in de instellingen van dit apparaat of de browser en klik dan opnieuw op Toestaan. Klik op Blokkeren om het verzoek te stoppen.",
+  "browser.location.deniedMac":
+    "Deze Mac heeft zijn locatie niet gedeeld. Open Systeeminstellingen > Privacy en beveiliging > Locatievoorzieningen, zet Locatievoorzieningen en OpenBot aan en klik dan opnieuw op Toestaan. Klik op Blokkeren om het verzoek te stoppen.",
   "browser.location.answerFailed": "Kan het locatieverzoek niet beantwoorden.",
   "browser.elementNotes.pick": "Elementen becommentariëren",
   "browser.elementNotes.list": "Notities bij pagina-elementen",

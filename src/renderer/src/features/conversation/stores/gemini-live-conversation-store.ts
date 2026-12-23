@@ -1,26 +1,34 @@
 import type { GeminiLiveEvent, GeminiLiveLine, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
-import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
+import {
+  LEVEL_INTERVAL_MS,
+  type LiveConversationDeps,
+  type LiveState,
+  type LiveStep,
+  loudness,
+  quietLevels,
+} from "./live-voice-levels";
 
 const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 const INPUT_RATE = 16_000;
 const OUTPUT_RATE = 24_000;
 const CAPTURE_FRAMES = 4_096;
-const LEVEL_INTERVAL_MS = 80;
-const LEVEL_FLOOR_DB = -60;
-const LEVEL_RANGE_DB = 50;
 const ASK_TOOL = "ask_agent";
 const HEARD_LIMIT = 40;
 const HEARD_LINE_LIMIT = 4_000;
 const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
+const TRANSCRIPT_QUIET_MS = 700;
+const TRANSCRIPT_WAIT_MS = 2_000;
+const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 
 export type GeminiLivePort = Pick<
@@ -32,26 +40,11 @@ function geminiLivePort(): GeminiLivePort {
   return window.openbot.voice;
 }
 
-type LiveStep = "starting" | "listening" | "thinking" | "speaking";
-
-interface LiveState {
-  step: LiveStep;
-  muted: boolean;
-  error: string | null;
-  levels: number[];
-}
-
-function quietLevels(): number[] {
-  return new Array(SPEECH_LEVEL_COUNT).fill(0);
-}
-
-function loudness(analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>): number {
-  analyser.getFloatTimeDomainData(samples);
-  let sum = 0;
-  for (const sample of samples) sum += sample * sample;
-  const rms = Math.sqrt(sum / samples.length);
-  const db = rms > 0 ? 20 * Math.log10(rms) : Number.NEGATIVE_INFINITY;
-  return Math.min(1, Math.max(0, (db - LEVEL_FLOOR_DB) / LEVEL_RANGE_DB));
+interface SettlingAsk {
+  readonly callId: string;
+  readonly request: string;
+  readonly calledAt: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 function downsampled(input: Float32Array, rate: number): Int16Array<ArrayBuffer> {
@@ -116,6 +109,7 @@ const ServerMessage = Schema.Struct({
   ),
   toolCall: Schema.optionalKey(Schema.Struct({ functionCalls: Schema.optionalKey(Schema.Array(FunctionCall)) })),
   serverContent: Schema.optionalKey(ServerContent),
+  voiceActivity: Schema.optionalKey(Schema.Struct({ type: Schema.optionalKey(Schema.String) })),
 });
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(ServerMessage));
 
@@ -129,7 +123,7 @@ function withResumption(setup: string, handle: string | null): string {
   );
 }
 
-export function createGeminiLiveConversation(deps: { agentId: string; serverId: string; port?: GeminiLivePort }) {
+export function createGeminiLiveConversation(deps: LiveConversationDeps & { port?: GeminiLivePort }) {
   const port = deps.port ?? geminiLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
@@ -166,8 +160,12 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
+  let heardAt = 0;
+  let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
   let muted = false;
+  let interruptedTurn = false;
+  let ending: GoodbyeWait | null = null;
 
   function setStep(next: LiveStep): void {
     step = next;
@@ -195,6 +193,10 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   }
 
   function failEnded(error: string | null): void {
+    if (ending) {
+      deps.end();
+      return;
+    }
     const { t, errorMessage } = currentText();
     fail(null);
     toast.error(
@@ -246,15 +248,75 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     if (heard.length > HEARD_LIMIT) heard = heard.slice(-HEARD_LIMIT);
   }
 
-  function ask(callId: string, request: string): void {
+  function settleTranscript(pending: SettlingAsk): void {
+    clearTimeout(pending.timer);
+    const quietFrom = Math.max(heardAt, pending.calledAt);
+    const sendAt = Math.min(quietFrom + TRANSCRIPT_QUIET_MS, pending.calledAt + TRANSCRIPT_WAIT_MS);
+    const wait = sendAt - performance.now();
+    if (wait <= 0) {
+      endOrSendSettled();
+      return;
+    }
+    pending.timer = setTimeout(endOrSendSettled, wait);
+  }
+
+  function endOrSendSettled(): void {
+    const pending = settling;
+    if (!pending) return;
+    const said = userLine.trim() || pending.request;
+    void sendSettled();
+    endWhenAsked(said);
+  }
+
+  function isGoodbye(said: string): boolean {
+    return voiceCallEnding(said, deps.agentName()) !== null;
+  }
+
+  function endWhenAsked(said: string): void {
+    if (disposed || failed || ending || !isGoodbye(said)) return;
+    ending = waitForGoodbye(deps.end, step === "speaking");
+    updateMicrophone();
+    if (ready) send({ realtimeInput: { audioStreamEnd: true } });
+  }
+
+  function updateMicrophone(): void {
+    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
+  }
+
+  function replyPlayed(): void {
+    if (step === "speaking") setStep(settledStep());
+    ending?.replyDone();
+  }
+
+  function sendSettled(): Promise<void> | undefined {
+    const pending = settling;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    settling = null;
+    if (!isGoodbye(pending.request) || (userLine.trim() && !isGoodbye(userLine)))
+      return ask(pending.callId, pending.request);
+    asking.delete(pending.callId);
+    flushLines();
+    respond({ id: pending.callId, name: ASK_TOOL, response: { result: GOODBYE_RESULT, scheduling: "WHEN_IDLE" } });
+  }
+
+  function hold(callId: string, request: string): void {
+    void sendSettled();
+    if (!userLine.trim()) flushLines();
+    asking.add(callId);
+    if (step !== "speaking") setStep("thinking");
+    settling = { callId, request, calledAt: performance.now(), timer: undefined };
+    settleTranscript(settling);
+  }
+
+  function ask(callId: string, request: string): Promise<void> | undefined {
+    if (!asking.has(callId)) return;
     flushLines();
     const lines = heard;
     heard = [];
-    asking.add(callId);
-    if (step !== "speaking") setStep("thinking");
     const current = sessionId;
     if (!current) return;
-    port
+    return port
       .askGeminiLive({ sessionId: current, callId, request: request.slice(0, REQUEST_LIMIT), heard: lines })
       .catch((error: unknown) => {
         if (!asking.delete(callId)) return;
@@ -275,7 +337,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
         respond({ id: call.id, name: call.name ?? ASK_TOOL, response: { error: "Only ask_agent is available." } });
         continue;
       }
-      ask(call.id, request);
+      hold(call.id, request);
     }
   }
 
@@ -294,9 +356,10 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     playing.add(source);
     source.onended = () => {
       playing.delete(source);
-      if (playing.size === 0 && turnDone && step === "speaking") setStep(settledStep());
+      if (playing.size === 0 && turnDone) replyPlayed();
     };
     if (step !== "speaking") setStep("speaking");
+    ending?.replyStarted();
   }
 
   function stopPlayback(): void {
@@ -312,14 +375,18 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
 
   function onContent(content: GeminiServerContent): void {
     if (content.interrupted === true) {
+      void sendSettled();
       stopPlayback();
       silenced = false;
+      interruptedTurn = true;
       if (step === "speaking") setStep(settledStep());
     }
     const heardText = content.inputTranscription?.text;
     if (heardText) {
-      if (assistantLine.trim()) flushLines();
+      if (!settling && assistantLine.trim()) flushLines();
       userLine += heardText;
+      heardAt = performance.now();
+      if (settling) settleTranscript(settling);
     }
     const spoken = content.outputTranscription?.text;
     if (spoken && !silenced) assistantLine += spoken;
@@ -327,14 +394,19 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
       const audio = part.inlineData?.data;
       if (audio && !silenced) {
         turnDone = false;
+        interruptedTurn = false;
         play(audio);
       }
     }
     if (content.turnComplete === true) {
-      flushLines();
+      if (!settling && !interruptedTurn) {
+        endWhenAsked(userLine);
+        flushLines();
+      }
+      interruptedTurn = false;
       silenced = false;
       turnDone = true;
-      if (playing.size === 0 && step === "speaking") setStep(settledStep());
+      if (playing.size === 0) replyPlayed();
     }
   }
 
@@ -353,6 +425,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     }
     const update = message.sessionResumptionUpdate;
     if (update?.newHandle && update.resumable !== false) resumeHandle = update.newHandle;
+    if (message.voiceActivity?.type === "ACTIVITY_START") void sendSettled();
     if (message.toolCall?.functionCalls) onToolCall(message.toolCall.functionCalls);
     if (message.serverContent) onContent(message.serverContent);
   }
@@ -399,7 +472,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     captureSink = audio.createGain();
     captureSink.gain.value = 0;
     capture.addEventListener("audioprocess", (event) => {
-      if (muted || !ready) return;
+      if (muted || ending || !ready) return;
       const pcm = downsampled(event.inputBuffer.getChannelData(0), audio.sampleRate);
       send({
         realtimeInput: {
@@ -426,12 +499,14 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   async function start(): Promise<void> {
     failed = false;
     silenced = false;
+    interruptedTurn = false;
     turnDone = true;
     resumeHandle = null;
     reconnects = 0;
     heard = [];
     userLine = "";
     assistantLine = "";
+    heardAt = 0;
     asking.clear();
     try {
       microphone = await navigator.mediaDevices.getUserMedia({
@@ -446,7 +521,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
       release();
       return;
     }
-    for (const track of microphone.getAudioTracks()) track.enabled = !muted;
+    updateMicrophone();
     try {
       context = new AudioContext();
       microphoneMeter = context.createAnalyser();
@@ -485,10 +560,17 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   }
 
   function release(): void {
+    ending?.cancel();
+    ending = null;
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
-    if (sessionId) void port.stopGeminiLive({ sessionId }).catch(() => undefined);
+    const lastAsk = sendSettled();
+    const stopping = sessionId;
     sessionId = null;
+    if (stopping) {
+      const stop = () => port.stopGeminiLive({ sessionId: stopping }).catch(() => undefined);
+      void (lastAsk ? lastAsk.then(stop) : stop());
+    }
     const closing = socket;
     socket = null;
     ready = false;
@@ -513,7 +595,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
 
   function applyMute(next: boolean): void {
     muted = next;
-    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted;
+    updateMicrophone();
     setState((draft) => {
       draft.muted = muted;
     });
@@ -547,6 +629,10 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   });
 
   function interrupt(): void {
+    if (ending) {
+      deps.end();
+      return;
+    }
     if (step !== "speaking") return;
     stopPlayback();
     silenced = !turnDone;

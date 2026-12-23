@@ -2,6 +2,7 @@ import { agentProviderDescriptor, isKnownAgentProvider } from "@openbot/contract
 import { DEFAULT_AGENT_ACCESS } from "@openbot/contracts/ipc";
 import { ConfirmDialog } from "@openbot/ui";
 import { AgentFolderDropOverlay, createAgentFolders } from "@openbot/ui/features/conversation/AgentFolders";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { MessageSelectionActions } from "@openbot/ui/features/conversation/SelectionActions";
 import { CoveredVoiceRecording } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
@@ -37,9 +38,10 @@ export function ConversationView(props: ConversationProps) {
     sendMessageSelection,
     quoteSelection,
     narrowSidePanel,
+    fixedSidePanelWidth,
+    shownSidePanelWidth,
     setConversationPanelElement,
     setDropActive,
-    sidePanelWidth,
     toggleSidePanel,
     focusComposer,
     submitting,
@@ -110,11 +112,12 @@ export function ConversationView(props: ConversationProps) {
             "side-panel-docked": sidePanelOpen(),
             "side-panel-maximized": sidePanelMaximized(),
             "side-panel-narrow": narrowSidePanel(),
+            "side-panel-fixed-width": fixedSidePanelWidth(),
             "side-panel-overlay": sidePanelOverlays(),
             "side-panel-split": sideSplitsShown(),
           },
         ]}
-        style={`--settings-panel-width: ${sidePanelWidth()}px; --browser-panel-width: ${sidePanelWidth()}px; --side-panel-width: ${sidePanelWidth()}px${sideSplitStyle()}`}
+        style={`--settings-panel-width: ${shownSidePanelWidth()}px; --browser-panel-width: ${shownSidePanelWidth()}px; --side-panel-width: ${shownSidePanelWidth()}px${sideSplitStyle()}`}
         onDragEnter={(event) => {
           if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) setDropActive(true);
         }}
@@ -152,11 +155,13 @@ export function ConversationView(props: ConversationProps) {
         <ConversationHeader />
         {props.notice}
 
-        <ConversationTimeline />
-        <ConversationComposer />
-        <Show when={sideThreadOpen()}>
-          <ConversationThread />
-        </Show>
+        <CardAgent agent={props.agent}>
+          <ConversationTimeline />
+          <ConversationComposer />
+          <Show when={sideThreadOpen()}>
+            <ConversationThread />
+          </Show>
+        </CardAgent>
 
         <Show when={sidePanelOverlays()}>
           <div class="side-panel-scrim" aria-hidden="true" onClick={closeOverlaidSidePanel} />
