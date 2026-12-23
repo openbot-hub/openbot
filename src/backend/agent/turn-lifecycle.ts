@@ -5497,7 +5497,8 @@ export class TurnLifecycle {
         !continuation &&
         hiddenAnswer !== undefined &&
         !turnShowsResult &&
-        selfStartedTurn(running, deliveries);
+        selfStartedTurn(running, deliveries) &&
+        !(laneTaskId !== null && this.#hooks.startedThread(agentId, laneTaskId));
       this.#hooks.emit({
         type: "turn-completed",
         agentId,

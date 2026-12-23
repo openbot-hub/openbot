@@ -113,7 +113,9 @@ a marker is a report and stays visible. A Test run is never quiet.
 
 A Claude model sometimes answers only "No response requested.", the placeholder text of Claude Code. In a
 quiet routine run this answer is the marker. In a turn that ended background work started, with no
-message from anybody, OpenBot removes this answer and the turn ends quiet (#37414). In a teammate's
+message from anybody, OpenBot removes this answer and the turn ends quiet (#37414). In a thread that
+the agent started, the turn does not end quiet: its report closes the wait of the agent and of a
+teammate whose request the thread holds. In a teammate's
 update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
 turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
 and the only answer to a teammate's request keep it. The history import uses the same rules
