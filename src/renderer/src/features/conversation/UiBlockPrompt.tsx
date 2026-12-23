@@ -220,14 +220,13 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
   const vaultRequest = (): VaultItemKind | undefined =>
     props.block.vault?.kind ?? (apiKeyRequest() ? "apiKey" : undefined);
 
-  const archiveUndone = () => {
-    const open = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [] : [task.id])));
-    return state().response?.actionId === "archive" && props.block.archiveThreads?.every(({ id }) => open.has(id));
-  };
+  const archiveApproved = () => state().response?.actionId === "archive";
   const archivedThreadIds = () => {
-    const closed = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [task.id] : [])));
-    return (props.block.archiveThreads ?? []).flatMap(({ id }) => (closed.has(id) ? [id] : []));
+    if (!archiveApproved()) return [];
+    const open = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [] : [task.id])));
+    return (props.block.archiveThreads ?? []).flatMap(({ id }) => (open.has(id) ? [] : [id]));
   };
+  const archiveUndone = () => archiveApproved() && archivedThreadIds().length === 0;
 
   return (
     <Show when={props.block.health} fallback={vaultOrBlockCard()}>
@@ -283,7 +282,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
             threads={threads()}
             status={state().status}
             outcome={archiveUndone() ? t("conversation.threads.archiveCard.undone") : state().outcome}
-            archivedCount={state().response?.actionId === "archive" ? archivedThreadIds().length : 0}
+            archivedCount={archivedThreadIds().length}
             busy={busy()}
             disabled={!props.onAnswer}
             error={error()}

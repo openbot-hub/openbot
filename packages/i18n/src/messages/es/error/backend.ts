@@ -345,6 +345,9 @@ export const messages = {
   "error.backend.messagePinNotFound": "Este mensaje no está en el chat.",
   "error.backend.messagePinLimit": "Este chat tiene 50 mensajes fijados. Desfija uno antes de fijar otro.",
   "error.backend.routineFlowHandoffFailed": "La rutina no pudo pasar el trabajo a este agente.",
+  "error.backend.routineFlowNoReport": "El agente anterior terminó sin un informe, así que este agente no empezó.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "El agente anterior no terminó su trabajo, así que este agente no empezó.",
   "error.backend.mcpServerLimit": "OpenBot mantiene hasta {limit} servidores MCP.",
   "error.backend.mcpServerNameTaken": "Ya existe un servidor MCP llamado {name}.",
   "error.backend.mcpServerInvalid": "OpenBot no puede guardar esta configuración del servidor MCP.",

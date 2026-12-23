@@ -30,6 +30,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "Anfrage abgelaufen",
   "extension.signIn.expiredBody": "Niemand hat in 5 Minuten geantwortet. Niemand wurde angemeldet.",
   "extension.signIn.rateLimited": "Zu viele Anmeldeanfragen. Versuche es in {minutes} Min. erneut.",
+  "extension.signIn.appHint":
+    "Nur OpenBot-Apps mit der eingegebenen E-Mail-Adresse erhalten die Anfrage. Prüfe die E-Mail-Adresse in OpenBot unter Einstellungen → Profil. Wenn Anmeldeanfragen dort pausiert sind, klicke auf Wieder einschalten.",
   "extension.obsidian.open": "Chat öffnen",
   "extension.obsidian.ask": "Zum markierten Text fragen",
   "extension.obsidian.service": "URL des Kontodienstes",

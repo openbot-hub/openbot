@@ -274,7 +274,7 @@ export class ContextCompaction {
           : null;
         if (!display) return [];
         const usage =
-          display.usage && this.#providers.clientForAgent(agent)?.contextCompaction === "handoff"
+          display.usage && this.#providers.lastCompactionMode(agent) === "handoff"
             ? { ...display.usage, autoCompactAt: null }
             : this.#currentUsage(display.usage, agent.provider);
         return [{ agentId, threadId, usage, compaction: display.compaction }];

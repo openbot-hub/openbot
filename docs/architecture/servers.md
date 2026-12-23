@@ -1223,7 +1223,9 @@ on; the host refuses the answer, and the card shows the reason.
 `ui-block-archive-threads-v1` (`team-protocol/ui-block-archive-threads-v1.ts`, protocol 10 only) adds
 `archiveThreads` (the ID, title and last activity of each thread) to the confirm block of `archive_threads`
 in the same way (`withUiBlockArchiveThreads`, `addUiBlockArchiveThreads`). The desktop and the web client
-show these rows, and after the approval Undo, which reopens the threads through `agent-tasks-v1`. One
+show these rows, and after the approval Undo, which reopens the threads through `agent-tasks-v1`. On
+approval, the host keeps only the threads that it archived in `archiveThreads`. A client counts the ones that
+are not open: a thread list has all open threads, but not all archived ones. One
 payload has at most 64 KiB of them, and the newest cards keep theirs. The mobile app, and a client that
 gets no rows, show the plain confirm block with the titles as its preview; it can approve too. A member who
 can chat with the agent may approve, as with Archive in the thread menu.

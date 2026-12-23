@@ -305,6 +305,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "ההודעה הזו אינה בצ׳אט.",
   "error.backend.messagePinLimit": "בצ׳אט הזה יש 50 הודעות מוצמדות. בטלו הצמדה של אחת לפני הצמדת הודעה נוספת.",
   "error.backend.routineFlowHandoffFailed": "השגרה לא הצליחה להעביר את העבודה לסוכן הזה.",
+  "error.backend.routineFlowNoReport": "הסוכן הקודם סיים בלי דוח, ולכן הסוכן הזה לא התחיל.",
+  "error.backend.routineFlowEarlierAgentEnded": "הסוכן הקודם לא סיים את העבודה שלו, ולכן הסוכן הזה לא התחיל.",
   "error.backend.mcpServerLimit": "OpenBot שומר עד {limit} שרתי MCP.",
   "error.backend.mcpServerNameTaken": "כבר קיים שרת MCP בשם {name}.",
   "error.backend.mcpServerInvalid": "OpenBot אינו יכול לשמור את תצורת שרת ה-MCP הזו.",

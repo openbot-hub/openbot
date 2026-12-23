@@ -902,7 +902,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function reopenTasks(agentId: string, taskIds: readonly string[]): Promise<void> {
-    for (const taskId of taskIds) if (!(await reopenTask(agentId, taskId))) return;
+    await runAction(async () => {
+      const failures: unknown[] = [];
+      for (const taskId of taskIds)
+        await port()
+          .reopenTask({ agentId, taskId })
+          .catch((error: unknown) => failures.push(error));
+      if (failures.length > 0) throw failures[0];
+    }, "conversation.threads.error.restore");
   }
 
   async function renameTask(agentId: string, taskId: string, title: string): Promise<boolean> {

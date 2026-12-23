@@ -1383,6 +1383,47 @@ try {
     return { kept: kept.filter(Boolean).length, added };
   });
 
+  await step("an approved archive card keeps only the threads that the host archived (#20455)", async () => {
+    const spec = normalizeUiBlockSpec({
+      type: "confirm",
+      title: "Archive 2 finished threads?",
+      actions: [
+        { id: "archive", label: "Archive", style: "primary" },
+        { id: "cancel", label: "Cancel" },
+      ],
+    });
+    assert(spec);
+    const show = (turnId: string) => {
+      const id = nextRequest++;
+      const card: SurfacedUiBlock = {
+        blockId: `block-${id}`,
+        spec,
+        archiveThreads,
+        confirmed: {
+          actionId: "archive",
+          members: true,
+          run: () =>
+            Effect.sync(() => {
+              card.archiveThreads = archiveThreads.slice(0, 1);
+              return { status: "archived", count: "1" };
+            }),
+        },
+      };
+      registry.surfaceUiBlock(client, { id, method: "item/tool/call", params: { threadId: THREAD, turnId } }, card);
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
+      assert.deepEqual(message?.uiBlock?.archiveThreads, archiveThreads);
+      return { id, message };
+    };
+    const approved = show("turn-archive-1");
+    await answer(approved.id, asNewClient(spec, { actionId: "archive" }), MEMBER);
+    assert.equal(client.answers.get(approved.id)?.value?.status, "archived");
+    assert.equal(approved.message?.uiBlock?.state.response?.actionId, "archive");
+    assert.deepEqual(approved.message?.uiBlock?.archiveThreads, archiveThreads.slice(0, 1));
+    const cancelled = show("turn-archive-2");
+    await answer(cancelled.id, asNewClient(spec, { actionId: "cancel" }), MEMBER);
+    assert.deepEqual(cancelled.message?.uiBlock?.archiveThreads, archiveThreads);
+  });
+
   await step("a malformed thread list never breaks a card", () => {
     const [first] = archiveThreads;
     for (const value of [

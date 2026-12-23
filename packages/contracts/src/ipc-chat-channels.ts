@@ -30,6 +30,17 @@ export function channelParallelLimit(channel: { parallelLimit?: number }): numbe
   return channel.parallelLimit ?? CHANNEL_PARALLEL_LIMIT;
 }
 export const CHANNEL_ASSIGNMENT_LIMIT = 8;
+export const CHANNEL_ASSIGNMENT_LIMIT_MAX = 64;
+export const CHANNEL_ASSIGNMENT_LIMIT_CHOICES = [8, 16, 32, CHANNEL_ASSIGNMENT_LIMIT_MAX];
+export const CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY = "channel-assignment-limit-v1";
+
+export function isChannelAssignmentLimit(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= CHANNEL_ASSIGNMENT_LIMIT_MAX;
+}
+
+export function channelAssignmentLimit(channel: { assignmentLimit?: number }): number {
+  return channel.assignmentLimit ?? CHANNEL_ASSIGNMENT_LIMIT;
+}
 export const CHANNEL_ASSIGNMENT_LIMIT_ERROR =
   "The automatic assignment limit was reached. Continue or reassign this task.";
 
@@ -109,6 +120,7 @@ export function withBrowserMember<T extends ChannelDraft>(channel: T): T {
 export interface Channel extends ChannelDraft {
   retryRule?: ChannelRetryRule;
   parallelLimit?: number;
+  assignmentLimit?: number;
   id: string;
   archived: boolean;
   revision: number;
@@ -228,6 +240,7 @@ export interface ChannelPage {
 export type ChannelCommand =
   | { type: "set-retry"; operationId: string; channelId: string; rule: ChannelRetryRule }
   | { type: "set-parallel-limit"; operationId: string; channelId: string; limit: number }
+  | { type: "set-assignment-limit"; operationId: string; channelId: string; limit: number }
   | { type: "retry-now" | "pause-retry"; operationId: string; channelId: string; taskId: string; revision: number }
   | {
       type: "save";
@@ -394,6 +407,7 @@ export function isChannel(value: unknown): value is Channel {
     isIdentifier(value.id) &&
     (value.retryRule === undefined || isChannelRetryRule(value.retryRule)) &&
     (value.parallelLimit === undefined || isChannelParallelLimit(value.parallelLimit)) &&
+    (value.assignmentLimit === undefined || isChannelAssignmentLimit(value.assignmentLimit)) &&
     typeof value.archived === "boolean" &&
     sequence(value.revision) &&
     isBoundedString(value.createdAt, 80) &&
@@ -664,6 +678,8 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
   if (value.type === "set-retry" && isChannelRetryRule(value.rule))
     return { ...common, type: value.type, rule: value.rule };
   if (value.type === "set-parallel-limit" && isChannelParallelLimit(value.limit))
+    return { ...common, type: value.type, limit: value.limit };
+  if (value.type === "set-assignment-limit" && isChannelAssignmentLimit(value.limit))
     return { ...common, type: value.type, limit: value.limit };
   if (
     (value.type === "retry-now" || value.type === "pause-retry") &&

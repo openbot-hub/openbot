@@ -156,6 +156,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "Permintaan kedaluwarsa",
   "extension.signIn.expiredBody": "Tidak ada jawaban dalam 5 menit. Tidak ada yang masuk.",
   "extension.signIn.rateLimited": "Terlalu banyak permintaan masuk. Coba lagi dalam {minutes} menit.",
+  "extension.signIn.appHint":
+    "Hanya aplikasi OpenBot dengan email yang Anda ketik yang menerima permintaan ini. Di OpenBot, periksa email di Pengaturan → Profil. Jika permintaan masuk ditunda di sana, klik Aktifkan kembali.",
   "extension.obsidian.open": "Buka obrolan",
   "extension.obsidian.ask": "Tanyakan tentang teks yang dipilih",
   "extension.obsidian.service": "URL layanan akun",

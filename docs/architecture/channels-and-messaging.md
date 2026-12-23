@@ -401,13 +401,19 @@ request is queued, running or waiting: another task made it post the same answer
 that root task is completed, a call is refused too, and the refusal gives the member's answer and the id of
 that task, because the caller's packet leaves the answer out. A call with that id in `dependencies` starts
 a later step, such as a deploy after a merge (#36362). After the member has completed such a step, more
-steps need no id. The packet of the step tells the member not to write its earlier answer again. The limit is eight automatic assignments per root request and, by default, two active assignments
+steps need no id. The packet of the step tells the member not to write its earlier answer again. By default, the limit is eight automatic assignments per root request and two active assignments
 per channel (`CHANNEL_PARALLEL_LIMIT`). A person who can chat with every member sets 1 to 8 for one
 channel in Channel settings > Agents at once (command `set-parallel-limit`, stored as
 `parallelLimit`). A higher limit starts queued work at once; a lower limit lets running work finish.
 A joined server has the setting with the optional `channel-parallel-limit-v1` capability.
+The same person sets the automatic assignments per root request for one channel in Channel
+settings > Handoffs per request (8, 16, 32 or 64; command `set-assignment-limit`, stored as
+`assignmentLimit`, 1 to 64 on the wire, capability `channel-assignment-limit-v1`). The next
+handoff reads the new limit; a stopped task stays stopped until a person continues it. **Continue
+for longer** on the stopped-task card saves a higher limit for the channel and then continues the
+tasks that the limit stopped (#4857).
 A follow-up from a person that continues a task sets the count of its root
-task to 0, as **Continue** does, so the agents get eight new assignments for the changed request (#27349).
+task to 0, as **Continue** does, so the agents get the full limit again for the changed request (#27349).
 A handoff or a routine request does not change the count.
 
 An agent can also give work to a channel from another conversation, such as its direct chat with
@@ -802,7 +808,7 @@ the capability only when its channel service is connected. When a host does not 
 client, a `channels-changed` event of the open channel reads the list and the page; an event of
 another channel reads only the list. The six channels the reader left last keep their page, so a
 visit shows it at once while the read brings it up to date; a change in such a channel drops its page.
-A stopped-task card names the owner and the start of the request, so several cards differ (#5413). For a run that the assignment limit stopped, the card compares the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and names the members that passed the work between them. Saved tasks and every host version keep that exact English. The mobile app still shows the English reason. The account API and Signal service add no channel storage or routing.
+A stopped-task card names the owner and the start of the request, so several cards differ (#5413). For a run that the assignment limit stopped, the card compares the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and shows the number of handoffs (`assignmentCount` of the root task). Saved tasks and every host version keep that exact English. The mobile app still shows the English reason. The account API and Signal service add no channel storage or routing.
 
 Mobile shows channels only on a host that advertises `channel-chats-v1`, and Delete and Restore only
 with `channel-delete-v1`, and Cancel task only with `channel-task-cancel-v1`. It uses the same host channel IDs and commands. The host database stores

@@ -80,11 +80,14 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     return proxy;
   };
 
-  const wrapGetter = <Owner extends typeof globalThis | HTMLIFrameElement, Key extends keyof Owner & string>(
+  const wrapGetter = <
+    Owner extends typeof globalThis | HTMLIFrameElement | PermissionStatus,
+    Key extends keyof Owner & string,
+  >(
     realm: typeof globalThis,
     owner: Owner,
     key: Key,
-    fix: (value: Owner[Key]) => Owner[Key],
+    fix: (value: Owner[Key], self: unknown) => Owner[Key],
   ): void => {
     const descriptor = Object.getOwnPropertyDescriptor(owner, key);
     const get = descriptor?.get;
@@ -97,7 +100,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
         removeTrapFrame(error);
         throw error;
       }
-      return fix(value);
+      return fix(value, self);
     });
     natives.set(wrapped, `get ${key}`);
     Object.defineProperty(owner, key, { ...descriptor, get: wrapped });
@@ -162,6 +165,53 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
       natives.set(silenced, name);
       Object.defineProperty(prototype, name, { ...descriptor, value: silenced });
     }
+  };
+
+  const mayAskForLocation = (target: typeof globalThis): boolean => {
+    const document: Document & { featurePolicy?: { allowsFeature(feature: string): boolean } } = target.document;
+    return target.isSecureContext && document.featurePolicy?.allowsFeature("geolocation") === true;
+  };
+
+  const reportUnansweredLocation = (target: typeof globalThis): void => {
+    if (!("PermissionStatus" in target) || !("Geolocation" in target)) return;
+    const permissionRefused = 1;
+    let refused = false;
+    const geolocation = target.Geolocation.prototype;
+    for (const name of ["getCurrentPosition", "watchPosition"] as const) {
+      const descriptor = Object.getOwnPropertyDescriptor(geolocation, name);
+      if (!descriptor || typeof descriptor.value !== "function") continue;
+      const request = nativeProxy(
+        target,
+        descriptor.value,
+        (method, self: unknown, args: Parameters<Geolocation["getCurrentPosition"]>) => {
+          const [, onError] = args;
+          const watched: typeof args = [...args];
+          if (args.length > 0 && (onError === undefined || onError === null || typeof onError === "function")) {
+            watched[1] = (error) => {
+              if (error.code === permissionRefused) refused = true;
+              onError?.(error);
+            };
+          }
+          try {
+            return method.apply(self, watched);
+          } catch (error) {
+            removeTrapFrame(error);
+            throw error;
+          }
+        },
+      );
+      natives.set(request, name);
+      Object.defineProperty(geolocation, name, { ...descriptor, value: request });
+    }
+    wrapGetter(target, target.PermissionStatus.prototype, "state", (state, self) =>
+      state === "denied" &&
+      !refused &&
+      self instanceof target.PermissionStatus &&
+      self.name === "geolocation" &&
+      mayAskForLocation(target)
+        ? "prompt"
+        : state,
+    );
   };
 
   const refusePromptDialogs = (target: typeof globalThis): void => {
@@ -409,6 +459,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
+    reportUnansweredLocation(target);
     pickFilesWithFileInput(target);
     if (onLinux) replaceSoftwareGpuName(target);
 

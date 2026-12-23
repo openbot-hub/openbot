@@ -1,10 +1,12 @@
-import type {
-  CreateRoutineInput,
-  Routine,
-  RoutineRun,
-  RoutineRunStatus,
-  UpdateRoutineInput,
+import {
+  type CreateRoutineInput,
+  latestTurnAnswer,
+  type Routine,
+  type RoutineRun,
+  type RoutineRunStatus,
+  type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
+import { isString } from "@openbot/contracts/runtime-values";
 import { readCommandResults } from "./database/database-core";
 import {
   databaseRow,
@@ -30,6 +32,10 @@ import { ROUTINE_TABLES } from "./routine-tables";
 
 function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
+}
+
+function nextAgentReportKey(agentId: string, turnId: string): string {
+  return `routine:next-agent-report:${agentId}:${turnId}`;
 }
 
 const HIDDEN_AGENT_ROUTINE_PAUSE_COMMAND_ID = "routine:hidden-agent-pause:v1";
@@ -183,6 +189,40 @@ export class AgentRoutineStore extends RoutineStore {
       ],
       () => true,
     );
+  }
+
+  hasNextAgent(run: RoutineRun, agentId: string): boolean {
+    return (
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM routine_flow_links
+         WHERE routine_id = ? AND from_agent_id = ? AND created_at <= ? LIMIT 1`,
+      ).get(run.routineId, agentId, run.createdAt) !== undefined
+    );
+  }
+
+  rememberNextAgentReport(run: RoutineRun, agentId: string, turnId: string, report: string): void {
+    const key = nextAgentReportKey(agentId, turnId);
+    this.database.deleteEventsAndReceipt(key);
+    this.database.dispatch(
+      key,
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.next-agent-report",
+          payload: { runId: run.id, turnId },
+        },
+      ],
+      () => report,
+    );
+  }
+
+  answerToHandOn(agentId: string, turnId: string): string | null {
+    const shown = latestTurnAnswer(this.database.readTurnAssistantMessages(agentId, turnId), turnId);
+    if (shown) return shown.text;
+    const report = this.database.commandResult(nextAgentReportKey(agentId, turnId));
+    return isString(report) ? report : null;
   }
 
   pendingRuns(): RoutineRun[] {
