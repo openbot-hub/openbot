@@ -26,7 +26,6 @@ import { TimeoutError, withTimeout } from "./with-timeout";
 const ACTION_POST_DISPATCH_TIMEOUT_MS = 10_000;
 const OPERATION_UNWIND_GRACE_MS = 1_000;
 const OPERATION_DEADLINE_BACKSTOP_MS = 250;
-const EVALUATION_DOCUMENT_LIMIT_MS = 3_000;
 const PAINT_NUDGE_FIRST_MS = 250;
 const PAINT_NUDGE_LONGEST_MS = 2_000;
 const PAINT_NUDGES_IN_FLIGHT = 2;
@@ -650,7 +649,7 @@ const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(func
   if (timeoutMs <= 0) return;
   yield* boundEngineOperation(
     tab,
-    tab.engine.settle(timeoutMs, startedAt, EVALUATION_DOCUMENT_LIMIT_MS),
+    tab.engine.settle(timeoutMs, startedAt),
     timeoutMs + OPERATION_DEADLINE_BACKSTOP_MS,
     "Browser evaluate settle timed out.",
     keepQueueBlocked,

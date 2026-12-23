@@ -3668,14 +3668,13 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     timeoutMs = ACTION_TIMEOUT_MS,
     since = Date.now(),
-    committedDocumentLimitMs?: number,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const deadline = Date.now() + timeoutMs;
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         while (true) {
           const navigationGeneration = this.#navigationGeneration;
-          if (this.#contents.isLoading()) yield* this.#waitForDocumentReady(deadline, committedDocumentLimitMs);
+          if (this.#contents.isLoading()) yield* this.#waitForDocumentReady(deadline);
           const [contexts] = yield* Effect.all(
             [
               watchDomAcrossTargets(send, this.#snapshotTargets(), Math.min(deadline - Date.now(), 1_500)),
@@ -3720,27 +3719,16 @@ export class BrowserCdpEngine {
     return this.#readyDocument === this.#documentGeneration || !this.#contents.isLoading();
   }
 
-  #waitForDocumentReady(
-    deadline: number,
-    committedDocumentLimitMs = Number.POSITIVE_INFINITY,
-  ): Effect.Effect<void, BrowserOperationError> {
+  #waitForDocumentReady(deadline: number): Effect.Effect<void, BrowserOperationError> {
     return Effect.gen({ self: this }, function* () {
       if (this.#documentReady() || this.#readyWaitTimedOutDocument === this.#documentGeneration) return;
-      while (true) {
-        yield* waitForDocumentSignal(
-          this.#contents,
-          Math.max(1, deadline - Date.now()),
-          () => this.#committedDocument === this.#documentGeneration || this.#documentReady(),
-        );
-        const documentGeneration = this.#documentGeneration;
-        const limit = Math.min(deadline - Date.now(), committedDocumentLimitMs);
-        const ready = yield* waitForDocumentSignal(this.#contents, Math.max(1, limit), () => this.#documentReady());
-        if (ready) return;
-        if (documentGeneration !== this.#documentGeneration && Date.now() < deadline) continue;
-        this.#readyWaitTimedOutDocument = documentGeneration;
-        yield* this.#waitForLoadingKeepingCommittedDocument(1);
-        return;
-      }
+      const documentGeneration = this.#documentGeneration;
+      const ready = yield* waitForDocumentSignal(this.#contents, Math.max(1, deadline - Date.now()), () =>
+        this.#documentReady(),
+      );
+      if (ready) return;
+      this.#readyWaitTimedOutDocument = documentGeneration;
+      yield* this.#waitForLoadingKeepingCommittedDocument(1);
     });
   }
 
@@ -4986,7 +4974,6 @@ const waitForDocumentSignal = Effect.fn("Browser.waitForDocumentSignal")(
       let timer: NodeJS.Timeout | undefined;
       const cleanup = () => {
         clearTimeout(timer);
-        contents.off("did-navigate", check);
         contents.off("dom-ready", check);
         contents.off("did-stop-loading", check);
         contents.off("destroyed", closed);
@@ -5000,7 +4987,6 @@ const waitForDocumentSignal = Effect.fn("Browser.waitForDocumentSignal")(
         if (contents.isDestroyed() || ready()) finish(true);
       };
       timer = setTimeout(() => finish(false), timeoutMs);
-      contents.on("did-navigate", check);
       contents.on("dom-ready", check);
       contents.on("did-stop-loading", check);
       contents.once("destroyed", closed);

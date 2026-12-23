@@ -42,6 +42,11 @@ const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/late-rows.js") {
+    response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    setTimeout(() => response.end(`document.querySelector("main").innerHTML = '<p id="rows">Order 1</p>';`), 5_000);
+    return;
+  }
   if (url.pathname === "/slow-instances") {
     setTimeout(() => response.end("Instances: vm-1, vm-2"), 2_500);
     return;
@@ -692,6 +697,7 @@ async function main(): Promise<void> {
     const loadingEvaluate = await call("evaluate", {
       tabId: settleTab.id,
       expression: "(window.evaluations = (window.evaluations ?? 0) + 1, document.title)",
+      timeoutMs: 3_000,
     });
     const loadingEvaluateMs = Date.now() - loadingEvaluateStarted;
     measurements.loadingEvaluateMs = loadingEvaluateMs;
@@ -731,10 +737,19 @@ async function main(): Promise<void> {
     const moving = await call("evaluate", {
       tabId: settleTab.id,
       expression: '(setTimeout(() => (location.href = "/slow-instances"), 1500), document.title)',
+      timeoutMs: 6_000,
     });
     assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${text(moving)}`);
     const moved = JSON.parse(text(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })));
     assert.equal(moved, "/slow-instances", "The wait for a loading page stopped the navigation that the page started.");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
+    const followed = await runScript({
+      tabId: settleTab.id,
+      finalSnapshot: false,
+      script: `await evaluate(() => { location.href = "/late-rows"; return true; });
+        return await evaluate(() => document.querySelector("#rows").textContent);`,
+    });
+    assert.equal(followed.outcome.value, "Order 1", `A script step read an unfinished page: ${followed.outcome.error}`);
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
     const leaving = await call("evaluate", {
       tabId: settleTab.id,
@@ -754,6 +769,7 @@ async function main(): Promise<void> {
       "evaluate-keeps-page-loading",
       "evaluate-waits-once-per-loading-document",
       "evaluate-keeps-navigation-started-while-loading",
+      "evaluate-waits-for-the-page-that-it-opens",
       "evaluate-stops-uncommitted-navigation",
       "script-evaluate-while-page-loads",
     );
@@ -1036,6 +1052,8 @@ const PAGES: Record<string, string> = {
         document.querySelector("main").innerHTML = "<button type='button'>Loaded</button>";
       }, 1200);
     </script>`,
+  "/late-rows": `<!doctype html><meta charset="utf-8"><title>Orders</title>
+    <main>Starting</main><script defer src="/late-rows.js"></script>`,
   "/pending-script": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <main>New message</main><script defer src="/stalled-image"></script>`,
   "/slow-console": `<!doctype html><meta charset="utf-8"><title>Console</title>
