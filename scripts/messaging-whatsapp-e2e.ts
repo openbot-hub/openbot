@@ -781,6 +781,30 @@ async function run() {
       return { error: failed.error, savedVersionUsed: declined };
     });
 
+    await step(
+      "link after an app update: a newer version in the app replaces an older saved one (#27365)",
+      async () => {
+        const bundled = DEFAULT_CONNECTION_CONFIG.version;
+        const older: WAVersion = [bundled[0], bundled[1], bundled[2] - 1];
+        writeFileSync(join(whatsappRoot, "web-version.json"), JSON.stringify(older));
+        phone.declinedVersion = older.join(".");
+        const before = phone.sockets.length;
+        try {
+          await runCauseEffect(
+            messaging.startWhatsAppLink(parseStartWhatsAppLinkInput({ method: "qr", ownNumber: true })),
+          );
+          await linkState(messaging, (state) => state.qr !== null, "a QR code with the version in the app");
+          const versions = phone.sockets.slice(before).map((socket) => socket.config.version?.join("."));
+          assert.deepEqual(versions, [bundled.join(".")], "The link used the older saved version.");
+          assert.equal(readFileSync(join(whatsappRoot, "web-version.json"), "utf8"), JSON.stringify(bundled));
+          return { saved: older.join("."), versions };
+        } finally {
+          phone.declinedVersion = null;
+          await runCauseEffect(messaging.cancelWhatsAppLink());
+        }
+      },
+    );
+
     await reactionStep("link by QR code: the scan pairs, WhatsApp restarts, and the number connects", async () => {
       assert.throws(() => parseStartWhatsAppLinkInput({ method: "code", phoneNumber: "12", ownNumber: true }));
       const started = await runCauseEffect(

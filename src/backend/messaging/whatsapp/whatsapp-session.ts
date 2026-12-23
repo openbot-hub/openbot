@@ -564,12 +564,13 @@ export class WhatsAppSession {
 
   async #waVersion(): Promise<WAVersion> {
     if (this.#version) return this.#version;
-    const cached = newestVersion(
+    const fallback = newestVersion(
+      DEFAULT_CONNECTION_CONFIG.version,
       parseVersion(this.#store.getMeta(VERSION_META)),
       parseVersion(this.#versionMemory?.read()),
     );
     const fetched = await this.#fetchVersion(VERSION_TIMEOUT_MS).catch(() => null);
-    const version = fetched ?? cached ?? DEFAULT_CONNECTION_CONFIG.version;
+    const version = fetched ?? fallback;
     this.#version = version;
     if (fetched && this.#started) this.#store.setMeta(VERSION_META, JSON.stringify(version));
     return version;
@@ -774,9 +775,10 @@ function compareVersions(first: WAVersion, second: WAVersion): number {
   return 0;
 }
 
-function newestVersion(first: WAVersion | null, second: WAVersion | null): WAVersion | null {
-  if (!first || !second) return first ?? second;
-  return compareVersions(first, second) >= 0 ? first : second;
+function newestVersion(bundled: WAVersion, ...saved: Array<WAVersion | null>): WAVersion {
+  let newest = bundled;
+  for (const version of saved) if (version && compareVersions(version, newest) > 0) newest = version;
+  return newest;
 }
 
 function parseVersion(text: string | undefined): WAVersion | null {
