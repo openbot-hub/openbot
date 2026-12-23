@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
@@ -624,6 +624,8 @@ async function runUnsigned(): Promise<UnsignedCase> {
     host.gateway.reportSignInFailure("codex", saved().name, "sign-in notice");
     await notice.promise;
     const search = await runCauseEffect(host.gateway.inspect(saved()));
+    const connector = { ...saved(), id: GITHUB_CONNECTOR_MCP_SERVER_ID };
+    check(entry, !host.gateway.awaitsSignIn(connector), "the GitHub connector at the same address waits for a sign-in");
     const call = await runCauseEffect(host.gateway.callTool(saved(), "text_to_speech", {}, "agent-a", "chat-a"));
     check(
       entry,

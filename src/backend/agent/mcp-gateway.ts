@@ -317,7 +317,10 @@ export class McpGateway {
 
   #withheld(config: McpServerConfig): boolean {
     return (
-      config.transport === "http" && !hasMcpCredentialHeader(config) && this.#oauth?.asksForSignIn(config.url) === true
+      config.transport === "http" &&
+      config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID &&
+      !hasMcpCredentialHeader(config) &&
+      this.#oauth?.asksForSignIn(config.url) === true
     );
   }
 
