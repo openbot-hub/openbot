@@ -79,6 +79,10 @@ export const messages = {
   "browser.liveView.dialog.page": "رسالة من هذه الصفحة",
   "browser.liveView.dialog.waiting": "تنتظر الصفحة إجابتك.",
   "browser.liveView.dialog.ok": "حسنًا",
+  "browser.liveView.files.site": "الرفع إلى {site}",
+  "browser.liveView.files.page": "الرفع إلى هذه الصفحة",
+  "browser.liveView.files.choose": "اختيار من هذا الكمبيوتر…",
+  "browser.liveView.files.failed": "تعذرت إضافة الملفات إلى هذه الصفحة. حاول مرة أخرى.",
   "browser.previews.label": "معاينات المتصفح",
   "browser.previews.resize": "تغيير حجم اللوحة اليمنى",
   "browser.previews.empty": "لا علامات تبويب",
@@ -311,7 +315,11 @@ export const messages = {
   "browser.location.block": "حظر",
   "browser.location.allow": "سماح",
   "browser.location.allowAlways": "السماح دائمًا",
-  "browser.location.unavailable": "تعذر الحصول على موقع هذا الجهاز.",
+  "browser.location.retry": "تعذر الحصول على موقع هذا الجهاز. انقر على سماح للمحاولة مرة أخرى، أو انقر على حظر.",
+  "browser.location.denied":
+    "لم يشارك هذا الجهاز موقعه. شغّل الموقع لـ OpenBot في إعدادات هذا الجهاز أو المتصفح، ثم انقر على سماح مرة أخرى. لإيقاف الطلب، انقر على حظر.",
+  "browser.location.deniedMac":
+    "لم يشارك جهاز Mac هذا موقعه. افتح إعدادات النظام > الخصوصية والأمن > خدمات الموقع، وشغّل خدمات الموقع وOpenBot، ثم انقر على سماح مرة أخرى. لإيقاف الطلب، انقر على حظر.",
   "browser.location.answerFailed": "تعذر الرد على طلب الموقع.",
   "browser.elementNotes.pick": "التعليق على العناصر",
   "browser.elementNotes.list": "ملاحظات على عناصر الصفحة",
