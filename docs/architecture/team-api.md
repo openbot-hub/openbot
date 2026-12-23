@@ -273,9 +273,11 @@ The list gets its final position before the screen draws it: the rows are measur
 step that creates the list. So a chat never opens hidden, and nothing fades in. The patch of
 `@legendapp/list` does this (`placesBeforeDrawing`). `use-list-placement.ts` creates the list again when all
 rows are replaced or when the chat goes to another message, and `chat-list-stage.tsx` shows the old rows
-until the new list is ready. A flexible space above the first row (`startSpace`) takes size changes of rows
+until the new list is ready. This includes a first unread message that is known only after the first drawing,
+if the reader did not move the list and the new rows do not show that message. A flexible space above the first row (`startSpace`) takes size changes of rows
 above the viewport, because a native scroll correction can show one wrong frame. The space goes away when
-the reader comes near the first row. On Android the first drawing uses scroll offset 0, because Android
+the reader comes near the first row. A scroll without a finger, such as a tap on the iPhone status bar, stops
+at the first row. On Android the first drawing uses scroll offset 0, because Android
 applies a scroll offset before the new layout. A size change of one pixel or less is ignored: it comes from
 the rounding to whole pixels, and with `startSpace` it would start a new layout on every frame.
 

@@ -9,6 +9,8 @@ interface PlacementInput {
   focusId: string | null;
   focusUnread: boolean;
   focusIndex: number;
+  readerMoved: boolean;
+  showsArrivals: boolean;
 }
 
 interface Placement {
@@ -20,13 +22,26 @@ interface Placement {
 
 interface Drawn extends PlacementInput {
   placement: Placement;
+  firstArrivalId: string | null;
+}
+
+function arrivalOf(drawn: Drawn, next: PlacementInput) {
+  return next.showsArrivals && drawn.rows !== next.rows ? firstAddedRow(drawn.rows, next.rows) : null;
+}
+
+function arrivalShowsFocus(drawn: Drawn, next: PlacementInput): boolean {
+  const arrivalId = drawn.firstArrivalId ?? arrivalOf(drawn, next)?.id;
+  const lastRowBefore = arrivalId === undefined ? -1 : next.rows.findIndex((row) => row.id === arrivalId) - 1;
+  return lastRowBefore >= 0 && next.focusIndex >= lastRowBefore;
 }
 
 function needsPlacement(drawn: Drawn, next: PlacementInput): boolean {
   if (drawn.conversationKey !== next.conversationKey || drawn.requested !== next.requested) return true;
   if (drawn.rows.length === 0) return next.rows.length > 0;
   if (rowsReplaced(drawn.rows, next.rows)) return true;
-  return !next.focusUnread && next.focusId !== null && next.focusId !== drawn.placement.focusId;
+  if (next.focusId === null || next.focusId === drawn.placement.focusId) return false;
+  if (!next.focusUnread) return true;
+  return drawn.placement.focusId === null && !next.readerMoved && !arrivalShowsFocus(drawn, next);
 }
 
 function nextPlacement(drawn: Drawn | null, next: PlacementInput): Placement {
@@ -44,10 +59,10 @@ function nextPlacement(drawn: Drawn | null, next: PlacementInput): Placement {
 export function useListPlacement(input: PlacementInput) {
   const drawn = useRef<Drawn | null>(null);
   const placement = nextPlacement(drawn.current, input);
-  const previousRows = drawn.current?.placement === placement ? drawn.current.rows : null;
-  const added = previousRows && previousRows !== input.rows ? firstAddedRow(previousRows, input.rows) : null;
+  const previous = drawn.current?.placement === placement ? drawn.current : null;
+  const arrival = previous ? arrivalOf(previous, input) : null;
   useLayoutEffect(() => {
-    drawn.current = { ...input, placement };
+    drawn.current = { ...input, placement, firstArrivalId: previous?.firstArrivalId ?? arrival?.id ?? null };
   });
-  return { placement, added };
+  return { placement, arrival };
 }

@@ -169,7 +169,8 @@ export async function loadNewestAgentTasks(
   load: () => Promise<AgentTasksSnapshot>,
   loadBranches?: () => Promise<AgentThreadBranchLink[]>,
 ): Promise<AgentTasksSnapshot> {
-  const before = queryClient.getQueryState(queryKey)?.dataUpdateCount;
+  const known = queryClient.getQueryState<AgentTasksSnapshot>(queryKey);
+  const before = known?.dataUpdateCount;
   const loading = load();
   let branches = loadBranches?.();
   void branches?.catch(() => undefined);
@@ -179,11 +180,12 @@ export async function loadNewestAgentTasks(
     return stored?.data && stored.dataUpdateCount !== before ? stored.data : fetched;
   };
   if (!loadBranches || !branches) return latest();
-  let listed = fetched;
+  let listed = known?.data;
   for (;;) {
     const links = await branches;
     const current = latest();
-    if (current === listed || !hasAddedTasks(listed, current)) return withAgentThreadBranches(current, links);
+    const linksCoverTasks = listed ? !hasAddedTasks(listed, current) : current === fetched;
+    if (linksCoverTasks) return withAgentThreadBranches(current, links);
     listed = current;
     branches = loadBranches();
   }

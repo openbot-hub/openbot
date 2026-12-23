@@ -2328,13 +2328,15 @@ export const ChatMessageList = memo(function ChatMessageList({
   const canLoadOlder = online && hasOlder && !olderLoading;
   useFoldScrollAnchor(motion.listRef);
   const focusId = historyState === "ready" && focusIndex >= 0 ? (rows[focusIndex]?.id ?? null) : null;
-  const { placement, added } = useListPlacement({
+  const { placement, arrival } = useListPlacement({
     conversationKey,
     rows,
     requested: motion.latestGeneration,
     focusId,
     focusUnread,
     focusIndex,
+    readerMoved: motion.readerMoved,
+    showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
   });
   const { startPlacement, settleFocus, endOpeningFollow } = motion;
   const [placedKey, setPlacedKey] = useState<string | null>(null);
@@ -2355,7 +2357,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   }, [focusId, focusUnread, listPlaced, opensAtFocus, focusHandlers]);
   const unreadRowMissing =
     focusUnread && !focusPending && Boolean(focusMessageId) && historyState === "ready" && focusIndex < 0;
-  const shownWithoutUnread = focusUnread && !focusId && motion.historyVisible && (!online || motion.userScrolled);
+  const shownWithoutUnread = focusUnread && !focusId && motion.historyVisible && (!online || motion.readerMoved);
   useEffect(() => {
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
@@ -2970,7 +2972,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     [firstRowId, listRef],
   );
   const { followsOpening } = motion;
-  const arrival = historyVisible && (watchesArrivals || catchingUp) ? added : null;
   const followsEnd = motion.followsEnd && !(arrival && followsOpening);
   useLayoutEffect(() => {
     if (!arrival || followsEnd) return;

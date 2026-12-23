@@ -331,7 +331,15 @@ diff --git a/react-native.js b/react-native.js
        const follow = state.props.maintainScrollAtEnd;
        const shouldMaintainEnd = follow && !follow.animated && (dataChanged ? shouldMaintainScrollAtEndOnDataChange(state) : adjustmentSource === "item-size" ? follow.onItemLayout : adjustmentSource === "layout" && follow.onLayout) && state.didFinishInitialScroll && !state.isDragging && state.userScrollContentSize === void 0 && !state.visibleContentAnchor && !state.scrollingTo && !((_a5 = ctx.scrollRequestTracker) == null ? void 0 : _a5.isWaitingToRun()) && peek$(ctx, "isFollowingEnd");
        if (shouldMaintainEnd) {
-@@ -2544,6 +2571,11 @@ function doMaintainScrollAtEnd(ctx, options) {
+@@ -2258,6 +2285,7 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
+   state.scrollPrevTime = state.scrollTime;
+   state.scroll = newScroll;
+   state.scrollTime = currentTime;
++  if (options == null ? void 0 : options.fromNativeScrollEvent) stopAtStart(ctx);
+   const previousComparableScroll = Platform.OS === "web" && (options == null ? void 0 : options.fromNativeScrollEvent) && newScroll < prevScroll ? Math.min(prevScroll, (_c = (_b = (_a4 = state.refScroller.current) == null ? void 0 : _a4.getMaxScrollOffset) == null ? void 0 : _b.call(_a4)) != null ? _c : prevScroll) : prevScroll;
+   const scrollDelta = Math.abs(newScroll - prevScroll);
+   const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && (Platform.OS !== "web" || !hasActiveInitialScroll(state) && Math.abs(newScroll - previousComparableScroll) > 0.1) && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
+@@ -2544,6 +2572,11 @@ function doMaintainScrollAtEnd(ctx, options) {
      return false;
    }
    state.pendingMaintainScrollAtEnd = false;
@@ -343,7 +351,7 @@ diff --git a/react-native.js b/react-native.js
    const contentSize = getContentSize(ctx);
    if (contentSize < state.scrollLength) {
      state.scroll = clampScrollOffset(ctx, 0);
-@@ -3155,6 +3187,9 @@ function checkAllSizesKnown(state, start, end) {
+@@ -3155,6 +3188,9 @@ function checkAllSizesKnown(state, start, end) {
  var DEFAULT_BOOTSTRAP_REVEAL_EPSILON = 1;
  var DEFAULT_BOOTSTRAP_REVEAL_MAX_FRAMES = 8;
  var DEFAULT_BOOTSTRAP_REVEAL_MAX_PASSES = 24;
@@ -353,7 +361,7 @@ diff --git a/react-native.js b/react-native.js
  var BOOTSTRAP_REVEAL_ABORT_WARNING = "LegendList bootstrap initial scroll aborted after exceeding convergence bounds.";
  function getBootstrapInitialScrollSession(state) {
    var _a4;
-@@ -3245,6 +3280,10 @@ function startBootstrapInitialScrollSession(state, options) {
+@@ -3245,6 +3281,10 @@ function startBootstrapInitialScrollSession(state, options) {
    });
  }
  function queueBootstrapInitialScrollReevaluation(state) {
@@ -364,7 +372,7 @@ diff --git a/react-native.js b/react-native.js
    requestAnimationFrame(() => {
      var _a4;
      if (!state.isUnmounted && getBootstrapInitialScrollSession(state)) {
-@@ -3573,6 +3612,106 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
+@@ -3573,6 +3613,113 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
      }
    }
  }
@@ -447,6 +455,7 @@ diff --git a/react-native.js b/react-native.js
 +  predictOpeningEndInset(ctx);
 +  state.openingEndInset = getContentInsetEnd(ctx);
 +  set$(ctx, "openingSpace", state.openingEndInset);
++  reportSkippedOpeningInset(ctx);
 +}
 +function clearOpeningSpace(ctx) {
 +  const { state } = ctx;
@@ -454,6 +463,12 @@ diff --git a/react-native.js b/react-native.js
 +  state.openingEndInset = void 0;
 +  state.scheduledWork.cancel("openingSpace");
 +  set$(ctx, "openingSpace", 0);
++  reportSkippedOpeningInset(ctx);
++}
++function reportSkippedOpeningInset(ctx) {
++  const report = ctx.state.reportSkippedOpeningInset;
++  ctx.state.reportSkippedOpeningInset = void 0;
++  report == null ? void 0 : report();
 +}
 +function releaseOpeningSpace(ctx, inset) {
 +  const { state } = ctx;
@@ -471,7 +486,7 @@ diff --git a/react-native.js b/react-native.js
  function evaluateBootstrapInitialScroll(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -3585,6 +3724,7 @@ function evaluateBootstrapInitialScroll(ctx) {
+@@ -3585,6 +3732,7 @@ function evaluateBootstrapInitialScroll(ctx) {
    if (abortBootstrapRevealIfNeeded(ctx, bootstrapInitialScroll)) {
      return;
    }
@@ -479,7 +494,7 @@ diff --git a/react-native.js b/react-native.js
    if (initialScroll.index !== void 0 && state.startBuffered >= 0 && state.endBuffered >= 0 && initialScroll.index >= state.startBuffered && initialScroll.index <= state.endBuffered) {
      bootstrapInitialScroll.targetIndexSeed = void 0;
    }
-@@ -3626,6 +3766,10 @@ function evaluateBootstrapInitialScroll(ctx) {
+@@ -3626,6 +3774,10 @@ function evaluateBootstrapInitialScroll(ctx) {
      queueBootstrapInitialScrollReevaluation(state);
      return;
    }
@@ -490,7 +505,7 @@ diff --git a/react-native.js b/react-native.js
    if (Platform.OS !== "web" && Platform.OS !== "android" && Math.abs(bootstrapInitialScroll.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedBootstrapInitialScrollOffset(state) - resolvedOffset) <= 1) {
      finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
    } else {
-@@ -4001,7 +4145,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
+@@ -4001,7 +4153,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
  }
  function handleInitialScrollLayoutReady(ctx) {
    var _a4;
@@ -499,29 +514,29 @@ diff --git a/react-native.js b/react-native.js
      return;
    }
    const runScroll = () => advanceCurrentInitialScrollSession(ctx, { forceScroll: true });
-@@ -5001,6 +5145,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
+@@ -5001,6 +5153,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
    visibleRange.endBuffered = endBuffered;
    finishRange(ctx, visibleRange, scrollLength, viewability);
  }
 +function collapseStartSpaceNearStart(ctx) {
 +  const { state } = ctx;
 +  const space = getStartSpace(ctx);
-+  const isUserScroll = state.isDragging || state.isMomentumScrolling;
-+  const isStatusBarScroll = Platform.OS === "ios" && !isUserScroll && !state.scrollingTo && state.scroll < state.scrollPrev - 1;
-+  if (space <= 0 || !isUserScroll && !isStatusBarScroll) return;
++  if (space <= 0 || !state.isDragging && !state.isMomentumScrolling) return;
 +  if (state.startBuffered !== 0 || getDistanceFromStart(ctx) > state.scrollLength) return;
 +  set$(ctx, "startSpace", 0);
 +  requestAdjust(ctx, -space, "item-size");
-+  if (isStatusBarScroll) {
-+    afterFrames(1, () => {
-+      if (!state.isUnmounted && state.refScroller.current) state.refScroller.current.scrollTo({ animated: true, x: 0, y: 0 });
-+    });
-+  }
++}
++function stopAtStart(ctx) {
++  const { state } = ctx;
++  if (state.isDragging || state.isMomentumScrolling || state.scrollingTo || !state.refScroller.current) return;
++  const space = getStartSpace(ctx);
++  if (space <= 0 || getDistanceFromStart(ctx) >= -1) return;
++  state.refScroller.current.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, space - getContentInsetTop(ctx)) });
 +}
  function schedulePendingDataChangeLayout(ctx) {
    const state = ctx.state;
    state.scheduledWork.microtask(() => {
-@@ -5053,7 +5212,7 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5053,7 +5220,7 @@ function calculateItemsInView(ctx, params = {}) {
      const includeContentContainerMinSize = Platform.OS === "web" || !isHorizontalRTL(state);
      let totalSize = getContentSize(ctx, includeContentContainerMinSize);
      let changedContainerIds;
@@ -530,7 +545,7 @@ diff --git a/react-native.js b/react-native.js
      const numColumns = peek$(ctx, "numColumns");
      const speed = (_b = params.scrollVelocity) != null ? _b : getScrollVelocity(state);
      const scrollExtra = 0;
-@@ -5074,8 +5233,9 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5074,8 +5241,9 @@ function calculateItemsInView(ctx, params = {}) {
        nativeScrollState = nextScrollState;
        scrollAdjustPending = (_a5 = peek$(ctx, "scrollAdjustPending")) != null ? _a5 : 0;
        scroll = getItemSpaceOffset(ctx, nextScrollState + scrollExtra, scrollAdjustPending, topPad);
@@ -542,7 +557,7 @@ diff --git a/react-native.js b/react-native.js
        }
      };
      updateScroll2(scrollState);
-@@ -5191,8 +5351,11 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5191,8 +5359,11 @@ function calculateItemsInView(ctx, params = {}) {
      const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
      checkMVCP == null ? void 0 : checkMVCP();
      const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
@@ -556,7 +571,7 @@ diff --git a/react-native.js b/react-native.js
        updateScrollRange();
      }
      if (dataChanged) {
-@@ -5515,10 +5678,36 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5515,10 +5686,36 @@ function calculateItemsInView(ctx, params = {}) {
      }
      finishRange(ctx, visibleRange, scrollLength, viewability, phase, finishSticky);
    });
@@ -593,7 +608,7 @@ diff --git a/react-native.js b/react-native.js
  function maybeUpdateAnchoredEndSpace(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -5570,6 +5759,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
+@@ -5570,6 +5767,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
    state.anchoredEndSpacePendingReady = !isReady;
    if (canApplySizeChange && didSizeChange) {
      set$(ctx, "anchoredEndSpaceSize", nextSize);
@@ -606,7 +621,7 @@ diff --git a/react-native.js b/react-native.js
      (_a4 = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onSizeChanged) == null ? void 0 : _a4.call(anchoredEndSpace, nextSize);
    }
    if (canApplySizeChange && didEffectiveSizeChange) {
-@@ -5587,7 +5782,8 @@ var PixelRatio = ReactNative.PixelRatio;
+@@ -5587,7 +5790,8 @@ var PixelRatio = ReactNative.PixelRatio;
  
  // src/utils/layoutMeasurement.ts
  var FLOATING_POINT_SLACK = 0.01;
@@ -616,7 +631,7 @@ diff --git a/react-native.js b/react-native.js
  function isWithinEpsilon(delta) {
    return Math.abs(delta) <= NATIVE_LAYOUT_MEASUREMENT_EPSILON;
  }
-@@ -5644,6 +5840,7 @@ function batchItemSizeUpdates(runUpdates) {
+@@ -5644,6 +5848,7 @@ function batchItemSizeUpdates(runUpdates) {
  }
  function mergeItemSizeUpdateResult(result, next) {
    result.didChange || (result.didChange = next.didChange);
@@ -624,7 +639,7 @@ diff --git a/react-native.js b/react-native.js
    result.didMeasureUserScrollAnchorResetItem || (result.didMeasureUserScrollAnchorResetItem = next.didMeasureUserScrollAnchorResetItem);
    result.needsRecalculate || (result.needsRecalculate = next.needsRecalculate);
    result.shouldMaintainScrollAtEnd || (result.shouldMaintainScrollAtEnd = next.shouldMaintainScrollAtEnd);
-@@ -5679,6 +5876,8 @@ function flushItemSizeUpdates(ctx, result) {
+@@ -5679,6 +5884,8 @@ function flushItemSizeUpdates(ctx, result) {
    if (result.didChange) {
      maybeUpdateAnchoredEndSpace(ctx);
      checkThresholds(ctx);
@@ -633,7 +648,7 @@ diff --git a/react-native.js b/react-native.js
    }
    if (result.shouldMaintainScrollAtEnd && Platform.OS !== "web") {
      doMaintainScrollAtEnd(ctx, { immediate: true });
-@@ -5793,6 +5992,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -5793,6 +6000,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      const canMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout) || wasPendingEndMeasurement || !!state.pendingMaintainScrollAtEnd);
      return {
        didChange: diff !== 0,
@@ -641,7 +656,7 @@ diff --git a/react-native.js b/react-native.js
        didMeasureUserScrollAnchorResetItem,
        needsRecalculate,
        shouldMaintainScrollAtEnd: canMaintainScrollAtEnd
-@@ -5800,6 +6000,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -5800,6 +6008,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    }
    return {
      didChange: diff !== 0,
@@ -649,7 +664,7 @@ diff --git a/react-native.js b/react-native.js
      didMeasureUserScrollAnchorResetItem
    };
  }
-@@ -6885,11 +7086,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+@@ -6885,11 +7094,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
    const animatedSize = useValue$("totalSize");
    const minSize = useCommittedMinSize();
    const size = isFabric && !ctx.state.props.anchoredEndSpace ? minSize : animatedSize;
@@ -664,7 +679,7 @@ diff --git a/react-native.js b/react-native.js
    ]);
    const showEstimatedItems = !!ctx.state.hasEstimatedInitialLayout && !hasActiveInitialScroll(ctx.state);
    const canShowItems = !!readyToRender || showEstimatedItems;
-@@ -6931,7 +7133,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+@@ -6931,7 +7141,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
          committedSize: rowsExtent + footerExtent,
          contentAlignItems: ctx.state.props.contentContainerAlignItems,
          contentRowGap,
@@ -674,7 +689,7 @@ diff --git a/react-native.js b/react-native.js
        },
        layer
      );
-@@ -6992,6 +7195,10 @@ function getAutoOtherAxisStyle({
+@@ -6992,6 +7203,10 @@ function getAutoOtherAxisStyle({
    }
    return horizontal ? { height: otherAxisSize } : { width: otherAxisSize };
  }
@@ -685,7 +700,7 @@ diff --git a/react-native.js b/react-native.js
  function ScrollAdjust() {
    var _a4;
    const ctx = useStateContext();
-@@ -7302,6 +7509,7 @@ var ListComponent = typedMemo(function ListComponent2({
+@@ -7302,6 +7517,7 @@ var ListComponent = typedMemo(function ListComponent2({
        style: autoOtherAxisStyle ? [autoOtherAxisStyle, style] : style
      },
      Platform.OS !== "web" && /* @__PURE__ */ React2__namespace.createElement(ScrollAdjust, null),
@@ -693,12 +708,14 @@ diff --git a/react-native.js b/react-native.js
      ListHeaderComponent && /* @__PURE__ */ React2__namespace.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
      ListEmptyComponent && getComponent(ListEmptyComponent),
      shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React2__namespace.createElement(AlignItemsAtEndSpacer, { horizontal }),
-@@ -8554,8 +8762,11 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8554,8 +8770,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      (_b = state.triggerCalculateItemsInView) == null ? void 0 : _b.call(state, { doMVCP: mode === "sizes", forceFullItemPositions: true });
    };
    const reportContentInset = (inset, follow = true) => {
 -    const didChange = setContentInsetOverride(ctx, inset);
-+    if (state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
++    const isBelowOpeningInset = state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1);
++    state.reportSkippedOpeningInset = isBelowOpeningInset ? () => reportContentInset(inset, follow) : void 0;
++    if (isBelowOpeningInset) return;
 +    const didChange = setContentInsetOverride(ctx, inset) || !!state.awaitsPredictedInsetReport;
 +    releaseOpeningSpace(ctx, inset);
      updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
@@ -706,7 +723,7 @@ diff --git a/react-native.js b/react-native.js
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
-@@ -8626,9 +8837,14 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8626,9 +8847,14 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
        sizes: state.sizesKnown,
        start: state.startNoBuffer,
@@ -722,7 +739,7 @@ diff --git a/react-native.js b/react-native.js
      reportContentInsetForScrollInternal: (inset) => reportContentInset(inset, false),
      reportViewabilityInsetEndInternal: (inset) => {
        var _a4;
-@@ -9037,7 +9253,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9037,7 +9263,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
    const {
      anchoredEndSpaceOwnerInternal,
      contentExtentComponentInternal,
@@ -732,7 +749,7 @@ diff --git a/react-native.js b/react-native.js
      positionComponentInternal,
      stickyPositionComponentInternal,
      ...restProps
-@@ -9183,6 +9401,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9183,6 +9411,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
          nativeMarginTop: 0,
          pendingDataComparison: void 0,
          pendingNativeMVCPAdjust: void 0,
@@ -740,7 +757,7 @@ diff --git a/react-native.js b/react-native.js
          positionRecalculationStartIndex: 0,
          positions: [],
          props: {},
-@@ -9288,6 +9507,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9288,6 +9517,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize,
      getFixedItemSize: useWrapIfItem(getFixedItemSize),
      getItemType: wrappedGetItemType,
@@ -748,7 +765,7 @@ diff --git a/react-native.js b/react-native.js
      hasExternalScroll,
      hasItemLayoutAnimationInternal,
      hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,
-@@ -9379,15 +9599,29 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9379,15 +9609,29 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
        true
      );
    }
@@ -866,7 +883,15 @@ diff --git a/react-native.mjs b/react-native.mjs
        const follow = state.props.maintainScrollAtEnd;
        const shouldMaintainEnd = follow && !follow.animated && (dataChanged ? shouldMaintainScrollAtEndOnDataChange(state) : adjustmentSource === "item-size" ? follow.onItemLayout : adjustmentSource === "layout" && follow.onLayout) && state.didFinishInitialScroll && !state.isDragging && state.userScrollContentSize === void 0 && !state.visibleContentAnchor && !state.scrollingTo && !((_a5 = ctx.scrollRequestTracker) == null ? void 0 : _a5.isWaitingToRun()) && peek$(ctx, "isFollowingEnd");
        if (shouldMaintainEnd) {
-@@ -2523,6 +2550,11 @@ function doMaintainScrollAtEnd(ctx, options) {
+@@ -2237,6 +2264,7 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
+   state.scrollPrevTime = state.scrollTime;
+   state.scroll = newScroll;
+   state.scrollTime = currentTime;
++  if (options == null ? void 0 : options.fromNativeScrollEvent) stopAtStart(ctx);
+   const previousComparableScroll = Platform.OS === "web" && (options == null ? void 0 : options.fromNativeScrollEvent) && newScroll < prevScroll ? Math.min(prevScroll, (_c = (_b = (_a4 = state.refScroller.current) == null ? void 0 : _a4.getMaxScrollOffset) == null ? void 0 : _b.call(_a4)) != null ? _c : prevScroll) : prevScroll;
+   const scrollDelta = Math.abs(newScroll - prevScroll);
+   const isUserScrollEvent = !!(options == null ? void 0 : options.fromNativeScrollEvent) && scrollDelta > 0.1 && (Platform.OS !== "web" || !hasActiveInitialScroll(state) && Math.abs(newScroll - previousComparableScroll) > 0.1) && !adjustChanged && scrollingTo === void 0 && !state.pendingNativeMVCPAdjust;
+@@ -2523,6 +2551,11 @@ function doMaintainScrollAtEnd(ctx, options) {
      return false;
    }
    state.pendingMaintainScrollAtEnd = false;
@@ -878,7 +903,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    const contentSize = getContentSize(ctx);
    if (contentSize < state.scrollLength) {
      state.scroll = clampScrollOffset(ctx, 0);
-@@ -3134,6 +3166,9 @@ function checkAllSizesKnown(state, start, end) {
+@@ -3134,6 +3167,9 @@ function checkAllSizesKnown(state, start, end) {
  var DEFAULT_BOOTSTRAP_REVEAL_EPSILON = 1;
  var DEFAULT_BOOTSTRAP_REVEAL_MAX_FRAMES = 8;
  var DEFAULT_BOOTSTRAP_REVEAL_MAX_PASSES = 24;
@@ -888,7 +913,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  var BOOTSTRAP_REVEAL_ABORT_WARNING = "LegendList bootstrap initial scroll aborted after exceeding convergence bounds.";
  function getBootstrapInitialScrollSession(state) {
    var _a4;
-@@ -3224,6 +3259,10 @@ function startBootstrapInitialScrollSession(state, options) {
+@@ -3224,6 +3260,10 @@ function startBootstrapInitialScrollSession(state, options) {
    });
  }
  function queueBootstrapInitialScrollReevaluation(state) {
@@ -899,7 +924,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    requestAnimationFrame(() => {
      var _a4;
      if (!state.isUnmounted && getBootstrapInitialScrollSession(state)) {
-@@ -3552,6 +3591,106 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
+@@ -3552,6 +3592,113 @@ function handleBootstrapInitialScrollLayoutChange(ctx) {
      }
    }
  }
@@ -982,6 +1007,7 @@ diff --git a/react-native.mjs b/react-native.mjs
 +  predictOpeningEndInset(ctx);
 +  state.openingEndInset = getContentInsetEnd(ctx);
 +  set$(ctx, "openingSpace", state.openingEndInset);
++  reportSkippedOpeningInset(ctx);
 +}
 +function clearOpeningSpace(ctx) {
 +  const { state } = ctx;
@@ -989,6 +1015,12 @@ diff --git a/react-native.mjs b/react-native.mjs
 +  state.openingEndInset = void 0;
 +  state.scheduledWork.cancel("openingSpace");
 +  set$(ctx, "openingSpace", 0);
++  reportSkippedOpeningInset(ctx);
++}
++function reportSkippedOpeningInset(ctx) {
++  const report = ctx.state.reportSkippedOpeningInset;
++  ctx.state.reportSkippedOpeningInset = void 0;
++  report == null ? void 0 : report();
 +}
 +function releaseOpeningSpace(ctx, inset) {
 +  const { state } = ctx;
@@ -1006,7 +1038,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  function evaluateBootstrapInitialScroll(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -3564,6 +3703,7 @@ function evaluateBootstrapInitialScroll(ctx) {
+@@ -3564,6 +3711,7 @@ function evaluateBootstrapInitialScroll(ctx) {
    if (abortBootstrapRevealIfNeeded(ctx, bootstrapInitialScroll)) {
      return;
    }
@@ -1014,7 +1046,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    if (initialScroll.index !== void 0 && state.startBuffered >= 0 && state.endBuffered >= 0 && initialScroll.index >= state.startBuffered && initialScroll.index <= state.endBuffered) {
      bootstrapInitialScroll.targetIndexSeed = void 0;
    }
-@@ -3605,6 +3745,10 @@ function evaluateBootstrapInitialScroll(ctx) {
+@@ -3605,6 +3753,10 @@ function evaluateBootstrapInitialScroll(ctx) {
      queueBootstrapInitialScrollReevaluation(state);
      return;
    }
@@ -1025,7 +1057,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    if (Platform.OS !== "web" && Platform.OS !== "android" && Math.abs(bootstrapInitialScroll.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedBootstrapInitialScrollOffset(state) - resolvedOffset) <= 1) {
      finishBootstrapInitialScrollWithoutScroll(ctx, resolvedOffset);
    } else {
-@@ -3980,7 +4124,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
+@@ -3980,7 +4132,7 @@ function retargetActiveInitialScrollAtEnd(ctx) {
  }
  function handleInitialScrollLayoutReady(ctx) {
    var _a4;
@@ -1034,29 +1066,29 @@ diff --git a/react-native.mjs b/react-native.mjs
      return;
    }
    const runScroll = () => advanceCurrentInitialScrollSession(ctx, { forceScroll: true });
-@@ -4980,6 +5124,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
+@@ -4980,6 +5132,21 @@ function updateVisibleRangeForCachedRange(ctx, scrollLength, viewability, scroll
    visibleRange.endBuffered = endBuffered;
    finishRange(ctx, visibleRange, scrollLength, viewability);
  }
 +function collapseStartSpaceNearStart(ctx) {
 +  const { state } = ctx;
 +  const space = getStartSpace(ctx);
-+  const isUserScroll = state.isDragging || state.isMomentumScrolling;
-+  const isStatusBarScroll = Platform.OS === "ios" && !isUserScroll && !state.scrollingTo && state.scroll < state.scrollPrev - 1;
-+  if (space <= 0 || !isUserScroll && !isStatusBarScroll) return;
++  if (space <= 0 || !state.isDragging && !state.isMomentumScrolling) return;
 +  if (state.startBuffered !== 0 || getDistanceFromStart(ctx) > state.scrollLength) return;
 +  set$(ctx, "startSpace", 0);
 +  requestAdjust(ctx, -space, "item-size");
-+  if (isStatusBarScroll) {
-+    afterFrames(1, () => {
-+      if (!state.isUnmounted && state.refScroller.current) state.refScroller.current.scrollTo({ animated: true, x: 0, y: 0 });
-+    });
-+  }
++}
++function stopAtStart(ctx) {
++  const { state } = ctx;
++  if (state.isDragging || state.isMomentumScrolling || state.scrollingTo || !state.refScroller.current) return;
++  const space = getStartSpace(ctx);
++  if (space <= 0 || getDistanceFromStart(ctx) >= -1) return;
++  state.refScroller.current.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, space - getContentInsetTop(ctx)) });
 +}
  function schedulePendingDataChangeLayout(ctx) {
    const state = ctx.state;
    state.scheduledWork.microtask(() => {
-@@ -5032,7 +5191,7 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5032,7 +5199,7 @@ function calculateItemsInView(ctx, params = {}) {
      const includeContentContainerMinSize = Platform.OS === "web" || !isHorizontalRTL(state);
      let totalSize = getContentSize(ctx, includeContentContainerMinSize);
      let changedContainerIds;
@@ -1065,7 +1097,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      const numColumns = peek$(ctx, "numColumns");
      const speed = (_b = params.scrollVelocity) != null ? _b : getScrollVelocity(state);
      const scrollExtra = 0;
-@@ -5053,8 +5212,9 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5053,8 +5220,9 @@ function calculateItemsInView(ctx, params = {}) {
        nativeScrollState = nextScrollState;
        scrollAdjustPending = (_a5 = peek$(ctx, "scrollAdjustPending")) != null ? _a5 : 0;
        scroll = getItemSpaceOffset(ctx, nextScrollState + scrollExtra, scrollAdjustPending, topPad);
@@ -1077,7 +1109,7 @@ diff --git a/react-native.mjs b/react-native.mjs
        }
      };
      updateScroll2(scrollState);
-@@ -5170,8 +5330,11 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5170,8 +5338,11 @@ function calculateItemsInView(ctx, params = {}) {
      const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
      checkMVCP == null ? void 0 : checkMVCP();
      const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
@@ -1091,7 +1123,7 @@ diff --git a/react-native.mjs b/react-native.mjs
        updateScrollRange();
      }
      if (dataChanged) {
-@@ -5494,10 +5657,36 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -5494,10 +5665,36 @@ function calculateItemsInView(ctx, params = {}) {
      }
      finishRange(ctx, visibleRange, scrollLength, viewability, phase, finishSticky);
    });
@@ -1128,7 +1160,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  function maybeUpdateAnchoredEndSpace(ctx) {
    var _a4, _b;
    const state = ctx.state;
-@@ -5549,6 +5738,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
+@@ -5549,6 +5746,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
    state.anchoredEndSpacePendingReady = !isReady;
    if (canApplySizeChange && didSizeChange) {
      set$(ctx, "anchoredEndSpaceSize", nextSize);
@@ -1141,7 +1173,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      (_a4 = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onSizeChanged) == null ? void 0 : _a4.call(anchoredEndSpace, nextSize);
    }
    if (canApplySizeChange && didEffectiveSizeChange) {
-@@ -5566,7 +5761,8 @@ var PixelRatio = PixelRatio$1;
+@@ -5566,7 +5769,8 @@ var PixelRatio = PixelRatio$1;
  
  // src/utils/layoutMeasurement.ts
  var FLOATING_POINT_SLACK = 0.01;
@@ -1151,7 +1183,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  function isWithinEpsilon(delta) {
    return Math.abs(delta) <= NATIVE_LAYOUT_MEASUREMENT_EPSILON;
  }
-@@ -5623,6 +5819,7 @@ function batchItemSizeUpdates(runUpdates) {
+@@ -5623,6 +5827,7 @@ function batchItemSizeUpdates(runUpdates) {
  }
  function mergeItemSizeUpdateResult(result, next) {
    result.didChange || (result.didChange = next.didChange);
@@ -1159,7 +1191,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    result.didMeasureUserScrollAnchorResetItem || (result.didMeasureUserScrollAnchorResetItem = next.didMeasureUserScrollAnchorResetItem);
    result.needsRecalculate || (result.needsRecalculate = next.needsRecalculate);
    result.shouldMaintainScrollAtEnd || (result.shouldMaintainScrollAtEnd = next.shouldMaintainScrollAtEnd);
-@@ -5658,6 +5855,8 @@ function flushItemSizeUpdates(ctx, result) {
+@@ -5658,6 +5863,8 @@ function flushItemSizeUpdates(ctx, result) {
    if (result.didChange) {
      maybeUpdateAnchoredEndSpace(ctx);
      checkThresholds(ctx);
@@ -1168,7 +1200,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    }
    if (result.shouldMaintainScrollAtEnd && Platform.OS !== "web") {
      doMaintainScrollAtEnd(ctx, { immediate: true });
-@@ -5772,6 +5971,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -5772,6 +5979,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      const canMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout) || wasPendingEndMeasurement || !!state.pendingMaintainScrollAtEnd);
      return {
        didChange: diff !== 0,
@@ -1176,7 +1208,7 @@ diff --git a/react-native.mjs b/react-native.mjs
        didMeasureUserScrollAnchorResetItem,
        needsRecalculate,
        shouldMaintainScrollAtEnd: canMaintainScrollAtEnd
-@@ -5779,6 +5979,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -5779,6 +5987,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    }
    return {
      didChange: diff !== 0,
@@ -1184,7 +1216,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      didMeasureUserScrollAnchorResetItem
    };
  }
-@@ -6864,11 +7065,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+@@ -6864,11 +7073,12 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
    const animatedSize = useValue$("totalSize");
    const minSize = useCommittedMinSize();
    const size = isFabric && !ctx.state.props.anchoredEndSpace ? minSize : animatedSize;
@@ -1199,7 +1231,7 @@ diff --git a/react-native.mjs b/react-native.mjs
    ]);
    const showEstimatedItems = !!ctx.state.hasEstimatedInitialLayout && !hasActiveInitialScroll(ctx.state);
    const canShowItems = !!readyToRender || showEstimatedItems;
-@@ -6910,7 +7112,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
+@@ -6910,7 +7120,8 @@ var ContainersLayer = typedMemo(function ContainersLayer2({
          committedSize: rowsExtent + footerExtent,
          contentAlignItems: ctx.state.props.contentContainerAlignItems,
          contentRowGap,
@@ -1209,7 +1241,7 @@ diff --git a/react-native.mjs b/react-native.mjs
        },
        layer
      );
-@@ -6971,6 +7174,10 @@ function getAutoOtherAxisStyle({
+@@ -6971,6 +7182,10 @@ function getAutoOtherAxisStyle({
    }
    return horizontal ? { height: otherAxisSize } : { width: otherAxisSize };
  }
@@ -1220,7 +1252,7 @@ diff --git a/react-native.mjs b/react-native.mjs
  function ScrollAdjust() {
    var _a4;
    const ctx = useStateContext();
-@@ -7281,6 +7488,7 @@ var ListComponent = typedMemo(function ListComponent2({
+@@ -7281,6 +7496,7 @@ var ListComponent = typedMemo(function ListComponent2({
        style: autoOtherAxisStyle ? [autoOtherAxisStyle, style] : style
      },
      Platform.OS !== "web" && /* @__PURE__ */ React2.createElement(ScrollAdjust, null),
@@ -1228,12 +1260,14 @@ diff --git a/react-native.mjs b/react-native.mjs
      ListHeaderComponent && /* @__PURE__ */ React2.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
      ListEmptyComponent && getComponent(ListEmptyComponent),
      shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React2.createElement(AlignItemsAtEndSpacer, { horizontal }),
-@@ -8533,8 +8741,11 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8533,8 +8749,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      (_b = state.triggerCalculateItemsInView) == null ? void 0 : _b.call(state, { doMVCP: mode === "sizes", forceFullItemPositions: true });
    };
    const reportContentInset = (inset, follow = true) => {
 -    const didChange = setContentInsetOverride(ctx, inset);
-+    if (state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1)) return;
++    const isBelowOpeningInset = state.openingEndInset !== void 0 && !((inset == null ? void 0 : inset.bottom) >= state.openingEndInset - 1);
++    state.reportSkippedOpeningInset = isBelowOpeningInset ? () => reportContentInset(inset, follow) : void 0;
++    if (isBelowOpeningInset) return;
 +    const didChange = setContentInsetOverride(ctx, inset) || !!state.awaitsPredictedInsetReport;
 +    releaseOpeningSpace(ctx, inset);
      updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
@@ -1241,7 +1275,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
-@@ -8605,9 +8816,14 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8605,9 +8826,14 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
        sizes: state.sizesKnown,
        start: state.startNoBuffer,
@@ -1257,7 +1291,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      reportContentInsetForScrollInternal: (inset) => reportContentInset(inset, false),
      reportViewabilityInsetEndInternal: (inset) => {
        var _a4;
-@@ -9016,7 +9232,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9016,7 +9242,9 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
    const {
      anchoredEndSpaceOwnerInternal,
      contentExtentComponentInternal,
@@ -1267,7 +1301,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      positionComponentInternal,
      stickyPositionComponentInternal,
      ...restProps
-@@ -9162,6 +9380,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9162,6 +9390,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
          nativeMarginTop: 0,
          pendingDataComparison: void 0,
          pendingNativeMVCPAdjust: void 0,
@@ -1275,7 +1309,7 @@ diff --git a/react-native.mjs b/react-native.mjs
          positionRecalculationStartIndex: 0,
          positions: [],
          props: {},
-@@ -9267,6 +9486,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9267,6 +9496,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize,
      getFixedItemSize: useWrapIfItem(getFixedItemSize),
      getItemType: wrappedGetItemType,
@@ -1283,7 +1317,7 @@ diff --git a/react-native.mjs b/react-native.mjs
      hasExternalScroll,
      hasItemLayoutAnimationInternal,
      hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,
-@@ -9358,15 +9578,29 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -9358,15 +9588,29 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
        true
      );
    }

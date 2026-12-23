@@ -625,6 +625,7 @@ export function useChatMotion(
     [atLatestNow, header, visibleRoom, reducedMotion, glideToEnd],
   );
 
+  const readerMoved = userScrolled || positionHeld || sendSettling;
   const followsInput = requiredInputId !== null && keyboardLiftBehavior === "whenAtEnd";
   const followsOpening = !positionHeld && !followsInput && !pinnedToLatest && openingFollow;
   const followsEnd = followsOpening || (!positionHeld && (followsInput || pinnedToLatest));
@@ -635,6 +636,7 @@ export function useChatMotion(
       atLatest,
       atBottom: atScrollEnd || ((sendLanding || !userScrolled) && atLatest),
       userScrolled,
+      readerMoved,
       historyVisible,
       responseVisible,
       sendSettling,
@@ -689,6 +691,7 @@ export function useChatMotion(
       atScrollEnd,
       sendLanding,
       userScrolled,
+      readerMoved,
       historyVisible,
       responseVisible,
       sendSettling,
