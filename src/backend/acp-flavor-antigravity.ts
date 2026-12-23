@@ -19,6 +19,7 @@ import {
 } from "./agent/provider-diagnostics";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
+import { matchAntigravityPrompt } from "./invented-prompt";
 import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
@@ -627,5 +628,6 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   modelHearsAudio: (modelId) => modelId.startsWith("gemini-"),
   quietAnswerMarker: true,
   trailingAnswerMarkers: ANTIGRAVITY_GOAL_MARKERS,
+  inventedPrompt: matchAntigravityPrompt,
   noModelsAfterRetry: antigravityNoModels,
 };

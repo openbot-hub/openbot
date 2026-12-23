@@ -134,6 +134,7 @@ import {
 } from "./encoded-model-id";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
+import { InventedPromptFilter } from "./invented-prompt";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import type { McpToolArguments } from "./mcp-probe";
@@ -425,6 +426,7 @@ interface AcpTurn {
   answerMarkerTail: string;
   answerMarkerMessageId: string | null;
   answerMarkerDropped: boolean;
+  inventedPrompt: InventedPromptFilter | null;
   answerPaused: boolean;
   answerOptional: boolean;
   continuesWhenCut: boolean;
@@ -3590,6 +3592,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       answerMarkerTail: "",
       answerMarkerMessageId: null,
       answerMarkerDropped: false,
+      inventedPrompt: this.#flavor.inventedPrompt ? new InventedPromptFilter(this.#flavor.inventedPrompt) : null,
       answerPaused: false,
       answerOptional,
       continuesWhenCut: false,
@@ -4601,6 +4604,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.textToolCallAt = null;
     turn.answerMarkerTail = "";
     turn.answerMarkerDropped = false;
+    turn.inventedPrompt?.end();
     turn.receivedOutput = false;
     turn.textMessageId = null;
     turn.textMessageStart = 0;
@@ -5143,7 +5147,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const messageId = contentMessageId(update);
       if (startsHarnessText(this.#flavor.sdkHarness, received)) this.#settleAnswerMarker(thread, turn);
       let text = this.#holdAnswerMarker(turn, messageId, received);
-      if (!text && turn.answerMarkerTail) {
+      if (!text && (turn.answerMarkerTail || turn.inventedPrompt?.hiding)) {
         turn.replyStreaming = true;
         return;
       }
@@ -5317,7 +5321,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #holdAnswerMarker(turn: AcpTurn, messageId: string | null, text: string): string {
+  #holdAnswerMarker(turn: AcpTurn, messageId: string | null, received: string): string {
+    const text = turn.inventedPrompt?.push(received) ?? received;
     const markers = this.#flavor.trailingAnswerMarkers;
     if (!markers) return text;
     const pending = turn.answerMarkerTail + text;
@@ -5328,7 +5333,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #settleAnswerMarker(thread: AcpThread, turn: AcpTurn): void {
-    const tail = turn.answerMarkerTail;
+    const invented = turn.inventedPrompt?.end();
+    if (invented?.cut) this.#noteInventedPrompt(turn);
+    const tail = turn.answerMarkerTail + (invented?.rest ?? "");
     if (!tail) return;
     turn.answerMarkerTail = "";
     const hiddenBlank = turn.sdkFailureAt === null && turn.textToolCallAt === 0 && !turn.text.trim() ? turn.text : "";
@@ -5346,6 +5353,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.streamAnswerBeforePromptReturns && !held)
       this.#showAnswerText(thread, turn, hiddenBlank + text, !turn.text || hiddenBlank !== "");
     turn.text += text;
+  }
+
+  #noteInventedPrompt(turn: AcpTurn): void {
+    turn.receivedOutput = true;
+    turn.answerMarkerDropped = turn.text !== "";
+    if (turn.stallCancel) turn.stallCancel = "answered";
+    logger.warn("An ACP agent wrote its next prompt in a reply. OpenBot removed it.", {
+      provider: this.provider,
+      version: this.#initialization?.agentInfo?.version ?? null,
+    });
   }
 
   #holdReply(turn: AcpTurn, phase?: "final_answer"): void {
@@ -5588,6 +5605,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.textToolCallAt = null;
     turn.answerMarkerTail = "";
     turn.answerMarkerDropped = false;
+    turn.inventedPrompt?.end();
     turn.answerPaused = false;
     turn.textMessageId = null;
     turn.textMessageStart = 0;
@@ -7768,9 +7786,10 @@ function answerMarkerTailStart(text: string, markers: readonly string[]): number
 }
 
 function afterDroppedMarker(turn: AcpTurn, text: string): string {
-  const joins = turn.answerMarkerDropped && !/\s$/u.test(turn.text) && !/^\s/u.test(text);
+  const joins = turn.answerMarkerDropped && !/^\s/u.test(text);
   turn.answerMarkerDropped = false;
-  return joins ? `\n\n${text}` : text;
+  if (joins && /[^\n]\n$/u.test(turn.text)) return `\n${text}`;
+  return joins && !/\s$/u.test(turn.text) ? `\n\n${text}` : text;
 }
 
 function isAnswerMarker(tail: string, markers: readonly string[]): boolean {
