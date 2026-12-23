@@ -649,6 +649,7 @@ const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(func
   timeoutMessage: string,
   keepQueueBlocked: KeepQueueBlocked,
 ) {
+  const deadline = Date.now() + timeoutMs;
   yield* boundEngineOperation(
     tab,
     tab.engine.settle(timeoutMs, startedAt),
@@ -662,6 +663,9 @@ const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(func
       return tab.engine.documentLoading ? Effect.void : Effect.fail(error);
     }),
   );
+  if (Date.now() < deadline || tab.engine.documentArrived || !tab.engine.documentLoading) return;
+  yield* tab.engine.stopLoading().pipe(Effect.ignore);
+  return yield* browserFailure(new Error(EVALUATION_NAVIGATION_STOPPED));
 });
 
 export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(

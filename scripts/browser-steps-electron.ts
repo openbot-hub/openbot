@@ -765,6 +765,17 @@ async function main(): Promise<void> {
       true,
       "The evaluate kept a navigation that never commits.",
     );
+    const lastMoment = await call("evaluate", {
+      tabId: settleTab.id,
+      expression: `(() => {
+        const end = performance.now() + 800;
+        while (performance.now() < end);
+        setTimeout(() => (location.href = "/never-commit"), 50);
+        return document.title;
+      })()`,
+      timeoutMs: 900,
+    });
+    assert.equal(lastMoment.success, false, "A navigation in the last moment of an evaluate looked like a success.");
     const strayed = await runScript({
       tabId: settleTab.id,
       finalSnapshot: false,
@@ -785,6 +796,7 @@ async function main(): Promise<void> {
       "evaluate-keeps-navigation-started-while-loading",
       "evaluate-waits-for-the-page-that-it-opens",
       "evaluate-reports-a-navigation-that-does-not-arrive",
+      "evaluate-reports-a-navigation-in-its-last-moment",
       "script-stops-when-a-navigation-does-not-arrive",
       "script-evaluate-while-page-loads",
     );
