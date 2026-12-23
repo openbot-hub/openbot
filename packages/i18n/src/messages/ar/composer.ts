@@ -35,6 +35,8 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "استخدمت كل حدّ خطتك في {provider}. يستخدم وكلاؤك رصيدك حتى إعادة تعيينه {reset}.",
   "composer.usageLimit.creditsTitle": "استخدام الرصيد",
+  "composer.usageLimit.groupResets": "استخدمت كل حدّك في {provider} لـ {group}. تتم إعادة تعيينه {reset}.",
+  "composer.usageLimit.groupSelectModel": "استخدمت كل حدّك في {provider} لـ {group}. اختر نموذجًا آخر للمتابعة.",
   "composer.usageLimit.resets": "استخدمت كل حدّك في {provider}. تتم إعادة تعيينه {reset}.",
   "composer.usageLimit.selectModel": "استخدمت كل حدّك في {provider}. اختر نموذجًا آخر للمتابعة.",
   "composer.usageLimit.title": "تم بلوغ حد الاستخدام",
@@ -134,6 +136,7 @@ export const messages = {
   "composer.error.editEnded": "انتهى تعديل قائمة الانتظار.",
   "composer.error.keepAttachments": "تعذّر الاحتفاظ بهذه المرفقات مع التعديل.",
   "composer.error.attachmentLimit": "يمكنك إرفاق {limit} ملفات كحد أقصى.",
+  "composer.error.folderNotAttached": "لا يمكن إرفاق المجلدات: {name}. أرفق الملفات الموجودة في المجلد.",
   "composer.error.queuedUnavailable": "هذه الرسالة في قائمة الانتظار لم تعد متاحة.",
   "composer.error.holdQueued": "تعذّر تعليق الرسالة في قائمة الانتظار لتعديلها.",
   "composer.error.cancelEdit": "تعذّر إلغاء تعديل قائمة الانتظار. حاول مرة أخرى.",

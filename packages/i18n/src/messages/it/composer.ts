@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Hai usato tutto il limite del piano {provider}. I tuoi agenti usano i tuoi crediti finché non si azzera {reset}.",
   "composer.usageLimit.creditsTitle": "Uso dei crediti",
+  "composer.usageLimit.groupResets":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Si reimposta {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Seleziona un altro modello per continuare.",
   "composer.usageLimit.resets": "Hai esaurito tutto il tuo limite di {provider}. Si reimposta {reset}.",
   "composer.usageLimit.selectModel":
     "Hai esaurito tutto il tuo limite di {provider}. Seleziona un altro modello per continuare.",
@@ -141,6 +145,7 @@ export const messages = {
   "composer.error.editEnded": "La modifica in coda è conclusa.",
   "composer.error.keepAttachments": "Impossibile conservare questi allegati con la modifica.",
   "composer.error.attachmentLimit": "Il limite è di {limit} file allegati.",
+  "composer.error.folderNotAttached": "Non puoi allegare cartelle: {name}. Allega i file contenuti nella cartella.",
   "composer.error.queuedUnavailable": "Il messaggio in coda non è più disponibile.",
   "composer.error.holdQueued": "Impossibile trattenere il messaggio in coda per la modifica.",
   "composer.error.cancelEdit": "La modifica della coda non è stata annullata. Riprova.",

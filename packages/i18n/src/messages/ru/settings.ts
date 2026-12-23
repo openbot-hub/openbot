@@ -156,6 +156,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Применить",
   "settings.externalLinks.fallback.title": "Не удалось открыть {name}",
   "settings.externalLinks.fallback.description": "Ссылка открылась в основном браузере.",
+  "settings.linkSource.title": "Сообщать сайтам, что вы перешли из OpenBot",
+  "settings.linkSource.description": "Добавляет utm_source=openbot к веб-ссылкам, которые вы открываете из чата.",
   "settings.sendShortcut.title": "Клавиши отправки",
   "settings.sendShortcut.description": "Выберите клавиши для отправки сообщения на этом устройстве и в этом браузере.",
   "settings.chatOrder.description":

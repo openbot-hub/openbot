@@ -579,13 +579,14 @@ export function ConversationComposer() {
     if (!provider || !isKnownAgentProvider(provider)) return null;
     const spent = spentUsageWindow(props.accountUsage?.limits, provider, agentAccountId(), props.agent?.model, now());
     if (!spent) return null;
-    const { slot, window, covers } = spent;
+    const { slot, window, covers, group } = spent;
     const onCredits = spent.onCredits && !heldAtUsageLimit(provider);
     return {
       provider,
       resetsAt: window.resetsAt,
       covers,
       onCredits,
+      group,
       key: JSON.stringify([slot, window.windowDurationMins, onCredits]),
     };
   });
@@ -968,6 +969,7 @@ export function ConversationComposer() {
                 provider={spent().provider}
                 resetsAt={spent().resetsAt}
                 onCredits={spent().onCredits}
+                group={spent().group}
                 onDismiss={() => {
                   const account = usageNoticeAccount();
                   const chat = currentChatConversationKey() ?? "";
