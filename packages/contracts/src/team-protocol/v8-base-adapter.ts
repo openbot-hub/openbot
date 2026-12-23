@@ -5,6 +5,7 @@ import { isTeamRealtimeEvent, type TeamRealtimeEvent } from "../ipc-team-host";
 import { copyJsonValue, parseJsonValue } from "../json-value";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { withRuntimeSnapshotBackgroundWork } from "./agent-background-work-v1";
+import { withRuntimeSnapshotChannelTurns } from "./agent-channel-turns-v1";
 import { withAgentErrorLink } from "./agent-error-link-v1";
 import { withEventAgentPendingRuntimes } from "./agent-pending-runtime-v1";
 import { withRuntimeSnapshotPlanSteps } from "./agent-plan-steps-v1";
@@ -73,11 +74,14 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
                       withUsageEventReadFailed(
                         withUsageEventGroups(
                           withUsageEventTertiary(
-                            withRuntimeSnapshotPlanSteps(
-                              withRuntimeSnapshotBackgroundWork(
-                                withRuntimeSnapshotContextUsage(
-                                  withConversationDeltaItemType(
-                                    withAgentTurnRetry(withAgentErrorLink(decodedValue, value), value),
+                            withRuntimeSnapshotChannelTurns(
+                              withRuntimeSnapshotPlanSteps(
+                                withRuntimeSnapshotBackgroundWork(
+                                  withRuntimeSnapshotContextUsage(
+                                    withConversationDeltaItemType(
+                                      withAgentTurnRetry(withAgentErrorLink(decodedValue, value), value),
+                                      value,
+                                    ),
                                     value,
                                   ),
                                   value,
@@ -136,6 +140,7 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
     contextUsage?: boolean;
     backgroundWork?: boolean;
     planSteps?: boolean;
+    channelTurns?: boolean;
     usageTertiary?: boolean;
     usageGroups?: boolean;
     usageReadFailed?: boolean;
@@ -171,6 +176,7 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
   const contextUsage = options.contextUsage === true && event.type === "runtime-snapshot";
   const backgroundWork = options.backgroundWork === true && event.type === "runtime-snapshot";
   const planSteps = options.planSteps === true && event.type === "runtime-snapshot";
+  const channelTurns = options.channelTurns === true && event.type === "runtime-snapshot";
   const usageTertiary = options.usageTertiary === true && event.type === "usage-changed";
   const usageGroups = options.usageGroups === true && event.type === "usage-changed";
   const usageReadFailed = options.usageReadFailed === true && event.type === "usage-changed";
@@ -191,6 +197,7 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
       !contextUsage &&
       !backgroundWork &&
       !planSteps &&
+      !channelTurns &&
       !usageTertiary &&
       !usageGroups &&
       !usageReadFailed &&
@@ -218,7 +225,8 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
     : withMultiSelect;
   const withWork = backgroundWork ? withRuntimeSnapshotBackgroundWork(withContext, wireValue, true) : withContext;
   const withSteps = planSteps ? withRuntimeSnapshotPlanSteps(withWork, wireValue, true) : withWork;
-  const withUsage = usageTertiary ? withUsageEventTertiary(withSteps, wireValue, true) : withSteps;
+  const withTurns = channelTurns ? withRuntimeSnapshotChannelTurns(withSteps, wireValue, true) : withSteps;
+  const withUsage = usageTertiary ? withUsageEventTertiary(withTurns, wireValue, true) : withTurns;
   const withGroups = usageGroups ? withUsageEventGroups(withUsage, wireValue, true) : withUsage;
   const withReadFailed = usageReadFailed ? withUsageEventReadFailed(withGroups, wireValue, true) : withGroups;
   const withReadFailedReason =

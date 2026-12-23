@@ -39,7 +39,7 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { useAgentActions } from "../agents/agent-actions";
-import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { attentionKey, channelWorkFor } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
@@ -162,6 +162,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     failedModels,
     agentFailedModels,
     queues,
+    channelTurns,
   } = useTurns();
 
   const {
@@ -236,6 +237,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       },
     };
   };
+
+  const channelWork = createMemo(() => {
+    const agentId = activeAgent()?.id;
+    return channelWorkFor(agentId ? channelTurns()[agentId] : undefined, channels.state.channels);
+  });
 
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
@@ -493,7 +499,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const mainQueue = createMemo(() => {
     const agent = activeAgent();
     const queue = activeQueue();
-    return agent && queue ? withoutSideThreadTurns(queue, agentTasks.snapshot(agent.id)?.tasks ?? []) : queue;
+    return agent && queue
+      ? withoutSideThreadTurns(queue, agentTasks.snapshot(agent.id)?.tasks ?? [], channelTurns()[agent.id] ?? [])
+      : queue;
   });
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
@@ -658,6 +666,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         loadingOlder={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.olderLoading === true : false}
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}
         queue={mainQueue()}
+        channelWork={channelWork()}
         browserTabs={browserTabs()}
         activeBrowserTabId={activeBrowserTabId()}
         browserVisibilitySuspended={browserVisibilitySuspended()}

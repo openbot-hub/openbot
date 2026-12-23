@@ -5,6 +5,7 @@ import type {
   AgentRuntimeWorkItem,
   DynamicIslandAction,
   DynamicIslandPresentation,
+  QueueDelivery,
   QueueSnapshot,
   ScopedAgentEvent,
 } from "@openbot/contracts/ipc";
@@ -608,6 +609,10 @@ function queueSnapshotsFromRuntimeWork(work: readonly AgentRuntimeWorkItem[]): R
   return queues;
 }
 
+function runsOtherTurn(item: QueueDelivery, delivery: QueueDelivery): boolean {
+  return item.turnId !== null && item.turnId !== delivery.turnId;
+}
+
 export function reconcileQueuesWithRuntimeWork(
   current: Record<string, QueueSnapshot>,
   work: readonly AgentRuntimeWorkItem[],
@@ -632,7 +637,8 @@ export function reconcileQueuesWithRuntimeWork(
         ...existing.deliveries.filter(
           (delivery) =>
             ((delivery.status !== "starting" && delivery.status !== "running") ||
-              (delivery.turnId === activeTurns.get(agentId) && !runtime[agentId])) &&
+              (delivery.turnId === activeTurns.get(agentId) &&
+                active.every((item) => runsOtherTurn(item, delivery)))) &&
             !activeIds.has(delivery.id),
         ),
       ],

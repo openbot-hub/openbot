@@ -68,6 +68,7 @@ import {
   attentionAgentId,
   attentionEventKey,
   attentionKey,
+  channelTurnsByAgent,
   keepEqualList,
   keepEqualRecord,
   reconcileAttentionApprovals,
@@ -145,6 +146,7 @@ export function AgentEventBridge() {
     setFailedTurns,
     setUsageLimits,
     setSubagentTurns,
+    setChannelTurns,
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
@@ -667,6 +669,7 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId])),
       ),
     );
+    setChannelTurns((current) => keepEqualRecord(current, channelTurnsByAgent(snapshot.channelTurns)));
     setBackgroundWork((current) =>
       keepEqualRecord(
         current,
