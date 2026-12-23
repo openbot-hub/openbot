@@ -949,6 +949,15 @@ host attaches again and sets the override again. A load of another origin clears
 remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
 server. If the host cannot set the override, the request gets Block.
 
+Electron can tell a page only `granted` or `denied`, so without help a page reads `denied` before a
+person answers. A site that checks first then turns its location button off and never asks. The tab
+preload (`src/preload/browser-page.ts`) makes `PermissionStatus.state` read `prompt` for `geolocation`
+until a location request of that page gets `PERMISSION_DENIED`. `granted`, the other permissions,
+pages with no secure context and frames that may not use the location keep the value from Electron.
+The preload has no IPC, so it does not know the answer of the host. After Block and a reload, and in
+a tab that always gets Block, the page reads `prompt` until it asks. The host then refuses at once
+and shows no question. `bun scripts/browser-fingerprint-e2e.ts` covers these states; CI does not run it.
+
 ### A press on the page takes control
 
 A click or a key press of a person on a page that an agent uses in the current turn starts user
