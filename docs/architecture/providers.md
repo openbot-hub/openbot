@@ -111,7 +111,8 @@ tests this with a stand-in CLI.
 
 Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
 Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
-in both styles and in desktop and web channels, so the user can read the explanation before the answer.
+in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
+rows for the Classic style and for channels.
 
 Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
 example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a

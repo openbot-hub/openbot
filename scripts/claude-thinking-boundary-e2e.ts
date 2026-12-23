@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isNarrationItemId, liftsVisualBlock, narrationKey } from "@openbot/contracts/conversation-narration";
-import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ChannelMessage, type ConversationMessage } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -80,9 +80,11 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { isAnswer } = await import("../src/backend/messaging/messaging-threads");
-const { projectChatMessages, withQuestionContext: withPhoneQuestionContext } = await import(
-  "../apps/mobile/src/features/chat/model/chat-messages"
-);
+const {
+  projectChannelMessages,
+  projectChatMessages,
+  withQuestionContext: withPhoneQuestionContext,
+} = await import("../apps/mobile/src/features/chat/model/chat-messages");
 const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
 const DESKTOP_NARRATION_MODULE = "../src/renderer/src/features/conversation/narration-rows";
 const DESKTOP_SCROLL_MODULE = "../src/renderer/src/features/conversation/stores/scroll-store";
@@ -450,7 +452,17 @@ interface CaseResult {
   progressBeforeLaterNote: { phone: string[]; desktop: string[] };
 }
 
-type CardViews = Record<"classic" | "natural" | "channel" | "phoneClassic" | "phoneNatural", string[]>;
+type CardViews = Record<
+  | "classic"
+  | "natural"
+  | "channel"
+  | "phoneClassic"
+  | "phoneNatural"
+  | "phoneChannelClassic"
+  | "phoneChannelNatural"
+  | "phoneChannelLiveCard",
+  string[]
+>;
 
 const report: {
   cases: Record<string, CaseResult>;
@@ -737,6 +749,32 @@ try {
         projectChatMessages(messages, waitingTurnId ?? null, null, updates),
         waitingTurnId,
       ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
+    const phoneChannel = (
+      updates?: Parameters<typeof projectChannelMessages>[4],
+      shown = messages,
+      liveCardTurnIds?: ReadonlySet<string>,
+    ) =>
+      projectChannelMessages(
+        shown.map(
+          (message, sequence): ChannelMessage => ({
+            id: message.id,
+            channelId: "access",
+            sequence,
+            author:
+              message.author === "user"
+                ? { kind: "member", id: "owner", name: "Owner" }
+                : { kind: "agent", id: agent.id, name: agent.name },
+            taskId: null,
+            superseded: false,
+            message,
+          }),
+        ),
+        [],
+        "owner",
+        (text) => text,
+        updates,
+        liveCardTurnIds,
+      ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
     return {
       classic: desktop(classicThreadRows(rows, "claude")),
       natural: desktop(naturalThreadRows(rows, "claude", () => false)),
@@ -750,6 +788,13 @@ try {
       ),
       phoneClassic: phone(),
       phoneNatural: phone({ provider: () => "claude" }),
+      phoneChannelClassic: phoneChannel(),
+      phoneChannelNatural: phoneChannel({ provider: () => "claude" }),
+      phoneChannelLiveCard: phoneChannel(
+        undefined,
+        messages.filter((message) => message.questionPrompt?.resolution !== null),
+        new Set(waitingTurnId ? [waitingTurnId] : []),
+      ),
     };
   };
   const answerCard = async (choice: string, label: string) => {
@@ -782,6 +827,9 @@ try {
       channel: firstCard,
       phoneClassic: firstCard,
       phoneNatural: firstCard,
+      phoneChannelClassic: firstCard,
+      phoneChannelNatural: firstCard,
+      phoneChannelLiveCard: firstCard,
     },
     [RANGE_CHOICE]: {
       classic: [ACCESS_CHOICE, ...secondCard],
@@ -789,6 +837,9 @@ try {
       channel: [ACCESS_CHOICE, ...secondCard],
       phoneClassic: secondCard,
       phoneNatural: everyNote,
+      phoneChannelClassic: secondCard,
+      phoneChannelNatural: [ACCESS_CHOICE, ...secondCard],
+      phoneChannelLiveCard: secondCard,
     },
     answered: {
       classic: [ACCESS_CHOICE, RANGE_CHOICE],
@@ -796,6 +847,9 @@ try {
       channel: [ACCESS_CHOICE, RANGE_CHOICE],
       phoneClassic: [],
       phoneNatural: everyNote,
+      phoneChannelClassic: [],
+      phoneChannelNatural: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneChannelLiveCard: [],
     },
   };
   for (const [state, views] of Object.entries(expectedCards))

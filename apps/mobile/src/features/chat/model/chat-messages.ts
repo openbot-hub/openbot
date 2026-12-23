@@ -1259,6 +1259,24 @@ function withStepsAfterUpdates(
   return placed;
 }
 
+function notesForWaitingCard<Note extends { id: string; text: string; createdAt?: string }>(
+  notes: readonly Note[],
+  since: string | undefined,
+  answeredCard: { createdAt?: string } | undefined,
+): Note[] {
+  const asidesWithLaterNote = claudeAsideNotesWithLaterNote(notes.map((note) => note.id));
+  const written = notes.filter(
+    (note) => note.text.trim() && (isNarrationItemId(note.id, "codex") || asidesWithLaterNote.has(note.id)),
+  );
+  const recent = written.filter((note) => !since || !note.createdAt || note.createdAt > since);
+  if (recent.length > 0) return recent;
+  const answeredAt = answeredCard?.createdAt;
+  const afterAnswer = answeredCard
+    ? written.filter((note) => answeredAt && note.createdAt && note.createdAt > answeredAt)
+    : written;
+  return afterAnswer.slice(-1);
+}
+
 export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | null | undefined): ChatMessage[] {
   if (!activeTurnId) return rows;
   const at = rows.findLastIndex(
@@ -1267,24 +1285,18 @@ export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | 
   if (at < 0) return rows;
   const thinking = rows.findLast((row) => row.kind === "thinking" && row.turnId === activeTurnId);
   if (thinking?.kind !== "thinking") return rows;
-  const asidesWithLaterNote = claudeAsideNotesWithLaterNote(thinking.steps.map((item) => item.id));
-  const turnText = thinking.steps.filter(
-    (item) => item.text.trim() && (isNarrationItemId(item.id, "codex") || asidesWithLaterNote.has(item.id)),
-  );
   const earlier = rows.slice(0, at);
-  const since = questionContextStart(earlier, activeTurnId);
-  const recent = turnText.filter((item) => !since || !item.createdAt || item.createdAt > since);
   const answered = earlier.findLast(
     (row) => row.kind === "question" && row.turnId === activeTurnId && Boolean(row.prompt.resolution),
   );
-  const answeredAt = answered?.kind === "question" ? answered.createdAt : undefined;
-  const afterAnswer = answered
-    ? turnText.filter((item) => answeredAt && item.createdAt && item.createdAt > answeredAt)
-    : turnText;
-  const fallback = afterAnswer.slice(-1);
+  const notes = notesForWaitingCard(
+    thinking.steps,
+    questionContextStart(earlier, activeTurnId),
+    answered?.kind === "question" ? answered : undefined,
+  );
   const shown = new Set<string>();
-  for (const item of turnText) if (item.progress) showsNarration(item.text, shown);
-  const context = (recent.length > 0 ? recent : fallback).flatMap((step): ChatBubbleMessage[] =>
+  for (const item of thinking.steps) if (item.progress) showsNarration(item.text, shown);
+  const context = notes.flatMap((step): ChatBubbleMessage[] =>
     step.progress || !showsNarration(step.text, shown)
       ? []
       : [
@@ -1837,14 +1849,48 @@ function projectChannelMessage(
   };
 }
 
+const NO_WAITING_TURNS: ReadonlySet<string> = new Set();
+
+function channelNotesForWaitingCards(
+  messages: readonly ChannelMessage[],
+  liveCardTurnIds: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const waiting = new Set(liveCardTurnIds);
+  for (const { message, superseded } of messages)
+    if (message.turnId && message.questionPrompt && !message.questionPrompt.resolution && !superseded)
+      waiting.add(message.turnId);
+  const shown = new Set<string>();
+  for (const turnId of waiting) {
+    const turn = messages.filter((entry) => entry.message.turnId === turnId);
+    const newest = (entries: readonly ChannelMessage[]) =>
+      entries.reduce<ConversationMessage | undefined>(
+        (latest, { message }) => (latest && latest.createdAt >= message.createdAt ? latest : message),
+        undefined,
+      );
+    const answeredCard = newest(turn.filter((entry) => entry.message.questionPrompt?.resolution));
+    const start = newest(
+      turn.filter((entry) => entry.author.kind === "member" || entry.message.questionPrompt?.resolution),
+    );
+    const notes = turn.flatMap(({ author, message, superseded }) =>
+      author.kind === "agent" && !superseded && message.itemType === "commentary" && message.status !== "streaming"
+        ? [message]
+        : [],
+    );
+    for (const note of notesForWaitingCard(notes, start?.createdAt, answeredCard)) shown.add(note.id);
+  }
+  return shown;
+}
+
 export function projectChannelMessages(
   messages: ChannelMessage[],
   tasks: readonly ChannelTask[],
   memberId: string | null,
   localize: (text: string) => string,
   progressUpdates?: ProgressUpdates,
+  liveCardTurnIds: ReadonlySet<string> = NO_WAITING_TURNS,
 ): ChatMessage[] {
   const latestRuns = latestRoutineRunMessages(messages.map((entry) => entry.message));
+  const waitingCardNotes = channelNotesForWaitingCards(messages, liveCardTurnIds);
   const answered = answerTimes(messages.map((entry) => entry.message));
   const shownNotes = turnShownNotes(messages.map((entry) => entry.message));
   const replacedIds = replacedConversationPlans(
@@ -1855,17 +1901,17 @@ export function projectChannelMessages(
       plan: entry.message.itemType === CONVERSATION_PLAN_ITEM_TYPE,
     })),
   );
-  const showsUpdate = (entry: ChannelMessage) =>
-    entry.author.kind === "agent" &&
-    !entry.superseded &&
-    entry.message.itemType === "commentary" &&
-    beforeAnswer(entry.message, answered) &&
-    shownUpdate(
-      entry.message,
-      progressUpdates,
-      progressUpdates?.provider(entry.author.id),
-      shownNotes(entry.message.turnId ?? entry.message.id),
+  const showsUpdate = (entry: ChannelMessage) => {
+    const shown = shownNotes(entry.message.turnId ?? entry.message.id);
+    return (
+      entry.author.kind === "agent" &&
+      !entry.superseded &&
+      entry.message.itemType === "commentary" &&
+      beforeAnswer(entry.message, answered) &&
+      (shownUpdate(entry.message, progressUpdates, progressUpdates?.provider(entry.author.id), shown) ||
+        (waitingCardNotes.has(entry.message.id) && showsNarration(entry.message.text, shown)))
     );
+  };
   return messages
     .filter(
       (entry) =>
