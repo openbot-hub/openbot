@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} utracił połączenie, więc OpenBot zakończył jego proces.",
   "error.provider.acpModelLimited":
     "{provider} nie może teraz uruchomić tego modelu. Spróbuj ponownie za chwilę albo wybierz inny model.",
+  "error.provider.acpStopUnfinished": "{provider} nie zakończył zatrzymanej tury, więc OpenBot zakończył jego proces.",
   "error.provider.acpSettingsTimedOut": "{provider} nie odpowiedział na czas. Spróbuj ponownie za chwilę.",
   "error.provider.acpPlanUsedUp":
     "{provider} zgłasza, że limit Twojego planu się wyczerpał. Wybierz inny model lub przejdź na wyższy plan {provider}.",
@@ -233,6 +234,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Codex na tym komputerze używa innego dostawcy modeli, a ten dostawca nie używa logowania do ChatGPT ani klucza API OpenAI. Agenci ChatGPT mogą już używać tego dostawcy. Aby używać konta ChatGPT, ustaw z powrotem OpenAI jako dostawcę modeli w Codex.",
   "error.provider.signInExpired": "Logowanie do {provider} wygasło. Zaloguj się ponownie, aby kontynuować.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude nie może odnowić logowania, ponieważ jego folder {path} jest niedostępny. Podłącz dysk z tym folderem lub zmień nazwę linku, aby Claude mógł utworzyć nowy folder. Następnie spróbuj ponownie.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude nie może odnowić logowania, ponieważ nie może zapisywać w swoim folderze {path}. Nadaj swojemu kontu użytkownika uprawnienia do zapisu w tym folderze, a następnie wyślij wiadomość ponownie.",
   "error.provider.cliActivateFailed": "Nie udało się aktywować zarządzanego CLI.",
   "error.provider.noMainlandChinaSignIn": "{provider} nie ma logowania dla Chin kontynentalnych.",
   "error.provider.cliNewVersionNotStarted": "Nowa wersja się nie uruchomiła.",
@@ -358,6 +363,8 @@ export const messages = {
     "{provider} wykonał kilka kroków, a potem zakończył turę bez odpowiedzi. Zanim wyślesz tę samą prośbę ponownie, zapytaj agenta, co zrobił.",
   "error.provider.stepsWithoutAnswer":
     "{provider} wykonał kilka kroków, ale nie odpowiedział. Zanim spróbujesz ponownie, zapytaj agenta, co zrobił.",
+  "error.provider.routineNoReport":
+    "{provider} wykonał kilka kroków, ale nie wysłał raportu. Zanim uruchomisz rutynę ponownie, otwórz to uruchomienie i sprawdź, co zrobił agent.",
   "error.provider.acpRefusedNoReason": "{provider} zatrzymał się bez odpowiedzi. Wyślij wiadomość ponownie.",
   "error.provider.channelNoAnswer":
     "{provider} zakończył turę bez odpowiedzi. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie, albo Przekaż, aby dać je innemu członkowi.",
@@ -496,6 +503,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Konto osiągnęło limit użycia.",
   "error.provider.claudeContextFull":
     "Ten czat stał się za długi dla Claude. OpenBot rozpoczął nową sesję Claude Code z historią czatu. Spróbuj ponownie.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kompaktował ten czat wielokrotnie, ale nadal był on zbyt pełny. Twoja następna wiadomość rozpocznie nową sesję Claude. Agent może zapomnieć szczegóły, więc powtórz to, co ważne. Jeśli to się powtórzy, a model na to pozwala, zwiększ „Kompaktuj czaty przy” w: Ustawienia serwera → Dostawcy.",
   "error.provider.codexContextFull":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
   "error.provider.codexContextRestarted":
@@ -699,6 +708,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "To konto {provider} jest już połączone.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google zalogował konto {provider}, które jest już połączone. Google używa konta zalogowanego w przeglądarce. Aby dodać inne konto, wybierz Dodaj konto kodem, a potem wybierz konto na stronie Google.",
+  "error.provider.accountNeedsSignIn":
+    "To konto {provider} jest już na liście ({account}), ale wymaga ponownego logowania. Wybierz przy nim Zaloguj się ponownie w Ustawienia serwera → Dostawcy.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google zalogował konto {provider}, które jest już na liście ({account}), ale wymaga ponownego logowania. Wybierz przy nim Zaloguj się ponownie. Aby dodać inne konto, wybierz Dodaj konto kodem, a potem wybierz konto na stronie Google.",
   "error.provider.accountDefault": "Nie można usunąć pierwszego konta {provider}.",
   "error.provider.accountUsesKey":
     "To konto {provider} używa zapisanego klucza API i nie ma logowania. Zmień klucz w Ustawienia serwera → Dostawcy.",

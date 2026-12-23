@@ -18,6 +18,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpServerLostEnded": "{provider} lost its connection, so OpenBot ended its process.",
   "error.provider.acpModelLimited":
     "{provider} cannot run this model now. Try again in a moment, or choose another model.",
+  "error.provider.acpStopUnfinished": "{provider} did not finish a stopped turn, so OpenBot ended its process.",
   "error.provider.acpSettingsTimedOut": "{provider} did not answer in time. Try again in a moment.",
   "error.provider.acpPlanUsedUp":
     "{provider} says that your plan is used up. Choose another model, or upgrade your {provider} plan.",
@@ -228,6 +229,10 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexModelProvider":
     "Codex on this computer uses a different model provider, and that provider does not use a ChatGPT sign-in or an OpenAI API key. ChatGPT agents can use that provider now. To use your ChatGPT account, set the Codex model provider back to OpenAI.",
   "error.provider.signInExpired": "Your {provider} sign-in expired. Sign in again to continue.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude cannot renew its sign-in because its folder {path} is not available. Connect the drive that holds this folder, or rename the link so that Claude can make a new folder. Then try again.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude cannot renew its sign-in because it cannot write to its folder {path}. Give your user account write access to this folder, then send your message again.",
   "error.provider.cliActivateFailed": "OpenBot could not activate the managed CLI.",
   "error.provider.noMainlandChinaSignIn": "{provider} has no sign-in for mainland China.",
   "error.provider.cliNewVersionNotStarted": "The new version did not start.",
@@ -353,6 +358,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did some steps, then ended the turn with no answer. Ask the agent what it did before you send the same request again.",
   "error.provider.stepsWithoutAnswer":
     "{provider} did some steps but did not answer. Ask the agent what it did before you try again.",
+  "error.provider.routineNoReport":
+    "{provider} did some steps but sent no report. Open the run to see what the agent did before you run the routine again.",
   "error.provider.acpRefusedNoReason": "{provider} stopped without an answer. Send the message again.",
   "error.provider.channelNoAnswer":
     "{provider} ended the turn with no answer. In the channel, click Continue to run the task again, or Reassign to give it to another member.",
@@ -489,6 +496,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.usageLimitReached": "The account reached its usage limit.",
   "error.provider.claudeContextFull":
     "This chat became too long for Claude. OpenBot started a new Claude Code session with the chat history. Try again.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kept compacting this chat, but it stayed too full. Your next message starts a fresh Claude session here. The agent can forget details, so repeat what is important. If this happens again and the model allows it, choose a larger “Compact chats at” size in Server settings → Providers.",
   "error.provider.codexContextFull":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
@@ -688,6 +697,10 @@ export const messages = defineMessages("error.provider", {
   "error.provider.accountAlreadyAdded": "This {provider} account is already connected.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google signed in with a {provider} account that is already connected. Google uses the account that is signed in to your web browser. To add another account, select Add account with code, then choose the account on the Google page.",
+  "error.provider.accountNeedsSignIn":
+    "This {provider} account is already in the list ({account}), but it needs a new sign-in. Choose Sign in again for it in Server settings → Providers.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google signed in with a {provider} account that is already in the list ({account}) but needs a new sign-in. Choose Sign in again for it. To add another account, select Add account with code, then choose the account on the Google page.",
   "error.provider.accountDefault": "The first {provider} account cannot be removed.",
   "error.provider.accountUsesKey":
     "This {provider} account uses the saved API key and has no sign-in. Change the key in Server settings → Providers.",

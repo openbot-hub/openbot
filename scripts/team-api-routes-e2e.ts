@@ -270,7 +270,9 @@ import {
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
+  AGENT_USAGE_LIMIT_CODECS,
   AGENT_USAGE_LIMIT_ROUTES,
+  isAgentUsageLimits,
 } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_VOICES_CAPABILITY, AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
@@ -756,6 +758,12 @@ import {
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
+import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
+import {
+  ROUTINE_RECOVERY_CAPABILITY,
+  ROUTINE_RECOVERY_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -1965,7 +1973,24 @@ const fakeEvents: HostEventsApi = {
     }),
   sendTestEvent: notInThisCheck,
   listActivity: notInThisCheck,
-  listRoutineRuns: notInThisCheck,
+  listRoutineRuns: ({ routineId }) =>
+    Effect.succeed([
+      {
+        id: "run-quiet",
+        routineId,
+        triggerId: "trigger-ada",
+        kind: "scheduled",
+        scheduledFor: "2026-12-22T08:00:00.000Z",
+        routineName: "Pickup scan",
+        instruction: "Send nothing when nothing is new.",
+        status: "succeeded",
+        error: null,
+        quiet: true,
+        createdAt: "2026-12-22T08:00:00.000Z",
+        updatedAt: "2026-12-22T08:01:00.000Z",
+        deliveryId: "delivery-quiet",
+      },
+    ]),
   getWebhookDomain: () => Effect.sync(() => ({ domain: fakeWebhookDomain })),
   setWebhookDomain: (input) =>
     Effect.sync(() => {
@@ -2257,6 +2282,11 @@ const fakeAgents: TeamApiAgents = {
       { provider: "pi", model: "anthropic/claude-sonnet-4-5" },
     ],
     failedModels: [{ provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" }],
+    agentFailedModels: [
+      { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5" },
+      { agentId: "agent-ada", provider: "pi", model: "anthropic/claude-sonnet-4-5" },
+      { agentId: "agent-pi", provider: "claude", model: "claude-sonnet-4-5" },
+    ],
   }),
   getUsage: () =>
     Effect.succeed({
@@ -17029,6 +17059,7 @@ try {
         interrupt: () => Effect.void,
         busy: () => false,
         changed: () => {},
+        fromChrome: (deliveryId, personIds) => record("channelDeliveryFromChrome", deliveryId, [...personIds]),
         error: (error) => {
           throw error;
         },
@@ -18077,6 +18108,87 @@ try {
         overflow.cursor,
       ],
     );
+
+    const chromeHost = new TeamApiServer({
+      appVersion: APP_VERSION,
+      store,
+      agents: fakeAgents,
+      agentAccess,
+      mailbox,
+      browser,
+      channels: pictures,
+      clientBrowser: new ClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 }),
+      now: () => clock,
+      logger: createOpenBotLogger("team-api-e2e-channel-chrome", (line) => logged.push(line)),
+    });
+    const chromeUse = { ...use, base: `http://127.0.0.1:${await Effect.runPromise(chromeHost.start())}` };
+    try {
+      const chromeChannelId = "channel-chrome";
+      pictures.store.update(
+        pictures.store.create(chromeChannelId, {
+          name: "chrome",
+          title: "",
+          instructions: "",
+          members: [{ agentId: "agent-pi" }],
+          leadAgentId: null,
+        }),
+      );
+      const sendInChannel = (operationId: string) =>
+        call("POST", CHANNEL_ROUTES.command, {
+          ...chromeUse,
+          json: {
+            type: "send",
+            operationId,
+            channelId: chromeChannelId,
+            text: "Read the page that I have open.",
+            recipientAgentId: "agent-pi",
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+        });
+      const deliveredAssignment = async (known: number) => {
+        const deadline = Date.now() + 5_000;
+        for (;;) {
+          const delivered = pictures.store.assignments(chromeChannelId).filter((item) => item.deliveryId !== null);
+          if (delivered.length > known) return delivered.at(-1);
+          if (Date.now() > deadline) return undefined;
+          await new Promise((done) => setImmediate(done));
+        }
+      };
+      const finishChannelWork = () =>
+        pictures.store.update(pictures.store.get(chromeChannelId), {
+          tasks: pictures.store.tasks(chromeChannelId).map((task) => ({ ...task, state: "completed" as const })),
+          assignments: pictures.store
+            .assignments(chromeChannelId)
+            .map((item) => ({ ...item, state: "completed" as const })),
+        });
+      const plainSend = await sendInChannel("channel-plain-send");
+      const plainDelivery = await deliveredAssignment(0);
+      const plainMarks = callsOf("channelDeliveryFromChrome").length;
+      finishChannelWork();
+      const shared = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
+        ...chromeUse,
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: [CLIENT_BROWSER_CAPABILITY],
+        json: { sharing: true, tabs: [{ id: "7", url: "https://example.com/", title: "Example", active: true }] },
+      });
+      const chromeSend = await sendInChannel("channel-chrome-send");
+      const chromeDelivery = await deliveredAssignment(1);
+      check(
+        "a channel message from a session that shares Chrome tabs marks the channel delivery with the sender's member id, and a message from a session that shares none marks nothing",
+        plainSend.status === 200 &&
+          plainDelivery !== undefined &&
+          plainMarks === 0 &&
+          shared.status === 200 &&
+          chromeSend.status === 200 &&
+          chromeDelivery !== undefined &&
+          isDeepStrictEqual(callsOf("channelDeliveryFromChrome"), [[chromeDelivery.deliveryId, [adaId]]]),
+        [summary(plainSend), plainMarks, summary(shared), summary(chromeSend), callsOf("channelDeliveryFromChrome")],
+      );
+      finishChannelWork();
+    } finally {
+      await Effect.runPromise(chromeHost.stop());
+    }
   }
 
   {
@@ -21921,6 +22033,33 @@ try {
   }
 
   {
+    const listRuns = (capabilities: string[]) =>
+      call("POST", ROUTINE_RECOVERY_ROUTES.listRuns, {
+        token: adaToken,
+        json: { owner: { kind: "agent", id: "agent-ada" }, routineId: "routine-ada", limit: 10 },
+        capabilities,
+      });
+    const current = await listRuns([ROUTINE_RECOVERY_CAPABILITY, ROUTINE_QUIET_RUNS_CAPABILITY]);
+    const older = await listRuns([ROUTINE_RECOVERY_CAPABILITY]);
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const olderPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const [currentRun] = decodeEventRoutineRuns(current.body);
+    const [olderRun] = decodeEventRoutineRuns(older.body);
+    check(
+      "the run history says that a run had nothing new only to a client with routine-quiet-runs-v1",
+      current.status === 200 &&
+        older.status === 200 &&
+        currentRun?.quiet === true &&
+        olderRun !== undefined &&
+        !("quiet" in olderRun) &&
+        isDeepStrictEqual({ ...olderRun, quiet: true }, currentRun) &&
+        list(field(compatibility.body, "capabilities")).includes(ROUTINE_QUIET_RUNS_CAPABILITY) &&
+        !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_QUIET_RUNS_CAPABILITY),
+      [summary(current), summary(older)],
+    );
+  }
+
+  {
     const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_PAUSE_REASONS_CAPABILITY];
     const saves = () => [...callsOf("updateRoutine"), ...callsOf("saveRoutineRecord")];
     const savesBefore = saves().length;
@@ -25484,8 +25623,23 @@ try {
         ]) &&
         isDeepStrictEqual(field(listed.body, "failedModels"), [
           { provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" },
+        ]) &&
+        isDeepStrictEqual(field(listed.body, "agentFailedModels"), [
+          { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5" },
         ]),
       [summary(listed)],
+    );
+    const olderHostAnswer = Object.fromEntries(
+      Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),
+    );
+    const listCodec = AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list);
+    check(
+      "a client reads the usage limits of a host that does not send the models that failed for one agent",
+      isAgentUsageLimits(olderHostAnswer) &&
+        isDeepStrictEqual(listCodec?.response(200, olderHostAnswer), olderHostAnswer) &&
+        isAgentUsageLimits(listed.body) &&
+        !isAgentUsageLimits({ ...olderHostAnswer, agentFailedModels: [{ provider: "claude", model: "claude" }] }),
+      [Object.keys(olderHostAnswer)],
     );
     const moved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, { token: bobToken, ...v9, json: move });
     const adminMoved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, {
