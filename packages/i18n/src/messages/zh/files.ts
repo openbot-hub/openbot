@@ -237,7 +237,7 @@ export const messages = {
   "files.retention.count.memories": { other: "{count} 条记忆" },
   "files.retention.count.main": { other: "{count} 条主聊天消息" },
   "files.retention.count.channels": { other: "{count} 条频道消息" },
-  "files.retention.count.runs": { other: "{count} 次已完成的运行" },
+  "files.retention.count.runs": { other: "{count} 条历史记录" },
   "files.retention.loadFailed": "无法加载数据保留设置。",
   "files.retention.saveFailed": "无法保存数据保留设置。",
   "files.agent.title": "文件管理",

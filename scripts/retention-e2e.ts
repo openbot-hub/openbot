@@ -196,6 +196,21 @@ function healthy(): void {
   assert.deepEqual(connection.prepare("PRAGMA foreign_key_check").all(), []);
 }
 
+function pin(threadId: string, messageId: string): void {
+  app.database.connection
+    .prepare("INSERT INTO projection_pinned_thread_messages VALUES (?, ?, ?, 'person', NULL, NULL)")
+    .run(threadId, messageId, ago(0));
+}
+
+async function runWhile(onPolicyRead: () => RetentionPolicy | undefined): Promise<void> {
+  readPolicy = () => onPolicyRead() ?? policy;
+  try {
+    await run();
+  } finally {
+    readPolicy = () => policy;
+  }
+}
+
 const run = () => Effect.runPromise(app.service.runRetention());
 const preview = (next: RetentionPolicy) => runCauseEffect(app.service.previewRetention(next));
 const stored = (id: string) => app.mailbox.listStoredFiles([id]).length === 1;
@@ -403,6 +418,7 @@ try {
       routineId: routine.id,
     });
     say(agent.id, routineThread.threadId, "RUN-THREAD-TEXT", 90);
+    const openRunMessage = say(agent.id, routineThread.threadId, "RUN-THREAD-OPEN", 75);
 
     const workflows = new WorkflowStore({ database: app.database });
     const workflow = workflows.create({ title: "Weekly posts" });
@@ -444,7 +460,7 @@ try {
     const newestWorkflowRun = workflowRun(60, "WORKFLOW-NEWEST");
     policy = { enabled: true, kinds: ["runs"], archiveDays: 14, deleteDays: 30, files: false };
     const counted = await preview(policy);
-    assert.equal(counted.delete.runs, 2);
+    assert.equal(counted.delete.runs, 3, "Two runs and one message of the routine thread.");
     await run();
     const left = app.database.connection
       .prepare("SELECT run_id FROM projection_routine_runs WHERE routine_id = ?")
@@ -454,7 +470,7 @@ try {
     assert.equal(left.includes(oldRun), false);
     assert.equal(runs.run(oldWorkflowRun), null);
     assert.ok(runs.run(newestWorkflowRun), "The canvas keeps the newest result of each step.");
-    assert.deepEqual(messageIds(routineThread.threadId), []);
+    assert.deepEqual(messageIds(routineThread.threadId), [openRunMessage], "The messages of an open run stay.");
     assert.ok(app.threads.task(routineThread.taskId), "The routine keeps its thread.");
     assertGone("RUN-OLD-TEXT", "RUN-THREAD-TEXT", "WORKFLOW-OLD-TEXT");
     healthy();
@@ -479,6 +495,170 @@ try {
     return { stoppedAt };
   });
 
+  await step("A person changes an item during the cleanup: it stays", async () => {
+    const agent = await newAgent("Races");
+    const { threadId } = agent;
+    const threads = ["One", "Two", "Three"].map((title) => thread(agent.id, title, 40, 90));
+    policy = { enabled: true, kinds: ["threads"], archiveDays: 14, deleteDays: 30, files: false };
+    let restored: string | null = null;
+    await runWhile(() => {
+      const left = threads.filter((task) => app.threads.task(task.taskId));
+      if (!restored && left.length === 2 && left[1]) {
+        restored = left[1].taskId;
+        app.service.reopenTask({ agentId: agent.id, taskId: restored });
+      }
+      return undefined;
+    });
+    assert.deepEqual(
+      threads.filter((task) => app.threads.task(task.taskId)).map((task) => task.taskId),
+      [restored],
+      "The restored thread stays, the other two are deleted.",
+    );
+
+    const memories = new AgentMemoryStore(app.database);
+    const memoryIds = ["First fact", "Second fact"].map((text) => {
+      const memory = memories.saveAutomatic({ agentId: agent.id, text, sourceTurnId: randomUUID() });
+      assert.ok(memory);
+      app.database.connection
+        .prepare(
+          "UPDATE projection_agent_memories SET updated_at = ?, last_used_at = ?, archived_at = ? WHERE memory_id = ?",
+        )
+        .run(ago(90), ago(90), ago(40), memory.id);
+      return memory.id;
+    });
+    policy = { ...policy, kinds: ["memories"] };
+    let restoredMemory: string | undefined;
+    await runWhile(() => {
+      const left = memoryIds.filter((id) => memories.get(agent.id, id));
+      if (!restoredMemory && left.length === 1) {
+        restoredMemory = left[0];
+        assert.ok(restoredMemory);
+        memories.restore(agent.id, restoredMemory);
+      }
+      return undefined;
+    });
+    assert.ok(restoredMemory && memories.get(agent.id, restoredMemory), "The restored memory stays.");
+
+    const old = Array.from({ length: 150 }, (_, index) => say(agent.id, threadId, `Race ${index}`, 90 - index / 100));
+    const pinned = old[120];
+    assert.ok(pinned);
+    policy = { ...policy, kinds: ["main"] };
+    let reads = 0;
+    await runWhile(() => {
+      if (messageIds(threadId).length === 50 && ++reads === 2) pin(threadId, pinned);
+      return undefined;
+    });
+    assert.equal(messageIds(threadId).length, 50, "A page with a new pin is not deleted.");
+    await run();
+    assert.deepEqual(messageIds(threadId), [pinned]);
+    healthy();
+  });
+
+  await step("Files and messages with another use stay", async () => {
+    const agent = await newAgent("Uses");
+    const { threadId } = agent;
+    const voice = await send(agent.id, threadId, "USES-VOICE", 60, "voice.txt");
+    const pinnedVoice = randomUUID();
+    write(agent.id, threadId, {
+      id: pinnedVoice,
+      author: "user",
+      text: "Pinned recording",
+      createdAt: ago(60),
+      status: "completed",
+      voiceRecording: voice.file,
+    });
+    pin(threadId, pinnedVoice);
+    const late = await send(agent.id, threadId, "USES-LATE", 60, "late.txt");
+    const asset = await send(agent.id, threadId, "USES-ASSET", 60, "asset.txt");
+    const request = say(agent.id, threadId, "Tell me when it is ready", 60);
+    app.database.connection
+      .prepare(
+        `INSERT INTO agent_waits (wait_id, agent_id, request_delivery_id, request_text, note, created_at)
+         VALUES (?, ?, ?, '', '', ?)`,
+      )
+      .run(randomUUID(), agent.id, request, ago(60));
+    const branch = thread(agent.id, "Branch of an old message", 17, 20);
+    say(agent.id, branch.threadId, "Copied", 90);
+    const workflow = new WorkflowStore({ database: app.database }).create({ title: "Assets" });
+    policy = { enabled: true, kinds: ["threads", "main"], archiveDays: 14, deleteDays: 30, files: true };
+    await runWhile(() => {
+      if (!messageIds(threadId).includes(asset.id) && !savedFiles.has(late.file.id)) {
+        savedFiles.add(late.file.id);
+        app.database.connection
+          .prepare(
+            `INSERT INTO workflow_nodes (workflow_id, node_id, position, kind, x, y, fields_json)
+             VALUES (?, 'asset', 0, 'asset', 0, 0, ?)`,
+          )
+          .run(workflow.summary.id, JSON.stringify({ fileId: asset.file.id }));
+      }
+      return undefined;
+    });
+    assert.deepEqual(messageIds(threadId).sort(), [pinnedVoice, request].sort());
+    assert.ok(app.threads.task(branch.taskId), "The time of the branch counts, not only its copied messages.");
+    assert.ok(stored(voice.file.id) && existsSync(voice.path), "The recording of a pinned message stays.");
+    assert.ok(stored(late.file.id) && existsSync(late.path), "A file saved during the cleanup stays.");
+    assert.ok(stored(asset.file.id) && existsSync(asset.path), "A file added to a workflow during the cleanup stays.");
+    healthy();
+  });
+
+  await step("A channel message that cannot be read does not stop the cleanup", async () => {
+    const agent = await newAgent("Unreadable");
+    const { store } = app.service.channels;
+    const channel = store.update(
+      store.create(randomUUID(), {
+        name: "unreadable",
+        title: "",
+        instructions: "",
+        members: [{ agentId: agent.id }],
+        leadAgentId: agent.id,
+      }),
+    );
+    store.update(store.get(channel.id), {
+      messages: [channelMessage(channel.id, "Bad", 60), channelMessage(channel.id, "UNREADABLE-NEXT", 60)],
+    });
+    app.database.connection
+      .prepare(
+        `UPDATE projection_channel_messages SET message_json = json_remove(message_json, '$.author', '$.message.author')
+         WHERE channel_id = ? AND json_extract(message_json, '$.message.text') = 'Bad'`,
+      )
+      .run(channel.id);
+    policy = { enabled: true, kinds: ["channels"], archiveDays: 14, deleteDays: 30, files: false };
+    await run();
+    assertGone("UNREADABLE-NEXT");
+  });
+
+  await step("An interrupted cleanup leaves no text and no files", async () => {
+    const agent = await newAgent("Interrupted");
+    const { threadId } = agent;
+    const file = await send(agent.id, threadId, "INTERRUPTED-TEXT", 60, "interrupted.txt");
+    const on: RetentionPolicy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: true };
+    policy = on;
+    await runWhile(() => {
+      if (messageIds(threadId).length === 0) throw new Error("The app stops here.");
+      return undefined;
+    });
+    assert.ok(databaseText().includes("INTERRUPTED-TEXT"), "The stop came before the end of the cleanup.");
+    app.database.close();
+    app = await open();
+    await run();
+    assertGone("INTERRUPTED-TEXT");
+    assert.equal(stored(file.file.id) || existsSync(file.path), false, "The next cleanup deletes the file.");
+
+    say(agent.id, threadId, "OFF-HALFWAY-TEXT", 60);
+    await runWhile(() => (messageIds(threadId).length === 0 ? { ...on, enabled: false } : undefined));
+    assertGone("OFF-HALFWAY-TEXT");
+
+    say(agent.id, threadId, "OFF-LATER-TEXT", 60);
+    await runWhile(() => {
+      if (messageIds(threadId).length === 0) throw new Error("The app stops here.");
+      return undefined;
+    });
+    policy = { ...on, enabled: false, files: false };
+    await run();
+    assertGone("OFF-LATER-TEXT");
+    healthy();
+  });
+
   await step("A large chat does not block the app", async () => {
     const agent = await newAgent("Large");
     const threadId = agent.threadId;
@@ -486,7 +666,7 @@ try {
     app.database.connection.exec("PRAGMA synchronous = OFF");
     for (let index = 0; index < LARGE_CHAT; index += 1)
       say(agent.id, threadId, `LARGE ${index} ${text}`, 60 - index / 1_000);
-    policy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: false };
+    policy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: true };
     let last = performance.now();
     let longest = 0;
     const timer = setInterval(() => {

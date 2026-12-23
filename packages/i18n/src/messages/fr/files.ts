@@ -255,7 +255,7 @@ export const messages = {
     other: "{count} messages du chat principal",
   },
   "files.retention.count.channels": { one: "{count} message de canal", other: "{count} messages de canaux" },
-  "files.retention.count.runs": { one: "{count} exécution terminée", other: "{count} exécutions terminées" },
+  "files.retention.count.runs": { one: "{count} élément de l’historique", other: "{count} éléments de l’historique" },
   "files.retention.loadFailed": "Impossible de charger les réglages de conservation des données.",
   "files.retention.saveFailed": "Impossible d’enregistrer les réglages de conservation des données.",
   "files.agent.title": "Fichiers",

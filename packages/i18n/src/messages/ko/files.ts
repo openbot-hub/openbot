@@ -234,7 +234,7 @@ export const messages = {
   "files.retention.count.memories": { other: "메모리 {count}개" },
   "files.retention.count.main": { other: "메인 채팅 메시지 {count}개" },
   "files.retention.count.channels": { other: "채널 메시지 {count}개" },
-  "files.retention.count.runs": { other: "완료된 실행 {count}개" },
+  "files.retention.count.runs": { other: "기록 {count}개" },
   "files.retention.loadFailed": "데이터 보존 설정을 불러오지 못했어요.",
   "files.retention.saveFailed": "데이터 보존 설정을 저장하지 못했어요.",
   "files.agent.title": "파일",

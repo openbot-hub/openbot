@@ -270,9 +270,9 @@ export const messages = {
     other: "{count} הודעות בערוצים",
   },
   "files.retention.count.runs": {
-    one: "הרצה אחת שהסתיימה",
-    two: "שתי הרצות שהסתיימו",
-    other: "{count} הרצות שהסתיימו",
+    one: "פריט היסטוריה אחד",
+    two: "שני פריטי היסטוריה",
+    other: "{count} פריטי היסטוריה",
   },
   "files.retention.loadFailed": "לא ניתן לטעון את הגדרות שמירת הנתונים.",
   "files.retention.saveFailed": "לא ניתן לשמור את הגדרות שמירת הנתונים.",

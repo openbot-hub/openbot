@@ -233,7 +233,7 @@ export const messages = {
   "files.retention.count.memories": { other: "{count} memori" },
   "files.retention.count.main": { other: "{count} pesan obrolan utama" },
   "files.retention.count.channels": { other: "{count} pesan saluran" },
-  "files.retention.count.runs": { other: "{count} pelaksanaan selesai" },
+  "files.retention.count.runs": { other: "{count} item riwayat" },
   "files.retention.loadFailed": "Gagal memuat pengaturan retensi data.",
   "files.retention.saveFailed": "Gagal menyimpan pengaturan retensi data.",
   "files.agent.title": "File",

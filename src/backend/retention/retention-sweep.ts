@@ -1,28 +1,45 @@
-import { emptyRetentionCounts, type RetentionPolicy, type RetentionPreview } from "@openbot/contracts/ipc";
+import { join } from "node:path";
+import {
+  emptyRetentionCounts,
+  type RetentionKind,
+  type RetentionPolicy,
+  type RetentionPreview,
+} from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Clock, Duration, Effect, Schema, Semaphore } from "effect";
+import { Cause, Clock, Duration, Effect, Schema, Semaphore } from "effect";
 import type { DeletedEventCursor } from "../database/deleted-event-scrub";
-import { storagePlacementPage } from "../database/storage-usage-queries";
 import type { MailboxStore } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import {
+  FILE_USE_START,
+  type FileMarks,
+  type FileUse,
+  type FileUsePage,
+  fileUsePage,
+  isFileId,
+  marksForRecheck,
+} from "./file-uses";
+import { RetentionProgress } from "./retention-progress";
+import {
+  type AgedThread,
+  type ExpiredThread,
   type ExpiredWorkflowHistory,
   isExpired,
   type MessageCursor,
   type RetentionCutoffs,
   RetentionQueries,
-  type RetentionThread,
   retentionCutoffs,
 } from "./retention-queries";
 
 const logger = createOpenBotLogger("retention");
 
+const PROGRESS_FILE = "openbot-retention-progress-v1.json";
 const MESSAGE_BATCH = 100;
 const RUN_BATCH = 100;
-const REST_PER_WORK = 4;
+const FILE_BATCH = 50;
+const SWEEP_REST = 4;
+const PREVIEW_REST = 1;
 const SHORTEST_REST = Duration.millis(5);
-const SCRUB_LOOKBACK_MS = 2 * 24 * 60 * 60_000;
-const NOTHING_EXPIRED: ExpiredWorkflowHistory = { runIds: new Set(), stepIds: new Set() };
 
 export class RetentionFailed extends Schema.TaggedError<RetentionFailed>()("RetentionFailed", {
   cause: Schema.Defect(),
@@ -30,21 +47,29 @@ export class RetentionFailed extends Schema.TaggedError<RetentionFailed>()("Rete
 
 type Port<A> = Effect.Effect<A, { readonly cause: unknown }>;
 
+export interface ChannelExpiry {
+  count: number;
+  next: number | null;
+}
+
 export interface RetentionPorts {
   agents: () => ReadonlyArray<{ id: string; threadId: string | null }>;
   waitsForUser: (agentId: string, threadId: string) => boolean;
   idleThreadsBefore: (before: string) => number;
   archiveIdleThreads: () => void;
-  deleteThread: (agentId: string, taskId: string) => Port<void>;
+  threadInUse: (thread: ExpiredThread) => boolean;
+  deleteThread: (thread: ExpiredThread, expired: () => boolean) => Port<void>;
   archiveMemory: (agentId: string, memoryId: string) => void;
   deleteMemory: (agentId: string, memoryId: string) => void;
   expireMessages: (input: {
     agentId: string;
     threadId: string;
     messageIds: readonly string[];
+    expired: () => boolean;
   }) => Port<"busy" | "deleted">;
   messagesExpired: (agentId: string, threadId: string) => void;
-  expireChannelMessages: (channelId: string, before: string) => Port<number>;
+  countChannelMessages: (channelId: string, before: string, after: number) => ChannelExpiry;
+  expireChannelMessages: (channelId: string, before: string, after: number) => Port<ChannelExpiry>;
   runsExpired: () => void;
   savedFiles: () => ReadonlySet<string>;
   filesDeleted: () => void;
@@ -52,11 +77,22 @@ export interface RetentionPorts {
 
 export interface RetentionSweepOptions {
   database: OpenBotDatabase;
-  mailbox: Pick<MailboxStore, "messageFileIds" | "listStoredFiles" | "deleteStoredFile">;
+  mailbox: Pick<MailboxStore, "messageFileIds" | "listStoredFiles" | "deleteStoredFiles">;
   policy: () => RetentionPolicy;
   ports: RetentionPorts;
-  now?: () => number;
 }
+
+interface Expiry {
+  message: (use: Extract<FileUse, { kind: "message" }>) => boolean;
+  channel: (createdAt: string) => boolean;
+  history: ExpiredWorkflowHistory;
+}
+
+const NOTHING_EXPIRES: Expiry = {
+  message: () => false,
+  channel: () => false,
+  history: { runIds: new Set(), stepIds: new Set() },
+};
 
 export class RetentionSweep {
   readonly #database: OpenBotDatabase;
@@ -64,8 +100,9 @@ export class RetentionSweep {
   readonly #policy: () => RetentionPolicy;
   readonly #ports: RetentionPorts;
   readonly #queries: RetentionQueries;
-  readonly #now: () => number;
+  readonly #progress: RetentionProgress;
   readonly #running = Semaphore.makeUnsafe(1);
+  readonly #previewing = Semaphore.makeUnsafe(1);
 
   constructor(options: RetentionSweepOptions) {
     this.#database = options.database;
@@ -73,45 +110,67 @@ export class RetentionSweep {
     this.#policy = options.policy;
     this.#ports = options.ports;
     this.#queries = new RetentionQueries(options.database);
-    this.#now = options.now ?? Date.now;
+    this.#progress = new RetentionProgress(join(options.database.userDataPath, PROGRESS_FILE));
   }
 
-  readonly preview = Effect.fn("RetentionSweep.preview")(function* (
+  preview(policy: RetentionPolicy): Effect.Effect<RetentionPreview, RetentionFailed> {
+    return this.#previewing.withPermit(this.#count(policy));
+  }
+
+  run(): Effect.Effect<void> {
+    return this.#running.withPermit(
+      this.#sweep().pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => logger.warn("Data retention cleanup stopped.", toLogValue(Cause.squash(cause)))),
+        ),
+      ),
+    );
+  }
+
+  readonly #count = Effect.fn("RetentionSweep.preview")(function* (
     this: RetentionSweep,
     policy: RetentionPolicy,
   ): Effect.fn.Return<RetentionPreview, RetentionFailed> {
-    const cutoffs = retentionCutoffs(policy, this.#now());
+    const cutoffs = retentionCutoffs(policy, Date.now());
+    const step = <A>(operation: () => A) => this.#step(operation, PREVIEW_REST);
     const archive = emptyRetentionCounts();
     const remove = emptyRetentionCounts();
     const has = new Set(policy.kinds);
     if (has.has("threads")) {
-      archive.threads = yield* this.#step(() => this.#ports.idleThreadsBefore(cutoffs.archive));
-      remove.threads = yield* this.#step(() => this.#queries.expiredThreads(cutoffs).length);
+      archive.threads = yield* step(() => this.#ports.idleThreadsBefore(cutoffs.archive));
+      remove.threads = (yield* step(() => this.#expiredThreads(cutoffs))).length;
     }
     if (has.has("memories")) {
-      archive.memories = yield* this.#step(() => this.#queries.unusedMemories(cutoffs).length);
-      remove.memories = yield* this.#step(() => this.#queries.expiredMemories(cutoffs).length);
+      archive.memories = (yield* step(() => this.#queries.unusedMemories(cutoffs))).length;
+      remove.memories = (yield* step(() => this.#queries.expiredMemories(cutoffs))).length;
     }
-    if (has.has("main"))
-      for (const { threadId } of this.#mainThreads())
-        remove.main += yield* this.#step(() => this.#queries.countExpiredMessages(threadId, cutoffs.delete));
+    for (const kind of ["main", "runs"] as const)
+      if (has.has(kind))
+        for (const thread of yield* step(() => this.#agedThreads(kind, cutoffs.delete)))
+          remove[kind] += yield* step(() => this.#queries.countExpiredMessages(thread));
     if (has.has("channels"))
-      for (const channelId of yield* this.#step(() => this.#queries.channelIds()))
-        remove.channels += yield* this.#step(() =>
-          this.#queries.countExpiredChannelMessages(channelId, cutoffs.delete),
-        );
+      for (const channelId of yield* step(() => this.#queries.channelIds()))
+        for (let after: number | null = 0; after !== null; ) {
+          const from: number = after;
+          const page: ChannelExpiry = yield* step(() =>
+            this.#ports.countChannelMessages(channelId, cutoffs.delete, from),
+          );
+          remove.channels += page.count;
+          after = page.next;
+        }
+    const history = yield* this.#expiredWorkflows(policy, cutoffs, PREVIEW_REST);
     if (has.has("runs")) {
-      const history = yield* this.#step(() => this.#expiredWorkflows(cutoffs));
-      remove.runs = yield* this.#step(
-        () =>
-          this.#queries.expiredRoutineRuns("agent", cutoffs.delete).length +
-          this.#queries.expiredRoutineRuns("channel", cutoffs.delete).length +
-          history.runIds.size +
-          history.stepIds.size,
-      );
+      remove.runs += history.runIds.size + history.stepIds.size;
+      for (const owner of ["agent", "channel"] as const)
+        remove.runs += (yield* step(() => this.#queries.expiredRoutineRuns(owner, cutoffs.delete))).length;
     }
-    const files = policy.files ? yield* this.#expiredFiles(policy, cutoffs) : new Set<string>();
-    const stored = yield* this.#step(() => this.#storedFiles(files));
+    const candidates = policy.files
+      ? yield* this.#expiredFiles(policy, cutoffs, history, PREVIEW_REST)
+      : new Set<string>();
+    const stored = yield* step(() => {
+      const sentByAgents = this.#mailbox.messageFileIds("agent");
+      return this.#storedFiles(new Set([...candidates].filter((id) => !sentByAgents.has(id))));
+    });
     return {
       archive,
       delete: remove,
@@ -120,250 +179,279 @@ export class RetentionSweep {
     };
   }).bind(this);
 
-  run(): Effect.Effect<void> {
-    return this.#running.withPermit(
-      this.#sweep().pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() => logger.warn("Data retention cleanup stopped.", toLogValue(failure.cause))),
-        ),
-      ),
-    );
-  }
-
   readonly #sweep = Effect.fn("RetentionSweep.run")(function* (
     this: RetentionSweep,
-  ): Effect.fn.Return<void, RetentionFailed> {
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    yield* this.#progress.load();
+    for (const target of this.#progress.scrubs()) yield* this.#isolated("event scrub", this.#scrub(target));
     const policy = this.#policy();
+    if (!policy.enabled || !policy.files) yield* this.#progress.setFiles(new Set());
     if (!policy.enabled) return;
-    const cutoffs = retentionCutoffs(policy, this.#now());
+    const cutoffs = retentionCutoffs(policy, Date.now());
     const active = () => samePolicy(policy, this.#policy());
-    const has = new Set(policy.kinds);
-    const files = policy.files ? yield* this.#expiredFiles(policy, cutoffs) : new Set<string>();
-    if (has.has("threads") && active()) {
-      yield* this.#step(() => this.#ports.archiveIdleThreads());
-      for (const thread of yield* this.#step(() => this.#queries.expiredThreads(cutoffs))) {
-        if (!active()) return;
-        yield* this.#attempt("side thread", this.#ports.deleteThread(thread.agentId, thread.taskId));
-      }
+    if (policy.files) {
+      const history = yield* this.#expiredWorkflows(policy, cutoffs, SWEEP_REST);
+      const files = yield* this.#expiredFiles(policy, cutoffs, history, SWEEP_REST);
+      yield* this.#progress.setFiles(new Set([...this.#progress.files(), ...files]));
     }
-    if (has.has("memories")) {
-      for (const { agentId, memoryId } of yield* this.#step(() => this.#queries.expiredMemories(cutoffs))) {
-        if (!active()) return;
-        yield* this.#attempt(
-          "memory",
-          storedPort(() => this.#ports.deleteMemory(agentId, memoryId)),
-        );
-      }
-      for (const { agentId, memoryId } of yield* this.#step(() => this.#queries.unusedMemories(cutoffs))) {
-        if (!active()) return;
-        yield* this.#attempt(
-          "memory",
-          storedPort(() => this.#ports.archiveMemory(agentId, memoryId)),
-        );
-      }
-    }
-    const threads: RetentionThread[] = [];
-    if (has.has("main")) threads.push(...this.#mainThreads());
-    if (has.has("channels")) threads.push(...(yield* this.#step(() => this.#queries.channelThreads())));
-    if (has.has("runs")) threads.push(...(yield* this.#step(() => this.#queries.runThreads())));
-    for (const thread of threads) {
-      if (!active()) return;
-      yield* this.#attempt("messages", this.#expireThreadMessages(thread, cutoffs.delete, active));
-    }
-    if (has.has("channels"))
-      for (const channelId of yield* this.#step(() => this.#queries.channelIds())) {
-        let changed = false;
-        while (active()) {
-          const removed = yield* this.#attempt(
-            "channel messages",
-            this.#ports.expireChannelMessages(channelId, cutoffs.delete),
-          );
-          if (!removed) break;
-          changed = true;
-        }
-        if (changed) yield* this.#scrub({ scope: "channel", ownerId: channelId });
-      }
-    if (has.has("runs") && active()) yield* this.#deleteRuns(cutoffs, active);
-    const since = new Date(Date.now() - SCRUB_LOOKBACK_MS).toISOString();
-    for (const threadId of yield* this.#step(() => this.#queries.threadsWithDeletionsSince(since)))
-      yield* this.#scrub({ scope: "thread", ownerId: threadId });
-    if (files.size > 0 && active()) yield* this.#deleteFiles(files);
+    const sections: Record<RetentionKind, () => Port<void>> = {
+      threads: () => this.#sweepThreads(cutoffs, active),
+      memories: () => this.#sweepMemories(cutoffs, active),
+      main: () => this.#sweepMessages("main", cutoffs, active),
+      channels: () => this.#sweepChannels(cutoffs, active),
+      runs: () => this.#sweepRuns(cutoffs, active),
+    };
+    for (const kind of policy.kinds) if (active()) yield* this.#isolated(kind, sections[kind]());
+    if (active()) yield* this.#deleteFiles(active);
   }).bind(this);
 
-  #mainThreads(): RetentionThread[] {
-    return this.#ports.agents().flatMap(({ id, threadId }) => (threadId ? [{ agentId: id, threadId }] : []));
-  }
+  readonly #sweepThreads = Effect.fn("RetentionSweep.threads")(function* (
+    this: RetentionSweep,
+    cutoffs: RetentionCutoffs,
+    active: () => boolean,
+  ): Effect.fn.Return<void, RetentionFailed> {
+    yield* this.#step(() => this.#ports.archiveIdleThreads());
+    for (const thread of yield* this.#step(() => this.#expiredThreads(cutoffs))) {
+      const expired = () => active() && this.#expiredThreads(cutoffs, thread.threadId).length > 0;
+      if (!active()) return;
+      if (!(yield* this.#step(expired))) continue;
+      yield* this.#attempt("side thread", this.#ports.deleteThread(thread, expired));
+    }
+  }).bind(this);
+
+  readonly #sweepMemories = Effect.fn("RetentionSweep.memories")(function* (
+    this: RetentionSweep,
+    cutoffs: RetentionCutoffs,
+    active: () => boolean,
+  ): Effect.fn.Return<void, RetentionFailed> {
+    for (const { agentId, memoryId } of yield* this.#step(() => this.#queries.expiredMemories(cutoffs)))
+      yield* this.#attempt(
+        "memory",
+        attempted(() => {
+          if (active() && this.#queries.expiredMemories(cutoffs, memoryId).length > 0)
+            this.#ports.deleteMemory(agentId, memoryId);
+        }),
+      );
+    for (const { agentId, memoryId } of yield* this.#step(() => this.#queries.unusedMemories(cutoffs)))
+      yield* this.#attempt(
+        "memory",
+        attempted(() => {
+          if (active() && this.#queries.unusedMemories(cutoffs, memoryId).length > 0)
+            this.#ports.archiveMemory(agentId, memoryId);
+        }),
+      );
+  }).bind(this);
+
+  readonly #sweepMessages = Effect.fn("RetentionSweep.messages")(function* (
+    this: RetentionSweep,
+    kind: "main" | "channels" | "runs",
+    cutoffs: RetentionCutoffs,
+    active: () => boolean,
+  ): Effect.fn.Return<void, RetentionFailed> {
+    for (const thread of yield* this.#step(() => this.#agedThreads(kind, cutoffs.delete))) {
+      if (!active()) return;
+      yield* this.#isolated("chat", this.#expireThreadMessages(thread, active));
+    }
+  }).bind(this);
 
   readonly #expireThreadMessages = Effect.fn("RetentionSweep.threadMessages")(function* (
     this: RetentionSweep,
-    { agentId, threadId }: RetentionThread,
-    before: string,
+    thread: AgedThread,
     active: () => boolean,
-  ): Effect.fn.Return<void, RetentionFailed> {
-    if (this.#ports.waitsForUser(agentId, threadId)) return;
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    const { agentId, threadId } = thread;
+    const target = { scope: "thread", ownerId: threadId } as const;
     let after: MessageCursor | null = null;
     let changed = false;
     while (active()) {
       const cursor: MessageCursor | null = after;
       const page: MessageCursor[] = yield* this.#step(() =>
-        this.#queries.expiredMessages(threadId, before, cursor, MESSAGE_BATCH),
+        this.#queries.expiredMessages(thread, cursor, MESSAGE_BATCH),
       );
       after = page.at(-1) ?? null;
       if (!after) break;
-      const outcome = yield* this.#rested(
-        this.#ports
-          .expireMessages({ agentId, threadId, messageIds: page.map((message) => message.id) })
-          .pipe(Effect.mapError(({ cause }) => new RetentionFailed({ cause }))),
+      yield* this.#progress.startScrub(target);
+      const messageIds = page.map((message) => message.id);
+      const outcome = yield* this.#attempt(
+        "page of messages",
+        this.#ports.expireMessages({
+          agentId,
+          threadId,
+          messageIds,
+          expired: () =>
+            active() && !this.#ports.waitsForUser(agentId, threadId) && this.#queries.allExpired(thread, messageIds),
+        }),
       );
-      if (outcome === "busy") break;
+      if (outcome !== "deleted") break;
       changed = true;
     }
     if (changed) yield* this.#step(() => this.#ports.messagesExpired(agentId, threadId));
+    yield* this.#scrub(target);
   }).bind(this);
 
-  #expiredWorkflows(cutoffs: RetentionCutoffs) {
-    return {
-      runIds: new Set(this.#queries.expiredWorkflowRuns(cutoffs.delete)),
-      stepIds: new Set(this.#queries.expiredStepTests(cutoffs.delete)),
-    };
-  }
-
-  readonly #deleteRuns = Effect.fn("RetentionSweep.runs")(function* (
+  readonly #sweepChannels = Effect.fn("RetentionSweep.channels")(function* (
     this: RetentionSweep,
     cutoffs: RetentionCutoffs,
     active: () => boolean,
   ): Effect.fn.Return<void, RetentionFailed> {
-    let changed = false;
+    yield* this.#sweepMessages("channels", cutoffs, active);
+    for (const channelId of yield* this.#step(() => this.#queries.channelIds())) {
+      if (!active()) return;
+      yield* this.#isolated("channel", this.#expireChannel(channelId, cutoffs.delete, active));
+    }
+  }).bind(this);
+
+  readonly #expireChannel = Effect.fn("RetentionSweep.channel")(function* (
+    this: RetentionSweep,
+    channelId: string,
+    before: string,
+    active: () => boolean,
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    const target = { scope: "channel", ownerId: channelId } as const;
+    let after: number | null = 0;
+    while (after !== null && active()) {
+      const from: number = after;
+      const due: ChannelExpiry = yield* this.#step(() => this.#ports.countChannelMessages(channelId, before, from));
+      after = due.next;
+      if (due.count === 0) continue;
+      yield* this.#progress.startScrub(target);
+      yield* this.#rested(this.#ports.expireChannelMessages(channelId, before, from));
+    }
+    yield* this.#scrub(target);
+  }).bind(this);
+
+  readonly #sweepRuns = Effect.fn("RetentionSweep.runs")(function* (
+    this: RetentionSweep,
+    cutoffs: RetentionCutoffs,
+    active: () => boolean,
+  ): Effect.fn.Return<void, RetentionFailed> {
+    yield* this.#sweepMessages("runs", cutoffs, active);
+    const before = cutoffs.delete;
+    let removed = 0;
     for (const owner of ["agent", "channel"] as const) {
       const byRoutine = new Map<string, string[]>();
-      for (const { routineId, runId } of yield* this.#step(() =>
-        this.#queries.expiredRoutineRuns(owner, cutoffs.delete),
-      ))
-        byRoutine.set(routineId, [...(byRoutine.get(routineId) ?? []), runId]);
-      for (const [routineId, runIds] of byRoutine)
-        for (const batch of batches(runIds)) {
-          if (!active()) return;
-          yield* this.#step(() => this.#queries.deleteRoutineRuns(owner, routineId, batch));
-          changed = true;
-        }
+      for (const { routineId, runId } of yield* this.#step(() => this.#queries.expiredRoutineRuns(owner, before))) {
+        const runIds = byRoutine.get(routineId);
+        if (runIds) runIds.push(runId);
+        else byRoutine.set(routineId, [runId]);
+      }
+      for (const [routineId, runIds] of byRoutine) {
+        if (!active()) break;
+        const events = yield* this.#step(() => this.#queries.routineRunEvents(owner, routineId, runIds));
+        for (const batch of batches(runIds, RUN_BATCH))
+          if (active())
+            removed += yield* this.#step(() => this.#queries.deleteRoutineRuns(owner, before, batch, events));
+      }
     }
-    const { runIds, stepIds } = yield* this.#step(() => this.#expiredWorkflows(cutoffs));
-    for (const batch of batches([...runIds])) {
-      if (!active()) return;
-      yield* this.#step(() => this.#queries.deleteWorkflowHistory(batch, []));
-      changed = true;
-    }
-    for (const batch of batches([...stepIds])) {
-      if (!active()) return;
-      yield* this.#step(() => this.#queries.deleteWorkflowHistory([], batch));
-      changed = true;
-    }
-    if (changed) this.#ports.runsExpired();
+    for (const batch of batches(yield* this.#step(() => this.#queries.expiredWorkflowRuns(before)), RUN_BATCH))
+      if (active()) removed += yield* this.#step(() => this.#queries.deleteWorkflowRuns(before, batch));
+    for (const batch of batches(yield* this.#step(() => this.#queries.expiredStepTests(before)), RUN_BATCH))
+      if (active()) removed += yield* this.#step(() => this.#queries.deleteStepTests(before, batch));
+    if (removed > 0) yield* this.#step(() => this.#ports.runsExpired());
+  }).bind(this);
+
+  readonly #expiredWorkflows = Effect.fn("RetentionSweep.workflows")(function* (
+    this: RetentionSweep,
+    policy: RetentionPolicy,
+    { delete: before }: RetentionCutoffs,
+    rest: number,
+  ): Effect.fn.Return<ExpiredWorkflowHistory, RetentionFailed> {
+    if (!policy.kinds.includes("runs")) return NOTHING_EXPIRES.history;
+    return {
+      runIds: new Set(yield* this.#step(() => this.#queries.expiredWorkflowRuns(before), rest)),
+      stepIds: new Set(yield* this.#step(() => this.#queries.expiredStepTests(before), rest)),
+    };
   }).bind(this);
 
   readonly #expiredFiles = Effect.fn("RetentionSweep.files")(function* (
     this: RetentionSweep,
     policy: RetentionPolicy,
     cutoffs: RetentionCutoffs,
+    history: ExpiredWorkflowHistory,
+    rest: number,
   ): Effect.fn.Return<Set<string>, RetentionFailed> {
     const has = new Set(policy.kinds);
-    const wholeThreads = new Set(
-      has.has("threads") ? (yield* this.#step(() => this.#queries.expiredThreads(cutoffs))).map((t) => t.threadId) : [],
+    const wholeThreads = new Set<string>();
+    if (has.has("threads"))
+      for (const { threadId } of yield* this.#step(() => this.#expiredThreads(cutoffs), rest))
+        wholeThreads.add(threadId);
+    const agedThreads = new Map<string, string>();
+    for (const kind of ["main", "channels", "runs"] as const)
+      if (has.has(kind))
+        for (const { threadId, before } of yield* this.#step(() => this.#agedThreads(kind, cutoffs.delete), rest))
+          agedThreads.set(threadId, before);
+    const kept = yield* this.#step(() => this.#queries.keptMessages(), rest);
+    const { expired, used } = yield* this.#fileUse(
+      {
+        message: ({ threadId, messageId, createdAt }) =>
+          wholeThreads.has(threadId) || (createdAt < (agedThreads.get(threadId) ?? "") && !kept(threadId, messageId)),
+        channel: (createdAt) => has.has("channels") && createdAt < cutoffs.delete,
+        history,
+      },
+      rest,
     );
-    const agedThreads = new Set(
-      [
-        ...(has.has("main") ? this.#mainThreads() : []),
-        ...(has.has("channels") ? yield* this.#step(() => this.#queries.channelThreads()) : []),
-        ...(has.has("runs") ? yield* this.#step(() => this.#queries.runThreads()) : []),
-      ].map((thread) => thread.threadId),
-    );
-    const pinned = yield* this.#step(() => this.#queries.pinnedMessages());
-    const history = has.has("runs") ? yield* this.#step(() => this.#expiredWorkflows(cutoffs)) : NOTHING_EXPIRED;
-    const recordings = new Set<string>();
-    for (const threadId of wholeThreads)
-      for (const id of yield* this.#step(() => this.#queries.voiceRecordings(threadId, cutoffs.delete)))
-        recordings.add(id);
-    for (const threadId of agedThreads)
-      for (const id of yield* this.#step(() => this.#queries.voiceRecordings(threadId, cutoffs.delete)))
-        recordings.add(id);
-    const { expired, used } = yield* this.#fileUse({
-      message: (threadId, messageId, createdAt) =>
-        wholeThreads.has(threadId) ||
-        (agedThreads.has(threadId) && createdAt < cutoffs.delete && !pinned.has(`${threadId}:${messageId}`)),
-      channelMessage: (createdAt) => has.has("channels") && createdAt < cutoffs.delete,
-      history,
-    });
-    for (const id of recordings) expired.add(id);
-    return yield* this.#unusedFiles(expired, used, history);
+    return yield* this.#step(() => {
+      const saved = this.#ports.savedFiles();
+      return new Set([...expired].filter((id) => isFileId(id) && !used.has(id) && !saved.has(id)));
+    }, rest);
   }).bind(this);
 
   readonly #fileUse = Effect.fn("RetentionSweep.fileUse")(function* (
     this: RetentionSweep,
-    expires: {
-      message: (threadId: string, messageId: string, createdAt: string) => boolean;
-      channelMessage: (createdAt: string) => boolean;
-      history: ExpiredWorkflowHistory;
-    },
-  ): Effect.fn.Return<{ expired: Set<string>; used: Set<string> }, RetentionFailed> {
+    expires: Expiry,
+    rest: number,
+  ): Effect.fn.Return<{ expired: Set<string>; used: Set<string>; marks: FileMarks }, RetentionFailed> {
     const expired = new Set<string>();
     const used = new Set<string>();
-    let afterId: string | null = "";
-    while (afterId !== null) {
-      const cursor: string = afterId;
-      const page: ReturnType<typeof storagePlacementPage> = yield* this.#step(() =>
-        storagePlacementPage(this.#database.connection, cursor),
-      );
-      for (const { attachmentId, threadId, messageId, createdAt } of page.placements)
-        (expires.message(threadId, messageId, createdAt) ? expired : used).add(attachmentId);
-      afterId = page.nextId;
+    let marks = FILE_USE_START;
+    for (let ended = false; !ended; ) {
+      const from: FileMarks = marks;
+      const page: FileUsePage = yield* this.#step(() => fileUsePage(this.#database.connection, from), rest);
+      for (const use of page.uses)
+        if (!expiresWith(use, expires)) used.add(use.fileId);
+        else if (use.kind !== "workflow" || use.result) expired.add(use.fileId);
+      marks = page.marks;
+      ended = page.ended;
     }
-    let afterRow: number | null = 0;
-    while (afterRow !== null) {
-      const cursor: number = afterRow;
-      const page: ReturnType<RetentionQueries["channelFilePage"]> = yield* this.#step(() =>
-        this.#queries.channelFilePage(cursor),
-      );
-      for (const file of page.files)
-        (!file.open && expires.channelMessage(file.createdAt) ? expired : used).add(file.fileId);
-      afterRow = page.next;
-    }
-    for (const { fileId, runId, stepId } of yield* this.#step(() => this.#queries.workflowFiles()))
-      (isExpired(expires.history, runId, stepId) ? expired : used).add(fileId);
-    return { expired, used };
+    return { expired, used, marks };
   }).bind(this);
-
-  #unusedFiles(
-    candidates: ReadonlySet<string>,
-    used: ReadonlySet<string>,
-    history: ExpiredWorkflowHistory,
-  ): Effect.Effect<Set<string>, RetentionFailed> {
-    return this.#step(() => {
-      const saved = this.#ports.savedFiles();
-      const unused = new Set([...candidates].filter((id) => !used.has(id) && !saved.has(id)));
-      for (const id of this.#queries.mentionedInWorkflows(unused, history)) unused.delete(id);
-      return unused;
-    });
-  }
 
   readonly #deleteFiles = Effect.fn("RetentionSweep.deleteFiles")(function* (
     this: RetentionSweep,
-    candidates: ReadonlySet<string>,
-  ): Effect.fn.Return<void, RetentionFailed> {
-    const { used } = yield* this.#fileUse({
-      message: () => false,
-      channelMessage: () => false,
-      history: NOTHING_EXPIRED,
-    });
-    const unused = yield* this.#unusedFiles(candidates, used, NOTHING_EXPIRED);
-    const inMessages = this.#mailbox.messageFileIds();
-    let changed = false;
-    for (const { id } of this.#storedFiles(unused)) {
-      if (inMessages.has(id)) continue;
-      yield* this.#attempt("file", this.#mailbox.deleteStoredFile(id));
-      changed = true;
-    }
-    if (changed) this.#ports.filesDeleted();
+    active: () => boolean,
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    if (this.#progress.files().size === 0) return;
+    const { used, marks } = yield* this.#fileUse(NOTHING_EXPIRES, SWEEP_REST);
+    const recheck = marksForRecheck(marks);
+    const unused = (ids: readonly string[]): string[] => {
+      if (!active()) return [];
+      const saved = this.#ports.savedFiles();
+      const inMessages = this.#mailbox.messageFileIds();
+      const since = new Set(
+        fileUsePage(this.#database.connection, recheck, Number.POSITIVE_INFINITY).uses.map((use) => use.fileId),
+      );
+      return ids.filter((id) => !used.has(id) && !saved.has(id) && !inMessages.has(id) && !since.has(id));
+    };
+    let removed = 0;
+    for (const batch of batches([...this.#progress.files()], FILE_BATCH))
+      if (active()) removed += (yield* this.#attempt("files", this.#mailbox.deleteStoredFiles(batch, unused))) ?? 0;
+    if (removed > 0) yield* this.#step(() => this.#ports.filesDeleted());
+    if (active()) yield* this.#progress.setFiles(new Set());
   }).bind(this);
+
+  #expiredThreads(cutoffs: RetentionCutoffs, threadId: string | null = null): ExpiredThread[] {
+    return this.#queries.expiredThreads(cutoffs, threadId).filter((thread) => !this.#ports.threadInUse(thread));
+  }
+
+  #agedThreads(kind: "main" | "channels" | "runs", before: string): AgedThread[] {
+    const threads =
+      kind === "runs"
+        ? this.#queries.runThreads(before)
+        : kind === "channels"
+          ? this.#queries.channelThreads().map((thread) => ({ ...thread, before }))
+          : this.#ports.agents().flatMap(({ id, threadId }) => (threadId ? [{ agentId: id, threadId, before }] : []));
+    return threads.filter(({ agentId, threadId }) => !this.#ports.waitsForUser(agentId, threadId));
+  }
 
   #storedFiles(ids: ReadonlySet<string>) {
     const files = new Map(this.#mailbox.listStoredFiles(ids).map(({ attachment }) => [attachment.id, attachment]));
@@ -372,49 +460,64 @@ export class RetentionSweep {
 
   readonly #scrub = Effect.fn("RetentionSweep.scrub")(function* (
     this: RetentionSweep,
-    start: DeletedEventCursor,
-  ): Effect.fn.Return<void, RetentionFailed> {
-    let cursor: DeletedEventCursor | null = start;
+    target: Pick<DeletedEventCursor, "scope" | "ownerId">,
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    if (!this.#progress.pendingScrub(target)) return;
+    let cursor: DeletedEventCursor | null = target;
     while (cursor) {
       const current: DeletedEventCursor = cursor;
       cursor = yield* this.#step(() => this.#database.scrubDeletedEvents(current));
     }
+    yield* this.#progress.endScrub(target);
   }).bind(this);
 
   #attempt<A>(what: string, operation: Port<A>): Effect.Effect<A | undefined> {
-    return this.#rested(
-      operation.pipe(
-        Effect.catch(({ cause }) =>
-          Effect.sync((): undefined => {
-            logger.warn(`Data retention kept one ${what}.`, toLogValue(cause));
-          }),
-        ),
+    return this.#rested(this.#isolated(what, operation));
+  }
+
+  #isolated<A>(what: string, operation: Port<A>): Effect.Effect<A | undefined> {
+    return operation.pipe(
+      Effect.catch(({ cause }) =>
+        Effect.sync((): undefined => {
+          logger.warn(`Data retention skipped: ${what}.`, toLogValue(cause));
+        }),
       ),
     );
   }
 
-  #step<A>(operation: () => A): Effect.Effect<A, RetentionFailed> {
-    return this.#rested(Effect.try({ try: operation, catch: (cause) => new RetentionFailed({ cause }) }));
+  #step<A>(operation: () => A, rest = SWEEP_REST): Effect.Effect<A, RetentionFailed> {
+    return this.#rested(attempted(operation), rest);
   }
 
-  #rested<A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> {
+  #rested<A, E>(operation: Effect.Effect<A, E>, rest = SWEEP_REST): Effect.Effect<A, E> {
     return Effect.gen(function* () {
       const started = yield* Clock.monotonicTimeNanos;
       const result = yield* operation;
       const worked = Duration.nanos((yield* Clock.monotonicTimeNanos) - started);
-      yield* Effect.sleep(Duration.max(SHORTEST_REST, Duration.times(worked, REST_PER_WORK)));
+      yield* Effect.sleep(Duration.max(SHORTEST_REST, Duration.times(worked, rest)));
       return result;
     });
   }
 }
 
-function storedPort(operation: () => void): Port<void> {
+function attempted<A>(operation: () => A): Effect.Effect<A, RetentionFailed> {
   return Effect.try({ try: operation, catch: (cause) => new RetentionFailed({ cause }) });
 }
 
-function batches(ids: readonly string[]): string[][] {
+function expiresWith(use: FileUse, expires: Expiry): boolean {
+  switch (use.kind) {
+    case "message":
+      return expires.message(use);
+    case "channel":
+      return !use.open && expires.channel(use.createdAt);
+    case "workflow":
+      return isExpired(expires.history, use);
+  }
+}
+
+function batches(ids: readonly string[], size: number): string[][] {
   const result: string[][] = [];
-  for (let index = 0; index < ids.length; index += RUN_BATCH) result.push(ids.slice(index, index + RUN_BATCH));
+  for (let index = 0; index < ids.length; index += size) result.push(ids.slice(index, index + size));
   return result;
 }
 

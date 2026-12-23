@@ -241,7 +241,7 @@ export const messages = defineMessages("files", {
   "files.retention.count.memories": { one: "{count} memory", other: "{count} memories" },
   "files.retention.count.main": { one: "{count} main chat message", other: "{count} main chat messages" },
   "files.retention.count.channels": { one: "{count} channel message", other: "{count} channel messages" },
-  "files.retention.count.runs": { one: "{count} finished run", other: "{count} finished runs" },
+  "files.retention.count.runs": { one: "{count} history item", other: "{count} history items" },
   "files.retention.loadFailed": "Could not load the data retention settings.",
   "files.retention.saveFailed": "Could not save the data retention settings.",
   "files.agent.title": "Files",

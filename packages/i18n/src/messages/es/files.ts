@@ -262,7 +262,7 @@ export const messages = {
     other: "{count} mensajes del chat principal",
   },
   "files.retention.count.channels": { one: "{count} mensaje de canales", other: "{count} mensajes de canales" },
-  "files.retention.count.runs": { one: "{count} ejecución terminada", other: "{count} ejecuciones terminadas" },
+  "files.retention.count.runs": { one: "{count} elemento del historial", other: "{count} elementos del historial" },
   "files.retention.loadFailed": "No se pudieron cargar los ajustes de conservación de datos.",
   "files.retention.saveFailed": "No se pudieron guardar los ajustes de conservación de datos.",
   "files.agent.title": "Archivos",

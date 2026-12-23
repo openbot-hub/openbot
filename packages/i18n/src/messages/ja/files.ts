@@ -236,7 +236,7 @@ export const messages = {
   "files.retention.count.memories": { other: "{count} 件のメモリー" },
   "files.retention.count.main": { other: "メインチャットのメッセージ {count} 件" },
   "files.retention.count.channels": { other: "チャンネルのメッセージ {count} 件" },
-  "files.retention.count.runs": { other: "完了した実行 {count} 件" },
+  "files.retention.count.runs": { other: "履歴 {count} 件" },
   "files.retention.loadFailed": "データの保持の設定を読み込めませんでした。",
   "files.retention.saveFailed": "データの保持の設定を保存できませんでした。",
   "files.agent.title": "ファイル",

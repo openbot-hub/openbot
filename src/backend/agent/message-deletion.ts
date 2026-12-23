@@ -84,10 +84,11 @@ export class MessageDeletion {
 
   readonly expire = Effect.fn("MessageDeletion.expire")(function* (
     this: MessageDeletion,
-    input: { agentId: string; threadId: string; messageIds: readonly string[] },
+    input: { agentId: string; threadId: string; messageIds: readonly string[]; expired: () => boolean },
   ): Effect.fn.Return<"busy" | "deleted", StoredStateFailure> {
     const { agentId, threadId } = input;
-    if (yield* storedSync(() => this.#threadBusy(agentId, threadId))) return "busy";
+    const allowed = () => !this.#threadBusy(agentId, threadId) && input.expired();
+    if (!(yield* storedSync(allowed))) return "busy";
     const messageIds = input.messageIds.filter((id) => {
       const delivery = this.#mailbox.getDelivery(id)?.delivery;
       return !(delivery && isActiveStatus(delivery.status));
@@ -98,6 +99,7 @@ export class MessageDeletion {
       messageIds,
       `mailbox:messages-expired:${agentId}`,
       () => {
+        if (!allowed()) throw new Error("The chat changed before its old messages were deleted.");
         const revision = this.#store.database.persistConversationChanges({
           agentId,
           threadId,

@@ -259,7 +259,7 @@ export const messages = {
   "files.retention.count.memories": { one: "{count} Erinnerung", other: "{count} Erinnerungen" },
   "files.retention.count.main": { one: "{count} Nachricht im Hauptchat", other: "{count} Nachrichten im Hauptchat" },
   "files.retention.count.channels": { one: "{count} Kanalnachricht", other: "{count} Kanalnachrichten" },
-  "files.retention.count.runs": { one: "{count} abgeschlossener Lauf", other: "{count} abgeschlossene Läufe" },
+  "files.retention.count.runs": { one: "{count} Verlaufseintrag", other: "{count} Verlaufseinträge" },
   "files.retention.loadFailed": "Die Einstellungen der Datenaufbewahrung konnten nicht geladen werden.",
   "files.retention.saveFailed": "Die Einstellungen der Datenaufbewahrung konnten nicht gespeichert werden.",
   "files.agent.title": "Dateien",

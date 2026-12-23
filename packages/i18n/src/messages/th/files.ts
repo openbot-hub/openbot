@@ -227,7 +227,7 @@ export const messages = {
   "files.retention.count.memories": { other: "ความจำ {count} รายการ" },
   "files.retention.count.main": { other: "{count} ข้อความในแชทหลัก" },
   "files.retention.count.channels": { other: "{count} ข้อความในช่อง" },
-  "files.retention.count.runs": { other: "การรันที่เสร็จแล้ว {count} ครั้ง" },
+  "files.retention.count.runs": { other: "ประวัติ {count} รายการ" },
   "files.retention.loadFailed": "โหลดการตั้งค่าการเก็บรักษาข้อมูลไม่สำเร็จ",
   "files.retention.saveFailed": "บันทึกการตั้งค่าการเก็บรักษาข้อมูลไม่สำเร็จ",
   "files.agent.title": "ไฟล์",

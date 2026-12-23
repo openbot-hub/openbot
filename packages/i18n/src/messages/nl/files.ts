@@ -245,7 +245,7 @@ export const messages = {
   "files.retention.count.memories": { one: "{count} herinnering", other: "{count} herinneringen" },
   "files.retention.count.main": { one: "{count} bericht in de hoofdchat", other: "{count} berichten in de hoofdchat" },
   "files.retention.count.channels": { one: "{count} kanaalbericht", other: "{count} kanaalberichten" },
-  "files.retention.count.runs": { one: "{count} voltooide run", other: "{count} voltooide runs" },
+  "files.retention.count.runs": { one: "{count} geschiedenisitem", other: "{count} geschiedenisitems" },
   "files.retention.loadFailed": "Kan de instellingen voor het bewaren van gegevens niet laden.",
   "files.retention.saveFailed": "Kan de instellingen voor het bewaren van gegevens niet opslaan.",
   "files.agent.title": "Bestanden",

@@ -249,7 +249,7 @@ export const messages = {
   "files.retention.count.memories": { one: "{count} bellek", other: "{count} bellek" },
   "files.retention.count.main": { one: "{count} ana sohbet mesajı", other: "{count} ana sohbet mesajı" },
   "files.retention.count.channels": { one: "{count} kanal mesajı", other: "{count} kanal mesajı" },
-  "files.retention.count.runs": { one: "{count} biten çalıştırma", other: "{count} biten çalıştırma" },
+  "files.retention.count.runs": { one: "{count} geçmiş öğesi", other: "{count} geçmiş öğesi" },
   "files.retention.loadFailed": "Veri saklama ayarları yüklenemedi.",
   "files.retention.saveFailed": "Veri saklama ayarları kaydedilemedi.",
   "files.agent.title": "Dosya listesi",

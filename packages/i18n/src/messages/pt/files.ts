@@ -254,7 +254,7 @@ export const messages = {
     other: "{count} mensagens do chat principal",
   },
   "files.retention.count.channels": { one: "{count} mensagem de canais", other: "{count} mensagens de canais" },
-  "files.retention.count.runs": { one: "{count} execução concluída", other: "{count} execuções concluídas" },
+  "files.retention.count.runs": { one: "{count} item do histórico", other: "{count} itens do histórico" },
   "files.retention.loadFailed": "Não foi possível carregar as configurações de retenção de dados.",
   "files.retention.saveFailed": "Não foi possível salvar as configurações de retenção de dados.",
   "files.agent.title": "Arquivos",

@@ -238,7 +238,7 @@ export const messages = {
   "files.retention.count.memories": { other: "{count} 條記憶" },
   "files.retention.count.main": { other: "{count} 條主聊天訊息" },
   "files.retention.count.channels": { other: "{count} 條頻道訊息" },
-  "files.retention.count.runs": { other: "{count} 次已完成的執行" },
+  "files.retention.count.runs": { other: "{count} 條歷史記錄" },
   "files.retention.loadFailed": "無法載入資料保留設定。",
   "files.retention.saveFailed": "無法儲存資料保留設定。",
   "files.agent.title": "檔案管理",

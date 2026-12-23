@@ -47,6 +47,8 @@ import { revokeRoutineWebhooks } from "./webhook-route-store";
 
 const SHOWN_MESSAGE_SQL =
   "(instr(message_json, '\"deleted\"') = 0 OR json_extract(message_json, '$.deleted') IS NOT 1)";
+const EXPIRY_PAGE = 200;
+const EXPIRY_PAGE_MILLISECONDS = 25;
 const JSON_ESCAPED_CHARACTERS = /[^ !#-[\]-퟿-￿]/;
 
 function verbatimJsonPart(value: string): string {
@@ -1066,47 +1068,54 @@ export class ChannelStore {
   messagesBefore(
     channelId: string,
     before: string,
-    limit = 200,
-  ): Array<{ id: string; taskId: string | null; status: string | null }> {
-    return databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT message_id, json_extract(message_json, '$.taskId') AS task_id,
-                  json_extract(message_json, '$.message.status') AS status
-           FROM projection_channel_messages
-           WHERE channel_id = ? AND ${SHOWN_MESSAGE_SQL} AND json_extract(message_json, '$.message.createdAt') < ?
-           ORDER BY sequence LIMIT ?`,
-        )
-        .all(channelId, before, limit),
-    ).map((row) => ({
-      id: requiredStringColumn(row, "message_id"),
-      taskId: isString(row.task_id) ? row.task_id : null,
-      status: isString(row.status) ? row.status : null,
-    }));
+    after: number,
+  ): { messages: Array<{ id: string; taskId: string | null }>; next: number | null } {
+    const started = performance.now();
+    const messages: Array<{ id: string; taskId: string | null }> = [];
+    for (const value of this.database.connection
+      .prepare(
+        `SELECT sequence, message_id, json_extract(message_json, '$.taskId') AS task_id,
+                ${SHOWN_MESSAGE_SQL} AND json_extract(message_json, '$.message.status') IS NOT 'streaming'
+                  AND json_extract(message_json, '$.message.createdAt') < ? AS expired
+         FROM projection_channel_messages WHERE channel_id = ? AND sequence > ? ORDER BY sequence`,
+      )
+      .iterate(before, channelId, after)) {
+      const row = databaseRow(value);
+      if (!row) continue;
+      if (row.expired === 1)
+        messages.push({ id: requiredStringColumn(row, "message_id"), taskId: optionalStringColumn(row, "task_id") });
+      if (messages.length >= EXPIRY_PAGE || performance.now() - started >= EXPIRY_PAGE_MILLISECONDS)
+        return { messages, next: requiredNumberColumn(row, "sequence") };
+    }
+    return { messages, next: null };
   }
 
-  expireMessages(channel: Channel, messageIds: readonly string[]): void {
+  expireMessages(channelId: string, messageIds: readonly string[]): string[] {
+    const read = this.database.connection.prepare(
+      "SELECT message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ?",
+    );
+    const removed = messageIds.flatMap((id) => {
+      const row = databaseRow(read.get(channelId, id));
+      const entry = row ? repairedChannelMessage(JSON.parse(requiredStringColumn(row, "message_json"))) : undefined;
+      return entry ? [{ id, tombstone: JSON.stringify(deletedChannelMessage(entry)) }] : [];
+    });
+    if (removed.length === 0) return [];
+    const channel = this.get(channelId);
     const updated = { ...channel, revision: channel.revision + 1 };
     const change: ChannelChange = { channel: updated, messages: [], tasks: [], assignments: [] };
     this.database.dispatch(
-      `channels:messages-expired:${channel.id}:${randomUUID()}`,
-      [{ aggregateType: "channel", aggregateId: channel.id, eventType: "channel.changed", payload: change }],
+      `channels:messages-expired:${channelId}:${randomUUID()}`,
+      [{ aggregateType: "channel", aggregateId: channelId, eventType: "channel.changed", payload: change }],
       (db) => {
         this.project(db, change);
-        const read = db.prepare(
-          "SELECT message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ?",
-        );
         const write = db.prepare(
           "UPDATE projection_channel_messages SET message_json = ? WHERE channel_id = ? AND message_id = ?",
         );
-        for (const id of messageIds) {
-          const row = databaseRow(read.get(channel.id, id));
-          const entry = row ? repairedChannelMessage(JSON.parse(requiredStringColumn(row, "message_json"))) : undefined;
-          if (entry) write.run(JSON.stringify(deletedChannelMessage(entry)), channel.id, id);
-        }
+        for (const { id, tombstone } of removed) write.run(tombstone, channelId, id);
         return updated;
       },
     );
+    return removed.map(({ id }) => id);
   }
 
   deleteHistory(channel: Channel): boolean {

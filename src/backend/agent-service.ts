@@ -3580,7 +3580,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   retentionChanged(): void {
-    this.#archiveIdleThreads();
     Effect.runFork(this.runRetention().pipe(Effect.forkIn(this.#scope)));
   }
 
@@ -3616,7 +3615,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waitsForUser: (agentId, threadId) => this.#attention.waitsForUser(agentId, threadId),
         idleThreadsBefore: (before) => this.#tasks.countIdleThreads(agentIds(), before),
         archiveIdleThreads: () => this.#archiveIdleThreads(),
-        deleteThread: (agentId, taskId) => this.deleteTask({ agentId, taskId }, { keepFiles: true }),
+        threadInUse: ({ agentId, threadId, taskId }) =>
+          this.#attention.waitsForUser(agentId, threadId) ||
+          this.#mailbox.taskBusy(agentId, taskId) ||
+          this.#mailbox.queuedTaskMessages(agentId, taskId).length > 0,
+        deleteThread: ({ agentId, taskId }, expired) =>
+          this.deleteTask({ agentId, taskId }, { keepFiles: true, onlyWhile: expired }),
         archiveMemory: (agentId, memoryId) => this.#memories.archive({ agentId, memoryId }),
         deleteMemory: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
         expireMessages: (input) => this.#messageDeletion.expire(input),
@@ -3625,7 +3629,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#messagePins.messagesDeleted(agentId);
           this.followUps.reconcile();
         },
-        expireChannelMessages: (channelId, before) => this.channels.expireMessages(channelId, before),
+        countChannelMessages: (channelId, before, after) => {
+          const { ids, next } = this.channels.expiredMessages(channelId, before, after);
+          return { count: ids.length, next };
+        },
+        expireChannelMessages: (channelId, before, after) => this.channels.expireMessages(channelId, before, after),
         runsExpired: () => {
           for (const agentId of agentIds()) this.#emit({ type: "routines-changed", agentId });
           for (const id of this.channels.store.channelIds())
@@ -9286,9 +9294,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteTask = Effect.fn("AgentService.deleteTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
-    options: MessageRemovalOptions = {},
+    options: MessageRemovalOptions & { onlyWhile?: () => boolean } = {},
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const requireAllowed = () => {
+      if (options.onlyWhile?.() === false) throw new Error(sourceText("error.backend.threadStillRunning"));
+    };
     const { task, wasOpen } = yield* lifecycleStep("archive task", () => {
+      requireAllowed();
       const found = this.#tasks.requireClosable(input.agentId, input.taskId);
       if (
         this.#conversation.loadedExecutionSnapshot(found.threadId)?.activeTurnId ||
@@ -9305,6 +9317,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId))
       yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
     yield* lifecycleStep("check task", () => {
+      requireAllowed();
       if (!this.#mailbox.taskBusy(task.agentId, task.taskId)) return;
       if (wasOpen) this.#tasks.reopen(task);
       throw new Error(sourceText("error.backend.threadStillRunning"));

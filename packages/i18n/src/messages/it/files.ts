@@ -259,7 +259,10 @@ export const messages = {
     other: "{count} messaggi della chat principale",
   },
   "files.retention.count.channels": { one: "{count} messaggio dei canali", other: "{count} messaggi dei canali" },
-  "files.retention.count.runs": { one: "{count} esecuzione conclusa", other: "{count} esecuzioni concluse" },
+  "files.retention.count.runs": {
+    one: "{count} elemento della cronologia",
+    other: "{count} elementi della cronologia",
+  },
   "files.retention.loadFailed": "Impossibile caricare le impostazioni di conservazione dei dati.",
   "files.retention.saveFailed": "Impossibile salvare le impostazioni di conservazione dei dati.",
   "files.agent.title": "File",

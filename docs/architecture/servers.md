@@ -32,6 +32,7 @@ then each 24 hours, and after each change of the policy. It stops when the polic
 - Side threads and automatic memories go to the archive after `archiveDays` with no activity. The sweep
   deletes one when its last activity is older than `deleteDays` and it was in the archive for
   `deleteDays - archiveDays`, so an item that was archived late keeps the full time to restore it.
+  The time when a person made the thread also counts, because a branch copies old messages.
   With the policy off, or with side threads not selected, the hourly 14-day archive stays
   (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay.
 - Main chat and channel messages go by the age of each message. The sweep also deletes the copies in
@@ -41,14 +42,23 @@ then each 24 hours, and after each change of the policy. It stops when the polic
 - Routine runs, workflow runs and step tests go by their end time, with the messages of the
   routine and workflow threads. The newest run of each routine stays, because the count of failures reads
   it. The newest result of each workflow step stays, because the canvas shows it.
+- Messages of a routine or workflow thread that are newer than the start of its oldest open run stay.
+- The request of an open agent wait stays, because the answer goes to its chat.
 - Pinned messages, side threads with a pinned message, threads that wait for a person, open runs, open channel tasks,
   pending deliveries and threads linked to a messaging app stay. Direct messages between members are not part of the policy.
 - The removal of messages keeps their files: `keepFiles` moves the file records to the
   generated attachments, so they stay in the Library. When `files` is on, a last step deletes only a file
   with no other use: no chat or channel message, Library folder, workflow, workflow run or mailbox message.
-- Each step is a small transaction, then a rest of 4 times its work. `scrubDeletedEventBatch` removes
-  the text of deleted messages from the event log in batches of 25 ms. A sweep also repeats this for each thread with a deletion
-  in the last 2 days, so a stop in the middle leaves no text.
+- The sweep selects items first and deletes them later. Each delete checks the rule again in the same
+  synchronous step, so an item that a person restored, pinned or used in the meantime stays.
+- A message from another agent has a second copy in the mailbox. That copy and its files stay, as when a
+  person deletes the message.
+- Each step is a small transaction, then a rest of 4 times its work. Reads of a full table stop after 25 ms
+  and continue in the next step (`file-uses.ts`, `ChannelStore.messagesBefore`).
+- `scrubDeletedEventBatch` removes the text of deleted messages from the event log in batches of 25 ms.
+  `openbot-retention-progress-v1.json` in the profile folder names the chats that still need this, and the files
+  that can go. `RetentionProgress` writes it before the first delete. The next sweep continues the event log
+  work, also with the policy off, and the files when `files` is still on.
 
 The optional `retention-v1` capability (`team-protocol/retention-v1.ts`, protocol 10 only) adds
 `POST /v1/admin/host/retention`, `/update` and `/preview` for an owner or admin. The preview returns
