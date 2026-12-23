@@ -179,6 +179,7 @@ import {
   type RoutineReportCheckInput,
   type RoutineReportCheckResult,
 } from "./routine-report-check";
+import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
@@ -568,6 +569,7 @@ export interface TurnHooks {
   continuesClosedWait(deliveryId: string): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
   forgetRoutineSource(sessionId: string): void;
+  routineReportDue(report: RoutineReport): void;
   routineAnswered(
     agentId: string,
     deliveryId: string,
@@ -5306,6 +5308,9 @@ export class TurnLifecycle {
       }
       if (continuation && latestAssistant && isAnnouncement(latestAssistant, provider))
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
+      const reportsRoutineRun = outcome === "completed" && !continuation && !quiet && !markerAnswer;
+      if (reportsRoutineRun && routineDelivery)
+        this.#hooks.routineReportDue({ agentId, deliveryId: routineDelivery, turnId });
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
       let laterResultOf: readonly string[] = [];
       if (deliveries.length > 0) {
@@ -5531,7 +5536,7 @@ export class TurnLifecycle {
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
-      if (routineDelivery && outcome === "completed" && !continuation && !quiet && !markerAnswer) {
+      if (reportsRoutineRun && routineDelivery) {
         const answer =
           latestAssistant ??
           snapshot.messages.findLast(

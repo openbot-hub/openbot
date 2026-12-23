@@ -65,6 +65,14 @@ idempotency key and the first result of its check script. A routine at its end d
 end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
 when the database stays busy for about 1 minute. A Test run and all other errors show at once.
 
+The end of a run and its report in the source chat are two separate writes. Before the first one, the
+host records that the report is due (command receipt `routine:report-due:`), and it removes the record when
+the report is in the chat (`src/backend/agent/routine-report-retries.ts`). When the database is busy at the
+second write, the run stays "Succeeded" and the routine timer tries the report again after 2 seconds, then
+at longer times up to 1 minute. After another error, or when OpenBot stops first, the next start adds the
+report. The report has the same message ID on each try, so the chat never gets it two times. The late report
+quotes its run card. The routine digest for the agent is written only one time, with the first try.
+
 ## A computer clock that was wrong
 
 When OpenBot starts, it records each routine time that passed while it was closed as a missed run
