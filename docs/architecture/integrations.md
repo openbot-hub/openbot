@@ -1274,8 +1274,14 @@ window.
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
-  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. A download
+  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. Chrome
+  waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
+  download. So the worker reads the state of the download after the cancel. When the file is already
+  saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a
+  download that the person started, and the agent is told that the file is there. A download
   link asks before the click. A download that the person starts on such a site in those 30 s asks too.
+  `scripts/browser-extension-download-e2e.ts` checks each answer before and after the 15 s.
   The worker adds the listener only while such a 30 s window is open or a download waits for an
   answer, and removes it after: Chrome counts each answer of a listener, also an empty `suggest()`, as
   a filename choice, so a listener that stays on replaces the name and folder that other extensions
@@ -1306,7 +1312,7 @@ Chrome Web Store permission notes (for the store listing):
 | `tabs` | Lists the address and title of the user's open tabs for the user's agents, and opens or closes a tab when an agent asks. |
 | `tabGroups` | Puts the tabs that an agent works in into the "OpenBot" tab group, so the user sees them. |
 | `scripting` | After an install or update, loads the X reply script into the x.com and twitter.com tabs that are already open, so a mention works there without a page reload. Chrome shows no warning for it, and x.com and twitter.com in `host_permissions` are the hosts of the content script, so Chrome shows no new host warning. |
-| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. The extension does not read, open or list the user's files. |
+| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. When Chrome saved the file before the user denied it, the extension deletes that file. It reads only the state of that download, and does not read, open or list the user's files. |
 
 The Team API E2E (`scripts/team-api-routes-e2e.ts`, "A member's shared Chrome tabs") checks the
 capability, presence, delivery to one session, foreign and late answers, denial, timeout, refusals,

@@ -70,6 +70,23 @@ function siteOf(url: string): string | null {
   return isWebUrl(url) && URL.canParse(url) ? new URL(url).origin : null;
 }
 
+function downloadName(item: chrome.downloads.DownloadItem): string {
+  return item.filename.split(/[\\/]/u).pop() || item.finalUrl || item.url;
+}
+
+async function savedBeforeAnswer(item: chrome.downloads.DownloadItem, denied: boolean): Promise<string> {
+  const name = downloadName(item);
+  if (!denied)
+    return `Chrome saved ${name} in the downloads folder without an answer from the person. Do not download it again. Tell the person that the file is there.`;
+  const deleted = await chrome.downloads.removeFile(item.id).then(
+    () => true,
+    () => false,
+  );
+  return deleted
+    ? `The person denied the download of ${name}. Chrome had already saved the file, so OpenBot deleted it.`
+    : `The person denied the download of ${name}, but Chrome had already saved the file, and OpenBot could not delete it. Tell the person to look for it in the downloads folder.`;
+}
+
 interface Options {
   panelOpen: () => boolean;
   panelWindows: () => number[];
@@ -450,7 +467,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       suggest();
       return undefined;
     }
-    const name = item.filename.split(/[\\/]/u).pop() || item.finalUrl || item.url;
+    const name = downloadName(item);
     const page = isWebUrl(item.referrer) ? item.referrer : item.finalUrl || item.url;
     let decision: Promise<void>;
     if (guard.allowed > 0) {
@@ -468,6 +485,8 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
           await chrome.downloads.cancel(item.id).catch(() => undefined);
           suggest();
           const code = error instanceof BrowserCommandError ? error.code : "failed";
+          const [current] = await chrome.downloads.search({ id: item.id }).catch(() => []);
+          if (current?.state === "complete") return savedBeforeAnswer(current, code === "denied");
           return `The download of ${name} did not start: ${code === "denied" ? "the person denied it" : code === "timeout" ? "the person did not answer" : "it failed"}.`;
         },
       )
