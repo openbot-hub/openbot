@@ -314,10 +314,16 @@ export const messages = {
   "connector.telegram.connectTitle": "Telegram チャットをリンク",
   "connector.telegram.connectDescription":
     "OpenBot ボットをグループに追加するか、ボットとのダイレクトチャットを開きます。1 つのボットがすべてのチャットに対応します。",
-  "connector.telegram.connectStepBrowser": "ブラウザーで Telegram が開きます",
+  "connector.telegram.connectStepBrowser": "ブラウザーで Telegram のリンクが開きます",
   "connector.telegram.connectStepPick": "グループを選ぶか、ダイレクトチャットで「開始」を押します",
   "connector.telegram.connectStepReturn": "チャットがリンクされると、このダイアログが続行します",
   "connector.telegram.connectWaiting": "Telegram を待っています。Telegram でチャットを選んでください。",
+  "connector.telegram.qrLabel": "Telegram リンクの QR コード",
+  "connector.telegram.linkScan":
+    "Telegram が開きませんか？スマートフォンの Telegram アプリでこのコードをスキャンしてください。",
+  "connector.telegram.copyLink": "リンクをコピー",
+  "connector.telegram.openAgain": "もう一度開く",
+  "connector.telegram.linkExpired": "リンクの有効期限が切れました。下のボタンを選ぶと新しいリンクを取得できます。",
   "connector.telegram.agentStepTitle": "Telegram Orchestrator を追加",
   "connector.telegram.agentStepDescription":
     "この新しいエージェントは、{chat} と、あとでリンクする各チャットで、OpenBot 宛てのメッセージに回答します。",
@@ -448,6 +454,8 @@ export const messages = {
   "connector.whatsapp.failedBusy": "別のリンクを実行中です。終わるのを待ってから、もう一度お試しください。",
   "connector.whatsapp.failedUnavailable":
     "OpenBot は WhatsApp に接続できません。インターネット接続を確認してください。",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp が OpenBot からの接続を受け付けませんでした。数分待ってから、もう一度お試しください。",
   "connector.whatsapp.tryAgain": "もう一度試す",
   "connector.whatsapp.agentStepTitle": "WhatsApp Orchestrator を追加",
   "connector.whatsapp.agentStepDescription":

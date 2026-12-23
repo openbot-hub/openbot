@@ -3305,18 +3305,19 @@ index 00000000..24572465
 +}
 +#endif
 diff --git a/src/platform/macos/input.cpp b/src/platform/macos/input.cpp
-index de721819..fbf8d310 100644
+index de721819..269e463f 100644
 --- a/src/platform/macos/input.cpp
 +++ b/src/platform/macos/input.cpp
-@@ -15,6 +15,7 @@
+@@ -15,6 +15,8 @@
  #include <mach/mach.h>
  
  // local includes
 +#include "openbot_setup.h"
++#include "openbot_text.h"
  #include "src/display_device.h"
  #include "src/input.h"
  #include "src/logging.h"
-@@ -325,7 +326,7 @@ const KeyCodeMap kKeyCodesMap[] = {
+@@ -325,12 +327,15 @@ const KeyCodeMap kKeyCodesMap[] = {
      }
  
      CGEventSetFlags(event, macos_input->kb_flags);
@@ -3325,7 +3326,16 @@ index de721819..fbf8d310 100644
      CFRelease(event);
    }
  
-@@ -395,6 +396,7 @@ const KeyCodeMap kKeyCodesMap[] = {
+   void unicode(input_t &input, char *utf8, int size) {
+-    BOOST_LOG(info) << "unicode: Unicode input not yet implemented for MacOS."sv;
++    const auto macos_input = static_cast<macos_input_t *>(input.get());
++    openbot_type_text(macos_input->keyboard_source, utf8, size, [](CGEventRef event) {
++      if (!openbot_test_input(event)) CGEventPost(kCGSessionEventTap, event);
++    });
+   }
+ 
+   int alloc_gamepad(input_t &input, const gamepad_id_t &id, const gamepad_arrival_t &metadata, feedback_queue_t feedback_queue) {
+@@ -395,6 +400,7 @@ const KeyCodeMap kKeyCodesMap[] = {
  
      // Inject modifier flags into mouse events so that shift+click and similar combinations work correctly.
      CGEventSetFlags(event, macos_input->kb_flags);
@@ -3333,7 +3343,7 @@ index de721819..fbf8d310 100644
      CGEventPost(kCGHIDEventTap, event);
      // For why this is here, see:
      // https://stackoverflow.com/questions/15194409/simulated-mouseevent-not-working-properly-osx
-@@ -485,19 +487,21 @@ const KeyCodeMap kKeyCodesMap[] = {
+@@ -485,19 +491,21 @@ const KeyCodeMap kKeyCodesMap[] = {
      macos_input->last_mouse_event[mac_button][release] = now;
    }
  
@@ -3583,6 +3593,40 @@ index 00000000..c31c8cf0
 +        }
 +      }
 +      [panel close];
++    }
++  }
++}
+diff --git a/src/platform/macos/openbot_text.h b/src/platform/macos/openbot_text.h
+new file mode 100644
+index 00000000..a5fffe20
+--- /dev/null
++++ b/src/platform/macos/openbot_text.h
+@@ -0,0 +1,28 @@
++// OpenBot additions to Sunshine, distributed under GPL-3.0.
++#pragma once
++#include <functional>
++#include <vector>
++#include <ApplicationServices/ApplicationServices.h>
++namespace platf {
++  inline void openbot_type_text(CGEventSourceRef source, const char *utf8, int size, const std::function<void(CGEventRef)> &post) {
++    const auto text = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(utf8), size, kCFStringEncodingUTF8, false);
++    if (!text) return;
++    std::vector<UniChar> units(CFStringGetLength(text));
++    CFStringGetCharacters(text, CFRangeMake(0, units.size()), units.data());
++    CFRelease(text);
++
++    for (std::size_t start = 0, length; start < units.size(); start += length) {
++      length = CFStringIsSurrogateHighCharacter(units[start]) ? 2 : 1;
++      const bool control_character = units[start] < 0x20 || units[start] == 0x7F;
++      if (control_character) continue;
++      for (const bool down : {true, false}) {
++        const auto event = CGEventCreateKeyboardEvent(source, 0, down);
++        if (!event) return;
++        CGEventSetFlags(event, static_cast<CGEventFlags>(0));
++        CGEventKeyboardSetUnicodeString(event, length, &units[start]);
++        post(event);
++        CFRelease(event);
++      }
 +    }
 +  }
 +}
@@ -4893,14 +4937,15 @@ index 00000000..9e539d1e
 +}
 diff --git a/tests/unit/test_openbot_setup.mm b/tests/unit/test_openbot_setup.mm
 new file mode 100644
-index 00000000..ee8c32dd
+index 00000000..b21d3c04
 --- /dev/null
 +++ b/tests/unit/test_openbot_setup.mm
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,107 @@
 +// OpenBot additions to Sunshine, distributed under GPL-3.0.
 +#import <AppKit/AppKit.h>
 +#include <stdexcept>
 +#include "../../src/platform/macos/openbot_setup.mm"
++#include "../../src/platform/macos/openbot_text.h"
 +namespace platf { bool is_screen_capture_allowed() { return false; } }
 +#define require(condition) do { if (!(condition)) throw std::runtime_error(#condition); } while (false)
 +
@@ -4943,11 +4988,27 @@ index 00000000..ee8c32dd
 +  for (NSUInteger i = 0; i < code.length; i++) require(deliver(key([code characterAtIndex:i] - '0', keypad)));
 +}
 +
++static NSArray<NSString *> *typed_text(const std::string &text) {
++  NSMutableArray<NSString *> *pressed = [NSMutableArray array];
++  int releases = 0;
++  platf::openbot_type_text(nullptr, text.data(), (int) text.size(), [&](CGEventRef event) {
++    NSEvent *key_event = [NSEvent eventWithCGEvent:event];
++    require(CGEventGetFlags(event) == 0);
++    if (key_event.type == NSEventTypeKeyDown) [pressed addObject:key_event.characters];
++    else if (key_event.type == NSEventTypeKeyUp) releases++;
++  });
++  require(releases == (int) pressed.count);
++  return pressed;
++}
++
 +int main() {
 +  @autoreleasepool {
 +    [NSApplication sharedApplication];
 +    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 +    [NSApp finishLaunching];
++    require(([typed_text("\u0645\u0631\u062D\u0628\u0627") isEqualToArray:@[@"\u0645", @"\u0631", @"\u062D", @"\u0628", @"\u0627"]]));
++    require(([typed_text("\u015F\r\U0001F600") isEqualToArray:@[@"\u015F", @"\U0001F600"]]));
++    require(typed_text("\xFF").count == 0);
 +    require(!deliver(click(CGPointZero)));
 +    platf::openbot_test_action("start");
 +    require(platf::openbot_test_status()["active"] == true);
@@ -4984,7 +5045,7 @@ index 00000000..ee8c32dd
 +    drain();
 +    require(platf::openbot_test_status()["mouse"] == false);
 +    platf::openbot_test_action("stop");
-+    puts("Native test: remote pointer, click and code recognized without event routing; stale input ignored; panel cleanup passed.");
++    puts("Native test: text typed as key events; remote pointer, click and code recognized without event routing; stale input ignored; panel cleanup passed.");
 +  }
 +}
 diff --git a/tests/unit/test_stream.cpp b/tests/unit/test_stream.cpp

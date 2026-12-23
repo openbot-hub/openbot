@@ -324,10 +324,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Vincular un chat de Telegram",
   "connector.telegram.connectDescription":
     "Añade el bot de OpenBot a un grupo o abre un chat directo con él. Un solo bot atiende todos tus chats.",
-  "connector.telegram.connectStepBrowser": "Telegram se abre en tu navegador",
+  "connector.telegram.connectStepBrowser": "Tu navegador abre el enlace de Telegram",
   "connector.telegram.connectStepPick": "Selecciona el grupo o pulsa Iniciar en el chat directo",
   "connector.telegram.connectStepReturn": "Este cuadro de diálogo continúa cuando el chat esté vinculado",
   "connector.telegram.connectWaiting": "Esperando a Telegram. Selecciona el chat en Telegram.",
+  "connector.telegram.qrLabel": "Código QR del enlace de Telegram",
+  "connector.telegram.linkScan": "¿Telegram no se abrió? Escanea este código con la app de Telegram en tu teléfono.",
+  "connector.telegram.copyLink": "Copiar enlace",
+  "connector.telegram.openAgain": "Abrir de nuevo",
+  "connector.telegram.linkExpired": "El enlace caducó. Selecciona un botón de abajo para obtener un enlace nuevo.",
   "connector.telegram.agentStepTitle": "Añadir el Orquestador de Telegram",
   "connector.telegram.agentStepDescription":
     "Este nuevo agente responde a los mensajes para OpenBot en {chat} y en cada chat que vincules más adelante.",
@@ -462,6 +467,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp rechazó la vinculación. Espera unos minutos y vuelve a intentarlo.",
   "connector.whatsapp.failedBusy": "Hay otra vinculación en curso. Espera a que termine y vuelve a intentarlo.",
   "connector.whatsapp.failedUnavailable": "OpenBot no puede acceder a WhatsApp. Comprueba la conexión a internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp no aceptó la conexión de OpenBot. Espera unos minutos y vuelve a intentarlo.",
   "connector.whatsapp.tryAgain": "Reintentar",
   "connector.whatsapp.agentStepTitle": "Añadir el Orquestador de WhatsApp",
   "connector.whatsapp.agentStepDescription":

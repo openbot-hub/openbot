@@ -279,10 +279,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Tautkan obrolan Telegram",
   "connector.telegram.connectDescription":
     "Tambahkan bot OpenBot ke grup atau mulai obrolan langsung dengannya. Satu bot melayani semua obrolan Anda.",
-  "connector.telegram.connectStepBrowser": "Telegram terbuka di browser Anda",
+  "connector.telegram.connectStepBrowser": "Browser Anda membuka tautan Telegram",
   "connector.telegram.connectStepPick": "Pilih grup atau tekan Mulai di obrolan langsung",
   "connector.telegram.connectStepReturn": "Dialog ini berlanjut setelah obrolan tertaut",
   "connector.telegram.connectWaiting": "Menunggu Telegram. Pilih obrolan di Telegram.",
+  "connector.telegram.qrLabel": "Kode QR tautan Telegram",
+  "connector.telegram.linkScan": "Telegram tidak terbuka? Pindai kode ini dengan aplikasi Telegram di ponsel Anda.",
+  "connector.telegram.copyLink": "Salin tautan",
+  "connector.telegram.openAgain": "Buka lagi",
+  "connector.telegram.linkExpired": "Tautan kedaluwarsa. Pilih tombol di bawah untuk mendapatkan tautan baru.",
   "connector.telegram.agentStepTitle": "Tambah Telegram Orchestrator",
   "connector.telegram.agentStepDescription":
     "Agen baru ini menjawab pesan untuk OpenBot di {chat} dan di tiap obrolan yang Anda tautkan nanti.",
@@ -404,6 +409,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp menolak penautan. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.failedBusy": "Penautan lain sedang berlangsung. Tunggu hingga selesai, lalu coba lagi.",
   "connector.whatsapp.failedUnavailable": "OpenBot tidak dapat menghubungi WhatsApp. Periksa koneksi internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp tidak menerima koneksi dari OpenBot. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.tryAgain": "Coba lagi",
   "connector.whatsapp.agentStepTitle": "Tambah WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":

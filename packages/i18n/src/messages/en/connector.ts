@@ -308,10 +308,15 @@ export const messages = defineMessages("connector", {
   "connector.telegram.connectTitle": "Link a Telegram chat",
   "connector.telegram.connectDescription":
     "Add the OpenBot bot to a group, or open a direct chat with it. One bot serves all your chats.",
-  "connector.telegram.connectStepBrowser": "Telegram opens in your browser",
+  "connector.telegram.connectStepBrowser": "Your browser opens the Telegram link",
   "connector.telegram.connectStepPick": "Select the group, or press Start in the direct chat",
   "connector.telegram.connectStepReturn": "This dialog continues when the chat is linked",
   "connector.telegram.connectWaiting": "Waiting for Telegram. Select the chat in Telegram.",
+  "connector.telegram.qrLabel": "QR code of the Telegram link",
+  "connector.telegram.linkScan": "Telegram did not open? Scan this code with the Telegram app on your phone.",
+  "connector.telegram.copyLink": "Copy link",
+  "connector.telegram.openAgain": "Open again",
+  "connector.telegram.linkExpired": "The link expired. Select a button below to get a new link.",
   "connector.telegram.agentStepTitle": "Add the Telegram Orchestrator",
   "connector.telegram.agentStepDescription":
     "This new agent answers the messages for OpenBot in {chat} and in each chat that you link later.",
@@ -437,6 +442,8 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.failedRefused": "WhatsApp refused the link. Wait a few minutes, then try again.",
   "connector.whatsapp.failedBusy": "Another link is running. Wait for it to end, then try again.",
   "connector.whatsapp.failedUnavailable": "OpenBot cannot reach WhatsApp. Check the internet connection.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp did not accept the connection from OpenBot. Wait a few minutes, then try again.",
   "connector.whatsapp.tryAgain": "Try again",
   "connector.whatsapp.agentStepTitle": "Add the WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":
