@@ -20,7 +20,11 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
 );
+const BACKUP_MODEL_ID = "vision-backup";
+const OWN_MODEL = `${PROVIDER_ID}/${MODEL_ID}`;
+const BACKUP_MODEL = `${PROVIDER_ID}/${BACKUP_MODEL_ID}`;
 const BREAK = "BREAK";
+const STEP = "STEP";
 
 for (const [name, folder] of [
   ["HOME", "home"],
@@ -45,6 +49,7 @@ const { getArray, getString, isRecord } = await import("../src/backend/protocol"
 type Refusal = "empty" | "html" | "cancelled";
 
 interface EndpointRequest {
+  model: string;
   images: number;
   userText: string;
   answered: number;
@@ -74,6 +79,23 @@ function chunk(model: string, content: string | null): string {
     ? { index: 0, delta: { role: "assistant", content }, finish_reason: null }
     : { index: 0, delta: {}, finish_reason: "stop" };
   return `data: ${JSON.stringify({ id: "e2e", object: "chat.completion.chunk", created: 0, model, choices: [choice] })}\n\n`;
+}
+
+function globCall(model: string): string {
+  const call = {
+    index: 0,
+    id: "call_glob",
+    type: "function",
+    function: { name: "glob", arguments: '{"pattern":"*"}' },
+  };
+  const events = [
+    { index: 0, delta: { role: "assistant", tool_calls: [call] }, finish_reason: null },
+    { index: 0, delta: {}, finish_reason: "tool_calls" },
+  ].map(
+    (choice) =>
+      `data: ${JSON.stringify({ id: "e2e", object: "chat.completion.chunk", created: 0, model, choices: [choice] })}\n\n`,
+  );
+  return `${events.join("")}data: [DONE]\n\n`;
 }
 
 function refuse(response: ServerResponse): void {
@@ -115,13 +137,19 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         : getArray(last, "content")
             .map((part) => getString(part, "text") ?? "")
             .join("");
-    const refused = images > 0 || userText.includes(BREAK);
-    requests.push({ images, userText: userText.slice(-200), answered: refused ? 499 : 200 });
+    const model = getString(value, "model") ?? MODEL_ID;
+    const steps = model !== BACKUP_MODEL_ID && userText.includes(STEP);
+    const refused = !steps && model !== BACKUP_MODEL_ID && (images > 0 || userText.includes(BREAK));
+    requests.push({ model, images, userText: userText.slice(-200), answered: refused ? 499 : 200 });
+    if (steps) {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(globCall(model));
+      return;
+    }
     if (refused) {
       refuse(response);
       return;
     }
-    const model = getString(value, "model") ?? MODEL_ID;
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.write(chunk(model, "Done."));
     response.write(chunk(model, null));
@@ -160,7 +188,10 @@ const endpoint: CustomProviderConfig = {
   baseUrl: `http://127.0.0.1:${address.port}/v1`,
   apiKey: null,
   headers: [],
-  models: [{ id: MODEL_ID, name: MODEL_ID }],
+  models: [
+    { id: MODEL_ID, name: MODEL_ID },
+    { id: BACKUP_MODEL_ID, name: BACKUP_MODEL_ID },
+  ],
 };
 const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
 report.openCodeVersion = cli.version;
@@ -179,6 +210,11 @@ const agents = new AgentService({
   preferredProvider: "opencode",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
   credentials: { apiKey: () => null, customProviders: () => [endpoint], mcpServers: () => [] },
+});
+
+const errors: string[] = [];
+agents.on("event", (event) => {
+  if (event.type === "error") errors.push(event.message);
 });
 
 const idle = (agentId: string) =>
@@ -219,7 +255,7 @@ try {
       avatarSeed: "image-refusal",
       avatarHue: null,
       provider: "opencode",
-      model: `${PROVIDER_ID}/${MODEL_ID}`,
+      model: OWN_MODEL,
       initialMessage: "Remember the word PELICAN.",
     }),
   );
@@ -249,6 +285,69 @@ try {
   const textOnly = await send(agent.id, `${BREAK} this text message.`, false);
   assert.equal(textOnly.status, "failed", "A text message that the endpoint stops fails.");
   assert.notEqual(textOnly.error, notice, "A turn with no image does not show the image notice.");
+
+  for (const next of ["empty", "html"] as const) {
+    refusal = next;
+    const started = requests.length;
+    const covered = await runCauseEffect(
+      agents.createAgent({
+        name: `Backup ${next}`,
+        description: "Checks a stopped image request with a backup model.",
+        avatarSeed: "image-refusal-backup",
+        avatarHue: null,
+        provider: "opencode",
+        model: OWN_MODEL,
+        initialMessage: "Remember the word PELICAN.",
+      }),
+    );
+    await waitFor(`${next}: the first turn with a backup`, () => requests.length > started && idle(covered.id));
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: covered.id,
+        backupModels: { automatic: true, order: [{ provider: "opencode", model: BACKUP_MODEL }] },
+      }),
+    );
+    const moved = await send(covered.id, `What is in this image? (backup, ${next})`, true);
+    assert.equal(moved.status, "completed", `${next}: the backup model answers the image: ${moved.error ?? ""}`);
+    assert.deepEqual(
+      moved.requests.map(({ model, answered }) => ({ model, answered })),
+      [
+        { model: MODEL_ID, answered: 499 },
+        { model: BACKUP_MODEL_ID, answered: 200 },
+      ],
+      `${next}: the message moves to the backup model.`,
+    );
+    const following = await send(covered.id, `Say a word after the move. (${next})`, false);
+    assert.equal(following.status, "completed", `${next}: the next message answers: ${following.error ?? ""}`);
+  }
+
+  refusal = "empty";
+  const started = requests.length;
+  const worker = await runCauseEffect(
+    agents.createAgent({
+      name: "Step before the stop",
+      description: "Checks an image request that stops after a tool step.",
+      avatarSeed: "image-refusal-step",
+      avatarHue: null,
+      provider: "opencode",
+      model: OWN_MODEL,
+      initialMessage: "Remember the word PELICAN.",
+    }),
+  );
+  await waitFor("the first turn of the agent with a step", () => requests.length > started && idle(worker.id));
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: worker.id,
+      backupModels: { automatic: true, order: [{ provider: "opencode", model: BACKUP_MODEL }] },
+    }),
+  );
+  const shown = errors.length;
+  const stepped = await send(worker.id, `${STEP} and then look at the image.`, true);
+  assert.equal(stepped.status, "failed", "No backup takes a turn that already ran a step.");
+  assert.equal(stepped.error, notice, "That turn shows the plain notice.");
+  assert.deepEqual(errors.slice(shown), [notice], "The chat shows the notice one time and no raw error.");
+  const afterStep = await send(worker.id, "Say a word after the step.", false);
+  assert.equal(afterStep.status, "completed", `The next message answers: ${afterStep.error ?? ""}`);
 
   report.passed = true;
 } catch (error) {

@@ -3346,7 +3346,8 @@ export class TurnLifecycle {
           if (
             refusedSessionFailure(source.provider, message) !== null ||
             (agentId !== undefined &&
-              this.#cancelledImageRequest(agentId, errorTurnId, source.provider, message) !== null)
+              this.#cancelledImageRequest(agentId, errorTurnId, source.provider, message) !== null &&
+              !(FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId)))
           )
             return;
           if (
@@ -4515,7 +4516,7 @@ export class TurnLifecycle {
           running,
         );
       if (movedUp && status === "failed" && !limited) this.#usageLimits.moveUpFailed(agentId, model, run);
-      if (failover && channelRetry !== "scheduled")
+      if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null)
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
