@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} a perdu sa connexion, OpenBot a donc arrêté son processus.",
   "error.provider.acpModelLimited":
     "{provider} ne peut pas utiliser ce modèle pour le moment. Réessayez dans un instant ou choisissez un autre modèle.",
+  "error.provider.acpStopUnfinished": "{provider} n’a pas terminé un tour arrêté, OpenBot a donc arrêté son processus.",
   "error.provider.acpSettingsTimedOut": "{provider} n’a pas répondu à temps. Réessayez dans un instant.",
   "error.provider.acpPlanUsedUp":
     "{provider} indique que votre forfait est épuisé. Choisissez un autre modèle ou passez à un forfait {provider} supérieur.",
@@ -254,6 +255,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Sur cet ordinateur, Codex utilise un autre fournisseur de modèles, et ce fournisseur n’utilise ni connexion ChatGPT ni clé d’API OpenAI. Les agents ChatGPT peuvent utiliser ce fournisseur dès maintenant. Pour utiliser votre compte ChatGPT, remettez OpenAI comme fournisseur de modèles de Codex.",
   "error.provider.signInExpired": "Votre connexion à {provider} a expiré. Reconnectez-vous pour continuer.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude ne peut pas renouveler sa connexion, car son dossier {path} n'est pas disponible. Branchez le disque qui contient ce dossier ou renommez le lien pour que Claude puisse créer un nouveau dossier. Puis réessayez.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude ne peut pas renouveler sa connexion, car il ne peut pas écrire dans son dossier {path}. Donnez à votre compte utilisateur l'accès en écriture à ce dossier, puis envoyez votre message à nouveau.",
   "error.provider.cliActivateFailed": "OpenBot n’a pas pu activer la CLI gérée.",
   "error.provider.noMainlandChinaSignIn": "{provider} n’a pas de connexion pour la Chine continentale.",
   "error.provider.cliNewVersionNotStarted": "La nouvelle version n’a pas démarré.",
@@ -380,6 +385,8 @@ export const messages = {
     "{provider} a effectué quelques étapes, puis a terminé le tour sans réponse. Demandez à l'agent ce qu'il a fait avant d'envoyer à nouveau la même demande.",
   "error.provider.stepsWithoutAnswer":
     "{provider} a effectué quelques étapes, mais n'a pas répondu. Demandez à l'agent ce qu'il a fait avant de réessayer.",
+  "error.provider.routineNoReport":
+    "{provider} a effectué quelques étapes, mais n'a envoyé aucun rapport. Ouvrez l'exécution pour voir ce que l'agent a fait avant de relancer la routine.",
   "error.provider.acpRefusedNoReason": "{provider} s’est arrêté sans réponse. Renvoyez le message.",
   "error.provider.channelNoAnswer":
     "{provider} a terminé le tour sans réponse. Dans le canal, cliquez sur Continuer pour relancer la tâche, ou sur Réattribuer pour la confier à un autre membre.",

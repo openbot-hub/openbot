@@ -654,6 +654,7 @@ export interface OpenBotToolRouterHooks {
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -1475,6 +1476,8 @@ export class OpenBotToolRouter {
               ),
               Effect.tap((result) =>
                 Effect.sync(() => {
+                  if (result.success)
+                    this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
                   client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
                 }),
               ),

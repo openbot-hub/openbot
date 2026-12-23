@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "Koneksi {provider} terputus sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpModelLimited":
     "{provider} tidak dapat menjalankan model ini saat ini. Coba lagi sebentar lagi, atau pilih model lain.",
+  "error.provider.acpStopUnfinished":
+    "{provider} tidak menyelesaikan giliran yang dihentikan sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpSettingsTimedOut": "{provider} tidak merespons tepat waktu. Coba lagi sebentar lagi.",
   "error.provider.acpPlanUsedUp":
     "Menurut {provider}, kuota paket Anda sudah habis. Pilih model lain atau tingkatkan paket {provider} Anda.",
@@ -237,6 +239,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Codex di komputer ini menggunakan penyedia model lain yang tidak menggunakan akun ChatGPT atau kunci API OpenAI. Agen ChatGPT kini dapat menggunakan penyedia itu. Untuk menggunakan akun ChatGPT Anda, kembalikan pengaturan penyedia model Codex ke OpenAI.",
   "error.provider.signInExpired": "Sesi masuk {provider} Anda kedaluwarsa. Masuk lagi untuk melanjutkan.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude tidak dapat memperbarui sesi masuknya karena foldernya {path} tidak tersedia. Hubungkan drive yang berisi folder ini, atau ganti nama tautannya agar Claude dapat membuat folder baru. Lalu coba lagi.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude tidak dapat memperbarui sesi masuknya karena tidak dapat menulis ke foldernya {path}. Beri akun pengguna Anda akses tulis ke folder ini, lalu kirim pesan Anda lagi.",
   "error.provider.cliActivateFailed": "OpenBot gagal mengaktifkan CLI terkelola.",
   "error.provider.noMainlandChinaSignIn": "{provider} tidak menyediakan metode masuk untuk Tiongkok daratan.",
   "error.provider.cliNewVersionNotStarted": "Versi baru gagal dimulai.",
@@ -364,6 +370,8 @@ export const messages = {
     "{provider} menjalankan beberapa langkah, lalu mengakhiri giliran tanpa jawaban. Tanyakan kepada agen apa yang telah dilakukannya sebelum mengirim ulang permintaan yang sama.",
   "error.provider.stepsWithoutAnswer":
     "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Tanyakan kepada agen apa yang telah dilakukannya sebelum mencoba lagi.",
+  "error.provider.routineNoReport":
+    "{provider} menjalankan beberapa langkah tetapi tidak mengirim laporan. Buka pelaksanaan untuk melihat tindakan agen sebelum menjalankan rutinitas lagi.",
   "error.provider.acpRefusedNoReason": "{provider} berhenti tanpa jawaban. Kirim ulang pesan.",
   "error.provider.channelNoAnswer":
     "{provider} mengakhiri giliran tanpa jawaban. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi atau Alihkan untuk memberikannya kepada anggota lain.",

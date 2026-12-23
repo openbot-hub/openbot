@@ -17,7 +17,12 @@ import type { DesignArt, DesignAxis, DesignNode, DesignPaint, DesignStack } from
 import type { CustomWidgetProps } from "./model/custom-widget-props";
 import { WIDGET_NAMES } from "./widget-kit.types";
 
-function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnvironment): ReactElement {
+type CustomWidgetChoice = { widget?: string };
+
+function customWidgetLayout(
+  props: CustomWidgetProps,
+  environment: WidgetEnvironment<CustomWidgetChoice>,
+): ReactElement {
   "widget";
   const dark = environment.colorScheme === "dark";
   const widthDp = environment.widgetSize?.width ?? 130;
@@ -79,7 +84,10 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
   if (!props?.kind) return root("openbot://widget", neutral, [], []);
   if (props.notice) return notice(props.homeUrl, props.notice.title, props.notice.detail);
   if (props.preview) return root(props.homeUrl, dark ? "#3C364E" : "#EAE6F7", [], []);
-  const card = props.widgets.find((widget) => widget.key === props.chosen);
+  const choice = environment.configuration?.widget;
+  const own = choice === "newest" ? props.newest : choice;
+  const card =
+    props.widgets.find((widget) => widget.key === own) ?? props.widgets.find((widget) => widget.key === props.chosen);
   if (!card) return notice(props.settingsUrl, props.empty.title, props.empty.detail);
 
   if (card.design) {
@@ -483,10 +491,16 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
       }
     };
     const backdrop = tree.art ? artOf(tree.art) : design.picture && design.dim <= 0 ? props.dir + design.picture : "";
+    const seeThrough = dark ? design.seeThrough?.dark : design.seeThrough?.light;
     return (
       <Box
         contentAlignment="topStart"
-        modifiers={[fillMaxSize(), background(colorOf(design.background)), cornerRadius(24), open(card.url)]}
+        modifiers={[
+          fillMaxSize(),
+          background(seeThrough ?? colorOf(design.background)),
+          cornerRadius(24),
+          open(card.url),
+        ]}
       >
         {backdrop ? (
           <Image key="backdrop" source={{ uri: backdrop }} contentScale="crop" modifiers={[fillMaxSize()]} />
@@ -614,7 +628,7 @@ const PREVIEW_PROPS: CustomWidgetProps = {
   widgets: [],
 };
 
-export const customWidget = createWidget<CustomWidgetProps>(
+export const customWidget = createWidget<CustomWidgetProps, CustomWidgetChoice>(
   WIDGET_NAMES.customWidget,
   customWidgetLayout,
   PREVIEW_PROPS,

@@ -18,6 +18,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "فقد {provider} اتصاله، لذا أنهى OpenBot عمليته.",
   "error.provider.acpModelLimited":
     "لا يستطيع {provider} تشغيل هذا النموذج الآن. حاول مرة أخرى بعد قليل، أو اختر نموذجًا آخر.",
+  "error.provider.acpStopUnfinished": "لم يُنهِ {provider} دورًا متوقفًا، لذا أنهى OpenBot عمليته.",
   "error.provider.acpSettingsTimedOut": "لم يستجب {provider} في الوقت المحدد. حاول مرة أخرى بعد قليل.",
   "error.provider.acpPlanUsedUp": "يقول {provider} إن خطتك استُنفدت. اختر نموذجًا آخر، أو قم بترقية خطة {provider}.",
   "error.provider.acpMcpNotLoaded":
@@ -218,6 +219,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "يستخدم Codex على هذا الكمبيوتر مزوّد نماذج آخر، وهذا المزوّد لا يستخدم تسجيل الدخول إلى ChatGPT أو مفتاح OpenAI API. يمكن لوكلاء ChatGPT استخدام هذا المزوّد الآن. لاستخدام حساب ChatGPT، أعد مزوّد النماذج في Codex إلى OpenAI.",
   "error.provider.signInExpired": "انتهت صلاحية تسجيل دخولك إلى {provider}. سجّل الدخول مرة أخرى للمتابعة.",
+  "error.provider.claudeFolderUnavailable":
+    "لا يستطيع Claude تجديد تسجيل دخوله لأن مجلده {path} غير متاح. قم بتوصيل القرص الذي يحتوي على هذا المجلد، أو أعد تسمية الرابط حتى يتمكن Claude من إنشاء مجلد جديد. ثم حاول مرة أخرى.",
+  "error.provider.claudeFolderReadOnly":
+    "لا يستطيع Claude تجديد تسجيل دخوله لأنه لا يستطيع الكتابة في مجلده {path}. امنح حساب المستخدم الخاص بك إذن الكتابة في هذا المجلد، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.cliActivateFailed": "تعذّر على OpenBot تفعيل واجهة CLI المُدارة.",
   "error.provider.noMainlandChinaSignIn": "لا يوفر {provider} تسجيل دخول للصين القارية.",
   "error.provider.cliNewVersionNotStarted": "لم يبدأ تشغيل الإصدار الجديد.",
@@ -339,6 +344,8 @@ export const messages = {
     "نفّذ {provider} بعض الخطوات، ثم أنهى الدور بدون إجابة. اسأل الوكيل عمّا فعله قبل أن ترسل الطلب نفسه مرة أخرى.",
   "error.provider.stepsWithoutAnswer":
     "نفّذ {provider} بعض الخطوات لكنه لم يُجب. اسأل الوكيل عمّا فعله قبل أن تحاول مرة أخرى.",
+  "error.provider.routineNoReport":
+    "نفّذ {provider} بعض الخطوات لكنه لم يرسل تقريرًا. افتح التشغيل لترى ما فعله الوكيل قبل أن تشغّل الروتين مرة أخرى.",
   "error.provider.acpRefusedNoReason": "توقف {provider} بدون إجابة. أرسل الرسالة مرة أخرى.",
   "error.provider.channelNoAnswer":
     "أنهى {provider} الدور بدون إجابة. في القناة، انقر على «متابعة» لتشغيل المهمة مرة أخرى، أو على «إعادة الإسناد» لإعطائها لعضو آخر.",

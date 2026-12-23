@@ -1221,7 +1221,12 @@ is one linked number (`workspace_id` is the number in digits).
   OpenBot still keeps the post in the chat history, its thread and the agent's ping, so a post that
   arrives late is in the agent's context and a reply to it reaches the agent. OpenBot does not send it
   again by itself, so a post that arrives late is not doubled. File uploads and other posts still count
-  as sent after a slow ack. Posts wait up to 5 minutes
+  as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
+  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
+  nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
+  only some of the devices. The agent's tool says that nothing was sent, a routine result waits and is
+  tried again, and an answer is tried up to 5 times, with its files after it, before the agent's chat says
+  that the person did not get it. Posts wait up to 5 minutes
   for the socket, keep at least a second between posts to one chat, and get their message id before
   the send, so an echo in the owner's own chat is never read as a request.
 - **Link.** `WhatsAppConnect` pairs a new device in a new store (QR code, or a pairing code for a

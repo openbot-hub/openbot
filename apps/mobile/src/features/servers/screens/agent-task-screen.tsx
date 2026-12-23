@@ -455,6 +455,10 @@ function AgentTaskChat({
     (turnId: string) => router.push({ pathname: "/turn-thinking", params: { agentId, serverId, taskId, turnId } }),
     [agentId, serverId, taskId],
   );
+  const openNextTurn = useCallback(
+    () => router.push({ pathname: "/turn-thinking", params: { agentId, serverId, taskId } }),
+    [agentId, serverId, taskId],
+  );
   const threadWaits = useThreadWaits(serverId);
   const activePrompt = messages.findLast(
     (row) =>
@@ -899,6 +903,7 @@ function AgentTaskChat({
           bubbleSurface={String(background)}
           pullGesture={endPull.gesture}
           pullShift={endPull.shift}
+          setTouchedPress={endPull.setTouchedPress}
           agents={serverAgents}
           target={target}
           motion={motion}
@@ -935,6 +940,7 @@ function AgentTaskChat({
           messages={listMessages}
           turnSummaries={turnSummaries}
           onOpenTurn={isDraft ? undefined : openTurn}
+          onOpenNextTurn={isDraft ? undefined : openNextTurn}
           messageAliases={NO_ALIASES}
           referenceMessages={NO_MESSAGES}
           hasOlder={older.hasOlder}

@@ -1780,10 +1780,29 @@ function customAgentClient(
   profile: boolean,
   confinement?: ProcessConfinement,
 ) {
+  const children = new Set<AcpAgentClient>();
   return new CustomAcpAgentsClient(
     () => savedCustomAgents(context),
-    (config, executable, folder, history, launchPath) =>
-      customAgentChild(config, executable, folder, timeout, context, confinement, profile, history, launchPath),
+    (config, executable, folder, history, launchPath) => {
+      for (const ended of children) if (!ended.running) children.delete(ended);
+      const child: AcpAgentClient = customAgentChild(
+        config,
+        executable,
+        folder,
+        timeout,
+        context,
+        confinement,
+        profile,
+        () =>
+          [...children].some(
+            (other) => other !== child && other.running && (other.worksOnTurn() || other.runsBackgroundWork()),
+          ),
+        history,
+        launchPath,
+      );
+      children.add(child);
+      return child;
+    },
     undefined,
     context.history?.("acp"),
     confinement !== undefined,
@@ -1798,9 +1817,10 @@ function customAgentChild(
   context: ProviderClientContext,
   confinement: ProcessConfinement | undefined,
   profileGeneration: boolean,
+  siblingsWork: () => boolean,
   history?: AcpHistoryPersistence,
   launchPath?: string | null,
-): AgentClient {
+): AcpAgentClient {
   const entries = new Map<string, string>();
   if (launchPath) entries.set("PATH", launchPath);
   const values: string[] = [];
@@ -1832,6 +1852,7 @@ function customAgentChild(
       : {}),
     signInMessage: sourceText("error.provider.customAgentSignIn"),
     servesModel: () => savedCustomAgents(context).some((saved) => saved.id === config.id),
+    siblingsWork,
     steer: steerAcpSession,
     steers: acpSessionSteers,
     ...(profileGeneration

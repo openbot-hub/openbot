@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} の接続が切れたため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpModelLimited":
     "{provider} は現在このモデルを実行できません。しばらくしてからもう一度試すか、別のモデルを選んでください。",
+  "error.provider.acpStopUnfinished":
+    "{provider} が停止したターンを終えなかったため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpSettingsTimedOut":
     "{provider} が時間内に応答しませんでした。しばらくしてからもう一度お試しください。",
   "error.provider.acpPlanUsedUp":
@@ -246,6 +248,10 @@ export const messages = {
     "このコンピューターの Codex は別のモデルプロバイダーを使用しています。このプロバイダーは ChatGPT のサインインや OpenAI API キーを使用しません。ChatGPT エージェントは今すぐこのプロバイダーを使用できます。ChatGPT アカウントを使用するには、Codex のモデルプロバイダーを OpenAI に戻してください。",
   "error.provider.signInExpired":
     "{provider} のサインインの有効期限が切れました。続けるには、もう一度サインインしてください。",
+  "error.provider.claudeFolderUnavailable":
+    "Claude のフォルダー {path} を使用できないため、Claude はサインインを更新できません。このフォルダーがあるドライブを接続するか、Claude が新しいフォルダーを作成できるようにリンクの名前を変更してから、もう一度お試しください。",
+  "error.provider.claudeFolderReadOnly":
+    "Claude のフォルダー {path} に書き込めないため、Claude はサインインを更新できません。ユーザーアカウントにこのフォルダーへの書き込み権限を与えてから、メッセージをもう一度送信してください。",
   "error.provider.cliActivateFailed": "OpenBot は管理対象 CLI を有効にできませんでした。",
   "error.provider.noMainlandChinaSignIn": "{provider} には中国本土向けのログインがありません。",
   "error.provider.cliNewVersionNotStarted": "新しいバージョンが起動しませんでした。",
@@ -373,6 +379,8 @@ export const messages = {
     "{provider} はいくつかのステップを実行した後、回答せずにターンを終了しました。同じ依頼をもう一度送る前に、エージェントに何をしたか尋ねてください。",
   "error.provider.stepsWithoutAnswer":
     "{provider} はいくつかのステップを実行しましたが、回答しませんでした。もう一度試す前に、エージェントに何をしたか尋ねてください。",
+  "error.provider.routineNoReport":
+    "{provider} はいくつかのステップを実行しましたが、レポートを送信しませんでした。ルーティンをもう一度実行する前に、この実行を開いてエージェントが何をしたか確認してください。",
   "error.provider.acpRefusedNoReason": "{provider} は回答せずに停止しました。メッセージをもう一度送信してください。",
   "error.provider.channelNoAnswer":
     "{provider} が回答なしでターンを終了しました。チャンネルで「続行」をクリックするとタスクをもう一度実行し、「再割り当て」をクリックすると別のメンバーに渡します。",

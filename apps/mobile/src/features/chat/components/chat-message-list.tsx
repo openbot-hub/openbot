@@ -162,11 +162,11 @@ import {
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
 import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
-import { isStreamingReply } from "../model/reply-reveal";
+import { isReplyInProgress, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
-import { useChatBackdropBase } from "./chat-backdrop-layer";
+import { useBackdropReplyFill, useChatBackdropBase } from "./chat-backdrop-layer";
 import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
 import { ChatFileActionsContext, type OpenMessageFile, useMessageFileOpener } from "./chat-file-actions";
 import { ChatImageGallery } from "./chat-image-gallery";
@@ -356,6 +356,7 @@ interface ChatMessageListProps {
   swipeGesture?: ChatSwipeGesture;
   pullShift?: SharedValue<number>;
   pullGesture?: PanGesture;
+  setTouchedPress?: (press: (() => void) | null) => void;
   accessibilityHidden?: boolean;
   activity?: MobileAgentActivity;
   activities?: MobileAgentActivity[];
@@ -370,6 +371,7 @@ interface ChatMessageListProps {
   activeTurnId: string | null;
   turnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   onOpenTurn?: (turnId: string) => void;
+  onOpenNextTurn?: (agentId: string | undefined) => void;
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
@@ -448,6 +450,7 @@ interface MessageRowShared {
   attachmentTint: AttachmentTint | undefined;
   bubbleTone: BubbleTone | undefined;
   plainBubbleFill: string | undefined;
+  replyBubbleFill: string | undefined;
   solidBubbleSurface: string | undefined;
   firstMessageStyle: ComponentProps<typeof Animated.View>["style"];
   screenReaderEnabled: boolean;
@@ -762,6 +765,7 @@ const MessageRow = memo(function MessageRow({
     userForeground,
     userBubbleStyle,
     plainBubbleFill,
+    replyBubbleFill,
     solidBubbleSurface,
     firstMessageStyle,
     replySession,
@@ -930,7 +934,7 @@ const MessageRow = memo(function MessageRow({
         <ChatBubble
           key={key}
           agent={message.author === "agent"}
-          fill={plainBubbleFill}
+          fill={replyBubbleFill}
           collapsed={waiting}
           className={
             message.author === "user"
@@ -956,7 +960,16 @@ const MessageRow = memo(function MessageRow({
           {children}
         </ChatBubble>
       ) : null,
-    [message, waiting, shared.listWidth, userBubbleStyle, memberColor, plainBubbleFill, solidBubbleSurface],
+    [
+      message,
+      waiting,
+      shared.listWidth,
+      userBubbleStyle,
+      memberColor,
+      plainBubbleFill,
+      replyBubbleFill,
+      solidBubbleSurface,
+    ],
   );
   const sentTable = useCallback(
     (table: ReactNode, key: string) => (
@@ -2035,6 +2048,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   activeTurnId,
   turnSummaries: givenTurnSummaries,
   onOpenTurn,
+  onOpenNextTurn,
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
@@ -2091,6 +2105,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   swipeGesture,
   pullShift,
   pullGesture,
+  setTouchedPress,
 }: ChatMessageListProps) {
   const { t, format, sourceText } = useText();
   const isFocused = useIsFocused();
@@ -2191,6 +2206,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const plainBubbleFill = seeThrough
     ? undefined
     : (mixColor(bubbleSurface, String(controlFill), PLAIN_BUBBLE_SHARE) ?? String(controlFill));
+  const replyBubbleFill = useBackdropReplyFill() ?? plainBubbleFill;
   const dark = useUniwind().theme === "dark";
   const solidBubbleColor =
     backdropBubbleColor ??
@@ -2430,6 +2446,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userForeground,
       userBubbleStyle: coloredMessages ? userBubbleStyle : undefined,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       attachmentTint: coloredMessages ? { color: userBubbleColor, foreground: userForeground } : undefined,
       bubbleTone: coloredMessages ? bubbleTone(userForeground) : undefined,
@@ -2475,6 +2492,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userBubbleColor,
       coloredMessages,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       motion.firstMessageStyle,
       screenReaderEnabled,
@@ -2738,7 +2756,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     );
     const replying = messages.some(
       (message) =>
-        isStreamingReply(message) &&
+        isReplyInProgress(message) &&
         message.kind === "message" &&
         message.body.trim() &&
         (!activity?.agentId || !message.speaker || message.speaker.id === activity.agentId),
@@ -2787,8 +2805,9 @@ export const ChatMessageList = memo(function ChatMessageList({
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
-    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
-      return null;
+    const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
+    const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
+    if (!(activity || sending || awaitingTurn || savedChatWorks(messages, activeTurnId) || pendingReveal)) return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,
@@ -2797,7 +2816,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       mood: animateActivity ? agentActivityMood(activity) : "idle",
       online,
       animateAvatar: animateActivity,
-      onPress: onOpenTurn && turnId ? () => onOpenTurn(turnId) : undefined,
+      onPress: turnId ? onOpenTurn && (() => onOpenTurn(turnId)) : replyExpected ? openNextTurn : undefined,
       shimmer:
         animateActivity &&
         motion.historyVisible &&
@@ -3017,6 +3036,7 @@ export const ChatMessageList = memo(function ChatMessageList({
             spec={spec}
             foreground={foreground ?? themeForeground}
             muted={muted ?? themeMuted}
+            setTouchedPress={setTouchedPress}
           />
         ))}
       </Animated.View>
@@ -3054,6 +3074,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -(pullShift?.get() ?? 0) }] }));
   const body = (
     <Animated.View
+      onTouchStartCapture={setTouchedPress && (() => setTouchedPress(null))}
       onTouchStart={selectingMessageId ? onTouchStart : undefined}
       onTouchEnd={selectingMessageId ? onTouchEnd : undefined}
       style={[{ flex: 1 }, historyState === "ready" ? motion.historyStyle : undefined, pullStyle]}

@@ -3222,6 +3222,7 @@ export async function createApplicationServices({
     controlPlaneUrl: centralAuth.resolveApiUrl("/"),
     downloadHostLogo: linkUnavailable,
     transferDirectory: join(app.getPath("userData"), "link-transfers"),
+    finishRequestsBeforeExpiry: true,
   });
   const pinnedLinkHosts = new Set<string>();
   linkTransport.on("error", (hostId, code, message) => {
@@ -3267,17 +3268,17 @@ export async function createApplicationServices({
             authApiErrorCode(cause) === "host_not_found" ? ("ineligible" as const) : ("unverified" as const),
         }),
       ),
-    linkRequest: (hostId, body) =>
-      pinLinkHostKey(hostId).pipe(
-        Effect.andThen(
-          linkTransport.request(hostId, OPENBOT_MCP_LINK_ROUTE, {
-            method: "POST",
-            body: { body },
-            timeoutMs: 60_000,
-          }),
-        ),
-        Effect.flatMap((result) => Effect.try(() => decodeMcpLinkResult(result))),
-      ),
+    linkConnect: (hostId, joinExpiringSession) =>
+      pinLinkHostKey(hostId).pipe(Effect.andThen(linkTransport.connect(hostId, false, joinExpiringSession))),
+    linkRequest: (hostId, body, joinExpiringSession) =>
+      linkTransport
+        .request(hostId, OPENBOT_MCP_LINK_ROUTE, {
+          method: "POST",
+          body: { body },
+          timeoutMs: 60_000,
+          joinExpiringSession,
+        })
+        .pipe(Effect.flatMap((result) => Effect.try(() => decodeMcpLinkResult(result)))),
     resources: () => [
       ...libraryFoldersService.snapshot().folders.map(({ id, name }) => ({ id, name, action: "library" })),
       ...workflowStore.list().map(({ id, title }) => ({ id, name: title, action: "workflows" })),
@@ -4046,7 +4047,10 @@ export async function createApplicationServices({
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
         yield* Effect.sleep(wait);
         const { changed, unreachable } = yield* modelReasoning.refresh();
-        if (changed) yield* service.reloadCustomProviderConfig("opencode").pipe(Effect.ignore);
+        if (changed)
+          yield* service
+            .waitForProviderStart("opencode")
+            .pipe(Effect.andThen(service.reloadCustomProviderConfig("opencode")), Effect.ignore);
         if (!unreachable) return;
       }
     }),
