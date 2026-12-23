@@ -9,6 +9,11 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpSignInPageDecline": "Don't sign in",
   "status.agent.mcpSignInPageDeclineDetail": "The request stops.",
   "status.agent.mcpToolApproval": "Use the {app} app: {tool}",
+  "status.agent.hermesModelConfirm": "Use {model}? Hermes asks you to confirm this model.",
+  "status.agent.hermesModelCost": "Use {model}? This model costs much more than most models.",
+  "status.agent.hermesModelCostAndTraining":
+    "Use {model}? This model costs much more than most models, and its provider can use your messages to train its models.",
+  "status.agent.hermesModelTraining": "Use {model}? Its provider can use your messages to train its models.",
   "status.agent.elicitationMoreOptions": "More choices: {options}. To select one, type it as your answer.",
   "status.agent.mcpConsentAllowOnce": "Allow once",
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",

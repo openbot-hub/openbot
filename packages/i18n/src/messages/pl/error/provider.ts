@@ -778,6 +778,8 @@ export const messages = {
     "{provider} nie może wczytać najnowszej wersji tego czatu. Wyślij wiadomość ponownie.",
   "error.provider.acpModelNotOffered":
     "{provider} nie oferuje teraz modelu {model}. Wybierz inny model dla tego agenta i spróbuj ponownie.",
+  "error.provider.acpModelNotConfirmed":
+    "{provider} nie przełączył się na {model}, ponieważ nie zezwolono na zmianę. Wyślij wiadomość ponownie i zezwól na nią albo wybierz inny model dla tego agenta.",
   "error.provider.piStopped": "Pi nie działa. Połącz Pi i spróbuj ponownie.",
   "error.provider.piStartTimeout":
     "Uruchamianie {provider} trwało zbyt długo. Uruchom ponownie {provider}, aby spróbować jeszcze raz.",

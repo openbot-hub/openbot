@@ -17,6 +17,7 @@ import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "
 import type { PlanUpdateStep } from "./agent/plan-updates";
 import { enableCursorMcpServers, trustCursorFolder } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
+import { type AcpModelConfirmation, hermesModelConfirmation } from "./hermes-model-confirmation";
 import { hermesFailureMessage, hermesFailureReport, hermesReplyFailure } from "./hermes-turn-failure";
 import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
 import { grokMcpServerName } from "./mcp-provider-shapes";
@@ -169,6 +170,12 @@ export interface AcpFlavor {
   unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
+  modelConfirmation?(
+    request: RequestPermissionRequest,
+    requested: string,
+    modelName: string,
+  ): AcpModelConfirmation | null;
+  modelChangeDeclined?(error: RequestError): boolean;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
   closeKeepsSession?: true;
@@ -629,6 +636,10 @@ function hermesFailureCause(error: unknown, answer: string): CauseCode | null {
   return hermesAdmittedTurnFailed(error) ? hermesFailureReport(error.data, answer).cause : null;
 }
 
+function hermesModelChangeDeclined(error: RequestError): boolean {
+  return error.code === -32603 && isRecord(error.data) && error.data.details === "model_switch_cancelled";
+}
+
 function hermesModelUnresolved(error: RequestError): boolean {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "model_resolution_failed";
 }
@@ -664,6 +675,8 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
   listedModelRefused: hermesModelUnresolved,
+  modelConfirmation: hermesModelConfirmation,
+  modelChangeDeclined: hermesModelChangeDeclined,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
@@ -960,6 +973,8 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
   listedModelRefused: hermesModelUnresolved,
+  modelConfirmation: hermesModelConfirmation,
+  modelChangeDeclined: hermesModelChangeDeclined,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,

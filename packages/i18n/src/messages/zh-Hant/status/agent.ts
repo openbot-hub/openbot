@@ -7,6 +7,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 檢查失敗。",
   "status.agent.followUpsMeetingReason": "與會者：{people}",
   "status.agent.mcpToolApproval": "使用 {app} 應用：{tool}",
+  "status.agent.hermesModelConfirm": "要使用 {model} 嗎？Hermes 請你確認此模型。",
+  "status.agent.hermesModelCost": "要使用 {model} 嗎？此模型的費用遠高於大多數模型。",
+  "status.agent.hermesModelCostAndTraining":
+    "要使用 {model} 嗎？此模型的費用遠高於大多數模型，而且其供應商可能會使用你的訊息來訓練模型。",
+  "status.agent.hermesModelTraining": "要使用 {model} 嗎？其供應商可能會使用你的訊息來訓練模型。",
   "status.agent.mcpConsentAllowOnce": "允許一次",
   "status.agent.mcpConsentAllowOnceDetail": "允許 {name} 的這次請求。",
   "status.agent.mcpConsentAllowAlways": "始終允許",

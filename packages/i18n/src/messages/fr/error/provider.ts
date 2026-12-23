@@ -807,6 +807,8 @@ export const messages = {
     "{provider} n'a pas pu charger la dernière version de ce chat. Renvoyez votre message.",
   "error.provider.acpModelNotOffered":
     "{provider} ne propose pas {model} pour le moment. Choisissez un autre modèle pour cet agent, puis réessayez.",
+  "error.provider.acpModelNotConfirmed":
+    "{provider} n’est pas passé à {model}, car le changement n’a pas été autorisé. Renvoyez votre message et autorisez-le, ou choisissez un autre modèle pour cet agent.",
   "error.provider.piStopped": "Pi n’est pas en cours d’exécution. Connectez Pi et réessayez.",
   "error.provider.piStartTimeout": "{provider} a mis trop de temps à démarrer. Redémarrez {provider} pour réessayer.",
   "error.provider.piSessionMissing": "Le fichier de session Pi n’est pas disponible sur cet ordinateur.",

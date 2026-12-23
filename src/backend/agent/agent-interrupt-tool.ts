@@ -70,7 +70,7 @@ export class AgentInterruptTool {
 
     let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
-      const task = this.#drain.taskFor(agentId);
+      const task = this.#drain.endStarts(agentId);
       if (task) {
         yield* task.pipe(toToolOperationFailed);
         cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));

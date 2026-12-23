@@ -779,6 +779,8 @@ export const messages = {
     "{provider}이(가) 이 채팅의 최신 버전을 불러오지 못했어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpModelNotOffered":
     "{provider}에서 지금 {model}을(를) 제공하지 않아요. 이 에이전트에 다른 모델을 선택한 후 다시 시도해 주세요.",
+  "error.provider.acpModelNotConfirmed":
+    "변경이 허용되지 않아 {provider}이(가) {model}(으)로 전환하지 않았습니다. 메시지를 다시 보내고 허용하거나, 이 에이전트에 다른 모델을 선택하세요.",
   "error.provider.piStopped": "Pi가 실행 중이 아니에요. Pi를 연결한 후 다시 시도해 주세요.",
   "error.provider.piStartTimeout":
     "{provider} 시작에 너무 오래 걸렸어요. {provider}을(를) 다시 시작한 후 다시 시도해 주세요.",

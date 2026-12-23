@@ -110,6 +110,7 @@ export interface ChannelHooks {
   generate: ChannelTextModel;
   schedule(agentId: string): void;
   awaitDrain?(agentId: string): Effect.Effect<void, ChannelOperationError> | undefined;
+  endQuestionedStart?(agentId: string, channelId: string): Effect.Effect<void>;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
@@ -4407,6 +4408,8 @@ export class ChannelService {
           yield* interruption;
         }
       } else if (assignment.deliveryId) {
+        if (this.mailbox.getDelivery(assignment.deliveryId)?.delivery.status === "starting")
+          yield* this.hooks.endQuestionedStart?.(assignment.agentId, channelId) ?? Effect.void;
         const delivery = this.mailbox.getDelivery(assignment.deliveryId);
         if (delivery?.delivery.status === "queued") {
           const deliveryId = assignment.deliveryId;

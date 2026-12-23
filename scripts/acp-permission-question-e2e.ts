@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ConversationSnapshot } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
+import type { AgentApproval, ChannelCommand, ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { promptQuestions } from "../src/backend/agent/prompts";
+import type { ProviderIdleRelease } from "../src/backend/agent/provider-runtime";
 import type { AgentClient } from "../src/backend/agent-client";
+import { AgentService } from "../src/backend/agent-service";
+import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
+import { MailboxStore } from "../src/backend/mailbox-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { canConfineProcesses } from "../src/backend/process-confinement";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -18,7 +27,15 @@ import {
 } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  startThread,
+  stopClients,
+  waitForProvider,
+  xorCipher,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-permission-question-e2e");
 const WAIT_MS = 15_000;
@@ -54,14 +71,23 @@ interface Case {
   refusal: string | null;
 }
 
+interface ModelChangeCase {
+  approvals: { reason: string | null; inOwnChat: boolean }[];
+  status: string | undefined;
+  error: string | null | undefined;
+  confirmed: string[];
+  promptedOn: string | undefined;
+}
+
 interface Report {
   passed: boolean;
   cases: Partial<Record<Mode, Case>>;
+  modelChanges: Record<string, ModelChangeCase>;
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"));
-const report: Report = { passed: false, cases: {} };
+const report: Report = { passed: false, cases: {}, modelChanges: {} };
 const clients: AgentClient[] = [];
 const sentToAgent: string[] = [];
 let agentThreadTakesMessages = true;
@@ -208,7 +234,463 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
   };
 }
 
+const SETTINGS_DEADLINE_MS = 4_000;
+
+function fullModel(model: string): string {
+  return model.includes(":") ? model : `openai-codex:${model}`;
+}
+
+function oneTurnHost() {
+  const listeners = new Set<() => void>();
+  let level: HostMemoryLevel = "ok";
+  const memory: HostMemory = {
+    level: () => level,
+    recentShortage: () => false,
+    turnLimit: () => 1,
+    reserveTurn: () => () => {},
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    hostedPlan: false,
+  };
+  const changeTo = (next: HostMemoryLevel) => {
+    level = next;
+    for (const listener of listeners) listener();
+  };
+  return { memory, changeTo };
+}
+
+const IDLE_AFTER_MS = 2_000;
+
+async function hermesModelChanges(
+  approves: "ask" | "automatic",
+  hostMemory: HostMemory | null = null,
+  idleRelease: ProviderIdleRelease | null = null,
+) {
+  const folder = join(root, `hermes-${approves}-${hostMemory ? "small" : "large"}-${idleRelease ? "idle" : "kept"}`);
+  const log = join(folder, "agent.jsonl");
+  const executable = join(folder, "bin", "hermes");
+  const provider = hostMemory ? "hermes" : "acp";
+  const modelId = (model: string) => (provider === "acp" ? `hermes/${fullModel(model)}` : fullModel(model));
+  if (provider === "hermes") process.env.OPENBOT_HERMES_PATH = executable;
+  await installFakeAgent(executable, "hermes-model-confirm", { FAKE_LOG: log });
+  const customAgents = new CustomAgentStore({ path: join(folder, "custom-agents.json"), cipher: xorCipher });
+  await runCauseEffect(customAgents.load());
+  await runCauseEffect(
+    customAgents.save({ id: "hermes", name: "Hermes", command: executable, args: ["acp"], env: [], usagePrompt: null }),
+  );
+  const userData = join(folder, "data");
+  await mkdir(userData);
+  const store = new AgentStore(userData, join(folder, "home"), new OpenBotDatabase(userData));
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
+    requestTimeoutMs: SETTINGS_DEADLINE_MS,
+    hostMemory,
+    ...(idleRelease ? { providerIdleRelease: idleRelease } : {}),
+    credentials: {
+      apiKey: () => null,
+      customProviders: () => [],
+      mcpServers: () => [],
+      customAgents: () => customAgents.configs(),
+    },
+    cacheExpiryCompaction: () => false,
+    approvalAutomation: {
+      autoApproves: () => approves === "automatic",
+      set: () => Effect.succeed({ defaultAutoApprove: approves === "automatic", autoApproveOverrides: {} }),
+    },
+  });
+  const approvals: AgentApproval[] = [];
+  const closed = new Set<AppServerRequest["id"]>();
+  agents.on("event", (event) => {
+    if (event.type === "approval") approvals.push(event.approval);
+    if (event.type === "agent-input-resolved" && event.kind === "approval") closed.add(event.requestId);
+  });
+  await runCauseEffect(agents.initialize());
+
+  const create = (name: string, model: string) =>
+    runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Runs on Hermes.",
+        avatarSeed: "relay",
+        avatarHue: null,
+        initialMessage: "Hello",
+        provider,
+        model: modelId(model),
+      }),
+    );
+  const settled = async (agentId: string, messages: number) => {
+    await waitForProvider("the Hermes message to end", () => {
+      const { deliveries } = agents.listQueue(agentId);
+      return (
+        deliveries.length >= messages &&
+        !deliveries.some(({ status }) => ["queued", "starting", "running"].includes(status))
+      );
+    });
+  };
+  const cardOf = (agentId: string) =>
+    waitForProvider("the model card", () => approvals.find((approval) => approval.agentId === agentId));
+  const changeModel = async (agentId: string, model: string) => {
+    await runCauseEffect(agents.updateAgent({ agentId, model: modelId(model) }));
+    await runCauseEffect(agents.sendMessage({ agentId, text: "Continue" }));
+  };
+  const result = async (agentId: string, model: string): Promise<ModelChangeCase> => {
+    const chat = store.get(agentId)?.threadId;
+    const entries = await readJsonl<LogEntry & { sessionId?: string }>(log);
+    const last = agents.listQueue(agentId).deliveries.at(-1);
+    return {
+      approvals: approvals
+        .filter((approval) => approval.agentId === agentId)
+        .map(({ reason, threadId }) => ({ reason, inOwnChat: threadId === chat })),
+      status: last?.status,
+      error: last?.error,
+      confirmed: entries.flatMap((entry) =>
+        entry.event === "confirm" && entry.text === fullModel(model) ? [entry.outcome ?? ""] : [],
+      ),
+      promptedOn: entries.findLast((entry) => entry.event === "prompt" && entry.text === fullModel(model))?.text,
+    };
+  };
+  const answer = (approval: AgentApproval, decision: "accept" | "decline") =>
+    runCauseEffect(agents.respondToApproval({ requestId: approval.requestId, decision }));
+  return { agents, mailbox, store, create, settled, cardOf, changeModel, result, answer, approvals, closed, log };
+}
+
+const NOT_CONFIRMED = (model: string) =>
+  sourceText("error.provider.acpModelNotConfirmed", { provider: "Hermes", model });
+
+async function runHermesModelChanges(): Promise<void> {
+  const smallHost = oneTurnHost();
+  const [ask, automatic, small, idle] = await Promise.all([
+    hermesModelChanges("ask"),
+    hermesModelChanges("automatic"),
+    hermesModelChanges("ask", smallHost.memory),
+    hermesModelChanges("ask", null, { afterMs: IDLE_AFTER_MS, checkMs: 400 }),
+  ]);
+  try {
+    const allowedInNewChat = async () => {
+      const agent = await ask.create("Allows", "training");
+      const card = await ask.cardOf(agent.id);
+      await new Promise((settle) => setTimeout(settle, SETTINGS_DEADLINE_MS + 1_500));
+      assert.equal(ask.closed.has(card.requestId), false, "The settings deadline must not close an open model card.");
+      await ask.answer(card, "accept");
+      await ask.settled(agent.id, 1);
+      const run = await ask.result(agent.id, "training");
+      report.modelChanges["asks first, new chat, allowed after the deadline"] = run;
+      assert.deepEqual(run.approvals, [
+        { reason: sourceText("status.agent.hermesModelTraining", { model: "training" }), inOwnChat: true },
+      ]);
+      assert.equal(run.status, "completed");
+      assert.equal(run.promptedOn, "openai-codex:training");
+    };
+    const deniedInNewChat = async () => {
+      const agent = await ask.create("Denies", "expensive");
+      await ask.answer(await ask.cardOf(agent.id), "decline");
+      await ask.settled(agent.id, 1);
+      const run = await ask.result(agent.id, "expensive");
+      report.modelChanges["asks first, new chat, denied"] = run;
+      assert.deepEqual(run.approvals, [
+        { reason: sourceText("status.agent.hermesModelCost", { model: "expensive" }), inOwnChat: true },
+      ]);
+      assert.equal(run.status, "failed");
+      assert.equal(run.error, NOT_CONFIRMED("expensive"));
+      assert.equal(run.promptedOn, undefined, "A denied model must get no message.");
+    };
+    const longChat = async () => {
+      const agent = await ask.create("Long", "plain");
+      await ask.settled(agent.id, 1);
+      await ask.changeModel(agent.id, "long.chat");
+      await ask.settled(agent.id, 2);
+      const run = await ask.result(agent.id, "long.chat");
+      report.modelChanges["asks first, long chat"] = run;
+      assert.deepEqual(run.approvals, [], "The large-context check must show no card.");
+      assert.equal(run.status, "completed");
+      assert.equal(run.promptedOn, "openai-codex:long.chat");
+    };
+    const otherTarget = async () => {
+      const agent = await ask.create("Other", "plain");
+      await ask.settled(agent.id, 1);
+      await ask.changeModel(agent.id, "other-target");
+      await ask.answer(await ask.cardOf(agent.id), "decline");
+      await ask.settled(agent.id, 2);
+      const run = await ask.result(agent.id, "other-target");
+      report.modelChanges["asks first, a model that OpenBot did not ask for"] = run;
+      assert.deepEqual(run.approvals, [
+        { reason: sourceText("status.agent.hermesModelConfirm", { model: "something-else" }), inOwnChat: true },
+      ]);
+      assert.equal(run.error, NOT_CONFIRMED("other-target"));
+    };
+    const otherProviderName = async () => {
+      const agent = await ask.create("Zen", "plain");
+      await ask.settled(agent.id, 1);
+      await ask.changeModel(agent.id, "opencode-zen:zen-long");
+      await ask.settled(agent.id, 2);
+      const run = await ask.result(agent.id, "opencode-zen:zen-long");
+      report.modelChanges["asks first, long chat, Hermes names the provider in another way"] = run;
+      assert.deepEqual(run.approvals, []);
+      assert.equal(run.status, "completed");
+    };
+    const stoppedRoutine = async () => {
+      const agent = await ask.create("Routine", "plain");
+      await ask.settled(agent.id, 1);
+      await runCauseEffect(ask.agents.updateAgent({ agentId: agent.id, model: `hermes/${fullModel("training")}` }));
+      const routine = ask.agents.createRoutine({
+        agentId: agent.id,
+        name: "Daily check",
+        instruction: "Check the build.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      const started = await runCauseEffect(ask.agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      const card = await ask.cardOf(agent.id);
+      await within(
+        runCauseEffect(ask.agents.readAgentSessionSettings(agent.id)),
+        "the settings while the card is open",
+      );
+      assert.equal(ask.closed.has(card.requestId), false, "A read of the settings must not close the model card.");
+      await within(
+        runCauseEffect(ask.agents.stopRoutineRun({ agentId: agent.id, routineId: routine.id, runId: started.id })),
+        "Stop to end while the model card is open",
+      );
+      assert.ok(ask.closed.has(card.requestId), "Stop must close the model card.");
+      const run = await ask.result(agent.id, "training");
+      report.modelChanges["asks first, routine run stopped while the card is open"] = run;
+      assert.deepEqual(
+        run.approvals,
+        [{ reason: sourceText("status.agent.hermesModelTraining", { model: "training" }), inOwnChat: true }],
+        "A routine run must ask one time, in the main chat of its agent.",
+      );
+    };
+    const settingsAfterDeny = async () => {
+      const agent = await ask.create("Settings", "training");
+      const other = await ask.create("Neighbor", "plain");
+      await ask.answer(await ask.cardOf(agent.id), "decline");
+      await Promise.all([ask.settled(agent.id, 1), ask.settled(other.id, 1)]);
+      const reading = runCauseEffect(ask.agents.readAgentSessionSettings(agent.id)).catch((error: unknown) => error);
+      const changes = Promise.all([
+        runCauseEffect(ask.agents.updateAgent({ agentId: other.id, model: "hermes/openai-codex:long.chat" })),
+        ask.create("Newcomer", "plain"),
+      ]);
+      await within(changes, "model changes of other agents while the settings are read");
+      await within(reading, "the settings read after a denied model");
+      const run = await ask.result(agent.id, "training");
+      report.modelChanges["asks first, settings read after a denied model"] = run;
+      assert.equal(run.approvals.length, 1, "A settings read must not ask the user.");
+      await within(ask.changeModel(agent.id, "plain"), "the change to a different model");
+      await ask.settled(agent.id, 2);
+      assert.equal((await ask.result(agent.id, "plain")).status, "completed");
+    };
+    const stoppedThread = async (action: "stop" | "close") => {
+      const agent = await ask.create(`Thread ${action}`, "plain");
+      await ask.settled(agent.id, 1);
+      await runCauseEffect(ask.agents.updateAgent({ agentId: agent.id, model: `hermes/${fullModel("training")}` }));
+      const task = await runCauseEffect(ask.agents.startTask({ agentId: agent.id, text: "Check the build." }));
+      const card = await ask.cardOf(agent.id);
+      const input = { agentId: agent.id, taskId: task.id };
+      await within(
+        runCauseEffect(action === "stop" ? ask.agents.stopTask(input) : ask.agents.closeTask(input)),
+        `${action} of a thread with an open model card`,
+      );
+      assert.ok(ask.closed.has(card.requestId), `A thread ${action} must close its model card.`);
+      const state = ask.agents.listTasks(agent.id).tasks.find(({ id }) => id === task.id)?.state;
+      assert.equal(state, action === "stop" ? "idle" : "closed");
+      const run = await ask.result(agent.id, "training");
+      report.modelChanges[`asks first, thread ${action} while the card is open`] = run;
+      assert.equal(run.approvals.length, 1, "A stopped thread must not ask again.");
+    };
+    const stoppedTeammateAnswer = async () => {
+      const agent = await ask.create("Asker", "plain");
+      const teammate = await ask.create("Teammate", "plain");
+      const task = await runCauseEffect(ask.agents.startTask({ agentId: agent.id, text: "Ask your teammate." }));
+      await Promise.all([ask.settled(agent.id, 1), ask.settled(teammate.id, 1)]);
+      const stateOf = () => ask.agents.listTasks(agent.id).tasks.find(({ id }) => id === task.id)?.state;
+      await waitForProvider("the first thread turn to end", () => stateOf() === "idle");
+      await runCauseEffect(ask.agents.updateAgent({ agentId: agent.id, model: `hermes/${fullModel("training")}` }));
+      const answer = await runCauseEffect(
+        ask.mailbox.enqueue({
+          sender: { kind: "agent", agentId: teammate.id },
+          recipientAgentIds: [agent.id],
+          taskId: task.id,
+          text: "The build is green.",
+        }),
+      );
+      const input = { agentId: agent.id, taskId: task.id };
+      ask.agents.reopenTask(input);
+      const card = await ask.cardOf(agent.id);
+      await within(runCauseEffect(ask.agents.stopTask(input)), "a thread stop during a teammate answer");
+      assert.ok(ask.closed.has(card.requestId));
+      const [delivery] = answer.deliveries;
+      assert.ok(delivery);
+      assert.equal(ask.mailbox.getDelivery(delivery.id)?.delivery.status, "cancelled");
+      assert.equal(stateOf(), "idle");
+      report.modelChanges["asks first, thread stopped while a teammate answer waits on the card"] = await ask.result(
+        agent.id,
+        "training",
+      );
+    };
+    const stoppedChannelTask = async () => {
+      const agent = await ask.create("Channel", "plain");
+      await ask.settled(agent.id, 1);
+      await runCauseEffect(ask.agents.updateAgent({ agentId: agent.id, model: `hermes/${fullModel("training")}` }));
+      const channelId = randomUUID();
+      const command = (input: ChannelCommand) =>
+        runCauseEffect(ask.agents.channels.command(input, { id: "owner", name: "Owner" }));
+      await command({
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "builds",
+          title: "",
+          instructions: "",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      });
+      await command({
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Check the build.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      });
+      const card = await ask.cardOf(agent.id);
+      const [channelTask] = ask.agents.channels.store.tasks(channelId);
+      assert.ok(channelTask, "The channel must have a task.");
+      await within(
+        command({
+          type: "stop",
+          operationId: randomUUID(),
+          channelId,
+          taskId: channelTask.id,
+          recipientAgentId: null,
+        }),
+        "a channel stop with an open model card",
+      );
+      await waitForProvider("the model card of the channel to close", () => ask.closed.has(card.requestId));
+      const run = await ask.result(agent.id, "training");
+      report.modelChanges["asks first, channel task stopped while the card is open"] = run;
+      assert.equal(ask.agents.channels.store.assignments(channelId).at(-1)?.state, "interrupted");
+      assert.equal(run.approvals.length, 1);
+    };
+    const oneSlot = async () => {
+      const waits = await small.create("Waits", "training");
+      const card = await small.cardOf(waits.id);
+      const works = await small.create("Works", "plain");
+      await small.settled(works.id, 1);
+      assert.equal(small.closed.has(card.requestId), false);
+      report.modelChanges["one turn at a time, another agent works while the card is open"] = await small.result(
+        works.id,
+        "plain",
+      );
+      await small.answer(card, "accept");
+      await small.settled(waits.id, 1);
+      assert.equal((await small.result(waits.id, "training")).status, "completed");
+
+      const used = (await readJsonl<LogEntry & { sessionId?: string }>(small.log))
+        .filter(({ event }) => event === "prompt")
+        .map(({ sessionId }) => sessionId);
+      smallHost.changeTo("critical");
+      await waitForProvider("the idle sessions to close", async () => {
+        const closed = (await readJsonl<LogEntry & { sessionId?: string }>(small.log)).filter(
+          ({ event }) => event === "closed",
+        );
+        return used.every((id) => closed.some(({ sessionId }) => sessionId === id));
+      });
+      smallHost.changeTo("ok");
+      await small.changeModel(works.id, "training");
+      const reopened = await small.cardOf(works.id);
+      const other = await small.create("Other", "plain");
+      await small.settled(other.id, 1);
+      assert.equal(small.closed.has(reopened.requestId), false);
+      await small.answer(reopened, "accept");
+      await small.settled(works.id, 2);
+      const run = await small.result(works.id, "training");
+      report.modelChanges["one turn at a time, a session that OpenBot opens again"] = run;
+      assert.equal(run.status, "completed");
+    };
+    const idleProcess = async () => {
+      const agent = await idle.create("Idle", "plain");
+      await idle.settled(agent.id, 1);
+      if (canConfineProcesses())
+        await runCauseEffect(idle.agents.updateAgent({ agentId: agent.id, access: "workspace" }));
+      await idle.changeModel(agent.id, "training");
+      const card = await idle.cardOf(agent.id);
+      await new Promise((settle) => setTimeout(settle, IDLE_AFTER_MS * 3));
+      assert.equal(
+        idle.closed.has(card.requestId),
+        false,
+        "The idle stop of Hermes must not close an open model card.",
+      );
+      await within(runCauseEffect(idle.agents.readAgentSessionSettings(agent.id)), "the settings of the idle process");
+      assert.equal(idle.closed.has(card.requestId), false);
+      await idle.answer(card, "accept");
+      await idle.settled(agent.id, 2);
+      const run = await idle.result(agent.id, "training");
+      report.modelChanges[`asks first, idle limit, ${canConfineProcesses() ? "own" : "shared"} process`] = run;
+      assert.equal(run.status, "completed");
+      assert.equal(run.approvals.length, 1);
+    };
+    const automaticInNewChat = async (model: string) => {
+      const agent = await automatic.create(`Automatic ${model}`, model);
+      await automatic.settled(agent.id, 1);
+      const run = await automatic.result(agent.id, model);
+      report.modelChanges[`approves automatically, new chat, ${model}`] = run;
+      assert.deepEqual(run.approvals, []);
+      assert.equal(run.status, "completed");
+      assert.equal(run.promptedOn, `openai-codex:${model}`);
+    };
+    await Promise.all([
+      allowedInNewChat(),
+      deniedInNewChat(),
+      longChat(),
+      otherTarget(),
+      otherProviderName(),
+      stoppedRoutine(),
+      oneSlot(),
+      idleProcess(),
+      settingsAfterDeny(),
+      stoppedThread("stop"),
+      stoppedThread("close"),
+      stoppedTeammateAnswer(),
+      stoppedChannelTask(),
+      automaticInNewChat("training"),
+      automaticInNewChat("expensive"),
+    ]);
+    const stopped = await ask.create("Stopped", "training");
+    const card = await ask.cardOf(stopped.id);
+    const asked = (await readJsonl<{ event: string; pid?: number }>(ask.log)).findLast(
+      ({ event }) => event === "asked",
+    );
+    assert.ok(asked?.pid, "The fake Hermes must log the process that asked.");
+    process.kill(asked.pid, "SIGKILL");
+    const again = await waitForProvider("a new card after Hermes stopped", () =>
+      ask.approvals.find(({ agentId, requestId }) => agentId === stopped.id && requestId !== card.requestId),
+    );
+    assert.ok(ask.closed.has(card.requestId), "The card must close when Hermes stops.");
+    await ask.answer(again, "accept");
+    await ask.settled(stopped.id, 1);
+    const restarted = await ask.result(stopped.id, "training");
+    report.modelChanges["asks first, Hermes stops while the card is open"] = restarted;
+    assert.equal(restarted.status, "completed", "The message must stay in the queue when Hermes stops.");
+  } finally {
+    await Promise.all(
+      [ask, automatic, small, idle].map(({ agents }) => runCauseEffect(agents.stop()).catch(() => undefined)),
+    );
+    for (const { store } of [ask, automatic, small, idle]) store.database.close();
+  }
+}
+
 try {
+  await runHermesModelChanges();
   const executable = join(root, "bin", "cmd");
   const workspace = join(root, "workspace");
   const flags = join(root, "flags");
@@ -320,4 +802,4 @@ try {
   await rm(root, { recursive: true, force: true });
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }
-if (!report.passed) process.exitCode = 1;
+process.exit(report.passed ? 0 : 1);

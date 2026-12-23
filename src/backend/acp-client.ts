@@ -62,6 +62,7 @@ import {
   type AcpSessionMcpState,
   PARTIAL_LIST_RECHECK_MS,
 } from "./acp-flavor";
+import type { AcpModelChange } from "./acp-model-change";
 import { acpPermissionQuestion } from "./acp-permission-question";
 import {
   foldAcpSubagentTool,
@@ -132,6 +133,7 @@ import {
   providerModelValue,
   providerModelValueAfterProvider,
 } from "./encoded-model-id";
+import type { AcpModelConfirmation } from "./hermes-model-confirmation";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
@@ -545,6 +547,7 @@ interface AcpThread {
   workspaceRoots: string[];
   computerUse: boolean;
   agentId: string | null;
+  chatThreadId: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
   restore: AcpSessionRestore;
@@ -575,6 +578,7 @@ type ReleasedAcpThread = Pick<
   | "workspaceRoots"
   | "computerUse"
   | "agentId"
+  | "chatThreadId"
   | "instructionsSent"
   | "contextUsed"
   | "promptsSinceInstructions"
@@ -870,6 +874,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       workspaceRoots,
       computerUse,
       agentId,
+      chatThreadId,
       instructionsSent,
       contextUsed,
       promptsSinceInstructions,
@@ -882,6 +887,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       workspaceRoots,
       computerUse,
       agentId,
+      chatThreadId,
       instructionsSent,
       contextUsed,
       promptsSinceInstructions,
@@ -899,6 +905,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           runtimeWorkspaceRoots: released.workspaceRoots,
           computerUse: released.computerUse,
           openbotAgentId: released.agentId ?? undefined,
+          openbotThreadId: released.chatThreadId ?? undefined,
         },
         true,
       ),
@@ -966,6 +973,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       modelNotOffered: options.flavor.modelNotOffered,
       loadingRefusalMs: options.flavor.loadingRefusalMs,
       listedModelRefused: options.flavor.listedModelRefused,
+      modelChangeDeclined: options.flavor.modelChangeDeclined,
       modelConfigId: options.flavor.modelConfigId,
       configSetUnsaved: options.flavor.configSetUnsaved,
       configConflict: options.flavor.configConflict,
@@ -2328,6 +2336,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         runtimeWorkspaceRoots: thread.workspaceRoots,
         computerUse: thread.computerUse,
         openbotAgentId: thread.agentId ?? undefined,
+        openbotThreadId: thread.chatThreadId ?? undefined,
         model: thread.currentModelId,
       },
       true,
@@ -2490,6 +2499,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     } else if (held && !recovering) {
       held.developerInstructions = getString(params, "developerInstructions") ?? held.developerInstructions;
       held.agentId ??= mcpAgentParam(params);
+      held.chatThreadId ??= getString(params, "openbotThreadId");
       yield* this.#configuration.applyConfig(
         held,
         this.#requestedModel(params),
@@ -2571,6 +2581,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (held.openPrompts > 0) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
     held.developerInstructions = getString(params, "developerInstructions") ?? held.developerInstructions;
     held.agentId ??= mcpAgentParam(params);
+    held.chatThreadId ??= getString(params, "openbotThreadId");
     yield* this.#configuration.applyConfig(
       held,
       this.#requestedModel(params),
@@ -2871,6 +2882,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               workspaceRoots: additionalDirectories,
               computerUse,
               agentId,
+              chatThreadId: getString(params, "openbotThreadId"),
               idleRelease: null,
               idleSince: 0,
               restore: { cwd, ...directories, mcpServers, ...meta },
@@ -6858,6 +6870,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (turn) turn.refusedTool = true;
       return { outcome: { outcome: "cancelled" } };
     }
+    const change = this.#configuration.modelChange(params.sessionId);
+    const confirmation = change && this.#flavor.modelConfirmation?.(params, change.model, change.modelName);
+    if (change && confirmation) return yield* this.#confirmModelChange(params, change, confirmation);
     if (this.#historyReplays.has(params.sessionId)) return { outcome: { outcome: "cancelled" } };
     const thread = this.#threads.get(params.sessionId);
     if (thread?.needsResume && !thread.activeTurn) return { outcome: { outcome: "cancelled" } };
@@ -6957,11 +6972,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const optionId = question.optionId(result);
       return optionId ? { outcome: { outcome: "selected", optionId } } : { outcome: { outcome: "cancelled" } };
     }
-    const accepted =
-      isRecord(result) &&
-      (result.decision === "accept" ||
-        result.decision === "approved" ||
-        (isRecord(result.permissions) && Object.keys(result.permissions).length > 0));
+    const accepted = approvalAccepted(result);
     const option = bestPermissionOption(params.options, accepted);
     if (turn && accepted && option && toolKind === "edit" && this.#flavor.approvedEditSweep) {
       turn.approvedEdits.push({
@@ -6972,6 +6983,48 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return option
       ? { outcome: { outcome: "selected", optionId: option.optionId } }
       : { outcome: { outcome: "cancelled" } };
+  });
+
+  readonly #confirmModelChange = Effect.fn("AcpAgentClient.confirmModelChange")(function* (
+    this: AcpAgentClient,
+    params: RequestPermissionRequest,
+    change: AcpModelChange,
+    confirmation: AcpModelConfirmation,
+  ): Effect.fn.Return<RequestPermissionResponse, ProviderClientOperationError> {
+    const { reason, guards, optionId } = confirmation;
+    logger.info("An agent asked to confirm the model that OpenBot set.", {
+      provider: this.provider,
+      guards,
+      asksUser: reason !== null,
+    });
+    const allowed: RequestPermissionResponse = { outcome: { outcome: "selected", optionId } };
+    if (reason === null) return allowed;
+    const result = yield* change.whileAsking(
+      this.#serverRequests
+        .call(
+          "item/permissions/requestApproval",
+          {
+            threadId: params.sessionId,
+            turnId: randomUUID(),
+            command: null,
+            reason,
+            permissions: { [params.toolCall.kind ?? "other"]: true },
+            grantRoot: null,
+            startingChat: change.chat,
+          },
+          change.signal,
+        )
+        .pipe(
+          toProviderClientOperationError,
+          Effect.catch(() =>
+            Effect.sync(() => {
+              change.closeUnanswered();
+              return null;
+            }),
+          ),
+        ),
+    );
+    return approvalAccepted(result) ? allowed : { outcome: { outcome: "cancelled" } };
   });
 
   readonly #requestUserInput = Effect.fn("AcpAgentClient.requestUserInput")(function* (
@@ -7391,6 +7444,15 @@ function readableToolName(tool: string, server: string): string {
   const prefix = `${server.replace(/[-_]+/gu, " ").trim()} `;
   const shown = words.toLowerCase().startsWith(prefix.toLowerCase()) ? words.slice(prefix.length) : words;
   return shown || tool;
+}
+
+function approvalAccepted(result: unknown): boolean {
+  return (
+    isRecord(result) &&
+    (result.decision === "accept" ||
+      result.decision === "approved" ||
+      (isRecord(result.permissions) && Object.keys(result.permissions).length > 0))
+  );
 }
 
 function bestPermissionOption(options: PermissionOption[], accepted: boolean): PermissionOption | null {

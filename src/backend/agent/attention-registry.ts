@@ -867,7 +867,8 @@ export interface AttentionRegistryOptions {
   ): Effect.Effect<void>;
   messagingThread?(threadId: string): boolean;
   messagingRequestTurn?(agentId: string, turnId: string): boolean;
-  approvalChatThread?(agentId: string, threadId: string): string;
+  approvalChatThread?(agentId: string, threadId: string, beforeStart: boolean): string;
+  startsMessage?(agentId: string): boolean;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
   emitRuntimeSnapshot(): void;
@@ -924,7 +925,8 @@ export class AttentionRegistry {
   readonly #beforeFileChangeAccepted: NonNullable<AttentionRegistryOptions["beforeFileChangeAccepted"]>;
   readonly #messagingThread: (threadId: string) => boolean;
   readonly #messagingRequestTurn: (agentId: string, turnId: string) => boolean;
-  readonly #approvalChatThread: (agentId: string, threadId: string) => string;
+  readonly #approvalChatThread: (agentId: string, threadId: string, beforeStart: boolean) => string;
+  readonly #startsMessage: (agentId: string) => boolean;
   readonly #emit: (event: AgentEvent) => void;
   readonly #emitError: (code: string, error: unknown, agentId?: string) => void;
   readonly #emitRuntimeSnapshot: () => void;
@@ -948,6 +950,8 @@ export class AttentionRegistry {
   readonly #takeoverRecoveryLimitMs: number;
   readonly #prompts = new Map<RequestId, PendingPrompt>();
   readonly #closedQuestions = new Map<string, string[]>();
+  readonly #withdrawnStarts = new Set<{ agentId: string; owns: (threadId: string) => boolean }>();
+  readonly #startQuestionWaits = new Map<string, Set<() => void>>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
@@ -976,6 +980,7 @@ export class AttentionRegistry {
     this.#messagingThread = options.messagingThread ?? (() => false);
     this.#messagingRequestTurn = options.messagingRequestTurn ?? (() => false);
     this.#approvalChatThread = options.approvalChatThread ?? ((_agentId, threadId) => threadId);
+    this.#startsMessage = options.startsMessage ?? (() => true);
     this.#emit = options.emit;
     this.#emitError = options.emitError;
     this.#emitRuntimeSnapshot = options.emitRuntimeSnapshot;
@@ -1167,6 +1172,53 @@ export class AttentionRegistry {
       kinds.push("answer");
     if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)) kinds.push("browser");
     return kinds;
+  }
+
+  startQuestionChats(agentId: string): string[] {
+    return [...this.#approvals.values()].flatMap((pending) =>
+      pending.approval.agentId === agentId && asksBeforeStart(pending.params) ? [pending.executionThreadId] : [],
+    );
+  }
+
+  startQuestionOpen(agentId: string): Effect.Effect<void> {
+    return Effect.callback<void>((resume) => {
+      if (this.startQuestionChats(agentId).length > 0) {
+        resume(Effect.void);
+        return;
+      }
+      const opened = () => resume(Effect.void);
+      const waits = this.#startQuestionWaits.get(agentId) ?? new Set<() => void>();
+      this.#startQuestionWaits.set(agentId, waits.add(opened));
+      return Effect.sync(() => {
+        waits.delete(opened);
+        if (waits.size === 0) this.#startQuestionWaits.delete(agentId);
+      });
+    });
+  }
+
+  withdrawStartQuestions<A, E>(
+    agentId: string,
+    startEnds: Effect.Effect<A, E>,
+    owns: (threadId: string) => boolean = () => true,
+  ): Effect.Effect<A, E> {
+    const withdrawn = { agentId, owns };
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        this.#withdrawnStarts.add(withdrawn);
+        for (const [requestId, pending] of this.#approvals)
+          if (
+            pending.approval.agentId === agentId &&
+            asksBeforeStart(pending.params) &&
+            owns(pending.executionThreadId)
+          )
+            this.#dismissApproval(requestId, pending);
+      }),
+      () => startEnds,
+      () =>
+        Effect.sync(() => {
+          this.#withdrawnStarts.delete(withdrawn);
+        }),
+    );
   }
 
   waitsForPersonInTurn(agentId: string, turnId: string): boolean {
@@ -1954,10 +2006,12 @@ export class AttentionRegistry {
     const executionThreadId = pending.approval.threadId;
     const approval = {
       ...pending.approval,
-      threadId: this.#approvalChatThread(pending.approval.agentId, executionThreadId),
+      threadId: this.#approvalChatThread(pending.approval.agentId, executionThreadId, asksBeforeStart(pending.params)),
     };
     const held = { ...pending, approval, executionThreadId };
     this.#approvals.set(pending.id, held);
+    if (asksBeforeStart(pending.params))
+      for (const opened of this.#startQuestionWaits.get(approval.agentId) ?? []) opened();
     this.#routines.markNeedsAttention(approval.turnId);
     this.#emit({ type: "approval", approval });
     return held;
@@ -1976,7 +2030,9 @@ export class AttentionRegistry {
   surfaceApproval(client: AgentClient, request: AppServerRequest, kind: AgentApprovalKind): void {
     const threadId = getString(request.params, "threadId");
     const turnId = getString(request.params, "turnId") ?? (kind === "file-change" ? String(request.id) : null);
-    const agentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
+    const openAgentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
+    const startingChat = openAgentId ? null : getRecord(request.params, "startingChat");
+    const agentId = openAgentId ?? getString(startingChat, "agentId");
     if (!threadId || !turnId || !agentId) {
       this.#respondToMalformedApproval(client, request);
       return;
@@ -1985,7 +2041,7 @@ export class AttentionRegistry {
     const approval: AgentApproval = {
       requestId: request.id,
       agentId,
-      threadId: this.#conversation.publicThreadId(agentId, threadId),
+      threadId: getString(startingChat, "threadId") ?? this.#conversation.publicThreadId(agentId, threadId),
       turnId,
       kind,
       command: commandText(request.params),
@@ -2000,6 +2056,17 @@ export class AttentionRegistry {
     };
     const appTool = getString(request.params, "appTool") ?? undefined;
     if (this.#answerWithoutAsking(client, request, approval, appTool)) return;
+    if (asksBeforeStart(request.params)) {
+      if (!this.#startsMessage(agentId)) {
+        client.respond(request.id, approvalReply(request.method, request.params, "decline", ""));
+        return;
+      }
+      const { threadId: chat } = approval;
+      if ([...this.#withdrawnStarts].some((withdrawn) => withdrawn.agentId === agentId && withdrawn.owns(chat))) {
+        withdrawStartQuestion(client, request.id);
+        return;
+      }
+    }
     this.#holdApproval({
       client,
       id: request.id,
@@ -3872,6 +3939,10 @@ export class AttentionRegistry {
     if (!client.running) return;
     if (!hostedSiteMutation) {
       try {
+        if (asksBeforeStart(pending.params)) {
+          withdrawStartQuestion(client, id);
+          return;
+        }
         const response = approvalReply(
           pending.method,
           pending.params,
@@ -4421,6 +4492,14 @@ type ApprovalReply =
   | { permissions: DynamicRecord; scope: "turn" }
   | { decision: "approved" | { denied: { rejection: string } } }
   | { decision: "accept" | "decline" };
+
+function asksBeforeStart(params: unknown): boolean {
+  return getRecord(params, "startingChat") !== null;
+}
+
+function withdrawStartQuestion(client: AgentClient, id: RequestId): void {
+  client.respondError(id, { code: -32800, message: "This approval request is no longer pending." });
+}
 
 function approvalReply(
   method: string,

@@ -181,6 +181,13 @@ export interface DrainHooks {
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
+  startQuestionChats(agentId: string): readonly string[];
+  startQuestionOpen(agentId: string): Effect.Effect<void>;
+  withdrawStartQuestions<A, E>(
+    agentId: string,
+    startEnds: Effect.Effect<A, E>,
+    owns?: (threadId: string) => boolean,
+  ): Effect.Effect<A, E>;
 }
 
 export interface TaskLanes {
@@ -391,7 +398,8 @@ export class DrainScheduler {
   }
 
   #waitsOnlyForPerson(lane: Lane): boolean {
-    if (this.#drainingLanes.has(laneKey(lane))) return false;
+    if (this.#drainingLanes.has(laneKey(lane)))
+      return this.#hooks.startQuestionChats(lane.agentId).some((threadId) => this.#laneOwnsThread(lane, threadId));
     const turnId = this.#activeTurnId(lane);
     return turnId !== null && this.#hooks.waitsForPersonInTurn(lane.agentId, turnId);
   }
@@ -462,17 +470,20 @@ export class DrainScheduler {
   }
 
   #compactionHolds(lane: Lane): boolean {
+    return this.#compaction
+      .heldThreads(lane.agentId)
+      .some((externalThreadId) =>
+        this.#laneOwnsThread(lane, this.#conversation.publicThreadId(lane.agentId, externalThreadId)),
+      );
+  }
+
+  #laneOwnsThread(lane: Lane, publicThreadId: string): boolean {
     const taskId = laneTaskId(lane);
-    const channelId = laneChannelId(lane.taskId);
-    const taskThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
-    return this.#compaction.heldThreads(lane.agentId).some((externalThreadId) => {
-      const publicThreadId = this.#conversation.publicThreadId(lane.agentId, externalThreadId);
-      const threadChannelId = this.#conversation.channelForThread(publicThreadId);
-      if (threadChannelId !== null) return threadChannelId === channelId;
-      if (this.#messaging?.inMessagingLane(lane.agentId, publicThreadId)) return lane.taskId === MESSAGING_LANE;
-      if (!this.#conversation.isTaskThread(publicThreadId)) return lane.taskId === null;
-      return taskThreadId !== null && publicThreadId === taskThreadId;
-    });
+    const threadChannelId = this.#conversation.channelForThread(publicThreadId);
+    if (threadChannelId !== null) return threadChannelId === laneChannelId(lane.taskId);
+    if (this.#messaging?.inMessagingLane(lane.agentId, publicThreadId)) return lane.taskId === MESSAGING_LANE;
+    if (!this.#conversation.isTaskThread(publicThreadId)) return lane.taskId === null;
+    return taskId !== null && publicThreadId === this.#tasks.threadId(taskId);
   }
 
   #heldBy(lane: Lane): string | null {
@@ -882,6 +893,24 @@ export class DrainScheduler {
       laneOf(key).agentId === agentId ? [Deferred.await(completion)] : [],
     );
     return completions.length > 0 ? Effect.all(completions, { discard: true }) : undefined;
+  }
+
+  endStarts(agentId: string): Effect.Effect<void, DeliveryStartFailed> | undefined {
+    const task = this.taskFor(agentId);
+    return task && this.#hooks.withdrawStartQuestions(agentId, task);
+  }
+
+  endQuestionedStart(agentId: string, taskId: string): Effect.Effect<void> {
+    const lane = { agentId, taskId };
+    const owns = (threadId: string) => this.#laneOwnsThread(lane, threadId);
+    const completion = this.#drainTasks.get(laneKey(lane));
+    if (!completion || !this.#hooks.startQuestionChats(agentId).some(owns)) return Effect.void;
+    return this.#hooks.withdrawStartQuestions(agentId, Effect.ignore(Deferred.await(completion)), owns);
+  }
+
+  startsSettled(agentId: string): Effect.Effect<void> {
+    const task = this.taskFor(agentId);
+    return task ? Effect.raceFirst(Effect.ignore(task), this.#hooks.startQuestionOpen(agentId)) : Effect.void;
   }
 
   forgetAgent(agentId: string): void {

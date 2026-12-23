@@ -114,7 +114,7 @@ export class SessionSettings {
     operation: Effect.Effect<A, SessionSettingsFailed>,
   ) {
     const held = Effect.gen({ self: this }, function* () {
-      yield* this.options.drain.taskFor(agentId)?.pipe(Effect.ignore) ?? Effect.void;
+      yield* this.options.drain.startsSettled(agentId);
       const agent = yield* settingsStep(() => this.#agent(agentId));
       if (!this.options.busy(agentId) && !this.options.threads.providerContextBusy(agent)) {
         yield* this.options.providers

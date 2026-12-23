@@ -10,6 +10,11 @@ export const messages = {
   "status.agent.mcpSignInPageDecline": "Jangan masuk",
   "status.agent.mcpSignInPageDeclineDetail": "Permintaan dihentikan.",
   "status.agent.mcpToolApproval": "Gunakan aplikasi {app}: {tool}",
+  "status.agent.hermesModelConfirm": "Gunakan {model}? Hermes meminta Anda mengonfirmasi model ini.",
+  "status.agent.hermesModelCost": "Gunakan {model}? Biaya model ini jauh lebih mahal daripada kebanyakan model.",
+  "status.agent.hermesModelCostAndTraining":
+    "Gunakan {model}? Biaya model ini jauh lebih mahal daripada kebanyakan model, dan penyedianya dapat memakai pesan Anda untuk melatih modelnya.",
+  "status.agent.hermesModelTraining": "Gunakan {model}? Penyedianya dapat memakai pesan Anda untuk melatih modelnya.",
   "status.agent.elicitationMoreOptions":
     "Pilihan lain: {options}. Untuk memilih salah satunya, ketik pilihan itu sebagai jawaban.",
   "status.agent.mcpConsentAllowOnce": "Izinkan sekali",

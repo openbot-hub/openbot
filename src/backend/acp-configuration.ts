@@ -8,9 +8,15 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Schedule, type Scope, Semaphore } from "effect";
+import { Effect, Exit, Fiber, Option, Result, Schedule, type Scope, Semaphore } from "effect";
 import type { AcpConnection } from "./acp-connection";
-import { type AgentProvider, ProviderModelNotOfferedError, ProviderSettingsConflictError } from "./agent-client";
+import { AcpModelChange } from "./acp-model-change";
+import {
+  type AgentProvider,
+  ProviderModelNotOfferedError,
+  ProviderSettingsConflictError,
+  ProviderStoppedError,
+} from "./agent-client";
 import { isRecord } from "./protocol";
 import {
   type ProviderClientOperationError,
@@ -57,6 +63,8 @@ export interface AcpConfigurationState {
   currentModelId: string | null;
   unlistedOverrides?: Map<string, string>;
   transport?: AcpConnection | null;
+  agentId?: string | null;
+  chatThreadId?: string | null;
 }
 export interface AcpConfigurationOptions {
   connection(): ClientSideConnection;
@@ -72,6 +80,7 @@ export interface AcpConfigurationOptions {
   modelNotOffered?: ((error: RequestError) => boolean) | undefined;
   loadingRefusalMs?: number | undefined;
   listedModelRefused?: ((error: RequestError) => boolean) | undefined;
+  modelChangeDeclined?: ((error: RequestError) => boolean) | undefined;
   modelConfigId?: string | undefined;
   configSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   configConflict?: ((error: unknown) => boolean) | undefined;
@@ -97,6 +106,7 @@ export class AcpConfiguration {
   #modelSetsInFlight = 0;
   #modelSetsOverlapped = false;
   #modelSetTimedOut: ClientSideConnection | null = null;
+  readonly #modelChanges = new Map<string, AcpModelChange>();
   readonly #unconfirmedSets = new WeakMap<AcpConfigurationState, Set<string>>();
   readonly #modelConfigMissing = new WeakSet<ClientSideConnection>();
   #probe: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -108,6 +118,10 @@ export class AcpConfiguration {
   readonly #effortCategories: readonly string[];
   constructor(private readonly options: AcpConfigurationOptions) {
     this.#effortCategories = options.effortCategories ?? EFFORT_CATEGORIES;
+  }
+
+  modelChange(sessionId: string): AcpModelChange | null {
+    return this.#modelChanges.get(sessionId) ?? null;
   }
 
   takeKeptProbe(): string | null {
@@ -466,13 +480,14 @@ export class AcpConfiguration {
         if (this.#modelSetsInFlight > 0) this.#modelSetsOverlapped = true;
         this.#modelSetsInFlight += 1;
       }
-      const setOption = this.#setConfigOption(thread, option.id, selected, () =>
+      const setSelected = this.#setConfigOption(thread, option.id, selected, () =>
         connection.setSessionConfigOption({
           sessionId: thread.id,
           configId: option.id,
           value: selected,
         }),
       );
+      const setOption = category === "model" ? this.#changingModel(thread, selected, models, setSelected) : setSelected;
       const request = (notListed ? this.#repeatWhileLoading(selected, setOption) : setOption).pipe(
         Effect.catch((failure) =>
           failure.cause instanceof RequestError &&
@@ -584,12 +599,18 @@ export class AcpConfiguration {
     models: readonly AcpModel[],
   ): Effect.Effect<void, ProviderClientOperationError> {
     this.#processModel = null;
-    return this.#timed("session/set_model", () =>
-      this.#connection(thread).request("session/set_model", {
-        sessionId: thread.id,
-        modelId: value,
-      }),
-    ).pipe(
+    const setModel = Effect.suspend(() =>
+      this.#timed(
+        "session/set_model",
+        () =>
+          this.#connection(thread).request("session/set_model", {
+            sessionId: thread.id,
+            modelId: value,
+          }),
+        this.#modelChanges.get(thread.id),
+      ),
+    );
+    return this.#changingModel(thread, value, models, setModel).pipe(
       Effect.asVoid,
       Effect.catch((failure) => {
         const unsaved = this.options.modelSetUnsaved;
@@ -602,6 +623,46 @@ export class AcpConfiguration {
         return Effect.void;
       }),
     );
+  }
+
+  #changingModel<A>(
+    thread: AcpConfigurationState,
+    model: string,
+    models: readonly AcpModel[],
+    set: Effect.Effect<A, ProviderClientOperationError>,
+  ): Effect.Effect<A, ProviderClientOperationError> {
+    const declined = this.options.modelChangeDeclined;
+    if (!declined) return set;
+    const name = models.find((candidate) => candidate.id === model)?.name ?? model;
+    const chat =
+      thread.agentId && thread.chatThreadId ? { agentId: thread.agentId, threadId: thread.chatThreadId } : null;
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const change = new AcpModelChange(model, name, chat);
+        this.#modelChanges.set(thread.id, change);
+        return change;
+      }),
+      (change) =>
+        set.pipe(
+          Effect.mapError((failure) =>
+            failure.cause instanceof RequestError && declined(failure.cause)
+              ? providerFailure(this.#modelNotChanged(change))
+              : failure,
+          ),
+        ),
+      (change) =>
+        Effect.sync(() => {
+          if (this.#modelChanges.get(thread.id) === change) this.#modelChanges.delete(thread.id);
+          change.end();
+        }),
+    );
+  }
+
+  #modelNotChanged({ closedUnanswered, modelName }: AcpModelChange): Error {
+    const provider = this.options.label();
+    return closedUnanswered
+      ? new ProviderStoppedError(provider, sourceText("error.provider.stoppedBeforeStart", { provider }))
+      : new Error(sourceText("error.provider.acpModelNotConfirmed", { provider, model: modelName }));
   }
 
   #confirmingSet<A, E>(thread: AcpConfigurationState, configId: string, set: Effect.Effect<A, E>): Effect.Effect<A, E> {
@@ -624,7 +685,9 @@ export class AcpConfiguration {
     value: AgentSessionSettingValue,
     request: () => Promise<{ configOptions: SessionConfigOption[] }>,
   ): Effect.Effect<{ configOptions: SessionConfigOption[] }, ProviderClientOperationError> {
-    return this.#timed("session/set_config_option", request).pipe(
+    return Effect.suspend(() =>
+      this.#timed("session/set_config_option", request, this.#modelChanges.get(thread.id)),
+    ).pipe(
       Effect.catch((failure) => {
         const unsaved = this.options.configSetUnsaved;
         if (!(failure.cause instanceof RequestError && unsaved?.(failure.cause))) return Effect.fail(failure);
@@ -637,7 +700,11 @@ export class AcpConfiguration {
     );
   }
 
-  #timed<T>(method: string, request: () => Promise<T>): Effect.Effect<T, ProviderClientOperationError> {
+  #timed<T>(
+    method: string,
+    request: () => Promise<T>,
+    change?: AcpModelChange,
+  ): Effect.Effect<T, ProviderClientOperationError> {
     const conflict = this.options.configConflict;
     const call = conflict
       ? providerCall(request).pipe(
@@ -653,17 +720,19 @@ export class AcpConfiguration {
           ),
         )
       : providerCall(request);
-    return call.pipe(
-      Effect.timeoutOrElse({
-        duration: this.options.requestTimeoutMs,
-        orElse: () => {
-          logger.warn("An agent did not answer a configuration request in time.", {
-            provider: this.options.provider,
-            method,
-          });
-          const message = sourceText("error.provider.acpSettingsTimedOut", { provider: this.options.label() });
-          return Effect.fail(providerFailure(new TimeoutError(message)));
-        },
+    const { requestTimeoutMs } = this.options;
+    const timed = change
+      ? Effect.raceFirst(Effect.asSome(call), change.deadline(requestTimeoutMs).pipe(Effect.as(Option.none<T>())))
+      : Effect.timeoutOption(call, requestTimeoutMs);
+    return timed.pipe(
+      Effect.flatMap((answer) => {
+        if (Option.isSome(answer)) return Effect.succeed(answer.value);
+        logger.warn("An agent did not answer a configuration request in time.", {
+          provider: this.options.provider,
+          method,
+        });
+        const message = sourceText("error.provider.acpSettingsTimedOut", { provider: this.options.label() });
+        return Effect.fail(providerFailure(new TimeoutError(message)));
       }),
     );
   }

@@ -6,6 +6,12 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.hermesModelConfirm": "{model} を使用しますか？Hermes がこのモデルの確認を求めています。",
+  "status.agent.hermesModelCost": "{model} を使用しますか？このモデルの料金は、ほとんどのモデルよりかなり高額です。",
+  "status.agent.hermesModelCostAndTraining":
+    "{model} を使用しますか？このモデルの料金はほとんどのモデルよりかなり高額で、プロバイダーがあなたのメッセージをモデルの学習に使用することがあります。",
+  "status.agent.hermesModelTraining":
+    "{model} を使用しますか？プロバイダーがあなたのメッセージをモデルの学習に使用することがあります。",
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",

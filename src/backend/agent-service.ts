@@ -1437,7 +1437,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const taskThreadId = this.#conversation.isTaskThread(threadId) ? threadId : undefined;
           return this.interrupt(agentId, turnId, taskThreadId).pipe(toRoutineOperationFailed);
         },
-        awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toRoutineOperationFailed),
+        awaitDrain: (agentId) => this.#drain.endStarts(agentId)?.pipe(toRoutineOperationFailed),
         syncMailboxMessages: (snapshot) => this.#mailboxSync.syncMailboxMessages(snapshot),
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
@@ -1683,6 +1683,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         endDroppedTurns: (provider) => this.#endDroppedTurns(provider),
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        isAgentStarting: (agentId) => this.#mailbox.startingDeliveriesForAgent(agentId).length > 0,
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => providerForAgent(agent) === provider),
@@ -1890,8 +1891,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       messagingThread: (threadId) => this.messaging.store.linkForThread(threadId) !== null,
       messagingRequestTurn: (agentId, turnId) => this.#mailbox.answersMessagingRequest(agentId, turnId),
-      approvalChatThread: (agentId, threadId) =>
-        this.messaging.store.linkForThread(threadId) ? (this.#store.get(agentId)?.threadId ?? threadId) : threadId,
+      startsMessage: (agentId) => this.#mailbox.startingDeliveriesForAgent(agentId).length > 0,
+      approvalChatThread: (agentId, threadId, beforeStart) =>
+        this.messaging.store.linkForThread(threadId) || (beforeStart && this.#tasks.isRoutineThreadId(threadId))
+          ? (this.#store.get(agentId)?.threadId ?? threadId)
+          : threadId,
       emit: (event) => {
         this.#emit(event);
         this.#retrySlotWaitersSoon();
@@ -2377,7 +2381,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       steeredByOther: (deliveryId, personId) => this.#noteChannelPeople(deliveryId, [personId]),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
       spareGeneration: () => this.#profileClients.hasSpare(),
-      awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toChannelOperationError),
+      awaitDrain: (agentId) => this.#drain.endStarts(agentId)?.pipe(toChannelOperationError),
+      endQuestionedStart: (agentId, channelId) => this.#drain.endQuestionedStart(agentId, channelLane(channelId)),
       contextCharacters: (agentId, threadId) => {
         const agent = this.#store.get(agentId);
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
@@ -2694,6 +2699,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? this.#recoverOrphanedDeliveries(agentId)
             : this.#unsavedTurnEndRecovery(agentId),
         waitsForPersonInTurn: (agentId, turnId) => this.#attention.waitsForPersonInTurn(agentId, turnId),
+        startQuestionChats: (agentId) => this.#attention.startQuestionChats(agentId),
+        startQuestionOpen: (agentId) => this.#attention.startQuestionOpen(agentId),
+        withdrawStartQuestions: (agentId, startEnds, owns) =>
+          this.#attention.withdrawStartQuestions(agentId, startEnds, owns),
         forgetRequeuedProviderExit: (deliveryId) => this.#boot.forgetRequeuedProviderExit(deliveryId),
         startEnded: (agentId, deliveryIds) => {
           if (this.#boot.startEnded(deliveryIds, (turnId) => this.#turn.turnStartedAt(turnId) !== null))
@@ -2774,7 +2783,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       providers: this.#providers,
       threads: this.#threads,
       drain: this.#drain,
-      busy: (agentId) => this.#runsTurn(agentId),
+      busy: (agentId) => this.#runsTurn(agentId) || this.#attention.startQuestionChats(agentId).length > 0,
       exclusive: (run) => this.#endpoints.runExclusive(run),
       changed: (agentId) => this.#emit({ type: "agent-session-settings-changed", agentId }),
     });
@@ -9492,6 +9501,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
+    const starting = byUser ? this.#mailbox.startingDeliveriesForAgent(task.agentId, task.taskId) : [];
+    yield* this.#drain.endQuestionedStart(task.agentId, task.taskId);
+    for (const { delivery } of starting)
+      if (this.#mailbox.getDelivery(delivery.id)?.delivery.status === "queued")
+        yield* this.cancelQueuedMessage(task.agentId, delivery.id);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
       yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
     const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;

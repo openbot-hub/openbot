@@ -191,7 +191,7 @@ export class AgentRemoval {
   #settleWork(agentId: string): Effect.Effect<void, AgentRemovalFailed> {
     return Effect.interruptible(
       Effect.andThen(
-        this.#drain.taskFor(agentId)?.pipe(Effect.ignore) ?? Effect.void,
+        this.#drain.endStarts(agentId)?.pipe(Effect.ignore) ?? Effect.void,
         this.#hooks.settleModelMoves(agentId),
       ),
     ).pipe(

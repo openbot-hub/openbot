@@ -10,6 +10,11 @@ export const messages = {
   "status.agent.mcpSignInPageDecline": "ไม่ลงชื่อเข้าใช้",
   "status.agent.mcpSignInPageDeclineDetail": "คำขอจะหยุด",
   "status.agent.mcpToolApproval": "ใช้แอป {app}: {tool}",
+  "status.agent.hermesModelConfirm": "ใช้ {model} ไหม Hermes ขอให้คุณยืนยันโมเดลนี้",
+  "status.agent.hermesModelCost": "ใช้ {model} ไหม โมเดลนี้มีค่าใช้จ่ายสูงกว่าโมเดลส่วนใหญ่มาก",
+  "status.agent.hermesModelCostAndTraining":
+    "ใช้ {model} ไหม โมเดลนี้มีค่าใช้จ่ายสูงกว่าโมเดลส่วนใหญ่มาก และผู้ให้บริการอาจใช้ข้อความของคุณเพื่อฝึกโมเดลของตน",
+  "status.agent.hermesModelTraining": "ใช้ {model} ไหม ผู้ให้บริการอาจใช้ข้อความของคุณเพื่อฝึกโมเดลของตน",
   "status.agent.elicitationMoreOptions": "ตัวเลือกเพิ่มเติม: {options} หากต้องการเลือก ให้พิมพ์เป็นคำตอบ",
   "status.agent.mcpConsentAllowOnce": "อนุญาตครั้งเดียว",
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",

@@ -787,6 +787,8 @@ export const messages = {
   "error.provider.acpSessionStale": "{provider} gagal memuat versi terbaru obrolan ini. Kirim ulang pesan Anda.",
   "error.provider.acpModelNotOffered":
     "{provider} sedang tidak menawarkan {model}. Pilih model lain untuk agen ini, lalu coba lagi.",
+  "error.provider.acpModelNotConfirmed":
+    "{provider} tidak beralih ke {model} karena perubahan itu tidak diizinkan. Kirim lagi pesan Anda dan izinkan, atau pilih model lain untuk agen ini.",
   "error.provider.piStopped": "Pi tidak berjalan. Hubungkan Pi dan coba lagi.",
   "error.provider.piStartTimeout": "{provider} terlalu lama untuk dimulai. Mulai ulang {provider} untuk mencoba lagi.",
   "error.provider.piSessionMissing": "File sesi Pi tidak tersedia di komputer ini.",
