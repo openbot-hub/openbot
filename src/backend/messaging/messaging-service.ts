@@ -3228,13 +3228,13 @@ function telegramKnownRefusal(failure: MessagingAdapterError): TelegramKnownRefu
   return failure.cause instanceof TelegramCallError ? failure.cause.knownRefusal : null;
 }
 
-const DISCORD_POST_PERMISSIONS =
-  "View Channel and Send Messages, and also Attach Files for a post with files. For a thread, do this on its channel, and allow Send Messages in Threads in place of Send Messages";
+const DISCORD_THREAD_PERMISSION = "For a thread, allow Send Messages in Threads in place of Send Messages";
+const DISCORD_POST_PERMISSIONS = `View Channel and Send Messages. A post with files also needs Attach Files, a post with embeds also needs Embed Links, and a reply also needs Read Message History. ${DISCORD_THREAD_PERMISSION}`;
 const DISCORD_READ_PERMISSIONS = "View Channel and Read Message History";
-const DISCORD_UNLISTED_READ_PERMISSIONS = "View Channel, Send Messages and Read Message History";
+const DISCORD_UNLISTED_READ_PERMISSIONS = `View Channel, Send Messages and Read Message History. ${DISCORD_THREAD_PERMISSION}`;
 
 function discordAccessSteps(permissions: string): string {
-  return `Tell the user: in Discord, open the settings of the channel, click Permissions, then Add members or roles, select the OpenBot app or a role that it has, and allow ${permissions}. A grant to a different bot or role does not give OpenBot access. Then call openbot.messaging_list_places again. OpenBot does not need to connect again.`;
+  return `Tell the user: in Discord, open the settings of the channel, or of the channel that holds the thread, click Permissions, then Add members or roles, select the OpenBot app or a role that it has, and allow ${permissions}. A grant to a different bot or role does not give OpenBot access. Then call openbot.messaging_list_places again. OpenBot does not need to connect again.`;
 }
 
 function discordHiddenPlace(permissions: string): string {
@@ -3242,7 +3242,7 @@ function discordHiddenPlace(permissions: string): string {
 }
 
 function discordForbidden(permissions: string): string {
-  return `Discord refused OpenBot in this place. First check the place id with openbot.messaging_list_places: Discord also refuses an id that is not a channel of this server. When the id is correct, Discord does not give OpenBot access to this place. ${discordAccessSteps(permissions)}`;
+  return `Discord refused OpenBot in this place. First check the place id with openbot.messaging_list_places: Discord also refuses an id that is not a channel of this server. When the id is correct, OpenBot does not have a permission that it needs in this place. ${discordAccessSteps(permissions)}`;
 }
 
 function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_POST_PERMISSIONS): string {
