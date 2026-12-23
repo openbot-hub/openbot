@@ -634,6 +634,16 @@ function hermesModelUnresolved(error: RequestError): boolean {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "model_resolution_failed";
 }
 
+const HERMES_UNLISTED_MODEL_REFUSALS: ReadonlySet<unknown> = new Set([
+  "model_resolution_failed",
+  "provider_reauth_required",
+  "model_switch_cancelled",
+]);
+
+function hermesUnlistedModelRefused(error: RequestError): boolean {
+  return error.code === -32603 && isRecord(error.data) && HERMES_UNLISTED_MODEL_REFUSALS.has(error.data.details);
+}
+
 function hermesSessionNotFound(error: RequestError): boolean | null {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "not_found" ? true : null;
 }
@@ -664,7 +674,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
-  modelNotOffered: hermesModelUnresolved,
+  modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
   confirmsUnlistedModel: true,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
@@ -962,7 +972,7 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
-  modelNotOffered: hermesModelUnresolved,
+  modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
   confirmsUnlistedModel: true,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
