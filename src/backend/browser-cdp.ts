@@ -14,7 +14,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } fr
 import { BROWSER_VIEW_MAX_CLIPBOARD_TEXT } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
@@ -69,6 +69,7 @@ import {
   pageContainsText,
   type SemanticMatch,
   SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE,
+  SNAPSHOT_EMPTY_PAGE_NOTE,
   type SnapshotTarget,
   semanticAxMatches,
   type TargetCandidateText,
@@ -126,6 +127,7 @@ import {
   probeSettle,
   SETTLE_BUSY_WAIT_MS,
   SETTLE_RESERVE_MS,
+  waitForFirstDraw,
   waitForSettle,
 } from "./browser-settle";
 import { elementBody } from "./browser-snapshot-delivery";
@@ -163,6 +165,8 @@ const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
 const REQUEST_POLL_MS = 25;
+const SNAPSHOT_REDIRECTS = 2;
+const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
@@ -1282,6 +1286,25 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     context: SnapshotContext,
   ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
+    for (let redirect = 0; redirect < SNAPSHOT_REDIRECTS; redirect += 1) {
+      const started = this.#documentGeneration;
+      const committed = this.#committedDocument;
+      const read = yield* Effect.result(this.#readSnapshot(context, true));
+      if (Result.isSuccess(read)) return read.success;
+      if (started === this.#documentGeneration && committed === this.#committedDocument)
+        return yield* Effect.fail(read.failure);
+      const waitMs = Math.min(SNAPSHOT_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
+      const arrived = waitMs > 0 && (yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady()));
+      if (!arrived) return yield* Effect.fail(read.failure);
+    }
+    return yield* this.#readSnapshot(context, false);
+  });
+
+  readonly #readSnapshot = Effect.fn("BrowserCdp.readSnapshot")(function* (
+    this: BrowserCdpEngine,
+    context: SnapshotContext,
+    waitsForDraw: boolean,
+  ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         let navigationGeneration = this.#navigationGeneration;
@@ -1313,8 +1336,41 @@ export class BrowserCdpEngine {
           ],
           { concurrency: "unbounded" },
         );
+        const isBlank = (page: typeof parsed) =>
+          page.pageElementCount === 0 &&
+          !page.text &&
+          page.hasRoot &&
+          !page.hasVisualSurface &&
+          !page.controlsIncomplete &&
+          /^https?:/u.test(this.#contents.getURL());
+        const blank = waitsForDraw && isBlank(parsed);
+        const loadsContent = () =>
+          settle !== null && this.#pageRequests.loadsContent(this.#contents.id, settle.document);
+        const drawWait =
+          blank &&
+          challenge === null &&
+          settle !== null &&
+          !settle.busy &&
+          settle.document !== this.#emptyWaitedDocument &&
+          (settle.emptyWaitMs > 0 || loadsContent());
+        const drawBudget = context.deadline - Date.now() - SETTLE_RESERVE_MS;
+        if (drawWait && drawBudget > 0 && navigationGeneration === this.#navigationGeneration) {
+          this.#emptyWaitedDocument = settle.document;
+          const drawn = yield* waitForFirstDraw(send, settle, drawBudget, {
+            read: collect,
+            isBlank: ([page]) => isBlank(page),
+            loadsContent,
+            wasReplaced: () => documentGeneration !== this.#documentGeneration,
+          });
+          if (documentGeneration !== this.#documentGeneration)
+            return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
+          navigationGeneration = this.#navigationGeneration;
+          if (drawn) [parsed, focus] = drawn;
+          challenge = yield* detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]);
+        }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
+          !blank &&
           settle !== null &&
           !settle.busy &&
           (parsed.pageElementCount === 0 || parsed.fallback) &&
@@ -1344,17 +1400,20 @@ export class BrowserCdpEngine {
           return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
         }
         const viewport = readViewport(metrics, context.environment);
+        const loading = this.#contents.isLoading();
+        const emptyPage = !loading && isBlank(parsed);
         const snapshot: BrowserSnapshot = {
           tabId: context.tabId,
           revision: context.revision,
           title: this.#contents.getTitle().slice(0, 500),
           url: this.#contents.getURL(),
-          loading: this.#contents.isLoading(),
+          loading,
           viewport,
           text: parsed.text,
           elements: parsed.elements,
           truncated: parsed.truncated,
           ...(parsed.controlsIncomplete ? { elementsNote: SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } : {}),
+          ...(emptyPage && challenge === null ? { emptyPageNote: SNAPSHOT_EMPTY_PAGE_NOTE } : {}),
           focus,
           diagnostics: context.diagnostics,
           actions: context.actions,
@@ -1376,12 +1435,6 @@ export class BrowserCdpEngine {
         );
         if (!this.#lastSnapshot) this.#referenceFloor = context.revision;
         this.#lastSnapshot = snapshot;
-        const emptyPage =
-          parsed.pageElementCount === 0 &&
-          !parsed.text &&
-          parsed.hasRoot &&
-          !snapshot.loading &&
-          /^https?:/u.test(snapshot.url);
         const lowCoverage =
           !parsed.controlsIncomplete && ((parsed.pageElementCount < 3 && parsed.text.length > 200) || emptyPage);
         const recommendImage = parsed.hasVisualSurface || parsed.hasFrame || lowCoverage;

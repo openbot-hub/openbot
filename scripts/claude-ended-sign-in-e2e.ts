@@ -353,6 +353,64 @@ async function endedPlan() {
   }
 }
 
+async function scriptMessagesWaitForSignIn() {
+  writeSignIn("rt-script");
+  let service = await openService("script-messages", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agentId = await service.create("Bridge", "BRIDGE-FIRST");
+    const post = (text: string) =>
+      runCauseEffect(service.agents.sendQueuedMessage({ agentId, text, clientMessageId: `automation:${text}` }));
+    const statuses = (text: string) =>
+      service.agents
+        .listQueue(agentId)
+        .deliveries.filter((delivery) => delivery.text === text)
+        .map((delivery) => delivery.status);
+
+    await service.close();
+    writeSignIn("");
+    service = await openService("script-messages", null);
+    const notices: string[] = [];
+    service.agents.signInWaits.on("signInWait", (wait) => notices.push(wait.provider));
+    await runCauseEffect(service.agents.initialize());
+    const first = await post("SCRIPT-ONE");
+    const again = await post("SCRIPT-ONE");
+    await post("SCRIPT-TWO");
+    const chat = await runCauseEffect(service.agents.sendMessage({ agentId, text: "CHAT-SIGNED-OUT" })).then(
+      () => "accepted",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    const { hold } = service.agents.listQueue(agentId);
+    pass(
+      "Script messages wait for the only provider's sign-in with one notice, and a chat message gets the reason",
+      first.messageId === again.messageId &&
+        hold?.reason === "sign-in" &&
+        notices.join() === "claude" &&
+        chat === service.claude()?.message &&
+        statuses("CHAT-SIGNED-OUT").length === 0,
+      { hold, notices, chat },
+    );
+
+    await service.close();
+    service = await openService("script-messages", null);
+    await runCauseEffect(service.agents.initialize());
+    const kept = [statuses("SCRIPT-ONE"), statuses("SCRIPT-TWO")];
+    writeSignIn("rt-script-back");
+    await runCauseEffect(service.agents.refreshProvider("claude"));
+    await waitFor("the script messages to end", () =>
+      ["SCRIPT-ONE", "SCRIPT-TWO"].every((text) => statuses(text).join() === "completed"),
+    );
+    const turns = [turnsWith("SCRIPT-ONE").length, turnsWith("SCRIPT-TWO").length];
+    pass(
+      "After a restart and a sign-in, each script message runs once",
+      kept.flat().join() === "queued,queued" && turns.join() === "1,1",
+      { kept, turns },
+    );
+  } finally {
+    await service.close();
+  }
+}
+
 async function firstKeyAfterEndedPlan() {
   writeSignIn("");
   const service = await openService("first-key", null);
@@ -723,6 +781,7 @@ async function otherRefusals() {
 await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
+  await scriptMessagesWaitForSignIn();
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();

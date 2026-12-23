@@ -28,6 +28,7 @@ import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type LogValue, registerSecretValue, toLogValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
 import {
@@ -43,6 +44,7 @@ import {
   requestModels,
   requireRunnableChange,
 } from "../backend/agent/model-tools";
+import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
 import type { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
@@ -56,6 +58,7 @@ import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 
 const logger = createOpenBotLogger("automation");
 
+const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
 const BODY_LIMIT_BYTES = 32 * 1024;
 const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
@@ -266,7 +269,9 @@ export class AutomationServer {
       if (error instanceof RoutineInputError || error instanceof UnlistedPromptAnswer)
         return send(response, 400, { error: error.message });
       logger.warn("An automation request failed.", error);
-      if (!response.headersSent) send(response, 500, { error: "internal error" });
+      const message =
+        error instanceof ProviderUnavailableError ? userErrorMessage(error, INTERNAL_ERROR) : INTERNAL_ERROR;
+      if (!response.headersSent) send(response, 500, { error: message });
     }
   }
 

@@ -103,7 +103,11 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    `~/.config/openbot-hosted/env` (mode 0600). `openbot.service` waits for this file.
 4. **First boot.** OpenBot starts with `OPENBOT_HOSTED_SERVER=1`. It redeems the claim at
    `POST /v2/hosting/claims/redeem`, signs in as the owner, keeps the host ID, and publishes the
-   host. `registerHost` refuses the host ID for any other account. This claim is not the operator's
+   host. `registerHost` refuses the host ID for any other account. A server name can use any script.
+   A host from before this rule refuses a name with fewer than 6 Latin letters or digits, and the
+   template can be older than the Worker. So a host sends `acceptsAnyServerName: true` with its
+   claim, and without it the Worker answers with a name that the older host accepts
+   (`serverNameForOlderHost`: "OpenBot" and the name). This claim is not the operator's
    [server claim](self-hosted-server.md#sign-in-with-a-server-claim) of a self-hosted server.
 5. **In use.** OpenBot checks each minute whether the server is in use: an agent works, a remote
    desktop view is open, a file moves, or a remote client is connected (an open Team API event

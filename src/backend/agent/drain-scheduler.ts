@@ -791,7 +791,9 @@ export class DrainScheduler {
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       (this.#heldByMachine(lane) && "machine");
-    if (hold) this.#reportHold(lane, hold);
+    const onlyWaitsForSignIn =
+      hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
+    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
     if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);

@@ -17,6 +17,7 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
 import { UnlistedPromptAnswer } from "../src/backend/agent/inactive-attention-request";
+import { ProviderUnavailableError } from "../src/backend/agent/provider-unavailable";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentInstructionsRefusedError } from "../src/main/agent-instructions-files";
 import {
@@ -38,6 +39,12 @@ type Execution = {
   stdout: string;
   stderr: string;
 };
+
+const providerSecret = "local-script-saved-value-7431";
+const sendFailures = new Map<string, Error>([
+  ["provider broken", new ProviderUnavailableError(`Claude did not accept ${providerSecret}.`)],
+  ["send breaks", new Error("An unexpected detail.")],
+]);
 
 const outcomes = new Map([
   ["please fail", "error"],
@@ -205,6 +212,8 @@ const options: AutomationServerOptions = {
         : { id: "run-queued", deliveryId: "delivery-of-run", status: "queued", error: null },
     ),
   sendMessage: ({ agentId, text }) => {
+    const failure = sendFailures.get(text);
+    if (failure) return Effect.fail(new AgentLifecycleFailed({ operation: "send message", cause: failure }));
     const key = `delivery-${1 + deliveries.size}`;
     deliveries.set(key, waitingTurn(agentId, text, key));
     return Effect.succeed({
@@ -569,6 +578,19 @@ try {
     ["agent", "set-account", "Ada", "a0000000000000000"],
     1,
     (run) => run.stderr.includes("internal error") && !run.stderr.includes("disk full"),
+  );
+  registerSecretValue(providerSecret);
+  await check(
+    "a message to a provider that does not start exits 1 with the masked reason",
+    ["run", "Ada", "provider broken"],
+    1,
+    (run) => run.stderr.includes("Claude did not accept [redacted]") && !run.stderr.includes(providerSecret),
+  );
+  await check(
+    "an unexpected message failure exits 1 without its detail",
+    ["run", "Ada", "send breaks"],
+    1,
+    (run) => run.stderr.includes("internal error") && !run.stderr.includes("unexpected detail"),
   );
   await cliError(
     "Reject invalid account paths",

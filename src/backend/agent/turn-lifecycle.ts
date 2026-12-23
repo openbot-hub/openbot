@@ -184,6 +184,7 @@ import {
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isCodexRefusedCompaction,
+  isLostSessionRefusal,
   isNonActionableCodexWarning,
   isSearchTool,
   isTextBeforeWake,
@@ -4452,6 +4453,24 @@ export class TurnLifecycle {
               severity: "warning",
             },
           );
+        yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
+        this.#forgetItemTurns(turnId);
+        return;
+      }
+      const channelRunsInNewSession =
+        refused &&
+        !running.produced &&
+        reportedError !== undefined &&
+        isLostSessionRefusal(running.client.provider, reportedError) &&
+        deliveries.length === 1 &&
+        deliveries.every(
+          ({ channelId, delivery }) =>
+            channelId !== undefined &&
+            !this.#refusedRetries.has(delivery.id) &&
+            !this.#hooks.channelResultPosted(delivery.id),
+        ) &&
+        (yield* this.#channelsKeepDeliveries(deliveries, true));
+      if (channelRunsInNewSession) {
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
         this.#forgetItemTurns(turnId);
         return;

@@ -50,7 +50,6 @@ interface BloubAvatarProps extends AgentPhotoProps {
   size?: number;
   animateIdle?: boolean;
   paused?: boolean;
-  rings?: boolean;
   thinkingDots?: boolean;
 }
 
@@ -80,7 +79,6 @@ function LiveBloubAvatar({
   size = 54,
   animateIdle = true,
   paused = false,
-  rings = false,
   thinkingDots = true,
   activityMood,
 }: BloubAvatarProps & { activityMood: AvatarMood }) {
@@ -101,7 +99,6 @@ function LiveBloubAvatar({
       size={size}
       animateIdle={animateIdle}
       paused={paused}
-      rings={rings}
       thinkingDots={thinkingDots}
       disconnected={disconnected}
       mood={disconnected ? "idle" : activityMood}
@@ -120,11 +117,7 @@ export const BloubAvatarPreview = memo(function BloubAvatarPreview(
 ) {
   const size = props.size ?? 54;
   return (
-    <AgentPhoto
-      {...props}
-      size={size}
-      rings={props.rings ? !props.disconnected && avatarMoodPresentation(props.mood ?? "idle").rings : undefined}
-    >
+    <AgentPhoto {...props} size={size}>
       <PlushAvatar
         seed={props.seed}
         hue={props.hue}

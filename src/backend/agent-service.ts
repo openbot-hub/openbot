@@ -396,6 +396,7 @@ import {
   toProviderOperationFailed,
 } from "./agent/provider-runtime";
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
+import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import {
@@ -9594,7 +9595,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: SendMessageInput,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
     if (this.#meet && meetCommand(input)) return yield* this.#meetCommandError();
-    return yield* this.#sendMessageOnce(input, undefined, undefined, true);
+    return yield* this.#sendMessageOnce(input, undefined, undefined, true).pipe(
+      Effect.mapError((failure) =>
+        failure.operation === ENSURE_MESSAGE_PROVIDER
+          ? new AgentLifecycleFailed({
+              operation: failure.operation,
+              cause: new ProviderUnavailableError(
+                this.#mcp.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+                { cause: failure.cause },
+              ),
+            })
+          : failure,
+      ),
+    );
   }).bind(this);
 
   #noteClosedQuestions(deliveryId: string, threadId: string, titles: readonly string[]): void {
@@ -9696,7 +9709,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#providers.ensureProvider(provider).pipe(
         Effect.catchIf(
           (failure) =>
-            (lateAnswer || this.#providers.signInRecheckPending(provider)) &&
+            (lateAnswer || fromScript || this.#providers.signInRecheckPending(provider)) &&
             this.#providers.signInRequired(provider) &&
             failure.cause instanceof Error &&
             failure.cause.message ===
