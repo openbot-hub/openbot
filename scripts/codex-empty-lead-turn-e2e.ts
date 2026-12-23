@@ -9,6 +9,8 @@ import {
   type AgentEvent,
   agentProviderDescriptor,
   type ChannelTask,
+  CONVERSATION_PLAN_ITEM_TYPE,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   defaultProviderModel,
   type QueueDelivery,
@@ -139,6 +141,11 @@ const finish = (turn) => {
     const item = { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
+  if (turn.subagent) {
+    const spawn = { type: "collabAgentToolCall", id: "spawn-" + turnId, tool: "spawnAgent", status: "completed", senderThreadId: threadId, receiverThreadIds: ["child-" + turnId], prompt: "Check the logs.", model: PRIMARY, agentsStates: { ["child-" + turnId]: { status: "completed", message: "No errors." } } };
+    write({ method: "item/started", params: { threadId, turnId, item: { ...spawn, status: "inProgress", receiverThreadIds: [], agentsStates: {} } } });
+    write({ method: "item/completed", params: { threadId, turnId, item: spawn } });
+  }
   if (turn.fail) {
     const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
@@ -228,6 +235,10 @@ const decide = (text, model) => {
         case "channel-step-posted": return { ...base, calls: [{ tool: "channel_result", arguments: { text: "Posted." } }] };
         case "channel-step-change": return { ...base, calls: [{ tool: "channel_set_instructions", arguments: { instructions: "Answer in one line." } }] };
         case "channel-step-lead": return run > 1 ? { ...base, empty: false } : { ...base, calls: [{ tool: "channel_assign", arguments: { recipientAgentId: helperId, task: "TEAM-RESULT mode:channel-step-helper", expectedResult: "A result", sourceMessageIds: [requestId] } }] };
+        case "channel-step-plan": return { ...base, plan: true };
+        case "channel-step-subagent": return { ...base, subagent: true };
+        case "channel-step-remember": return { ...base, calls: [{ tool: "remember", arguments: { text: "The team deploys on Fridays." } }] };
+        case "channel-step-rechange": return run > 1 ? base : { ...base, fail: true, calls: [{ tool: "channel_set_instructions", arguments: { instructions: "Answer in one line." } }] };
         case "channel-step-once":
         case "channel-step-helper": return { ...base, empty: run === 1 };
         default: return base;
@@ -785,6 +796,11 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
     errors: () => errorsFor(leadId, since),
+    cards: () =>
+      agents.channels.store
+        .messages(channelId)
+        .map(({ message }) => message.itemType)
+        .filter((type) => type === CONVERSATION_PLAN_ITEM_TYPE || type === CONVERSATION_SUBAGENTS_ITEM_TYPE),
     replies: () =>
       agents.channels.store
         .messages(channelId)
@@ -1808,6 +1824,40 @@ try {
     assert.equal(channel.runs(), 2);
     assert.deepEqual(channel.replies(), ["Team done."]);
     return { error: stopped.error, errors: channel.errors(), replies: channel.replies() };
+  });
+
+  for (const [card, mode] of [
+    ["a plan", "channel-step-plan"],
+    ["a subagent", "channel-step-subagent"],
+  ] as const) {
+    await check(`in a channel, ${card} card is not an answer after steps`, async () => {
+      const channel = await stepsInChannel(lead.id, mode, "person");
+      const stopped = await channel.task(lead.id, "failed");
+      assert.equal(stopped.error, CHANNEL_STEPS_NO_ANSWER);
+      const cards = channel.cards();
+      assert.equal(cards.length, 1, `The turn shows ${card} card.`);
+      return { error: stopped.error, cards };
+    });
+  }
+
+  await check("in a channel, a stopped task keeps the memory that the agent saved in its turn", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-step-remember", "person");
+    const stopped = await channel.task(lead.id, "failed");
+    assert.equal(stopped.error, CHANNEL_STEPS_NO_ANSWER);
+    const memories = agents.listMemories(lead.id).map(({ text }) => text);
+    assert.deepEqual(memories, ["The team deploys on Fridays."]);
+    return { memories };
+  });
+
+  await check("in a channel, a change in an earlier run does not hide a later run with no answer", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-step-rechange", "person");
+    const first = await channel.task(lead.id, "failed");
+    assert.notEqual(first.error, CHANNEL_STEPS_NO_ANSWER);
+    await channel.resume(first.id);
+    await waitFor("the second run to start", () => channel.runs() === 2);
+    const second = await channel.task(lead.id, "failed");
+    assert.equal(second.error, CHANNEL_STEPS_NO_ANSWER);
+    return { errors: [first.error, second.error] };
   });
 
   await check("in a channel, a posted result with no more text completes the task", async () => {

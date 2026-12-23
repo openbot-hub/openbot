@@ -1863,7 +1863,8 @@ A channel turn that did steps and then ends with no answer does not run again, b
 repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it
 keeps waiting (#29607). `ChannelService.answerMissing` decides it: a turn that posted a result, gave
 work to a member, changed the channel or belongs to a routine run still completes. A progress note
-after the last step also completes the task.
+after the last step also completes the task; a plan or a subagent card does not. The failed turn keeps
+the memories that the agent saved in it.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set

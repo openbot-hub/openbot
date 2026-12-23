@@ -714,6 +714,7 @@ export class TurnLifecycle {
   readonly #followUpTurns = new Set<string>();
   readonly #quietChannelTurns = new Set<string>();
   readonly #quietEmptyAnswers = new Set<string>();
+  readonly #unansweredChannelTurns = new Set<string>();
   readonly #heldNoAnswerNotices = new Map<string, HeldNoAnswerNotice>();
   readonly #unshownTraces = new Map<string, ConversationTurnTrace>();
   readonly #searchTurns = new Map<string, true>();
@@ -1069,6 +1070,7 @@ export class TurnLifecycle {
     this.#taskStartTurns.clear();
     this.#quietChannelTurns.clear();
     this.#quietEmptyAnswers.clear();
+    this.#unansweredChannelTurns.clear();
     this.#heldNoAnswerNotices.clear();
     this.#unshownTraces.clear();
     this.#searchTurns.clear();
@@ -1923,12 +1925,9 @@ export class TurnLifecycle {
       return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
-    if (
-      messages.some(
-        (message) => message.turnId === turnId && (message.id === `${turnId}:plan` || isAgentAnswer(message)),
-      )
-    )
-      return false;
+    if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
+    if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
+    if (messages.some((message) => message.id === `${turnId}:plan`)) return false;
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&
@@ -1991,7 +1990,6 @@ export class TurnLifecycle {
       return false;
     }
     if (running.acted) {
-      if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
       this.#noteNoAnswerAfterSteps(
         agentId,
         threadId,
@@ -2123,10 +2121,17 @@ export class TurnLifecycle {
   ): boolean {
     if (
       !running.workedBesidesReaction ||
+      !NO_ANSWER_CHECKED_PROVIDERS.has(source.provider) ||
       this.#noUpdateTurns.has(turnId) ||
+      this.#hooks.hasOpenWait(
+        agentId,
+        deliveries.map(({ delivery }) => delivery.id),
+      ) ||
       messages.some(
         (message) =>
           message.turnId === turnId &&
+          message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+          message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
           (showsOutput(message) || (message.id === running.narration && message.text.trim() !== "")),
       ) ||
       !deliveries.every(
@@ -2146,6 +2151,7 @@ export class TurnLifecycle {
       }),
     );
     this.#turnCauses.set(turnId, "empty_answer");
+    this.#unansweredChannelTurns.add(turnId);
     this.#hooks.emitFailure?.({
       code: "agent_error",
       agentId,
@@ -4150,7 +4156,8 @@ export class TurnLifecycle {
       yield* this.#images.waitForOperations(threadId, turnId);
       const association = this.#turnAssociations.get(turnId);
       if (association) yield* Deferred.await(association).pipe(Effect.catch(() => Effect.void));
-      const memoryChanges = this.#memories.finishTurn(turnId, status).get(agentId) ?? [];
+      const memoryStatus = this.#unansweredChannelTurns.delete(turnId) ? "completed" : status;
+      const memoryChanges = this.#memories.finishTurn(turnId, memoryStatus).get(agentId) ?? [];
       const workspace = this.#store.get(agentId)?.workspacePath;
       const instructionsChange = yield* this.#instructions.finishTurn(agentId, turnId, workspace);
       const transientRoutine = this.#conversation.isRoutineSession(threadId);

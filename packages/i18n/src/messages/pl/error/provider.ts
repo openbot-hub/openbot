@@ -360,7 +360,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} zakończył turę bez odpowiedzi. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie, albo Przekaż, aby dać je innemu członkowi.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} wykonał kilka kroków, ale nie odpowiedział. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie (może to powtórzyć te kroki), albo Przekaż, aby dać je innemu członkowi.",
+    "{provider} wykonał kilka kroków, ale nie odpowiedział. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie (może to powtórzyć te kroki), albo Przydziel ponownie, aby dać je innemu członkowi.",
   "error.provider.acpProcessStopped": "{provider} zatrzymał się przed odpowiedzią. Wyślij wiadomość ponownie.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} zatrzymał się przed odpowiedzią. Wyślij wiadomość ponownie. Napisał: {detail}",

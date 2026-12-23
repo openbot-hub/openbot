@@ -240,6 +240,7 @@ export class ChannelService {
   readonly #providerTurns = new Set<string>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
+  readonly #changedTurns = new Set<string>();
   readonly #deletedChannels = new Set<string>();
   readonly #tryTasks = new Set<string>();
   readonly #assignmentTerminalWaiters = new Map<string, Set<() => void>>();
@@ -2400,12 +2401,7 @@ export class ChannelService {
     const root = this.store.task(channelId, task.rootTaskId);
     const request = root ? this.store.message(channelId, root.requestMessageId) : null;
     if (request && isRoutineRequest(request)) return false;
-    return !this.store
-      .messagesAfter(channelId, assignment.throughSequence)
-      .some(
-        ({ taskId, author, message }) =>
-          taskId === task.id && author.id === assignment.agentId && message.itemType === CHANNEL_CHANGE_ITEM_TYPE,
-      );
+    return assignment.turnId === null || !this.#changedTurns.has(assignment.turnId);
   }
 
   readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
@@ -3207,6 +3203,7 @@ export class ChannelService {
       const assignment = (yield* channelSync(() => this.store.assignments(channelId))).find(
         (item) => item.turnId === turnId,
       );
+      this.#changedTurns.delete(turnId);
       if (!assignment || !activeAssignment(assignment)) return yield* this.wake();
       if (assignment.pendingRevision !== null && this.#steeringAssignments.has(assignment.id)) {
         yield* channelSync(() =>
@@ -3283,13 +3280,15 @@ export class ChannelService {
     channelId: string,
     taskId: string,
     agentId: string,
-    operationId: string,
+    turnId: string,
+    callId: string,
     person: { id: string; name: string },
     tool: string,
     args: DynamicRecord,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
     const agent = { id: agentId, name: this.memberName(agentId) };
     const note = (text: ChannelChangeNote): ChannelMessage => {
+      this.#changedTurns.add(turnId);
       const message = this.message(
         channelId,
         taskId,
@@ -3300,6 +3299,7 @@ export class ChannelService {
       );
       return { ...message, message: { ...message.message, source: "system" } };
     };
+    const operationId = `tool:${turnId}:${callId}`;
     const receipt = `${agentId}:${operationId}`;
     if ((yield* channelSync(() => this.store.database.commandResult(`channels:${receipt}`))) !== undefined)
       return { accepted: true };
@@ -3413,7 +3413,8 @@ export class ChannelService {
     channelId: string,
     callerTask: ChannelTask,
     agentId: string,
-    operationId: string,
+    turnId: string,
+    callId: string,
     person: { id: string; name: string },
     args: DynamicRecord,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
@@ -3423,7 +3424,7 @@ export class ChannelService {
     };
     if (!isString(args.taskId) || !args.taskId) return refuse("Provide the taskId of the run to cancel.", "no task id");
     const taskId = args.taskId;
-    const receipt = `${agentId}:${operationId}`;
+    const receipt = `${agentId}:tool:${turnId}:${callId}`;
     let result: unknown;
     yield* this.#serialize(
       channelId,
@@ -3494,6 +3495,7 @@ export class ChannelService {
         yield* this.#cancelTasks(channel, cancelled, receipt, [
           { ...note, message: { ...note.message, source: "system" } },
         ]);
+        this.#changedTurns.add(turnId);
         result = {
           accepted: true,
           cancelledTaskIds: [...ids],
@@ -3659,12 +3661,12 @@ export class ChannelService {
     if (tool === "channel_cancel") {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_CANCEL_REQUIRED));
-      return yield* this.#cancelOwnRun(channelId, task, agentId, `tool:${turnId}:${callId}`, person, args);
+      return yield* this.#cancelOwnRun(channelId, task, agentId, turnId, callId, person, args);
     }
     if (CHANNEL_MANAGEMENT_TOOLS.has(tool)) {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
-      return yield* this.#manage(channelId, task.id, agentId, `tool:${turnId}:${callId}`, person, tool, args);
+      return yield* this.#manage(channelId, task.id, agentId, turnId, callId, person, tool, args);
     }
     if (tool === "channel_history") {
       const reset = yield* channelSync(() => this.store.contextResetSequence(channelId));
