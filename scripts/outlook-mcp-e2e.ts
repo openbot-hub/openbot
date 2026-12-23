@@ -949,6 +949,7 @@ interface SignInPageCase {
   authorizationEndpoint: string;
   issuer?: string;
   scopes?: string[];
+  authorizationServerScopes?: string[];
   app?: { clientId: string; scope: string };
 }
 
@@ -978,6 +979,7 @@ async function openedSignInPage(input: SignInPageCase): Promise<URL> {
           id_token_signing_alg_values_supported: ["RS256"],
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
+          scopes_supported: input.authorizationServerScopes,
         });
       return new Response(null, { status: 404 });
     },
@@ -1048,6 +1050,16 @@ async function runMicrosoftPromptChecks() {
         authorizationEndpoint: ENTRA_AUTHORIZE,
         scopes: ["api://example/.default"],
         app: { clientId: OWN_CLIENT_ID, scope: "api://example/.default offline_access" },
+      },
+      prompts: ["select_account"],
+    },
+    {
+      name: "entra-metadata-adds-offline-access",
+      input: {
+        ...other,
+        authorizationEndpoint: ENTRA_AUTHORIZE,
+        scopes: ["api://example/.default"],
+        authorizationServerScopes: ["openid", "offline_access"],
       },
       prompts: ["select_account"],
     },
