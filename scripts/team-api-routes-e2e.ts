@@ -1434,6 +1434,7 @@ function installFailure(id: string): Error {
   if (id === "known") return new Error(sourceText("error.marketplace.differentListing"));
   if (id === "templated") return new Error(sourceText("error.skill.tooManyFiles", { limit: 200 }));
   if (id === "offline") return new TypeError("fetch failed");
+  if (id.startsWith("folder")) return new Error(`ENOENT: no such file or directory, mkdir '/srv/${id}'`);
   return new Error(`SQLITE_CONSTRAINT: UNIQUE constraint failed: agents.name (${id})`);
 }
 
@@ -8378,33 +8379,37 @@ try {
         ...v9,
       });
     const loggedBefore = logged.length;
-    const replies: { route: string; known: Reply; templated: Reply; offline: Reply; broken: Reply }[] = [];
+    const replies: { route: string; known: Reply; templated: Reply; offline: Reply; folder: Reply; broken: Reply }[] = [];
     for (const [index, route] of routes.entries())
       replies.push({
         route,
         known: await install(route, "known"),
         templated: await install(route, "templated"),
         offline: await install(route, "offline"),
+        folder: await install(route, `folder-${index}`),
         broken: await install(route, `broken-${index}`),
       });
     const faults = logged.slice(loggedBefore).filter((line) => line.includes("Team API request failed"));
     check(
       "a known agent install failure keeps 409 with its reason on each install route, and an unexpected one is logged on the host and gets a generic 500",
-      faults.length === routes.length &&
+      faults.length === routes.length * 2 &&
         replies.every(
-          ({ known, templated, offline, broken }, index) =>
+          ({ known, templated, offline, folder, broken }, index) =>
             errorIs(known, 409, sourceText("error.marketplace.differentListing")) &&
             errorIs(templated, 409, sourceText("error.skill.tooManyFiles", { limit: 200 })) &&
             errorIs(offline, 409, "fetch failed") &&
+            errorIs(folder, 500, sourceText("error.team.requestFailed")) &&
+            faults.some((line) => line.includes(`/srv/folder-${index}`)) &&
             errorIs(broken, 500, sourceText("error.team.requestFailed")) &&
             faults.some((line) => line.includes(`UNIQUE constraint failed: agents.name (broken-${index})`)),
         ),
       {
-        replies: replies.map(({ route, known, templated, offline, broken }) => ({
+        replies: replies.map(({ route, known, templated, offline, folder, broken }) => ({
           route,
           known: summary(known),
           templated: summary(templated),
           offline: summary(offline),
+          folder: summary(folder),
           broken: summary(broken),
         })),
         faults,

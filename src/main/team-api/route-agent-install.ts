@@ -3,7 +3,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
-import { classifyUserError } from "@openbot/user-errors";
+import { classifyUserError, type UserErrorKind } from "@openbot/user-errors";
 import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentMarketplaceFailure } from "../agent-marketplace-service";
@@ -15,6 +15,15 @@ import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, requireVisibleBodyAgent } from "./request-helpers";
+
+const KINDS_WITH_INSTALL_ADVICE: ReadonlySet<UserErrorKind> = new Set([
+  "network",
+  "timeout",
+  "service",
+  "clock",
+  "storage",
+  "file-permission",
+]);
 
 export async function routeAgentInstall(
   context: TeamApiRequestContext,
@@ -63,7 +72,7 @@ function isKnownInstallFailure(error: Error): boolean {
     matchingSourceKeys(error.message).length > 0 ||
     isFinalClientError(error) ||
     authApiRateLimit(error) !== null ||
-    classifyUserError(error) !== "unknown"
+    KINDS_WITH_INSTALL_ADVICE.has(classifyUserError(error))
   );
 }
 
