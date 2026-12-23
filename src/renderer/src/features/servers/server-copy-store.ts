@@ -1,4 +1,4 @@
-import type { InstanceTransferResult, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { InstanceTransferResult, InstanceTransferUploadProgress, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import type {
   CopyAgentsAgent,
   CopyAgentsPhase,
@@ -55,16 +55,17 @@ export function createServerCopyStore(
     error: null,
     includeFiles: running?.includeFiles ?? true,
   });
-  let copyingTo: string | null = running?.toId ?? null;
+  let current: RunningCopy | null = running ?? null;
   let disposed = false;
   onCleanup(() => {
     disposed = true;
   });
 
-  const stopProgress = calls.onUploadProgress?.(({ serverId: target, sent, total, copyStep }) => {
-    if (!copyStep || target !== copyingTo || state.phase !== "copying") return;
+  const stopProgress = calls.onUploadProgress?.((event) => {
+    const progress = current && copyProgress(event, current);
+    if (!progress || state.phase !== "copying") return;
     setState((draft) => {
-      draft.progress = { step: copyStep, sent, total };
+      draft.progress = progress;
     });
   });
   if (stopProgress) onCleanup(stopProgress);
@@ -172,7 +173,6 @@ export function createServerCopyStore(
     const toId = state.toId;
     const includeFiles = state.includeFiles;
     if (!toId || agentIds.length === 0) return;
-    copyingTo = toId;
     setState((draft) => {
       draft.phase = "copying";
       draft.progress = null;
@@ -185,9 +185,10 @@ export function createServerCopyStore(
       result: calls.copy({ fromServerId: state.fromId, agentIds, includeFiles }, toId),
       progress: null,
     };
+    current = copying;
     runningCopies.set(serverId, copying);
-    const stopKeeping = calls.onUploadProgress?.(({ serverId: target, sent, total, copyStep }) => {
-      if (copyStep && target === toId) copying.progress = { step: copyStep, sent, total };
+    const stopKeeping = calls.onUploadProgress?.((event) => {
+      copying.progress = copyProgress(event, copying) ?? copying.progress;
     });
     if (stopKeeping) void copying.result.then(stopKeeping, stopKeeping);
     void copying.result.then(
@@ -203,6 +204,13 @@ export function createServerCopyStore(
   }
 
   return { state, loadError, setFrom, setTo, setIncludeFiles, copy };
+}
+
+function copyProgress(
+  { serverId, sent, total, copy }: InstanceTransferUploadProgress,
+  { fromId, toId }: RunningCopy,
+): CopyAgentsProgress | null {
+  return copy && serverId === toId && copy.fromServerId === fromId ? { step: copy.step, sent, total } : null;
 }
 
 function message(error: unknown, fallback: "settings.transfer.copy.loadFailed" | "settings.transfer.copy.failed") {

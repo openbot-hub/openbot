@@ -134,8 +134,8 @@ async function hashFile(handle: FileHandle, size: number, buffer: Buffer): Promi
 function progressReporter(size: number, report: ((sent: number, total: number) => void) | undefined) {
   let reported = -1;
   let reportedAt = 0;
-  return (sent: number, force = false) => {
-    if (!report || sent <= reported) return;
+  return (sent: number, force = false, restarted = false) => {
+    if (!report || (sent <= reported && !restarted)) return;
     const now = Date.now();
     if (!force && now - reportedAt < PROGRESS_INTERVAL_MS) return;
     reported = sent;
@@ -230,7 +230,10 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
       for (const [index, expected] of file.chunks.entries()) {
         const position = index * file.chunkBytes;
         const length = Math.min(file.chunkBytes, file.size - position);
-        const partProgress = { size: length, onProgress: (received: number) => report(position + received) };
+        const partProgress = {
+          size: length,
+          onProgress: (received: number) => report(position + received, received === 0, received === 0),
+        };
         const bytes = yield* retryPart(
           remote
             .readInstanceTransferPart(serverId, { exportId: file.exportId, index }, partProgress)

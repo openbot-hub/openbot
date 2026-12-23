@@ -20926,6 +20926,33 @@ try {
         ),
       { downloadProgress, downloadedSize },
     );
+    let droppedPart = false;
+    const restarted: number[] = [];
+    const redownload = await Effect.runPromise(
+      downloadTransferInParts(
+        {
+          ...remote,
+          readInstanceTransferPart: (serverId, part, progress) =>
+            Effect.suspend(() => {
+              if (part.index !== 0) return remote.readInstanceTransferPart(serverId, part);
+              progress?.onProgress(0, progress.size);
+              if (droppedPart) return remote.readInstanceTransferPart(serverId, part);
+              droppedPart = true;
+              return Effect.fail(new RemoteWorkflowError({ cause: new Error("The connection closed.") }));
+            }),
+        },
+        "host",
+        exportInput,
+        destination,
+        "chunks",
+        (sent) => restarted.push(sent),
+      ).pipe(Effect.result),
+    );
+    check(
+      "the desktop download reports its progress from the start of a part again when the part is sent again",
+      redownload._tag === "Success" && restarted.lastIndexOf(0) === 2 && restarted.at(-1) === downloadedSize,
+      { redownload: redownload._tag, restarted, downloadedSize },
+    );
   }
 
   {

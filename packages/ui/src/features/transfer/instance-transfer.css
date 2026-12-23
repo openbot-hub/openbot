@@ -16,6 +16,10 @@
   max-width: 320px;
 }
 
+.copy-agents-main > .settings-modal-card {
+  flex-shrink: 0;
+}
+
 .copy-agents-progress {
   display: flex;
   flex-direction: column;

@@ -266,9 +266,9 @@ export function instanceTransferIpcHandlers({
   ): Promise<InstanceTransferResult> => {
     if (fromServerId === serverId) throw new Error("Invalid copy request: the servers are the same.");
     const reportStep =
-      (copyStep: InstanceTransferCopyStep): ReportProgress =>
+      (step: InstanceTransferCopyStep): ReportProgress =>
       (sent, total) =>
-        reportUploadProgress({ serverId, sent, total, copyStep });
+        reportUploadProgress({ serverId, sent, total, copy: { fromServerId, step } });
     reportStep("preparing")(0, 0);
     const directory = await mkdtemp(join(app.getPath("temp"), "openbot-copy-"));
     try {
