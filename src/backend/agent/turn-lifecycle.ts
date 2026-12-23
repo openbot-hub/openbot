@@ -2504,6 +2504,7 @@ export class TurnLifecycle {
     if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run, false, true);
     else {
       const { resetDelayMs, spent, refused, notOffered, unlicensed, usageLimit } = this.#failureFlags(failover);
+      const { causeCode, provider } = failover.context;
       this.#usageLimits.failed(
         agentId,
         model,
@@ -2515,8 +2516,8 @@ export class TurnLifecycle {
         unlicensed,
         usageLimit,
         run,
+        isRefusedGeminiToken(provider, failover.message) ? "authentication" : causeCode,
       );
-      const { causeCode } = failover.context;
       const balanceEmpty = resetDelayMs === null && (spent || causeCode === "billing");
       this.#usageLimits.refused(agentId, causeCode, balanceEmpty, model, run);
     }
@@ -4522,9 +4523,13 @@ export class TurnLifecycle {
       const failure = refusedFailure ?? safetyFailure ?? reportedError;
       if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId);
       if (refused || safetyFailure !== null) {
+        const refusedContext =
+          refused && failureCause === "context_too_long"
+            ? { causeCode: failureCause, provider: running.client.provider, model, turnId }
+            : undefined;
         const context =
           safetyFailure === null || block === undefined
-            ? undefined
+            ? refusedContext
             : { causeCode: "content_blocked" as const, provider: block.provider, model, turnId };
         if (laneTaskId !== null && failure !== undefined) {
           this.#hooks.emitFailure?.({ code: "agent_error", agentId, causeCode: classifyFailure(failure), ...context });
