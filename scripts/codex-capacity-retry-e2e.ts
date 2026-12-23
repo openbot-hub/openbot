@@ -35,6 +35,8 @@ const SIGN_IN = sourceText("error.backend.providerRetryingSignIn", { attempts: "
 const SECRET = `sk-proj-${"a1B2c3D4".repeat(5)}`;
 const PROVIDER = agentProviderName("codex");
 const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVIDER });
+const COMMAND_RUNS = sourceText("status.agent.commandRunning", { program: "npm" });
+const REVIEWING = sourceText("status.agent.toolResultReviewing");
 const UNREACHABLE_AGAIN = sourceText("status.provider.retryUnreachableAgain", { provider: PROVIDER });
 const STATUS_KINDS: Record<string, string> = {
   network: "unreachable",
@@ -56,8 +58,17 @@ const failed = (details: string | null, status?: number): Retry => ({
 const thrice = (retry: Retry): Retry[] => [retry, retry, retry];
 const capacity: Retry = { info: "disconnected", details: AT_CAPACITY };
 const reset: Retry = { info: "disconnected", details: DISCONNECTED };
-type Step = Retry | "output" | "image" | "waiting";
-const isRetry = (step: Step): step is Retry | "waiting" => step !== "output" && step !== "image";
+type Work = "output" | "image" | "command" | "commandOutput" | "commandEnds" | "poll";
+type Step = Retry | "waiting" | Work;
+const WORK: ReadonlySet<unknown> = new Set<Work>([
+  "output",
+  "image",
+  "command",
+  "commandOutput",
+  "commandEnds",
+  "poll",
+]);
+const isRetry = (step: Step): step is Retry | "waiting" => !WORK.has(step);
 
 function expectedProgress(retries: Step[], retryLogLines: string[]): string[] {
   const progress: string[] = [];
@@ -141,6 +152,24 @@ const answer = (message) => {
         }
         if (retry === "image") {
           write({ method: "item/started", params: { threadId, turnId, item: { type: "imageGeneration", id: "image-" + turnId + "-" + index, status: "in_progress", revisedPrompt: null, result: "" } } });
+          continue;
+        }
+        const commandItem = { type: "commandExecution", id: "command-" + turnId, command: "npm run build", cwd: "/", processId: "7", status: "inProgress", commandActions: [], aggregatedOutput: null, exitCode: null };
+        if (retry === "command") {
+          write({ method: "item/started", params: { threadId, turnId, item: commandItem } });
+          continue;
+        }
+        if (retry === "commandOutput") {
+          write({ method: "item/commandExecution/outputDelta", params: { threadId, turnId, itemId: commandItem.id, delta: "step" } });
+          continue;
+        }
+        if (retry === "commandEnds") {
+          write({ method: "item/completed", params: { threadId, turnId, item: { ...commandItem, status: "completed", aggregatedOutput: "built", exitCode: 0 } } });
+          continue;
+        }
+        if (retry === "poll") {
+          write({ method: "item/commandExecution/terminalInteraction", params: { threadId, turnId, itemId: commandItem.id, processId: "7", stdin: "" } });
+          write({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { totalTokens: 2, inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0 }, last: { totalTokens: 2, inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0 }, modelContextWindow: 200000 } } });
           continue;
         }
         if (retry === "waiting") {
@@ -318,7 +347,14 @@ try {
     }
   }
 
-  const cases: { name: string; retries: Step[]; notices: string[]; causes: CauseCode[]; order?: string[] }[] = [
+  const cases: {
+    name: string;
+    retries: Step[];
+    notices: string[];
+    causes: CauseCode[];
+    order?: string[];
+    activity?: string[];
+  }[] = [
     {
       name: "model at capacity",
       retries: [capacity, capacity, capacity],
@@ -429,6 +465,20 @@ try {
       causes: ["unknown"],
     },
     { name: "a generated image ends the retry status", retries: [reset, "image"], notices: [], causes: [] },
+    {
+      name: "a poll of a running command ends the retry status",
+      retries: ["command", reset, "commandOutput", "poll"],
+      notices: [],
+      causes: [],
+      activity: [COMMAND_RUNS, "retry 3/5 unreachable", "recovered"],
+    },
+    {
+      name: "a command that ends keeps the retry status",
+      retries: ["command", reset, "commandEnds", reset, "output"],
+      notices: [],
+      causes: [],
+      activity: [COMMAND_RUNS, "retry 3/5 unreachable", `retry 3/5 ${REVIEWING}`, "retry 5/5 unreachable", "recovered"],
+    },
     { name: "waiting for the network, with no count", retries: ["waiting", "output"], notices: [], causes: [] },
     {
       name: "different causes, the last one shows",
@@ -499,7 +549,7 @@ try {
     assert.ok(!result.retryLogLines.join("\n").includes(SECRET), `${entry.name}: the log shows a key`);
     assert.deepEqual(
       result.activityProgress,
-      expectedProgress(entry.retries, result.retryLogLines),
+      entry.activity ?? expectedProgress(entry.retries, result.retryLogLines),
       `${entry.name}: the activity line showed the wrong retry status`,
     );
     if (entry.order)

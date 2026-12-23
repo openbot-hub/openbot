@@ -589,6 +589,11 @@ export interface TurnTiming {
 
 const TURN_TIMING_LIMIT = 64;
 
+const MODEL_ANSWERED_METHODS: ReadonlySet<string> = new Set([
+  "item/commandExecution/terminalInteraction",
+  "thread/tokenUsage/updated",
+]);
+
 const STREAMING_DELTA_METHODS: ReadonlySet<string> = new Set([
   "item/reasoning/summaryTextDelta",
   "item/reasoning/textDelta",
@@ -681,7 +686,7 @@ interface RunningTurn {
   lastEventAt: number;
   ownFailureAt: number | null;
   unprompted: boolean;
-  retryStartedAt?: number;
+  openRetry?: { startedAt: number; wait: TurnRetryWait | null };
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
@@ -2883,6 +2888,8 @@ export class TurnLifecycle {
     }
     if (threadId && !agentId && notification.method === "thread/tokenUsage/updated")
       this.#collectCodexChildUsage(threadId, params, source);
+    if (threadId && agentId && MODEL_ANSWERED_METHODS.has(notification.method))
+      this.#clearRetryWait(agentId, threadId, getString(params, "turnId") ?? "");
 
     switch (notification.method) {
       case "account/login/completed": {
@@ -3949,7 +3956,7 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (!running) return;
     const now = Date.now();
-    const startedAt = running.retryStartedAt ?? now;
+    const startedAt = running.openRetry?.startedAt ?? now;
     const counts = RETRY_COUNTS.exec(retryText);
     const wait = counts
       ? { attempt: Number(counts[1]), maxAttempts: Number(counts[2]), nextAttemptAt: now, startedAt }
@@ -3965,12 +3972,12 @@ export class TurnLifecycle {
       null,
       retry,
     );
-    running.retryStartedAt = startedAt;
+    running.openRetry = { startedAt, wait: retry };
   }
 
   #clearRetryWait(agentId: string, threadId: string, turnId: string): void {
     const running = this.#runningTurns.get(turnId);
-    if (running?.retryStartedAt === undefined) return;
+    if (!running?.openRetry) return;
     this.#emitTurnProgress(
       agentId,
       this.#conversation.publicThreadId(agentId, threadId),
@@ -6162,6 +6169,7 @@ export class TurnLifecycle {
     }
     const failure = completed ? toolFailureText(item, (text) => this.#hooks.redactMcp(text)) : null;
     this.#observeTraceStep(turnId, item, { completed, toolProgress, failure });
+    const retry = completed ? (running?.openRetry?.wait ?? null) : null;
     if (toolProgress) {
       const activity = toolActivity(item, completed);
       this.#emitTurnProgress(
@@ -6171,6 +6179,7 @@ export class TurnLifecycle {
         toolProgress,
         activity,
         failure,
+        retry,
       );
       return;
     }
@@ -6181,6 +6190,8 @@ export class TurnLifecycle {
         turnId,
         sourceText("status.agent.toolResultReviewing"),
         "reviewing",
+        null,
+        retry,
       );
       return;
     }
@@ -6565,7 +6576,7 @@ export class TurnLifecycle {
     writesCall = false,
   ): void {
     const turn = this.#runningTurns.get(turnId);
-    if (turn && !retry) delete turn.retryStartedAt;
+    if (turn && !retry) delete turn.openRetry;
     const running = writesCall || (turn?.openTools.size ?? 0) > 0;
     this.#hooks.emit({
       type: "turn-progress",
