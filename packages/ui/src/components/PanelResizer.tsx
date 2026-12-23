@@ -104,7 +104,11 @@ export function PanelResizer(props: PanelResizerProps) {
       dragSide = panelSide();
     },
     onMove: (delta) => resize(fromDelta(delta)),
-    onEnd: (delta) => commit(fromDelta(delta)),
+    onEnd: (delta) => {
+      const next = resize(fromDelta(delta));
+      const parentKeepsPreferredValue = props.onParentResize !== undefined && next.value === dragStartValue;
+      if (!next.compact && !parentKeepsPreferredValue) props.onResizeEnd(next.value);
+    },
   });
 
   const handleKeyDown = (event: KeyboardEvent) => {
