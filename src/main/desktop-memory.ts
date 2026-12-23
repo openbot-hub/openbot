@@ -111,7 +111,8 @@ export class DesktopMemory implements HostMemory {
       this.#shortAt = now;
       return "critical";
     }
-    if (this.#shortAt !== null && now - this.#shortAt < CRITICAL_RECOVERY_MS) return "critical";
+    if (this.#level === "critical" && this.#shortAt !== null && now - this.#shortAt < CRITICAL_RECOVERY_MS)
+      return "critical";
     return this.#level !== "ok" || now - this.#warningSince >= WARNING_LOW_MS ? "low" : "ok";
   }
 

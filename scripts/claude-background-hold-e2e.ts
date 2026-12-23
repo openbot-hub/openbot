@@ -492,6 +492,10 @@ try {
   step("normal memory ends the hold at once", () => {
     assert.equal(memory.level(), "ok");
   });
+  await sample("warning");
+  step("a new warning after normal memory is a short warning", () => {
+    assert.equal(memory.level(), "ok");
+  });
   await sample("normal", 61);
   step("the memory reading reports no error", () => {
     assert.deepEqual(memoryErrors, []);
