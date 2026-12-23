@@ -12,15 +12,7 @@ import { useText } from "../../text";
 import { bindSecretFieldFocus } from "../conversation/ui-blocks/secret-field-focus";
 import { UiBlockCard } from "../conversation/ui-blocks/UiBlockCard";
 import { UiBlockSelect } from "../conversation/ui-blocks/UiBlockSelect";
-import {
-  VAULT_BRAND_NAME,
-  VaultCardLogo,
-  VaultContactLogo,
-  VaultRequestDialog,
-  type VaultRequestScope,
-  VaultSecretInput,
-  VaultSiteLogo,
-} from "./VaultPanel";
+import { VAULT_BRAND_NAME, VaultRequestDialog, type VaultRequestScope, VaultSecretInput } from "./VaultPanel";
 
 export interface VaultRequestCardProps {
   kind: VaultItemKind;
@@ -64,25 +56,6 @@ function KindIcon(props: { kind: VaultItemKind }) {
       </Match>
       <Match when={props.kind === "login" || props.kind === "apiKey"}>
         <KeyRound aria-hidden="true" />
-      </Match>
-    </Switch>
-  );
-}
-
-function SavedLogo(props: { kind: VaultItemKind; saved: UiVaultSavedItem; values: VaultRequestCardProps["values"] }) {
-  return (
-    <Switch>
-      <Match when={props.kind === "card"}>
-        <VaultCardLogo brand={props.saved.brand ?? null} />
-      </Match>
-      <Match when={props.kind === "contact"}>
-        <VaultContactLogo name={text(props.values, "fullName") || props.saved.name} />
-      </Match>
-      <Match when={props.kind === "login"}>
-        <VaultSiteLogo website={text(props.values, "website") || props.saved.name} />
-      </Match>
-      <Match when={props.kind === "apiKey"}>
-        <KindIcon kind="apiKey" />
       </Match>
     </Switch>
   );
@@ -231,19 +204,10 @@ export function VaultRequestCard(props: VaultRequestCardProps) {
         setCardElement(element);
         props.elementRef?.(element);
       }}
-      class="vault-request"
       status={props.status}
       title={props.saved?.name || props.title}
       subtitle={subtitle()}
-      icon={
-        <Show when={props.saved} fallback={<KindIcon kind={props.kind} />}>
-          {(saved) => (
-            <span class="ui-block-logo" aria-hidden="true">
-              <SavedLogo kind={props.kind} saved={saved()} values={props.values} />
-            </span>
-          )}
-        </Show>
-      }
+      icon={<KindIcon kind={props.kind} />}
       outcome={saved() ? t("vault.request.saved") : props.status === "closed" ? props.closedOutcome : undefined}
       busy={props.busy}
       error={props.error ?? saveFailure()}

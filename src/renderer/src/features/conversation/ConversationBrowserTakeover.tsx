@@ -49,10 +49,9 @@ export function ConversationBrowserTakeover() {
     );
   const agentName = () =>
     (channel ? channel.interactionAgentName() : props.agent?.name) ?? t("chat.message.agentFallback");
-  let takeoverAgentId: string | undefined;
   const takeoverAgent = createMemo(() => {
-    takeoverAgentId = props.browserTakeover?.agentId ?? takeoverAgentId;
-    return props.agents.find((agent) => agent.id === takeoverAgentId);
+    const agentId = props.browserTakeover?.agentId ?? browserTakeoverResolution()?.agentId;
+    return props.agents.find((agent) => agent.id === agentId);
   });
   return (
     <CardAgent agent={takeoverAgent()}>

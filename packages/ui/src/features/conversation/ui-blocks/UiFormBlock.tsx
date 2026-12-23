@@ -114,7 +114,7 @@ function createFormDraft(props: FormProps) {
 }
 
 export function UiFormBlock(props: FormProps) {
-  const { t, sourceText: localize } = useText();
+  const { t, format, sourceText: localize } = useText();
   const formId = createUniqueId();
   const { card, frozen, locked, state, draft, currentValue, change: setValue, submit } = createFormDraft(props);
   const [cardElement, setCardElement] = createSignal<HTMLElement>();
@@ -145,6 +145,10 @@ export function UiFormBlock(props: FormProps) {
         : [];
     });
   const summarizedRows = () => (summarized() ? answerRows() : []);
+  const outcome = () => {
+    if (!summarized() || !asksSecret()) return state().outcome;
+    return format.list(answerRows().flatMap(({ label, value }) => (value === undefined ? [] : [`${label}: ${value}`])));
+  };
   const errorOf = ({ id }: UiFormField) => (draft.missing.includes(id) ? t("uiBlock.form.required") : undefined);
   const cardError = () => (draft.invalid ? t("uiBlock.form.invalid") : props.error);
   const register = (element: HTMLElement) => {
@@ -271,6 +275,7 @@ export function UiFormBlock(props: FormProps) {
       icon={<FormIcon secret={asksSecret()} />}
       class={cx("ui-block-form", props.class)}
       error={cardError()}
+      outcome={outcome()}
       elementRef={register}
       actions={
         <Button form={formId} disabled={locked()} size="sm" type="submit">
