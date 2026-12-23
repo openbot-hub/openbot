@@ -654,6 +654,7 @@ export interface OpenBotToolRouterHooks {
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
   runsTurn(agentId: string): boolean;
+  isDeleting(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
@@ -2729,6 +2730,7 @@ export class OpenBotToolRouter {
     return {
       id: agent.id,
       name: agent.name,
+      ...(this.#hooks.isDeleting(agent.id) ? { status: "deleting" } : {}),
       title: agent.title,
       description: agent.description,
       provider: agent.provider,
@@ -3157,7 +3159,15 @@ export class OpenBotToolRouter {
           name: agent.name,
           title: agent.title,
           description: listedDescription(agent.description),
-          status: working ? "working" : queuedMessages > 0 ? "queued" : awaited ? "waiting" : "ready",
+          status: this.#hooks.isDeleting(agent.id)
+            ? "deleting"
+            : working
+              ? "working"
+              : queuedMessages > 0
+                ? "queued"
+                : awaited
+                  ? "waiting"
+                  : "ready",
           queuedMessages,
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
@@ -4677,7 +4687,7 @@ export class OpenBotToolRouter {
     this.#postSystemCard(agentId, threadId, turnId, {
       itemType: googleAppsStopItemType(stop),
       text: sourceText(
-        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsNoCredits",
+        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsBuyOnComputer",
         { service: GOOGLE_APP_NAMES[stop.app] },
       ),
       eventType: "google-apps.stopped",

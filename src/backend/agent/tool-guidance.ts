@@ -117,12 +117,13 @@ function openbotGuidance(namespace: string, tool: string): string {
       ].join("\n");
     case "list_sections":
     case "create_section":
+    case "move_section":
     case "assign_agent_section":
     case "rename_section":
     case "delete_section":
       return [
         RECIPIENT_RULE,
-        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. Only the user nests folders. To group them, reuse a matching one or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
+        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. To nest, pass parentId to openbot.create_section or openbot.move_section. To group agents and channels, reuse a matching section or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
       ].join("\n");
     case "list_routines":
     case "create_routine":
@@ -228,9 +229,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_outlook_draft":
       return "Send Outlook email with openbot.send_outlook_draft after Outlook Mail create_draft; it shows a Send card, so do not ask to confirm in text.";
     case "interrupt_agent":
-      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. An agent with status waiting ended its turn and waits for its teammates in waitingForAgents: it is not free. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
-    case "answer_teammate_question":
-      return "When a teammate that works on your request stops on a question, OpenBot sends you the question. Answer it with openbot.answer_teammate_question only when the answer follows from the user's words or your own request. Otherwise ask the user, then send that answer with the tool.";
+      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
     case "list_agents":
     case "send_message":
       return [

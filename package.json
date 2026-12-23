@@ -159,6 +159,8 @@
     "mobile:release:minor": "bun scripts/prepare-release.ts minor --mobile",
     "mobile:release:major": "bun scripts/prepare-release.ts major --mobile",
     "mobile:release:published": "bun scripts/publish-mobile-release.ts",
+    "mobile:release:check": "bun scripts/mobile-release-check.ts",
+    "mobile:release:build": "gh workflow run release-mobile.yml --ref main",
     "mobile:release:ota": "bun scripts/mobile-ota-release-notes.ts",
     "mobile:ota:check": "bun scripts/mobile-ota.ts check",
     "mobile:ota:status": "bun scripts/mobile-ota.ts status",

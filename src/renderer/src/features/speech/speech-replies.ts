@@ -5,12 +5,14 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isAgentAnswer,
+  isSpeechLanguage,
   latestTurnAnswer,
   type SpeechLanguage,
   type SpeechVoice,
 } from "@openbot/contracts/ipc";
 import { speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-language";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
+import type { VoiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { desktopAnalytics } from "../../analytics";
@@ -508,6 +510,13 @@ export function toggleReadAloud(source: SpeechSource & { messageId: string }, ma
   }
   skipWaitingReadings();
   void speak(markdown, source, "en", "read_aloud");
+}
+
+export async function sayGoodbye(agent: SpeechAgent, ending: VoiceCallEnding): Promise<void> {
+  const source = { ...agent, messageId: null };
+  const language = isSpeechLanguage(ending.language) ? ending.language : "en";
+  if (!speechInput(ending.goodbye, language, agentSpeechVoice(source))) return;
+  await speak(ending.goodbye, source, language, "voice_conversation");
 }
 
 function pauseOrResumeSpeech(messageId: string): boolean {

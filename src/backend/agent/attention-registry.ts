@@ -91,6 +91,7 @@ import {
   type AppServerRequest,
   type DynamicToolCallParams,
   type DynamicToolResult,
+  decodeRecordResponse,
   getArray,
   getRecord,
   getString,
@@ -139,7 +140,9 @@ import {
   closedQuestionTitle,
   commandText,
   confirmedActionPromptResult,
+  DENIAL_NOTE_ID_PREFIX,
   declinedMcpElicitationText,
+  denialNote,
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
@@ -527,7 +530,7 @@ const TOOL_APPROVAL_METHOD = "openbot/tool-approval";
 const MESSAGING_QUESTION_REFUSED =
   "This conversation is in an external chat, where nobody can answer a question card. Ask the question in your answer: the person replies in the conversation.";
 const MESSAGING_REQUEST_CARD_REFUSED =
-  "This request came from an external chat (Slack, Discord, Telegram or WhatsApp) through another agent, and nobody can answer a card here. Decide on your own and continue. When only the OpenBot user can unblock you, such as a sign-in, a key or a password, stop and say in your answer exactly what the OpenBot user must do in OpenBot.";
+  'This request came from an external chat (Slack, Discord, Telegram or WhatsApp) through another agent, and nobody can answer a card here. Decide on your own and continue. When only the OpenBot user can unblock you, such as a sign-in, a key or a password, stop and say in your answer exactly what the OpenBot user must do in OpenBot. When you need approval to post, send, pay or do another action that is hard to undo, do not do that action and do not try it another way: keep the prepared work, stop, and in Unblock give your agent name and the exact message that the OpenBot user must send you in your OpenBot chat, for example: Open <your agent name> in OpenBot and send "Post the video draft".';
 const MCP_TOOL_CONSENT_UNANSWERABLE = {
   action: "cancel",
   content: null,
@@ -777,6 +780,12 @@ function heldTakeoverKey(tabId: string, threadId: string): string {
   return JSON.stringify([tabId, threadId]);
 }
 
+const DENIAL_NOTE_TIMEOUT = "3 seconds";
+
+function declinedThreadKey(agentId: string, threadId: string): string {
+  return JSON.stringify([agentId, threadId]);
+}
+
 interface HeldTakeoverResult {
   tabId: string;
   threadId: string;
@@ -927,6 +936,7 @@ export class AttentionRegistry {
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
+  readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
   readonly #heldTakeoverResults = new Map<string, HeldTakeoverResult>();
   readonly #recoveringTakeovers = new Map<
@@ -1165,6 +1175,10 @@ export class AttentionRegistry {
           pending.subagent !== true,
       )
     );
+  }
+
+  takeUserDecline(agentId: string, threadId: string): boolean {
+    return this.#userDeclinedThreads.delete(declinedThreadKey(agentId, threadId));
   }
 
   hasAttentionForTurn(threadId: string, turnId: string): boolean {
@@ -1658,20 +1672,44 @@ export class AttentionRegistry {
         )
         .pipe(toAttentionOperationFailed);
     } else {
-      if (input.decision === "accept") {
-        this.#approvals.delete(input.requestId);
-        yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
-      }
-      pending.client.respond(
-        pending.id,
-        approvalReply(pending.method, pending.params, input.decision, "The user declined this action."),
-      );
+      this.#approvals.delete(input.requestId);
+      if (input.decision === "accept") yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
+      else yield* this.#noteDenial(pending);
+      if (input.decision === "accept" || pending.client.running)
+        pending.client.respond(
+          pending.id,
+          approvalReply(
+            pending.method,
+            pending.params,
+            input.decision,
+            "The user declined this action. Do not try it again or in another way.",
+          ),
+        );
     }
+    const declinedThreadId = getString(pending.params, "threadId") ?? getString(pending.params, "conversationId");
+    if (input.decision === "decline" && declinedThreadId)
+      this.#userDeclinedThreads.add(declinedThreadKey(pending.approval.agentId, declinedThreadId));
     this.#approvals.delete(input.requestId);
     this.#emitInputResolved("approval", input.requestId, pending.approval.agentId);
     this.#emitRuntimeSnapshot();
     if (allowance) this.#answerAllowedForRequest(allowance, responder);
   }, Effect.uninterruptible).bind(this);
+
+  #noteDenial({ approval, client, params }: PendingApproval): Effect.Effect<void> {
+    const threadId = getString(params, "threadId");
+    const turnId = getString(params, "turnId");
+    if (client.provider !== "codex" || !threadId || !turnId) return Effect.void;
+    const note = {
+      threadId,
+      expectedTurnId: turnId,
+      clientUserMessageId: `${DENIAL_NOTE_ID_PREFIX}${randomUUID()}`,
+      hostNote: true,
+      input: [{ type: "text", text: denialNote(approval) }],
+    };
+    return client
+      .request("turn/steer", note, decodeRecordResponse)
+      .pipe(Effect.timeoutOption(DENIAL_NOTE_TIMEOUT), Effect.ignore);
+  }
 
   #requestAllowance(pending: PendingApproval): string | null {
     if (pending.alwaysAsk || pending.ownerOnly || pending.needsPhone || pending.media || pending.creditsHold)

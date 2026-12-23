@@ -886,6 +886,8 @@ The drawing has the positions and sizes of the panels, text lines and icons, the
 and small copies of the agent and server pictures. It has no text of your chats and no names. It stays
 on that computer or in that browser. A new drawing replaces it when you use OpenBot. It is deleted when
 you sign out, when its server leaves your list, and, in the web client, when that server ends your access.
+The app also keeps the name of the last start style (`openbot:startup-look`) in the same local storage, so
+that the next start shows a different one. It has no user data and stays after you sign out.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
 the avatar without an account session.
@@ -2831,20 +2833,24 @@ When you continue, you accept the terms. There is no separate acceptance step fo
 the local agent service starts when the app opens. When you finish setup, OpenBot saves the time and
 your selected provider and model in its local application-support directory.
 
-You can turn on **Read selected text aloud** in **Settings → Keyboard**. It is off by default.
+You can turn on **Read selected text aloud** in **Settings → Read aloud**. It is off by default.
 When this setting is on, OpenBot checks for changes to the selection in the active app.
 It uses the selection position, the active window and input activity to place a **Read aloud**
 button. It does not record the keys you press. On Linux with X11, it checks for text formats
-in the primary selection. OpenBot saves the reader shortcut, speed and voice on this
+in the primary selection. OpenBot saves the reader shortcut, voice model, voices and speed on this
 computer. These choices apply only to selected text.
 
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
-does not change your clipboard. Only Supertonic 3 on this computer reads the text, even if you
-use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
-from `huggingface.co`. The download request contains no selected text. OpenBot does not save
-the selection or audio, add it to a chat, or send it to an agent, a server, or a speech
-provider. Click **Stop reading** or press the shortcut again to stop.
+does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
+you use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
+from `huggingface.co`. The download request contains no selected text. When you select an
+ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
+reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`
+with your own API key, and receives the audio. It first masks the passwords and API keys that it
+recognizes. The provider handles the text and the audio under its own policy and your plan. OpenBot
+does not save the selection or audio, add it to a chat, or send it to an agent or another server.
+Click **Stop reading** or press the shortcut again to stop.
 
 When you start **Ask about the screen**, the desktop app takes one picture of the display under
 the pointer. It finds highlights on your computer. The picture stays in memory while you select

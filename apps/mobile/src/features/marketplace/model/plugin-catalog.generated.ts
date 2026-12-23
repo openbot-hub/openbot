@@ -6419,6 +6419,41 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "monid",
+    name: "Monid",
+    tagline: "Paid web, social and company data tools",
+    description:
+      "Monid gives your agents one place to find and run data tools from many providers, such as web search, social media posts and company data. Sign in with your Monid account. Search and price checks are free. Each paid tool that an agent runs uses your Monid balance, so ask the agent for the price first. Your requests go through Monid to the provider of the tool.",
+    category: "research",
+    creatorName: "Monid",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-price", text: "Use Monid to find a tool that reads X posts and tell me its price. Do not run it." },
+      {
+        id: "prompt-posts",
+        text: "Find recent X posts about AI agents with Monid and summarize them. Tell me the price first.",
+      },
+      { id: "prompt-tools", text: "Which company data tools does Monid have, and what does each one cost?" },
+    ],
+    websiteUrl: "https://monid.ai",
+    privacyPolicyUrl: "https://monid.ai/legal/privacy",
+    termsUrl: "https://monid.ai/legal/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-monid-mcp",
+        name: "Monid",
+        description: "Search, price checks and paid runs of data tools, over Monid's MCP server with browser sign-in.",
+        server: {
+          name: "monid",
+          transport: "http",
+          url: "https://mcp.monid.ai/v1",
+          auth: [{ id: "monid-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "moomoo",
     name: "moomoo",
     tagline: "Market quotes and brokerage account",

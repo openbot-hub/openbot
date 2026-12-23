@@ -38,6 +38,7 @@ export function ServerTransferPanel(props: ServerTransferOptions & { serverId: s
         exportError={store.state.exportError}
         exportProgress={store.state.exportProgress}
         onExport={(options) => store.exportFile(options)}
+        onReloadSummary={() => store.reloadSummary()}
         historyAvailable={props.history}
         fullCopyAvailable={props.fullCopy}
         onShowExport={store.showExport}

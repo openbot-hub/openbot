@@ -88,6 +88,10 @@ export const messages = {
     "Le fournisseur n’a pas pu compacter cette discussion et réessaie. Les nouveaux messages de cette discussion attendent la fin du compactage. S’il ne se termine pas bientôt, OpenBot l’arrête et envoie vos messages.",
   "error.backend.contextCompactionFailed":
     "Le compactage de cette discussion a échoué. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent.",
+  "error.backend.contextCompactionRefused":
+    "{provider} a refusé de compacter cette discussion. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} a refusé de compacter cette discussion. Deux compactages de suite de cette discussion ont échoué, donc OpenBot ne la compacte plus automatiquement. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
   "error.backend.contextCompactionTimedOut":
     "Le compactage de cette discussion a pris trop de temps, donc OpenBot l’a arrêté. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent.",
   "error.backend.providerModelAtCapacity":
@@ -365,7 +369,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} est arrêté : ce serveur a utilisé sa limite mensuelle de crédits pour les apps Google. Un propriétaire ou un administrateur peut modifier la limite dans Paramètres du serveur > Apps Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} est arrêté : ce serveur a utilisé ses appels gratuits aux apps Google pour ce mois et n'a pas assez de crédits pour d'autres appels. De nouveaux appels gratuits seront disponibles le mois prochain. Un propriétaire ou un administrateur peut acheter des crédits dans Paramètres du serveur > Apps Google.",
+    "{service} est arrêté : ce serveur n'a pas assez de crédits pour d'autres appels aux apps Google. Un propriétaire ou un administrateur peut acheter des crédits dans Paramètres du serveur > Apps Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} est arrêté : ce serveur a utilisé ses appels gratuits aux apps Google pour ce mois et n'a pas assez de crédits pour d'autres appels. De nouveaux appels gratuits seront disponibles le mois prochain. Sur un ordinateur, un propriétaire ou un administrateur peut acheter des crédits dans Paramètres du serveur > Apps Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot ne peut pas obtenir de crédits pour les appels à {service} pour le moment. Réessayez plus tard.",
   "error.backend.googleAppsMonthlyLimit":

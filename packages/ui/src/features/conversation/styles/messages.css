@@ -17,7 +17,9 @@
 .message-entry-with-author,
 .message-author-gutter,
 .chat-visual-with-author,
-.question-prompt-with-author {
+.question-prompt-with-author,
+.virtual-chat-list[data-authors],
+.conversation-live[data-authors] {
   --message-author-face-size: var(--openbot-space-8);
   --message-author-column: calc(var(--message-author-face-size) + var(--openbot-space-1));
 }
@@ -1507,7 +1509,7 @@ button.chat-action-target:active,
   width: 100%;
   overflow: hidden;
   aspect-ratio: var(--media-generation-ratio);
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--openbot-radius-bubble);
   background: var(--openbot-bg-control);
   isolation: isolate;
 }
@@ -1523,7 +1525,7 @@ button.chat-action-target:active,
   max-width: 100%;
   overflow: hidden;
   aspect-ratio: var(--image-generation-ratio);
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--openbot-radius-bubble);
   background: var(--openbot-bg-control);
   isolation: isolate;
 }
@@ -1636,13 +1638,13 @@ button.chat-action-target:active,
   min-width: 0;
   gap: 2px;
   font-size: var(--openbot-text-md);
-  line-height: 18px;
+  line-height: var(--openbot-leading-md);
   text-align: start;
 }
 
 .media-generation-label {
   color: var(--openbot-text-primary);
-  font-weight: 550;
+  font-weight: var(--openbot-weight-semibold);
 }
 
 .media-generation-label[data-shine] {
@@ -1679,6 +1681,37 @@ button.chat-action-target:active,
   color: var(--openbot-text-muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+:is(.image-generation, .media-generation):has(> .media-generation-meta):has(.image-generation-canvas-failed) {
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-bubble);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-4);
+
+  > :is(.image-generation-stage, .media-generation-stage) {
+    width: 20px;
+    height: var(--openbot-leading-md);
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .image-generation-canvas {
+    background: transparent;
+  }
+
+  .image-generation-failure-mark {
+    width: var(--openbot-icon-md);
+    height: var(--openbot-icon-md);
+  }
+
+  .media-generation-error {
+    color: var(--openbot-text-muted);
+  }
 }
 
 .media-generation-error {

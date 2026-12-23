@@ -70,6 +70,7 @@ import {
   assignAgentSectionToolSchema,
   createSectionToolSchema,
   deleteSectionToolSchema,
+  moveSectionToolSchema,
   renameSectionToolSchema,
 } from "./agent/sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
@@ -541,8 +542,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_section",
     description:
-      "Create a sidebar section (folder) to group agents and channels. List sections first; reuse a matching one.",
+      "Create a sidebar section (folder) to group agents and channels, inside parentId if set. List sections first; reuse a matching one.",
     shape: createSectionToolSchema.shape,
+  },
+  {
+    name: "move_section",
+    description:
+      "Move a sidebar section (folder) and all it holds into parentId. Null parentId moves it to the top level.",
+    shape: moveSectionToolSchema.shape,
   },
   {
     name: "rename_section",
@@ -586,7 +593,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status (working, queued, waiting for the teammates in waitingForAgents, ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser), lastActivityAt, openWaits. Changed files are not tracked.",
+      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status, queuedMessages, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. Changed files are not tracked.",
     shape: {},
   },
   {
@@ -604,7 +611,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ANSWER_TEAMMATE_QUESTION_TOOL,
     description:
-      "Answer a question that stops a teammate that works on your request. Use the message id of the teammate's question message. answers has one string for each question, in order. Answer only what follows from the user's words or your own request; the user decides everything else.",
+      "Answer a teammate's question that OpenBot sent you, only from the user's words or your own request. answers: one string for each question, in order.",
     shape: answerTeammateQuestionToolSchema.shape,
   },
   {

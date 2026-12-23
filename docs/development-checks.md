@@ -33,7 +33,8 @@ therefore checks with TypeScript 6 without a warning.
 story with `component` and `args` gets its args in its first render with Solid 2. A newer release
 has the same fix, but its prop docgen can stop the Storybook dev server for many minutes. Before
 you upgrade, start Storybook cold and time the load of a story page; remove the patch only when it
-loads quickly. `OPENBOT_STORYBOOK_CHECK=true` turns docgen off.
+loads quickly. Docgen is off by default, because it doubles the JavaScript
+heap of the Storybook server. `OPENBOT_STORYBOOK_DOCGEN=true` turns it on.
 
 The `tsrs` version is exact and must be older than `minimumReleaseAge` in `bunfig.toml` (3 days).
 

@@ -84,7 +84,7 @@
   min-height: calc(var(--stack-row-height) + var(--stack-row-gutter));
   gap: var(--stack-row-gap);
   padding-block: 0;
-  padding-inline: calc(var(--stack-row-inset) - 1px);
+  padding-inline: var(--stack-row-inset);
 }
 
 .composer-stack :is(.task-list-title, .awaiting-replies-text, .open-waits-row-note) {
@@ -107,7 +107,7 @@
 .composer-stack .task-list-item {
   min-height: var(--stack-row-height);
   gap: var(--stack-row-gap);
-  padding-block: 0;
+  padding: 0;
 }
 
 .composer-stack .open-waits-row {
