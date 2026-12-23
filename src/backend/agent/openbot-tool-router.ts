@@ -188,6 +188,7 @@ import {
 } from "../protocol";
 import { rememberNewest } from "../remember-newest";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
+import { firstSkills } from "../skill-list-limit";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
@@ -451,6 +452,8 @@ const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const LISTED_DESCRIPTION_LENGTH = 300;
+const READ_AGENT_SKILLS = 500;
+const READ_AGENT_SKILL_DESCRIPTIONS = 200;
 
 const READ_FILE_TIMEOUT_SECONDS = 60;
 
@@ -2715,6 +2718,7 @@ export class OpenBotToolRouter {
         ? (this.#hooks.computerUseMissingPermissions?.() ?? []).map((id) => MAC_PERMISSION_NAMES[id])
         : [];
     let skills: unknown[] | undefined;
+    let skillsNotShown = 0;
     let skillsError: string | undefined;
     const loaded = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -2722,10 +2726,13 @@ export class OpenBotToolRouter {
           if (!this.#localSkillTools) throw new Error("Skill tools are unavailable.");
           return this.#localSkillTools();
         });
-        return (yield* tools.listInstalled(agent.id).pipe(toToolOperationFailed)).map((skill) => ({
+        const installed = yield* tools.listInstalled(agent.id).pipe(toToolOperationFailed);
+        const shown = firstSkills(installed, READ_AGENT_SKILLS);
+        skillsNotShown = installed.length - shown.length;
+        return shown.map((skill, index) => ({
           skillId: skill.skillId,
           name: skill.name,
-          ...(skill.description ? { description: skill.description } : {}),
+          ...(skill.description && index < READ_AGENT_SKILL_DESCRIPTIONS ? { description: skill.description } : {}),
           origin: skill.origin ?? "marketplace",
           enabled: skill.enabled !== false,
           state: skill.state,
@@ -2763,7 +2770,7 @@ export class OpenBotToolRouter {
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
-      ...(skills ? { skills } : { skillsError }),
+      ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),
       routines: this.#routines.list(agent.id).map((routine) => ({
         id: routine.id,
         name: routine.name,

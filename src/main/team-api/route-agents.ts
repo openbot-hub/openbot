@@ -78,6 +78,7 @@ import {
   readBinary,
   readJson,
   requireAgentLevel,
+  skillListForPeer,
   stringField,
 } from "./request-helpers";
 import { routeAgentConversation } from "./route-agent-conversation";
@@ -300,7 +301,8 @@ export async function routeAgents(
     }
     if (method === "GET" && action === "skills") {
       const problems = capabilities.has(SKILL_PROBLEMS_CAPABILITY);
-      return json(200, skills ? await runCauseEffect(skills.listInstalledForChatTags(agentId, { problems })) : []);
+      const installed = skills ? await runCauseEffect(skills.listInstalledForChatTags(agentId, { problems })) : [];
+      return json(200, skillListForPeer(installed, capabilities));
     }
     if (method === "PATCH" && !action) {
       const input = agentUpdate(await readJson(request), agentId);

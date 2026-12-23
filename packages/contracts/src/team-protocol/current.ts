@@ -327,6 +327,7 @@ import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "./sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "./sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "./skill-learning-v1";
 import { SKILL_LIBRARY_CAPABILITY } from "./skill-library-v1";
+import { SKILL_LONG_LISTS_CAPABILITY } from "./skill-long-lists-v1";
 import { SKILL_PROBLEMS_CAPABILITY } from "./skill-problems-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "./skills-admin-v1";
 import { SKILLS_EVENTS_CAPABILITY } from "./skills-events-v1";
@@ -669,6 +670,7 @@ export {
   SIGN_IN_RELAY_RETURN_CAPABILITY,
   SKILL_LEARNING_CAPABILITY,
   SKILL_LIBRARY_CAPABILITY,
+  SKILL_LONG_LISTS_CAPABILITY,
   SKILL_PROBLEMS_CAPABILITY,
   SKILLS_ADMIN_CAPABILITY,
   SKILLS_EVENTS_CAPABILITY,
@@ -1234,6 +1236,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [LIVE_VOICE_MODEL_CAPABILITY, V10],
   [RETENTION_CAPABILITY, V10],
   [FOLLOW_UP_CONTROLS_CAPABILITY, V10],
+  [SKILL_LONG_LISTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

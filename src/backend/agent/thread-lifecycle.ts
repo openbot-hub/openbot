@@ -33,7 +33,13 @@ import { codexSupportsNativeWait } from "../codex-command-waits";
 import type { ProviderSession } from "../database/provider-sessions";
 import { providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
-import { type HomeSkill, listHomeSkills, skillFolderNames, userSkillFolderNames } from "../home-skills";
+import {
+  type HomeSkill,
+  listHomeSkills,
+  MAX_SESSION_HOME_SKILLS,
+  skillFolderNames,
+  userSkillFolderNames,
+} from "../home-skills";
 import type { MailboxStore } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import { MCP_PROBE_TOOL_NAME_LENGTH } from "../mcp-probe";
@@ -1682,7 +1688,7 @@ export class ThreadLifecycle {
     const read = new Set<string>();
     for (const folder of descriptor.skillFolders)
       for (const name of yield* skillFolderNames(join(agent.workspacePath, folder))) read.add(name);
-    return (yield* listHomeSkills()).filter((skill) => !read.has(skill.slug));
+    return (yield* listHomeSkills(MAX_SESSION_HOME_SKILLS)).filter((skill) => !read.has(skill.slug));
   });
 
   readonly #workspaceSkills = Effect.fn("ThreadLifecycle.workspaceSkills")(function* (
