@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "server.connection.planEnded": "{name} 的套餐已到期",
   "server.connection.wakeFailed": "{name} 启动失败",
   "server.connection.startTimeout": "{name} 未能按时启动",
@@ -28,6 +29,7 @@ export const messages = {
   "server.connection.panelsFailed": "部分工作区面板无法加载。请重试。",
   "server.connection.retry": "再试一次",
   "server.connection.manage": "前往设置",
+  "server.connection.switchAccount": "切换账户",
   "server.connection.restored": "与 {name} 的连接已恢复",
   "server.connection.details": "查看详情",
   "server.status.steps": "连接过程",
@@ -504,13 +506,23 @@ export const messages = {
   "server.settings.hostKeyChanged": "上次更改",
   "server.settings.hostKeyChangedDescription": "{date}。之前的密钥和新密钥都为这次更改签了名。",
   "server.settings.hostKeyOwnerOnly": "只有所有者可以更改服务器密钥。",
+  "server.settings.newServerTitle": "设为新服务器",
+  "server.settings.newServerDescription":
+    "如果这台电脑是从另一台电脑复制而来（例如使用迁移助理），并且两台电脑看不到对方的服务器，请使用此项。",
+  "server.settings.newServerAction": "设为新服务器",
+  "server.settings.newServerConfirmTitle": "将这台电脑设为新服务器？",
+  "server.settings.newServerConfirmDescription":
+    "这台电脑会获得新的服务器身份。它的智能体、聊天和文件保留在这里。旧服务器及其成员、邀请、点数、已上线的站点、webhook 链接、与其他服务器的链接以及 Slack、Discord 和 Telegram 连接保留在另一台电脑上。请在新服务器上重新邀请成员、重新发布站点，并重新连接服务器和聊天应用。",
+  "server.settings.newServerDone": "这台电脑现在是新服务器",
   "server.settings.removeTitle": "移除此服务器",
   "server.settings.removeDescription": "从账号服务中为所有成员移除此服务器。当它所在的电脑不再可用时使用。",
   "server.settings.removeConfirmTitle": "要移除 {name} 吗？",
   "server.settings.removeConfirmDescription":
-    "这会从账号服务中为所有成员移除该服务器，并结束远程访问。其所在电脑上的文件和聊天保持不变。要再次使用，请在那台电脑上重新注册。",
+    "这会在你的所有设备上为所有成员从你的账号中移除该服务器，并结束远程访问。其所在电脑上的文件和对话保持不变。要再次使用，请在那台电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。如果那台电脑没有 OpenBot 窗口，请在其上运行 openbot mobile-connect。其他成员需要新的邀请。",
   "server.settings.removing": "移除中…",
   "server.settings.removedTitle": "{name} 已移除",
+  "server.settings.removedDescription":
+    "要再次使用，请在其所在电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。如果那台电脑没有 OpenBot 窗口，请在其上运行 openbot mobile-connect。",
   "server.settings.leaveTitle": "退出服务器",
   "server.settings.leaveDescription": "把此服务器从你的服务器列表中移除。服务器及其他成员不受影响。",
   "server.settings.leaveConfirmTitle": "退出 {name}？",

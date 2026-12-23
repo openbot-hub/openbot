@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
   "server.connection.planEnded": "Тариф для {name} закончился",
   "server.connection.wakeFailed": "Не удалось запустить {name}",
   "server.connection.startTimeout": "{name} не запустился вовремя",
@@ -32,6 +33,7 @@ export const messages = {
   "server.connection.panelsFailed": "Не удалось загрузить некоторые панели рабочего пространства. Повторите попытку.",
   "server.connection.retry": "Повторить",
   "server.connection.manage": "Открыть настройки",
+  "server.connection.switchAccount": "Сменить аккаунт",
   "server.connection.restored": "Подключение к {name} восстановлено",
   "server.connection.details": "Подробности",
 
@@ -532,14 +534,24 @@ export const messages = {
   "server.settings.hostKeyChanged": "Последнее изменение",
   "server.settings.hostKeyChangedDescription": "{date}. Предыдущий и новый ключи подписали это изменение.",
   "server.settings.hostKeyOwnerOnly": "Сменить ключ сервера может только владелец.",
+  "server.settings.newServerTitle": "Сделать новым сервером",
+  "server.settings.newServerDescription":
+    "Используйте это, если этот компьютер скопирован с другого компьютера, например Ассистентом миграции, и два компьютера не видят серверы друг друга.",
+  "server.settings.newServerAction": "Новый сервер",
+  "server.settings.newServerConfirmTitle": "Сделать этот компьютер новым сервером?",
+  "server.settings.newServerConfirmDescription":
+    "Этот компьютер получит новую идентификацию сервера. Его агенты, чаты и файлы останутся здесь. Старый сервер останется на другом компьютере вместе с участниками, приглашениями, кредитами, размещёнными сайтами, ссылками вебхуков, связями с другими серверами и подключениями к Slack, Discord и Telegram. На новом сервере снова пригласите людей, разместите сайты и подключите серверы и чат-приложения.",
+  "server.settings.newServerDone": "Этот компьютер теперь новый сервер",
   "server.settings.removeTitle": "Удалить сервер",
   "server.settings.removeDescription":
     "Удалить этот сервер из сервиса аккаунтов для всех участников. Используйте, когда его компьютер больше недоступен.",
   "server.settings.removeConfirmTitle": "Удалить {name}?",
   "server.settings.removeConfirmDescription":
-    "Сервер будет удалён из сервиса аккаунтов для всех участников, удалённый доступ прекратится. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, зарегистрируйте его с того компьютера.",
+    "Сервер будет удалён из вашего аккаунта на всех ваших устройствах и для всех участников, удалённый доступ прекратится. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, включите «Сделать этот сервер публичным» в разделе Параметры сервера > Участники в приложении OpenBot на том компьютере. Если на том компьютере нет окна OpenBot, запустите на нём openbot mobile-connect. Другим участникам понадобится новое приглашение.",
   "server.settings.removing": "Удаление…",
   "server.settings.removedTitle": "{name} удалён",
+  "server.settings.removedDescription":
+    "Чтобы снова использовать сервер, включите «Сделать этот сервер публичным» в разделе Параметры сервера > Участники в приложении OpenBot на его компьютере. Если на том компьютере нет окна OpenBot, запустите на нём openbot mobile-connect.",
   "server.settings.leaveTitle": "Выйти с сервера",
   "server.settings.leaveDescription":
     "Убрать этот сервер из вашего списка. Сам сервер и его остальные участники остаются.",

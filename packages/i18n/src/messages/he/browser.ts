@@ -76,6 +76,10 @@ export const messages = {
   "browser.liveView.dialog.page": "הודעה מהדף",
   "browser.liveView.dialog.waiting": "הדף ממתין לתשובה שלך.",
   "browser.liveView.dialog.ok": "אישור",
+  "browser.liveView.files.site": "העלאה אל {site}",
+  "browser.liveView.files.page": "העלאה לדף הזה",
+  "browser.liveView.files.choose": "בחירה מהמחשב הזה…",
+  "browser.liveView.files.failed": "לא ניתן היה להוסיף את הקבצים לדף הזה. נסו שוב.",
   "browser.previews.label": "תצוגות מקדימות של הדפדפן",
   "browser.previews.resize": "שינוי גודל הלוח הימני",
   "browser.previews.empty": "אין לשוניות דפדפן",
@@ -272,7 +276,11 @@ export const messages = {
   "browser.location.block": "חסימה",
   "browser.location.allow": "אישור",
   "browser.location.allowAlways": "לאפשר תמיד",
-  "browser.location.unavailable": "לא ניתן לקבל את המיקום של המכשיר הזה.",
+  "browser.location.retry": "לא ניתן לקבל את המיקום של המכשיר הזה. יש ללחוץ על אישור כדי לנסות שוב, או על חסימה.",
+  "browser.location.denied":
+    "המכשיר הזה לא שיתף את המיקום שלו. יש להפעיל את המיקום עבור OpenBot בהגדרות של המכשיר או הדפדפן, ואז ללחוץ שוב על אישור. כדי לעצור את הבקשה, יש ללחוץ על חסימה.",
+  "browser.location.deniedMac":
+    "ה-Mac הזה לא שיתף את המיקום שלו. יש לפתוח את הגדרות המערכת > פרטיות ואבטחה > שירותי מיקום, להפעיל את שירותי המיקום ואת OpenBot, ואז ללחוץ שוב על אישור. כדי לעצור את הבקשה, יש ללחוץ על חסימה.",
   "browser.location.answerFailed": "לא ניתן להשיב לבקשת המיקום.",
   "browser.elementNotes.pick": "הוספת הערות לרכיבים",
   "browser.elementNotes.list": "הערות על רכיבי הדף",

@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "이 OpenBot은 아직 설정되지 않았어요.",
   "error.team.keyRotationMissing": "대기 중인 서버 키 변경이 없어요.",
   "error.team.serverNotActive": "이 서버는 더 이상 로그인한 계정의 활성 서버가 아니에요.",
+  "error.team.newServerHasWallet":
+    "여기에 연결된 암호화폐 지갑은 이전 서버에서만 사용할 수 있어요. 필요한 자금을 옮기고 Vault에서 지갑 연결 해제를 선택한 다음 다시 시도하세요.",
   "error.team.logoInvalid": "512 KB 이하의 올바른 PNG, JPEG 또는 WebP 이미지를 선택해 주세요.",
   "error.team.ownerMembershipConflict": "컨트롤 플레인의 소유자 멤버십이 이 호스트와 충돌해요.",
   "error.team.ownerIdentityMismatch": "컨트롤 플레인의 소유자 ID가 이 호스트와 일치하지 않아요.",
@@ -41,6 +43,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "계정 아바타 URL이 올바르지 않아요.",
   "error.team.serverNameLength": "서버 이름은 {min}자에서 {max}자 사이여야 해요.",
   "error.team.serverNameHostname": "서버 이름으로 올바른 공개 호스트 이름을 만들 수 있어야 해요.",
+  "error.team.serverNameControlCharacters": "서버 이름에서 줄바꿈과 제어 문자를 제거해 주세요.",
   "error.team.usernameInvalid": "사용자 이름은 영문자, 숫자, 점, 대시, 밑줄로 이루어진 3~32자여야 해요.",
   "error.team.passwordLength": "비밀번호는 12~256자여야 해요.",
   "error.team.bindFailed": "팀 API를 바인딩할 수 없어요.",
@@ -49,6 +52,10 @@ export const messages = {
   "error.team.agentNotFound": "에이전트를 찾을 수 없어요.",
   "error.team.routeNotFound": "경로를 찾을 수 없어요.",
   "error.team.requestFailed": "요청에 실패했어요.",
+  "error.team.browserPageNotOpened":
+    "서버의 브라우저에서 이 페이지를 열지 못했어요. 서버에서 이 주소가 열리는지 확인하세요.",
+  "error.team.browserProfileProxyFailed":
+    "이 브라우저 프로필의 프록시가 응답하지 않거나 로그인을 거부해 페이지를 열지 못했어요. 소유자나 관리자가 프록시를 확인할 수 있어요.",
   "error.team.tooManySignInAttempts": "로그인 시도가 너무 많아요. 나중에 다시 시도해 주세요.",
   "error.team.newAddressSignInLimit":
     "이 이메일 주소에는 아직 OpenBot 계정이 없어서 로그인 코드를 몇 번만 받을 수 있어요. 나중에 다시 시도하세요.",
@@ -153,6 +160,7 @@ export const messages = {
   "error.team.localServersUnsupported": "이 연결은 이 컴퓨터의 서버를 지원하지 않습니다.",
   "error.team.routineResultsUnsupported": "이 연결에서는 루틴 결과 전송 위치를 지원하지 않아요.",
   "error.team.agentMemoryLimitUnsupported": "이 연결에서는 에이전트 메모리 한도를 지원하지 않아요.",
+  "error.team.retentionUnsupported": "이 연결에서는 데이터 보존 설정을 지원하지 않아요.",
   "error.team.agentMemoryArchiveUnsupported": "이 서버는 메모리를 보관할 수 없어요. 서버를 업데이트하세요.",
   "error.team.agentFoldersUnsupported": "이 연결에서는 에이전트 폴더를 지원하지 않아요.",
   "error.team.channelFoldersUnsupported": "이 연결에서는 채널 폴더를 지원하지 않아요.",

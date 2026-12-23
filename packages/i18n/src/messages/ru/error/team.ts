@@ -12,6 +12,8 @@ export const messages = {
   "error.team.notConfigured": "Этот OpenBot ещё не настроен.",
   "error.team.keyRotationMissing": "Нет ожидающей смены ключа сервера.",
   "error.team.serverNotActive": "Для текущей учётной записи этот сервер больше не активен.",
+  "error.team.newServerHasWallet":
+    "Подключённым здесь криптокошельком может пользоваться только старый сервер. Переведите нужные средства, выберите «Отключить кошелёк» в Vault и повторите попытку.",
   "error.team.logoInvalid": "Выберите допустимое изображение PNG, JPEG или WebP размером до 512 КБ.",
   "error.team.ownerMembershipConflict": "Членство владельца в плоскости управления конфликтует с этим хостом.",
   "error.team.ownerIdentityMismatch": "Идентификатор владельца в плоскости управления не соответствует этому хосту.",
@@ -43,6 +45,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL аватара аккаунта недопустим.",
   "error.team.serverNameLength": "Имя сервера должно содержать от {min} до {max} символов.",
   "error.team.serverNameHostname": "Из имени сервера должно получаться допустимое публичное имя хоста.",
+  "error.team.serverNameControlCharacters": "Удалите из имени сервера переносы строк и управляющие символы.",
   "error.team.usernameInvalid":
     "Имя пользователя: от 3 до 32 символов, допускаются буквы, цифры, точки, дефисы и подчёркивания.",
   "error.team.passwordLength": "Длина пароля: от 12 до 256 символов.",
@@ -52,6 +55,10 @@ export const messages = {
   "error.team.agentNotFound": "Такого агента нет.",
   "error.team.routeNotFound": "Такого маршрута нет.",
   "error.team.requestFailed": "Запрос не выполнен.",
+  "error.team.browserPageNotOpened":
+    "Браузер на сервере не смог открыть эту страницу. Проверьте, что адрес работает на сервере.",
+  "error.team.browserProfileProxyFailed":
+    "Страница не открылась, потому что прокси этого профиля браузера не отвечает или отклонил вход. Владелец или администратор может проверить прокси.",
   "error.team.tooManySignInAttempts": "Слишком много попыток входа. Повторите попытку позже.",
   "error.team.newAddressSignInLimit":
     "У этого адреса эл. почты ещё нет аккаунта OpenBot, поэтому он получает только несколько кодов входа. Попробуйте позже.",
@@ -157,6 +164,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Это подключение не поддерживает серверы на этом компьютере.",
   "error.team.routineResultsUnsupported": "Это подключение не поддерживает места отправки рутин.",
   "error.team.agentMemoryLimitUnsupported": "Это подключение не поддерживает лимит памяти агентов.",
+  "error.team.retentionUnsupported": "Это подключение не поддерживает настройки хранения данных.",
   "error.team.agentMemoryArchiveUnsupported": "Этот сервер не может архивировать записи памяти. Обновите сервер.",
   "error.team.agentFoldersUnsupported": "Это подключение не поддерживает папки агентов.",
   "error.team.channelFoldersUnsupported": "Это подключение не поддерживает папки каналов.",

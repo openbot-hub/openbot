@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
   "server.connection.planEnded": "O plano de {name} terminou",
   "server.connection.wakeFailed": "Não foi possível iniciar {name}",
   "server.connection.startTimeout": "{name} não iniciou a tempo",
@@ -31,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "Alguns painéis do espaço de trabalho não puderam ser carregados. Tente de novo.",
   "server.connection.retry": "Repetir",
   "server.connection.manage": "Abrir configurações",
+  "server.connection.switchAccount": "Trocar conta",
   "server.connection.restored": "Conexão com {name} restaurada",
   "server.connection.details": "Detalhes",
 
@@ -520,14 +522,24 @@ export const messages = {
   "server.settings.hostKeyChanged": "Última alteração",
   "server.settings.hostKeyChangedDescription": "{date}. A chave anterior e a chave nova assinaram esta alteração.",
   "server.settings.hostKeyOwnerOnly": "Só o proprietário pode alterar a chave do servidor.",
+  "server.settings.newServerTitle": "Transformar em um novo servidor",
+  "server.settings.newServerDescription":
+    "Use isto quando este computador foi copiado de outro computador, por exemplo com o Assistente de Migração, e os dois computadores não veem o servidor um do outro.",
+  "server.settings.newServerAction": "Novo servidor",
+  "server.settings.newServerConfirmTitle": "Transformar este computador em um novo servidor?",
+  "server.settings.newServerConfirmDescription":
+    "Este computador recebe uma nova identidade de servidor. Os agentes, chats e arquivos dele ficam aqui. O servidor antigo fica no outro computador com os membros, convites, créditos, sites no ar, links de webhook, vínculos com outros servidores e conexões com Slack, Discord e Telegram. No novo servidor, convide as pessoas, publique os sites e conecte os servidores e os apps de chat de novo.",
+  "server.settings.newServerDone": "Este computador agora é um novo servidor",
   "server.settings.removeTitle": "Remover servidor",
   "server.settings.removeDescription":
     "Remova este servidor do serviço de contas para todos os membros. Use quando o computador dele não estiver mais disponível.",
   "server.settings.removeConfirmTitle": "Remover {name}?",
   "server.settings.removeConfirmDescription":
-    "Isto remove o servidor do serviço de contas para todos os membros e encerra o acesso remoto. Os arquivos e chats no computador dele continuam intactos. Para usá-lo de novo, registre-o naquele computador.",
+    "Isto remove o servidor da sua conta em todos os seus dispositivos e para todos os membros, e encerra o acesso remoto. Os arquivos e chats no computador dele continuam intactos. Para usá-lo de novo, ative “Tornar este servidor público” em Configurações de servidor > Membros no app OpenBot naquele computador. Se aquele computador não tiver uma janela do OpenBot, execute openbot mobile-connect nele. Os outros membros precisam de um novo convite.",
   "server.settings.removing": "Removendo…",
   "server.settings.removedTitle": "{name} removido",
+  "server.settings.removedDescription":
+    "Para usá-lo de novo, ative “Tornar este servidor público” em Configurações de servidor > Membros no app OpenBot no computador dele. Se aquele computador não tiver uma janela do OpenBot, execute openbot mobile-connect nele.",
   "server.settings.leaveTitle": "Deixar o servidor",
   "server.settings.leaveDescription":
     "Remove este servidor da sua lista de servidores. O servidor e os outros membros continuam.",
