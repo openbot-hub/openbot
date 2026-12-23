@@ -1544,10 +1544,13 @@ export class MailboxStore {
     return [...new Set(turnIds)];
   }
 
-  laneQueuedIds(agentId: string, taskId: string | null): string[] {
+  laneQueuedIds(agentId: string, taskId: string | null, withContinuations = false): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
-      .filter((delivery) => !waitsForPlanContinuation(delivery) && this.#laneOf(delivery, messages) === taskId)
+      .filter(
+        (delivery) =>
+          (withContinuations || !waitsForPlanContinuation(delivery)) && this.#laneOf(delivery, messages) === taskId,
+      )
       .map((delivery) => delivery.id);
   }
 

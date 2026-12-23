@@ -24,6 +24,7 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const BACKGROUND = "START-BACKGROUND-WORK";
 const HOLD = "HOLD-TURN-OPEN";
 const FOLLOW_UP = "FOLLOW-UP-";
+const CONTINUATION = "OpenBot note, not a message from the user. Your last turn ended before the next step";
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -113,7 +114,11 @@ process.stdin.on("data", (chunk) => {
         session_id: sessionId, uuid: randomUUID() });
       answer("The build runs in the background.");
       log({ event: "background-started" });
-    } else answer("Done.");
+    } else if (content.startsWith(${JSON.stringify(CONTINUATION)})) {
+      log({ event: "continued" });
+      answer("Done.");
+    } else if (followUps.includes("${FOLLOW_UP}2")) answer("Now I will run the tests.");
+    else answer("Done.");
   }
 });
 process.stdin.on("end", exit);
@@ -226,7 +231,15 @@ const browser: AgentBrowserHost = {
 interface ProcessEntry {
   pid: number;
   at: number;
-  event: "start" | "exit" | "prompt" | "background-started" | "wake-ended" | "hold-started" | "hold-ended";
+  event:
+    | "start"
+    | "exit"
+    | "prompt"
+    | "background-started"
+    | "wake-ended"
+    | "hold-started"
+    | "hold-ended"
+    | "continued";
   followUps?: string[];
 }
 
@@ -339,8 +352,10 @@ try {
   writeFileSync(join(root, `finish-${builder.pid}`), "");
   await waitFor("the task's wake turn to end", () => count("wake-ended") >= 1);
   await waitFor("both follow-ups to reach the task", () => deliveredFollowUps().length >= 2);
-  step("the follow-ups start after the task's own wake turn, oldest first", () => {
+  await waitFor("the unfinished follow-up to continue", () => count("continued") >= 1);
+  step("the follow-ups start after the task's own wake turn, oldest first, and an unfinished one continues", () => {
     assert.deepEqual(deliveredFollowUps(), [`${FOLLOW_UP}1`, `${FOLLOW_UP}2`]);
+    assert.equal(count("continued"), 1);
     assert.equal(count("hold-ended"), 0, "The other tasks ended before the follow-ups started.");
     return deliveredFollowUps();
   });

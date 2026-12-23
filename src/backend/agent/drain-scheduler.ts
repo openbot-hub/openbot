@@ -541,7 +541,7 @@ export class DrainScheduler {
 
   taskTurnEnded(agentId: string, taskId: string, selfStarted: boolean): void {
     const key = laneKey({ agentId, taskId });
-    const queued = this.#mailbox.laneQueuedIds(agentId, taskId);
+    const queued = this.#mailbox.laneQueuedIds(agentId, taskId, true);
     const pass = selfStarted ? queued : queued.filter((id) => this.#taskTurnPasses.get(key)?.has(id));
     if (pass.length > 0) this.#taskTurnPasses.set(key, new Set(pass));
     else this.#taskTurnPasses.delete(key);
