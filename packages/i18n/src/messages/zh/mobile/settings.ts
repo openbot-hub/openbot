@@ -586,6 +586,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "自动",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI 会在你的下一次语音对话中使用此声音。选择“自动”时由 OpenAI 选择声音。在“语音对话”中有自己声音的智能体会使用该声音。",
+  "mobile.settings.voice.gptLive.model": "模型",
+  "mobile.settings.voice.gptLive.modelAutomatic": "自动",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "从下一次语音对话开始生效。“自动”会保留标准模型。使用旧版 OpenBot 的服务器也会使用标准模型。",
   "mobile.settings.voice.gptLive.serversTitle": "服务器",
   "mobile.settings.voice.gptLive.serversFooter":
     "点按需要登录的服务器，即可将 Codex 连接到 ChatGPT 账户。只有所有者或管理员能看到服务器的登录状态。",

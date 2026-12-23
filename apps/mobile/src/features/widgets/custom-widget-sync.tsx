@@ -286,7 +286,11 @@ export function CustomWidgetSync({
     if (locked) return;
     const pending = new Map([...built.requests].filter(([name]) => !triedArt.current.has(name)));
     if (pending.size === 0) {
-      if (built.requests.size === 0 && serversReady && savedLoaded) keepCustomWidgetArt(kit.dir, built.used);
+      if (built.requests.size > 0 || !serversReady || !savedLoaded) return;
+      const removed = keepCustomWidgetArt(kit.dir, built.used);
+      if (removed.length === 0) return;
+      for (const name of removed) triedArt.current.delete(name);
+      setFiles(customWidgetFiles(kit.dir));
       return;
     }
     for (const name of pending.keys()) triedArt.current.add(name);

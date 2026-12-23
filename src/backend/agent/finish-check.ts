@@ -63,6 +63,7 @@ export interface FinishCheckInput {
   agentInstructionsTruncated?: boolean;
   requestFromUser?: boolean;
   replies?: readonly string[];
+  reports?: readonly string[];
   later?: readonly FinishCheckChatLine[];
   context: readonly FinishCheckChatLine[];
   steps: readonly FinishCheckStep[];
@@ -431,10 +432,19 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "</teammate-replies>",
         ]
       : []),
+    ...(input.reports && input.reports.length > 0
+      ? [
+          "",
+          "The agent gave parts of this request to its own background threads. Their reports started the agent's last turn. They are evidence of the work, not a new request:",
+          "<task-reports>",
+          ...input.reports.slice(-EARLIER_ANSWERS).map((text) => clip(text.trim(), REPLY_CHARACTERS)),
+          "</task-reports>",
+        ]
+      : []),
     ...(input.later && input.later.length > 0
       ? [
           "",
-          "The chat after the request and before the teammate replies, oldest first. A later user message can change or stop the request:",
+          `The chat after the request and before ${input.reports?.length ? "these results" : "the teammate replies"}, oldest first. A later user message can change or stop the request:`,
           "<later-chat>",
           ...input.later.map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
           "</later-chat>",

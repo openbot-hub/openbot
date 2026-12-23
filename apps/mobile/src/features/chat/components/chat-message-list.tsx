@@ -168,6 +168,8 @@ import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
 import { useBackdropReplyFill, useChatBackdropBase } from "./chat-backdrop-layer";
 import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
+import { DashboardPageLinkContext, useDashboardPageOpener } from "./chat-dashboard-links";
+import { ChatDashboardPageCard } from "./chat-dashboard-page-card";
 import { ChatFileActionsContext, type OpenMessageFile, useMessageFileOpener } from "./chat-file-actions";
 import { ChatImageGallery } from "./chat-image-gallery";
 import { ChatImageGeneration, imageGenerationStatus } from "./chat-image-generation";
@@ -1026,6 +1028,8 @@ const MessageRow = memo(function MessageRow({
         action={message.action}
         name={message.name}
       />
+    ) : message.kind === "dashboard-page" ? (
+      <ChatDashboardPageCard key={message.id} action={message.action} pageId={message.pageId} title={message.title} />
     ) : message.kind === "skill" ? (
       <SkillEventRow key={message.id} message={message} />
     ) : message.kind === "site" ? (
@@ -2827,6 +2831,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     };
   };
   const openTaggedTab = useTaggedTabOpener(target.serverId);
+  const openDashboardPage = useDashboardPageOpener(target.serverId);
   const activityRows = useActivityPresence(
     (activities?.length ? activities : [activity]).flatMap((entry) => activitySpec(entry) ?? []),
     motion.sendSettling,
@@ -3086,33 +3091,35 @@ export const ChatMessageList = memo(function ChatMessageList({
       <ChatSolidSurfaceProvider surface={solidBubbleSurface}>
         <ChatImageViewerProvider serverId={target.serverId} images={images}>
           <ChatTagActionsContext value={openTaggedTab}>
-            <HistoryShownContext value={historyState !== "ready" || motion.historyVisible}>
-              <RoutineGroupsContext value={routineGroupsState}>
-                <KeptOpenContext value={replySession.keptOpen}>
-                  <ArrivalEntrancesContext value={entrances}>
-                    <RowContext value={rowContext}>
-                      <ChatSwipeGestureContext value={swipeGesture ?? null}>
-                        <ChatTimeRevealContext value={timeReveal}>
-                          <ChatTimesMountedContext value={timesMounted}>
-                            <ListHeaderContext value={listHeader}>
-                              <ListFooterContext value={listFooter}>
-                                <RoutineOpenContext value={routineChat}>
-                                  <ChatEventActionsContext value={eventActions}>
-                                    <SkillSuggestionReplyContext value={skillSuggestionReply}>
-                                      <PreviewListContext value={listRef}>{list}</PreviewListContext>
-                                    </SkillSuggestionReplyContext>
-                                  </ChatEventActionsContext>
-                                </RoutineOpenContext>
-                              </ListFooterContext>
-                            </ListHeaderContext>
-                          </ChatTimesMountedContext>
-                        </ChatTimeRevealContext>
-                      </ChatSwipeGestureContext>
-                    </RowContext>
-                  </ArrivalEntrancesContext>
-                </KeptOpenContext>
-              </RoutineGroupsContext>
-            </HistoryShownContext>
+            <DashboardPageLinkContext value={openDashboardPage}>
+              <HistoryShownContext value={historyState !== "ready" || motion.historyVisible}>
+                <RoutineGroupsContext value={routineGroupsState}>
+                  <KeptOpenContext value={replySession.keptOpen}>
+                    <ArrivalEntrancesContext value={entrances}>
+                      <RowContext value={rowContext}>
+                        <ChatSwipeGestureContext value={swipeGesture ?? null}>
+                          <ChatTimeRevealContext value={timeReveal}>
+                            <ChatTimesMountedContext value={timesMounted}>
+                              <ListHeaderContext value={listHeader}>
+                                <ListFooterContext value={listFooter}>
+                                  <RoutineOpenContext value={routineChat}>
+                                    <ChatEventActionsContext value={eventActions}>
+                                      <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                        <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                      </SkillSuggestionReplyContext>
+                                    </ChatEventActionsContext>
+                                  </RoutineOpenContext>
+                                </ListFooterContext>
+                              </ListHeaderContext>
+                            </ChatTimesMountedContext>
+                          </ChatTimeRevealContext>
+                        </ChatSwipeGestureContext>
+                      </RowContext>
+                    </ArrivalEntrancesContext>
+                  </KeptOpenContext>
+                </RoutineGroupsContext>
+              </HistoryShownContext>
+            </DashboardPageLinkContext>
           </ChatTagActionsContext>
         </ChatImageViewerProvider>
       </ChatSolidSurfaceProvider>

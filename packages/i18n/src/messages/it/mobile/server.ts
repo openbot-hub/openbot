@@ -2101,6 +2101,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Aggiorna la scheda della dashboard «{title}» (ID {id}) con dati attuali.",
   "mobile.server.dashboard.changeFailed": "La modifica alla dashboard non è stata salvata.",
   "mobile.server.dashboard.tryAgain": "Riprova.",
+  "mobile.server.dashboard.dataTable": "Tabella di dati",
+  "mobile.server.dashboard.pageStatic":
+    "Mostrata senza script e contenuti remoti, perché i contenuti remoti sono disattivati su questo server.",
+  "mobile.server.dashboard.quote": "Cita",
   "mobile.server.providers.updateAllFailedTitle": "Alcuni aggiornamenti non sono partiti",
   "mobile.server.route.googleApps": "App Google",
   "mobile.server.googleApps.unsupported":
