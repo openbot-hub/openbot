@@ -85,7 +85,7 @@ export const AGENT_DATABASE_LIMITS = {
   statementDeadlineMs: 5_000,
   writeDeadlineMs: 30_000,
   hostStartDeadlineMs: 15_000,
-  indexCheckDeadlineMs: 60_000,
+  indexCheckDeadlineMs: 20_000,
   hostStartRetryDelayMs: 30_000,
   maxHostStartRetryDelayMs: 300_000,
   queueWaitMs: 50_000,

@@ -438,35 +438,36 @@ await check("Damaged pages outside the indexes: the check process names no index
   const middle = Math.floor(statSync(path).size / PAGE_BYTES / 2);
   writeSync(file, Buffer.alloc(PAGE_BYTES * 4, 0x5a), 0, PAGE_BYTES * 4, middle * PAGE_BYTES);
   closeSync(file);
-  assert.equal(await Effect.runPromise(findDamagedIndexesInHost(path)), null);
+  assert.deepEqual(await Effect.runPromise(findDamagedIndexesInHost(path)), []);
 });
 
-await check("A check that does not end: the process is stopped at the deadline", async () => {
-  const work = await damagedWorkspace("slow-check", [DAMAGE_RECORD_INDEX]);
-  const silentHost = join(root, "silent-host.cjs");
-  writeFileSync(
-    silentHost,
-    'process.stdout.write(JSON.stringify({ kind: "ready" }) + "\\n"); process.stdin.once("data", () => { for (;;); });',
-  );
-  const { indexCheckDeadlineMs } = AGENT_DATABASE_LIMITS;
-  hostEntry = silentHost;
-  Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs: SHORT_CHECK_DEADLINE_MS });
-  try {
-    assert.equal(await deleteAgent(work.host, work.one.id), DAMAGED_TEXT);
-    const child = databaseHosts.at(-1);
-    assert.ok(child);
-    if (child.signalCode === null) await new Promise((done) => child.once("exit", done));
-    assert.equal(child.signalCode, "SIGKILL");
-    assert.ok(listed(work.host, work.one.id));
-  } finally {
-    hostEntry = DATABASE_HOST;
-    Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs });
+await check(
+  "A check that does not end: the process is stopped at the deadline, and a later delete repairs",
+  async () => {
+    const work = await damagedWorkspace("slow-check", [DAMAGE_RECORD_INDEX]);
+    const silentHost = join(root, "silent-host.cjs");
+    writeFileSync(
+      silentHost,
+      'process.stdout.write(JSON.stringify({ kind: "ready" }) + "\\n"); process.stdin.once("data", () => { for (;;); });',
+    );
+    const { indexCheckDeadlineMs } = AGENT_DATABASE_LIMITS;
+    hostEntry = silentHost;
+    Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs: SHORT_CHECK_DEADLINE_MS });
+    try {
+      assert.equal(await deleteAgent(work.host, work.one.id), DAMAGED_TEXT);
+      const child = databaseHosts.at(-1);
+      assert.ok(child);
+      if (child.signalCode === null) await new Promise((done) => child.once("exit", done));
+      assert.equal(child.signalCode, "SIGKILL");
+      assert.ok(listed(work.host, work.one.id));
+    } finally {
+      hostEntry = DATABASE_HOST;
+      Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs });
+    }
+    assert.equal(await deleteAgent(work.host, work.one.id), "deleted", "The same app run can repair the database.");
     await work.host.stop();
-  }
-  const next = await startHost("slow-check");
-  assert.equal(await deleteAgent(next, work.one.id), "deleted", "The next app run can repair the database.");
-  await next.stop();
-});
+  },
+);
 
 await check("The new text shows in each language", async () => {
   const { TRANSLATED_LOCALES } = await import("@openbot/i18n/locale");

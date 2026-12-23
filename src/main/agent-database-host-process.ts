@@ -67,7 +67,8 @@ export function findDamagedIndexesInHost(databasePath: string): Effect.Effect<re
       if (response === null) return null;
       if (response.ok) return response.result.rows.map((row) => String(row[0]));
       logger.warn("The database check process found no index damage that it can name.", response.failure);
-      return null;
+      const { sqliteCode } = response.failure;
+      return sqliteCode === undefined || isDamagedDatabaseCode(sqliteCode) ? [] : null;
     }),
   );
 }

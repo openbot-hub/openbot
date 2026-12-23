@@ -40,7 +40,7 @@ export class IndexRepair {
     return (this.#findDamagedIndexes?.(this.#core.path) ?? Effect.succeed(null)).pipe(
       Effect.map((indexes) => {
         const result = this.#rebuild(indexes ?? []);
-        this.#result = { ...result, earlier: true };
+        if (indexes !== null) this.#result = { ...result, earlier: true };
         return result;
       }),
     );
