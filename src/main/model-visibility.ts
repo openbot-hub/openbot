@@ -19,6 +19,7 @@ import {
   isCustomProviderMaxOutput,
   OPENCODE_RECOMMENDED_FREE_MODELS,
   savedCustomModelId,
+  savedReturns,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Clock, Effect, Result, Semaphore } from "effect";
@@ -365,7 +366,7 @@ function modelsInUse(agents: readonly AgentSummary[]): Set<ModelKey> {
   const keys = new Set<ModelKey>();
   for (const agent of agents) {
     keys.add(modelKey(agent.provider, agent.model));
-    for (const choice of [agent.usageLimitReturn, agent.pendingRuntime, ...(agent.backupModels?.order ?? [])])
+    for (const choice of [...savedReturns(agent), agent.pendingRuntime, ...(agent.backupModels?.order ?? [])])
       if (choice) keys.add(modelKey(choice.provider, choice.model));
   }
   return keys;

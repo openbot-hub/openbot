@@ -159,6 +159,12 @@ export interface AgentUsageLimitReturn extends AgentModelChoice {
   cause?: string | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
+  replacements?: AgentUsageLimitReturn[] | undefined;
+}
+
+export function savedReturns(agent: { usageLimitReturn?: AgentUsageLimitReturn | undefined }): AgentUsageLimitReturn[] {
+  const first = agent.usageLimitReturn;
+  return first ? [first, ...(first.replacements ?? [])] : [];
 }
 
 export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimitReturn {
@@ -168,7 +174,9 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
     isReasoningEffort(value.reasoningEffort) &&
     (value.cause === undefined || isString(value.cause)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
-    (value.ultrafast === undefined || isBoolean(value.ultrafast))
+    (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
+    (value.replacements === undefined ||
+      (Array.isArray(value.replacements) && value.replacements.every(isAgentUsageLimitReturn)))
   );
 }
 

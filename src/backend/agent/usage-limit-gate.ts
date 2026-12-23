@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { type AgentEvent, type AgentRuntimeSnapshot, savedReturns } from "@openbot/contracts/ipc";
 import type { CauseCode } from "@openbot/telemetry";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -804,9 +804,10 @@ export class UsageLimitGate {
     for (const [agentId, tryKey] of this.#tries)
       if (tryKey.startsWith(account) && !this.#limits.has(tryKey)) this.#tries.delete(agentId);
     for (const agent of this.#store.list()) {
-      const returnTo = agent.usageLimitReturn;
-      if (returnTo?.provider === failure.provider && accountOf(returnTo) === failure.accountId)
-        this.#hooks.scheduleDrain(agent.id);
+      const waitsForAccount = savedReturns(agent).some(
+        (saved) => saved.provider === failure.provider && accountOf(saved) === failure.accountId,
+      );
+      if (waitsForAccount) this.#hooks.scheduleDrain(agent.id);
     }
   }
 

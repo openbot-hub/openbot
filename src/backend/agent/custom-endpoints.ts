@@ -17,6 +17,7 @@ import {
   isReasoningEffort,
   PICKER_PROVIDERS,
   savedCustomModelId,
+  savedReturns,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Schema, Semaphore } from "effect";
@@ -129,7 +130,7 @@ export class CustomEndpoints {
     if (preference.model !== null) keys.add(choiceKey(preference.provider, preference.model));
     for (const agent of this.#store.list()) {
       keys.add(choiceKey(providerForAgent(agent), agent.model));
-      for (const choice of [agent.usageLimitReturn, agent.pendingRuntime, ...(agent.backupModels?.order ?? [])])
+      for (const choice of [...savedReturns(agent), agent.pendingRuntime, ...(agent.backupModels?.order ?? [])])
         if (choice) keys.add(choiceKey(choice.provider, choice.model));
     }
     return keys;
@@ -564,7 +565,7 @@ export class CustomEndpoints {
             .filter((agent) => providerForAgent(agent) === provider && agent.providerAccountId === accountId)
             .map((agent) => agent.id),
         );
-        return agentIds.size ? this.moveAgentsOffUnlistedModels(provider, agentIds) : Effect.void;
+        return agentIds.size ? this.moveAgentsOffUnlistedModels(provider, agentIds, true) : Effect.void;
       }),
     );
   }

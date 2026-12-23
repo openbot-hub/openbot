@@ -72,6 +72,11 @@ function modelFamily(id: string): string | null {
   return parts.length > 0 ? `${parts.join("-")}${window}` : null;
 }
 
+export function sameModelFamily(left: string, right: string): boolean {
+  const family = modelFamily(left);
+  return Boolean(family) && family === modelFamily(right);
+}
+
 export function newestOfFamily(models: readonly AgentModelOption[], modelId: string): AgentModelOption | null {
   const family = modelFamily(modelId);
   if (!family) return null;

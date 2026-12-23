@@ -34,6 +34,8 @@ const report: {
   restartDuringWait?: Observation;
   oneStartWithoutModel?: Observation;
   restartWithoutModel?: Observation;
+  restartWithoutReplacement?: Observation;
+  restartWithBothModels?: Observation;
 } = { passed: false };
 const MODEL = "grok-4.7";
 const unavailable = () => Effect.die(new Error("A catalog read cannot use a browser."));
@@ -85,12 +87,15 @@ async function everyStartReadModelsAgain(agentFolder: string): Promise<void> {
 async function restartGrok(
   agentFolder: string,
   partial: number,
-  options: { markLists?: boolean; whileStartReadsAgain?: boolean } = {},
+  options: { markLists?: boolean; whileStartReadsAgain?: boolean; removed?: string[] } = {},
 ): Promise<RestartLog> {
   if (!options.whileStartReadsAgain) await everyStartReadModelsAgain(agentFolder);
   const previous = new Set<number>();
   for (const { pid } of await setups()) previous.add(pid);
-  await writeFile(controlPath, JSON.stringify({ partial, markLists: options.markLists === true }));
+  await writeFile(
+    controlPath,
+    JSON.stringify({ partial, markLists: options.markLists === true, removed: options.removed }),
+  );
   await runCauseEffect(agents.restartProvider("grok"));
   await waitFor("the restart to end", async () => {
     const row = agents.getStatus().providers?.find((provider) => provider.id === "grok");
@@ -156,6 +161,15 @@ try {
   report.restartWithoutModel = { model: modelOf(id), setups: moved };
   assert.ok(moved.length >= 2);
   assert.equal(report.restartWithoutModel.model, "grok-4.6");
+
+  const removed = ["4.7", "4.6"];
+  await restartGrok(workspacePath, 0, { removed });
+  const bothGone = await restartGrok(workspacePath, 0, { removed });
+  const movedAgain = await listsAfter("the second fallback", bothGone, () => modelOf(id) === "grok-4.5");
+  report.restartWithoutReplacement = { model: modelOf(id), setups: movedAgain };
+  const complete = await restartGrok(workspacePath, 0);
+  const returned = await listsAfter("the return to the first model", complete, () => modelOf(id) === MODEL);
+  report.restartWithBothModels = { model: modelOf(id), setups: returned };
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

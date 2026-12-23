@@ -9,14 +9,15 @@ if (process.argv.includes("--version")) {
 }
 
 const config = z
-  .object({ partial: z.number(), markLists: z.boolean().optional() })
+  .object({ partial: z.number(), markLists: z.boolean().optional(), removed: z.array(z.string()).optional() })
   .parse(JSON.parse(readFileSync(process.env.FAKE_CONTROL ?? "", "utf8")));
 let generation = 0;
 let sessions = 0;
 const configure: AcpHandler = (req, connection) => {
   const sessionId = req.method === "session/new" ? `grok-${process.pid}-${++sessions}` : (req.params.sessionId ?? "");
   const setup = ++generation;
-  const versions = setup > config.partial ? ["4.7", "4.6", "4.5"] : ["4.6", "4.5"];
+  const listed = setup > config.partial ? ["4.7", "4.6", "4.5"] : ["4.6", "4.5"];
+  const versions = listed.filter((version) => !config.removed?.includes(version));
   const availableModels = versions.map((v) => ({ name: `Grok ${v}`, modelId: `grok-${v}` }));
   if (config.markLists && setup <= config.partial) {
     availableModels.push({ name: `Grok list ${setup}`, modelId: `grok-list-${setup}` });

@@ -417,6 +417,7 @@ export interface ProviderHooks {
   endDroppedTurns?(provider: AgentProvider): Effect.Effect<void>;
   onProviderActivated(provider: AgentProvider, configRevision: number): Effect.Effect<void, ProviderOperationFailed>;
   onModelsRelisted?(provider: AgentProvider, configRevision: number): void;
+  onModelsReread?(provider: AgentProvider): void;
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
@@ -5417,6 +5418,7 @@ export class ProviderRuntime implements ProviderPort {
           };
           if (!(yield* this.#modelCatalog.relist(provider, { quiet: true, onQuietFailure: showHeldTimeout }))) return;
           if (listOf(provider) !== before) changed = true;
+          this.#hooks.onModelsReread?.(provider);
           const lastError = this.#lastErrors.get(provider);
           if (lastError && lastError.serial <= errorSerialAtStart) {
             this.#lastErrors.delete(provider);

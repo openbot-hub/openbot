@@ -199,6 +199,7 @@ import {
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
+  savedReturns,
   type TeamRole,
   TURN_RETRY_MODEL_LIMIT,
   type TurnRetryOffer,
@@ -368,6 +369,7 @@ import {
   providerResetDelayMs,
   usageLimitCause,
 } from "./agent/provider-diagnostics";
+import { sameModelFamily } from "./agent/provider-models";
 import {
   type AgentClientFactory,
   type ProviderIdleRelease,
@@ -1635,15 +1637,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 if (!listConfirmed) return;
                 yield* catalog?.partialListAtStart
                   ? this.#endpoints.moveAgentsOffModelsUnlistedTwice(provider)
-                  : this.#endpoints.moveAgentsOffUnlistedModels(provider);
+                  : this.#endpoints.moveAgentsOffUnlistedModels(provider, undefined, true);
               }),
             );
             this.#returnToListedModels(provider);
           }),
+        onModelsReread: (provider) => this.#returnToListedModels(provider),
         onAccountModelsListed: (provider, accountId) =>
-          requireProviderDriver(provider).catalog?.partialListAtStart
+          (requireProviderDriver(provider).catalog?.partialListAtStart
             ? Effect.void
-            : this.#endpoints.moveAccountAgentsOffUnlistedModels(provider, accountId),
+            : this.#endpoints.moveAccountAgentsOffUnlistedModels(provider, accountId)
+          ).pipe(Effect.andThen(Effect.sync(() => this.#returnToListedModels(provider)))),
         onProviderResumed: (provider) => {
           this.#drain.providerResumed(provider);
           this.#drain.scheduleDrains(
@@ -2478,13 +2482,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_release_failed", failure.cause))),
             Effect.andThen(
               Effect.forEach(
-                this.#store
-                  .list()
-                  .filter(
-                    (agent) =>
-                      agent.usageLimitReturn?.provider === limit.provider &&
-                      agent.usageLimitReturn.model === limit.model,
-                  ),
+                this.#store.list().filter((agent) => savedReturns(agent).some((saved) => sameModel(saved, limit))),
                 (agent) => Effect.sync(() => this.#drain.scheduleDrain(agent.id)),
                 { discard: true },
               ),
@@ -5447,14 +5445,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : this.#accountPin(input, move, initiatingAgentId, nextChoice);
     const pin = pinnedAccountId === undefined ? {} : { pinnedAccountId };
     const queue = (pendingRuntime: AgentPendingRuntime, pinUpdate: typeof pin = pin) =>
-      this.#store.updateAgent({ agentId: input.agentId, pendingRuntime, ...pinUpdate }, initiatingAgentId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            this.#emit({ type: "agents-changed", agents: this.listAgents() });
-            this.#drain.scheduleDrain(input.agentId);
-          }),
-        ),
-      );
+      this.#store
+        .updateAgent(
+          {
+            agentId: input.agentId,
+            pendingRuntime,
+            ...(modelChosen && previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
+              ? { usageLimitReturn: null }
+              : {}),
+            ...pinUpdate,
+          },
+          initiatingAgentId,
+        )
+        .pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              this.#emit({ type: "agents-changed", agents: this.listAgents() });
+              this.#drain.scheduleDrain(input.agentId);
+            }),
+          ),
+        );
     const queuedEffort = (effort: AgentReasoningEffort, model = requestedModel) =>
       model && !model.supportedReasoningEfforts.includes(effort) ? model.defaultReasoningEffort : effort;
     const queued = previous?.pendingRuntime;
@@ -5544,6 +5554,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       !this.#modelChoiceReady(previous.usageLimitReturn)
         ? undefined
         : previous?.usageLimitReturn;
+    const movedOffAccount =
+      moved &&
+      previousChoice.provider === nextChoice.provider &&
+      accountChanged &&
+      (move === "next-turn"
+        ? previousChoice.providerAccountId !== undefined &&
+          this.#providers.accountRemoving(previousChoice.provider, previousChoice.providerAccountId)
+        : move === null && !modelChosen);
     const returnTo =
       leaving && previous && previousChoice
         ? (keptReturn ??
@@ -5559,13 +5577,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : move === "pool" || steppingUp
           ? previous?.usageLimitReturn
           : returnWhenListed
-            ? (previous?.usageLimitReturn ?? returnWhenListed)
-            : undefined;
+            ? withReplacement(previous?.usageLimitReturn, returnWhenListed)
+            : movedOffAccount
+              ? returnOnAccount(previous?.usageLimitReturn, previousChoice, nextChoice)
+              : undefined;
     const usageLimitReturn =
-      returning || (returnTo && nextChoice && sameAgentModelChoice(returnTo, nextChoice))
-        ? null
+      returning && nextChoice
+        ? returnAfterMove(previous?.usageLimitReturn, nextChoice, sameModel)
         : returnTo !== undefined || moved || input.leaveUsageLimit
-          ? returnTo
+          ? returnTo && nextChoice
+            ? returnAfterMove(returnTo, nextChoice, sameAgentModelChoice)
+            : returnTo
           : modelChosen && previous?.usageLimitReturn
             ? null
             : this.#returnWithChosenSettings(previous, input);
@@ -5691,7 +5713,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) return null;
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
-    const returnTo = agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
+    const returnTo = this.#nextReturn(agent);
     const check =
       returnTo && this.#usageLimitReady(returnTo)
         ? returnTo.cause === MODEL_REMOVED_RETURN_CAUSE || returnTo.cause === "provider-error"
@@ -5724,7 +5746,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #higherBackupMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
-    if (!agent.usageLimitReturn || !agent.backupModels?.automatic) return null;
+    const returnTo = agent.usageLimitReturn;
+    if (!returnTo || !agent.backupModels?.automatic) return null;
+    const replacedInFamily =
+      returnTo.cause === MODEL_REMOVED_RETURN_CAUSE &&
+      returnTo.provider === agent.provider &&
+      sameModelFamily(returnTo.model, agent.model);
+    if (replacedInFamily) return null;
     const { order } = agent.backupModels;
     const current = agentModelChoice(agent);
     const position = order.findIndex(
@@ -5767,16 +5795,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agent: AgentSummary | undefined,
     { reasoningEffort: effort, fastMode, ultrafast }: Pick<AgentUpdate, "reasoningEffort" | "fastMode" | "ultrafast">,
   ): AgentUsageLimitReturn | undefined {
-    const returnTo = agent?.usageLimitReturn;
-    if (!returnTo) return undefined;
-    const withEffort = this.#returnWithChosenEffort(returnTo, agent.reasoningEffort, effort);
-    if (fastMode === undefined) return withEffort;
-    const { fastMode: _savedFastMode, ultrafast: _savedUltrafast, ...choice } = withEffort ?? returnTo;
-    return {
-      ...choice,
-      ...(fastMode ? { fastMode: true } : {}),
-      ...(fastMode && ultrafast ? { ultrafast: true } : {}),
+    if (!agent?.usageLimitReturn || (effort === undefined && fastMode === undefined)) return undefined;
+    const withChosen = (saved: AgentUsageLimitReturn): AgentUsageLimitReturn => {
+      const withEffort = this.#returnWithChosenEffort(saved, agent.reasoningEffort, effort) ?? saved;
+      if (fastMode === undefined) return withEffort;
+      const { fastMode: _savedFastMode, ultrafast: _savedUltrafast, ...choice } = withEffort;
+      return {
+        ...choice,
+        ...(fastMode ? { fastMode: true } : {}),
+        ...(fastMode && ultrafast ? { ultrafast: true } : {}),
+      };
     };
+    const { replacements } = agent.usageLimitReturn;
+    const first = withChosen(agent.usageLimitReturn);
+    return replacements ? { ...first, replacements: replacements.map(withChosen) } : first;
   }
 
   #returnWithChosenEffort(
@@ -5790,6 +5822,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     if (model && !model.supportedReasoningEfforts.includes(effort)) return undefined;
     return { ...returnTo, reasoningEffort: effort };
+  }
+
+  #nextReturn(agent: AgentSummary): AgentUsageLimitReturn | undefined {
+    const targets = savedReturns(agent).map((saved) => this.#returnTarget(saved));
+    return targets.find((target) => this.#usageLimitReady(target)) ?? targets[0];
   }
 
   #returnTarget(returnTo: AgentUsageLimitReturn): AgentUsageLimitReturn {
@@ -5858,9 +5895,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return null;
     const current = agentModelChoice(agent);
-    const returnTo = agent.usageLimitReturn;
     return this.#usageLimits.backupWaitEnd(
-      (returnTo ? [...agent.backupModels.order, returnTo] : agent.backupModels.order)
+      [...agent.backupModels.order, ...savedReturns(agent)]
         .filter(
           (choice) =>
             !sameAgentModelChoice(choice, current) &&
@@ -6078,9 +6114,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #mayContinueStoppedWork(agentId: string): boolean {
-    const returnTo = this.#store.get(agentId)?.usageLimitReturn;
+    const agent = this.#store.get(agentId);
+    const returnTo = agent && this.#nextReturn(agent);
     return (
-      Boolean(returnTo && this.#usageLimitReady(this.#returnTarget(returnTo))) ||
+      Boolean(returnTo && this.#usageLimitReady(returnTo)) ||
       this.#usageLimitBackup(agentId, true) !== undefined ||
       this.#poolBackup(agentId)
     );
@@ -6110,13 +6147,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #returnToListedModels(provider: AgentProvider): void {
     for (const agent of this.#store.list()) {
-      const returnTo = agent.usageLimitReturn;
-      if (
-        returnTo?.cause === MODEL_REMOVED_RETURN_CAUSE &&
-        returnTo.provider === provider &&
-        this.#usageLimitReady(this.#returnTarget(returnTo))
-      )
-        this.#drain.scheduleDrain(agent.id);
+      const listedAgain = savedReturns(agent).some(
+        (saved) =>
+          saved.cause === MODEL_REMOVED_RETURN_CAUSE &&
+          saved.provider === provider &&
+          this.#usageLimitReady(this.#returnTarget(saved)),
+      );
+      if (listedAgain) this.#drain.scheduleDrain(agent.id);
     }
   }
 
@@ -7564,13 +7601,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Parameters<AgentStore["updateAgent"]>[0][] {
     const onGoneAccount = (choice: AgentModelChoice) =>
       choice.providerAccountId !== undefined && gone(choice.provider, choice.providerAccountId);
+    const offGoneAccount = (saved: AgentUsageLimitReturn): AgentUsageLimitReturn =>
+      onGoneAccount(saved)
+        ? { ...saved, providerAccountId: undefined, ...this.#modelForAccount(saved, undefined) }
+        : saved;
     const updates: Parameters<AgentStore["updateAgent"]>[0][] = [];
     for (const agent of this.#store.list()) {
       const backups = agent.backupModels;
       const order = backups?.order.filter((choice) => !onGoneAccount(choice));
       const returnTo = agent.usageLimitReturn;
       const dropBackups = backups !== undefined && order !== undefined && order.length < backups.order.length;
-      const moveReturn = returnTo !== undefined && onGoneAccount(returnTo);
+      const moveReturn = returnTo !== undefined && savedReturns(agent).some(onGoneAccount);
       if (!dropBackups && !moveReturn) continue;
       updates.push({
         agentId: agent.id,
@@ -7580,9 +7621,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(moveReturn
           ? {
               usageLimitReturn: {
-                ...returnTo,
-                providerAccountId: undefined,
-                ...this.#modelForAccount(returnTo, undefined),
+                ...offGoneAccount(returnTo),
+                ...(returnTo.replacements ? { replacements: returnTo.replacements.map(offGoneAccount) } : {}),
               },
             }
           : {}),
@@ -10784,6 +10824,47 @@ const MODEL_SWITCH_TEXT = {
   "usage-limit-trial": "status.agent.modelTriedAfterLimit",
   "higher-backup": "status.agent.modelReturnedWhenListed",
 } as const;
+
+function sameModel(
+  left: Pick<AgentModelChoice, "provider" | "model">,
+  right: { provider: AgentProvider; model: string },
+): boolean {
+  return left.provider === right.provider && left.model === right.model;
+}
+
+function returnOnAccount(
+  saved: AgentUsageLimitReturn | undefined,
+  from: AgentModelChoice,
+  to: AgentModelChoice,
+): AgentUsageLimitReturn | undefined {
+  if (saved?.cause !== MODEL_REMOVED_RETURN_CAUSE) return undefined;
+  const onNewAccount = (one: AgentUsageLimitReturn): AgentUsageLimitReturn =>
+    one.provider === from.provider && agentProviderAccount(one) === agentProviderAccount(from)
+      ? { ...one, providerAccountId: to.providerAccountId }
+      : one;
+  const first = onNewAccount(saved);
+  return saved.replacements ? { ...first, replacements: saved.replacements.map(onNewAccount) } : first;
+}
+
+function withReplacement(
+  saved: AgentUsageLimitReturn | undefined,
+  removed: AgentUsageLimitReturn,
+): AgentUsageLimitReturn {
+  if (saved?.cause !== MODEL_REMOVED_RETURN_CAUSE) return saved ?? removed;
+  return { ...saved, replacements: [...(saved.replacements ?? []), removed] };
+}
+
+function returnAfterMove(
+  saved: AgentUsageLimitReturn | undefined,
+  next: AgentModelChoice,
+  same: (left: AgentModelChoice, right: AgentModelChoice) => boolean,
+): AgentUsageLimitReturn | null {
+  if (!saved || same(saved, next)) return null;
+  const { replacements = [], ...first } = saved;
+  const reached = replacements.findIndex((replacement) => same(replacement, next));
+  const left = reached < 0 ? replacements : replacements.slice(0, reached);
+  return left.length ? { ...first, replacements: left } : first;
+}
 
 function agentModelChoice(agent: AgentSummary): AgentModelChoice {
   return {

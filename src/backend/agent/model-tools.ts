@@ -401,7 +401,7 @@ export function agentAccountSetup(agent: AgentSummary) {
       ? {
           ...choice(agent.usageLimitReturn),
           reasoningEffort: agent.usageLimitReturn.reasoningEffort,
-          ...(agent.usageLimitReturn.cause === "provider-error" ? { cause: "provider-error" } : {}),
+          ...(agent.usageLimitReturn.cause ? { cause: agent.usageLimitReturn.cause } : {}),
         }
       : null,
   };
