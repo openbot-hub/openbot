@@ -729,6 +729,11 @@ a read receipt or a new run does not count as a visit. Closing the tab keeps the
 that member's list. Other members have their own lists. When a local user joins the server,
 the host copies their visits with their read positions.
 
+A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
+thread that a member of the source opened, or that was never hidden, is in the list of every member
+after the import. Other routine threads stay hidden. A file from an older version has no `listed`
+field: the import then lists the routine threads that are not archived.
+
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
 turns, background work, queued messages and open requests to end. This includes requests to other agents.
