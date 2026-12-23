@@ -168,6 +168,10 @@ class Chat {
     };
   }
 
+  replayEvents(): void {
+    this.host.database.rebuildThreadProjection(this.threadId);
+  }
+
   expectOrder(expected: readonly string[], when: string): void {
     const { stored, live } = this.read();
     assert.deepEqual(stored, expected, `stored order ${when}`);
@@ -245,6 +249,9 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     await chat.restart();
     chat.expectOrder(expected, "after the restart");
     chat.expectOrder(expected, "after the second read");
+    chat.replayEvents();
+    await chat.restart();
+    chat.expectOrder(expected, "after a replay of the events");
   },
   "normal clock, steered message returns to the queue": async (chat) => {
     const first = await chat.send("task");
