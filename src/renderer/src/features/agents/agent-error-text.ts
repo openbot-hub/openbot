@@ -17,6 +17,17 @@ const RETRY_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.turnStartUnconfirmed",
 ]);
 
+const COMPACTION_REFUSAL_KEYS: ReadonlySet<string> = new Set([
+  "error.backend.contextCompactionRefused",
+  "error.backend.contextCompactionRefusedStopped",
+  "error.provider.codexCompactionRefused",
+  "error.provider.codexCompactionRestarted",
+]);
+
+export function isCompactionRefusal(message: string): boolean {
+  return matchingSourceKeys(message.trim()).some((sourceKey) => COMPACTION_REFUSAL_KEYS.has(sourceKey));
+}
+
 export function isRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => RETRY_NOTICE_KEYS.has(sourceKey));
 }

@@ -74,6 +74,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "提供方未能压缩此对话，正在重试。此对话中的新消息会等待压缩结束。如果压缩不能很快结束，OpenBot 会停止它并发送你的消息。",
   "error.backend.contextCompactionFailed": "压缩此对话失败。对话没有变化。等待中的消息现在会发送给智能体。",
+  "error.backend.contextCompactionRefused":
+    "{provider} 拒绝压缩此对话。对话没有变化。等待中的消息现在会发送给智能体。选择“马上压缩”重试，或开始新对话。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} 拒绝压缩此对话。此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。选择“马上压缩”重试，或开始新对话。",
   "error.backend.contextCompactionTimedOut":
     "压缩此对话超时，因此 OpenBot 已停止它。对话没有变化。等待中的消息现在会发送给智能体。",
   "error.backend.providerModelAtCapacity":
