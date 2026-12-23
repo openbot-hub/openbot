@@ -606,28 +606,31 @@ async function checkTeammateThreads() {
     lateFollowUp.text,
   );
   const waiting = threads().filter((task) => task.state === "queued");
-  const [archived, deleted, stopped] = waiting;
-  assert.ok(archived && deleted && stopped, "The thread limit holds at least three threads.");
+  const [archived, deleted, stopped, cancelled] = waiting;
+  assert.ok(archived && deleted && stopped && cancelled, "The thread limit holds at least four threads.");
+  const [queued] = cancelled.queuedMessages;
+  assert.ok(queued);
   const ownBefore = (await chat(worker.id)).messages.length;
   await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: archived.id }));
   await runCauseEffect(agents.deleteTask({ agentId: worker.id, taskId: deleted.id }));
   await runCauseEffect(agents.stopTask({ agentId: worker.id, taskId: stopped.id }));
+  await runCauseEffect(agents.cancelQueuedMessage(worker.id, queued.deliveryId));
   const stopNotes = () =>
     mailbox
       .conversationMessages(lead.id)
       .filter((message) => message.text.includes("the user selected Stop for this work")).length;
-  await waitFor("the sender to learn of each ended request", () => stopNotes() === 4);
+  await waitFor("the sender to learn of each ended request", () => stopNotes() === 5);
   const running = threads().find((task) => task.state === "running");
   assert.ok(running);
   await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: running.id }));
-  await waitFor("the sender to learn of the archived running thread", () => stopNotes() === 5);
+  await waitFor("the sender to learn of the archived running thread", () => stopNotes() === 6);
   for (let index = 0; index < 8; index += 1) release(`held-fill-${index}`);
   await idle(worker.id);
   await idle(lead.id);
   pass(
     "A waiting request does not run after its thread is archived, deleted or stopped",
     (await chat(worker.id)).messages.length === ownBefore &&
-      [archived, deleted, stopped, running].every(
+      [archived, deleted, stopped, cancelled, running].every(
         (task) =>
           !mailbox
             .conversationMessages(lead.id)

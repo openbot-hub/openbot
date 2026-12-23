@@ -38,7 +38,7 @@ import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
-import { teammateThreads } from "../agent-threads/teammate-threads";
+import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
@@ -517,6 +517,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
     });
   });
+  createTeammateThreadLoading({ tasks: () => agentTasks, messages: activeMessages });
   const shownTeammateThreads = createMemo(() =>
     agentTasks.available()
       ? teammateThreads(

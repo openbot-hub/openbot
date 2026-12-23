@@ -362,7 +362,7 @@ import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templa
 import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
-import { teammateThreads } from "../agent-threads/teammate-threads";
+import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import {
   agentErrorDetails,
   claimErrorToast,
@@ -3478,6 +3478,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       return current.open ? (current.conversation ?? null) : null;
     },
   });
+  createTeammateThreadLoading({ tasks: () => agentThreads()?.tasks, messages: () => view.messages });
   createEffect(
     () => workspace.state.error,
     (error) => {

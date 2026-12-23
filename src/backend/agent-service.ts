@@ -9487,7 +9487,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
-      yield* this.#cancelTaskMessage(task, message.deliveryId, endedByUser);
+      yield* endedByUser
+        ? this.cancelQueuedMessage(task.agentId, message.deliveryId)
+        : this.#cancelQueued(task.agentId, message.deliveryId);
     const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;
     if (turnId) {
       const tellsStarter = endedByUser && this.#mailbox.teammateStarter(task.agentId, task.taskId) !== null;
@@ -9500,30 +9502,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     } else if (byUser) yield* this.#tasks.releaseAfterLostWork(task.taskId);
     this.#tasks.changed(task.agentId);
-  }).bind(this);
-
-  readonly #cancelTaskMessage = Effect.fn("AgentService.cancelTaskMessage")(function* (
-    this: AgentService,
-    task: AgentThreadRecord,
-    deliveryId: string,
-    endedByUser: boolean,
-  ): Effect.fn.Return<void, AgentLifecycleFailed> {
-    yield* this.cancelQueuedMessage(task.agentId, deliveryId);
-    if (!endedByUser || this.#mailbox.teammateStarter(task.agentId, task.taskId) === null) return;
-    const starterId = yield* this.#mailbox
-      .answerFailedRequest(
-        deliveryId,
-        (taskId) => this.#tasks.threadId(taskId) !== null,
-        (agentId) => this.#store.has(agentId),
-        false,
-        false,
-        null,
-        true,
-      )
-      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "answer cancelled request", cause })));
-    if (!starterId) return;
-    this.#mailboxSync.emitQueue(starterId);
-    this.#drain.scheduleDrain(starterId);
   }).bind(this);
 
   #archiveCodexSession(task: AgentThreadRecord): void {
@@ -9637,7 +9615,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#memoryReview.forgetThread(task.agentId, task.threadId);
     yield* this.#returnTaskAnswers(task);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId))
-      yield* this.#cancelTaskMessage(task, message.deliveryId, true);
+      yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
     yield* lifecycleStep("check task", () => {
       requireAllowed();
       if (!this.#mailbox.taskBusy(task.agentId, task.taskId)) return;
@@ -9713,7 +9691,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#turn.acknowledgeFailedTurn(agentId, turnId);
   }
 
-  cancelQueuedMessage(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
+  readonly cancelQueuedMessage = Effect.fn("AgentService.cancelQueuedMessage")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    yield* this.#cancelQueued(agentId, deliveryId);
+    const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    if (!messageId || this.#mailbox.teammateThreadOfRequest(agentId, messageId) === undefined) return;
+    const starterId = yield* this.#mailbox
+      .answerFailedRequest(
+        deliveryId,
+        (taskId) => this.#tasks.threadId(taskId) !== null,
+        (id) => this.#store.has(id),
+        false,
+        false,
+        null,
+        true,
+      )
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "answer cancelled request", cause })));
+    if (!starterId) return;
+    this.#mailboxSync.emitQueue(starterId);
+    this.#drain.scheduleDrain(starterId);
+  }).bind(this);
+
+  #cancelQueued(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#queue.cancel(agentId, deliveryId).pipe(
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
