@@ -399,7 +399,7 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
         data-open={open() ? "" : undefined}
         data-leaving={rows().length ? undefined : ""}
       >
-        <div class="channel-task-bar">
+        <div class="channel-task-bar" data-longer={longerLimits().length ? "" : undefined}>
           <Button
             variant="ghost"
             size="sm"
