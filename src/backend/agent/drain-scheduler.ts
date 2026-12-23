@@ -67,7 +67,7 @@ import {
 } from "./delivery-content";
 import type { StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
-import { handoffHasHistory } from "./handoff-history";
+import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
 import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-access";
@@ -1330,9 +1330,10 @@ export class DrainScheduler {
           if (!text) throw new ReminderCancelled();
           return [{ type: "text" as const, text }];
         }
-        const pending = client.unsentPrompt?.(providerThreadId)
-          ? undefined
-          : this.#threads.consumePendingHandoff(providerThreadId);
+        const current = this.#threads.consumePendingHandoff(providerThreadId);
+        if (current) sentHandoffs.set(providerThreadId, current);
+        const unsent = client.unsentPrompt?.(providerThreadId);
+        const pending = current && unsent ? unsentHandoff(current, unsent.handoff) : current;
         const update = ownSession
           ? this.#threads.routineHandoff(
               agent,
@@ -1351,7 +1352,6 @@ export class DrainScheduler {
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
         if (!handoff) return input;
-        if (pending) sentHandoffs.set(providerThreadId, pending);
         const withHandoff = prependPromptText(joinCompactCommand(input), `${handoff}${CURRENT_MESSAGE_SEPARATOR}`);
         if (input.some((item) => item.type === "localImage")) return withHandoff;
         const failedTurnImages = this.#threads.failedTurnImages(agent.id, providerThreadId);
@@ -1422,6 +1422,7 @@ export class DrainScheduler {
             promptSuggestions: inOwnChat(providerThreadId),
             ...this.#threads.writeAreasParam(agent, client),
             input: yield* drainStep(() => inputForThread(providerThreadId)),
+            ...(client.unsentPrompt ? { handoff: sentHandoffs.get(providerThreadId) } : {}),
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
             ...stopNoteFor(providerThreadId),
@@ -1533,8 +1534,8 @@ export class DrainScheduler {
           }),
         ),
       );
-      const promptSent = client.unsentPrompt?.(threadId);
-      if (promptSent) Effect.runFork(promptSent.pipe(Effect.andThen(deleteHandoff)));
+      const unsent = client.unsentPrompt?.(threadId);
+      if (unsent) Effect.runFork(unsent.sent.pipe(Effect.andThen(deleteHandoff)));
       else yield* deleteHandoff;
     }).pipe(
       Effect.catchDefect((cause) => Effect.fail(new DeliveryStartFailed({ cause }))),

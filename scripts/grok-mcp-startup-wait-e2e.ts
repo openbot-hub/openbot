@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -7,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { appendRoutineDigest } from "../src/backend/agent/handoff-history";
 import type { AgentClient } from "../src/backend/agent-client";
 import { type AgentCliInfo, resolveGrokCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -18,6 +20,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-mcp-startup-wai
 const NL = String.fromCharCode(10);
 const CONNECTING_NOTE = "MCP servers currently connecting";
 const STARTUP_WAIT_MS = 10_000;
+const NEXT_MESSAGE = "OPENBOT_E2E_NEXT_MESSAGE";
 const FIRST_MESSAGE = "Does Notion work?";
 const INSTRUCTIONS = "Always answer in one sentence.";
 
@@ -39,9 +42,11 @@ interface CaseReport {
 }
 
 interface HandoffReport {
-  name: string;
+  afterStop: string;
   keptAfterStop: boolean | null;
-  timesSent: number;
+  earlierConversation: number;
+  lateRoutineResult: number;
+  stoppedMessage: number;
   deletedAfterSend: boolean;
 }
 
@@ -244,40 +249,62 @@ async function runCase(
 
 const chatRequests = () => modelRequests.filter(({ body }) => body.includes("run_terminal_command"));
 
-async function runHandoffCases(home: string, server: McpServerConfig): Promise<void> {
+async function openApp(userData: string, home: string, server: McpServerConfig) {
   const { AgentService } = await import("../src/backend/agent-service");
   const { AgentStore } = await import("../src/backend/agent-store");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
-  const userData = join(root, "user-data");
-  const open = async () => {
-    const database = new OpenBotDatabase(userData);
-    const store = new AgentStore(userData, home, database);
-    const service = new AgentService({
-      store,
-      mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
-      browser: idleAgentBrowser,
-      preferredProvider: "grok",
-      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok"),
-      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpServers: () => [server] },
-    });
-    await runCauseEffect(service.initialize());
-    return { service, store, database };
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const service = new AgentService({
+    store,
+    mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    preferredProvider: "grok",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok"),
+    credentials: { ...NO_PROVIDER_CREDENTIALS, mcpServers: () => [server] },
+  });
+  await runCauseEffect(service.initialize());
+  return {
+    service,
+    store,
+    send: (agentId: string, text: string) => runCauseEffect(service.sendMessage({ agentId, text })),
+    settled: (agentId: string) =>
+      waitForProvider("the message to end", () =>
+        service
+          .listQueue(agentId)
+          .deliveries.every(({ status }) => status !== "queued" && status !== "starting" && status !== "running"),
+      ),
+    restartGrok: async () => {
+      await runCauseEffect(service.restartProvider("grok"));
+      await waitForProvider("Grok to restart", () =>
+        service
+          .getStatus()
+          .providers?.some(
+            ({ id, state, restartPending }) => id === "grok" && state === "available" && !restartPending,
+          ),
+      );
+    },
+    close: async () => {
+      await runCauseEffect(service.stop());
+      database.close();
+    },
   };
-  type App = Awaited<ReturnType<typeof open>>;
-  const close = async ({ service, database }: App) => {
-    await runCauseEffect(service.stop());
-    database.close();
-  };
-  const settled = (app: App, id: string) =>
-    waitForProvider("the message to end", () =>
-      app.service
-        .listQueue(id)
-        .deliveries.every(({ status }) => status !== "queued" && status !== "starting" && status !== "running"),
-    );
+}
 
+async function sendInNewProcess(userData: string, home: string, server: McpServerConfig, id: string): Promise<void> {
+  const child = spawn(process.execPath, [import.meta.filename], {
+    env: { ...process.env, [NEXT_MESSAGE]: JSON.stringify({ userData, home, server, id }) },
+    stdio: "ignore",
+  });
+  const code = await new Promise((done) => child.once("exit", done));
+  assert.equal(code, 0, "The new process sends the next message.");
+}
+
+async function runHandoffCases(home: string, server: McpServerConfig): Promise<void> {
+  const userData = join(root, "user-data");
   mcpDelayMs = 0;
-  let app = await open();
+  const app = await openApp(userData, home, server);
   try {
     const { id } = await runCauseEffect(
       app.service.createAgent({
@@ -290,33 +317,24 @@ async function runHandoffCases(home: string, server: McpServerConfig): Promise<v
         initialMessage: "Hello.",
       }),
     );
-    await settled(app, id);
-    for (const [name, stops, restarts] of [
-      ["no Stop", false, false],
-      ["Stop during the wait", true, false],
-      ["Stop during the wait, then a restart", true, true],
-    ] as const) {
+    await app.settled(id);
+    for (const afterStop of ["no Stop", "next message", "Grok restart", "routine result", "app restart"] as const) {
+      const stops = afterStop !== "no Stop";
       const session = app.store.activeProviderSession(id)?.externalSessionId;
       assert.ok(session, "The agent has a Grok session.");
-      await close(app);
-      const handoff = `Earlier conversation: ${randomUUID()}`;
+      const earlier = `Earlier conversation ${randomUUID()}`;
+      const late = `Late routine result ${randomUUID()}`;
+      const question = `Does Notion work? ${randomUUID()}`;
       const file = join(userData, "provider-handoffs", createHash("sha256").update(session).digest("hex"));
       await mkdir(join(userData, "provider-handoffs"), { recursive: true });
+      const handoff = appendRoutineDigest(undefined, "Morning brief", earlier);
       await writeFile(file, handoff);
-      mcpDelayMs = stops ? 8_000 : 3_000;
-      app = await open();
-      await runCauseEffect(app.service.restartProvider("grok"));
-      await waitForProvider("Grok to restart", () =>
-        app.service
-          .getStatus()
-          .providers?.some(
-            (provider) => provider.id === "grok" && provider.state === "available" && !provider.restartPending,
-          ),
-      );
+      await app.restartGrok();
+      mcpDelayMs = stops ? 8_000 : 2_000;
       modelRequests.length = 0;
       mcpReadyAt = null;
       const sentAt = Date.now();
-      await runCauseEffect(app.service.sendMessage({ agentId: id, text: "Does Notion work?" }));
+      await app.send(id, question);
       let keptAfterStop: boolean | null = null;
       if (stops) {
         const turn = await waitForProvider(
@@ -328,31 +346,54 @@ async function runHandoffCases(home: string, server: McpServerConfig): Promise<v
         );
         assert.ok(mcpReadyAt === null && Date.now() - sentAt < 7_000, "Stop comes while the app connects.");
         await runCauseEffect(app.service.interrupt(id, turn));
-        await settled(app, id);
+        await app.settled(id);
         assert.equal(chatRequests().length, 0, "A stopped message is not sent to the model.");
         keptAfterStop = existsSync(file);
-        if (restarts) {
-          await close(app);
-          app = await open();
-        }
-        await runCauseEffect(app.service.sendMessage({ agentId: id, text: "Try again." }));
+        mcpDelayMs = 0;
+        if (afterStop === "routine result") await writeFile(file, appendRoutineDigest(handoff, "Late run", late));
+        if (afterStop === "Grok restart") await app.restartGrok();
+        if (afterStop === "app restart") {
+          await app.close();
+          await sendInNewProcess(userData, home, server, id);
+        } else await app.send(id, "Try again.");
       }
-      await settled(app, id);
-      const request = chatRequests()[0];
+      if (afterStop !== "app restart") await app.settled(id);
+      const body = chatRequests()[0]?.body ?? "";
+      const timesSent = (text: string) => body.split(text).length - 1;
       const result: HandoffReport = {
-        name,
+        afterStop,
         keptAfterStop,
-        timesSent: (request?.body.split(handoff).length ?? 1) - 1,
+        earlierConversation: timesSent(earlier),
+        lateRoutineResult: timesSent(late),
+        stoppedMessage: timesSent(question),
         deletedAfterSend: await waitForProvider("the handoff file to go", () => !existsSync(file), 5_000).catch(
           () => false,
         ),
       };
       report.handoffs.push(result);
-      assert.deepEqual(result, { name, keptAfterStop: stops ? true : null, timesSent: 1, deletedAfterSend: true });
+      assert.deepEqual(result, {
+        afterStop,
+        keptAfterStop: stops ? true : null,
+        earlierConversation: 1,
+        lateRoutineResult: afterStop === "routine result" ? 1 : 0,
+        stoppedMessage: afterStop === "app restart" ? 0 : 1,
+        deletedAfterSend: true,
+      });
     }
   } finally {
-    await close(app).catch(() => undefined);
+    await app.close().catch(() => undefined);
   }
+}
+
+const nextMessage = process.env[NEXT_MESSAGE];
+if (nextMessage) {
+  const { userData, home, server, id } = JSON.parse(nextMessage);
+  const app = await openApp(userData, home, server);
+  await app.send(id, "Try again.");
+  await app.settled(id);
+  await app.close();
+  await rm(root, { recursive: true, force: true });
+  process.exit(0);
 }
 
 try {

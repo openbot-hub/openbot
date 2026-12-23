@@ -45,6 +45,11 @@ export type CommandWaitTarget = { readonly newCommands: number } | { readonly se
 
 export type ThreadMcpTools = readonly string[] | "pending" | "unreadable";
 
+export interface UnsentPrompt {
+  readonly handoff: string | undefined;
+  readonly sent: Effect.Effect<void>;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -74,7 +79,7 @@ export interface AgentClient {
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
-  unsentPrompt?(externalThreadId: string): Effect.Effect<void> | null;
+  unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
