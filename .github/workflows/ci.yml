@@ -473,6 +473,7 @@ jobs:
 
       - name: Upload the Signal E2E report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: signal-security-e2e-${{ matrix.shard }}
@@ -517,6 +518,7 @@ jobs:
 
       - name: Upload the Team API routes E2E report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: team-api-routes-e2e
@@ -573,6 +575,7 @@ jobs:
 
       - name: Upload the reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: reverse-actions-e2e-${{ matrix.shard }}
@@ -619,6 +622,7 @@ jobs:
 
       - name: Upload the reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: provider-fakes-e2e-${{ matrix.shard }}
@@ -756,6 +760,7 @@ jobs:
 
       - name: Upload the E2E reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: surfaces-e2e
@@ -890,12 +895,25 @@ jobs:
         run: bun run api:build:check
 
       - name: Upload preview build
+        id: preview-upload
+        continue-on-error: true
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && (matrix.shard == 1 || matrix.shard == 0) }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cloudflare-preview
           path: apps/auth-api/dist
           # The build writes `.assetsignore`, which keeps the config out of the public assets.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload preview build again after a failed upload
+        if: ${{ (steps.preview-upload.outcome == 'failure') && (matrix.shard == 1 || matrix.shard == 0) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cloudflare-preview
+          overwrite: true
+          path: apps/auth-api/dist
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3

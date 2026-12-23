@@ -782,7 +782,7 @@ async function main(): Promise<void> {
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
-      recordingDurationMs: 500,
+      recordingDurationMs: 2_000,
       recordingMaxConcurrent: 1,
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
@@ -1981,7 +1981,9 @@ async function main(): Promise<void> {
     );
     const prematureRecordingRestart = await callBrowserTool(browser, "recording_start", { tabId: v2Tab.id });
     if (prematureRecordingRestart.success || !toolError(prematureRecordingRestart).includes("recording_stop")) {
-      throw new Error("V2 recording restart replaced an unclaimed completed artifact.");
+      throw new Error(
+        `V2 recording restart replaced an unclaimed completed artifact: success=${prematureRecordingRestart.success} error=${toolError(prematureRecordingRestart)}`,
+      );
     }
     const aggregateRecording = await callBrowserTool(browser, "recording_start", { tabId: tab.id });
     if (aggregateRecording.success || !toolError(aggregateRecording).includes("in total")) {

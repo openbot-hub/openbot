@@ -682,6 +682,11 @@ async function extensionLimitCases() {
   check("extension ticket: a limiter failure does not refuse a ticket", unavailable.status === 200, unavailable.status);
 }
 
+function withChangedSignature(token: string): string {
+  const start = token.lastIndexOf(".") + 1;
+  return `${token.slice(0, start)}${token[start] === "A" ? "B" : "A"}${token.slice(start + 1)}`;
+}
+
 async function accessTokenCases() {
   accountToken = TOKEN;
   const own = await accessToken({ sessionId: "auth-1", userId: "user" });
@@ -724,7 +729,7 @@ async function accessTokenCases() {
       },
       {
         name: "changed access token",
-        token: `${own.slice(0, -2)}${own.endsWith("A") ? "BB" : "AA"}`,
+        token: withChangedSignature(own),
         expected: [401, "unauthorized"],
       },
     ];
@@ -860,6 +865,7 @@ try {
 await mkdir(OUT, { recursive: true });
 const report = { passed: checks.length > 0 && checks.every((entry) => entry.passed), checks, results };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
+for (const entry of checks)
+  console.log(entry.passed ? `PASS ${entry.name}` : `FAIL ${entry.name} ${JSON.stringify(entry.detail ?? null)}`);
 console.log(`Report: ${join(OUT, "report.json")}`);
 if (!report.passed) process.exitCode = 1;
