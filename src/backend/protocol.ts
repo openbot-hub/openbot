@@ -57,6 +57,9 @@ export interface DynamicToolResult {
   success: boolean;
 }
 
+export const TEXT_ONLY_MODEL_IMAGE_NOTE =
+  "No picture is included: the current model reads only text. Work from the text that this tool and other tools return.";
+
 export interface AppServerNotification {
   method: string;
   params: unknown;

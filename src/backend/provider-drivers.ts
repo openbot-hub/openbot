@@ -131,6 +131,7 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { openCodeGoKeyPlugin, openCodeKeepsOwnGoKey } from "./opencode-go-key-plugin";
+import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -1162,6 +1163,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         localModel: (modelId) => {
           const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
           return endpoint ? isLocalModelServer(endpoint.baseUrl) : OPENCODE_LOCAL_SERVER_MODEL.test(modelId ?? "");
+        },
+        modelReadsOnlyText: (modelId) => {
+          const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
+          if (endpoint) {
+            const model = endpoint.models.find((item) => composedCustomModelId(endpoint.id, item.id) === modelId);
+            return Effect.succeed(model?.inputs?.includes("image") === false);
+          }
+          if (OPENCODE_LOCAL_SERVER_MODEL.test(modelId)) return Effect.succeed(false);
+          return openCodeModelReadsOnlyText(modelId, { ...process.env, ...context.agentEnvironment?.() });
         },
         savedKey: (modelId) =>
           Boolean(openCodeGoKey(context)) && (modelId?.toLowerCase().startsWith("opencode-go/") ?? false),

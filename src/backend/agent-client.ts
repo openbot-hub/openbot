@@ -58,6 +58,7 @@ export interface AgentClient {
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
   servesLocalModel?(externalThreadId: string): boolean;
+  readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;

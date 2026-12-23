@@ -1,6 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
 import type {
   AgentModelInput,
   AgentModelListing,
@@ -23,7 +22,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Clock, Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
-import { OPENCODE_CONFINED_ENV } from "../backend/process-confinement";
+import { openCodeModelFiles } from "../backend/opencode-model-inputs";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
 const SHORT_LIST = 12;
@@ -66,12 +65,7 @@ export class ModelReleaseCatalog {
   #loaded: { path: string; modified: number; releases: Releases } | null = null;
 
   constructor(env: NodeJS.ProcessEnv = process.env, home = homedir()) {
-    const cache = env.XDG_CACHE_HOME?.trim() || join(home, ".cache");
-    const confined = OPENCODE_CONFINED_ENV.XDG_CACHE_HOME;
-    this.#paths = [
-      join(cache, "opencode", "models.json"),
-      ...(confined ? [join(confined, "opencode", "models.json")] : []),
-    ];
+    this.#paths = openCodeModelFiles(env, home);
   }
 
   readonly lookup = Effect.fn("ModelReleaseCatalog.lookup")(function* (this: ModelReleaseCatalog) {

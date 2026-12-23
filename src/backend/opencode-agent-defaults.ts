@@ -237,6 +237,31 @@ export function openCodeUserConfigHasMediaSetup(
   });
 }
 
+const UserProviderModels = Schema.optional(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({ models: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)) }),
+  ),
+);
+
+const decodeUserModels = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ provider: UserProviderModels, providers: UserProviderModels })),
+);
+
+export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: string, home = homedir()): boolean {
+  const separator = modelId.indexOf("/");
+  const service = modelId.slice(0, separator);
+  const model = modelId.slice(separator + 1);
+  return openCodeUserConfigFiles(env, home).some((file) => {
+    const text = readTextOrNull(file);
+    if (text === null) return false;
+    const config = decodeUserModels(stripJsonc(text));
+    if (Option.isNone(config)) return true;
+    const { provider, providers } = config.value;
+    return [provider, providers].some((entries) => entries?.[service]?.models?.[model] !== undefined);
+  });
+}
+
 const OPENCODE_SECOND_MAJOR_CONFIG_FILES = ["opencode.json", "opencode.jsonc"] as const;
 
 const UserExperimental = Schema.Struct({ experimental: Schema.optional(Schema.JsonObject) });

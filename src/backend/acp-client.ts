@@ -172,6 +172,7 @@ import {
   type RequestId,
   type ResponseDecoder,
   type RpcError,
+  TEXT_ONLY_MODEL_IMAGE_NOTE,
   type ThreadItem,
 } from "./protocol";
 import {
@@ -747,6 +748,7 @@ export interface AcpProviderOptions {
   encodesModelIds?: "whole" | "afterProvider";
   customEndpoint?: (modelId: string | null) => AcpCustomEndpoint | null;
   localModel?: (modelId: string | null) => boolean;
+  modelReadsOnlyText?: (modelId: string) => Effect.Effect<boolean>;
   savedKey?: (modelId: string | null) => boolean;
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
@@ -4989,6 +4991,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread !== undefined && this.options.localModel?.(thread.currentModelId) === true;
   }
 
+  readsOnlyText(externalThreadId: string): Effect.Effect<boolean> {
+    const model = this.#threads.get(externalThreadId)?.currentModelId;
+    return (model && this.options.modelReadsOnlyText?.(model)) || Effect.succeed(false);
+  }
+
   #modelRetryStatus(
     thread: AcpThread,
     retry: { attempt: number; cause: AcpRetryCause; connection?: AcpConnectionFailure },
@@ -7126,6 +7133,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
       turn.quietNoUpdate = false;
+    if (holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
     return yield* providerSync(() => result);
   });
 
@@ -7424,6 +7432,20 @@ function endsQuiet(result: DynamicToolResult): boolean {
   } catch {
     return false;
   }
+}
+
+function holdsImage(result: DynamicToolResult): boolean {
+  return result.contentItems.some((item) => item.type === "inputImage");
+}
+
+function withoutImages(result: DynamicToolResult): DynamicToolResult {
+  return {
+    ...result,
+    contentItems: [
+      ...result.contentItems.filter((item) => item.type !== "inputImage"),
+      { type: "inputText", text: TEXT_ONLY_MODEL_IMAGE_NOTE },
+    ],
+  };
 }
 
 function isDynamicToolResult(value: unknown): value is DynamicToolResult {
