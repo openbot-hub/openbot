@@ -161,6 +161,7 @@ interface ToolAnswer {
   error?: string;
   toolCount?: number;
   tools?: string[];
+  server?: { signedIn?: boolean };
   servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; forYou?: boolean }>;
   enabled?: boolean;
   removed?: boolean;
@@ -223,7 +224,14 @@ try {
   });
   const tools = mcpServersFromGateway(gateway);
 
-  const call = async (name: string, tool: McpServerToolName, args: unknown, approved = true, using = tools) => {
+  const call = async (
+    name: string,
+    tool: McpServerToolName,
+    args: unknown,
+    approved = true,
+    using = tools,
+    inAgentTask = false,
+  ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
     const added: string[] = [];
@@ -243,6 +251,7 @@ try {
           Effect.sync(() => {
             signInCards.push(config.id);
           }),
+        inAgentTask,
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -269,10 +278,10 @@ try {
     calls.push(entry);
     return entry;
   };
-  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer) => {
+  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(tools, app, (config) =>
+      marketplaceAppStatus(using, app, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -328,6 +337,19 @@ try {
   assert.equal(signIn.result.status, "needs_sign_in");
   assert.deepEqual(signIn.signInCards, [row("calendar")?.id]);
   assert.deepEqual(signIn.added, [row("calendar")?.id], "a new server names the person who added it");
+
+  const taskSignIn = await call(
+    "a task that the agent started asks for the Sign in card and names the main chat",
+    "test_mcp_server",
+    { name: "calendar" },
+    true,
+    tools,
+    true,
+  );
+  assert.equal(taskSignIn.result.status, "ask_requester");
+  assert.deepEqual(taskSignIn.signInCards, [row("calendar")?.id]);
+  assert.match(taskSignIn.result.next ?? "", /OpenBot put the Sign in card in your main chat/u);
+  assert.doesNotMatch(taskSignIn.result.next ?? "", /A Sign in card is in this conversation/u);
 
   const key = await call("add a server that needs a key", "save_mcp_server", { name: "crm", url: servers.key.url });
   assert.equal(key.result.status, "needs_key");
@@ -501,6 +523,26 @@ try {
   assert.equal(ready.result.status, "ready");
   assert.deepEqual(ready.result.tools, ["search", "read_page", "create_page"]);
   assert.equal(ready.result.setupSteps, undefined);
+  assert.doesNotMatch(ready.result.next ?? "", /Sign in again/);
+
+  const signedInApp = await appStatus(
+    "an installed app that answers while signed in",
+    "quo",
+    { config: readyApp, setupSteps },
+    { ...tools, signIns: () => [{ mcpServerId: readyApp.id, signedIn: true }] },
+  );
+  assert.equal(signedInApp.result.status, "ready");
+  assert.equal(signedInApp.result.server?.signedIn, true);
+  assert.match(signedInApp.result.next ?? "", /^The app answers\./);
+  assert.match(signedInApp.result.next ?? "", /Marketplace, Apps/);
+  assert.match(signedInApp.result.next ?? "", /Sign in again/);
+  assert.match(signedInApp.result.next ?? "", /When the page shows Add account/);
+  assert.match(
+    signedInApp.result.next ?? "",
+    /do not tell the user to remove it\. The new account does not copy who can use the app/,
+  );
+  assert.match(signedInApp.result.next ?? "", /first Everyone, then each role.*never a higher level first/);
+  assert.match(signedInApp.result.next ?? "", /or OpenBot refuses the change, a server owner or admin/);
 
   const unknown = await call("an unknown name", "test_mcp_server", { name: "nothing" });
   assert.equal(unknown.success, false);

@@ -132,6 +132,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Esta solicitação excede o limite de contexto de roteamento. Selecione um membro ou envie uma solicitação mais curta.",
   "error.backend.channelTaskMemberRequired": "Selecione o membro responsável por esta tarefa.",
+  "error.backend.channelPromptBlocked":
+    "O Codex bloqueou a solicitação antes do início da tarefa. Altere a solicitação ou reatribua a tarefa.",
   "error.backend.channelTaskStopped": "Parada. Continue ou reatribua esta tarefa.",
   "error.backend.channelSteerUnconfirmed":
     "O agente não confirmou que recebeu sua nova mensagem. Confira a última resposta dele e depois continue ou reatribua esta tarefa.",
@@ -155,7 +157,9 @@ export const messages = {
   "error.backend.channelLeadUsageLimit":
     "O modelo do líder atingiu o limite de uso. Escolha um membro ou outro modelo para o líder.",
   "error.backend.channelLeadBlocked":
-    "O modelo do líder bloqueou esta solicitação por causa das regras de segurança dele. Mensagens anteriores deste canal também podem causar isso. Para continuar, use Reatribuir para escolher um membro. Ou selecione Cancelar tarefa, inicie uma nova conversa em Configurações do canal e envie a solicitação de novo com outras palavras.",
+    "O provedor do líder bloqueou esta solicitação. Altere a solicitação ou escolha um membro.",
+  "error.backend.channelLeadSafetyBlocked":
+    "O modelo do líder bloqueou esta solicitação por causa das regras de segurança dele. Mensagens anteriores deste canal também podem causar isso. Para continuar, reatribua esta tarefa a um membro. Ou selecione Cancelar tarefa, inicie uma nova conversa em Configurações do canal e envie a solicitação de novo com outras palavras.",
   "error.backend.channelLeadNoAnswer":
     "O modelo do líder não deu nenhuma resposta. Tente novamente ou escolha um membro.",
   "error.backend.channelLeadProviderError":
@@ -282,6 +286,8 @@ export const messages = {
     "O turno deste agente trabalha na sua mensagem e também numa mensagem do usuário ou de outro agente. Só o usuário pode pará-lo, com Parar agente no chat desse agente.",
   "error.backend.interruptStarting":
     "Este agente ainda está iniciando um turno. Tente de novo depois que o turno começar.",
+  "error.backend.interruptStartingCancelled":
+    "Suas solicitações na fila foram canceladas. O turno ainda está começando. Para interrompê-lo, tente novamente depois que ele começar.",
   "error.backend.interruptNoSession":
     "O OpenBot não consegue interromper este agente porque a sessão do provedor dele está indisponível.",
   "error.backend.memoryTextRequired": "O texto da memória é obrigatório.",
@@ -302,6 +308,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Abra uma espera no seu próprio chat ou em uma thread lateral. Uma conversa de canal ou de mensagens não pode esperar.",
   "error.backend.agentWaitNoteRequired": "Escreva uma nota curta que diga para que serve a espera.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: não é um campo de openbot.await_event. Informe só note e, se precisar, routineId. O OpenBot cria o waitId e o devolve no resultado.",
   "error.backend.agentWaitRoutineGone": "Este agente não tem nenhuma rotina com este id.",
   "error.backend.agentWaitNoRoutine":
     "Somente uma execução de uma das suas rotinas desperta uma espera, e você não tem nenhuma rotina. Crie uma com openbot.create_routine e depois abra a espera.",
@@ -328,6 +336,8 @@ export const messages = {
     "O servidor não aceitou o login. Entre novamente. Se o problema continuar, verifique se sua conta está no mesmo site ou região que este app.",
   "error.backend.mcpSignInAccountRefused":
     "O servidor recusou a conta com que você entrou. Verifique se essa conta pode usar o serviço. Para usar outra conta, saia e entre de novo.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "O servidor recusou esta conta. Verifique se a conta tem acesso ou troque de conta no navegador e tente novamente.",
   "error.backend.mcpSignInClientRefused":
     "O servidor de login não aceitou o OpenBot ao concluir o login. Entre de novo: o OpenBot se registra outra vez no servidor.",
   "error.backend.googleSignInNeedsAccount":
@@ -340,16 +350,20 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} parou: este servidor usou o limite mensal de créditos para os apps do Google. Um proprietário ou administrador pode alterar o limite em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} parou: este servidor não tem créditos suficientes para mais chamadas aos apps do Google. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
+    "{service} parou: este servidor usou as chamadas grátis aos apps do Google deste mês e não tem créditos suficientes para mais. Novas chamadas grátis começam no próximo mês. Um proprietário ou administrador pode comprar créditos em Configurações do servidor > Apps do Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "O OpenBot não consegue obter créditos para as chamadas ao {service} agora. Tente de novo mais tarde.",
   "error.backend.googleAppsMonthlyLimit":
     "Este servidor não tem mais chamadas pagas aos apps do Google este mês. Adicione créditos e tente de novo.",
+  "error.backend.googleCalendarWithheld":
+    "O Google recusou esta solicitação: uma regra de proteção de dados do Google protege um ou mais dos calendários ou eventos incluídos. O OpenBot não pode mudar essa regra. Para ler eventos, tente de novo só com o calendário principal ou com um período menor.",
   "error.backend.mcpSignInAppRefused":
     "O servidor de login não aceitou o app de login deste servidor. Confira o ID do cliente e o segredo do cliente do app de login e entre de novo.",
   "error.backend.mcpSignInAppSecretMissing":
     "O servidor de login precisa de um segredo do cliente. Informe o segredo do cliente no app de login deste servidor e entre de novo.",
   "error.backend.mcpCommandNotFound": "Não encontramos o comando: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "O OpenBot não encontrou o Paper. Instale o Paper Desktop no computador que executa o OpenBot. Inicie o Paper Desktop, abra um arquivo e tente conectar novamente. Ou conecte o app Paper Cloud, que funciona sem o Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Este agente só pode usar um número limitado de servidores MCP. Para usar este servidor, desative um servidor MCP de que o agente não precisa.",
   "error.backend.mcpRegistrationRefused":
@@ -366,6 +380,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Este servidor pede que você se autentique. Escolha Entrar para continuar no navegador.",
   "error.backend.mcpSignInOnHost": "Este servidor pede login. Entre nele pelo OpenBot no computador anfitrião.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "O OpenBot não conseguiu renovar agora o login neste servidor porque o serviço de login dele não respondeu. Você continua conectado. Tente novamente em alguns minutos.",
   "error.backend.mcpSignInNeedsHttps":
     "Este servidor pede login, e o OpenBot só faz login por https. Altere a URL para {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -429,6 +445,10 @@ export const messages = {
     "O OpenBot não conseguiu iniciar a conexão local de login para este servidor. Reinicie o OpenBot e tente novamente.",
   "error.backend.mcpOAuthSignInNeeded":
     "O login neste servidor MCP terminou. O usuário precisa entrar novamente no OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "O OpenBot não conseguiu renovar agora o login neste servidor MCP. O login continua salvo, e a próxima solicitação tentará de novo. Se o erro continuar, o usuário pode sair do servidor no OpenBot e entrar de novo.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "O servidor MCP precisa de mais acesso para esta solicitação do que o login do Google do OpenBot pode dar. O login continua valendo para as outras ferramentas, e um novo login não pode dar esse acesso. O usuário pode fazer esta ação no próprio app, por exemplo na página web dele, ou salvar o próprio app de login para este servidor no OpenBot.",
   "error.backend.mcpServerUnreachable": "O OpenBot não conseguiu acessar o servidor. Verifique a URL e sua rede.",
   "error.backend.mcpServerCertificateUntrusted":
     "O OpenBot não confia no certificado de segurança deste servidor. Verifique se o computador que executa o OpenBot confia nele. Se você confiou nele depois de abrir o OpenBot, feche o OpenBot nesse computador e abra-o novamente.",
@@ -513,6 +533,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Somente mensagens na fila podem orientar o turno ativo.",
   "error.backend.promptInactive": "Este prompt não está mais ativo.",
   "error.backend.promptAnswerMismatch": "Uma resposta do prompt não corresponde a uma pergunta ativa.",
+  "error.backend.promptChoiceOnly": "Esta pergunta aceita apenas as opções listadas. Responda com uma delas.",
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",
@@ -585,6 +606,8 @@ export const messages = {
   "error.backend.browserViewProtected": "A visualização do navegador fica protegida durante a autenticação.",
   "error.backend.browserPreviewPageChanged": "A página do navegador mudou durante a prévia. Tente de novo.",
   "error.backend.browserInputProtected": "A entrada do navegador fica protegida durante a autenticação.",
+  "error.backend.browserScreenshotViewportCut":
+    "A captura de tela não pôde mostrar toda a área de visualização emulada, porque a visualização do navegador mudou de tamanho durante a captura. Faça a captura de tela de novo.",
   "error.backend.mcpServerHttpCredentials":
     "O servidor respondeu {status}. Verifique a chave de API ou outras credenciais.",
   "error.backend.mcpServerHttpUrl":
