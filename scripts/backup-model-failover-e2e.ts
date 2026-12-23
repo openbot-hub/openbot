@@ -304,6 +304,14 @@ const turn = (message) => {
     result({ is_error: true, result: ${JSON.stringify(MODEL_NOT_OFFERED)} });
     return;
   }
+  if (input.includes("held-answer")) {
+    const release = () => {
+      if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
+      assistant("Done.");
+      result({ is_error: false, result: "Done." });
+    };
+    return release();
+  }
   if (input.includes("no-answer-at-all") && model === ${JSON.stringify(PRIMARY)}) {
     result({ is_error: false, result: "" });
     return;
@@ -3563,6 +3571,47 @@ try {
     assert.deepEqual(await modelsOf(other.id, ["plain again"]), [PRIMARY], "The other agent still stays there.");
     return { other: agentOf(other.id).model };
   });
+
+  for (const [failure, text, laterModel] of [
+    ["overload", "fail beside the thread", PRIMARY],
+    ["refused request", "refused-request beside the thread", BACKUP],
+  ] as const)
+    await higherBackupCheck(`an older thread does not end the wait after a failed move up (${failure})`, async () => {
+      await rm(heldTurnFile, { force: true });
+      const agent = await onFirstBackup(`Older thread ${laterModel === PRIMARY ? "one" : "two"}`);
+      failing([PRIMARY]);
+      assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+      failing([]);
+      await passTime(12);
+      const before = turns().length;
+      const task = await runCauseEffect(service.startTask({ agentId: agent.id, text: "held-answer" }));
+      await waitFor("the thread to start on the first backup", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.model === PRIMARY && turn.input.includes("held-answer")),
+      );
+      if (failure === "overload") failing([PRIMARY]);
+      const sent = send(agent.id, text);
+      await waitFor("the message to fail on the first backup", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.model === PRIMARY && turn.input.includes(text)),
+      );
+      await settle();
+      failing([]);
+      writeFileSync(heldTurnFile, "release");
+      await waitFor("the thread to complete", () =>
+        service.readTask(agent.id, task.id).messages.some((message) => message.text === "Done."),
+      );
+      const outcome = await sent;
+      assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+      await passTime(12);
+      assert.deepEqual(await modelsOf(agent.id, ["during the wait"]), [BACKUP], "The longer wait still runs.");
+      await passTime(12);
+      const later = await modelsOf(agent.id, ["after the wait"]);
+      assert.deepEqual(later, [laterModel], "Only an overload lets the agent go back up.");
+      return { later };
+    });
 
   await higherBackupCheck("an error that cannot run again after a move up sends the next message down", async () => {
     const agent = await onFirstBackup("Step up acted");

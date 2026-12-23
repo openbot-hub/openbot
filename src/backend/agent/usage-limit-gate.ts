@@ -193,7 +193,8 @@ export class UsageLimitGate {
   failedWithoutLimit(agentId: string): boolean {
     const agent = this.#agent(agentId);
     if (!agent) return false;
-    const failure = this.#failureFor({ ...runAccountOf(agent), model: agent.model }, agentId);
+    const limit = { ...runAccountOf(agent), model: agent.model };
+    const failure = this.#ownFailure(limit, agentId) ?? this.#failureFor(limit, agentId);
     return (
       failure !== undefined &&
       !failure.usageLimit &&
@@ -313,7 +314,9 @@ export class UsageLimitGate {
   }
 
   fixedReturnMinutes(limit: UsageLimitKey, agentId: string): number | null {
+    const own = this.#ownFailure(limit, agentId);
     const failure = this.#failureFor(limit, agentId);
+    if (own && failure !== own) return null;
     if (!failure?.fixedHold || this.isLimited(limit) || this.#refusedAccount(limit) !== undefined) return null;
     const minutes = Math.round((failure.endsAt - Date.now()) / 60_000);
     return minutes === PROVIDER_FAILURE_HOLD_MS / 60_000 ? minutes : null;
@@ -454,7 +457,7 @@ export class UsageLimitGate {
     if (this.#tries.get(agentId) === key) this.#tries.delete(agentId);
     const failedAt = Date.now();
     this.#turnFailedAt.set(holdKey, failedAt);
-    const endsAt = failedAt + PROVIDER_FAILURE_HOLD_MS + RESET_GRACE_MS;
+    const endsAt = failedAt + PROVIDER_FAILURE_HOLD_MS;
     this.#failures.set(holdKey, {
       ...limit,
       onlyAgentId: agentId,
@@ -678,8 +681,12 @@ export class UsageLimitGate {
     const { provider, accountId } = run ?? runAccountOf(agent);
     const key = limitKey(provider, accountId, model ?? agent.model);
     const holdKey = agentHoldKey(key, agentId);
-    if (turnStartedAt === null || turnStartedAt >= (this.#failures.get(holdKey)?.failedAt ?? 0))
-      yield* this.#releaseFailure(holdKey);
+    const lastOwnFailureAt = Math.max(
+      this.#failures.get(holdKey)?.failedAt ?? 0,
+      this.#moveUpHolds.get(holdKey)?.startedAt ?? 0,
+    );
+    const endsOwnHold = turnStartedAt === null || turnStartedAt >= lastOwnFailureAt;
+    if (endsOwnHold) yield* this.#releaseFailure(holdKey);
     const provesAfter = (agentKey: string, failedAt: number) =>
       agentKey.startsWith(agentHoldKey(key, "")) && (turnStartedAt === null || turnStartedAt >= failedAt);
     for (const [agentKey, failedAt] of [...this.#turnFailedAt])
@@ -693,8 +700,8 @@ export class UsageLimitGate {
       this.#refusals.delete(key);
       this.#notOfferedStreaks.delete(key);
       this.#moveUpHolds.delete(key);
-      this.#moveUpHolds.delete(holdKey);
-      if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
+      if (endsOwnHold) this.#moveUpHolds.delete(holdKey);
+      if (endsOwnHold && this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
       if (this.#failures.has(key)) yield* this.#releaseFailure(key);
