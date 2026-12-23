@@ -340,7 +340,7 @@ export class ThreadLifecycle {
   readonly #pendingRuntimeRefreshes = new Map<string, PendingRuntimeRefresh>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
-  readonly #threadsWithoutComputerUse = new Set<string>();
+  readonly #sessionsWithoutComputerUse = new Set<string>();
   readonly #toolRepairs = new Map<string, { at: number; delay: number }>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
@@ -408,13 +408,16 @@ export class ThreadLifecycle {
     return this.#mcpRuntimeRefreshes.has(agentId) ? Effect.succeed(false) : this.runsBackgroundWorkIn([threadId]);
   }
 
-  computerUseAwaitsRefresh(agentId: string, threadId: string): boolean {
-    return this.#threadsWithoutComputerUse.has(threadId) && this.runtimeRefreshPendingSince(agentId, threadId) !== null;
+  computerUseAwaitsRefresh(agentId: string, threadId: string, externalThreadId: string): boolean {
+    return (
+      this.#sessionsWithoutComputerUse.has(externalThreadId) &&
+      this.runtimeRefreshPendingSince(agentId, threadId) !== null
+    );
   }
 
-  #recordSessionComputerUse(threadId: string, mcpServers: readonly McpServerConfig[]): void {
-    if (hasComputerUse(mcpServers)) this.#threadsWithoutComputerUse.delete(threadId);
-    else this.#threadsWithoutComputerUse.add(threadId);
+  #recordSessionComputerUse(externalThreadId: string, mcpServers: readonly McpServerConfig[]): void {
+    if (hasComputerUse(mcpServers)) this.#sessionsWithoutComputerUse.delete(externalThreadId);
+    else this.#sessionsWithoutComputerUse.add(externalThreadId);
   }
 
   #requestRuntimeRefresh(agent: AgentSummary): void {
@@ -996,7 +999,7 @@ export class ThreadLifecycle {
     this.#conversation.bindThread(externalThreadId, owner.id, publicThreadId);
     this.#conversation.markThreadLoaded(externalThreadId, client);
     this.#conversation.registerRoutineSession(owner.id, externalThreadId);
-    this.#recordSessionComputerUse(publicThreadId, mcpServers);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, "routine-session");
     return externalThreadId;
   }, Effect.uninterruptible).bind(this);
@@ -1153,7 +1156,7 @@ export class ThreadLifecycle {
     logger.info("Started a provider session.", { provider: client.provider, reason: startReason, count });
     const externalThreadId = response.thread.id;
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
-    this.#recordSessionComputerUse(publicThreadId, mcpServers);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, startReason);
     const prepared = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -1912,7 +1915,7 @@ export class ThreadLifecycle {
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
-    this.#recordSessionComputerUse(publicThreadId, mcpServers);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, "resumed");
     yield* this.#nameSession(client, externalThreadId, agent, getString(getRecord(response, "thread"), "name"));
     yield* this.#archiveRetries.retry(client);
@@ -2052,6 +2055,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
+    this.#sessionsWithoutComputerUse.delete(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
     this.#routineSources.delete(externalThreadId);
@@ -2214,6 +2218,7 @@ export class ThreadLifecycle {
     resumes = false,
   ) {
     this.#givenTurnContext.delete(externalThreadId);
+    this.#sessionsWithoutComputerUse.delete(externalThreadId);
     if (!resumes) yield* this.#releaseMcpToolSessions(externalThreadId);
     if (!client?.releaseThread) return;
     yield* client

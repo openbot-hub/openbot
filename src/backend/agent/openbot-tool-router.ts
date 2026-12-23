@@ -686,7 +686,11 @@ export interface OpenBotToolRouterHooks {
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions?(): readonly MacPermissionId[];
-  computerUseArrival?(agentId: string, threadId: string): Effect.Effect<ComputerUseArrival | null>;
+  computerUseArrival?(
+    agentId: string,
+    threadId: string,
+    externalThreadId: string,
+  ): Effect.Effect<ComputerUseArrival | null>;
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
@@ -2742,6 +2746,7 @@ export class OpenBotToolRouter {
     agentId: string,
     senderAgentId: string,
     executionThreadId: string,
+    externalThreadId: string,
   ) {
     const agent = yield* toolStep(() => this.#requireAgent(agentId, senderAgentId));
     const computerUse = agentComputerUseEnabled(agent);
@@ -2753,7 +2758,7 @@ export class OpenBotToolRouter {
         : [];
     const computerUseArrival =
       computerUseReady && agentId === senderAgentId
-        ? yield* this.#hooks.computerUseArrival?.(agentId, executionThreadId) ?? Effect.succeed(null)
+        ? yield* this.#hooks.computerUseArrival?.(agentId, executionThreadId, externalThreadId) ?? Effect.succeed(null)
         : null;
     let skills: unknown[] | undefined;
     let skillsNotShown = 0;
@@ -3303,7 +3308,12 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
-      const payload = yield* this.#readAgent(args.agentId ?? senderAgentId, senderAgentId, executionThreadId);
+      const payload = yield* this.#readAgent(
+        args.agentId ?? senderAgentId,
+        senderAgentId,
+        executionThreadId,
+        params.threadId,
+      );
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
     }
 

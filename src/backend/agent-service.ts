@@ -3212,8 +3212,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deleteAgent: (agentId) => this.#deleteAgentAndPlaces(agentId).pipe(toToolOperationFailed),
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
-        computerUseArrival: (agentId, threadId) =>
-          this.#threads.computerUseAwaitsRefresh(agentId, threadId)
+        computerUseArrival: (agentId, threadId, externalThreadId) =>
+          this.#threads.computerUseAwaitsRefresh(agentId, threadId, externalThreadId)
             ? this.#threads
                 .runtimeRefreshWaitsForBackground(agentId, threadId)
                 .pipe(Effect.map((waits) => (waits ? "after-background-work" : "next-turn")))
