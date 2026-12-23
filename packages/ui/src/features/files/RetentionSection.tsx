@@ -123,11 +123,10 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
   const switchId = createUniqueId();
   const [state, setState] = createStore<{
     draft: RetentionPolicy;
-    preview: RetentionPreview | null;
-    previewFailed: boolean;
+    counted: { policy: RetentionPolicy; preview: RetentionPreview | null } | null;
     review: boolean;
     error: string | null;
-  }>({ draft: untrack(() => copy(props.policy)), preview: null, previewFailed: false, review: false, error: null });
+  }>({ draft: untrack(() => copy(props.policy)), counted: null, review: false, error: null });
   const draft = () => state.draft;
   const included = (kind: RetentionKind) => draft().kinds.includes(kind);
   const changed = createMemo(() => draft().enabled && !samePolicy(draft(), props.policy));
@@ -163,15 +162,13 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
           .then((preview) => {
             if (!current) return;
             setState((next) => {
-              next.preview = preview;
-              next.previewFailed = false;
+              next.counted = { policy, preview };
             });
           })
           .catch(() => {
             if (!current) return;
             setState((next) => {
-              next.preview = null;
-              next.previewFailed = true;
+              next.counted = { policy, preview: null };
             });
           });
       }, PREVIEW_DELAY_MS);
@@ -225,13 +222,15 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
     if (!included("runs")) return "files.retention.deleteNote.activity";
     return draft().kinds.length === 1 ? "files.retention.deleteNote.runs" : "files.retention.deleteNote.both";
   };
+  const counted = () => (state.counted && samePolicy(state.counted.policy, draft()) ? state.counted : null);
+  const preview = () => counted()?.preview ?? null;
   const summary = () => {
     if (draft().kinds.length === 0) return t("files.retention.choose");
-    if (state.previewFailed) return t("files.retention.previewFailed");
-    const { preview } = state;
-    if (!preview) return "";
-    const archive = total(preview.archive);
-    const remove = total(preview.delete);
+    const result = counted();
+    if (!result) return "";
+    if (!result.preview) return t("files.retention.previewFailed");
+    const archive = total(result.preview.archive);
+    const remove = total(result.preview.delete);
     const items = [
       ...(archive ? [t("files.retention.toArchive", { count: archive })] : []),
       ...(remove ? [t("files.retention.toDelete", { count: remove })] : []),
@@ -334,7 +333,7 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
                 type="button"
                 size="sm"
                 variant="secondary"
-                disabled={draft().kinds.length === 0}
+                disabled={draft().kinds.length === 0 || !preview()}
                 onClick={() =>
                   setState((next) => {
                     next.review = true;
@@ -365,8 +364,8 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
         }
         onConfirm={save}
       >
-        <Show when={state.preview} fallback={<span>{t("files.retention.previewFailed")}</span>}>
-          {(preview) => <ReviewList preview={preview()} fileSize={format.fileSize(preview().fileBytes)} />}
+        <Show when={preview()}>
+          {(shown) => <ReviewList preview={shown()} fileSize={format.fileSize(shown().fileBytes)} />}
         </Show>
       </ConfirmDialog>
     </section>

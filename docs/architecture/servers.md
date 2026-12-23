@@ -53,7 +53,9 @@ then each 24 hours, and after each change of the policy. It stops when the polic
 The optional `retention-v1` capability (`team-protocol/retention-v1.ts`, protocol 10 only) adds
 `POST /v1/admin/host/retention`, `/update` and `/preview` for an owner or admin. The preview returns
 counts for each type and the number and size of the files, not names. A client of a host without the
-capability does not show the section. The phone has no Storage page, so it does not show the policy.
+capability does not show the section. The review opens only with the counts of the policy that it shows.
+The phone has no Storage page, so it does not show the policy. An instance transfer does not copy the
+policy: it would turn on the deletion for the data that the other server already has.
 `bun scripts/retention-e2e.ts` checks the rules on a real database, and
 `bun scripts/retention-routes-e2e.ts` checks the routes.
 
