@@ -279,6 +279,8 @@ export const messages = {
     "Endpoint “{provider}” di {host} tidak menerima koneksi atau menutupnya. Pastikan servernya berjalan dan firewall atau proksi tidak memblokirnya. Lalu coba lagi.\n{detail}",
   "error.provider.customEndpointCertificate":
     "Sertifikat keamanan endpoint “{provider}” di {host} tidak dipercaya oleh komputer yang menjalankan OpenBot. Di Pengaturan server → Penyedia, gunakan alamat dengan sertifikat tepercaya atau tambahkan sertifikat ke komputer itu. Lalu coba lagi.\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "Endpoint “{provider}” di {host} tidak dapat menemukan model ini atau alamat permintaan. Di Pengaturan server → Penyedia, periksa URL dasar dan ID model “{provider}”. Atau pilih model lain. Lalu coba lagi.\n{detail}",
   "error.provider.customEndpointUnreachable":
     "OpenBot gagal terhubung ke endpoint “{provider}” di {host}. Periksa URL dasar di Pengaturan server → Penyedia dan koneksi jaringan komputer yang menjalankan OpenBot. Lalu coba lagi.\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -318,6 +320,8 @@ export const messages = {
     "Terjadi kegagalan di pihak penyedia model. Penyebabnya bukan koneksi Anda. Coba lagi nanti atau pilih model lain.\n{detail}",
   "error.provider.opencodeModelUnavailable":
     "Model ini tidak tersedia untuk Anda. Pilih model lain untuk agen ini.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "Penyedia model tidak dapat menemukan model ini atau alamat permintaan. Pilih model lain, lalu kirim pesan Anda lagi.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "Balasan model terpotong atau tidak valid. Kirim ulang pesan Anda atau pilih model lain.\n{detail}",
   "error.provider.opencodeOutputLimit":
