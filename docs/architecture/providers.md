@@ -2008,9 +2008,10 @@ Grok client gives no reading, as the Grok CLI shows no usage for a team account.
 
 Grok 2.x (the `[unified]` build) has no `_x.ai/billing`. When that method is not found, the client
 asks `_x.ai/account/usage` on the same connection. `planUsage` gives the percentage, the period and
-the reset time, and `onDemand` says if pay-as-you-go continues after 100%. `managedByTeam`, `apiKey`,
-`modelEndpoint` and `noBillingData` have no plan percentage, so they give no reading. Each other
-answer, also `planUsage` with no percentage, is a failed read.
+the reset time, and `onDemand` says if pay-as-you-go continues after 100%. Then a full plan does not
+hold a Grok agent until the reset (`refusedWindowReset`), as for Claude extra usage. `managedByTeam`,
+`apiKey`, `modelEndpoint` and `noBillingData` have no plan percentage, so they give no reading. Each
+other answer, also `planUsage` with no percentage, is a failed read.
 
 Team API v1–v5 do not know `cursor`. The host hides Cursor agents, models, status, and sign-in
 state from peers on those versions, and the `providers-v1` to `providers-v3` routes omit it. A route
