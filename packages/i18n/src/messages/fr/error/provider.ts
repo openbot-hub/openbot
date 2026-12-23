@@ -163,6 +163,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Un nom d’en-tête est trop long.",
   "error.provider.headerNameDuplicate": "Deux en-têtes ont le même nom.",
   "error.provider.headerValueInvalid": "Une valeur d’en-tête est manquante ou trop longue.",
+  "error.provider.headerValueCharacter": "Une valeur d’en-tête contient un caractère que HTTP n’autorise pas.",
   "error.provider.headerValueMissing": "Saisissez une valeur pour l’en-tête {name}.",
   "error.provider.apiKeyTooLong": "La clé d’API est trop longue.",
   "error.provider.localOnly": "Les fournisseurs ne peuvent être modifiés que sur l’ordinateur qui exécute les agents.",
@@ -614,6 +615,8 @@ export const messages = {
     "Ce chat est devenu trop volumineux pour être envoyé au modèle. Les images du chat en sont souvent la cause. OpenBot a démarré une nouvelle session {provider} avec l'historique du chat. Réessayez.",
   "error.provider.opencodeSessionRejected":
     "OpenCode a refusé la requête sans en donner la cause. Cela peut arriver dans une longue conversation ou après un changement de modèle. OpenBot a démarré une nouvelle session OpenCode avec l’historique de la conversation. Réessayez. Si l’erreur continue, choisissez un autre modèle ou un effort plus faible.",
+  "error.provider.opencodeRequestRefused":
+    "Le fournisseur du modèle a refusé cette conversation. OpenBot a démarré une nouvelle session OpenCode avec l’historique de la conversation. Si cette erreur revient, envoyez votre message dans un nouveau fil ou choisissez un autre modèle.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Le modèle a refusé le contenu de cette conversation sans en donner la cause. Un fichier de la conversation, comme un PDF ou une image, peut en être la cause. OpenBot a démarré une nouvelle session OpenCode avec l’historique de la conversation. Renvoyez votre message sans le fichier, ou choisissez un autre modèle.",
   "error.provider.opencodeImageRequestCancelled":

@@ -704,6 +704,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     );
   }
 
+  function answeredBy(): string | undefined {
+    const current = resolution();
+    return current?.status === "answered" ? current.answeredBy : undefined;
+  }
+
   function givenText(question: AgentPromptQuestion): string | null {
     const current = resolution();
     if (current?.status !== "answered") return null;
@@ -725,6 +730,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     if (closed?.status === "cancelled")
       return t(closed.closedBy === "message" ? "status.agent.uiBlockClosedByMessage" : "prompt.question.cancelled");
     if (closed?.status === "expired") return t("prompt.question.expired");
+    const name = answeredBy();
+    if (name) return t("status.agent.teammateAnswered", { name });
     return t("prompt.question.answersSent");
   };
 
@@ -771,6 +778,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
             <span class="ui-block-outcome" role={answered() ? undefined : "status"} data-status={status()}>
               {outcome()}
             </span>
+            <Show when={answeredBy() && props.questions.at(-1) === question()}>
+              <span class="ui-block-subtitle" aria-hidden="true">
+                {statusTitle()}
+              </span>
+            </Show>
           </div>
           <Show when={expandable()}>
             <Button

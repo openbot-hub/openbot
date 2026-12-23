@@ -155,6 +155,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "ヘッダー名が長すぎます。",
   "error.provider.headerNameDuplicate": "2 つのヘッダーの名前が同じです。",
   "error.provider.headerValueInvalid": "ヘッダーの値がないか、長すぎます。",
+  "error.provider.headerValueCharacter": "ヘッダーの値に HTTP で使用できない文字が含まれています。",
   "error.provider.headerValueMissing": "ヘッダー {name} の値を入力してください。",
   "error.provider.apiKeyTooLong": "API キーが長すぎます。",
   "error.provider.localOnly": "プロバイダーは、エージェントを実行しているコンピューターでのみ変更できます。",
@@ -609,6 +610,8 @@ export const messages = {
     "このチャットは大きくなりすぎて、モデルに送信できません。多くの場合、チャット内の画像が原因です。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
   "error.provider.opencodeSessionRejected":
     "OpenCode がリクエストを拒否しましたが、原因は示されていません。長いチャットやモデルの変更後に起こることがあります。OpenBot はチャット履歴を引き継いだ新しい OpenCode セッションを開始しました。もう一度お試しください。エラーが続く場合は、別のモデルを選ぶか推論レベルを下げてください。",
+  "error.provider.opencodeRequestRefused":
+    "モデルのプロバイダーがこのチャットを拒否しました。OpenBot はチャット履歴を引き継いだ新しい OpenCode セッションを開始しました。このエラーがもう一度表示された場合は、新しいスレッドでメッセージを送信するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeInputRefused":
     "モデルがこのチャットの内容を拒否しましたが、原因は示されていません。PDF や画像など、チャット内のファイルが原因のことがあります。OpenBot はチャット履歴を引き継いだ新しい OpenCode セッションを開始しました。ファイルを外してもう一度メッセージを送るか、別のモデルを選んでください。",
   "error.provider.opencodeImageRequestCancelled":

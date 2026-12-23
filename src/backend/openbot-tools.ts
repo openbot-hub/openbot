@@ -76,6 +76,7 @@ import {
 } from "./agent/sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
 import { startNewChatToolSchema } from "./agent/start-new-chat-tool";
+import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from "./agent/teammate-question-relay";
 import { readVideoToolShape } from "./agent/video-reader";
 import { CREATE_WEBHOOK_ROUTINE_TOOL, UPDATE_WEBHOOK_ROUTINE_TOOL } from "./agent/webhook-routine-tool";
 import {
@@ -598,7 +599,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status, queuedMessages, turnStartedAt, waitingFor (approval, answer, browser), lastActivityAt, openWaits. Changed files are not tracked.",
+      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status, queuedMessages, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. Changed files are not tracked.",
     shape: {},
   },
   {
@@ -612,6 +613,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Stop another agent's current turn when that turn works on your message, and cancel your requests still queued for it. The agent receives a notice from you with the reason. You cannot stop work that the user, a routine, a channel, or another agent started. To give new work, call send_message after this tool.",
     shape: interruptAgentToolSchema.shape,
+  },
+  {
+    name: ANSWER_TEAMMATE_QUESTION_TOOL,
+    description:
+      "Answer a teammate's question that OpenBot sent you, only from the user's words or your own request. answers: one string for each question, in order.",
+    shape: answerTeammateQuestionToolSchema.shape,
   },
   {
     name: "read_agent",

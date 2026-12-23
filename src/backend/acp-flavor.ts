@@ -127,6 +127,7 @@ export interface AcpFlavor {
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
   continuesAfterWork?(error: unknown): boolean;
+  refusedRequest?(error: unknown, message: string, detail: string): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,
@@ -999,7 +1000,12 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     messagePerId: true,
   },
   copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
-  devin: { ...CUSTOM_ACP_FLAVOR, compactsItself: true, turnStallMs: DEVIN_TURN_STALL_MS },
+  devin: {
+    ...CUSTOM_ACP_FLAVOR,
+    mcpToolCallLimitMs: 120_000,
+    compactsItself: true,
+    turnStallMs: DEVIN_TURN_STALL_MS,
+  },
   "kiro-cli": {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCallLimitMs: 120_000,

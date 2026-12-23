@@ -352,6 +352,13 @@ export class WhatsAppSession {
     return metadata;
   });
 
+  readonly lidOf = Effect.fn("WhatsAppSession.lidOf")(function* (this: WhatsAppSession, jid: string) {
+    const socket = this.socket();
+    if (!socket) return null;
+    const address = yield* Effect.promise(() => this.#address(socket, jid));
+    return isLidUser(address) ? address : null;
+  });
+
   readonly registered = Effect.fn("WhatsAppSession.registered")(function* (
     this: WhatsAppSession,
     numbers: readonly string[],
@@ -431,6 +438,7 @@ export class WhatsAppSession {
       this.#store.saveCreds();
     });
     socket.ev.on("connection.update", (update) => this.#update(socket, update));
+    socket.ev.on("group-participants.update", (update) => this.#groups.delete(update.id));
     socket.ev.on("messages.upsert", (event) => {
       if (this.#socket !== socket || (this.#pairing && !this.#store.linked)) return;
       if (this.#upsertListeners.size === 0) {

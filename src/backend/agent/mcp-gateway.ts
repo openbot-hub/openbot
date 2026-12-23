@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import type {
   McpServerConfig,
@@ -20,13 +21,19 @@ import {
   normalizeMcpConfig,
 } from "@openbot/contracts/ipc";
 import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
 import { GoogleMcpUsage, isGooglePolicyRefusal, type McpToolMeter } from "../google-mcp-usage";
-import { OPENCODE_SENDS_MCP_FORMS_SINCE, openCodeHidesMcpForms } from "../mcp-approval-filter";
+import {
+  googleServer,
+  heldCallLimitMs,
+  OPENCODE_SENDS_MCP_FORMS_SINCE,
+  openCodeHidesMcpForms,
+} from "../mcp-approval-filter";
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
 import { McpHandoffLog } from "../mcp-handoff-log";
@@ -40,6 +47,7 @@ import {
 } from "../mcp-oauth-provider";
 import {
   type McpApprovalPrompt,
+  type McpChatCall,
   McpOAuthProxy,
   type McpOAuthProxyTarget,
   mcpOAuthProxyAgentKey,
@@ -51,6 +59,7 @@ import {
   type McpProbeOutcome,
   type McpSignInPlace,
   type McpToolArguments,
+  type McpToolCallOutcome,
   McpToolSessions,
 } from "../mcp-probe";
 import {
@@ -97,6 +106,7 @@ export interface McpGatewayHooks {
   emitError(code: string, error: unknown): void;
   googleAppsStopped?(agentId: string, stop: GoogleAppsStopEvent): void;
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
+  mcpToolCallLimitMs?(agentId: string): number | null;
   refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, McpGatewayFailed>;
   reloadMcpServers?(): Effect.Effect<void>;
   refreshChatsWithOtherTools?(
@@ -121,6 +131,11 @@ export interface McpGatewayOptions {
   logger: Logger;
   hooks: McpGatewayHooks;
 }
+
+const APPROVAL_REFUSAL: DynamicRecord = {
+  isError: true,
+  content: [{ type: "text", text: "CONFIRMATION_REQUIRED" }],
+};
 
 interface KeptModelTextMask {
   servers: readonly McpServerConfig[];
@@ -188,6 +203,11 @@ export class McpGateway {
             },
           }
         : {}),
+      toolCallLimitMs: (agentKey) => {
+        const agent = agentOf(agentKey);
+        const known = agent ? this.#hooks.mcpToolCallLimitMs?.(agent.id) : null;
+        return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
+      },
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&
         openCodeHidesMcpForms(options.providerVersion?.("opencode") ?? null, sendsFormsSince),
@@ -278,6 +298,10 @@ export class McpGateway {
       !config.headers.some((pair) => pair.key.trim().toLowerCase() === "authorization") &&
       oauth.hasSignIn(config.url)
     );
+  }
+
+  #asksInChat(config: McpServerConfig): boolean {
+    return this.#hooks.mcpApproval !== undefined && this.#proxied(config) && googleServer(config.url);
   }
 
   #awaitsSignIn(config: McpServerConfig): boolean {
@@ -564,6 +588,7 @@ export class McpGateway {
     args: McpToolArguments,
     agentId?: string,
     owner?: string,
+    startedAt = Date.now(),
   ) {
     const meter = this.#googleMeter(config);
     const overLimit = meter ? yield* meter.take([name]) : null;
@@ -608,6 +633,17 @@ export class McpGateway {
       this.#logger.warn("Google refused an MCP tool call by its data protection rules.");
       return { error: meter.withheldMessage };
     }
+    if (agentId !== undefined && owner !== undefined && this.#asksInChat(config)) {
+      const chat = {
+        agentKey: mcpOAuthProxyAgentKey(agentId),
+        threadId: owner,
+        tool: name,
+        arguments: args,
+        startedAt,
+      };
+      const approved = yield* this.#approvedInChat(config, chat, outcome);
+      if (approved) return { result: approved };
+    }
     const refusedScope = "refusedScope" in outcome ? outcome.refusedScope : undefined;
     if (refusedScope === undefined || !stored || sent.token === null) return outcome;
     const refusal = yield* stored.recordScopeRefusal(config.url, sent.token, refusedScope).pipe(toMcpGatewayFailed);
@@ -617,6 +653,25 @@ export class McpGateway {
           ? sourceText("error.backend.mcpOAuthScopeUnavailable")
           : sourceText("error.backend.mcpOAuthScopeNeeded"),
     };
+  });
+
+  readonly #approvedInChat = Effect.fnUntraced(function* (
+    this: McpGateway,
+    config: McpServerConfig,
+    chat: McpChatCall,
+    outcome: McpToolCallOutcome,
+  ) {
+    const answer = "result" in outcome ? outcome.result : outcome.asksApproval ? APPROVAL_REFUSAL : null;
+    if (!answer) return null;
+    const route = mcpOAuthProxyRoute(config.id, config.url);
+    const approved = yield* this.#proxy.approveChatCall(route, chat, answer).pipe(toMcpGatewayFailed);
+    if (!approved) return null;
+    const { error, result } = approved;
+    const text = isDynamicRecord(error) && isString(error.message) ? error.message : null;
+    const decoded = CallToolResultSchema.safeParse(
+      text === null ? result : { isError: true, content: [{ type: "text", text }] },
+    );
+    return decoded.success ? decoded.data : null;
   });
 
   releaseToolSessions(owner: string): Effect.Effect<void> {

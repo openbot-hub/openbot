@@ -135,12 +135,13 @@ export const messages = {
   "error.provider.headerNameTooLong": "請求標頭名稱太長。",
   "error.provider.headerNameDuplicate": "有兩個請求標頭使用了相同的名稱。",
   "error.provider.headerValueInvalid": "請求標頭的值缺失或太長。",
+  "error.provider.headerValueCharacter": "請求標頭的值含有 HTTP 不允許的字元。",
   "error.provider.headerValueMissing": "請填寫請求標頭 {name} 的值。",
   "error.provider.apiKeyTooLong": "API 金鑰太長。",
   "error.provider.localOnly": "供應商只能在執行這些助手的電腦上更改。",
-  "error.provider.keyRequired": "需要供應商標識。",
-  "error.provider.keyTooLong": "供應商標識太長。",
-  "error.provider.keyInvalidCharacters": "供應商標識包含空格或標識中不能出現的字元。",
+  "error.provider.keyRequired": "需要供應商金鑰。",
+  "error.provider.keyTooLong": "供應商金鑰太長。",
+  "error.provider.keyInvalidCharacters": "供應商金鑰包含空格或金鑰中不能出現的字元。",
   "error.provider.noModel": "所選供應商沒有可用的模型。",
   "error.provider.noModelNamed": "{provider} 沒有可用的模型。",
   "error.provider.acpModelsNotLoaded": "{provider} 無法載入其模型。請重新發送訊息。",
@@ -532,6 +533,8 @@ export const messages = {
     "此聊天太大，無法傳送給模型。這通常是聊天中的圖片導致的。OpenBot 已使用聊天記錄開始新的 {provider} 會話。請重試。",
   "error.provider.opencodeSessionRejected":
     "OpenCode 拒絕了該請求，但沒有說明原因。長對話中或更換模型後可能出現這種情況。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請重試。如果錯誤仍然出現，請選擇其他模型或降低強度。",
+  "error.provider.opencodeRequestRefused":
+    "模型提供方拒絕了這個對話。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話。如果這個錯誤再次出現，請在新討論串中傳送訊息，或換一個模型。\n{detail}",
   "error.provider.opencodeInputRefused":
     "模型拒絕了這個聊天的內容，但沒有給出原因。聊天中的檔案（例如 PDF 或圖片）可能導致這種情況。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話。請去掉該檔案後重新發送訊息，或換一個模型。",
   "error.provider.opencodeImageRequestCancelled":

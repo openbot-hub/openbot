@@ -116,6 +116,7 @@ async function runHost(root: string, configure: boolean): Promise<void> {
     dispatchViewInput: unused,
     copyViewSelection: unused,
     answerViewDialog: unused,
+    answerViewFileChooser: unused,
     importSignIn: unused,
     answerHttpSignIn: unused,
     changeElementNotes: unused,

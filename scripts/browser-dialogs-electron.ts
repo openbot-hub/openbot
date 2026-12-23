@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import {
   BROWSER_VIEW_DIALOG_QUERY,
+  BROWSER_VIEW_FILE_CHOOSER_QUERY,
   type BrowserViewDialog,
+  type BrowserViewFileChooser,
   decodeBrowserViewHostMessage,
   encodeBrowserViewInput,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
@@ -20,6 +23,7 @@ import {
   webContents,
 } from "electron";
 import { z } from "zod";
+import { BrowserUploads } from "../src/backend/agent/browser-uploads";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
@@ -59,6 +63,12 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <button id="prompt-optional" onclick="const note = prompt('Note (optional)') || ''; fetch('/status?note=' + note, { method: 'POST' }).then(() => { document.title = 'status:contacted'; })">Mark as contacted</button>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
 
+const FILES_PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
+<button id="upload" style="width: 200px; height: 60px" onclick="document.getElementById('file').click()">Upload</button>
+<input id="file" type="file" multiple accept="image/*,.txt" hidden
+  oncancel="document.title = 'cancelled'"
+  onchange="Promise.all([...this.files].map(async (file) => file.name + '=' + await file.text())).then((files) => { document.title = 'files:' + files.join(','); })">`;
+
 let passwordChecks = 0;
 let gateLoads = 0;
 let statusSaves = 0;
@@ -86,6 +96,7 @@ const server = createServer((request, response) => {
   } else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
   else if (request.url === "/greet")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
+  else if (request.url?.startsWith("/files")) response.end(FILES_PAGE);
   else response.end(PAGE);
 });
 
@@ -508,9 +519,30 @@ async function main(): Promise<void> {
 
     {
       const { tabId, contents } = await open();
+      const drafts = new Map<string, { path: string; name: string; size: number }>();
+      for (const name of ["one.txt", "two.txt"]) {
+        const path = join(fixtureRoot, `draft-${name}`);
+        await writeFile(path, name);
+        drafts.set(name, { path, name, size: name.length });
+      }
+      const uploads = new BrowserUploads({
+        browser: host,
+        attachments: { openSources: () => Effect.succeed([]) },
+        isStopping: () => false,
+        hasTakeover: () => false,
+      });
+      const discarded: string[] = [];
       const gateway = new BrowserViewGateway({
         browser: host,
         authenticate: (token) => (token === VIEW_TOKEN ? { id: VIEW_MEMBER } : null),
+        uploadFiles: (uploadTabId, attachmentIds, assign) =>
+          Effect.gen(function* () {
+            const files = attachmentIds.map((id) => drafts.get(id));
+            if (!files.every((file) => file !== undefined))
+              return yield* Effect.fail({ cause: new Error("Missing draft.") });
+            yield* uploads.assignPersonFiles(uploadTabId, files, assign);
+          }),
+        discardFiles: (attachmentIds) => Effect.sync(() => void discarded.push(...attachmentIds)),
       });
       const viewServer = createServer();
       viewServer.on("upgrade", (request, socket, head) => {
@@ -599,6 +631,115 @@ async function main(): Promise<void> {
         assert.equal((await alertBox).aborted, true, "Electron's box stayed open after the person answered.");
         recordCases("view-person-alert-in-agent-tab-shown");
         socket.close();
+
+        const files = await runCauseEffect(host.open(`${origin}/files`, THREAD_ID, "fixture-agent"));
+        const filesPage = webContents.getAllWebContents().find((item) => item.getURL() === files.url);
+        assert(filesPage, "Missing file page contents.");
+        const watchFiles = async (query: string) => {
+          const filesSession = gateway.createSession({
+            memberId: VIEW_MEMBER,
+            teamSessionId: "fixture-session",
+            tabId: files.id,
+          });
+          const view = new WebSocket(`ws://127.0.0.1:${viewAddress.port}${filesSession.streamPath}${query}`, [
+            `openbot-token.${VIEW_TOKEN}`,
+          ]);
+          view.binaryType = "arraybuffer";
+          const reports: Array<{ chooser: BrowserViewFileChooser | null; failed: boolean }> = [];
+          let drawn = false;
+          view.addEventListener("message", (message) => {
+            if (typeof message.data !== "string") {
+              drawn = true;
+              return;
+            }
+            const hostMessage = decodeBrowserViewHostMessage(message.data);
+            if (hostMessage?.type === "fileChooser")
+              reports.push({ chooser: hostMessage.chooser, failed: hostMessage.failed });
+          });
+          await waitUntil(async () => drawn);
+          const press = async () => {
+            const at: { x: number; y: number } = await filesPage.executeJavaScript(
+              "(() => { const r = document.getElementById('upload').getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight }; })()",
+            );
+            for (const action of ["down", "up"] as const)
+              view.send(
+                encodeBrowserViewInput({
+                  type: "pointer",
+                  action,
+                  ...at,
+                  button: "left",
+                  clickCount: 1,
+                  deltaX: 0,
+                  deltaY: 0,
+                  modifiers: 0,
+                }),
+              );
+          };
+          const chooser = async (): Promise<BrowserViewFileChooser> => {
+            const before = reports.length;
+            await press();
+            await waitUntil(async () => reports.length > before);
+            const shown = reports.at(-1)?.chooser;
+            assert(shown, "The view got no file chooser after the person's click.");
+            return shown;
+          };
+          const reply = async (id: string, attachmentIds: string[]) => {
+            view.send(encodeBrowserViewInput({ type: "files", id, attachmentIds }));
+            await waitUntil(async () => reports.at(-1)?.chooser === null);
+            return reports.at(-1)?.failed;
+          };
+          return { view, reports, press, chooser, reply };
+        };
+
+        const person = await watchFiles(`?${BROWSER_VIEW_FILE_CHOOSER_QUERY}=1`);
+        const picked = await person.chooser();
+        assert.equal(picked.multiple, true);
+        assert.equal(picked.accept, "image/*,.txt");
+        recordCases("view-shows-file-chooser");
+        assert.equal(await person.reply(picked.id, ["one.txt", "two.txt"]), false);
+        await waitUntil(async () => (await title(filesPage)) === "files:one.txt=one.txt,two.txt=two.txt");
+        recordCases("view-files-reach-the-page");
+        assert.equal(await person.reply((await person.chooser()).id, []), false);
+        await waitUntil(async () => (await title(filesPage)) === "cancelled");
+        recordCases("view-file-chooser-cancelled");
+        await filesPage.executeJavaScript("document.title = 'again'");
+        assert.equal(await person.reply((await person.chooser()).id, ["missing.txt"]), true);
+        await waitUntil(async () => (await title(filesPage)) === "cancelled");
+        recordCases("view-file-upload-failure-reported");
+        await filesPage.executeJavaScript(`document.getElementById("upload").onclick = () => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.onchange = () => { document.title = "unattached:" + input.files[0].name; };
+          input.click();
+        }; undefined`);
+        const unattached = await person.chooser();
+        assert.equal(unattached.multiple, false);
+        await filesPage.debugger.sendCommand("HeapProfiler.collectGarbage");
+        assert.equal(await person.reply(unattached.id, ["one.txt"]), false, "The page's unattached input was lost.");
+        await waitUntil(async () => (await title(filesPage)) === "unattached:one.txt");
+        recordCases("view-files-reach-an-unattached-input");
+        const current = await person.chooser();
+        person.view.send(encodeBrowserViewInput({ type: "files", id: unattached.id, attachmentIds: ["two.txt"] }));
+        assert.equal(await person.reply(current.id, ["one.txt"]), false, "A late answer broke the next request.");
+        assert.deepEqual(discarded, ["two.txt"]);
+        recordCases("view-late-files-are-discarded");
+        await person.chooser();
+        await filesPage.loadURL(`${origin}/files-next`);
+        await waitUntil(async () => person.reports.at(-1)?.chooser === null);
+        recordCases("view-file-chooser-closed-by-navigation");
+        person.view.close();
+        await waitUntil(async () => person.view.readyState === WebSocket.CLOSED);
+
+        const released = await watchFiles("");
+        await filesPage.executeJavaScript(
+          "document.getElementById('upload').addEventListener('click', () => { document.title = 'pressed'; })",
+        );
+        await released.press();
+        await waitUntil(async () => (await title(filesPage)) === "pressed");
+        await filesPage.executeJavaScript("new Promise((resolve) => setTimeout(resolve, 300))");
+        assert.equal(released.reports.length, 0, "A view that cannot pick files got a file chooser.");
+        recordCases("view-without-file-support-gets-no-chooser");
+        released.view.close();
       } finally {
         await runCauseEffect(gateway.stop());
         viewServer.closeAllConnections();

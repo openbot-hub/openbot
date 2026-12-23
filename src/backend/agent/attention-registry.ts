@@ -119,6 +119,7 @@ import {
 import type { HostedSiteMutationTool } from "./hosted-site-events";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest, UnlistedPromptAnswer } from "./inactive-attention-request";
 import { nearPaymentText } from "./near-payment-message";
+import { isPlanApprovalRequest } from "./plan-approval";
 import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
@@ -164,6 +165,7 @@ import {
   SPOKEN_TURN_PROMPT_NOTE,
   skippedLateAnswerText,
   type TakeoverPageChange,
+  teammateAnswerNote,
   uiBlockPromptResult,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
@@ -277,6 +279,27 @@ function plainBlock(
   );
 }
 
+function answeredByTeammate(resolution: AgentPromptResolution, teammate: string | undefined): AgentPromptResolution {
+  return resolution.status === "answered" && teammate ? { ...resolution, answeredBy: teammate } : resolution;
+}
+
+function teammateMayAnswer(pending: PendingPrompt): boolean {
+  const asksForText =
+    pending.responseKind === "dynamic-tool" ||
+    (pending.responseKind === "user-input" &&
+      pending.client.userInputNote === true &&
+      !isPlanApprovalRequest(pending.params) &&
+      getArray(pending.params, "onlyChoices").length === 0);
+  return (
+    asksForText &&
+    !pending.uiBlock &&
+    !pending.saving &&
+    !pending.detached &&
+    !pending.subagent &&
+    !pending.questions.some(localQuestionNeedsOpenBot)
+  );
+}
+
 function providerStopsCall(request: AppServerRequest): boolean {
   return request.detachAfterMs !== undefined || request.answerBeforeMs !== undefined;
 }
@@ -309,10 +332,18 @@ export interface SurfacedUiBlock {
   health?: UiBlockHealthRequest;
 }
 
+export interface TeammateQuestion {
+  agentId: string;
+  publicThreadId: string;
+  turnId: string;
+  questions: readonly AgentPromptQuestion[];
+}
+
 export interface PromptResponder {
   sender?: ConversationMessageSender;
   privileged: boolean;
   automatic?: boolean;
+  teammate?: string;
 }
 
 const AUTOMATIC_RESPONDER: PromptResponder = { privileged: true, automatic: true };
@@ -834,6 +865,8 @@ export interface AttentionRegistryOptions {
   securityChecks?: SecurityCheckApprovals | undefined;
   agentName?(agentId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
+  personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
+  promptDetached?(requestId: RequestId): void;
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
@@ -889,6 +922,8 @@ export class AttentionRegistry {
   readonly #securityChecks: SecurityCheckApprovals | null;
   readonly #agentName: (agentId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
+  readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
+  readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
@@ -938,6 +973,8 @@ export class AttentionRegistry {
     this.#securityChecks = options.securityChecks ?? null;
     this.#agentName = options.agentName ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
+    this.#personAnsweredPrompt = options.personAnsweredPrompt;
+    this.#promptDetached = options.promptDetached;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
@@ -1284,6 +1321,13 @@ export class AttentionRegistry {
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
   }
 
+  teammateQuestion(requestId: RequestId): TeammateQuestion | null {
+    const pending = this.#prompts.get(requestId);
+    if (!pending || !teammateMayAnswer(pending)) return null;
+    const { agentId, publicThreadId, turnId, questions } = pending;
+    return { agentId, publicThreadId, turnId, questions };
+  }
+
   readonly respondToPrompt = Effect.fn("AttentionRegistry.respondToPrompt")(function* (
     this: AttentionRegistry,
     input: RespondToPromptInput,
@@ -1340,18 +1384,26 @@ export class AttentionRegistry {
                         : { status: "skipped", blockId: pending.uiBlock.blockId, note: pending.uiBlock.note },
                     )
                   : pending.responseKind === "dynamic-tool"
-                    ? dynamicPromptResult(pending.questions, answers)
+                    ? dynamicPromptResult(pending.questions, answers, responder?.teammate)
                     : pending.responseKind === "mcp-elicitation"
                       ? mcpElicitationResult(pending.params, answers)
                       : {
                           answers: Object.fromEntries(
-                            Object.entries(answers).map(([id, values]) => [id, { answers: values }]),
+                            Object.entries(answers).map(([id, values]) => [
+                              id,
+                              {
+                                answers: responder?.teammate
+                                  ? [...values, teammateAnswerNote(responder.teammate)]
+                                  : values,
+                              },
+                            ]),
                           ),
                         };
       if (!pending.detached) pending.client.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
+      if (!responder?.teammate && !responder?.automatic) this.#personAnsweredPrompt?.(input.requestId, answers);
       this.#emitInputResolved("prompt", input.requestId, pending.agentId);
       try {
         if (pending.uiBlock) {
@@ -1384,7 +1436,7 @@ export class AttentionRegistry {
             preview,
           );
         } else {
-          const resolution = promptResolution(pending.questions, answers);
+          const resolution = answeredByTeammate(promptResolution(pending.questions, answers), responder?.teammate);
           this.#resolvePersistedPrompt(pending, resolution);
           this.#showWelcomeAnswer(pending, resolution, responder);
         }
@@ -3716,6 +3768,7 @@ export class AttentionRegistry {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
       }
     }
+    this.#promptDetached?.(requestId);
     this.#emitRuntimeSnapshot();
     return true;
   }
@@ -4194,7 +4247,13 @@ export class AttentionRegistry {
     resolution: AgentPromptResolution,
     responder: PromptResponder | undefined,
   ): void {
-    if (pending.detached || pending.subagent || pending.responseKind === "mcp-elicitation" || responder?.automatic)
+    if (
+      pending.detached ||
+      pending.subagent ||
+      pending.responseKind === "mcp-elicitation" ||
+      responder?.automatic ||
+      responder?.teammate
+    )
       return;
     const text = welcomeAnswerText(pending.questions, resolution);
     if (!text) return;
