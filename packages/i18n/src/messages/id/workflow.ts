@@ -385,7 +385,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Isu ditutup",
   "workflow.github.event.issue.labeled": "Isu diberi label",
   "workflow.github.event.pr.opened": "Pull request dibuka",
-  "workflow.github.event.pr.updated": "Commit baru",
+  "workflow.github.event.pr.updated": "Commit di pull request",
   "workflow.github.event.pr.reviewRequested": "Tinjauan diminta",
   "workflow.github.event.pr.reviewSubmitted": "Tinjauan dikirim",
   "workflow.github.event.pr.checksFailed": "Pemeriksaan gagal",

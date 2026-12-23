@@ -203,6 +203,11 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} kullanan ajanları değiştir",
   "settings.agentModels.change": { one: "{count} ajanı değiştir", other: "{count} ajanı değiştir" },
   "settings.agentModels.newModel": "Yeni model",
+  "settings.agentModels.keepEffort": "Mevcut düzeyi koru",
+  "settings.agentModels.effortReplaced": {
+    one: "{model} mevcut efor düzeyini sunmadığı için {count} ajan {effort} düzeyine geçecek.",
+    other: "{model} mevcut efor düzeylerini sunmadığı için {count} ajan {effort} düzeyine geçecek.",
+  },
   "settings.agentModels.alreadyUse": { one: "{count} ajan zaten kullanıyor.", other: "{count} ajan zaten kullanıyor." },
   "settings.agentModels.cannotUse": {
     one: "{count} ajan yalnızca kendi klasöründe çalışıyor ve bunu kullanamaz.",

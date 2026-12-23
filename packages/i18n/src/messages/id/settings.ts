@@ -207,6 +207,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "Ubah agen dengan {model}",
   "settings.agentModels.change": { other: "Ubah {count} agen" },
   "settings.agentModels.newModel": "Model baru",
+  "settings.agentModels.keepEffort": "Pertahankan yang sekarang",
+  "settings.agentModels.effortReplaced": {
+    other: "{count} agen beralih ke {effort}, karena {model} tidak memiliki tingkat upayanya saat ini.",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} agen sudah menggunakannya." },
   "settings.agentModels.cannotUse": {
     other: "{count} agen hanya bekerja di foldernya dan tidak dapat menggunakannya.",

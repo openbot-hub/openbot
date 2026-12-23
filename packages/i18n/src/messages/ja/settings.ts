@@ -205,6 +205,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} のエージェントを変更",
   "settings.agentModels.change": { other: "{count} 個のエージェントを変更" },
   "settings.agentModels.newModel": "新しいモデル",
+  "settings.agentModels.keepEffort": "現在の設定を維持",
+  "settings.agentModels.effortReplaced": {
+    other: "{model} には現在の推論の強さがないため、{count} 個のエージェントは{effort}になります。",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} 個のエージェントはすでに使用しています。" },
   "settings.agentModels.cannotUse": {
     other: "{count} 個のエージェントは自分のフォルダー内でのみ動作するため、使用できません。",

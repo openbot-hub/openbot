@@ -1244,6 +1244,23 @@ textarea {
   white-space: nowrap;
 }
 
+.server-menu-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.server-menu-location {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: normal;
+}
+
+.server-menu.ui-action-menu .server-menu-row:has(.server-menu-location) {
+  height: auto;
+}
+
 .server-menu-muted {
   flex: 0 0 auto;
   color: var(--openbot-text-secondary);

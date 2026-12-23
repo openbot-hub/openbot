@@ -995,25 +995,33 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               search: (query) => this.#searchWeb(agent.id, query),
               prepare: () =>
                 Effect.gen({ self: this }, function* () {
-                  yield* this.#providers.ensureProvider(agent.provider);
-                  const model = this.#agentModels(agent).find(
-                    (candidate) => candidate.provider === agent.provider && candidate.id === agent.model,
+                  const current = options.store.get(agent.id);
+                  if (!current)
+                    return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.gone")) });
+                  const { provider, model: modelId, providerAccountId } = current;
+                  yield* this.#providers.ensureProvider(provider);
+                  const model = this.#agentModels(current).find(
+                    (candidate) => candidate.provider === provider && candidate.id === modelId,
                   );
                   if (!model || this.#stopping)
                     return yield* new ProfileGenerationFailed({
                       cause: new Error(sourceText("error.provider.noModel")),
                     });
                   const client = yield* Effect.try(() =>
-                    this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
+                    this.#providers.createProfileClient(provider, providerAccountId),
                   );
                   return {
                     client,
+                    selected: () => {
+                      const latest = options.store.get(agent.id);
+                      return latest !== undefined && sameAgentModelChoice(latest, current);
+                    },
                     model: withBackgroundEffort(model),
                     observe: sideSessionUsageObserver(
                       "meet-reply",
                       options.store.database.usage,
                       agent.id,
-                      agent.provider,
+                      provider,
                       model.id,
                     ),
                   };

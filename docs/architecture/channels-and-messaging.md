@@ -679,6 +679,7 @@ the person asks for another member or for help, or when a part clearly needs ano
 | Instruction of a task this task waits for | 500 characters (`DEPENDENCY_INSTRUCTION_CHARACTERS`) | `channel-history.ts` |
 | Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again | `ContextCompaction` |
 | Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again | `ContextCompaction` |
+| New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403) the compaction that Codex runs in the turn of that message. The session stays when it refuses a compaction that OpenBot started | `TurnLifecycle` |
 | Retry notice | at the 3rd provider retry; at 50% or more, a compaction before the next turn | `TurnLifecycle` |
 
 - The packet starts with the current assignment. A short assignment comes again at the end, because
@@ -959,7 +960,9 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   capability, because Signal closes a socket on a frame it does not know. Signal accepts only the
   methods and parameters of `TelegramCallParams`, as strict objects, only for a chat routed to that
   socket, and `answerCallbackQuery` only for a press it delivered to it. It returns only message IDs
-  and tokens. `getFile` and `sendDocument` give signed one-use tokens for
+  and tokens. A refused call gives the error code, the text and, when the group became a supergroup,
+  the new chat ID in the optional `migratedTo`. The host then stops that connection. A Signal without
+  the field gives the same stop, from the error text, but the host does not know the new chat. `getFile` and `sendDocument` give signed one-use tokens for
   `GET /v1/telegram/files/<token>` and `POST /v1/telegram/uploads/<token>` (20 MB).
 - **Conversations.** In a supergroup, each reply chain is one conversation: Telegram gives it a
   `message_thread_id`, the ID of its first message. A forum topic is one conversation, a direct chat

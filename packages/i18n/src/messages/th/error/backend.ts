@@ -76,6 +76,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "ผู้ให้บริการบีบอัดแชทนี้ไม่สำเร็จและกำลังลองอีกครั้ง ข้อความใหม่ในแชทนี้จะรอจนกว่าการบีบอัดจะเสร็จ หากไม่เสร็จในเร็ว ๆ นี้ OpenBot จะหยุดและส่งข้อความของคุณ",
   "error.backend.contextCompactionFailed": "การบีบอัดแชทนี้ล้มเหลว แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที",
+  "error.backend.contextCompactionRefused":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที เลือก บีบอัดตอนนี้ เพื่อลองอีกครั้ง หรือเริ่มแชทใหม่",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ การบีบอัดแชทนี้ล้มเหลวสองครั้งติดกัน OpenBot จึงหยุดบีบอัดอัตโนมัติ เลือก บีบอัดตอนนี้ เพื่อลองอีกครั้ง หรือเริ่มแชทใหม่",
   "error.backend.contextCompactionTimedOut":
     "การบีบอัดแชทนี้หมดเวลา OpenBot จึงหยุดการบีบอัด แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที",
   "error.backend.providerModelAtCapacity":
