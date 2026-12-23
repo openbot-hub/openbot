@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type {
   AgentDockAction,
+  AgentDockDisplay,
   AgentDockDisplayInfo,
   AgentDockDragPhase,
   AgentDockEdge,
@@ -80,6 +81,7 @@ export class AgentDockWindowController {
   readonly #sends = new Map<string, Deferred.Deferred<void, AgentDockFailed>>();
   readonly #reconciliation = Semaphore.makeUnsafe(1);
   #offsets = new Map<number, number>();
+  #matchedDisplays: { savedId: number; ids: number[] } | null = null;
   #drag: { rendererId: number; pointerY: number; windowY: number } | null = null;
   readonly #followedWindows = new WeakSet<BrowserWindow>();
   #reopens: number[] = [];
@@ -150,16 +152,36 @@ export class AgentDockWindowController {
 
   listDisplays(): AgentDockDisplayInfo[] {
     const primary = this.#options.screen.getPrimaryDisplay();
-    return this.#options.screen
-      .getAllDisplays()
-      .slice(0, AGENT_DOCK_LIMITS.displays)
-      .map((display) => ({
-        id: display.id,
-        label: display.label.slice(0, AGENT_DOCK_LIMITS.displayLabel),
-        primary: display.id === primary.id,
-        internal: display.internal,
-        bounds: { ...display.bounds },
-      }));
+    const displays = this.#options.screen.getAllDisplays();
+    const matched = this.#matchedDisplay(displays);
+    return displays.slice(0, AGENT_DOCK_LIMITS.displays).map((display) => ({
+      id: display.id,
+      label: display.label.slice(0, AGENT_DOCK_LIMITS.displayLabel),
+      primary: display.id === primary.id,
+      internal: display.internal,
+      bounds: { ...display.bounds },
+      ...(display.id === matched?.display.id && { savedId: matched.savedId }),
+    }));
+  }
+
+  #matchedDisplay(displays: readonly Display[]): { savedId: number; display: Display } | undefined {
+    for (const id of this.#matchedDisplays?.ids ?? []) {
+      const display = displays.find((item) => item.id === id);
+      if (display && this.#matchedDisplays) return { savedId: this.#matchedDisplays.savedId, display };
+    }
+    return undefined;
+  }
+
+  #chosenDisplay(choice: Extract<AgentDockDisplay, { kind: "display" }>): Display | undefined {
+    const displays = this.#options.screen.getAllDisplays();
+    if (this.#matchedDisplays?.savedId !== choice.id) this.#matchedDisplays = { savedId: choice.id, ids: [] };
+    const byId = displays.find((display) => display.id === choice.id);
+    if (byId) return byId;
+    const matched = this.#matchedDisplay(displays);
+    if (matched) return matched.display;
+    const byBounds = findAgentDockDisplay(choice, displays);
+    if (byBounds) this.#matchedDisplays.ids.push(byBounds.id);
+    return byBounds;
   }
 
   #targetDisplays(): Display[] {
@@ -168,7 +190,7 @@ export class AgentDockWindowController {
     if (choice?.kind === "all") return screen.getAllDisplays().slice(0, AGENT_DOCK_LIMITS.displays);
     if (choice?.kind === "primary") return [screen.getPrimaryDisplay()];
     if (choice?.kind === "display") {
-      const chosen = findAgentDockDisplay(choice, screen.getAllDisplays());
+      const chosen = this.#chosenDisplay(choice);
       if (chosen) return [chosen];
     }
     const main = this.#options.getMainWindow();

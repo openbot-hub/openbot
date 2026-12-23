@@ -210,6 +210,7 @@ export interface AgentDockDisplayInfo {
   primary: boolean;
   internal: boolean;
   bounds: AgentDockDisplayBounds;
+  savedId?: number | undefined;
 }
 
 export type AgentDockEdge = "left" | "right";
@@ -236,12 +237,20 @@ export function sameAgentDockDisplayBounds(
   );
 }
 
-export function findAgentDockDisplay<T extends { id: number; bounds: AgentDockDisplayBounds }>(
-  choice: { id: number; bounds?: AgentDockDisplayBounds | undefined },
+export function findKnownAgentDockDisplay<T extends { id: number; savedId?: number | undefined }>(
+  choice: { id: number },
   displays: readonly T[],
 ): T | undefined {
-  const byId = displays.find((display) => display.id === choice.id);
-  if (byId) return byId;
+  return (
+    displays.find((display) => display.id === choice.id) ?? displays.find((display) => display.savedId === choice.id)
+  );
+}
+
+export function findAgentDockDisplay<
+  T extends { id: number; bounds: AgentDockDisplayBounds; savedId?: number | undefined },
+>(choice: { id: number; bounds?: AgentDockDisplayBounds | undefined }, displays: readonly T[]): T | undefined {
+  const known = findKnownAgentDockDisplay(choice, displays);
+  if (known) return known;
   const byBounds = displays.filter((display) => sameAgentDockDisplayBounds(display.bounds, choice.bounds));
   return byBounds.length === 1 ? byBounds[0] : undefined;
 }
@@ -531,7 +540,8 @@ export function isAgentDockDisplayInfoList(value: unknown): value is AgentDockDi
       isBoundedString(display.label, AGENT_DOCK_LIMITS.displayLabel) &&
       isBoolean(display.primary) &&
       isBoolean(display.internal) &&
-      isAgentDockDisplayBounds(display.bounds),
+      isAgentDockDisplayBounds(display.bounds) &&
+      (display.savedId === undefined || isDisplayId(display.savedId)),
   );
 }
 

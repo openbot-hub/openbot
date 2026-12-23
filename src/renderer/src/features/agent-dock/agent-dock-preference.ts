@@ -6,6 +6,7 @@ import {
   type AgentDockEdge,
   type AgentDockOffset,
   type AgentDockSeatRef,
+  findKnownAgentDockDisplay,
   sameAgentDockDisplayBounds,
 } from "@openbot/contracts/ipc";
 import { agentDockSeatKey } from "@openbot/ui/features/agent-dock/AgentDock";
@@ -189,9 +190,9 @@ export function saveAgentDockOffset(moved: AgentDockOffset): void {
 export function saveAgentDockDisplayBounds(displays: readonly AgentDockDisplayInfo[], checked: AgentDockDisplay): void {
   const current = preference().display;
   if (current !== checked || current.kind !== "display") return;
-  const same = displays.find((display) => display.id === current.id);
-  if (!same || sameAgentDockDisplayBounds(same.bounds, current.bounds)) return;
-  setAgentDockPreference({ display: { kind: "display", id: current.id, bounds: { ...same.bounds } } });
+  const known = findKnownAgentDockDisplay(current, displays);
+  if (!known || sameAgentDockDisplayBounds(known.bounds, current.bounds)) return;
+  setAgentDockPreference({ display: { kind: "display", id: current.id, bounds: { ...known.bounds } } });
 }
 
 const AGENT_DOCK_DEFAULT_SEATS = 3;

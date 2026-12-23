@@ -421,6 +421,8 @@ describe("agent dock decoding", () => {
     };
     expect(decodeAgentDockDisplays([display])).toEqual([display]);
     expect(decodeAgentDockDisplays([])).toEqual([]);
+    expect(decodeAgentDockDisplays([{ ...display, savedId: 7 }])).toEqual([{ ...display, savedId: 7 }]);
+    expect(() => decodeAgentDockDisplays([{ ...display, savedId: "7" }])).toThrow("Invalid agent dock display list.");
     const many = Array.from({ length: AGENT_DOCK_LIMITS.displays + 1 }, () => display);
     expect(() => decodeAgentDockDisplays(many)).toThrow("Invalid agent dock display list.");
     expect(() => decodeAgentDockDisplays([{ ...display, id: 1.5 }])).toThrow("Invalid agent dock display list.");
