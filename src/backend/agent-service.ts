@@ -3637,6 +3637,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#messagePins.messagesDeleted(agentId);
           this.followUps.reconcile();
         },
+        channelIds: () => this.channels.store.ids(),
         countChannelMessages: (channelId, before, after) => {
           const { ids, next } = this.channels.expiredMessages(channelId, before, after);
           return { count: ids.length, next };
@@ -3645,8 +3646,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.expireMessages(channelId, before, after, allowed),
         runsExpired: () => {
           for (const agentId of agentIds()) this.#emit({ type: "routines-changed", agentId });
-          for (const id of this.channels.store.channelIds())
-            this.#emit({ type: "channel-routines-changed", channelId: id });
+          for (const id of this.channels.store.ids()) this.#emit({ type: "channel-routines-changed", channelId: id });
         },
         savedFiles: () => this.#retentionOptions?.savedFiles() ?? new Set(),
         filesDeleted: () => this.#retentionOptions?.filesDeleted(),

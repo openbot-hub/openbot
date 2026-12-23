@@ -219,12 +219,6 @@ export class RetentionQueries {
     );
   }
 
-  channelIds(): string[] {
-    return this.#rows("SELECT channel_id FROM projection_channels ORDER BY channel_id").map((row) =>
-      requiredStringColumn(row, "channel_id"),
-    );
-  }
-
   expiredRoutineRuns(
     owner: keyof typeof ROUTINE_TABLES,
     before: string,

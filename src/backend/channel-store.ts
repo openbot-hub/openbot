@@ -1059,12 +1059,6 @@ export class ChannelStore {
     );
   }
 
-  channelIds(): string[] {
-    return databaseRows(
-      this.database.connection.prepare("SELECT channel_id FROM projection_channels ORDER BY channel_id").all(),
-    ).map((row) => requiredStringColumn(row, "channel_id"));
-  }
-
   messagesBefore(
     channelId: string,
     before: string,

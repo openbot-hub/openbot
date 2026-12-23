@@ -68,6 +68,7 @@ export interface RetentionPorts {
     expired: () => boolean;
   }) => Port<"busy" | "deleted">;
   messagesExpired: (agentId: string, threadId: string) => void;
+  channelIds: () => readonly string[];
   countChannelMessages: (channelId: string, before: string, after: number) => ChannelExpiry;
   expireChannelMessages: (
     channelId: string,
@@ -154,7 +155,7 @@ export class RetentionSweep {
         for (const thread of yield* step(() => this.#agedThreads(kind, cutoffs.delete)))
           remove[kind] += yield* step(() => this.#queries.countExpiredMessages(thread));
     if (has.has("channels"))
-      for (const channelId of yield* step(() => this.#queries.channelIds()))
+      for (const channelId of yield* step(() => this.#ports.channelIds()))
         for (let after: number | null = 0; after !== null; ) {
           const from: number = after;
           const page: ChannelExpiry = yield* step(() =>
@@ -300,7 +301,7 @@ export class RetentionSweep {
     active: () => boolean,
   ): Effect.fn.Return<void, RetentionFailed> {
     yield* this.#sweepMessages("channels", cutoffs, active);
-    for (const channelId of yield* this.#step(() => this.#queries.channelIds())) {
+    for (const channelId of yield* this.#step(() => this.#ports.channelIds())) {
       if (!active()) return;
       yield* this.#isolated("channel", this.#expireChannel(channelId, cutoffs.delete, active));
     }
@@ -320,7 +321,7 @@ export class RetentionSweep {
       after = due.next;
       if (due.count === 0) continue;
       yield* this.#progress.startScrub(target);
-      yield* this.#rested(this.#ports.expireChannelMessages(channelId, before, from, active));
+      after = (yield* this.#rested(this.#ports.expireChannelMessages(channelId, before, from, active))).next;
     }
     yield* this.#scrub(target);
   }).bind(this);
@@ -438,10 +439,15 @@ export class RetentionSweep {
       return ids.filter((id) => !used.has(id) && !saved.has(id) && !inMessages.has(id) && !since.has(id));
     };
     let removed = 0;
-    for (const batch of batches([...this.#progress.files()], FILE_BATCH))
-      if (active()) removed += (yield* this.#attempt("files", this.#mailbox.deleteStoredFiles(batch, unused))) ?? 0;
+    const failed: string[] = [];
+    for (const batch of batches([...this.#progress.files()], FILE_BATCH)) {
+      if (!active()) break;
+      const deleted = yield* this.#attempt("files", this.#mailbox.deleteStoredFiles(batch, unused));
+      if (deleted === undefined) failed.push(...batch);
+      else removed += deleted;
+    }
     if (removed > 0) yield* this.#step(() => this.#ports.filesDeleted());
-    if (active()) yield* this.#progress.setFiles(new Set());
+    if (active()) yield* this.#progress.setFiles(new Set(failed));
   }).bind(this);
 
   #expiredThreads(cutoffs: RetentionCutoffs, threadId: string | null = null): ExpiredThread[] {

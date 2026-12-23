@@ -24,7 +24,7 @@ folder. `resolveAttachment` then returns null, so a file card shows "File not fo
 shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
 `logs/update`, `logs/providers`, `logs/agents` and `logs/main` files; it does not enter `logs/remote/transfers`. Runtimes are read-only.
 
-Data retention deletes old history on a server. `RetentionPolicyStore` keeps the policy in
+Data retention deletes old history on a server. `createRetentionPolicyStore` keeps the policy in
 `openbot-retention-v1.json` in the profile folder of the host. It is off by default, and a file that
 does not decode also means off. `RetentionSweep` (`src/backend/retention/`) runs 5 minutes after the start,
 then each 24 hours, and after each change of the policy. It stops when the policy changes. The rules:

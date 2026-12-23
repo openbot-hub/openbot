@@ -656,7 +656,7 @@ try {
     healthy();
   });
 
-  await step("A channel message that cannot be read does not stop the cleanup", async () => {
+  await step("A channel message that cannot be read or a slow page does not stop the cleanup", async () => {
     const agent = await newAgent("Unreadable");
     const { store } = app.service.channels;
     const channel = store.update(
@@ -680,6 +680,25 @@ try {
     policy = { enabled: true, kinds: ["channels"], archiveDays: 14, deleteDays: 30, files: false };
     await run();
     assertGone("UNREADABLE-NEXT");
+
+    const added = ["SLOW-PAGE-1", "SLOW-PAGE-2", "SLOW-PAGE-3"].map((text) => channelMessage(channel.id, text, 60));
+    store.update(store.get(channel.id), { messages: added });
+    const readPage = store.messagesBefore.bind(store);
+    let reads = 0;
+    store.messagesBefore = (channelId, before, after) => {
+      const page = readPage(channelId, before, after);
+      if (channelId !== channel.id) return page;
+      reads += 1;
+      const first = page.messages[0];
+      if (reads % 2 === 1 || page.messages.length < 2 || !first) return page;
+      const row = app.database.connection
+        .prepare("SELECT sequence FROM projection_channel_messages WHERE channel_id = ? AND message_id = ?")
+        .get(channelId, first.id);
+      return { messages: [first], next: Number(row?.sequence) };
+    };
+    await run();
+    store.messagesBefore = readPage;
+    assertGone("SLOW-PAGE-1", "SLOW-PAGE-2", "SLOW-PAGE-3");
   });
 
   await step("An interrupted cleanup leaves no text and no files", async () => {
@@ -698,6 +717,18 @@ try {
     await run();
     assertGone("INTERRUPTED-TEXT");
     assert.equal(stored(file.file.id) || existsSync(file.path), false, "The next cleanup deletes the file.");
+
+    const refused = await send(agent.id, threadId, "REFUSED-FILE", 60, "refused.txt");
+    app.database.connection.exec(
+      `CREATE TEMP TRIGGER refuse_file_delete BEFORE INSERT ON orchestration_events
+       WHEN NEW.event_type = 'mailbox.file-deleted' BEGIN SELECT RAISE(ABORT, 'disk error'); END`,
+    );
+    await run();
+    app.database.connection.exec("DROP TRIGGER refuse_file_delete");
+    assert.deepEqual(messageIds(threadId), []);
+    assert.ok(stored(refused.file.id) && existsSync(refused.path), "The file delete failed.");
+    await run();
+    assert.equal(stored(refused.file.id) || existsSync(refused.path), false, "The next cleanup tries it again.");
 
     say(agent.id, threadId, "OFF-HALFWAY-TEXT", 60);
     await runWhile(() => (messageIds(threadId).length === 0 ? { ...on, enabled: false } : undefined));

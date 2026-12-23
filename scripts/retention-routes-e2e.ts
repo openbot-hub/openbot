@@ -30,7 +30,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import { RetentionPolicyStore, retentionSetting } from "../src/main/retention-policy-store";
+import { createRetentionPolicyStore, retentionSetting } from "../src/main/retention-policy-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/retention-routes-e2e");
@@ -148,7 +148,7 @@ const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const team = new TeamStore(join(userData, "openbot-team-server-v2.json"));
-const policies = new RetentionPolicyStore(policyFile);
+const policies = createRetentionPolicyStore(policyFile);
 const agents = new AgentService({
   store,
   mailbox,
@@ -237,7 +237,7 @@ try {
     assert.equal(policies.get().enabled, false, "A preview saves nothing.");
     const saved = await retention(RETENTION_ROUTES.update, owner, policy);
     assert.deepEqual(decodeRetentionPolicy(saved.body), policy);
-    const reloaded = new RetentionPolicyStore(policyFile);
+    const reloaded = createRetentionPolicyStore(policyFile);
     await runCauseEffect(reloaded.load());
     assert.deepEqual(reloaded.get(), policy);
   });
@@ -270,10 +270,10 @@ try {
   });
 
   await step("A damaged policy file turns cleanup off", async () => {
-    for (const content of ["{", "{}", JSON.stringify({ version: 1, policy: { ...policy, deleteDays: 1 } })]) {
+    for (const content of ["{", "{}", JSON.stringify({ version: 1, ...policy, deleteDays: 1 })]) {
       const path = join(root, "damaged.json");
       writeFileSync(path, content);
-      const damaged = new RetentionPolicyStore(path);
+      const damaged = createRetentionPolicyStore(path);
       await runCauseEffect(damaged.load());
       assert.equal(damaged.get().enabled, false);
     }
