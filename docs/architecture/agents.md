@@ -111,10 +111,18 @@ The `turn-completed` event sets `quiet: true`. The desktop app then suppresses b
 and the completion sound. The run marker and history remain visible. A longer answer that contains
 a marker is a report and stays visible. A Test run is never quiet.
 
+A Claude model sometimes answers only "No response requested.", the placeholder text of Claude Code. In a
+quiet routine run this answer is the marker. In a turn that ended background work started, with no
+message from anybody, OpenBot removes this answer and the turn ends quiet (#37414). In a teammate's
+update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
+turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
+and the only answer to a teammate's request keep it. The history import uses the same rules
+(`selfStartedClaudeTurn`).
+
 The run history shows "Nothing new" for a run that ended quiet, and for a run that its check script
 skipped. The host keeps this in the receipt `routine:quiet-run:<run ID>`, so it needs no migration, and
-lists it as `quiet` on the run. It is set only from the tool, the marker or the check script, never from
-missing text. It is not set when the run showed a result with a tool, sent a message to a teammate, or
+lists it as `quiet` on the run. It is set only from the tool, the marker, an answer that stands for the
+marker or the check script, never from missing text. It is not set when the run showed a result with a tool, sent a message to a teammate, or
 still waits for an event or for work that it started. A run that a usage limit stopped keeps with its
 message what it left (`outcome`), so its continued turn is judged with the earlier turns. The Team API
 sends `quiet` in the admin run history to a client with `routine-quiet-runs-v1`. A run from before this

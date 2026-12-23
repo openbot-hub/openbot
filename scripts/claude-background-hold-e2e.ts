@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot/contracts/ipc";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -93,8 +93,9 @@ setInterval(() => {
   }
   if (taskEnded && !answered && trigger("answer")) {
     answered = true;
-    answer("Background work done.");
-    result("Background work done.", { [${JSON.stringify(CLAUDE_MODEL)}]: { inputTokens: 1, outputTokens: 1,
+    const text = fs.readFileSync(${JSON.stringify(root)} + "/answer-" + process.pid, "utf8") || "Background work done.";
+    answer(text);
+    result(text, { [${JSON.stringify(CLAUDE_MODEL)}]: { inputTokens: 1, outputTokens: 1,
       cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0 } });
     log({ event: "answered" });
   }
@@ -440,6 +441,52 @@ try {
   step("the first assistant message opens the background turn and counts once", () => {
     report.backgroundRequests = background.modelRequests;
     assert.equal(background.modelRequests, 1);
+  });
+
+  const wakeAnswer = async (name: string, text: string) => {
+    const before = starts().length;
+    const waker = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Ends its background work with one answer.",
+        avatarSeed: name.toLowerCase().replaceAll(" ", "-"),
+        avatarHue: null,
+        initialMessage: "Start a background task.",
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    const pid = (await waitFor(`${name}'s process`, () => starts()[before])).pid;
+    const completed: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
+    let shownWhileRunning = false;
+    const watch = (event: AgentEvent) => {
+      if (event.type === "turn-completed" && event.agentId === waker.id) completed.push(event);
+      if (JSON.stringify(event).includes(JSON.stringify(text))) shownWhileRunning = true;
+    };
+    await waitFor(`${name}'s first turn`, () => idle(waker.id) && entries().some((entry) => entry.pid === pid));
+    await waitFor(`${name}'s first answer`, async () =>
+      (await runCauseEffect(agents.readConversation(waker.id))).messages.some((message) => message.text === "Started."),
+    );
+    agents.on("event", watch);
+    writeFileSync(join(root, `finish-${pid}`), "");
+    await waitFor(`${name}'s background task to end`, () =>
+      entries().some((entry) => entry.pid === pid && entry.event === "task-ended"),
+    );
+    writeFileSync(join(root, `next-${pid}`), text);
+    renameSync(join(root, `next-${pid}`), join(root, `answer-${pid}`));
+    const turn = await waitFor(`${name}'s own turn`, () => completed.find((event) => event.origin === "unknown"));
+    agents.off("event", watch);
+    const { messages } = await runCauseEffect(agents.readConversation(waker.id));
+    return { shown: messages.some((message) => message.text === text), shownWhileRunning, quiet: turn.quiet === true };
+  };
+  const placeholder = await wakeAnswer("Placeholder wake", "No response requested.");
+  const reaction = await wakeAnswer("Reaction wake", "👍");
+  step("a wake that answers only the placeholder shows nothing and is quiet", () =>
+    assert.deepEqual(placeholder, { shown: false, shownWhileRunning: false, quiet: true }),
+  );
+  step("a wake that answers with no words still shows", () => {
+    assert.equal(reaction.shown, true);
+    assert.equal(reaction.quiet, false);
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {

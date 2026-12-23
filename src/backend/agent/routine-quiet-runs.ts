@@ -108,6 +108,11 @@ export function isNoResponseRequestedAnswer(text: string): boolean {
   return fillerPhrase(text) === NO_RESPONSE_REQUESTED;
 }
 
+export function mayBecomeNoResponseRequestedAnswer(text: string): boolean {
+  const phrase = fillerPhrase(text);
+  return phrase !== "" && NO_RESPONSE_REQUESTED.startsWith(phrase);
+}
+
 export function teammateUpdate(delivery: QueueDelivery): boolean {
   return (
     delivery.sender.kind === "agent" &&
@@ -151,13 +156,14 @@ export function settleQuietRoutineTurn(
   routineRun = false,
 ): boolean {
   const own = (message: ConversationMessage) => message.turnId === turnId && message.author === "assistant";
+  const isMarker = (text: string) => isNoUpdateAnswer(text) || (routineRun && isNoResponseRequestedAnswer(text));
   let quietSignal = noUpdateCalled;
   let reported = false;
   const markers = new Set<ConversationMessage>();
   for (const message of snapshot.messages) {
     if (!own(message) || isWorkNote(message)) continue;
     if (isTextAnswer(message)) {
-      if (noUpdateCalled || isNoUpdateAnswer(message.text)) {
+      if (noUpdateCalled || isMarker(message.text)) {
         markers.add(message);
         quietSignal = true;
         continue;
@@ -175,7 +181,7 @@ export function settleQuietRoutineTurn(
   let kept = 0;
   for (const message of snapshot.messages) {
     if (!reported && own(message)) {
-      if (keptQuietAnswer(message) || narration(message)) {
+      if ((keptQuietAnswer(message) && !isMarker(message.text)) || narration(message)) {
         snapshot.messages[kept++] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
       }
     } else if (!markers.has(message)) {

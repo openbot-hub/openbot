@@ -586,6 +586,74 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       PLACEHOLDER_ANSWER,
     );
 
+    const importedAnswers = async (
+      turnId: string,
+      startedAt: number,
+      texts: string[],
+      options: { deliveryId?: string; liveTurnId?: string } = {},
+    ) => {
+      const { deliveryId, liveTurnId } = options;
+      const prompt: ProviderHistoryFragment["items"] = deliveryId
+        ? [{ type: "userMessage", id: `${turnId}-prompt`, clientId: deliveryId, content: [] }]
+        : [];
+      const replies: ProviderHistoryFragment["items"] = texts.map((text, index) => ({
+        type: "agentMessage",
+        id: `${turnId}-answer-${index}`,
+        text,
+        status: "completed",
+      }));
+      const result = await runImport(`${turnId}-session`, "claude", [
+        {
+          turnId,
+          status: "completed",
+          startedAt,
+          itemOffset: 0,
+          complete: true,
+          ...(liveTurnId ? { liveTurnId } : {}),
+          items: [...prompt, ...replies],
+        },
+      ]);
+      if (result.turns !== 1) throw new Error(`The import of ${turnId} read ${result.turns} turns.`);
+      return database
+        .readConversation(agentId, threadId)
+        .messages.filter(
+          (message) => message.turnId === (liveTurnId ?? turnId) && message.author === "assistant" && message.text,
+        )
+        .map((message) => message.text);
+    };
+    const buildReport = "The build passed.";
+    const wakeLine = await importedAnswers("claude-wake-line", 18, [PLACEHOLDER_ANSWER], { liveTurnId: "wake-line" });
+    const wakeReport = await importedAnswers("claude-wake-report", 19, [buildReport], { liveTurnId: "wake-report" });
+    const pictureOnly = await importedAnswers("claude-picture-only", 20, [PLACEHOLDER_ANSWER]);
+    database.persistConversationChanges({
+      agentId,
+      threadId,
+      activeTurnId: null,
+      eventType: "turn.started",
+      changedMessages: [
+        {
+          id: "joined-wake-message",
+          turnId: "joined-wake",
+          author: "user",
+          text: "Any news?",
+          status: "completed",
+          createdAt: new Date(21_000).toISOString(),
+        },
+      ],
+    });
+    const joinedWake = await importedAnswers("claude-joined-wake", 21, [PLACEHOLDER_ANSWER], {
+      liveTurnId: "joined-wake",
+    });
+    const routineLine = await importedAnswers("claude-routine-line", 22, [PLACEHOLDER_ANSWER], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const routineReport = await importedAnswers("claude-routine-report", 23, [buildReport, PLACEHOLDER_ANSWER], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const routineFailed = await importedAnswers("claude-routine-failed", 24, [PLACEHOLDER_ANSWER], {
+      deliveryId: FAILED_DELIVERY_ID,
+    });
+
     database.connection
       .prepare("UPDATE provider_history_turns SET imported = 0 WHERE session_id = ? AND turn_id = ?")
       .run("codex-session", "codex-turn-3");
@@ -723,6 +791,13 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           placeholderUser.result.turns === 1 &&
           placeholderUser.answers.length === 1 &&
           placeholderUser.answers[0]?.text === PLACEHOLDER_ANSWER,
+        claudeWakeDropsNoResponseRequested: wakeLine.length === 0,
+        claudeWakeKeepsReport: wakeReport.join() === buildReport,
+        claudeTurnWithNoPromptTextKeepsNoResponseRequested: pictureOnly.join() === PLACEHOLDER_ANSWER,
+        claudeWakeThatAPersonJoinedKeepsNoResponseRequested: joinedWake.join() === PLACEHOLDER_ANSWER,
+        claudeQuietRoutineDropsNoResponseRequested: routineLine.length === 0,
+        claudeRoutineReportKeepsOnlyTheReport: routineReport.join() === buildReport,
+        claudeFailedRoutineKeepsNoResponseRequested: routineFailed.join() === PLACEHOLDER_ANSWER,
         unfinishedTurnImportsAgain: unfinished.turns === 1,
         importedCodexTurnsKeepOnlyHashes: compactedAfterFirst === 6,
         compactedRowIsHashOfItem: hashMatchesItem,
