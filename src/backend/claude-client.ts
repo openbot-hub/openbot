@@ -38,6 +38,7 @@ import {
   agentProviderName,
   defaultProviderModel,
   isTurnRetryWait,
+  type McpServerConfig,
   type TurnRetryWait,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -596,6 +597,7 @@ interface ThreadRuntime {
 
 interface ClaudeMcpRecovery {
   servers: ReadonlySet<string>;
+  direct: ReadonlyMap<string, McpServerConfig>;
   retries: Map<string, { at: number; delay: number }>;
   reconnecting: Set<string>;
   running: boolean;
@@ -2650,6 +2652,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         handoff && Object.keys(handoff.servers).length > 0
           ? {
               servers: new Set(Object.keys(handoff.servers)),
+              direct: new Map(
+                usable?.flatMap((server) =>
+                  server.url && !server.proxied ? [[server.config.name, server.config] as const] : [],
+                ),
+              ),
               retries: new Map(),
               reconnecting: new Set(),
               running: false,
@@ -2856,6 +2863,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (applied) runtime.appliedPromptSuggestions = enabled;
   });
 
+  readonly #keepsMcpAddress = Effect.fnUntraced(function* (
+    this: ClaudeAgentClient,
+    recovery: ClaudeMcpRecovery,
+    agentId: string | null,
+    name: string,
+  ) {
+    const config = recovery.direct.get(name);
+    if (!config || !this.#mcpEndpoint) return true;
+    const endpoint = yield* this.#mcpEndpoint(config, agentId);
+    return "url" in endpoint && !endpoint.proxied;
+  });
+
   #reconnectMcpServer(runtime: ThreadRuntime, recovery: ClaudeMcpRecovery, name: string): Effect.Effect<void> {
     return providerCall(() => runtime.query.reconnectMcpServer?.(name)).pipe(
       Effect.tap(() => Effect.sync(() => recovery.retries.delete(name))),
@@ -2910,6 +2929,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     recovery.running = true;
     const attempt = providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
       Effect.map((rows) => droppedClaudeMcpServers(rows, recovery, Date.now())),
+      Effect.flatMap((names) =>
+        Effect.filter(names, (name) => this.#keepsMcpAddress(recovery, runtime.config.agentId, name)),
+      ),
       Effect.tap((names) =>
         names.length > 0
           ? Effect.sync(() =>

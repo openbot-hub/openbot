@@ -85,6 +85,7 @@ export interface McpProbeOutcome extends McpProbeResult {
   tools: string[];
   needs: McpProbeNeed | null;
   scopeRefused?: true;
+  refusedUnsigned?: true;
 }
 
 class McpProbeFailure extends Schema.TaggedError<McpProbeFailure>()("McpProbeFailure", {
@@ -480,11 +481,14 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     const accountRefused = refusesSignedInAccount(error, server, signIn, seen.challenge, signedIn);
     if (accountRefused && signedIn && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
+    const needs = signIn || accountRefused ? null : probeNeed(config, seen.challenge);
+    const refusedUnsigned = needs === "sign_in" && seen.challenge?.status === 401 && !server.authorization;
     return {
       toolCount: 0,
       error: boundedError(redactMcpValues(described, probeSecrets(server, signIn))),
       tools: [],
-      needs: signIn || accountRefused ? null : probeNeed(config, seen.challenge),
+      needs,
+      ...(refusedUnsigned ? { refusedUnsigned } : {}),
     };
   };
   const found = (listed: ListedTools): McpProbeOutcome => ({

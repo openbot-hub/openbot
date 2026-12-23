@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { z } from "zod";
 import type { LocalMcpSession } from "./local-mcp-bridge";
 import type { ClaudeMcpServer } from "./mcp-provider-shapes";
 import { isInheritedProfileValue } from "./mcp-redaction";
@@ -281,6 +282,19 @@ export interface PiMcpStartFailure {
 
 export function piMcpServerKeys(servers: Readonly<Record<string, ClaudeMcpServer>>): ReadonlyMap<string, string> {
   return new Map(Object.keys(servers).map((name) => [piMcpServerName("external", name), name]));
+}
+
+const piServerEntriesSchema = z.array(z.looseObject({ name: z.string() }));
+
+export function piEnvironmentWithoutServers(
+  environment: Record<string, string>,
+  servers: ReadonlySet<string>,
+): Record<string, string> {
+  const source = environment.OPENBOT_PI_MCP_SERVERS;
+  if (servers.size === 0 || source === undefined) return environment;
+  const names = new Set([...servers].map((name) => piMcpServerName("external", name)));
+  const kept = piServerEntriesSchema.parse(JSON.parse(source)).filter((entry) => !names.has(entry.name));
+  return { ...environment, OPENBOT_PI_MCP_SERVERS: JSON.stringify(kept) };
 }
 
 export function piMcpStartFailures(message: string, keys: ReadonlyMap<string, string>): PiMcpStartFailure[] {

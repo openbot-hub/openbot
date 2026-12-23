@@ -169,6 +169,7 @@ export const mcpOAuthRecordSchema = z.object({
     })
     .optional(),
   lostAt: z.number().optional(),
+  signInAskedAt: z.number().optional(),
   neededScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
 });
@@ -266,6 +267,8 @@ export interface McpOAuthAuthority {
   needsSignIn: (url: string) => boolean;
   additionalScopes: (url: string) => string[] | undefined;
   hasSignIn: (url: string) => boolean;
+  asksForSignIn: (url: string) => boolean;
+  recordSignInAsked: (url: string, asked: boolean) => Effect.Effect<void, McpOperationError>;
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
@@ -751,6 +754,24 @@ export class McpOAuth implements McpOAuthAuthority {
     const record = key === null ? undefined : this.#options.storage.read(key);
     return record?.tokens !== undefined || record?.lostAt !== undefined || record?.app !== undefined;
   }
+
+  asksForSignIn(url: string): boolean {
+    const key = mcpOAuthAccountKey(url);
+    const record = key === null ? undefined : this.#options.storage.read(key);
+    return record?.signInAskedAt !== undefined && !this.hasSignIn(url);
+  }
+
+  readonly recordSignInAsked = Effect.fn("McpOAuth.recordSignInAsked")(function* (
+    this: McpOAuth,
+    url: string,
+    asked: boolean,
+  ) {
+    const key = mcpOAuthAccountKey(url);
+    if (key === null || (asked && (this.hasSignIn(url) || this.#attempts.has(key)))) return;
+    const { signInAskedAt, ...kept } = this.#options.storage.read(key) ?? {};
+    if ((signInAskedAt !== undefined) === asked) return;
+    yield* this.#options.storage.write(key, asked ? { ...kept, signInAskedAt: Date.now() } : kept);
+  }).bind(this);
 
   readonly signInOffer = Effect.fn("McpOAuth.signInOffer")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);
@@ -1460,6 +1481,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           tokens,
           obtainedAt: Date.now(),
           lostAt: undefined,
+          signInAskedAt: undefined,
           renewalFailedAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined } : {}),
         });
