@@ -407,7 +407,9 @@ export function TurnThinkingScreen() {
   const { messages, activeTurnId, hasOlder, olderLoading, olderError, loadOlder } = turnConversation;
   const followedTurnId = useFollowedTurnId(turnConversation, openedTurnId);
   const turnId = followedTurnId ?? "";
-  const online = useMobileWorkspaceSelector((current) => showsOnline(current.activeServer));
+  const online = useMobileWorkspaceSelector((current) =>
+    showsOnline(current.servers.find((server) => server.id === serverId)),
+  );
   const replyMissing = useReplyMissing(followedTurnId === null, turnConversation.replyExpected, online);
   const awaitingReply = followedTurnId === null && !replyMissing;
   const shownTurnIds = useMemo(() => [turnId], [turnId]);
