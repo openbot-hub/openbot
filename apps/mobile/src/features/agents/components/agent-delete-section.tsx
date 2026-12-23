@@ -48,7 +48,11 @@ export function AgentDeleteSection({ agent, disabled }: { agent: MobileAgent; di
           const text = currentText();
           showConfirmSheet(
             text.t("mobile.agent.menu.deleteTitle", { name: agent.name }),
-            text.t("mobile.agent.menu.deleteBody"),
+            text.t(
+              workspace().agentDeleteRemovesProviderHistory(agent.serverId)
+                ? "mobile.agent.menu.deleteBodyWithProviderHistory"
+                : "mobile.agent.menu.deleteBody",
+            ),
             [
               { text: text.t("common.cancel"), style: "cancel" },
               { text: text.t("common.delete"), style: "destructive", onPress: () => void remove() },

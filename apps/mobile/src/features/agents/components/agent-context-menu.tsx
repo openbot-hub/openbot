@@ -83,7 +83,10 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
   const handleCopyId = useCallback(() => copyWithHaptic(agentId), [agentId]);
 
   const handleDelete = useCallback(() => {
-    showConfirmSheet(t("mobile.agent.menu.deleteTitle", { name }), t("mobile.agent.menu.deleteBody"), [
+    const body = workspace().agentDeleteRemovesProviderHistory(serverId)
+      ? "mobile.agent.menu.deleteBodyWithProviderHistory"
+      : "mobile.agent.menu.deleteBody";
+    showConfirmSheet(t("mobile.agent.menu.deleteTitle", { name }), t(body), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -93,7 +96,7 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
         },
       },
     ]);
-  }, [t, name, runAgentAction]);
+  }, [t, name, serverId, workspace, runAgentAction]);
 
   const handleRead = useCallback(() => {
     if (isUnread) workspace().markAgentRead(agentId);
