@@ -2625,12 +2625,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
-  #startFailed(threadId: string, failure: unknown): Effect.Effect<never, ProviderClientOperationError> {
-    const error = failure instanceof Error ? failure : new Error(String(failure));
-    const shown = CLAUDE_SANDBOX_UNAVAILABLE.test(error.message)
-      ? new Error(sourceText("error.agent.claudeNoSandbox"))
-      : error;
-    return providerFailure(shown).pipe(Effect.mapError((failed) => this.#missingSessionFailure(threadId, failed)));
+  #startFailed(threadId: string, failure: unknown): ProviderClientOperationError {
+    if (CLAUDE_SANDBOX_UNAVAILABLE.test(String(failure)))
+      return providerFailure(new Error(sourceText("error.agent.claudeNoSandbox")));
+    if (reportsMissingClaudeSession(failure)) return this.#missingSessionFailure(threadId, providerFailure(failure));
+    return this.#stoppedBeforeStart();
   }
 
   #warnSkillsLeftOut(runtime: ThreadRuntime, turnId: string): void {
