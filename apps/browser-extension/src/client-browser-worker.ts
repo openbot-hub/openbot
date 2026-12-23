@@ -205,6 +205,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       stopListeningForDownloadsAfter(openUntil - now);
       return;
     }
+    downloadGuards.clear();
     chrome.downloads.onDeterminingFilename.removeListener(holdDownload);
     listeningForDownloads = false;
   }

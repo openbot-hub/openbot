@@ -17,6 +17,7 @@ import { withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { perfCount, perfTimed } from "../perf-probe-hooks";
+import { rememberNewest } from "../remember-newest";
 import { conversationContentSignature, conversationMessageHash } from "./delivery-content";
 
 interface TransactionScope {
@@ -29,6 +30,7 @@ export const CONVERSATION_CACHE_BYTES_LIMIT = 8 * 1024 * 1024;
 export const CONVERSATION_CACHE_TOTAL_BYTES_LIMIT = 64 * 1024 * 1024;
 
 const UNSTORED_SENDS_WARNING_COUNT = 10;
+const FORGOTTEN_THREAD_LIMIT = 4_096;
 const UNSTORED_SENDS_WARNING_INTERVAL_MS = 60_000;
 const REPLACED_MESSAGE_EMIT_INTERVAL_MS = 250;
 
@@ -863,7 +865,7 @@ export class ConversationRuntime {
   }
 
   forgetExecutionThread(threadId: string): void {
-    this.#forgottenExecutionThreads.add(threadId);
+    rememberNewest(this.#forgottenExecutionThreads, threadId, FORGOTTEN_THREAD_LIMIT);
     this.#taskThreads.delete(threadId);
     this.#channelThreads.delete(threadId);
     this.#executionSnapshots.delete(threadId);

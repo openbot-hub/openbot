@@ -185,6 +185,7 @@ import {
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
+import { rememberNewest } from "../remember-newest";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
@@ -453,6 +454,7 @@ const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-pinnable-chat": "This chat keeps no pins. Pins are only in your own chat and its side threads.",
 };
 const FEEDBACK_URL_LIMIT = 8000;
+const REMEMBERED_THREAD_LIMIT = 4_096;
 const COMMAND_OUTPUT_LIMIT = 32_000;
 
 function commandResults(results: readonly CommandWaitResult[], multiple: boolean, redact: (text: string) => string) {
@@ -1052,7 +1054,8 @@ export class OpenBotToolRouter {
                 );
                 return;
               }
-              if (givesBrowserSchemas(result)) this.#browserSchemasGiven.add(params.threadId);
+              if (givesBrowserSchemas(result))
+                rememberNewest(this.#browserSchemasGiven, params.threadId, REMEMBERED_THREAD_LIMIT);
               const signIns = yield* this.#searchSignIns(agentId, params);
               if (request.signal?.aborted || !client.running) return;
               const deferredMcp =
@@ -4291,7 +4294,7 @@ export class OpenBotToolRouter {
     const lastCard = messages.findLastIndex((message) => message.itemType === card.itemType);
     const unanswered = lastCard >= 0 && !messages.slice(lastCard + 1).some((message) => message.author === "user");
     if (unanswered && this.#taskSignInCards.has(posted)) return;
-    this.#taskSignInCards.add(posted);
+    rememberNewest(this.#taskSignInCards, posted, REMEMBERED_THREAD_LIMIT);
     this.#postSystemCard(agentId, mainThreadId, undefined, card);
     this.#hooks.mcpSignInRequested(agentId, mainThreadId, config.name);
   }
@@ -4411,7 +4414,7 @@ export class OpenBotToolRouter {
 
   #withBrowserPrimer(threadId: string, result: DynamicToolResult): DynamicToolResult {
     if (this.#browserSchemasGiven.has(threadId)) return result;
-    this.#browserSchemasGiven.add(threadId);
+    rememberNewest(this.#browserSchemasGiven, threadId, REMEMBERED_THREAD_LIMIT);
     return {
       ...result,
       contentItems: [

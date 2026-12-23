@@ -217,6 +217,7 @@ import {
 } from "./model-text-limit";
 import { isWebProtocol, websiteMatchesOrigin } from "./password-vault";
 import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
+import { openSessionPages, PrivateSessionPool } from "./private-session-pool";
 import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import { isRecord } from "./protocol";
 import { stepPlace, stepText, type UserBrowsingStep } from "./user-browsing-log";
@@ -647,6 +648,7 @@ export class BrowserHost {
   readonly #downloadStallMs: number;
   readonly #downloadStallTimers = new Set<NodeJS.Timeout>();
   readonly #recorder: BrowserRecorder;
+  readonly #privateSessions = new PrivateSessionPool("openbot-private");
   readonly #pageRequests = new BrowserPageRequests();
   readonly #locations = new BrowserLocationRequests((tabId) => {
     const tab = this.#tabs.get(tabId);
@@ -1369,9 +1371,22 @@ export class BrowserHost {
     url: string,
     purpose: "person" | "call" = "person",
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
-    const privateSession = session.fromPartition(`openbot-private-${randomUUID()}`, { cache: false });
+    const privateSession = this.#privateSessions.take();
     this.#configureSession(privateSession, false);
-    return yield* this.#open(url, null, null, false, true, purpose === "call" ? 30000 : null, purpose, privateSession);
+    return yield* this.#open(
+      url,
+      null,
+      null,
+      false,
+      true,
+      purpose === "call" ? 30000 : null,
+      purpose,
+      privateSession,
+    ).pipe(
+      Effect.onError(() =>
+        Effect.suspend(() => this.#privateSessions.release(privateSession, openSessionPages(privateSession))),
+      ),
+    );
   }).bind(this);
 
   readonly controlPrivateCall = Effect.fn("BrowserHost.controlPrivateCall")(function* (
@@ -1870,7 +1885,7 @@ export class BrowserHost {
         });
         const privateSession = tab.privateSession;
         if (privateSession && ![...this.#tabs.values()].some((other) => other.privateSession === privateSession))
-          yield* browserCall(() => privateSession.clearStorageData()).pipe(Effect.ignore);
+          yield* this.#privateSessions.release(privateSession, [tab.contents]);
         if (Exit.isFailure(discarded)) return yield* Effect.failCause(discarded.cause);
       }),
       this.#scope,

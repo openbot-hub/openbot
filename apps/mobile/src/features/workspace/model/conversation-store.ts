@@ -278,9 +278,11 @@ export class MobileConversationStore {
     const first = latest ? entry.messages.findIndex((message) => message.id === latest.firstId) : -1;
     if (!latest || first < 0) return undefined;
     if (first === 0) return entry;
+    const messages = entry.messages.slice(first);
     return {
       ...entry,
-      messages: entry.messages.slice(first),
+      messages,
+      references: repliedReferences(messages, entry.references),
       pageInfo: latest.pageInfo,
       olderLoading: false,
       olderError: false,
@@ -546,6 +548,14 @@ export class MobileConversationStore {
       this.#publish(agentId, streamed.entry, streamed.added);
     }
   }
+}
+
+function repliedReferences(
+  messages: readonly ConversationMessage[],
+  references: MobileConversation["references"],
+): MobileConversation["references"] {
+  const replied = new Set(messages.map((message) => message.replyToMessageId));
+  return Object.fromEntries(Object.entries(references).filter(([id]) => replied.has(id)));
 }
 
 function indexOf(messages: ConversationMessage[]) {

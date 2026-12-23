@@ -3601,6 +3601,7 @@ export class MailboxStore {
       else delivery.editId = previous;
       throw error;
     }
+    this.#forgetEndedEditHolds();
     this.#editHolds.set(delivery.id, { editId, startedAt: Date.now() });
   }
 
@@ -3697,6 +3698,11 @@ export class MailboxStore {
       throw error;
     }
     this.#editHolds.delete(delivery.id);
+  }
+
+  #forgetEndedEditHolds(): void {
+    for (const [deliveryId, hold] of this.#editHolds)
+      if (this.#deliveryById(deliveryId)?.editId !== hold.editId) this.#editHolds.delete(deliveryId);
   }
 
   #assertQueueNotUpdating(deliveryId: string): void {

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow, nativeImage, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
+import { RECORDER_ORIGIN } from "../src/backend/browser-recorder-permission";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
   argument,
@@ -29,7 +30,10 @@ const { fixtureRoot, reportPath } = fixturePaths();
 const outputDirectory = dirname(reportPath);
 const runId = argument("run-id");
 const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
-const observed: { gpuCompositing?: string; scenarios: ScenarioObservation[] } = { scenarios: [] };
+const observed: { gpuCompositing?: string; recorderSessions?: number; scenarios: ScenarioObservation[] } = {
+  scenarios: [],
+};
+const recorderSessions = new Set<Electron.Session>();
 
 const quarterPage = `<!doctype html><html><head><style>
 html,body{margin:0;overflow:hidden}
@@ -116,6 +120,9 @@ async function main(): Promise<void> {
       observed.scenarios.push(await runScenario(host, origin, scenario));
       recordCases(`${scenario.name}-whole-page-during-recording`);
     }
+    observed.recorderSessions = recorderSessions.size;
+    assert.equal(recorderSessions.size, 1, "Recordings that follow each other must use one browser session.");
+    recordCases("recorder-session-reused");
     await writeFixtureReport(reportPath, {
       status: "passed",
       runId,
@@ -163,6 +170,8 @@ async function runScenario(host: BrowserHost, origin: string, scenario: Scenario
   recordingSince = Date.now();
   await expectTool(host, "recording_start", { tabId: tab.id });
   await waitForRecordedVideo(join(fixtureRoot, "downloads"));
+  for (const contents of webContents.getAllWebContents())
+    if (contents.getURL().startsWith(RECORDER_ORIGIN)) recorderSessions.add(contents.session);
   const during = await captureBoth(host, tab.id, scenario.name, "during");
   const stopped = await expectTool(host, "recording_stop", { tabId: tab.id });
   const after = await captureBoth(host, tab.id, scenario.name, "after");

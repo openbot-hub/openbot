@@ -351,6 +351,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     const held = this.#sessions.get(externalThreadId);
     const remove = held?.child.deleteThread?.bind(held.child);
     if (held && remove) yield* remove(held.sessionId).pipe(toProviderClientOperationError);
+    if (held && this.#sessions.get(externalThreadId) === held) this.#sessions.delete(externalThreadId);
   });
 
   readonly readSessionSettings = Effect.fn("CustomAcp.readSessionSettings")(function* (

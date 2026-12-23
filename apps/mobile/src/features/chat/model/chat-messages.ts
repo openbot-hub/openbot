@@ -1340,6 +1340,15 @@ function rowMarkers(row: ChatRow): readonly { id: string }[] {
 
 const routineRunGroups = new WeakMap<RoutineMarker, RoutineRunGroup>();
 const routineRowIds = new Map<string, string>();
+const REMEMBERED_ROW_IDS = 5_000;
+
+function rememberRowId(rowIds: Map<string, string>, markerId: string, rowId: string) {
+  rowIds.delete(markerId);
+  rowIds.set(markerId, rowId);
+  if (rowIds.size <= REMEMBERED_ROW_IDS) return;
+  const oldest = rowIds.keys().next();
+  if (!oldest.done) rowIds.delete(oldest.value);
+}
 
 export interface RoutineRunGroupStops {
   unreadMessageIds?: ReadonlySet<string> | null;
@@ -1378,7 +1387,7 @@ export function groupRoutineRunMarkers<T extends ChatRow>(
     if (!first) return;
     const id = run.length === 1 ? first.id : routineRowId(first, run, markerIds, usedIds);
     usedIds.add(id);
-    for (const marker of run) routineRowIds.set(marker.id, id);
+    for (const marker of run) rememberRowId(routineRowIds, marker.id, id);
     result.push(run.length === 1 ? first : routineRunGroup(id, first, run));
     run = [];
   };
@@ -1458,7 +1467,7 @@ export function groupActivityRows<T extends ChatRow>(
     if (first && run.length >= ACTIVITY_GROUP_MIN_ROWS) {
       const id = activityRowId(first, run, rowIds, usedIds);
       usedIds.add(id);
-      for (const marker of run.flatMap(rowMarkers)) activityRowIds.set(marker.id, id);
+      for (const marker of run.flatMap(rowMarkers)) rememberRowId(activityRowIds, marker.id, id);
       result.push(activityGroup(id, first, run));
     } else result.push(...run);
     run = [];
