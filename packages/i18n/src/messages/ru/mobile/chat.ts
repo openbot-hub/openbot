@@ -723,6 +723,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "В эфире · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Показывает каждую мысль этого хода",
   "mobile.chat.thinking.empty": "Для этого хода нет мыслей.",
+  "mobile.chat.thinking.notStarted": "Ответ не начался.",
   "mobile.chat.thinking.latest": "Новое",
   "mobile.chat.thinking.showError": "Показать ошибку",
   "mobile.chat.thinking.hideError": "Скрыть ошибку",

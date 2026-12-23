@@ -6,6 +6,7 @@ import {
 } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
+import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
 import {
@@ -1415,6 +1416,7 @@ export function chatMarkdownHasTable(
 
 interface BlockGroup {
   table: boolean;
+  page: string | undefined;
   tokens: Token[];
   offset: number;
 }
@@ -1427,11 +1429,15 @@ function blockGroups(tokens: Token[]): BlockGroup[] {
   const groups: BlockGroup[] = [];
   for (const { value: token, offset } of sourceEntries(tokens, (entry) => entry.raw)) {
     const last = groups.at(-1);
-    if (token.type === "table" || isClosedChart(token)) groups.push({ table: true, tokens: [token], offset });
-    else if (last && !last.table) last.tokens.push(token);
-    else groups.push({ table: false, tokens: [token], offset });
+    const page = isChatPageToken(token) ? token.messageId : undefined;
+    const table = token.type === "table" || isClosedChart(token);
+    if (table || page !== undefined) groups.push({ table, page, tokens: [token], offset });
+    else if (last && !last.table && last.page === undefined) last.tokens.push(token);
+    else groups.push({ table: false, page: undefined, tokens: [token], offset });
   }
-  return groups.filter((group) => group.table || group.tokens.some((token) => token.type !== "space"));
+  return groups.filter(
+    (group) => group.table || group.page !== undefined || group.tokens.some((token) => token.type !== "space"),
+  );
 }
 
 export const ChatMarkdown = memo(function ChatMarkdown({
@@ -1451,6 +1457,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   tone,
   renderText,
   renderTable,
+  pageIds,
+  renderPage,
   tableFrame,
   chartWidth,
   align = "start",
@@ -1463,6 +1471,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   tone?: BubbleTone;
   renderText?: (children: ReactNode, key: string) => ReactNode;
   renderTable?: (table: ReactNode, key: string) => ReactNode;
+  pageIds?: ReadonlySet<string>;
+  renderPage?: (messageId: string) => ReactNode;
   tableFrame?: (card: ReactNode) => ReactNode;
   chartWidth?: number;
   align?: "start" | "end";
@@ -1485,8 +1495,11 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const fontScale = useFontScale();
   const { t } = useText();
   const tokens = useMemo(
-    () => (inlineOnly ? parseInlineChatMarkdown(body) : parseChatBody(body, finished, looseTables, agentReply)),
-    [body, finished, inlineOnly, looseTables, agentReply],
+    () =>
+      inlineOnly
+        ? parseInlineChatMarkdown(body)
+        : splitChatPages(parseChatBody(body, finished, looseTables, agentReply), pageIds),
+    [body, finished, inlineOnly, looseTables, agentReply, pageIds],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
@@ -1572,7 +1585,9 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   return (
     <StreamRevealProvider>
       {groups.map((group) =>
-        group.table ? (
+        group.page !== undefined ? (
+          <Fragment key={`page-${group.page}`}>{renderPage?.(group.page)}</Fragment>
+        ) : group.table ? (
           renderTable ? (
             renderTable(
               group.tokens.map((token) => (

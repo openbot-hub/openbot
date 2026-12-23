@@ -1371,6 +1371,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Ajouter un compte par code",
   "mobile.server.providers.addAccountWithKey": "Ajouter un compte par clé d’API",
   "mobile.server.providers.accountFailedTitle": "Impossible de modifier le compte",
+  "mobile.server.providers.accountSignInAgain": "Se reconnecter",
   "mobile.server.providers.accountSignInWithCode": "Connexion par code",
   "mobile.server.providers.accountsKeyHint":
     "Chaque agent utilise un compte. Choisissez-le dans les réglages de l'agent. Un nouveau compte a besoin d'une clé API de ce compte.",

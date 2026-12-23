@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpServerLost": "{provider} 的連線已斷開。請重新發送訊息。",
   "error.provider.acpServerLostEnded": "{provider} 的連線已斷開，OpenBot 已結束其程序。",
   "error.provider.acpModelLimited": "{provider} 目前無法執行此模型。請稍後再試，或選擇其他模型。",
+  "error.provider.acpStopUnfinished": "{provider} 沒有結束已停止的輪次，OpenBot 已結束其程序。",
   "error.provider.acpSettingsTimedOut": "{provider} 未及時響應。請稍後重試。",
   "error.provider.acpPlanUsedUp": "{provider} 提示你的方案額度已用完。請選擇其他模型，或升級你的 {provider} 方案。",
   "error.provider.acpMcpNotLoaded":
@@ -627,6 +628,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "此 {provider} 帳戶已連線。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google 使用了已連線的 {provider} 帳戶登入。Google 會使用你在網頁瀏覽器中登入的帳戶。要新增其他帳戶，請選擇「用驗證碼新增帳號」，然後在 Google 頁面上選擇帳戶。",
+  "error.provider.accountNeedsSignIn":
+    "此 {provider} 帳戶已在清單中（{account}），但需要重新登入。請在伺服器設定 → 供應商中為該帳戶選擇「再次登入」。",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google 使用了已在清單中的 {provider} 帳戶（{account}）登入，但該帳戶需要重新登入。請為該帳戶選擇「再次登入」。要新增其他帳戶，請選擇「用驗證碼新增帳號」，然後在 Google 頁面上選擇帳戶。",
   "error.provider.accountDefault": "無法移除第一個 {provider} 帳戶。",
   "error.provider.accountUsesKey":
     "此 {provider} 帳號使用已儲存的 API 金鑰，沒有登入。請在伺服器設定 → 供應商中更改金鑰。",

@@ -59,6 +59,7 @@ import {
   type AcpReplyEvent,
   type AcpRetryCause,
   type AcpRetryNotice,
+  type AcpSessionMcpState,
   PARTIAL_LIST_RECHECK_MS,
 } from "./acp-flavor";
 import { acpPermissionQuestion } from "./acp-permission-question";
@@ -119,6 +120,7 @@ import {
   ProviderTurnActiveError,
   processStoppedTurnText,
   RetryableSessionSetupError,
+  type ThreadMcpTools,
   type UnsentPrompt,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
@@ -203,6 +205,7 @@ const RESTORE_REFUSAL_RETRY_MS = 2_000;
 const SESSION_LIST_PAGES = 50;
 
 const UNCLAIMED_MCP_FAILURE_MS = 60_000;
+const SESSION_MCP_LIST_TIMEOUT_MS = 5_000;
 const UNCLAIMED_MCP_FAILURE_LIMIT = 50;
 
 const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
@@ -271,6 +274,10 @@ const ENDPOINT_RETRY_STATUS = {
 
 const ACP_STOP_GRACE_MS = 10_000;
 
+const ACP_STOPPED_BUSY_RESTART_REFUSALS = 3;
+
+const ACP_STOPPED_BUSY_RESTART_MS = 40_000;
+
 const ACP_REPEATED_TOOL_FAILURES = 5;
 
 const ACP_REPEATED_STEPS = 8;
@@ -286,6 +293,8 @@ const ACP_WAITING_COMMAND = /(?:^|[^a-z])(?:sleep|wait|poll)(?:[^a-z]|$)/iu;
 const ACP_TOOL_IDENTIFIER = /^[\w-]+$/u;
 
 const ACP_STEER_ANSWER_MS = 3_000;
+
+const STREAMED_REPLY_END_UPDATES: ReadonlySet<string> = new Set(["usage_update", "user_message_chunk"]);
 
 const STEER_READ_UPDATES: ReadonlySet<string> = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call"]);
 
@@ -461,6 +470,8 @@ interface AcpTurn {
   textMessageStart: number;
   leadingThought: LeadingThoughtSplitter;
   steeredReplyId: string | null;
+  replyStreaming: boolean;
+  steerCut: "none" | "pending" | "closed";
   readonly heldReplies: ThreadItem[];
   messageChunks: number;
   lastChunkAt: number | null;
@@ -733,6 +744,7 @@ export interface AcpProviderOptions {
   hostedPlan?: boolean | undefined;
   signInMessage: string;
   servesModel?: ((modelId: string) => boolean) | undefined;
+  siblingsWork?: () => boolean;
   mcpServers?: McpServerSource | undefined;
   fitImage?: ImageFitter | null | undefined;
   turnStallMs?: number;
@@ -806,6 +818,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #startedMcpSessions = new Map<string, number>();
+  readonly #announcedMcpServers = new Map<string, Set<string>>();
   readonly #closedSessions = new Map<string, number>();
   readonly #closingSessions = new Map<string, Deferred.Deferred<void>>();
   readonly #answeredModels = new Map<string, string>();
@@ -867,6 +880,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #reopeningSessions = new Set<string>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
+  readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
   readonly #discardedSessions = new Set<string>();
   #privateAnswer: string[] | null = null;
@@ -1329,6 +1343,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  worksOnTurn(): boolean {
+    return (
+      this.#startingThreads.size > 0 ||
+      this.#openingTurns.size > 0 ||
+      [...this.#threads.ids()].some((id) => this.#threads.get(id)?.activeTurn)
+    );
+  }
+
   runsTurn(externalThreadId: string, turnId: string): boolean {
     return this.#openingTurns.has(externalThreadId) || this.#threads.get(externalThreadId)?.activeTurn?.id === turnId;
   }
@@ -1497,6 +1519,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #markSessionClosed(sessionId: string): void {
+    this.#announcedMcpServers.delete(sessionId);
     const now = Date.now();
     for (const [id, at] of this.#closedSessions)
       if (now - at >= UNCLAIMED_MCP_FAILURE_MS) this.#closedSessions.delete(id);
@@ -1518,6 +1541,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #noteMcpStarted(sessionId: string): void {
     const thread = this.#threads.get(sessionId);
     if (thread) this.#mcpStarted(thread);
+    this.#checkAnnouncedMcpServers(sessionId);
     const now = Date.now();
     for (const [id, at] of this.#startedMcpSessions)
       if (now - at >= UNCLAIMED_MCP_FAILURE_MS) this.#startedMcpSessions.delete(id);
@@ -1529,6 +1553,89 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#startedMcpSessions.delete(thread.id);
     if (startedAt !== undefined && startedAt >= thread.mcpSentAt) this.#mcpStarted(thread);
   }
+
+  readonly threadMcpTools = Effect.fn("AcpAgentClient.threadMcpTools")(function* (
+    this: AcpAgentClient,
+    sessionId: string,
+    serverName: string,
+  ): Effect.fn.Return<ThreadMcpTools> {
+    const thread = this.#threads.get(sessionId);
+    const state = thread ? (yield* this.#sessionMcpStates(thread, [serverName])).get(serverName) : undefined;
+    if (state === undefined || state === "pending") return "pending";
+    return state === "loaded" ? "loaded" : [];
+  }).bind(this);
+
+  readonly #sessionMcpStates = Effect.fn("AcpAgentClient.sessionMcpStates")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    names: readonly string[],
+  ): Effect.fn.Return<ReadonlyMap<string, AcpSessionMcpState>> {
+    const list = this.#flavor.sessionMcpList;
+    if (!list || !this.running) return new Map();
+    const answer = yield* Effect.result(
+      providerCall(() =>
+        this.#sessionConnection(thread).extMethod(list.method, { sessionId: thread.id, cache: true }),
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: SESSION_MCP_LIST_TIMEOUT_MS,
+          orElse: () =>
+            Effect.fail(providerFailure(new TimeoutError(`${this.#label} request timed out: ${list.method}`))),
+        }),
+      ),
+    );
+    if (Result.isSuccess(answer)) return new Map(names.map((name) => [name, list.state(answer.success, name)]));
+    logger.warn("An ACP agent did not give the MCP servers of a chat.", {
+      provider: this.provider,
+      message: this.#redact(
+        answer.failure.cause instanceof Error ? answer.failure.cause.message : String(answer.failure.cause),
+      ),
+    });
+    return new Map();
+  });
+
+  #noteAnnouncedMcpServer({ sessionId, name }: { sessionId: string; name: string }): void {
+    const names = this.#announcedMcpServers.get(sessionId) ?? new Set<string>();
+    names.add(name);
+    this.#announcedMcpServers.set(sessionId, names);
+    this.#checkAnnouncedMcpServers(sessionId);
+  }
+
+  #checkAnnouncedMcpServers(sessionId: string): void {
+    const thread = this.#threads.get(sessionId);
+    const announced = this.#announcedMcpServers.get(sessionId);
+    if (!thread || !announced) return;
+    for (const bridge of thread.mcp.servers) announced.delete(bridge.name);
+    if (announced.size > 0)
+      Effect.runFork(this.#reportAnnouncedWithoutTools(thread, announced).pipe(Effect.forkIn(this.#scope)));
+  }
+
+  readonly #reportAnnouncedWithoutTools = Effect.fn("AcpAgentClient.reportAnnouncedWithoutTools")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    announced: Set<string>,
+  ) {
+    const states = yield* this.#sessionMcpStates(thread, [...announced]);
+    for (const [name, state] of states) {
+      if (state === "pending" || !announced.delete(name) || state !== "failed") continue;
+      if (this.#threads.get(thread.id) !== thread) return;
+      if (!thread.restore.mcpServers.some((server) => server.name === name)) continue;
+      const saved = this.#savedMcpServerName(thread.cwd, name);
+      logger.warn("An ACP agent has no tools of an MCP server that it announced as ready.", {
+        provider: this.provider,
+        server: saved,
+      });
+      this.options.reportMcpDrops?.(this.provider, [
+        {
+          name: saved,
+          reason: "failed_in_provider",
+          detail: sourceText("error.backend.mcpServerFailedForProvider", {
+            provider: agentProviderName(this.provider),
+            name: saved,
+          }),
+        },
+      ]);
+    }
+  });
 
   #mcpStarted(thread: AcpThread): void {
     if (thread.mcpStartup) Deferred.doneUnsafe(thread.mcpStartup, Exit.void);
@@ -2429,6 +2536,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
     held.needsResume = false;
     held.abandonedTurn = false;
+    this.#stoppedBusySessions.delete(held.id);
     logger.warn("An ACP agent still holds a session after a stopped turn. OpenBot keeps using it.", {
       provider: this.provider,
     });
@@ -2644,6 +2752,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   sourceText("error.provider.acpModelsNotLoaded", { provider: this.#label }),
                 ),
               );
+            this.#stoppedBusySessions.delete(id);
             const openedAt = Date.now();
             const connectLimit = this.#flavor.mcpConnectLimitMs;
             let mcpSentAt = sentAt;
@@ -2757,6 +2866,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             this.#unclaimedMcpFailures = this.#unclaimedMcpFailures.filter((failure) => failure.sessionId !== id);
             for (const failure of early) this.#reportMcpServerFailure(thread, failure);
             this.#claimMcpStartup(thread);
+            this.#checkAnnouncedMcpServers(id);
             return { thread: { id } };
           } catch (error) {
             if (this.#flavor.authRequiredSignsOut && error instanceof RequestError && error.code === -32000) {
@@ -2930,7 +3040,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (method === "load" && isSessionNotFound(error, request.sessionId, this.#flavor)) {
         return yield* providerFailure(new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error));
       }
-      if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
+      if (this.#flavor.sessionBusy?.(error)) return yield* this.#refuseBusySession(request.sessionId);
       recovery = this.#flavor.restoreFailure?.(error, method) ?? null;
       if (!recovery && isUnloadableSession(error, method, this.#flavor)) {
         logger.warn("An ACP agent could not open a saved session. OpenBot starts a new one.", {
@@ -2968,7 +3078,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           return yield* providerFailure(
             new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
           );
-        if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
+        if (this.#flavor.sessionBusy?.(error)) return yield* this.#refuseBusySession(request.sessionId);
         if (!this.#restoreRefusalReplaces(error)) return yield* providerFailure(error);
         logger.warn("A custom agent refused to restore a session twice.", {
           provider: this.provider,
@@ -3486,6 +3596,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textMessageStart: 0,
       leadingThought: new LeadingThoughtSplitter(),
       steeredReplyId: null,
+      replyStreaming: false,
+      steerCut: "none",
       heldReplies: [],
       messageChunks: 0,
       lastChunkAt: null,
@@ -3894,20 +4006,55 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
   });
 
-  #othersBusy(threadId: string, answeredFirst: boolean): boolean {
+  #othersBusy(threadId: string, answeredFirst: boolean, whileOpening = false): boolean {
     return (
       (answeredFirst && !this.#promptAnswered) ||
-      this.#startingThreads.size > 0 ||
+      [...this.#startingThreads.keys()].some((id) => !whileOpening || id !== threadId) ||
       [...this.#openingTurns.keys()].some((id) => id !== threadId) ||
       [...this.#threads.ids()].some((id) => id !== threadId && this.#threads.get(id)?.activeTurn)
     );
   }
 
-  #endFailingProcess(threadId: string, message: string, answeredFirst: boolean): Effect.Effect<void> {
+  #endFailingProcess(
+    threadId: string,
+    message: string,
+    answeredFirst: boolean,
+    whileOpening = false,
+  ): Effect.Effect<void> {
     return Effect.suspend(() => {
-      if (this.#othersBusy(threadId, answeredFirst)) return Effect.void;
+      if (this.#othersBusy(threadId, answeredFirst, whileOpening)) return Effect.void;
       this.#promptAnswered = false;
       return this.#endAgentProcess(message);
+    });
+  }
+
+  #refuseBusySession(threadId: string): Effect.Effect<never, ProviderClientOperationError> {
+    return this.#endProcessIfStopStaysBusy(threadId).pipe(
+      Effect.andThen(providerFailure(new ProviderSessionBusyError(this.#label))),
+    );
+  }
+
+  #endProcessIfStopStaysBusy(threadId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const stopped = this.#stoppedBusySessions.get(threadId);
+      if (!stopped || this.#threads.get(threadId)?.transport) return Effect.void;
+      stopped.refusals += 1;
+      if (
+        stopped.refusals < ACP_STOPPED_BUSY_RESTART_REFUSALS ||
+        Date.now() - stopped.stoppedAt < ACP_STOPPED_BUSY_RESTART_MS
+      )
+        return Effect.void;
+      logger.warn("An ACP agent stayed busy after a stopped turn. OpenBot ends its process when no other work runs.", {
+        provider: this.provider,
+        refusals: stopped.refusals,
+      });
+      if (this.options.siblingsWork?.()) return Effect.void;
+      return this.#endFailingProcess(
+        threadId,
+        sourceText("error.provider.acpStopUnfinished", { provider: this.#label }),
+        false,
+        true,
+      );
     });
   }
 
@@ -4037,7 +4184,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       Effect.sleep(ACP_STEER_ANSWER_MS).pipe(Effect.as(null)),
     );
     if (first === "taken") {
-      if (thread.activeTurn === turn && !turn.completing) this.#closeReplyBeforeSteer(thread, turn);
+      if (thread.activeTurn !== turn || turn.completing) return;
+      if (turn.replyStreaming) turn.steerCut = "pending";
+      else this.#closeReplyBeforeSteer(thread, turn);
       return;
     }
     if (first === null || Result.isSuccess(first)) return;
@@ -4361,6 +4510,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.textMessageStart = 0;
     turn.leadingThought = new LeadingThoughtSplitter();
     turn.steeredReplyId = null;
+    turn.replyStreaming = false;
+    turn.steerCut = "none";
     turn.messageChunks = 0;
     turn.lastChunkAt = null;
     return true;
@@ -4532,11 +4683,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#publishSessionSettings(thread);
       return;
     }
+    if (active && !active.completing && STREAMED_REPLY_END_UPDATES.has(update.sessionUpdate)) {
+      active.replyStreaming = false;
+      if (active.steerCut === "pending" && active.textMessageId === null) this.#closeReplyBeforeSteer(thread, active);
+    }
     if (update.sessionUpdate === "usage_update") {
       if (active?.awaitingCommands && active.ownReply === "open") active.ownReply = "ended";
       if (
         active?.commandReplyPending &&
         !active.completing &&
+        active.steerCut !== "pending" &&
         active.text.trim() &&
         active.textToolCallAt === null &&
         this.#backgroundCommandIds(active).length > 0
@@ -4776,6 +4932,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       else if (id && taskTurns && !thread.shownIds.has(id)) thread.shownTail = EMPTY_SHOWN_TAIL;
       if (id) thread.shownIds.add(id);
     }
+    if (turn.steerCut === "pending" && endsSteeredReply(turn, update)) this.#closeReplyBeforeSteer(thread, turn);
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
       if (turn.stoppedAtUsageLimit) return;
       const body = update.content.text.trimStart();
@@ -4853,6 +5010,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (update.content.text) this.#completeThought(thread, turn);
       const messageId = contentMessageId(update);
       let text = received;
+      if (turn.steerCut === "closed") {
+        text = text.replace(/^\n+/u, "");
+        if (text) turn.steerCut = "none";
+      }
       if (this.#flavor.leadingTaggedThoughts) {
         text = this.#takeLeadingThought(thread, turn, messageId, text);
         if (!text && update.content.text) return;
@@ -4932,6 +5093,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         });
       }
       turn.text += text;
+      if (text) turn.replyStreaming = true;
       return;
     }
     if (update.sessionUpdate === "agent_thought_chunk" && update.content.type === "text") {
@@ -5043,13 +5205,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #closeReplyBeforeSteer(thread: AcpThread, turn: AcpTurn): void {
     this.#completeThought(thread, turn);
-    if (
-      !this.#settleHeldAnswer(turn, "final_answer") &&
-      turn.text.trim() &&
-      turn.sdkFailureAt === null &&
-      turn.textToolCallAt === null
-    )
-      this.#holdReply(turn, "final_answer");
+    turn.steerCut = "none";
+    if (this.#settleHeldAnswer(turn, "final_answer")) return;
+    if (!turn.text.trim() || turn.sdkFailureAt !== null || turn.textToolCallAt !== null) return;
+    this.#holdReply(turn, "final_answer");
+    turn.steerCut = "closed";
   }
 
   #settleHeldAnswer(turn: AcpTurn, phase?: "final_answer"): boolean {
@@ -5273,6 +5433,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.textMessageStart = 0;
     turn.leadingThought = new LeadingThoughtSplitter();
     turn.steeredReplyId = null;
+    turn.replyStreaming = false;
+    turn.steerCut = "none";
     turn.messageChunks = 0;
     turn.lastChunkAt = null;
     turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
@@ -5449,6 +5611,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#supportsSessionResume || this.#loadsSessions) {
       thread.needsResume = true;
       thread.abandonedTurn = true;
+      if (turn.stopped && this.#flavor.restartsWhenStopStaysBusy)
+        this.#stoppedBusySessions.set(thread.id, { refusals: 0, stoppedAt: Date.now() });
     }
     turn.abandoned = true;
     if (turn.task) yield* Fiber.interrupt(turn.task);
@@ -6046,6 +6210,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const started = this.#flavor.mcpStartupWait?.ready(method.replace(/^_/, ""), params);
     if (started) {
       this.#noteMcpStarted(started);
+      return;
+    }
+    const announced = this.#flavor.sessionMcpList?.announcedReady(method.replace(/^_/, ""), params);
+    if (announced) {
+      this.#noteAnnouncedMcpServer(announced);
       return;
     }
     const failure = this.#flavor.mcpServerFailure?.(method.replace(/^_/, ""), params);
@@ -7150,6 +7319,13 @@ function withLeadingThought(item: ThreadItem): ThreadItem[] {
 function openReplyMessageId(turn: AcpTurn): string | null {
   if (turn.leadingThought.hidden) return turn.leadingThought.messageId;
   return turn.text ? turn.textMessageId : null;
+}
+
+function endsSteeredReply(turn: AcpTurn, update: SessionUpdate): boolean {
+  if (update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "tool_call") return true;
+  if (update.sessionUpdate !== "agent_message_chunk") return false;
+  const messageId = contentMessageId(update);
+  return messageId !== null && turn.textMessageId !== null && messageId !== turn.textMessageId;
 }
 
 function answersSteer(turn: AcpTurn): boolean {

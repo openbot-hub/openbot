@@ -7,6 +7,7 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
+import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -20,10 +21,10 @@ import {
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
-import { Dynamic } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { Marked, type MarkedExtension, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { blockDirectionOverride, textDirection } from "../../content-direction";
 import { useText } from "../../text";
@@ -43,11 +44,17 @@ import {
   useStreamingReveal,
 } from "./streamingReveal";
 
+export interface MessagePages {
+  ids: ReadonlySet<string>;
+  render: (messageId: string) => JSX.Element;
+}
+
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   agentReply?: boolean;
   showCitationFooter?: boolean;
   streaming?: boolean;
   cut?: boolean | undefined;
+  pages?: MessagePages | undefined;
   imagesAsLinks?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
   excerpt?: boolean | undefined;
@@ -91,6 +98,7 @@ interface MarkdownTokenByType {
   inlineMath: MathToken;
   attachmentTag: AttachmentTagToken;
   inlineWrapper: InlineWrapperToken;
+  chatPage: ChatPageToken;
 }
 
 interface AttachmentTagToken extends Tokens.Generic {
@@ -262,6 +270,10 @@ function lexInlineTokens(body: string, parser = markdown): Token[] {
   return tokens;
 }
 
+export function replyTokens(body: string): Token[] {
+  return lexBlockTokens(body, replyMarkdown);
+}
+
 export interface MarkdownBlock {
   type: string;
   raw: string;
@@ -313,13 +325,14 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     const all = tokens();
     if (props.excerpt)
       return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
-    return all;
+    return splitChatPages(all, props.pages?.ids);
   });
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
   });
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
+      pages: props.pages,
       imagesAsLinks: props.imagesAsLinks,
       document: props.document,
       excerpt: props.excerpt,
@@ -504,6 +517,11 @@ function MarkdownBlocks(props: {
                     streamingTailAfter={tailInside(token(), token().tokens, after())}
                   />
                 </blockquote>
+              )}
+            </Match>
+            <Match when={tokenOf("chatPage")?.messageId} keyed>
+              {(messageId) => (
+                <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>
               )}
             </Match>
             <Match when={item()} keyed>
