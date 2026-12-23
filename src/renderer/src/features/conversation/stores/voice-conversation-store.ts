@@ -135,7 +135,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let preparation: "idle" | "loading" | "ready" = "idle";
   let releaseWhenListening = false;
   let cloud = false;
-  let elevenLabs = false;
   let turnEndSilenceMs: number = DEFAULT_SPEECH_SETTINGS.turnPauseMs;
   let step: VoiceConversationStep = "starting";
   let muted = false;
@@ -383,7 +382,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       const selected = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
       ownServer = server?.routes.dictation === true;
       cloud = !ownServer && selected?.kind === "cloud";
-      elevenLabs = selected?.kind === "cloud" && selected.provider === "elevenlabs" && !ownServer;
       preparation = "ready";
       analytics.track("voice_conversation_action", {
         action: "start",
@@ -535,7 +533,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   function turnMaximumSeconds() {
-    return talk.holding() && !elevenLabs ? VOICE_AUDIO_LIMITS.maximumSeconds : TURN_MAXIMUM_SECONDS;
+    return talk.holding() ? VOICE_AUDIO_LIMITS.maximumSeconds : TURN_MAXIMUM_SECONDS;
   }
 
   function record(current: Turn, recorder: MediaRecorder): void {
