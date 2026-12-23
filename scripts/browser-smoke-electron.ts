@@ -4779,6 +4779,9 @@ async function runEvaluationScenario(browser: BrowserHost, tabId: string, v2Cont
   if (neverSettlingEvaluation.success || !toolError(neverSettlingEvaluation).includes("timed out")) {
     throw new Error("V2 page evaluation did not bound a promise the page never settles.");
   }
+  if (!toolError(neverSettlingEvaluation).includes("can still be running: check the page before you run it again")) {
+    throw new Error(`V2 page evaluation timeout gave no next step: ${toolError(neverSettlingEvaluation)}`);
+  }
   const evaluationAfterFailure = await callBrowserTool(browser, "evaluate", {
     tabId: tabId,
     expression: "({ queueRecovered: true })",
