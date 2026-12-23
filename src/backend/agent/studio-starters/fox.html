@@ -49,7 +49,7 @@ button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 .round:active { transform: translateY(4px); box-shadow: none; }
 svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .solid { fill: currentColor; }
-[aria-pressed="true"] .waves, [aria-pressed="false"] .cross { display: none; }
+#sound[data-muted] .waves, #sound:not([data-muted]) .cross { display: none; }
 
 .hint {
   position: absolute; top: calc(var(--gap) + 66px); left: 50%; width: max-content; max-width: calc(100% - 32px);
@@ -128,7 +128,7 @@ kbd.wide { width: 88px; padding: 5px 28px; }
 <div id="hud" data-mode="menu">
   <div class="top">
     <div id="tray" class="tray" role="img"></div>
-    <button type="button" id="sound" class="round" aria-pressed="false">
+    <button type="button" id="sound" class="round">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path class="solid" d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5z"/><path class="waves" d="M15.5 9.5q2 2.5 0 5M18.5 7q4 5 0 10"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
     </button>
   </div>
@@ -1333,7 +1333,7 @@ function toggleSound() {
 }
 
 function labelSound() {
-  element("sound").setAttribute("aria-pressed", String(sound.isMuted));
+  element("sound").toggleAttribute("data-muted", sound.isMuted);
   setLabel(element("sound"), sound.isMuted ? words.soundOn : words.soundOff);
 }
 

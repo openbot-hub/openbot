@@ -28,18 +28,19 @@ export class GLTFLoader extends BaseGLTFLoader {
 
   load(address, onLoad, _onProgress, onError = console.error) {
     this.manager.itemStart(address);
-    const finish = (report) => (value) => {
-      try {
-        report(value);
-      } finally {
-        if (report === onError) this.manager.itemError(address);
-        this.manager.itemEnd(address);
-      }
+    const loaded = (model) => {
+      onLoad(model);
+      this.manager.itemEnd(address);
+    };
+    const failed = (error) => {
+      onError(error);
+      this.manager.itemError(address);
+      this.manager.itemEnd(address);
     };
     try {
-      this.parse(dataBytes(address), "", finish(onLoad), finish(onError));
+      this.parse(dataBytes(address), "", loaded, failed);
     } catch (error) {
-      finish(onError)(error);
+      failed(error);
     }
   }
 }

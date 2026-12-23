@@ -427,9 +427,8 @@ the phone, the page shows a message.
 
 A game page can be at most 24 MB (`PAGE_FILE_LIMIT`), which is about 16 MB of pictures, sounds and
 3D models. A shared game can be at most 10 MB, about 6 MB of them. Each saved version of a Godot game
-keeps its whole page. On a joined server, the page of an old version crosses the Team API in one
-JSON message, so a WebRTC client cannot preview an old version larger than about 1.5 MB. It can
-restore it, and it can play the current game.
+keeps its whole page. On a joined server, the page of an old version crosses the Team API as a file,
+so a client can preview each version up to the 24 MB limit.
 
 **Save to my computer** writes an app to Downloads on this computer. It is local only, because the
 result is a file and a program for the computer in front of the user. The Mac app has an ad-hoc

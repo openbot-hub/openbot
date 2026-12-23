@@ -226,6 +226,32 @@ async function checkProblems(page: Page) {
   const wait = log.getByText(t("app.gameStudio.limitReset", { reset: "" }).trim());
   await wait.or(card.first()).first().waitFor();
   report.checks.push("When the AI reaches its limit, the chat says so in place of the working message.");
+  const ask = (requestId: string, question: string) =>
+    page.evaluate(
+      async ({ id, request, text }) => {
+        const { threadId } = await window.openbot.agent.readConversationPage({ agentId: id });
+        if (!threadId) throw new Error("The app has no conversation.");
+        window.sendAgentEvent({
+          type: "prompt",
+          agentId: id,
+          threadId,
+          turnId: "question-turn",
+          requestId: request,
+          questions: [{ id: "color", header: "Color", question: text, isSecret: false, options: null }],
+        });
+      },
+      { id: agentId, request: requestId, text: question },
+    );
+  const answer = log.getByRole("textbox");
+  await ask("question-1", "What color is the comet?");
+  await answer.fill("Bright green");
+  await ask("question-1", "What color is the comet and its tail?");
+  await log.getByText("What color is the comet and its tail?", { exact: true }).waitFor();
+  assert.equal(await answer.inputValue(), "Bright green");
+  await ask("question-2", "What color is the sky?");
+  await log.getByText("What color is the sky?", { exact: true }).waitFor();
+  assert.equal(await answer.inputValue(), "");
+  report.checks.push("A typed answer stays when the same question arrives again. A new question starts empty.");
   await page.goto(`${storybook}/iframe.html?id=features-app-studio--helpers-at-work&viewMode=story`);
   const row = (name: string) =>
     studio

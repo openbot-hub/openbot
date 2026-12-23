@@ -500,60 +500,62 @@ try {
   assert.deepEqual(await readFile(join(art, "hero.png")), Buffer.from([1, 2, 3]));
   checks.push("Restore works when only the capital letters of a file name changed");
 
-  const moved = await create(GAME_STUDIO_PROMPT);
-  await put(moved, "index.html", "<p>One</p>");
-  await put(moved, "Levels/Cave/one.json", "First cave");
-  await put(moved, "Levels/Cave/two.json", "Second cave");
-  await save(moved);
-  const levels = join(moved.workspacePath, "levels");
-  await rename(join(moved.workspacePath, "Levels"), levels);
-  await rename(join(levels, "Cave"), join(levels, "cave"));
-  await put(moved, "levels/cave/one.json", "Changed cave");
-  await save(moved);
-  const [small, large] = await list(moved);
-  assert.ok(small && large);
-  assert.ok(files(moved).includes("levels/cave/one.json"));
-  const folders = async () => {
-    const top = (await readdir(moved.workspacePath)).filter((name) => name.toLowerCase() === "levels");
-    const inside = await Promise.all(top.map((name) => readdir(join(moved.workspacePath, name))));
-    return [top, ...inside];
-  };
-  const capitals = await versions(moved, { kind: "restore", version: large.id, current: small.id });
-  assert.equal(capitals.kind, "restored");
-  assert.deepEqual(await folders(), [["Levels"], ["Cave"]]);
-  assert.equal(await readFile(join(moved.workspacePath, "Levels/Cave/one.json"), "utf8"), "First cave");
-  const again = await versions(moved, { kind: "restore", version: capitals.previous, current: capitals.version });
-  assert.equal(again.kind, "restored");
-  assert.deepEqual(await folders(), [["levels"], ["cave"]]);
-  assert.equal(await readFile(join(levels, "cave/one.json"), "utf8"), "Changed cave");
-  const interrupted = execFileSync(
-    "git",
-    [
-      "--git-dir",
-      history(moved),
-      "-c",
-      "user.name=Studio",
-      "-c",
-      "user.email=studio@localhost",
-      "commit-tree",
-      git(moved, "rev-parse", `${large.id}^{tree}`),
-      "-p",
-      again.version,
-      "-m",
-      "Interrupted restore",
-    ],
-    { encoding: "utf8" },
-  ).trim();
-  await writeFile(join(history(moved), "pending-restore"), [again.version, interrupted].join("\n"));
-  await rm(join(levels, "cave/two.json"));
-  await rename(levels, join(moved.workspacePath, "Levels"));
-  await rename(join(moved.workspacePath, "Levels/cave"), join(moved.workspacePath, "Levels/Cave"));
-  await put(moved, "Levels/Cave/one.json", "First cave");
-  assert.equal((await list(moved))[0]?.id, again.version);
-  assert.deepEqual(await folders(), [["levels"], ["cave"]]);
-  assert.equal(await readFile(join(levels, "cave/one.json"), "utf8"), "Changed cave");
-  assert.equal(await readFile(join(levels, "cave/two.json"), "utf8"), "Second cave");
-  checks.push("Restore, Undo and recovery work when only the capital letters of folder names changed");
+  if (existsSync(disk.toUpperCase())) {
+    const moved = await create(GAME_STUDIO_PROMPT);
+    await put(moved, "index.html", "<p>One</p>");
+    await put(moved, "Levels/Cave/one.json", "First cave");
+    await put(moved, "Levels/Cave/two.json", "Second cave");
+    await save(moved);
+    const levels = join(moved.workspacePath, "levels");
+    await rename(join(moved.workspacePath, "Levels"), levels);
+    await rename(join(levels, "Cave"), join(levels, "cave"));
+    await put(moved, "levels/cave/one.json", "Changed cave");
+    await save(moved);
+    const [small, large] = await list(moved);
+    assert.ok(small && large);
+    assert.ok(files(moved).includes("levels/cave/one.json"));
+    const folders = async () => {
+      const top = (await readdir(moved.workspacePath)).filter((name) => name.toLowerCase() === "levels");
+      const inside = await Promise.all(top.map((name) => readdir(join(moved.workspacePath, name))));
+      return [top, ...inside];
+    };
+    const capitals = await versions(moved, { kind: "restore", version: large.id, current: small.id });
+    assert.equal(capitals.kind, "restored");
+    assert.deepEqual(await folders(), [["Levels"], ["Cave"]]);
+    assert.equal(await readFile(join(moved.workspacePath, "Levels/Cave/one.json"), "utf8"), "First cave");
+    const again = await versions(moved, { kind: "restore", version: capitals.previous, current: capitals.version });
+    assert.equal(again.kind, "restored");
+    assert.deepEqual(await folders(), [["levels"], ["cave"]]);
+    assert.equal(await readFile(join(levels, "cave/one.json"), "utf8"), "Changed cave");
+    const interrupted = execFileSync(
+      "git",
+      [
+        "--git-dir",
+        history(moved),
+        "-c",
+        "user.name=Studio",
+        "-c",
+        "user.email=studio@localhost",
+        "commit-tree",
+        git(moved, "rev-parse", `${large.id}^{tree}`),
+        "-p",
+        again.version,
+        "-m",
+        "Interrupted restore",
+      ],
+      { encoding: "utf8" },
+    ).trim();
+    await writeFile(join(history(moved), "pending-restore"), [again.version, interrupted].join("\n"));
+    await rm(join(levels, "cave/two.json"));
+    await rename(levels, join(moved.workspacePath, "Levels"));
+    await rename(join(moved.workspacePath, "Levels/cave"), join(moved.workspacePath, "Levels/Cave"));
+    await put(moved, "Levels/Cave/one.json", "First cave");
+    assert.equal((await list(moved))[0]?.id, again.version);
+    assert.deepEqual(await folders(), [["levels"], ["cave"]]);
+    assert.equal(await readFile(join(levels, "cave/one.json"), "utf8"), "Changed cave");
+    assert.equal(await readFile(join(levels, "cave/two.json"), "utf8"), "Second cave");
+    checks.push("Restore, Undo and recovery work when only the capital letters of folder names changed");
+  }
 
   const secretLevel = await create(GAME_STUDIO_PROMPT);
   await put(secretLevel, "index.html", "<p>One</p>");

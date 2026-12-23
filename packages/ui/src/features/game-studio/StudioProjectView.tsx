@@ -88,6 +88,8 @@ export function StudioProjectView(props: {
   const { t, format } = useText();
   const messages = createMemo(() => props.messages.filter(isDockMessage));
   const waiting = () => props.approval || props.prompt;
+  const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
+  const approvalKey = () => props.approval && `${props.approval.turnId}:${props.approval.requestId}`;
   const busy = () => props.working || props.disabled || !!waiting();
   const voiceBusy = () => props.voice && props.voice.phase !== "idle";
   const cannotSend = () => props.disabled || props.sending;
@@ -343,23 +345,31 @@ export function StudioProjectView(props: {
                 {t("common.loading")}
               </span>
             </Show>
-            <Show when={props.prompt} keyed>
-              {(prompt) => (
-                <QuestionPromptBubble
-                  questions={prompt.questions}
-                  onSubmit={(answers) => props.onAnswer(prompt, answers)}
-                  onOpenLink={props.onOpenLink}
-                />
+            <Show when={promptKey()} keyed>
+              {(_key) => (
+                <Show when={props.prompt}>
+                  {(prompt) => (
+                    <QuestionPromptBubble
+                      questions={prompt().questions}
+                      onSubmit={(answers) => props.onAnswer(prompt(), answers)}
+                      onOpenLink={props.onOpenLink}
+                    />
+                  )}
+                </Show>
               )}
             </Show>
-            <Show when={props.approval} keyed>
-              {(approval) => (
-                <ApprovalCard
-                  approval={approval}
-                  onApprove={() => props.onApprove(approval, "accept")}
-                  onReject={() => props.onApprove(approval, "decline")}
-                  media={props.media}
-                />
+            <Show when={approvalKey()} keyed>
+              {(_key) => (
+                <Show when={props.approval}>
+                  {(approval) => (
+                    <ApprovalCard
+                      approval={approval()}
+                      onApprove={() => props.onApprove(approval(), "accept")}
+                      onReject={() => props.onApprove(approval(), "decline")}
+                      media={props.media}
+                    />
+                  )}
+                </Show>
               )}
             </Show>
           </div>
