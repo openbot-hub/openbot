@@ -283,7 +283,9 @@ the rounding to whole pixels, and with `startSpace` it would start a new layout 
 
 A thread screen reserves the line for older messages from the start when the first answer of the host is
 full (`CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`), and shows the messages when the thread list is also there, because the
-branch line comes from that list. So neither line appears later and moves the thread.
+branch line comes from that list. So neither line appears later and moves the thread. It takes the first unread message from the
+unread list of all threads, so an unread thread is drawn at that message from the start. Its own read state can be
+old until the host answers.
 
 The list measures its footer in the same step in which its content changes (`reportFooterSize`), and the
 activity row takes its space together with the sent message and shows 1-2 frames later. So the blank space under the message is calculated one time, and the scroll to it

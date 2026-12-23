@@ -387,8 +387,8 @@ function AgentTaskChat({
   const openingUnread = useThreadOpeningUnread(serverId, agentId, isDraft ? null : taskId);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const connecting = Boolean(server?.initialConnectionPending) || (online && server?.state !== "online");
-  if (unreadLine === null && openingUnread.firstUnread !== undefined && !connecting && (isDraft || openedConversation))
-    setUnreadLine({ messageId: openingUnread.firstUnread });
+  if (unreadLine === null && openingUnread !== undefined && !connecting && (isDraft || openedConversation))
+    setUnreadLine({ messageId: openingUnread });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
@@ -434,7 +434,7 @@ function AgentTaskChat({
     unreadOpening === "pending" &&
     online &&
     (unreadLine === null
-      ? !isDraft && !connecting && openingUnread.keptUnread
+      ? !isDraft && !connecting && openingUnread === undefined
       : unreadLineMessageIds !== null || seekingOpeningTarget);
   const clearFocus = useCallback(() => {
     setFocusing(false);
