@@ -16,6 +16,11 @@ export interface InlineWrapperToken extends Tokens.Generic {
 
 const WRAPPER_NAMES = ["div", "p", "span"];
 const WRAPPER_ATTRIBUTES = /^(?:\s+(?:dir|style|align)\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))*\s*$/iu;
+const TEXT_LEVEL_ELEMENTS = new Set(
+  "a abbr audio b button canvas code del em font i ins kbd label mark picture q s small span strike strong sub sup svg u video".split(
+    " ",
+  ),
+);
 const VOID_ELEMENTS = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
 const HTML_ELEMENTS = new Set([
   ...WRAPPER_NAMES,
@@ -55,7 +60,7 @@ interface OpenElement {
   kind: "block" | "inline" | "other";
   sample: boolean;
   leading: boolean;
-  closed: boolean;
+  end: number | undefined;
   close: HtmlTag | undefined;
 }
 
@@ -152,8 +157,8 @@ function markSample(element: OpenElement | undefined) {
 }
 
 function holdsSample(element: OpenElement, streaming: boolean): boolean {
-  if (element.kind === "other") return element.closed || (streaming && element.leading);
-  return element.sample && (element.closed || element.kind === "block");
+  if (element.kind === "other") return element.end !== undefined || (streaming && element.leading);
+  return element.sample && (element.end !== undefined || element.kind === "block");
 }
 
 function hidden(element: OpenElement, streaming: boolean): boolean {
@@ -164,17 +169,28 @@ function hidden(element: OpenElement, streaming: boolean): boolean {
   return element.kind === "block";
 }
 
-function inHtmlSample(element: OpenElement, streaming: boolean): boolean {
+function outerSample(element: OpenElement, streaming: boolean): OpenElement | undefined {
+  let sample: OpenElement | undefined;
   for (let open: OpenElement | undefined = element; open; open = open.parent)
-    if (holdsSample(open, streaming)) return true;
-  return false;
+    if (holdsSample(open, streaming)) sample = open;
+  return sample;
+}
+
+function sampleRange(body: string, sample: OpenElement, end: number): TextRange[] {
+  const start = body.lastIndexOf("\n", sample.tag.start - 1) + 1;
+  if (!/^ {0,3}$/u.test(body.slice(start, sample.tag.start))) return [];
+  if (sample.end !== undefined && !body.slice(start, sample.end).includes("\n")) return [];
+  const interrupts = !TEXT_LEVEL_ELEMENTS.has(sample.tag.name);
+  if (!interrupts && start > 0 && !/\n[ \t]*\n$/u.test(body.slice(0, start))) return [];
+  const blank = sample.end === undefined ? -1 : body.slice(sample.end).search(/\n[ \t]*\n/u);
+  return [{ start, end: sample.end === undefined || blank === -1 ? end : sample.end + blank }];
 }
 
 function wrapperTags(
   body: string,
   tags: readonly HtmlTag[],
   streaming: boolean,
-): { ranges: TextRange[]; sampleLines: string[] } {
+): { hidden: TextRange[]; samples: TextRange[] } {
   const elements: OpenElement[] = [];
   const partials: TextRange[] = [];
   let open: OpenElement | undefined;
@@ -199,7 +215,7 @@ function wrapperTags(
         continue;
       }
       open = element.parent;
-      element.closed = true;
+      element.end = tag.end;
       if (element.kind !== "block" || !ONLY_WRAPPER_TAGS.test(body.slice(tag.end))) continue;
       element.close = tag;
       blockTagEnd = tag.end;
@@ -217,7 +233,7 @@ function wrapperTags(
     }
     const alone = tag.attributed || open?.kind === "block" || /^[ \t]*(?:\n|$)/u.test(body.slice(tag.end));
     const kind = !tag.wrapper ? "other" : leading && alone ? "block" : "inline";
-    open = { tag, parent: open, kind, sample: false, leading, closed: false, close: undefined };
+    open = { tag, parent: open, kind, sample: false, leading, end: undefined, close: undefined };
     elements.push(open);
     if (kind === "block") blockTagEnd = tag.end;
   }
@@ -228,10 +244,16 @@ function wrapperTags(
     .flatMap((element): TextRange[] => (element.close ? [element.tag, element.close] : [element.tag]))
     .concat(partials)
     .sort((first, second) => first.start - second.start);
-  const sampleLines = elements
-    .filter((element) => element.tag.wrapper && element.tag.attributed && inHtmlSample(element, streaming))
-    .map((element) => firstLine(body.slice(element.tag.start)));
-  return { ranges, sampleLines };
+  const end = partials[0]?.start ?? body.length;
+  const outer = new Set<OpenElement>();
+  for (const element of elements) {
+    const sample = element.tag.wrapper && element.tag.attributed ? outerSample(element, streaming) : undefined;
+    if (sample) outer.add(sample);
+  }
+  const samples: TextRange[] = [];
+  for (const range of [...outer].flatMap((sample) => sampleRange(body, sample, end)))
+    if (range.start >= (samples.at(-1)?.end ?? 0)) samples.push(range);
+  return { hidden: ranges, samples };
 }
 
 function inlineWrapperEnd(source: string, streaming: boolean): { open: HtmlTag; close?: HtmlTag } | undefined {
@@ -249,23 +271,25 @@ function inlineWrapperEnd(source: string, streaming: boolean): { open: HtmlTag; 
 }
 
 const streamingLexers = new WeakSet<Lexer>();
-const sampleLinesOf = new WeakMap<Lexer, readonly string[]>();
+const sampleLexers = new WeakSet<Lexer>();
 
-function firstLine(source: string): string {
-  const end = source.indexOf("\n");
-  return end === -1 ? source : source.slice(0, end);
-}
-
-function startsInSample(lexer: Lexer, source: string): boolean {
-  const line = firstLine(source);
-  return sampleLinesOf.get(lexer)?.some((sample) => sample.startsWith(line) || line.startsWith(sample)) === true;
+function insideHtmlElement(before: readonly Token[], rest: string): boolean {
+  const open: string[] = [];
+  for (const token of before) {
+    const tag = token.type === "html" ? htmlTagAt(token.raw, 0, false) : undefined;
+    if (!tag || VOID_ELEMENTS.has(tag.name)) continue;
+    if (!tag.closing) open.push(tag.name);
+    else if (open.includes(tag.name)) open.splice(open.lastIndexOf(tag.name));
+  }
+  const after = rest.toLowerCase();
+  return open.some((name) => after.includes(`</${name}`));
 }
 
 export const replyWrapperTags: MarkedExtension = {
   tokenizer: {
     html(source) {
       const line = /^ {0,3}(<(?:div|p)\s[^\n]*)/iu.exec(source)?.[1];
-      if (!line || startsInSample(this.lexer, line)) return false;
+      if (!line || sampleLexers.has(this.lexer)) return false;
       return inlineWrapperEnd(line, streamingLexers.has(this.lexer)) ? undefined : false;
     },
   },
@@ -274,14 +298,15 @@ export const replyWrapperTags: MarkedExtension = {
       name: "inlineWrapper",
       level: "inline",
       start: (source) => WRAPPER_START.exec(source)?.index,
-      tokenizer(source): InlineWrapperToken | undefined {
+      tokenizer(source, tokens): InlineWrapperToken | undefined {
         if (!WRAPPER_START.test(source.slice(0, 6)) || this.lexer.state.inRawBlock) return;
-        if (startsInSample(this.lexer, source)) return;
+        if (sampleLexers.has(this.lexer)) return;
         const wrapper = inlineWrapperEnd(source, streamingLexers.has(this.lexer));
         if (!wrapper) return;
         const inner = source.slice(wrapper.open.end, wrapper.close?.start);
         const text = wrapper.close ? inner : inner.replace(/<\/[a-z]*$/iu, "");
         const raw = source.slice(0, wrapper.close?.end);
+        if (insideHtmlElement(tokens, source.slice(raw.length))) return;
         return { type: "inlineWrapper", raw, text, tokens: this.lexer.inlineTokens(text) };
       },
     },
@@ -300,21 +325,33 @@ export function lexWrappedReply(
   if (!source.includes("<")) return undefined;
   const body = source.replace(/\r\n?/gu, "\n");
   const tags = [...htmlTags(body, streaming !== undefined)];
-  const { ranges, sampleLines } = wrapperTags(body, tags, streaming !== undefined);
+  const { hidden, samples } = wrapperTags(body, tags, streaming !== undefined);
   const inline = streaming && tags.some((tag) => tag.wrapper && tag.attributed);
-  if (ranges.length === 0 && sampleLines.length === 0 && !inline && !streaming?.previous?.some(hidesWrapperTag))
-    return undefined;
+  if (hidden.length + samples.length === 0 && !inline && !streaming?.previous?.some(hidesWrapperTag)) return undefined;
   const lexer = new parser.Lexer(parser.defaults);
   if (streaming) streamingLexers.add(lexer);
-  if (sampleLines.length > 0) sampleLinesOf.set(lexer, sampleLines);
+  const sampleText = new Set<Lexer["inlineQueue"][number]>();
   let from = 0;
-  for (const range of ranges) {
+  for (const range of [...hidden, ...samples].sort((first, second) => first.start - second.start)) {
     lexer.blockTokens(body.slice(from, range.start), lexer.tokens);
-    lexer.tokens.push({ type: "space", raw: body.slice(range.start, range.end) });
+    const text = body.slice(range.start, range.end);
+    if (hidden.includes(range)) {
+      lexer.tokens.push({ type: "space", raw: text });
+    } else {
+      const queued = lexer.inlineQueue.length;
+      sampleLexers.add(lexer);
+      lexer.blockTokens(text, lexer.tokens);
+      sampleLexers.delete(lexer);
+      for (const entry of lexer.inlineQueue.slice(queued)) sampleText.add(entry);
+    }
     from = range.end;
   }
   lexer.blockTokens(body.slice(from), lexer.tokens);
-  for (const { src, tokens } of lexer.inlineQueue.splice(0)) lexer.inlineTokens(src, tokens);
+  for (const entry of lexer.inlineQueue.splice(0)) {
+    if (sampleText.has(entry)) sampleLexers.add(lexer);
+    lexer.inlineTokens(entry.src, entry.tokens);
+    sampleLexers.delete(lexer);
+  }
   return lexer.tokens;
 }
 

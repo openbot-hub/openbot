@@ -184,6 +184,9 @@ async function checkWrapperTags(page: Page) {
     await text.getByText('<div style="color: red"><h1>T</h1></div>').waitFor();
     assert.equal(await text.getByRole("paragraph").first().textContent(), "Use <b> for bold. A x b.");
   }
+  await reply(page, '- <div dir="rtl">x</div>\n\n<div dir="rtl">\n<h1>T</h1>\n</div>');
+  await text.getByText("<h1>T</h1>").waitFor();
+  assert.equal(await text.getByRole("listitem").textContent(), "x");
   report.checks.push("An HTML sample stays visible and does not change the text next to it.");
 
   const unclosed = 'Use <span dir="rtl"> here.\n\n- Item <span dir="rtl"> one\n- Item two\n\nMore';
