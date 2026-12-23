@@ -1250,7 +1250,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const [conversationWidth, setConversationWidth] = createSignal(0);
   const narrowSidePanel = () => sidePanelOpen() && sidePanelCoversChat(conversationWidth());
   const sidePanelLeavesRoomForChat = () =>
-    narrowSidePanel() && !sidePanelMaximized() && (activeSearchOpen() || voiceConversationOpen() || dropActive());
+    narrowSidePanel() && !sidePanelMaximized() && (activeSearchOpen() || voiceConversationOpen());
   const shownSidePanelWidth = () => (sidePanelLeavesRoomForChat() ? SETTINGS_PANEL_DEFAULT : sidePanelWidth());
   const fixedSidePanelWidth = () =>
     sidePanelOpen() && (sidePanelLeavesRoomForChat() || sidePanelWidthIsFixed(conversationWidth()));
