@@ -186,6 +186,10 @@ function queuedRunSkipReason(hold: string | null): string {
   return sourceText("status.agent.routineSkippedRunQueued");
 }
 
+function runDeliveryKey(run: Pick<RoutineRun, "id" | "triggerId" | "scheduledFor">): string {
+  return run.triggerId ? `routine:${run.triggerId}:${run.scheduledFor}` : `routine:manual:${run.id}`;
+}
+
 function waitWakeKey(runDeliveryId: string, taskId: string | null): string {
   return `routine-wait:${runDeliveryId}:${taskId ?? "chat"}`;
 }
@@ -1210,14 +1214,26 @@ export class RoutineScheduler implements RoutineDueSource {
       );
       if (resumed) yield* this.#dispatchRun(resumed, "routine_delivery_recovery_failed", forkRun);
     }
-    for (const agentId of cancelledFor) this.stateChanged(agentId);
+    for (const agentId of cancelledFor) {
+      this.stateChanged(agentId);
+      this.#hooks.emitQueue(agentId);
+    }
   });
 
   #leftoverToResume(run: RoutineRun, cancelledFor: Set<string>): RoutineRun | null {
     if (run.kind !== "scheduled" || run.source !== undefined) return run;
+    const saved = this.#mailbox.deliveryForKey(runDeliveryKey(run))?.delivery;
+    if (saved && saved.status !== "queued") return run;
     const routine = this.#catchUpRoutine(run);
     if (routine) return { ...run, instruction: routine.instruction };
-    this.#routines.updateRunStatus(run.id, "cancelled", null);
+    withDatabaseTransaction(
+      this.#store.database,
+      () => {
+        if (saved) this.#cancelIfQueued(run.agentId, saved.id);
+        this.#routines.updateRunStatus(run.id, "cancelled", null);
+      },
+      () => this.#mailbox.restorePersistedState(),
+    );
     cancelledFor.add(run.agentId);
     return null;
   }
@@ -1681,7 +1697,7 @@ export class RoutineScheduler implements RoutineDueSource {
           text: run.instruction,
           draftIds: [],
           replyToMessageId: null,
-          idempotencyKey: run.triggerId ? `routine:${run.triggerId}:${run.scheduledFor}` : `routine:manual:${run.id}`,
+          idempotencyKey: runDeliveryKey(run),
         })
         .pipe(toRoutineOperationFailed);
       const deliveryId = receipt.deliveries[0]?.id;

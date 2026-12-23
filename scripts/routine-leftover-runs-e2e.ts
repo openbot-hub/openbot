@@ -30,6 +30,7 @@ interface Report {
   oneTime?: CaseResult;
   testRun?: CaseResult;
   busyRetry?: CaseResult;
+  savedDelivery?: { waiting: string[]; started: string[] };
 }
 
 type Fixture = Awaited<ReturnType<typeof openFixture>>;
@@ -161,6 +162,31 @@ async function busyRetryKeepsTheCurrentInstruction(fixture: Fixture) {
   return result;
 }
 
+async function stopBeforeAttach(fixture: Fixture, deliveryStarted: boolean): Promise<string[]> {
+  const { agentId, mailbox, runs, scheduler } = fixture;
+  const routine = createRoutine(fixture, `Stopped ${deliveryStarted}`, everyThreeMinutes(), "skip");
+  const [scheduledFor = ""] = seedLeftovers(fixture, routine, 1);
+  const [run] = runs.listRuns(agentId, routine.id);
+  assert.ok(run);
+  const receipt = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "routine", routineId: routine.id, runId: run.id, routineName: routine.name, scheduledFor },
+      recipientAgentIds: [agentId],
+      text: run.instruction,
+      draftIds: [],
+      replyToMessageId: null,
+      idempotencyKey: `routine:${routine.trigger.id}:${scheduledFor}`,
+    }),
+  );
+  const deliveryId = receipt.deliveries[0]?.id;
+  assert.ok(deliveryId);
+  if (deliveryStarted) await runCauseEffect(mailbox.markStarting(deliveryId));
+  await runCauseEffect(scheduler.resumePendingRuns());
+  const [after] = runs.listRuns(agentId, routine.id);
+  assert.equal(after?.deliveryId ?? null, deliveryStarted ? deliveryId : null);
+  return [after?.status ?? "", mailbox.getDelivery(deliveryId)?.delivery.status ?? ""];
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-leftover-runs-"));
 const fixture = await openFixture(root);
 const report: Report = { passed: false };
@@ -255,6 +281,11 @@ try {
   );
   report.testRun = manual.result;
   report.busyRetry = await busyRetryKeepsTheCurrentInstruction(fixture);
+  report.savedDelivery = {
+    waiting: await stopBeforeAttach(fixture, false),
+    started: await stopBeforeAttach(fixture, true),
+  };
+  assert.deepEqual(report.savedDelivery, { waiting: ["cancelled", "cancelled"], started: ["queued", "starting"] });
   report.passed = true;
 } catch (error) {
   report.passed = false;
