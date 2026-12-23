@@ -78,7 +78,7 @@ import { causeHelpers } from "../effect-boundary";
 import { isPythonKimiCli, type SignInRegion } from "../kimi-region";
 import { readKimiUsage } from "../kimi-usage";
 import { McpHandoffLog } from "./../mcp-handoff-log";
-import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
+import { grokMcpServerName, providerMcpServerName, reportedMcpServer } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
@@ -135,6 +135,7 @@ import {
 import { readCodexRoutesToOpenai } from "./codex-model-source";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
+import { McpCallWatch } from "./mcp-call-watch";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
 import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
@@ -172,6 +173,7 @@ import {
   watchSavedSignIn,
 } from "./provider-status";
 import { hasZeroRealtimeLimit } from "./realtime-limit";
+import { SUBAGENT_MCP_CALL_METHOD } from "./subagent-updates";
 import { providerForAgent, providerLabel } from "./thread-items";
 import { UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
@@ -489,6 +491,7 @@ export class ProviderRuntime implements ProviderPort {
     { source: AgentCliInfo["source"]; version: string; incomplete?: boolean }
   >();
   readonly #accounts = new Map<AgentProvider, AccountReadResult["account"]>();
+  readonly #mcpCalls = new McpCallWatch((reported) => this.#setUpMcpServer(reported));
   readonly #providerStarts = new Map<AgentProvider, Deferred.Deferred<void, ProviderOperationFailed>>();
   #firstLaunchStart: { provider: AgentProvider; ended: Deferred.Deferred<void> } | null = null;
   #launchStartsPending = false;
@@ -5031,7 +5034,17 @@ export class ProviderRuntime implements ProviderPort {
       if (notification.method === "configWarning") this.#reportConfigWarning(client, notification.params);
       if (notification.method === "mcpServer/startupStatus/updated") {
         this.#reportMcpStartupStatus(client, notification.params);
+        const name = getString(notification.params, "name");
+        if (name && getString(notification.params, "status") === "failed")
+          this.#releaseFailedMcpServer(name, getString(notification.params, "threadId"));
       }
+      if (notification.method === "item/completed" || notification.method === SUBAGENT_MCP_CALL_METHOD) {
+        const inUse = this.#mcpCalls.serverInUse(notification.params);
+        if (inUse) this.#releaseMcpHolds(inUse.server, getString(notification.params, "threadId"));
+      }
+      if (notification.method === "turn/completed")
+        for (const server of this.#mcpCalls.blockedServersAtTurnEnd(notification.params))
+          this.#releaseMcpHolds(server, getString(notification.params, "threadId"));
       if (notification.method === "error") {
         this.#reportTurnSignedOut(client, notification.params);
         this.#reportRefusedCredential(client, notification.params);
@@ -5039,6 +5052,28 @@ export class ProviderRuntime implements ProviderPort {
       if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
     });
     client.once("exit", (error) => this.#handleExit(client, error));
+  }
+
+  #releaseFailedMcpServer(reported: string, askingThreadId: string | null): void {
+    const server = this.#setUpMcpServer(reported);
+    if (server !== null) this.#releaseMcpHolds(server, askingThreadId);
+  }
+
+  #setUpMcpServer(reported: string): string | null {
+    return reportedMcpServer(this.#credentials.mcpServers(), reported);
+  }
+
+  #releaseMcpHolds(server: string | null, askingThreadId: string | null): void {
+    const clients = [...this.#clients.values(), ...Array.from(this.#confined.values(), (entry) => entry.client)];
+    Effect.runFork(
+      Effect.forEach(
+        clients,
+        (client) => client.releaseMcpHolds?.(server, askingThreadId).pipe(Effect.ignore) ?? Effect.void,
+        {
+          discard: true,
+        },
+      ).pipe(Effect.forkIn(this.#scope)),
+    );
   }
 
   #reportTurnSignedOut(client: AgentClient, params: unknown): void {

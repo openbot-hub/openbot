@@ -11,6 +11,7 @@ import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values"
 import { isRecord } from "../protocol";
 
 export const SUBAGENTS_UPDATED_METHOD = "turn/subagents/updated";
+export const SUBAGENT_MCP_CALL_METHOD = "turn/subagents/mcpCall";
 
 export function subagentsFromNotification(params: unknown): ConversationSubagent[] | null {
   if (!isRecord(params) || !isConversationSubagents(params.subagents)) return null;

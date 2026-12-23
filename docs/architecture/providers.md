@@ -611,6 +611,27 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
   with no turn and no held work, the next prompt to that session starts with a note
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
+- A stdio MCP server of a Claude chat stops with its `claude` process, and so does the state that
+  it holds, such as the open pages of a Playwright browser (#26121). So when an agent or its
+  subagent called a tool of a stdio MCP server of the chat in the last 4 hours, the idle `claude`
+  process stays for 30 minutes after the turn, not 5 (`IdleThreadPool` `held`). It does not count
+  toward the limit of one idle Claude chat. Each Claude client keeps at most 2 such chats and closes
+  the oldest first. This limit is the only memory limit of the desktop app. On a server,
+  `releaseQuietBackgroundThreads` also closes such a chat after 10 idle minutes when memory is low,
+  and `releaseIdleThreads` closes it at once when memory is critical. While such a chat stays,
+  `ProviderRuntime` does not stop the Claude client. OpenBot's own servers and the computer use
+  server do not hold the process.
+- A held chat can keep something that only one process can use, such as a browser profile, a DuckDB
+  file or a port. `McpCallWatch` (`src/backend/agent/mcp-call-watch.ts`) sees the MCP calls of the chats
+  of all providers. A failed call frees its server at once when the text says that something is in use
+  or locked. For any other text, it frees the server at the end of the turn, when no call to that
+  server had worked in the turn or when the same tool also failed the last time. A later call of the
+  tool that works, or a stopped turn, cancels this. A server that does not start frees itself too. `ProviderRuntime` then closes each idle Claude chat
+  that used that server (`releaseMcpHolds`), also in the clients of Workspace only agents and extra
+  accounts, and the other chat can use it on its next try. One failed click after a call that worked
+  closes nothing. Each provider names a server in its own way, so `reportedMcpServer` finds the set-up
+  server for the reported name. When a provider reports no server name, only the text counts, and each
+  idle Claude chat with a used stdio MCP server closes.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
   releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once

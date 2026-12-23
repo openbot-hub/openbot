@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, defaultProviderModel, type McpServerConfig } from "@openbot/contracts/ipc";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -24,6 +24,21 @@ const home = join(root, "home");
 const processLog = join(root, "claude-processes.jsonl");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
+const profileLock = join(root, "profile.lock");
+const BROWSER_SERVER: McpServerConfig = {
+  id: "shared-browser",
+  name: "playwright",
+  transport: "stdio",
+  enabled: true,
+  command: process.execPath,
+  args: ["--version"],
+  env: [],
+  envPassthrough: [],
+  workingDirectory: "",
+  url: "",
+  headers: [],
+};
+const PAGE_SERVERS = [BROWSER_SERVER, { ...BROWSER_SERVER, id: "work-browser", name: "playwright-work" }];
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -58,7 +73,31 @@ const exit = (reason) => {
   if (exited) return;
   exited = true;
   log({ event: "exit", reason });
+  if (lockOwner() === process.pid) fs.rmSync(${JSON.stringify(profileLock)});
   process.exit(0);
+};
+const lockOwner = () => {
+  try {
+    return Number(fs.readFileSync(${JSON.stringify(profileLock)}, "utf8"));
+  } catch {
+    return null;
+  }
+};
+const callTool = (parent, server, tool, error) => {
+  const id = "toolu_" + randomUUID();
+  const frame = { parent_tool_use_id: parent, session_id: sessionId };
+  write({ type: "assistant", message: { id: "msg_" + id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
+    content: [{ type: "tool_use", id, name: "mcp__" + server + "__" + tool, input: {} }], stop_reason: null,
+    usage: { input_tokens: 1, output_tokens: 1 } }, ...frame, uuid: randomUUID() });
+  write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: error !== null,
+    content: [{ type: "text", text: error ?? "Done." }] }] }, ...frame, uuid: randomUUID() });
+};
+const openPage = (parent = null, server = "playwright", refusal = "### Error\\nError: Browser is already in use for /profile, use --isolated") => {
+  const owner = lockOwner();
+  const refused = server !== "playwright" || (owner !== null && owner !== process.pid);
+  if (!refused) fs.writeFileSync(${JSON.stringify(profileLock)}, String(process.pid));
+  callTool(parent, server, "browser_navigate", refused ? refusal : null);
+  log({ event: refused ? "page-refused" : "page-opened" });
 };
 process.on("SIGTERM", () => exit("SIGTERM"));
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
@@ -112,7 +151,32 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(line);
     if (message.type === "control_request")
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(!line.includes("without background work"));
+    else if (message.type === "user") {
+      if (line.includes("Open the shared page")) openPage();
+      if (line.includes("Open the subagent page")) openPage("toolu_agent");
+      if (line.includes("Open the work page")) openPage(null, "playwright-work");
+      if (line.includes("Open the strange page")) openPage(null, "playwright", "The operation was aborted due to timeout");
+      if (line.includes("List and then call the tool")) callTool(null, "playwright", "browser_tabs", null);
+      if (line.includes("Then open it")) openPage(null, "playwright", "The operation did not complete.");
+      if (line.includes("first stop a call"))
+        callTool(null, "playwright", "browser_navigate", "The user doesn't want to proceed with this tool use.");
+      if (line.includes("Stop this turn")) {
+        callTool(null, "playwright", "browser_navigate", "Tool execution aborted");
+        write({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["Request was aborted."], session_id: sessionId,
+          uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+          usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [], modelUsage: {} });
+        continue;
+      }
+      if (line.includes("Open an own page")) {
+        callTool(null, "playwright", "browser_navigate", null);
+        log({ event: "page-opened" });
+      }
+      if (line.includes("and click too early"))
+        callTool(null, "playwright", "browser_click", "TimeoutError: locator.click: Timeout 30000ms exceeded.");
+      if (line.includes("and miss a file"))
+        callTool(null, "playwright", "browser_upload", "ENOENT: no such file or directory, open '/missing'");
+      turn(!line.includes("without background work"));
+    }
   }
 });
 process.stdin.on("end", () => exit("stdin"));
@@ -136,7 +200,7 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 
   constructor(cli: ClaudeCliInfo) {
     super();
-    this.#real = new ClaudeAgentClient(cli);
+    this.#real = new ClaudeAgentClient(cli, undefined, undefined, undefined, () => PAGE_SERVERS);
     this.readHistory = this.#real.readHistory;
     this.#real.on("notification", (notification) => this.emit("notification", notification));
     this.#real.on("request", (request) => this.emit("request", request));
@@ -158,6 +222,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 
   canReleaseProcess = () => this.#real.canReleaseProcess();
 
+  runsBackgroundWork = () => this.#real.runsBackgroundWork();
+
   holdsBackgroundWork(threadId: string) {
     return this.#real.holdsBackgroundWork(threadId);
   }
@@ -168,6 +234,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 
   releaseIdleThreads() {
     return this.#real.releaseIdleThreads();
+  }
+
+  releaseMcpHolds(server: string | null, askingThreadId: string | null) {
+    return this.#real.releaseMcpHolds(server, askingThreadId);
   }
 
   releaseQuietBackgroundThreads() {
@@ -276,7 +346,7 @@ async function waitFor<T>(
 
 interface ProcessEntry {
   pid: number;
-  event: "start" | "exit" | "task-ended" | "answered";
+  event: "start" | "exit" | "task-ended" | "answered" | "page-opened" | "page-refused";
   resume?: string | null;
   sessionId?: string;
 }
@@ -317,6 +387,7 @@ const agents = new AgentService({
   browser,
   hostMemory: memory,
   preferredProvider: "claude",
+  credentials: { apiKey: () => null, customProviders: () => [], mcpServers: () => PAGE_SERVERS },
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli) => {
     const client = new ClaudeStandIn(cli);
@@ -440,6 +511,127 @@ try {
   step("the first assistant message opens the background turn and counts once", () => {
     report.backgroundRequests = background.modelRequests;
     assert.equal(background.modelRequests, 1);
+  });
+
+  const pageEvents = () =>
+    entries().flatMap(({ pid, event }) =>
+      event === "page-opened" || event === "page-refused" ? [{ pid, event }] : [],
+    );
+  const ended = (agentId: string, text: string) =>
+    runCauseEffect(agents.sendMessage({ agentId, text })).then(({ deliveries }) =>
+      waitFor(`the turn "${text}"`, () => {
+        const value = deliveries[0] && mailbox.getDelivery(deliveries[0].id)?.delivery.status;
+        return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
+      }),
+    );
+  const pageAgent = async (name: string) => {
+    const created = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Opens a page with a stdio MCP server.",
+        avatarSeed: name.toLowerCase().replace(" ", "-"),
+        avatarHue: null,
+        initialMessage: "Reply without background work.",
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    await waitFor(`the first turn of ${name}`, () => idle(created.id));
+    const open = async (page: string) => {
+      const before = pageEvents().length;
+      await ended(created.id, `${page} without background work.`);
+      const event = pageEvents()[before];
+      assert.ok(event, `${name} opened no page.`);
+      return event;
+    };
+    return { id: created.id, open };
+  };
+
+  const waiting = await pageAgent("Waiting page");
+  const held = await waiting.open("Open the shared page");
+  assert.equal(held.event, "page-opened");
+  await ended(other.id, "Reply without background work.");
+  step("a chat that opened a page stays when another chat goes idle", () => {
+    assert.ok(live().includes(held.pid), "The idle limit closed the page of a waiting person (#26121).");
+    assert.equal(standIn.canReleaseProcess(), false, "The client must stay for the held page.");
+  });
+
+  const second = await pageAgent("Second page");
+  const refused = await second.open("Open the shared page");
+  await waitFor("the first page to close", () => !live().includes(held.pid));
+  const reopened = await second.open("Open the shared page");
+  step("a chat that needs the same browser profile gets it on its next try", () => {
+    assert.equal(refused.event, "page-refused");
+    assert.deepEqual(reopened, { pid: refused.pid, event: "page-opened" });
+  });
+
+  const work = await (await pageAgent("Work page")).open("Open the work page");
+  step("another busy server with a longer name keeps the page of this one", () => {
+    assert.equal(work.event, "page-refused");
+    assert.ok(live().includes(reopened.pid), "Another server's refusal closed this page.");
+  });
+
+  const refusedSubagent = await waiting.open("Open the subagent page");
+  await waitFor("the second page to close", () => !live().includes(reopened.pid));
+  const subagentPage = await waiting.open("Open the subagent page");
+  step("a subagent that needs the same browser profile gets it on its next try", () => {
+    assert.equal(refusedSubagent.event, "page-refused");
+    assert.equal(subagentPage.event, "page-opened");
+  });
+
+  const strange = await pageAgent("Strange page");
+  const refusedStrange = await strange.open("Open the strange page");
+  await waitFor("the subagent's page to close", () => !live().includes(subagentPage.pid));
+  const strangePage = await strange.open("Open the strange page");
+  step("an unknown error on the first call to the server also frees it", () => {
+    assert.equal(refusedStrange.event, "page-refused");
+    assert.equal(strangePage.event, "page-opened");
+  });
+
+  const listing = await pageAgent("Listing page");
+  const refusedOpen = await listing.open("List and then call the tool. Then open it");
+  await listing.open("List and then call the tool. Then open it");
+  await waitFor("the strange page to close", () => !live().includes(strangePage.pid));
+  const listedPage = await listing.open("List and then call the tool. Then open it");
+  step("a tool that fails twice frees the server, also when its other tools work", () => {
+    assert.equal(refusedOpen.event, "page-refused");
+    assert.equal(listedPage.event, "page-opened");
+  });
+
+  const thirdAgent = await pageAgent("Third page");
+  await ended(thirdAgent.id, "Stop this turn without background work.");
+  const third = await thirdAgent.open("Open an own page and click too early and miss a file and first stop a call");
+  step("a stopped turn, a denied call, a click timeout and a missing file close no page", () => {
+    assert.ok(live().includes(listedPage.pid), "An ordinary page error closed the page of another chat.");
+  });
+  const fourth = await (await pageAgent("Fourth page")).open("Open an own page");
+  await waitFor("the oldest held page to close", () => !live().includes(listedPage.pid));
+  step("at most two idle chats keep their pages", () => {
+    assert.ok(live().includes(third.pid) && live().includes(fourth.pid), "The two newest pages must stay.");
+  });
+
+  const reporting = await pageAgent("Reporting page");
+  const reportingPage = await reporting.open("Open an own page");
+  await ended(reporting.id, "Start a background task.");
+  await waitFor("the task to run", () => standIn.runsBackgroundWork());
+  writeFileSync(join(root, `finish-${reportingPage.pid}`), "");
+  await waitFor("the task to end", () => !standIn.runsBackgroundWork());
+  await runCauseEffect(standIn.releaseMcpHolds("playwright", null));
+  await waitFor("the other kept pages to close", () => !live().includes(third.pid) && !live().includes(fourth.pid));
+  step("a chat that waits for the result of its task keeps its process", () => {
+    assert.ok(live().includes(reportingPage.pid), "The release closed a chat before its own result turn.");
+  });
+  writeFileSync(join(root, `answer-${reportingPage.pid}`), "");
+  await waitFor("the result turn of the page chat", async () =>
+    JSON.stringify((await runCauseEffect(agents.readConversation(reporting.id))).messages).includes(
+      "Background work done.",
+    ),
+  );
+
+  await runCauseEffect(standIn.releaseIdleThreads());
+  await waitFor("critical memory to close the page", () => !live().includes(reportingPage.pid));
+  step("critical memory closes a kept page", () => {
+    assert.equal(standIn.canReleaseProcess(), true);
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {

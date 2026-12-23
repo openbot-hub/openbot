@@ -550,6 +550,38 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+const MUSE_MCP_SERVER_LABEL = "muse";
+
+export function mcpCall(
+  params: unknown,
+): { reported: string | null; tool: string; failed: boolean; answer: () => string } | null {
+  const item = getRecord(params, "item");
+  const type = getString(item, "type");
+  if (!item || !type || !["toolCall", "mcpToolCall", "dynamicToolCall"].includes(type)) return null;
+  const status = getString(item, "status");
+  if (status !== "failed" && status !== "completed") return null;
+  const usage = toolUsage({ ...item, type });
+  if (!usage || (usage.kind !== "mcp" && usage.kind !== "other")) return null;
+  const reported = reportedMcpServerName({ ...item, type }, usage.server);
+  return {
+    reported,
+    tool: `${reported} ${getString(item, "tool") ?? ""}`,
+    failed: status === "failed" || getRecord(item, "result")?.isError === true,
+    answer: () => JSON.stringify([item.error, item.result, item.contentItems]),
+  };
+}
+
+function reportedMcpServerName(item: ThreadItem, known: string | undefined): string | null {
+  const target = bridgedToolName(item) ?? acpToolCallTarget(item);
+  if (target) return target;
+  const name = getString(item, "name") ?? getString(item, "tool");
+  if (name?.startsWith("mcp__")) return name;
+  const run = ACP_MCP_TITLE.exec(name ?? "")?.[1];
+  if (run) return `mcp_${run}`;
+  const called = acpMcpToolName(item) ?? known;
+  return called && called !== MUSE_MCP_SERVER_LABEL ? called : null;
+}
+
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
 const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
 const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;
@@ -599,6 +631,16 @@ function acpBridgedTool(item: ThreadItem) {
   return server && tool
     ? BUILTIN_TOOL_CATALOG.find((entry) => entry.namespace === server && entry.tool === tool)
     : BUILTIN_TOOL_CATALOG.find((entry) => `${entry.namespace}_${entry.tool}` === named);
+}
+
+function acpToolCallTarget(item: ThreadItem): string | null {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
+  const args = getRecord(item, "arguments");
+  const direct = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1] === "openbot_tool_call";
+  const relayed = getString(args, "ServerName") === "openbot" && getString(args, "ToolName") === "tool_call";
+  const input = relayed ? getRecord(args, "Arguments") : direct ? args : null;
+  const target = getString(input, "name") ?? getString(input, "tool");
+  return target && qualifiedToolName(target);
 }
 
 function acpMcpToolName(item: ThreadItem): string | null {

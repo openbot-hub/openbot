@@ -10,9 +10,12 @@ export interface IdleThread {
 
 export interface IdleThreadPoolOptions<Thread extends IdleThread, Released> {
   releaseAfterMs: number;
+  heldReleaseAfterMs?: number;
   scope(): Scope.Scope;
   idleLimit: number;
+  heldLimit?: number;
   canRelease(thread: Thread): boolean;
+  held?(thread: Thread): boolean;
   snapshot(thread: Thread): Released;
   dispose(thread: Thread): Effect.Effect<void, ProviderClientOperationError>;
   reopen(threadId: string, released: Released): Effect.Effect<unknown, ProviderClientOperationError>;
@@ -121,7 +124,7 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
   ) {
     thread.idleSince = Date.now();
     this.#arm(thread);
-    yield* this.#releaseIdleOver(this.#options.idleLimit);
+    yield* this.#releaseIdleOver(this.#options.idleLimit, this.#options.heldLimit ?? this.#options.idleLimit);
   });
 
   readonly wake = Effect.fn("IdleThreadPool.wake")(function* (
@@ -164,11 +167,14 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
   #arm(thread: Thread): void {
     this.#disarm(thread);
     if (!this.#options.canRelease(thread)) return;
+    const releaseAfterMs = this.#isHeld(thread)
+      ? (this.#options.heldReleaseAfterMs ?? this.#options.releaseAfterMs)
+      : this.#options.releaseAfterMs;
     thread.idleRelease = setTimeout(() => {
       thread.idleRelease = null;
       if (!this.#isIdle(thread)) return;
       Effect.runFork(this.#release(thread));
-    }, this.#options.releaseAfterMs);
+    }, releaseAfterMs);
     thread.idleRelease.unref?.();
   }
 
@@ -177,12 +183,16 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     thread.idleRelease = null;
   }
 
+  #isHeld(thread: Thread): boolean {
+    return this.#options.held?.(thread) === true;
+  }
+
   #isIdle(thread: Thread): boolean {
     return this.#threads.get(thread.id) === thread && !thread.activeTurn && !this.#keptOpen.has(thread.id);
   }
 
   releaseIdle(): Effect.Effect<void, ProviderClientOperationError> {
-    return this.#releaseIdleOver(0);
+    return this.#releaseIdleOver(0, 0);
   }
 
   readonly releaseWhere = Effect.fn("IdleThreadPool.releaseWhere")(function* (
@@ -204,13 +214,14 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
   readonly #releaseIdleOver = Effect.fn("IdleThreadPool.releaseIdleOver")(function* (
     this: IdleThreadPool<Thread, Released>,
     limit: number,
+    heldLimit: number,
   ) {
     const idle = [...this.#threads.values()]
       .filter((thread) => thread.idleRelease !== null && thread.idleSince > 0 && this.#isIdle(thread))
       .sort((left, right) => left.idleSince - right.idleSince);
-    for (const thread of idle.slice(0, Math.max(0, idle.length - limit))) {
-      yield* this.#release(thread);
-    }
+    const held = idle.filter((thread) => this.#isHeld(thread));
+    const others = idle.filter((thread) => !held.includes(thread));
+    for (const thread of [...oldestOver(others, limit), ...oldestOver(held, heldLimit)]) yield* this.#release(thread);
   });
 
   readonly #release = Effect.fn("IdleThreadPool.release")(function* (
@@ -222,4 +233,8 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     this.#disarm(thread);
     yield* Effect.forkIn(this.#options.dispose(thread), this.#options.scope(), { startImmediately: true });
   });
+}
+
+function oldestOver<Thread>(oldestFirst: readonly Thread[], limit: number): Thread[] {
+  return oldestFirst.slice(0, Math.max(0, oldestFirst.length - limit));
 }

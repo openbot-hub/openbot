@@ -18,6 +18,7 @@ import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
+import { piMcpServerName } from "./pi-mcp-names";
 import { getRecord } from "./protocol";
 
 export type McpServerSource = (agentId?: string | null) => readonly McpServerConfig[];
@@ -544,6 +545,35 @@ export interface CodexDisabledMcpServer {
 
 export function providerMcpServerName(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/gu, "_");
+}
+
+export function stdioMcpServerNames(servers: readonly UsableMcpServer[]): string[] {
+  return servers.flatMap((server) =>
+    server.error === undefined && server.config.transport === "stdio" && server.config.id !== COMPUTER_USE_MCP_SERVER_ID
+      ? [server.config.name]
+      : [],
+  );
+}
+
+export function reportedMcpServer(configs: readonly McpServerConfig[], reported: string): string | null {
+  let found: { name: string; length: number } | null = null;
+  for (const { name } of configs) {
+    const provider = providerMcpServerName(name);
+    const aliases = [
+      name,
+      provider,
+      `openbot_${provider}`,
+      grokMcpServerName(provider),
+      piMcpServerName("external", name),
+    ];
+    for (const alias of aliases) {
+      const matches =
+        reported === alias ||
+        [`${alias}.`, `mcp__${alias}__`, `mcp_${alias}_`].some((prefix) => reported.startsWith(prefix));
+      if (matches && (!found || alias.length > found.length)) found = { name, length: alias.length };
+    }
+  }
+  return found?.name ?? null;
 }
 
 export function codexMcpServerKey(config: McpServerConfig, own: CodexOwnTransports = {}): string {
