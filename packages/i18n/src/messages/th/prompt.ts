@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "คำตอบส่วนตัว",
   "prompt.question.copyUnsent": "คัดลอกคำตอบที่ยังไม่ได้ส่ง",
   "prompt.question.next": "ถัดไป",
-  "prompt.question.cancel": "ยกเลิกคำถาม",
   "prompt.question.privatePlaceholder": "ป้อนคำตอบส่วนตัว",
   "prompt.question.customAnswerFor": "คำตอบที่กำหนดเองสำหรับ: {question}",
   "prompt.question.skip": "ข้าม",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "เอเจนต์จะทำงานต่อเมื่อต้องการการตัดสินใจครั้งถัดไป",
   "prompt.approval.answerFailed": "ตอบคำขออนุมัตินี้ไม่สำเร็จ ลองอีกครั้ง",
   "prompt.approval.grantFailed": "บันทึกการอนุมัติถาวรไม่สำเร็จ ลองอีกครั้ง",
-  "prompt.approval.label": "การอนุมัติของเอเจนต์",
   "prompt.approval.files": "ไฟล์",
   "prompt.approval.agentWorkspace": "เวิร์กสเปซของเอเจนต์",
   "prompt.approval.allow": "อนุญาต",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "การเข้าถึงเครือข่าย",
   "prompt.approval.read": "อ่าน {path}",
   "prompt.approval.write": "เขียน {path}",
-  "prompt.browser.title.complete": "ทำขั้นตอนบน {host} เสร็จแล้ว",
-  "prompt.browser.title.cancelled": "ยกเลิกขั้นตอนบน {host} แล้ว",
   "prompt.browser.title.pending": "ทำขั้นตอนบน {host} ให้เสร็จ",
   "prompt.browser.cancelled": "ยกเลิกแล้ว",
   "prompt.browser.reload":
@@ -68,7 +64,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} ไม่ยอมรับการลงชื่อเข้าใช้จากเซิร์ฟเวอร์ เปิดแชทนี้ในแอปเดสก์ท็อป OpenBot บนคอมพิวเตอร์ของคุณ แล้วลงชื่อเข้าใช้ที่นั่น จากนั้น {name} จะทำงานต่อ",
   "prompt.browser.signInBlocked.cancelledBody": "การลงชื่อเข้าใช้ถูกยกเลิกแล้ว",
-  "prompt.browser.signInBlocked.waiting": "กำลังรอการลงชื่อเข้าใช้",
   "prompt.browser.signInBlocked.waitingButton": "กำลังรอการลงชื่อเข้าใช้…",
   "prompt.browser.signInBlocked.page": "{host} บน {server}",
   "prompt.inputRequiredAnnouncement": "ต้องป้อนข้อมูล {question}",

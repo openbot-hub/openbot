@@ -45,7 +45,7 @@ import { ChartView } from "@/shared/components/chart-view";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
-import { useMotionPreference } from "@/shared/lib/motion";
+import { useLoopingMotionPreference } from "@/shared/lib/motion";
 import { hasComplexScript, hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
 import { currentText, useText } from "@/shared/lib/text";
 import {
@@ -1545,7 +1545,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   linkFavicons?: boolean;
   remoteContent?: boolean;
 }) {
-  const textReveal = useMotionPreference("textReveal");
+  const textReveal = useLoopingMotionPreference("textReveal");
   const fontScale = useFontScale();
   const { t } = useText();
   const tokens = useMemo(

@@ -143,7 +143,7 @@ import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { CirclePause, CircleX, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
@@ -2183,7 +2183,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const themeForeground = String(themeForegroundColor);
   const themeMuted = String(themeMutedColor);
   const reducedMotion = useReducedMotion();
-  const textReveal = useMotionPreference("textReveal");
+  const textReveal = useLoopingMotionPreference("textReveal");
   const animateActivity = isFocused && online;
   const animateMessages = animateActivity && appActive;
   const watchesArrivals = animateMessages && historyState === "ready" && !catchingUp;

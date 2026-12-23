@@ -346,6 +346,7 @@ export const messages = defineMessages("error.provider", {
     "Grok did not start because the allowed_models setting in its config does not include its default model. Add the default model to allowed_models, or remove allowed_models, then try again.",
   "error.provider.opencodeNoAnswer":
     "The OpenCode model ended the turn with no answer. Try again, or choose another model.",
+  "error.provider.opencodeSubagentNoAnswer": "The subagent ended with no answer. Ask the agent to run it again.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "The OpenCode model ended the turn after its reasoning, with no answer. Try again, or choose another model.",
   "error.provider.opencodeToolCallsAsText":
@@ -502,6 +503,10 @@ export const messages = defineMessages("error.provider", {
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history and sent your message again.",
+  "error.provider.codexCompactionRefused":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history. The agent can forget older details. Send your message again. If this message comes back, start a new chat.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history and sent your message again. The agent can forget older details.",
   "error.provider.claudeApiKeyNoCredit":
     "The credit balance of the Anthropic API key is too low. A Claude plan does not pay for requests with an API key. Add credit in the Anthropic Console, or sign in to Claude in Settings and select the Claude account in the agent's model menu.",
   "error.provider.claudeAccountNoCredit":

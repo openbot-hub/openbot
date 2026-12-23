@@ -38,7 +38,7 @@ import {
 } from "@/features/workspace/components/use-connection-appearance";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { useMotionPreference } from "@/shared/lib/motion";
+import { useLoopingMotionPreference, useMotionPreference } from "@/shared/lib/motion";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { AgentPhoto, type AgentPhotoProps } from "./agent-photo";
 
@@ -158,7 +158,8 @@ const PlushAvatar = memo(function PlushAvatar({
   transition?: PlushTransition;
 }) {
   const facesMove = useMotionPreference("agentFaces");
-  const wantsMotion = facesMove && !paused && !disconnected && (avatarMoodIsBusy(mood) || animateIdle);
+  const facesLoop = useLoopingMotionPreference("agentFaces");
+  const wantsMotion = facesLoop && !paused && !disconnected && (avatarMoodIsBusy(mood) || animateIdle);
   const focused = useScreenFocusedWhile(wantsMotion);
   const animate = wantsMotion && focused;
   const [live, setLive] = useState(animate);

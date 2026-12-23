@@ -218,6 +218,12 @@ export const messages = {
     other: "Alterar {count} agentes",
   },
   "settings.agentModels.newModel": "Novo modelo",
+  "settings.agentModels.keepEffort": "Manter o atual",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa para {effort}, porque {model} não tem o esforço atual dele.",
+    many: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+    other: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente já o usa.",
     many: "{count} agentes já o usam.",
@@ -984,6 +990,14 @@ export const messages = {
   "settings.voice.talkKey.reset": "Redefinir",
   "settings.tab.keyboard.title": "Teclado",
   "settings.tab.keyboard.description": "Altere os atalhos de teclado neste dispositivo.",
+  "settings.tab.readAloud.title": "Ler em voz alta",
+  "settings.tab.readAloud.description": "Ouça o texto que você selecionar em qualquer aplicativo neste computador.",
+  "settings.readAloud.voice.title": "Voz de leitura",
+  "settings.readAloud.cloudNotice":
+    "O OpenBot envia ao {provider} o texto que você ouve. Antes, ele remove as senhas e chaves de API que reconhece.",
+  "settings.readAloud.checkKey": "Verifique a chave de API do {provider} em Configurações > Ler em voz alta.",
+  "settings.readAloud.keepLoaded.title": "Manter o modelo carregado",
+  "settings.readAloud.keepLoaded.description": "A leitura começa mais rápido, mas o OpenBot usa mais memória.",
   "settings.shortcuts.section": "Atalhos",
   "settings.shortcuts.fixed.section": "Atalhos fixos",
   "settings.shortcuts.command.readSelection": "Ler o texto selecionado em voz alta",

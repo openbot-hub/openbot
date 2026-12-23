@@ -518,6 +518,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const currentChatErrorLink = () => currentChatErrorEntry()?.link ?? null;
   const currentChatErrorDetails = () => currentChatErrorEntry()?.details ?? null;
   const currentChatErrorNotice = () => currentChatErrorEntry()?.notice === true;
+  const currentChatErrorCompactionRefusal = () => currentChatErrorEntry()?.compactionRefusal === true;
   const retryTurnCall = (): ((input: RetryTurnInput) => Promise<void>) | undefined => {
     if (props.runtime) return props.runtime.retryTurn;
     const serverId = props.server?.id;
@@ -3370,6 +3371,8 @@ export function createConversationViewScope(props: ConversationProps) {
       progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
       keepsRecording: !channel,
       inChannel: Boolean(channel),
+      agentName: () => (channel ? channel.voiceAgent() : props.agent)?.name,
+      end: () => controller.voiceSessions.stop(agentId),
     });
 
   return {
@@ -3486,6 +3489,7 @@ export function createConversationViewScope(props: ConversationProps) {
     currentChatErrorLink,
     currentChatErrorDetails,
     currentChatErrorNotice,
+    currentChatErrorCompactionRefusal,
     currentChatErrorRetry,
     currentRetryModels,
     currentRetriedTurn,

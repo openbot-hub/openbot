@@ -139,9 +139,9 @@ Run the narrowest relevant test and lint the changed files. The pre-commit hook 
 for the local rules, and [check design notes](../development-checks.md#check-coverage) for what each CI
 job covers.
 
-The Storybook CI job builds all stories with `OPENBOT_STORYBOOK_CHECK=true`. This skips Solid's
-automatic prop documentation analysis. The job checks compilation and does not publish its output.
-Local Storybook keeps this analysis. Both paths use one Solid compiler plugin.
+The Storybook CI job builds all stories. It checks compilation and does not publish its output.
+Storybook skips Solid's automatic prop documentation analysis, in CI and on a computer, unless
+`OPENBOT_STORYBOOK_DOCGEN=true` is set. Both paths use one Solid compiler plugin.
 
 The browser smoke check also supports `--scenario=wait-deadlines`. These checks wait for the tab's
 operation queue to clear before measuring a new deadline. A timed-out call can return while its

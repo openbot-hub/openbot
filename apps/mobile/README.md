@@ -580,7 +580,8 @@ change.
   Interrupt by speaking on and an echo canceller on the phone, the conversation uses the call audio
   mode, replies play as voice communication, and the microphone that waits for an interruption uses
   `VOICE_COMMUNICATION` with `AcousticEchoCanceler` and `NoiseSuppressor`.
-- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, and only when
+- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, or while the agent
+  works after a spoken progress update (the bar then shows Thinking), and only when
   `conversationDuplex` is true (echo canceller or headphones), a `monitor` capture runs. After a
   grace of 800 ms, 400 ms of the user's voice in 500 ms pauses the reply (`onInterruption`), and
   the next capture starts with the audio from just before the interruption. JavaScript then waits
@@ -792,6 +793,44 @@ To upload, open Apple's Transporter app, sign in, add the `.ipa`, and select **D
 After Apple processes the build, select it in App Store Connect under **TestFlight** and assign
 it to a tester group. Upload is manual; the command does not run EAS Submit.
 
+### Mobile release pipeline
+
+`Release mobile` (`.github/workflows/release-mobile.yml`) is one graph for both stores. Start it with
+`bun run mobile:release` (2), with the `mobile-release-version` skill, or with:
+
+```bash
+bun run mobile:release:build -- -f platform=both -f expect_version=<version>
+```
+
+`Release iOS to TestFlight` and `Release Android to Google Play` start the same graph for one platform.
+
+1. **Prechecks.** Nothing is compiled and no build number is used until all of them pass.
+   - *Version*: `app.json`, the notes, and that no store has this version already.
+   - *Source*: lint, types and the mobile Vitest files.
+   - *Connection and chat protocol*: the phone E2E scripts that need no phone.
+   - *Bundles*: the JavaScript of the app and of the widgets, for each platform.
+   - *Stores*: the Google Play key and tracks, the App Store Connect key, and a dry run of the EAS
+     build (`scripts/mobile-eas-dry-run.ts`). The dry run gets the real credentials, runs the
+     prebuild, installs the pods, compares the runtime versions, and stops directly before the
+     compile. For iOS it also compares the entitlements of each target with its provisioning profile.
+2. **Builds.** iOS and Android at the same time. Wear OS starts after the phone build: its versionCode
+   is the phone versionCode plus `100000000`, so it must read the number after EAS increments it.
+3. **Uploads.** The signed files are saved for 7 days, so `gh run rerun <run-id> --failed` sends them
+   again with no new build.
+4. **Store check.** `On TestFlight` waits until Apple finished the processing, `On Google Play` until the
+   track has the build, and `On Wear OS` the same for the watch. A green run means that testers can get
+   all builds. Wear OS goes to Google Play after `On Google Play` is green: the two jobs would
+   otherwise open Play edits at the same time.
+
+The builds use a compiler cache (ccache, `.github/actions/mobile-compiler-cache`). It holds C, C++ and
+Objective-C objects only; Swift, Kotlin and JavaScript always compile again. The key is the content of
+the source and the compiler, so an old object cannot reach a release. GitHub removes an entry that
+nobody read for 7 days, so a build after a longer time compiles everything again.
+
+The pipeline does not start the app. Before you submit a build for review or promote it, test it by
+hand from TestFlight and the Play internal track: sign-in with an email code and with a QR code, chat
+speed and streaming, and voice mode.
+
 ### GitHub Actions TestFlight release
 
 The `Release iOS to TestFlight` workflow builds the selected `main` commit on a GitHub-hosted
@@ -835,11 +874,11 @@ From `apps/mobile`, run `bun run ios:release:testflight`.
 This dispatches a release of remote `main`, including no local or uncommitted changes. The command
 returns after dispatch; follow the run in GitHub Actions under **Release iOS to TestFlight**.
 You can also select **Run workflow** on `main` in GitHub. The workflow does not run on pushes,
-pull requests, or desktop release tags. Concurrent iOS releases are serialized; GitHub can replace
-an older pending run with a newer request, so avoid dispatching the same release repeatedly.
+pull requests, or desktop release tags. All mobile releases share one queue, and
+each dispatch in it runs. Cancel a duplicate by hand: it makes a second release with new build numbers.
 
-The workflow checks source before building. EAS increments the remote iOS build number; a failed
-build can consume a number. The marketing version stays in `app.json` and is not changed by dispatch.
+The [prechecks](#mobile-release-pipeline) use no build number. EAS increments the remote iOS build
+number when the build starts; a failed build can consume a number. The marketing version stays in `app.json` and is not changed by dispatch.
 To release a new marketing version, run `bun run mobile:release:patch`, `mobile:release:minor` or
 `mobile:release:major` first. It moves the notes in `apps/mobile/changelog.d` into
 `apps/mobile/CHANGELOG.md`, which the Mobile tab of the public `/changelog` page shows, and sets the
@@ -870,7 +909,7 @@ skipped by hand, or as in review again.
 one menu for each step. Press a digit; Enter selects the first choice, and 0 goes back.
 
 1. Prepare a new version (`prepare-release.ts --mobile`).
-2. Build and send to TestFlight or Google Play (dispatches `release-ios.yml` or `release-android.yml` on `main`).
+2. Build and send to TestFlight or Google Play (dispatches `release-mobile.yml` on `main`).
 3. Mark a version as available in a store, with its flags and the skip of older versions.
 4. Mark a version as skipped, or in review again.
 5. Write the Discord highlights.
@@ -881,11 +920,11 @@ commits (the pre-commit hook runs), pushes, opens the pull request with the rele
 and goes back to your branch. It can also turn on auto-merge. The menu never merges by itself.
 
 The signed `.ipa` is saved as a GitHub Actions artifact for seven days before upload. If upload
-fails, download that artifact and retry with Transporter to avoid rebuilding. Re-running the full
-workflow creates a new build number.
+fails, re-run only the failed jobs: the upload job uses the saved file. Re-running all jobs creates
+a new build number.
 
-A successful workflow means Apple accepted the upload. Fastlane does not wait for Apple processing
-or assign tester groups. Configure automatic distribution for an internal group in App Store Connect,
+A successful workflow means that Apple finished the processing and TestFlight has the build. It does
+not assign tester groups. Configure automatic distribution for an internal group in App Store Connect,
 or assign the processed build manually. External testing can require Beta App Review. This workflow
 does not submit the app for public App Store release.
 
@@ -939,7 +978,7 @@ EAS increments the remote Android `versionCode`; a failed build can consume a nu
 use the same marketing version in `app.json` and the same notes in `apps/mobile/CHANGELOG.md`. Run
 `bun run mobile:release:published android` when testers can install the build from Google Play.
 The signed `.aab` is saved as a GitHub Actions artifact for seven days before upload. If upload fails,
-upload that artifact in Play Console to avoid rebuilding.
+re-run only the failed jobs.
 
 The bundle has no Android Auto: Google Play permits its templated messaging category only on the
 internal and closed testing tracks, and refuses a production release that has it. To give testers
@@ -947,7 +986,7 @@ Android Auto, select `android_auto`. The workflow then uses the `production-andr
 Never promote such a build to production; build the release again without `android_auto`. See
 [Android Auto](../../docs/architecture/car-play.md#android-auto).
 
-A successful workflow means Google Play accepted the bundle on the selected track. Fastlane does not
+A successful workflow means that the selected Google Play track has the bundle. Fastlane does not
 upload store metadata, screenshots or release notes. Write the release notes in Play Console.
 
 Each Android form factor with its own bundle has its own versionCode range of 100000000 codes, so

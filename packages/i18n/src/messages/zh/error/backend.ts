@@ -74,6 +74,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "提供方未能压缩此对话，正在重试。此对话中的新消息会等待压缩结束。如果压缩不能很快结束，OpenBot 会停止它并发送你的消息。",
   "error.backend.contextCompactionFailed": "压缩此对话失败。对话没有变化。等待中的消息现在会发送给智能体。",
+  "error.backend.contextCompactionRefused":
+    "{provider} 拒绝压缩此对话。对话没有变化。等待中的消息现在会发送给智能体。选择“马上压缩”重试，或开始新对话。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} 拒绝压缩此对话。此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。选择“马上压缩”重试，或开始新对话。",
   "error.backend.contextCompactionTimedOut":
     "压缩此对话超时，因此 OpenBot 已停止它。对话没有变化。等待中的消息现在会发送给智能体。",
   "error.backend.providerModelAtCapacity":
@@ -298,7 +302,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此服务器已用完本月 Google 应用的积分上限。所有者或管理员可以在“服务器设置 > Google 应用”中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此服务器已用完本月 Google 应用的免费调用，且积分不足，无法继续调用。新的免费调用将于下个月开始。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
+    "{service} 已停止：此服务器的积分不足，无法继续调用 Google 应用。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} 已停止：此服务器已用完本月 Google 应用的免费调用，且积分不足，无法继续调用。新的免费调用将于下个月开始。所有者或管理员可以在电脑上的“服务器设置 > Google 应用”中购买积分。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 现在无法获取 {service} 调用所需的积分。请稍后重试。",
   "error.backend.googleAppsMonthlyLimit": "此服务器本月已没有付费的 Google 应用调用。请添加积分，然后重试。",
   "error.backend.googleCalendarWithheld":

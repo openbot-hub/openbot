@@ -358,6 +358,7 @@ export const messages = {
     "Grok gagal dimulai karena pengaturan allowed_models dalam konfigurasinya tidak mencakup model bawaan. Tambahkan model bawaan ke allowed_models atau hapus allowed_models, lalu coba lagi.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode mengakhiri giliran tanpa jawaban. Coba lagi atau pilih model lain.",
+  "error.provider.opencodeSubagentNoAnswer": "Subagen berakhir tanpa jawaban. Minta agen untuk menjalankannya lagi.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Model OpenCode mengakhiri giliran setelah menalar tanpa memberikan jawaban. Coba lagi atau pilih model lain.",
   "error.provider.opencodeToolCallsAsText":
@@ -519,6 +520,10 @@ export const messages = {
     "Obrolan ini terlalu panjang untuk {provider}. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru. Kirim ulang pesan Anda. Jika pesan ini muncul lagi, buka pengaturan agen dan mulai obrolan baru.",
   "error.provider.codexContextRestarted":
     "Obrolan ini terlalu panjang untuk {provider}. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru dan mengirim ulang pesan Anda.",
+  "error.provider.codexCompactionRefused":
+    "{provider} menolak memadatkan obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru. Agen mungkin melupakan detail lama. Kirim ulang pesan Anda. Jika pesan ini muncul lagi, mulai obrolan baru.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} menolak memadatkan obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru dan mengirim ulang pesan Anda. Agen mungkin melupakan detail lama.",
   "error.provider.claudeApiKeyNoCredit":
     "Saldo kredit kunci API Anthropic terlalu rendah. Paket Claude tidak menanggung biaya permintaan dengan kunci API. Tambahkan kredit di Anthropic Console atau masuk ke Claude di Pengaturan dan pilih akun Claude di menu model agen.",
   "error.provider.claudeAccountNoCredit":

@@ -585,7 +585,6 @@ export const messages = {
   "chat.reference.open.tab": "Mostrar la pestaña del navegador {name}",
   "chat.reference.open.thread": "Abrir el hilo {name}",
   "chat.feedbackSent.title": "Gracias por tus comentarios 🙏",
-  "chat.feedbackSent.badge": "Enviado",
   "chat.feedbackSent.body": "El equipo de OpenBot lo leerá. Si ya está reportado, lo vincularemos a ese issue 💜",
   "chat.feedbackSent.openNamed": "Abrir el issue #{number} en GitHub",
   "chat.feedbackSent.remove": "Eliminar",
@@ -610,15 +609,12 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot no puede eliminar este informe. Se movió a otro lugar de GitHub. Pide al equipo de OpenBot que lo elimine.",
   "chat.feedbackKnown.title": "Ya estamos al tanto",
-  "chat.feedbackKnown.badge": "Conocido",
   "chat.feedbackKnown.body": "Alguien ya lo reportó. Tu reporte ayuda al equipo a ver lo frecuente que es.",
   "chat.feedbackKnown.issueBody": "Tu reporte está vinculado al issue #{number}. Sigue el progreso allí.",
   "chat.feedbackDone.title": "Esto ya está listo 🎉",
-  "chat.feedbackDone.badge": "Listo",
   "chat.feedbackDone.body": "Lo tendrás con la versión más reciente de OpenBot o con la siguiente.",
   "chat.feedbackDone.versionBody": "Está en OpenBot {version}. Actualiza OpenBot para tenerlo.",
   "chat.feedbackWithdrawn.title": "Informe eliminado",
-  "chat.feedbackWithdrawn.badge": "Eliminado",
   "chat.feedbackWithdrawn.body":
     "Tu informe ya no está en GitHub. Para enviar un informe corregido, pídeselo al agente.",
   "chat.remoteContent.pictureNotLoaded":

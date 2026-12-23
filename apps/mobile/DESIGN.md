@@ -532,6 +532,33 @@ space of the same height at its end, so large text scrolls clear of the scene. W
 the scene stands still, fades in and out, and nothing falls. Turn a picture only in 2D (`rotate`,
 `scaleX`): a 3D turn can change the order of the layers on iOS.
 
+### Low power mode
+
+Settings › Low power mode (`features/low-power`) reduces the parts of the app that use the battery. It
+starts at 15% or less when the phone does not charge, or while the battery saver of the phone is on. It
+stops on the charger, 5% above the start level, or when the battery saver goes off. The 5% keep it from
+switching on and off around the start level. iOS gives the battery level in steps of 5%.
+
+- Each part has a switch: animations, loading chats ahead, large files, background refresh and reply
+  haptics. New code that uses the battery without a tap from the user reads `useLowPowerReduces` or
+  `lowPowerReduces`. The mode never changes a
+  setting that the user saved, and it does not touch notifications, messages, calls or agents.
+- Animations means only motion that repeats by itself: agent faces, working dots, the thinking shine,
+  reply typing, spinners, backdrops, the voice aurora and glows. A new loop reads `useLoopingMotion` or
+  `useLoopingMotionPreference`. Motion that the user starts stays: swipes, the drawer, sheets, screen
+  changes, layout changes and presses. So the mode does not change `useReducedMotion`, HeroUI or
+  `ReducedMotionConfig`, and it must not look like Reduce Motion.
+- With animations reduced, a page of an agent in the backdrop is not shown, because the app cannot
+  stop its motion. Its base color shows.
+- The block at the top of Home tells that the mode is on (`LowPowerBlock`). It has the look and the
+  place of the update block, and the update block waits for it. It stays until the user taps OK or Keep
+  full power, and it does not come back at the next start of the app. Keep full power lasts until the
+  battery is charged or the battery saver is off, and 12 hours at most. "Back to full power" closes after 4 seconds, and shows
+  only when the user saw the first block. A change that the user makes in Settings shows no block.
+- This is an exception to the rule for the state Done ("No toast or badge"): the phone makes this
+  change, not the user.
+- A build without the `ExpoBattery` native module does not show the setting.
+
 ### Proactivity
 
 Settings › Proactivity has the tabs, the pictures and the order of the desktop page: the main switch,

@@ -30,6 +30,7 @@ import {
   writeDevStackRecord,
 } from "./dev-automation/stack-registry";
 import { stopGroupWhenSupervisorExits } from "./dev-automation/supervisor-guard";
+import { devServerCommand, devServerEnvironment } from "./dev-server-command";
 import { attachSlackTunnels } from "./dev-slack-tunnels";
 import { attachMobileTunnels } from "./dev-tunnels";
 import {
@@ -41,7 +42,6 @@ import {
 } from "./development-environment";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
-import { resolvePackageBin } from "./package-bin";
 import { prepareDevelopmentEnvironment } from "./prepare-dev-environment";
 
 const logger = createOpenBotLogger("dev-services");
@@ -136,11 +136,15 @@ export function createDevelopmentServiceSpec(
   const outputDirectory = isTestClient ? "out-dev-test-client" : "out-dev-app";
   return {
     name,
-    executable: resolvePackageBin(projectRoot, "electron-vite"),
-    args: ["dev", "--watch", "--outDir", outputDirectory, "--entry", join(outputDirectory, "main", "start.js")],
+    ...devServerCommand(
+      projectRoot,
+      "electron-vite",
+      ["dev", "--watch", "--outDir", outputDirectory, "--entry", join(outputDirectory, "main", "start.js")],
+      environment,
+    ),
     cwd: projectRoot,
     env: {
-      ...childEnvironment,
+      ...devServerEnvironment(childEnvironment),
       OPENBOT_APP_VARIANT: "dev",
       OPENBOT_DEV_PROFILE: isTestClient ? "test-client" : "app",
       OPENBOT_DEV_RENDERER_PORT:
@@ -776,10 +780,6 @@ function validateServiceSpecs(specs: DevelopmentServiceSpec[]): void {
     }
     if (spec.name === "remote" && !existsSync(join(projectRoot, "remote", "api", "package.json"))) {
       throw new Error("The Remote API package is missing at remote/api/package.json.");
-    }
-    if (spec.name !== "api" && !existsSync(spec.executable)) {
-      const executableName = spec.name === "remote" ? "bun" : "electron-vite";
-      throw new Error(`${executableName} is missing at ${spec.executable}. Run bun install.`);
     }
   }
 }

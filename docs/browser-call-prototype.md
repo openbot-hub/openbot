@@ -197,7 +197,7 @@ Sending a message in OpenBot does not reconnect to Meet or post the message in M
 On a phone, select **Open work thread** in the transcript to read the messages and open files.
 A reconnect from a saved transcript starts a new call. The first request in that call starts a new work thread.
 The meeting session cannot read your other chats, work folders or accounts. It cannot run commands.
-The agent uses its selected model. Public searches use Codex and require a connected ChatGPT provider in **Server settings > Providers**, also for an agent on a different provider.
+The agent uses its selected model. If you change the agent’s model, provider or account during a call, the next request and the private summary use the new choice. A reply that the agent already writes finishes on the previous model. Public searches use Codex and require a connected ChatGPT provider in **Server settings > Providers**, also for an agent on a different provider.
 If a search fails, the reply says why: ChatGPT is not connected, its usage limit is reached, too many searches are running, or the search did not finish.
 Say the public topic words in the request. The search tool accepts only words from that request.
 Each request can run two searches and make one file. The limit is 12 files per call.

@@ -361,6 +361,7 @@ import {
   agentErrorDetails,
   claimErrorToast,
   createTurnErrorBanners,
+  isCompactionRefusal,
   isRetryNotice,
   readableAgentError,
   remoteAgentError,
@@ -1855,7 +1856,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         whatsapp: () => whatsappPort,
         whatsappAgent: whatsappAgentPort,
       },
-      { agents: workspace.profiles, hostName: () => server()?.name },
+      {
+        agents: workspace.profiles,
+        hostName: () => server()?.name,
+        openLink: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+      },
     ),
   });
   const [suggestedApp, setSuggestedApp] = createSignal<{ appId: string; connect: boolean } | null>(null);
@@ -2792,10 +2797,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const details = agentErrorDetails(event.message, message);
         const link = event.link;
         const notice = isRetryNotice(event.message);
+        const compactionRefusal = isCompactionRefusal(event.message);
         const retry = event.retry;
         const provider = event.provider ? providerDisplayName(event.provider) : null;
         controller.setConversationErrorRuns((current) => {
-          if (link || details || notice || retry)
+          if (link || details || notice || compactionRefusal || retry)
             return {
               ...current,
               [key]: {
@@ -2804,6 +2810,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 ...(link ? { link } : {}),
                 ...(details ? { details } : {}),
                 ...(notice ? { notice } : {}),
+                ...(compactionRefusal ? { compactionRefusal } : {}),
                 ...(retry ? { retry: { offer: retry, provider } } : {}),
               },
             };
@@ -3434,7 +3441,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
       setDefault: setMediaApprovalDefault,
       hold: creditsHoldControls({
-        agents: workspace.profiles,
         credits: creditsMenu,
         walletId: () => server()?.id ?? null,
         serverId: () => server()?.id,
@@ -5136,7 +5142,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             ...channelView.mediaApproval,
                             setDefault: setMediaApprovalDefault,
                             hold: creditsHoldControls({
-                              agents: workspace.profiles,
                               credits: creditsMenu,
                               walletId: () => server()?.id ?? null,
                               serverId: () => server()?.id,

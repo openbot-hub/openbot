@@ -636,7 +636,7 @@ function startMeter(own: Reading, output: AnalyserNode): () => void {
     const level = Math.min(1, Math.sqrt(sum / samples.length) / SPEECH_FULL_RMS);
     shown += (level - shown) * (level > shown ? 0.7 : 0.45);
     const value = shown;
-    if (selectionId !== undefined) {
+    if (selectionId !== undefined && element) {
       const id = selectionId;
       selectionId = undefined;
       void speechPort()

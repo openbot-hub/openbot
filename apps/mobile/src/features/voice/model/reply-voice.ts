@@ -61,6 +61,7 @@ export interface ReplyReading {
 type ReplyHandlers = {
   onPart: (text: string) => void;
   onPartDone?: () => void;
+  onCaughtUp?: () => void;
   onDone: () => void;
   onError: (failure: ReplyVoiceFailure, reason: string | null) => void;
 };
@@ -125,13 +126,22 @@ export function stopActiveReading(): void {
   replaceActive?.();
 }
 
-export function readReply(markdown: string, handlers: ReplyHandlers, choice?: ReplyVoiceChoice): ReplyReading {
-  const reading = streamReply(handlers, choice);
+export function readReply(
+  markdown: string,
+  handlers: ReplyHandlers,
+  choice?: ReplyVoiceChoice,
+  knownLanguage?: SpeechLanguage,
+): ReplyReading {
+  const reading = streamReply(handlers, choice, knownLanguage);
   reading.update(markdown, true);
   return reading;
 }
 
-export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice): ReplyReading {
+export function streamReply(
+  handlers: ReplyHandlers,
+  choice?: ReplyVoiceChoice,
+  knownLanguage?: SpeechLanguage,
+): ReplyReading {
   const native = speechNative;
   const reading = ++nextReading;
   const abort = new AbortController();
@@ -175,7 +185,9 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       lastDone = index;
       wake?.();
       handlers.onPartDone?.();
-      if (complete && index === parts.length - 1) end();
+      if (ended || index !== parts.length - 1) return;
+      if (complete) end();
+      else if (settledLength === markdownSoFar.length) handlers.onCaughtUp?.();
     },
     error: (id) => {
       if (indexOf(id) >= 0) end("speech");
@@ -278,8 +290,8 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       const part = await nextPart(index);
       if (part === null) return;
       const text = index === 0 ? speechTextFromMarkdown(markdownSoFar) : part;
-      const detected = speechLanguageOf(text, language ?? fallbackLanguage());
-      const scandinavian = detected === "da" || detected === "sv";
+      const detected: SpeechLanguage | null = knownLanguage ?? speechLanguageOf(text, language ?? fallbackLanguage());
+      const scandinavian: boolean = detected === "da" || detected === "sv";
       heard = `${heard} ${text}`;
       norwegian ||= scandinavian && writtenInNorwegian(heard);
       language = norwegian && scandinavian ? "da" : (detected ?? (language === "ja" ? "ja" : null));
