@@ -106,9 +106,9 @@ Browser email sign-in uses a persistent host-only `Secure`, `HttpOnly`, `SameSit
 Browser JavaScript cannot read the account credential. Trusted host public keys are stored in
 local storage separately for each account. The shared file preview can also store its panel width.
 The sidebar stores pinned agent and channel ids, collapsed section ids, and the selected channel id
-for each account and host. On desktop and web, App Studio saves the project IDs of open tabs in
-order and the selected tab in local storage for each account and host. It does not save unsent text
-or progress in an app with the tabs. The server rail stores the order of host ids for each account. The
+for each account and host. On desktop and web, App Studio saves the project ID of the open app
+in local storage for each account and host, and whether the list of apps is hidden. It does not save
+unsent text or progress in an app there. The server rail stores the order of host ids for each account. The
 browser also stores the chosen interface language and whether the completion sound is on. It stores
 no message content.
 Signing out revokes that credential's remote sessions and tells other open tabs to clear private
@@ -1572,7 +1572,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   Restore keeps the previous version and the chat. It does not send a request to a model.
   When you ask the assistant about an earlier version, it can read a temporary copy in the
   project. As with other project files, the model provider can receive the content it reads.
-  Closing a tab keeps the versions. Permanent deletion of the project removes them.
+  Permanent deletion of the project removes them.
 - App Studio keeps a list of the apps that you share by link in `openbot-shared-games-v1.json`
   in the OpenBot data folder. It has the project ID, the site ID, the link, the end date and a
   hash of the app files.
