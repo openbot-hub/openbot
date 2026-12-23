@@ -216,6 +216,8 @@ const uiActionSchema = z.strictObject({
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
 
+export const routineNoUpdateToolSchema = z.object({ forNextAgent: z.string().trim().nullish() });
+
 export const routineReportFailureToolSchema = z.object({
   reason: z.string().trim().min(1).max(INPUT_LIMITS.routineFailureReason).describe("Why, in one short line"),
 });

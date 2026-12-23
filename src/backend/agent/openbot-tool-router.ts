@@ -164,6 +164,7 @@ import {
   removeApiKeyToolSchema,
   requestApiKeyToolSchema,
   requestLocationToolSchema,
+  routineNoUpdateToolSchema,
   routineReportFailureToolSchema,
   saveApiKeyToolSchema,
   saveGmailAttachmentsToolSchema,
@@ -190,7 +191,6 @@ import {
   type AppServerRequest,
   type DynamicToolCallParams,
   type DynamicToolResult,
-  getString,
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
@@ -3317,7 +3317,12 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === ROUTINE_NO_UPDATE_TOOL) {
-      const forNextAgent = getString(params.arguments, "forNextAgent")?.trim();
+      const input = routineNoUpdateToolSchema.safeParse(params.arguments ?? {});
+      if (!input.success)
+        return openBotToolFailure(
+          "forNextAgent must be text. Call this tool again with your full result as one string.",
+        );
+      const { forNextAgent } = input.data;
       const channelRun = channelId
         ? yield* this.#channels
             .routineRunPart(channelId, senderAgentId, params.turnId)

@@ -78,7 +78,7 @@ interface FakeCall {
     pageId?: string;
     title?: string;
     markdown?: string;
-    forNextAgent?: string | null;
+    forNextAgent?: string | { text: string } | null;
   };
 }
 
@@ -1629,7 +1629,7 @@ try {
       last: found.find((step) => step.agentId === finisher.id),
     };
   };
-  const passOn = (forNextAgent: string | null): FakeCall => ({
+  const passOn = (forNextAgent: FakeCall["arguments"]["forNextAgent"]): FakeCall => ({
     tool: "routine_no_update",
     arguments: { forNextAgent },
   });
@@ -1640,6 +1640,7 @@ try {
   const NEXT_AGENT_LINE = "Another agent continues this routine with your result.";
 
   const passedOn = await quietFlow("Quiet, passes on", "NOTICE NO-FINAL", [
+    passOn({ text: "Wrong type." }),
     passOn("First version."),
     passOn(`The mirror is healthy. The key is ${SECRET}. Tell jane@example.com.`),
   ]);
@@ -1651,6 +1652,13 @@ try {
       !passedOn.last.input.includes("First version.") &&
       !passedOn.last.input.includes(SECRET),
     passedOn,
+  );
+  pass(
+    "A result for the next agent that is not text gives the agent an error (#22748)",
+    toolResults(passedOn.linkedTurnId, "routine_no_update")
+      .map((entry) => entry.result?.success)
+      .join() === "false,true,true",
+    toolResults(passedOn.linkedTurnId, "routine_no_update"),
   );
   const passedOnMessages = passedOn.linkedTurnId
     ? store.database.readTurnAssistantMessages(responder.id, passedOn.linkedTurnId)
