@@ -5076,6 +5076,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (update.content.text) this.#completeThought(thread, turn);
       const messageId = contentMessageId(update);
+      if (startsHarnessText(this.#flavor.sdkHarness, received)) this.#settleAnswerMarker(thread, turn);
       let text = this.#holdAnswerMarker(turn, messageId, received);
       if (!text && turn.answerMarkerTail) {
         turn.replyStreaming = true;
@@ -7419,6 +7420,12 @@ function endsSteeredReply(turn: AcpTurn, update: SessionUpdate): boolean {
   if (update.sessionUpdate !== "agent_message_chunk") return false;
   const messageId = contentMessageId(update);
   return messageId !== null && turn.textMessageId !== null && messageId !== turn.textMessageId;
+}
+
+function startsHarnessText(harness: AcpFlavor["sdkHarness"], chunk: string): boolean {
+  if (!harness) return false;
+  const text = chunk.trimStart();
+  return harness.answerIsFailure.test(chunk) || !!harness.textToolCall?.starts.some((start) => text.startsWith(start));
 }
 
 function endsAnswerMarker(turn: AcpTurn, update: SessionUpdate): boolean {

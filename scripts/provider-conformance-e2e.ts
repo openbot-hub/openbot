@@ -54,6 +54,8 @@ const DRIVERS: readonly DriverCase[] = [
 ];
 
 const GOAL_COMPLETE = "<!-- GOAL_COMPLETE -->";
+const MODEL_NOT_FOUND =
+  "\n\u26A0 agent executor error: Error 404, Message: models/fake is not found for this account, Status: NOT_FOUND";
 const RESPONSE_END: SessionUpdate = { sessionUpdate: "usage_update", used: 20, size: 1_000 };
 const FINISHED_COMMAND: readonly SessionUpdate[] = [
   { sessionUpdate: "tool_call", toolCallId: "check", title: "ls", kind: "execute", status: "in_progress" },
@@ -64,38 +66,54 @@ function response(messageId: string, text: string): SessionUpdate[] {
   return [{ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } }, RESPONSE_END];
 }
 
-const GOAL_MARKER_TURNS: readonly { steps: readonly (string | SessionUpdate)[]; streamed: string; shown: string[] }[] =
-  [
-    {
-      steps: ["Hello! How can I", " help you today?\n\n<!-", "- GOAL_COMPL", "ETE -->\n"],
-      streamed: "Hello! How can I help you today?",
-      shown: ["final_answer: Hello! How can I help you today?"],
-    },
-    {
-      steps: ["A goal ends with <!-- GOAL", "_COMPLETE --> and then", " stops."],
-      streamed: `A goal ends with ${GOAL_COMPLETE} and then stops.`,
-      shown: [`final_answer: A goal ends with ${GOAL_COMPLETE} and then stops.`],
-    },
-    { steps: ["Compare a <"], streamed: "Compare a <", shown: ["final_answer: Compare a <"] },
-    { steps: ["<!-- GOAL_CANCELLED -->"], streamed: "", shown: [] },
-    {
-      steps: [
-        ...response("step-3", "The answer is 42."),
-        ...FINISHED_COMMAND,
-        ...response("step-7", `\n\n${GOAL_COMPLETE}`),
-      ],
-      streamed: "The answer is 42.",
-      shown: ["commentary: The answer is 42."],
-    },
-    {
-      steps: [
-        ...response("step-5", `The report is ready.\n\n${GOAL_COMPLETE}`),
-        ...response("step-7", `\n\nThe command also ended.\n\n${GOAL_COMPLETE}`),
-      ],
-      streamed: "The report is ready.\n\nThe command also ended.",
-      shown: ["final_answer: The report is ready.\n\nThe command also ended."],
-    },
-  ];
+const GOAL_MARKER_TURNS: readonly {
+  steps: readonly (string | SessionUpdate)[];
+  streamed: string;
+  shown: string[];
+  status?: "failed";
+}[] = [
+  {
+    steps: ["Hello! How can I", " help you today?\n\n<!-", "- GOAL_COMPL", "ETE -->\n"],
+    streamed: "Hello! How can I help you today?",
+    shown: ["final_answer: Hello! How can I help you today?"],
+  },
+  {
+    steps: ["A goal ends with <!-- GOAL", "_COMPLETE --> and then", " stops."],
+    streamed: `A goal ends with ${GOAL_COMPLETE} and then stops.`,
+    shown: [`final_answer: A goal ends with ${GOAL_COMPLETE} and then stops.`],
+  },
+  { steps: ["Compare a <"], streamed: "Compare a <", shown: ["final_answer: Compare a <"] },
+  { steps: ["<!-- GOAL_CANCELLED -->"], streamed: "", shown: [] },
+  {
+    steps: [
+      ...response("step-3", "The answer is 42."),
+      ...FINISHED_COMMAND,
+      ...response("step-7", `\n\n${GOAL_COMPLETE}`),
+    ],
+    streamed: "The answer is 42.",
+    shown: ["commentary: The answer is 42."],
+  },
+  {
+    steps: [
+      ...response("step-5", `The report is ready.\n\n${GOAL_COMPLETE}`),
+      ...response("step-7", `\n\nThe command also ended.\n\n${GOAL_COMPLETE}`),
+    ],
+    streamed: "The report is ready.\n\nThe command also ended.",
+    shown: ["final_answer: The report is ready.\n\nThe command also ended."],
+  },
+  {
+    steps: ["Done.\n", GOAL_COMPLETE, 'call:default_api:list_files{"path": "."}'],
+    streamed: "Done.\n",
+    shown: ["final_answer: Done."],
+    status: "failed",
+  },
+  {
+    steps: ["Done.\n", GOAL_COMPLETE, MODEL_NOT_FOUND],
+    streamed: "Done.\n",
+    shown: ["final_answer: Done."],
+    status: "failed",
+  },
+];
 
 interface LogEntry {
   event: string;
@@ -176,7 +194,7 @@ async function driverSetup(
 
 async function goalMarkerTurns(client: AgentClient, thread: string, model: string): Promise<GoalMarkerTurn[]> {
   const turns: GoalMarkerTurn[] = [];
-  for (const { steps, ...expected } of GOAL_MARKER_TURNS) {
+  for (const { steps, status = "completed", ...expected } of GOAL_MARKER_TURNS) {
     const seen: GoalMarkerTurn = { streamed: "", shown: [] };
     const onNotification = ({ method, params }: AppServerNotification) => {
       if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
@@ -187,8 +205,7 @@ async function goalMarkerTurns(client: AgentClient, thread: string, model: strin
     client.on("notification", onNotification);
     const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
     client.off("notification", onNotification);
-    assert.equal(turn.error, null, "antigravity: a turn with a goal marker succeeds.");
-    assert.equal(turn.status, "completed", "antigravity: a turn with a goal marker completes.");
+    assert.equal(turn.status, status, "antigravity: a goal marker does not change how the turn ends.");
     assert.deepEqual(seen, expected);
     turns.push(seen);
   }
