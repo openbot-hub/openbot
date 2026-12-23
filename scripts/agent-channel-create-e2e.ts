@@ -150,6 +150,7 @@ interface ChannelToolArgs {
   query?: string;
   hue?: number;
   key?: string;
+  quote?: string;
 }
 
 interface ToolLog {
@@ -588,6 +589,21 @@ try {
     !ownChannel.success && ownChannel.text.includes("channel_add_member") && channelOf(channelId).name === "release",
     ownChannel.text,
   );
+  const finished = channels()
+    .store.messages(channelId)
+    .find((message) => message.author.kind === "agent" && message.message.text === "Done.");
+  pass("The channel has a finished agent message to quote", finished?.message.status === "completed");
+  for (const [name, args] of [
+    ["pin by quote in a channel", { quote: "Done." }],
+    ["pin with no quote in a channel", {}],
+  ] as const) {
+    const pinInChannel = await fromChannel(name, "pin_message", args, PERSON);
+    pass(
+      `The tool says that a channel keeps no pins: ${name}`,
+      !pinInChannel.success && pinInChannel.text.includes("This chat keeps no pins"),
+      pinInChannel.text,
+    );
+  }
   const countBeforeTask = channelCount();
   const createdInTask = await fromChannel(
     "create from a channel task",

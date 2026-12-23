@@ -82,7 +82,7 @@ export class MessagePins {
     quote: string,
     options: { exclude: ReadonlySet<string>; pinned: boolean },
   ): ConversationMessage | null {
-    if (!this.#pinnableThread(agentId, threadId)) return null;
+    if (!this.keepsPins(agentId, threadId)) return null;
     return (
       this.#store.database
         .threadMessagesContaining(threadId, quote, { limit: QUOTE_MATCH_LIMIT, pinnedOnly: !options.pinned })
@@ -98,7 +98,7 @@ export class MessagePins {
     StoredStateFailure
   > {
     const refused = yield* storedSync(() =>
-      this.#pinnableThread(input.agentId, input.threadId)
+      this.keepsPins(input.agentId, input.threadId)
         ? this.#write(input.agentId, input.threadId, input.messageId, input.pinned, {
             kind: "agent",
             agentId: input.agentId,
@@ -145,7 +145,7 @@ export class MessagePins {
     return this.#tasks.has(agent.id, taskId) ? this.#tasks.require(agent.id, taskId).threadId : null;
   }
 
-  #pinnableThread(agentId: string, threadId: string): boolean {
+  keepsPins(agentId: string, threadId: string): boolean {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return false;
     if (agent.threadId === threadId) return true;
