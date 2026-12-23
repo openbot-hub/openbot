@@ -153,6 +153,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "استخدام",
   "settings.externalLinks.fallback.title": "تعذّر فتح {name}",
   "settings.externalLinks.fallback.description": "فُتح الرابط في المتصفح الافتراضي.",
+  "settings.linkSource.title": "إخبار المواقع بأنك أتيت من OpenBot",
+  "settings.linkSource.description": "يضيف utm_source=openbot إلى روابط الويب التي تفتحها من الدردشة.",
   "settings.sendShortcut.title": "اختصار الإرسال",
   "settings.sendShortcut.description": "اختر المفاتيح التي ترسل رسالة على هذا الجهاز والمتصفح.",
   "settings.chatOrder.description":

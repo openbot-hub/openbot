@@ -148,6 +148,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "无法打开 {name}",
   "settings.externalLinks.fallback.description": "链接已在默认浏览器中打开。",
+  "settings.linkSource.title": "告诉网站你来自 OpenBot",
+  "settings.linkSource.description": "在你从聊天中打开的网页链接中添加 utm_source=openbot。",
   "settings.sendShortcut.title": "发送消息的快捷键",
   "settings.sendShortcut.description": "选择在此设备和浏览器上发送消息的按键。",
   "settings.chatOrder.description": "选择此设备的侧栏如何排列聊天。选择手动或最近活动会关闭未读分组。",
