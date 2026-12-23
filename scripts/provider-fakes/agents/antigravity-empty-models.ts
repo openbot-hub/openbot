@@ -11,6 +11,7 @@ const MODELS = ["gemini-4-carbon", "gemini-4-argon"];
 const emptySessions = Number(process.env.FAKE_ANTIGRAVITY_EMPTY_SESSIONS ?? "0");
 const sessionLog = process.env.FAKE_ANTIGRAVITY_SESSION_LOG ?? "";
 
+const signInLog = process.env.FAKE_ANTIGRAVITY_SIGN_IN_LOG;
 const failureFile = process.env.FAKE_ANTIGRAVITY_FAILURE_FILE;
 const modelLoadFailures = failureFile ? readFileSync(failureFile, "utf8").split("\n") : [];
 const logPid = process.env.FAKE_ANTIGRAVITY_LOG_PID ?? String(process.pid);
@@ -26,15 +27,27 @@ function logModelLoadFailures(): void {
     );
 }
 
+function logSignInStep(step: string): void {
+  if (signInLog) appendFileSync(signInLog, `${step}\n`);
+}
+
 let count = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
       agentInfo: { name: "Antigravity ACP Server", version: "1.5.18" },
-      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
-      authMethods: [],
+      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, auth: { logout: {} } },
+      authMethods: [{ id: "oauth-personal", name: "Continue with Google" }],
     }),
+  logout: (request, peer) => {
+    logSignInStep("logout");
+    peer.reply(request, {});
+  },
+  authenticate: (request, peer) => {
+    logSignInStep("authenticate");
+    peer.reply(request, {});
+  },
   "session/new": (request, peer) => {
     count += 1;
     if (sessionLog) appendFileSync(sessionLog, "session/new\n");

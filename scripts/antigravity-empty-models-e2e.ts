@@ -5,10 +5,19 @@ import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { withStartModels } from "../src/backend/acp-client";
+import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import type { AgentClient } from "../src/backend/agent-client";
+import { AgentStore } from "../src/backend/agent-store";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { decodeModelListResponse } from "../src/backend/protocol";
-import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, stopClients } from "./provider-fakes/host";
+import {
+  BUILT_IN_PROVIDER_DRIVERS,
+  NO_PROVIDER_CREDENTIALS,
+  requireProviderDriver,
+} from "../src/backend/provider-drivers";
+import { installFakeAgent, stopClients, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-empty-models-e2e");
 
@@ -53,11 +62,18 @@ interface StartResult {
   error: string | null;
 }
 
+interface ConnectResult {
+  before: string | null | undefined;
+  steps: string[];
+}
+
 interface Report {
   passed: boolean;
   emptyOnce?: StartResult;
   alwaysEmpty?: StartResult;
   reasons?: Record<string, StartResult>;
+  connectRefused?: ConnectResult;
+  connectUnverified?: ConnectResult;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-empty-models-e2e-"));
@@ -94,6 +110,63 @@ async function startAntigravity(
   return { sessions, models: [], error: cause instanceof Error ? cause.message : String(cause) };
 }
 
+async function connectAfter(name: string, failure: string): Promise<ConnectResult> {
+  const folder = join(root, name);
+  const executable = join(folder, "bin", "antigravity");
+  const failureFile = join(root, `${name}.failures`);
+  const signInLog = join(root, `${name}.sign-in`);
+  await writeFile(failureFile, failure);
+  await installFakeAgent(executable, "antigravity-empty-models", {
+    FAKE_ANTIGRAVITY_EMPTY_SESSIONS: String(Number.MAX_SAFE_INTEGER),
+    FAKE_ANTIGRAVITY_FAILURE_FILE: failureFile,
+    FAKE_ANTIGRAVITY_SIGN_IN_LOG: signInLog,
+  });
+  const database = new OpenBotDatabase(join(folder, "profile"));
+  const store = new AgentStore(join(folder, "profile"), join(folder, "home"), database);
+  const runtime = new ProviderRuntime({
+    offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "antigravity"),
+    conversation: new ConversationRuntime(
+      store,
+      () => undefined,
+      () => store.list(),
+    ),
+    hooks: {
+      bindClient: () => undefined,
+      onProvidersReady: () => Effect.void,
+      onProviderLost: () => undefined,
+      onClientStopped: () => Effect.void,
+      isStopping: () => false,
+      isProviderBusy: () => false,
+      isAgentBusy: () => false,
+      isProviderAssigned: () => true,
+      onAgentClientLost: () => Effect.void,
+      sharedRoot: () => join(folder, "shared"),
+      onProviderResumed: () => undefined,
+      onProviderActivated: () => Effect.void,
+      captureConfigRevision: () => 0,
+    },
+    emit: () => undefined,
+    emitError: () => undefined,
+    requestTimeoutMs: 10_000,
+    preferredProvider: "antigravity",
+    clientFactory: null,
+    bundledExecutables: { antigravity: executable },
+    credentials: NO_PROVIDER_CREDENTIALS,
+    redactMcp: (text) => text,
+  });
+  const steps = async () => (await readFile(signInLog, "utf8").catch(() => "")).split("\n").filter(Boolean);
+  try {
+    await runCauseEffect(runtime.start());
+    const before = runtime.status().providers?.find((row) => row.id === "antigravity")?.message;
+    await runCauseEffect(runtime.connectProvider("antigravity", () => Promise.resolve()));
+    await waitForProvider("the Google sign-in to start", async () => (await steps()).includes("authenticate"));
+    return { before, steps: await steps() };
+  } finally {
+    for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
+    database.close();
+  }
+}
+
 try {
   report.emptyOnce = await startAntigravity("empty-once", 1);
   assert.equal(report.emptyOnce.error, null, "Gemini starts when its second model list has models.");
@@ -126,6 +199,22 @@ try {
   );
   for (const { name, text } of REASONS)
     assert.equal(report.reasons[name]?.error, text, `The text matches the reason in the Gemini log: ${name}`);
+
+  report.connectRefused = await connectAfter("connect-refused", REFUSED);
+  assert.equal(report.connectRefused.before, ACCOUNT_REFUSED);
+  assert.deepEqual(
+    report.connectRefused.steps,
+    ["logout", "authenticate"],
+    "Connect ends the refused sign-in, so the user can choose a different Google account.",
+  );
+
+  report.connectUnverified = await connectAfter("connect-unverified", VERIFY);
+  assert.equal(report.connectUnverified.before, VERIFY_ACCOUNT);
+  assert.deepEqual(
+    report.connectUnverified.steps,
+    ["authenticate"],
+    "Connect keeps the sign-in of an account that the user verified.",
+  );
 
   report.passed = true;
 } finally {

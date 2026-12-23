@@ -1597,7 +1597,9 @@ log of that process has the reason, as `failed to get model config: ...` (seen w
 after a second empty list at the start, `antigravityNoModels` reads that log and selects a fixed text. A
 verification request wins, then another `PERMISSION_DENIED (code 403)`. The network text needs a network
 failure in each such line. A 401, a 503, an unknown line or no line keeps `error.provider.geminiNoModels`.
-No log text or link reaches the user. `scripts/antigravity-empty-models-e2e.ts` checks each case.
+No log text or link reaches the user. `authenticate` accepts a saved sign-in without a page, so Connect signs
+out first when Google refuses the account. The user can then choose a different one. An account that needs
+verification keeps its sign-in. `scripts/antigravity-empty-models-e2e.ts` checks each case.
 
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:

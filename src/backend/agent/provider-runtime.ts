@@ -2149,9 +2149,11 @@ export class ProviderRuntime implements ProviderPort {
           .pipe(toProviderOperationFailed);
         return this.status();
       case "acp-authenticate": {
+        const row = this.#status.providers?.find((status) => status.id === provider);
+        const accountRefused = row?.message === sourceText("error.provider.geminiModelsAccountRefused");
         const fresh =
           provider === "antigravity" &&
-          this.#status.providers?.find((row) => row.id === provider)?.state === "available" &&
+          (row?.state === "available" || accountRefused) &&
           !this.#credentials.apiKey("antigravity");
         if (fresh && this.#hooks.isProviderBusy(provider)) {
           return yield* new ProviderOperationFailed({
