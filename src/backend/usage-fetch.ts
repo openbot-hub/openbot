@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { fetch as proxiedFetch } from "undici";
+import { type EnvHttpProxyAgent, fetch as proxiedFetch } from "undici";
 import { proxyDispatcher } from "./provider-api-key-checks";
 
 interface UsageRequest {
@@ -22,10 +22,19 @@ export function withUsageFetch<A, E, R>(
   url: string,
   use: (fetch: UsageFetch) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {
-  return Effect.acquireUseRelease(
-    Effect.sync(() => proxyDispatcher(url, {})),
-    (dispatcher) =>
-      use((request) => (dispatcher ? proxiedFetch(url, { ...request, dispatcher }) : fetch(url, request))),
-    (dispatcher) => (dispatcher ? Effect.tryPromise(() => dispatcher.destroy()).pipe(Effect.ignore) : Effect.void),
-  );
+  return Effect.suspend(() => {
+    let dispatcher: EnvHttpProxyAgent | null = null;
+    const usageFetch: UsageFetch = async (request) => {
+      dispatcher = proxyDispatcher(url, {});
+      return dispatcher ? proxiedFetch(url, { ...request, dispatcher }) : fetch(url, request);
+    };
+    return use(usageFetch).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          const opened = dispatcher;
+          return opened ? Effect.tryPromise(() => opened.destroy()).pipe(Effect.ignore) : Effect.void;
+        }),
+      ),
+    );
+  });
 }
