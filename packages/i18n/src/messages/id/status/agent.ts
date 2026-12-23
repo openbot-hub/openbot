@@ -344,6 +344,7 @@ export const messages = {
   "status.agent.vaultField.email": "Alamat email",
   "status.agent.nextStepContinues":
     "Agen berhenti sebelum langkah berikutnya. Agen melanjutkan pekerjaan ({current} dari {limit}).",
+  "status.agent.answerConfirmed": "Agen memeriksa kembali pekerjaannya. Jawaban di atas tetap benar.",
   "status.agent.planContinues":
     "Masih ada langkah yang belum selesai dalam rencana. Agen melanjutkan pekerjaan ({current} dari {limit}).",
   "status.agent.planStopped":

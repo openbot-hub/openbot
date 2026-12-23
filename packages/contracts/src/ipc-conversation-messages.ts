@@ -392,9 +392,21 @@ export function isAgentAnswer(message: ConversationMessage): boolean {
   );
 }
 
+export function answerConfirmedItemId(turnId: string): string {
+  return `${turnId}:answer-confirmed`;
+}
+
 export function latestTurnAnswer(
   messages: readonly ConversationMessage[],
   turnId: string,
+  references: Readonly<Record<string, ConversationMessage>> = {},
 ): ConversationMessage | undefined {
-  return [...messages].reverse().find((message) => message.turnId === turnId && isAgentAnswer(message));
+  const own = messages.findLast((message) => message.turnId === turnId && isAgentAnswer(message));
+  if (own) return own;
+  const confirmedId = answerConfirmedItemId(turnId);
+  const confirmation = messages.findLast((message) => message.author === "system" && message.id === confirmedId);
+  const answerId = confirmation?.replyToMessageId;
+  if (!answerId) return undefined;
+  const answer = messages.findLast((message) => message.id === answerId) ?? references[answerId];
+  return answer && isAgentAnswer(answer) ? answer : undefined;
 }

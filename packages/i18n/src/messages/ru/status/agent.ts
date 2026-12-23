@@ -206,6 +206,7 @@ export const messages = {
   "status.agent.health.shared": "Данные о здоровье отправлены",
   "status.agent.health.saved": "Сохранено в «Здоровье»",
   "status.agent.nextStepContinues": "Агент остановился перед следующим шагом. Он продолжает ({current} из {limit}).",
+  "status.agent.answerConfirmed": "Агент ещё раз проверил свою работу. Ответ выше остаётся верным.",
   "status.agent.planContinues": "В плане есть незавершённые шаги. Агент продолжает ({current} из {limit}).",
   "status.agent.planStopped":
     "Агент остановился, в плане остались незавершённые шаги. Отправьте сообщение, чтобы продолжить.",

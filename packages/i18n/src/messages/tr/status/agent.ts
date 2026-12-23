@@ -203,6 +203,7 @@ export const messages = {
   "status.agent.health.shared": "Sağlık verileri paylaşıldı",
   "status.agent.health.saved": "Sağlık’a kaydedildi",
   "status.agent.nextStepContinues": "Ajan bir sonraki adımdan önce durdu. Devam ediyor ({current}/{limit}).",
+  "status.agent.answerConfirmed": "Ajan çalışmasını yeniden kontrol etti. Yukarıdaki yanıt hâlâ doğru.",
   "status.agent.planContinues": "Planda açık adımlar var. Ajan devam ediyor ({current}/{limit}).",
   "status.agent.planStopped": "Ajan, planında açık adımlar varken durdu. Devam etmesi için bir mesaj gönderin.",
   "status.agent.turnStopped": "Ajan durdu.",

@@ -9,6 +9,7 @@ import {
   type AgentSummary,
   agentProviderDescriptor,
   agentStepActivity,
+  answerConfirmedItemId,
   type BrowserControlState,
   type BrowserTab,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -140,6 +141,7 @@ import {
 } from "./provider-diagnostics";
 import { PROVIDER_BACKGROUND_WORK_WAIT_MS, type ProviderRuntime } from "./provider-runtime";
 import { type FinishedReply, ReplyMask } from "./reply-mask";
+import { continuesRequest } from "./request-answer";
 import {
   answeredRequestId,
   dropNoUpdateAnswers,
@@ -2781,8 +2783,9 @@ export class TurnLifecycle {
     if (!marker && !mayBecomeRoutineNoUpdateLookalike(text)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
-      (marker || routineRunTurn(deliveries)) &&
-      this.#quietRoutineTurn(agentId, threadId, deliveries, this.#noUpdateTurns.has(turnId))
+      (marker && continuesRequest(deliveries, turnId)) ||
+      ((marker || routineRunTurn(deliveries)) &&
+        this.#quietRoutineTurn(agentId, threadId, deliveries, this.#noUpdateTurns.has(turnId)))
     );
   }
 
@@ -4146,6 +4149,27 @@ export class TurnLifecycle {
     );
   }
 
+  #earlierAnswer(
+    agentId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    snapshot: ConversationSnapshot,
+  ): ConversationMessage | undefined {
+    const earlier = deliveries[0]?.planContinuation?.turnIds.filter((id) => id !== turnId).at(-1);
+    return earlier === undefined ? undefined : this.#confirmedAnswer(agentId, earlier, snapshot);
+  }
+
+  #confirmedAnswer(
+    agentId: string,
+    requestTurnId: string,
+    snapshot: ConversationSnapshot,
+  ): ConversationMessage | undefined {
+    const turnId = this.#mailbox.answerTurnId(agentId, requestTurnId);
+    const loaded = snapshot.messages.filter((message) => message.turnId === turnId);
+    const messages = loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(agentId, turnId);
+    return latestTurnAnswer(messages, turnId);
+  }
+
   #threadSnapshot(agentId: string, threadId: string): ConversationSnapshot {
     return this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
   }
@@ -4754,11 +4778,16 @@ export class TurnLifecycle {
               : () => false,
         );
       }
+      const settles = outcome === "completed" && reportedFailure === undefined;
+      const earlierAnswer = this.#earlierAnswer(agentId, turnId, deliveries, snapshot);
+      const endsQuietChain =
+        settles && earlierAnswer === undefined && !deliveries.some(({ delivery }) => delivery.sender.kind === "user");
+      const droppedConfirmation =
+        !endsQuietChain && continuesRequest(deliveries, turnId) && dropNoUpdateAnswers(snapshot, turnId);
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const resultSent = (delivery: QueueDelivery) =>
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
-      const settles = outcome === "completed" && reportedFailure === undefined;
       if (routineRun && !settles) this.#hooks.forgetRoutineSource(threadId);
       const lateResult =
         settles &&
@@ -4807,6 +4836,11 @@ export class TurnLifecycle {
       if (routineRun && settles && !quiet && running)
         yield* this.#addHiddenRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, running.client.provider);
       const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+      const confirmsAnswer =
+        settles && droppedConfirmation && latestAssistant === undefined && earlierAnswer !== undefined;
+      if (confirmsAnswer)
+        for (const { delivery } of deliveries)
+          yield* this.#mailbox.confirmPlanTurn(delivery.id, turnId).pipe(toTurnOperationFailed);
       const hiddenAnswer =
         !quiet &&
         latestAssistant === undefined &&
@@ -4824,6 +4858,7 @@ export class TurnLifecycle {
       }
       const requestTurns = turnIdsOfRequest(turnId, deliveries);
       const planMode: FinishCheckMode =
+        !confirmsAnswer &&
         outcome === "completed" &&
         reportedFailure === undefined &&
         running !== undefined &&
@@ -4863,6 +4898,7 @@ export class TurnLifecycle {
           : this.#userRequestOfReplies(agentId, deliveries, this.#hooks.reportBriefs(agentId));
       const requestTurnIds = [turnId, ...deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])];
       const turnShowsResult =
+        confirmsAnswer ||
         latestAssistant !== undefined ||
         snapshot.messages.some((message) => message.turnId === turnId && showsOutput(message));
       const requestShowsResult = snapshot.messages.some(
@@ -5008,7 +5044,11 @@ export class TurnLifecycle {
         }
         this.#mailbox.releaseMainLaneAfterFinishCheck(turnId);
         if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
-          const resultText = quiet ? answerText : latestAssistant?.text;
+          const resultText = confirmsAnswer
+            ? this.#confirmedAnswer(agentId, turnId, snapshot)?.text
+            : quiet
+              ? answerText
+              : latestAssistant?.text;
           const noResultFor = (withoutEvidence: string | null) =>
             resultText !== undefined
               ? ""
@@ -5101,7 +5141,9 @@ export class TurnLifecycle {
         }
       }
       const quietRunSteps =
-        trace && quiet && quietTurn && includesRoutine && traceMessage(snapshot.messages, turnId) === undefined
+        trace &&
+        (confirmsAnswer || (quiet && quietTurn && includesRoutine)) &&
+        traceMessage(snapshot.messages, turnId) === undefined
           ? quietRunStepsMessage(turnId, trace, noUpdateSteps)
           : null;
       if (quietRunSteps) snapshot.messages.push(quietRunSteps);
@@ -5132,6 +5174,17 @@ export class TurnLifecycle {
                       },
                     ),
           });
+      } else if (confirmsAnswer) {
+        snapshot.messages.push({
+          id: answerConfirmedItemId(turnId),
+          replyToMessageId: this.#confirmedAnswer(agentId, turnId, snapshot)?.id ?? null,
+          author: "system",
+          source: "system",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: PLAN_CONTINUATION_ITEM_TYPE,
+          text: sourceText("status.agent.answerConfirmed"),
+        });
       } else if (planStopped || limitReached) {
         snapshot.messages.push({
           id: `${turnId}${PLAN_STOPPED_ID_SUFFIX}`,
@@ -5196,6 +5249,7 @@ export class TurnLifecycle {
       if (routineDelivery && outcome === "completed" && !continuation && !quiet && !markerAnswer) {
         const answer =
           latestAssistant ??
+          (confirmsAnswer ? this.#confirmedAnswer(agentId, turnId, snapshot) : undefined) ??
           snapshot.messages.findLast(
             (message) => message.turnId === turnId && message.author === "assistant" && message.attachments?.length,
           );

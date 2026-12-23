@@ -608,7 +608,7 @@ export function createRendererForwarders({
           );
     if (!page) return null;
     const loaded = await runCauseEffect(page).catch(() => null);
-    const answer = loaded && latestTurnAnswer(loaded.messages, turnId)?.text;
+    const answer = loaded && latestTurnAnswer(loaded.messages, turnId, loaded.references)?.text;
     return answer && !isNoUpdateAnswer(answer) ? answer : null;
   }
 

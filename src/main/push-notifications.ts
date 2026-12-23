@@ -713,6 +713,7 @@ export class PushNotificationService {
     taskId: string | null,
   ) {
     let messages: ConversationMessage[] | null = null;
+    let references: Record<string, ConversationMessage> = {};
     if (taskId) {
       messages = yield* Effect.try(() => this.#options.agents.readTask(event.agentId, taskId).messages).pipe(
         Effect.catch(() => Effect.succeed(null)),
@@ -722,9 +723,10 @@ export class PushNotificationService {
         .readConversationPageFor(event.agentId, memberId, undefined, ANSWER_PAGE_SIZE)
         .pipe(Effect.catch(() => Effect.succeed(null)));
       messages = page?.messages ?? null;
+      references = page?.references ?? {};
     }
     if (!messages) return null;
-    const latest = latestTurnAnswer(messages, event.turnId);
+    const latest = latestTurnAnswer(messages, event.turnId, references);
     if (!latest?.text || isNoUpdateAnswer(latest.text)) return null;
     const { id, text, createdAt } = latest;
     return { id, text, createdAt };

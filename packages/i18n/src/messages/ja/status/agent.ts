@@ -203,6 +203,7 @@ export const messages = {
   "status.agent.health.shared": "ヘルスケアデータを共有しました",
   "status.agent.health.saved": "ヘルスケアに保存しました",
   "status.agent.nextStepContinues": "エージェントが次のステップの前で止まりました。続けます（{current}/{limit}）。",
+  "status.agent.answerConfirmed": "エージェントが作業をもう一度確認しました。上の回答はそのまま正しいです。",
   "status.agent.planContinues": "プランに未完了のステップがあります。エージェントが続けます（{current}/{limit}）。",
   "status.agent.planStopped":
     "プランに未完了のステップを残してエージェントが停止しました。続けるにはメッセージを送信してください。",

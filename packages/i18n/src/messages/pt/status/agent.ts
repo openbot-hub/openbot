@@ -204,6 +204,7 @@ export const messages = {
   "status.agent.health.shared": "Dados de saúde compartilhados",
   "status.agent.health.saved": "Salvo no Saúde",
   "status.agent.nextStepContinues": "O agente parou antes da próxima etapa. Ele continua ({current} de {limit}).",
+  "status.agent.answerConfirmed": "O agente verificou o trabalho de novo. A resposta acima continua correta.",
   "status.agent.planContinues": "O plano tem etapas abertas. O agente continua ({current} de {limit}).",
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",
   "status.agent.turnStopped": "O agente parou.",

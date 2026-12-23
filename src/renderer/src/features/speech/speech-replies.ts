@@ -452,7 +452,7 @@ async function readReply(agent: SpeechAgent, turnId: string, message: DictatedMe
     );
     if (!loading.has(own)) return;
     loading.delete(own);
-    const answer = latestTurnAnswer(page.messages, turnId);
+    const answer = latestTurnAnswer(page.messages, turnId, page.references);
     const read = readUpdates.get(agentKey(agent));
     const heard = answer !== undefined && read?.turnId === turnId && read.ids.has(answer.id);
     await readAfterReadings(

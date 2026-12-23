@@ -11,6 +11,7 @@ import {
   type BrowserSnapshot,
   type ConversationMessage,
   isAgentAnswer,
+  latestTurnAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
   routineReportMessageId,
@@ -498,6 +499,15 @@ const subagentStatus = (agentId: string, title: string, threadId?: string) =>
   chatMessages(agentId, threadId)
     .flatMap((message) => message.subagents ?? [])
     .find((subagent) => subagent.title === title)?.status;
+
+function deliveryAnswer(agentId: string, deliveryId: string) {
+  const turnId = current.mailbox.getDelivery(deliveryId)?.delivery.turnId;
+  assert.ok(turnId, "The delivery has a turn.");
+  const answerTurnId = current.mailbox.answerTurnId(agentId, turnId);
+  return (
+    latestTurnAnswer(current.database.readTurnAssistantMessages(agentId, answerTurnId), answerTurnId)?.text ?? null
+  );
+}
 
 try {
   await runCauseEffect(current.service.initialize());
@@ -3457,6 +3467,52 @@ try {
     return { turns: 1 };
   });
 
+  await check("a routine still reports an answer that its continuation only confirms", async () => {
+    const agent = await createAgent("Dater");
+    const reviewer = await createAgent("Datechecker");
+    const result = "The checked release date is Friday.";
+    const review = plan({
+      steps: [],
+      answer: `The date is Friday. ${plan(
+        { steps: [["Check the date", "pending"]], commands: ["read notes"], answer: result },
+        { steps: [["Check the date", "completed"]], commands: ["read notes"], answer: "[[no-update]]" },
+      )}`,
+    });
+    const routine = current.service.createRoutine(
+      {
+        agentId: agent.id,
+        name: "Checked date",
+        active: false,
+        timezone: "UTC",
+        runIn: "chat",
+        schedule: { kind: "daily", time: "16:00" },
+        instruction: plan({
+          steps: [],
+          answer: "I asked for a check of the date.",
+          calls: [{ tool: "send_message", arguments: { recipientAgentIds: [reviewer.id], text: review } }],
+        }),
+      },
+      { recordConversationEvent: false },
+    );
+    const run = await runCauseEffect(current.service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    const worker = await waitFor("the routine's thread", () =>
+      current.service.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id),
+    );
+    await waitFor("the confirmation in the worker", () =>
+      chatMessages(agent.id, worker.threadId).some((message) => message.id.endsWith(":answer-confirmed")),
+    );
+    await waitFor("the report in chat", () => chatMessages(agent.id).some((message) => message.text === result));
+    const reports = chatMessages(agent.id).filter((message) => message.text === result);
+    assert.equal(reports.length, 1, "The routine reports the confirmed answer once.");
+    assert.ok(reports[0]?.id.startsWith(routineReportMessageId(run.id)));
+    await waitFor(
+      "the worker to close",
+      () => current.service.listTasks(agent.id).tasks.find((task) => task.id === worker.id)?.state === "closed",
+    );
+    for (const member of [agent, reviewer]) await runCauseEffect(current.service.deleteAgent(member.id));
+    return { reports: reports.length };
+  });
+
   await check("a second teammate request keeps the routine and its source chat", async () => {
     const agent = await createAgent("Release");
     const reviewer = await createAgent("Reviewer");
@@ -3972,6 +4028,202 @@ try {
       return { slowMs };
     },
   );
+
+  await check(
+    "a continuation that only confirms the answer keeps the first answer as the request's answer",
+    async () => {
+      const agent = await createAgent("Confirmer");
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const since = current.events.length;
+      const json = '{"files":["a.ts","b.ts"],"errors":0}';
+      const id = await send(
+        agent.id,
+        `List the files with lint errors as JSON only. ${verdicts({
+          verdict: "continue",
+          missing: "Run the lint again to confirm the list.",
+        })} ${plan(
+          { steps: [], commands: ["biome check ."], answer: json },
+          { steps: [], commands: ["biome check ."], answer: "[[no-update]]" },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const turns = turnsSince(mark);
+      assert.deepEqual(
+        turns.map((turn) => turn.note),
+        [false, true],
+        "One continuation turn runs.",
+      );
+      assert.ok(turns[1]?.text.includes("answer only [[no-update]]"), "The note asks for the marker.");
+      assert.equal(loggedChecks().slice(checks).length, 1, "A confirmation ends the request with no new check.");
+      assert.equal(deliveryAnswer(agent.id, id), json, "The delivery answer is the first answer.");
+      const messages = chatMessages(agent.id);
+      assert.ok(
+        !messages.some((message) => message.author !== "user" && message.text?.includes("[[no-update]]")),
+        "The marker is not in the chat.",
+      );
+      const confirmingTurn = current.mailbox.getDelivery(id)?.delivery.turnId;
+      assert.ok(
+        messages.some((message) => message.id === `${confirmingTurn}:quiet-steps`),
+        "The confirming turn keeps its steps.",
+      );
+      const confirmed = messages.filter(
+        (message) => message.itemType === PLAN_CONTINUATION_ITEM_TYPE && message.id.endsWith(":answer-confirmed"),
+      );
+      assert.deepEqual(
+        confirmed.map((message) => message.text),
+        [sourceText("status.agent.answerConfirmed")],
+        "One line tells the user that the answer stays correct.",
+      );
+      assert.ok(
+        !messages.some((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE),
+        "No no-answer notice shows.",
+      );
+      assert.ok(confirmingTurn, "The delivery names the confirming turn.");
+      assert.equal(
+        latestTurnAnswer(messages, confirmingTurn)?.text,
+        json,
+        "Voice replies and notifications read the first answer for the confirming turn.",
+      );
+      const threadId = current.store.list().find((entry) => entry.id === agent.id)?.threadId ?? null;
+      const page = current.database.readConversationPage(agent.id, threadId, { type: "latest" }, 1);
+      assert.ok(!page.messages.some((message) => message.text === json), "The short page does not hold the answer.");
+      assert.equal(
+        latestTurnAnswer(page.messages, confirmingTurn, page.references)?.text,
+        json,
+        "A short page still gives the first answer.",
+      );
+      assert.equal(errorsFor(agent.id, since).length, 0, "No error shows.");
+      const answer = deliveryAnswer(agent.id, id);
+      await runCauseEffect(current.service.deleteAgent(agent.id));
+      return { answer };
+    },
+  );
+
+  await check("a continuation with no answer keeps no answer as the request's answer", async () => {
+    const agent = await createAgent("Silent");
+    const id = await send(
+      agent.id,
+      `List the files with lint errors as JSON only. ${verdicts({
+        verdict: "continue",
+        missing: "Run the lint on c.ts too.",
+      })} ${plan(
+        { steps: [], commands: ["biome check a.ts"], answer: '{"files":["a.ts"],"errors":1}' },
+        { steps: [], commands: ["biome check c.ts"], noAnswer: true },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    assert.equal(deliveryAnswer(agent.id, id), null, "An empty continuation still gives no answer.");
+    assert.ok(
+      !chatMessages(agent.id).some((message) => message.id.endsWith(":answer-confirmed")),
+      "No confirmation line shows.",
+    );
+    const answer = deliveryAnswer(agent.id, id);
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { answer };
+  });
+
+  await check("a confirmation with no earlier answer shows no confirmation line", async () => {
+    const agent = await createAgent("Unanswered");
+    const id = await send(
+      agent.id,
+      `List the files with lint errors as JSON only. ${verdicts({
+        verdict: "continue",
+        missing: "Give the list.",
+      })} ${plan(
+        { steps: [], commands: ["biome check ."], noAnswer: true },
+        { steps: [], commands: ["biome check ."], answer: "[[no-update]]" },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const messages = chatMessages(agent.id);
+    assert.ok(
+      !messages.some((message) => message.id.endsWith(":answer-confirmed")),
+      "No confirmation line shows when no answer is above.",
+    );
+    assert.ok(
+      !messages.some((message) => message.author !== "user" && message.text?.includes("[[no-update]]")),
+      "The marker is not in the chat.",
+    );
+    const answer = deliveryAnswer(agent.id, id);
+    assert.equal(answer, null, "The request has no answer.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { answer };
+  });
+
+  await check("a quiet result turn stays quiet through its continuation, and a confirmed answer does not", async () => {
+    const lead = await createAgent("Quietlead");
+    const helper = await createAgent("Quiethelper");
+    const resultTurns = async (label: string, firstAnswer: string) => {
+      const since = current.events.length;
+      const result = plan({
+        steps: [],
+        answer: `The ${label} log is stored. ${plan(
+          { steps: [["Store the log", "pending"]], commands: ["store log"], answer: firstAnswer },
+          { steps: [["Store the log", "completed"]], commands: ["check log"], answer: "[[no-update]]" },
+        )}`,
+      });
+      await send(
+        lead.id,
+        `Store the ${label} log. ${plan({
+          steps: [],
+          answer: `I asked for the ${label} log.`,
+          calls: [{ tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: result } }],
+        })}`,
+      );
+      const completions = () =>
+        current.events
+          .slice(since)
+          .flatMap((event) => (event.type === "turn-completed" && event.agentId === lead.id ? [event] : []));
+      await waitFor(`the lead's ${label} turns`, () => completions().length === 3);
+      return completions().map((event) => ({ quiet: event.quiet === true, continues: event.continues === true }));
+    };
+    const notes = () => chatMessages(lead.id).filter((message) => message.id.endsWith(":answer-confirmed")).length;
+
+    const silent = await resultTurns("silent", "[[no-update]]");
+    assert.deepEqual(silent[1]?.continues, true, "The open plan step continues the result turn.");
+    assert.deepEqual(silent[2], { quiet: true, continues: false }, "The continuation of a quiet turn ends quiet.");
+    assert.equal(notes(), 0, "No confirmation line shows with no answer above it.");
+
+    const answered = await resultTurns("answered", "The answered log is stored.");
+    assert.deepEqual(answered[2], { quiet: false, continues: false }, "A confirmed answer still notifies the user.");
+    assert.equal(notes(), 1, "The confirmation line shows below the answer.");
+    assert.ok(
+      !chatMessages(lead.id).some(
+        (message) => message.author === "assistant" && message.text.includes("[[no-update]]"),
+      ),
+      "The marker is not in the chat.",
+    );
+    for (const agent of [lead, helper]) await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { silent, answered };
+  });
+
+  await check("a continuation that changes the result gives its new answer as the request's answer", async () => {
+    const agent = await createAgent("Corrector");
+    const checks = loggedChecks().length;
+    const first = '{"files":["a.ts"],"errors":1}';
+    const second = '{"files":["a.ts","b.ts"],"errors":2}';
+    const id = await send(
+      agent.id,
+      `List the files with lint errors as JSON only. ${verdicts(
+        { verdict: "continue", missing: "Check b.ts too." },
+        { verdict: "done" },
+      )} ${plan(
+        { steps: [], commands: ["biome check a.ts"], answer: first },
+        { steps: [], commands: ["biome check b.ts"], answer: second },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    assert.equal(loggedChecks().slice(checks).length, 2, "Each turn of the request gets one check.");
+    assert.equal(deliveryAnswer(agent.id, id), second, "The delivery answer is the new answer.");
+    assert.ok(
+      !chatMessages(agent.id).some((message) => message.id.endsWith(":answer-confirmed")),
+      "No confirmation line shows.",
+    );
+    const answer = deliveryAnswer(agent.id, id);
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { answer };
+  });
 
   await check("the finish check keeps a long list request going while each turn makes progress", async () => {
     const agent = await createAgent("Persistent");

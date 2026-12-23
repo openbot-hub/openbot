@@ -224,7 +224,8 @@ to another agent.
 
 The delivery can be `queued`, `starting` or `running`. Its final `status` is `completed`, `failed`,
 `interrupted` or `cancelled`. The `answer` field stays `null` until the delivery ends. It then
-contains the last answer of the turn, or `null` if there was no answer.
+contains the last answer of the turn, or `null` if there was no answer. When OpenBot continued the
+request automatically and the agent only confirmed its earlier answer, it contains that earlier answer.
 
 ```json
 {

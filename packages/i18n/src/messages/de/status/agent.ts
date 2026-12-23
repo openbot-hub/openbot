@@ -211,6 +211,7 @@ export const messages = {
   "status.agent.health.saved": "In Apple Health gespeichert",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",
+  "status.agent.answerConfirmed": "Der Agent hat seine Arbeit erneut geprüft. Die Antwort oben bleibt richtig.",
   "status.agent.planContinues": "Der Plan hat offene Schritte. Der Agent macht weiter ({current} von {limit}).",
   "status.agent.planStopped":
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",

@@ -208,6 +208,7 @@ export const messages = {
   "status.agent.health.shared": "건강 데이터를 공유했어요",
   "status.agent.health.saved": "건강 앱에 저장했어요",
   "status.agent.nextStepContinues": "에이전트가 다음 단계 전에 멈췄어요. 계속해요 ({current}/{limit}).",
+  "status.agent.answerConfirmed": "에이전트가 작업을 다시 확인했어요. 위의 답변은 그대로 맞아요.",
   "status.agent.planContinues": "계획에 남은 단계가 있어요. 에이전트가 계속해요 ({current}/{limit}).",
   "status.agent.planStopped": "계획에 남은 단계가 있는데 에이전트가 멈췄어요. 계속하려면 메시지를 보내세요.",
   "status.agent.turnStopped": "에이전트가 멈췄어요.",

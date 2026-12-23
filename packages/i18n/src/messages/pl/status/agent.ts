@@ -221,6 +221,7 @@ export const messages = {
   "status.agent.health.shared": "Dane zdrowotne udostępnione",
   "status.agent.health.saved": "Zapisano w aplikacji Zdrowie",
   "status.agent.nextStepContinues": "Agent zatrzymał się przed następnym krokiem. Kontynuuje ({current} z {limit}).",
+  "status.agent.answerConfirmed": "Agent ponownie sprawdził swoją pracę. Odpowiedź powyżej jest nadal poprawna.",
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",
   "status.agent.turnStopped": "Agent się zatrzymał.",

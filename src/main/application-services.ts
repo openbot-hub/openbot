@@ -3187,9 +3187,9 @@ export async function createApplicationServices({
   });
   await runCauseEffect(modelVisibility.load());
   const turnHistory = {
-    turnAnswer(agentId: string, turnId: string) {
-      const messages = store.database.readTurnAssistantMessages(agentId, turnId);
-      return latestTurnAnswer(messages, turnId)?.text ?? null;
+    turnAnswer(agentId: string, requestTurnId: string) {
+      const turnId = mailbox.answerTurnId(agentId, requestTurnId);
+      return latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null;
     },
   };
   const lookupDelivery = (id: string) => mailbox.getDelivery(id)?.delivery ?? null;
@@ -3310,7 +3310,9 @@ export async function createApplicationServices({
     ],
     cost: (agentId, turnId, since) => store.database.usage.readTurnTotals(agentId, turnId, since)?.costUsd ?? null,
     files: (agentId, turnId) =>
-      store.database.readTurnAssistantMessages(agentId, turnId).flatMap((message) => message.attachments ?? []),
+      store.database
+        .readTurnAssistantMessages(agentId, mailbox.answerTurnId(agentId, turnId))
+        .flatMap((message) => message.attachments ?? []),
     actions: () => ({
       agents: service,
       workflows: workflowRuntime,

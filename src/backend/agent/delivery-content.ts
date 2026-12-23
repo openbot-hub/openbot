@@ -42,7 +42,12 @@ import {
   USER_LANGUAGE_LINE,
 } from "./openbot-personality";
 import { closedQuestionsNote } from "./prompts";
-import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import {
+  quietRoutineRun,
+  ROUTINE_NO_UPDATE_MARKER,
+  ROUTINE_NO_UPDATE_TOOL,
+  ROUTINE_REPORT_FAILURE_TOOL,
+} from "./routine-quiet-runs";
 import { COMPLETE_ROUTINE_TOOL } from "./routine-tools";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
@@ -1131,15 +1136,14 @@ export function nextStepContinuationPrompt(position: ContinuationPosition, brief
     "OpenBot note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
     briefedThread
       ? `Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. ${BRIEFED_THREAD_ANSWER_LINE}`
-      : "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.",
+      : `Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, answer only ${ROUTINE_NO_UPDATE_MARKER} and end your turn.`,
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
   ].join("\n");
 }
 
-const SHOWN_ANSWER_LINE =
-  "The user already sees your last answer. Do not write it again, also not in different words. At the end, write only what this work found or changed. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong. If this work confirms your last answer, or the request is already done, tell the user in one short line that you checked again and your last answer stays correct, and end your turn.";
+const SHOWN_ANSWER_LINE = `The user already sees your last answer. Do not write it again, also not in different words. At the end, write only what this work found or changed. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong. If this work confirms your last answer, or the request is already done, answer only ${ROUTINE_NO_UPDATE_MARKER} and end your turn: OpenBot tells the user that your last answer stays correct.`;
 
 const NO_ANSWER_SHOWN_LINE =
   "Your last turn gave the user no answer, so the user has not seen what it did. At the end, give the user the result of the request. Do not write an earlier answer again. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong.";
