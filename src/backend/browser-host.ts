@@ -562,8 +562,8 @@ function cookieSentToHost(cookie: Electron.Cookie, host: string): boolean {
   return domain === host || (!cookie.hostOnly && domain.includes(".") && host.endsWith(`.${domain}`));
 }
 
-function cookieUrl(cookie: Electron.Cookie): string {
-  return `${cookie.secure ? "https" : "http"}://${(cookie.domain ?? "").replace(/^\./u, "")}${cookie.path ?? "/"}`;
+function cookieUrl(cookie: Electron.Cookie, host: string): string {
+  return `${cookie.secure ? "https" : "http"}://${host}${cookie.path ?? "/"}`;
 }
 
 function urlCarriesSecret(url: string, secret: string): boolean {
@@ -1857,17 +1857,15 @@ export class BrowserHost {
     const cookies = yield* browserCall(() => target.cookies.get({}));
     yield* Effect.forEach(
       cookies.filter((cookie) => cookieSentToHost(cookie, host)),
-      (cookie) => browserCall(() => target.cookies.remove(cookieUrl(cookie), cookie.name)),
+      (cookie) => browserCall(() => target.cookies.remove(cookieUrl(cookie, host), cookie.name)),
       { discard: true },
     );
     yield* browserCall(() => target.cookies.flushStore());
     const shown = this.#sessionTabs(target).filter(
       (other) => !other.closing && !other.contents.isDestroyed() && webPageOrigin(other.contents.getURL()) === origin,
     );
-    yield* Effect.forEach(shown, (other) => this.reload(other.id).pipe(Effect.ignore), {
-      concurrency: "unbounded",
-      discard: true,
-    });
+    for (const other of shown)
+      yield* Effect.forkIn(this.reload(other.id).pipe(Effect.ignore), other.scope, { startImmediately: true });
   }).bind(this);
 
   readonly answerPermission = Effect.fn("BrowserHost.answerPermission")(function* (

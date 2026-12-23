@@ -1036,8 +1036,9 @@ data" for an `http` or `https` tab. After a confirmation, `BrowserHost.clearSite
 profile or a private session) for the origin of the page. It clears file system, IndexedDB,
 localStorage, service workers and Cache Storage of the origin. `clearStorageData` removes only the
 cookies of the exact host, so the host also removes each cookie that the browser sends to that host,
-also one set for a parent domain (`.example.com`). Then it reloads each open tab of that session that
-shows the same origin. Other origins and other profiles keep their data. The client sends the
+also one set for a parent domain (`.example.com`). Then it starts a reload of each open tab of that
+session that shows the same origin, and does not wait for it: a tab can be busy with an agent script.
+Other origins and other profiles keep their data. The client sends the
 origin that the confirmation named. When the tab shows another origin at that time (an agent or a
 redirect moved it), the host clears nothing and answers `error.backend.browserSiteDataMoved`.
 

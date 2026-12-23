@@ -13,7 +13,7 @@ const WITH_PARENT = "state-host-parent-local-database";
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>loading</title><script>
 const cookies = document.cookie.split("; ");
-const found = ["host", "parent"].filter((name) => cookies.includes(name + "=1"));
+const found = ["host", "parent"].filter((owner) => cookies.includes("session=" + owner));
 if (localStorage.getItem("site") === "1") found.push("local");
 const open = indexedDB.open("site-db", 1);
 open.onupgradeneeded = () => open.result.createObjectStore("items");
@@ -28,8 +28,8 @@ open.onsuccess = () => {
 </script>`;
 
 const seed = (parentDomain: string | null) => `new Promise((resolve) => {
-  document.cookie = "host=1; path=/; max-age=3600";
-  ${parentDomain ? `document.cookie = "parent=1; domain=${parentDomain}; path=/; max-age=3600";` : ""}
+  document.cookie = "session=host; path=/; max-age=3600";
+  ${parentDomain ? `document.cookie = "session=parent; domain=${parentDomain}; path=/; max-age=3600";` : ""}
   localStorage.setItem("site", "1");
   const write = window.held.transaction("items", "readwrite");
   write.objectStore("items").put(1, "site");
@@ -45,6 +45,36 @@ const BLOCKED_DELETE = `new Promise((resolve) => {
     removal.onsuccess = () => resolve("deleted");
   };
 })`;
+
+async function holdTabQueue(browser: BrowserHost, tabId: string, contents: WebContents) {
+  const callId = `site-data-${crypto.randomUUID()}`;
+  const held = { ended: false };
+  const ended = runCauseEffect(
+    browser.handleDynamicTool({
+      namespace: "openbot_browser",
+      tool: "evaluate",
+      arguments: { tabId, expression: "new Promise((resolve) => { window.release = resolve; })", awaitPromise: true },
+      ownerAgentId: "smoke-bot",
+      threadId: "smoke-thread",
+      turnId: callId,
+      callId,
+    }),
+  ).then(() => {
+    held.ended = true;
+  });
+  const deadline = Date.now() + WAIT_MS;
+  while (!(await contents.executeJavaScript("typeof window.release === 'function'"))) {
+    assert(Date.now() < deadline && !held.ended, "The agent script did not start.");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return {
+    held,
+    release: async () => {
+      await contents.executeJavaScript("window.release(1); true");
+      await ended;
+    },
+  };
+}
 
 export function answerSiteData(pathname: string, response: ServerResponse): boolean {
   if (pathname !== PATH) return false;
@@ -102,13 +132,17 @@ export async function runSiteDataScenario(browser: BrowserHost, localOrigin: str
     await reloadedTitle(site, WITH_PARENT);
     cases.push("a tab that moved to another site keeps its data");
 
+    const script = await holdTabQueue(browser, sameSite.id, sameSite.contents);
     await runCauseEffect(browser.clearSiteData(site.id, origin));
+    assert(!script.held.ended, "The clear waited for an agent script in another tab of the site.");
+    cases.push("the clear does not wait for an agent script in another tab of the site");
     await waitForTitle(site.contents, EMPTY);
     cases.push("cookies of the host and its parent domain, localStorage and an open database are cleared");
+    await script.release();
     await waitForTitle(sameSite.contents, EMPTY);
     cases.push("the other tab of the site loads again without the data");
     await reloadedTitle(parentSite, HOST_ONLY);
-    cases.push("the parent domain keeps its host-only cookie and storage");
+    cases.push("the parent domain keeps its host-only cookie of the same name and its storage");
     await reloadedTitle(otherSite, HOST_ONLY);
     cases.push("another site keeps its data");
 
