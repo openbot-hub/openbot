@@ -133,6 +133,7 @@ const EXTENSION = String.raw`export default function (pi) {
   ${LOAD_NAMED_MCP_TOOLS}
   let restoreChecked = false;
   let toolsLeftByStop = [];
+  let stopRequested = false;
   let stopRestoreWait = () => {};
   const restoredTools = (ctx) => {
     const restored = new Set();
@@ -161,18 +162,26 @@ const EXTENSION = String.raw`export default function (pi) {
   };
   pi.registerCommand(${JSON.stringify(PI_STOP_RESTORE_WAIT_COMMAND)}, {
     description: "Stop the wait for the MCP tools of this session",
-    handler: async () => stopRestoreWait(),
+    handler: async () => {
+      stopRequested = true;
+      stopRestoreWait();
+    },
+  });
+  pi.on("input", () => {
+    stopRequested = false;
   });
   pi.on("before_agent_start", async (_event, ctx) => {
     if (restoreChecked || deferredMcpServers.length === 0 || typeof pi.getAllTools !== "function") return undefined;
     restoreChecked = true;
     const names = restoredTools(ctx);
     if (names.length === 0) return undefined;
-    const stop = new AbortController();
-    stopRestoreWait = () => stop.abort();
-    await restoredToolsConnected(names, stop.signal);
-    stopRestoreWait = () => {};
-    if (stop.signal.aborted) {
+    if (!stopRequested) {
+      const stop = new AbortController();
+      stopRestoreWait = () => stop.abort();
+      await restoredToolsConnected(names, stop.signal);
+      stopRestoreWait = () => {};
+    }
+    if (stopRequested) {
       restoreChecked = false;
       toolsLeftByStop = names;
       return undefined;

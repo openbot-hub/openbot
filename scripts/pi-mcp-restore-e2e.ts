@@ -19,6 +19,8 @@ const SLOW_START_MS = 2_000;
 const STOPPED_START_MS = 6_000;
 const STOP_AFTER_MS = 700;
 const STOP_LIMIT_MS = 3_000;
+const FULL_CONTEXT_TOKENS = 150_000;
+const COMPACTING = "stopped, compacting";
 const FAILED_SERVER_LIMIT_MS = 6_000;
 
 interface ChatRequest {
@@ -45,6 +47,7 @@ const brokenFlag = join(root, "broken");
 const clients: AgentClient[] = [];
 let phase = "first";
 let calledAfterRestart = false;
+let compactionStarted = () => {};
 
 const STDIO_SERVER = `
 const fs = require("node:fs");
@@ -98,6 +101,18 @@ function text(content: unknown): string {
   return content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("");
 }
 
+function usage(tokens: number): string {
+  const value = {
+    id: "chatcmpl-e2e",
+    object: "chat.completion.chunk",
+    created: 0,
+    model: "fake-coder",
+    choices: [],
+    usage: { prompt_tokens: tokens, completion_tokens: 5, total_tokens: tokens + 5 },
+  };
+  return `data: ${JSON.stringify(value)}${NL}${NL}`;
+}
+
 function reply(parsed: ChatRequest): string[] {
   const names = (parsed.tools ?? []).flatMap((tool) => tool.function?.name ?? []);
   if (names.length === 0) return answer();
@@ -123,8 +138,15 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const chunks: Buffer[] = [];
     for await (const part of request) chunks.push(Buffer.from(part));
     const body = Buffer.concat(chunks).toString("utf8");
-    const parts = reply(body ? JSON.parse(body) : {});
+    const parsed: ChatRequest = body ? JSON.parse(body) : {};
+    const parts = reply(parsed);
+    if (phase === "full context") parts.push(usage(FULL_CONTEXT_TOKENS));
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    if (phase === COMPACTING && !parsed.tools?.length) {
+      response.flushHeaders();
+      compactionStarted();
+      return;
+    }
     for (const part of parts) response.write(part);
     response.end(`data: [DONE]${NL}${NL}`);
   })().catch((error: unknown) => {
@@ -164,7 +186,10 @@ try {
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     apiKey: "sk-e2e",
     headers: [],
-    models: [{ id: "fake-coder", name: "Fake coder", contextWindow: 32_768 }],
+    models: [
+      { id: "fake-coder", name: "Fake coder", contextWindow: 400_000 },
+      { id: "small-coder", name: "Small coder", contextWindow: 60_000 },
+    ],
     harness: "pi",
   };
   const fixture: McpServerConfig = {
@@ -216,17 +241,26 @@ try {
   report.removedInSession = await sessionRecordsRemoval(join(agentDirectory, "sessions"), report.loadedTool);
   assert.equal(report.removedInSession, false, "The session records the restored tool as removed.");
 
-  const reopen = async (startMs: number) => {
+  const reopen = async (startMs: number, model = params.model) => {
     assert.ok(client.releaseThread, "The Pi client cannot release a thread.");
     await runCauseEffect(client.releaseThread(thread));
     await writeFile(slowFlag, String(startMs));
-    await runCauseEffect(client.request("thread/resume", { ...params, threadId: thread }, (value) => value));
+    await runCauseEffect(client.request("thread/resume", { ...params, model, threadId: thread }, (value) => value));
   };
-  for (const next of ["same process", "new process"]) {
-    await reopen(STOPPED_START_MS);
+  for (const next of ["same process", "new process", "compacting"]) {
+    if (next === "compacting") {
+      phase = "full context";
+      for (const long of ["x ".repeat(60_000), "More."])
+        await runTurn(client, thread, { text: long, timeoutMs: 60_000 });
+    }
+    const model = next === "compacting" ? "spark-e2e/small-coder" : params.model;
+    await reopen(STOPPED_START_MS, model);
+    const compacting = new Promise<void>((begun) => {
+      compactionStarted = begun;
+    });
     phase = `stopped, ${next}`;
-    const stoppedTurn = runTurn(client, thread, { text: "Wait for the tools.", timeoutMs: 60_000 });
-    await new Promise((wait) => setTimeout(wait, STOP_AFTER_MS));
+    const stoppedTurn = runTurn(client, thread, { model, text: "Wait for the tools.", timeoutMs: 60_000 });
+    await (next === "compacting" ? compacting : new Promise((wait) => setTimeout(wait, STOP_AFTER_MS)));
     const stoppedAt = performance.now();
     await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
     const { status } = await stoppedTurn;
@@ -236,7 +270,7 @@ try {
     assert.ok(answeredMs < STOP_LIMIT_MS, `Stop took ${answeredMs} ms while the tools were connecting.`);
     assert.equal(status, "interrupted", `The stopped turn ended as ${status}.`);
     assert.equal(modelRequests, 0, "The stopped turn sent a request to the model.");
-    if (next === "new process") await reopen(0);
+    if (next !== "same process") await reopen(0);
     phase = `after Stop, ${next}`;
     const following = await runTurn(client, thread, { text: "Say done.", timeoutMs: 60_000 });
     assert.equal(following.error, null, `The turn after Stop failed: ${following.error}`);
