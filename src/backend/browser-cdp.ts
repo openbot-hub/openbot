@@ -60,6 +60,7 @@ import {
   cssObjectMatch,
   describeTargetCandidates,
   ELEMENT_TEXT_EXPRESSION,
+  elementRules,
   fallbackRole,
   MAX_SNAPSHOT_SCANNED_NODES,
   MAX_TARGET_CANDIDATES,
@@ -4138,29 +4139,15 @@ export class BrowserCdpEngine {
         this.#callOnNode(
           send,
           backendNodeId,
-          `function(drawnOnly) {
+          `function() {
           if (this.nodeType !== 1 || !this.isConnected) return null;
-          const hides = element => {
-            if (Element.prototype.hasAttribute.call(element, 'hidden') || Element.prototype.hasAttribute.call(element, 'inert') || (!drawnOnly && String(element.getAttribute('aria-hidden')).toLowerCase() === 'true')) return true;
-            const style = getComputedStyle(element);
-            return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (!drawnOnly && style.opacity === '0');
-          };
-          const parentOf = element => {
-            if (element.parentElement) return element.parentElement;
-            const root = element.getRootNode();
-            return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? root.host : null;
-          };
-          let ancestorsShown = true;
-          for (let element = parentOf(this); element && ancestorsShown; element = parentOf(element))
-            ancestorsShown = !hides(element);
-          const visible = ancestorsShown && this.getClientRects().length > 0 && !hides(this);
-          const modal = this.ownerDocument.querySelector(':modal');
-          let reachable = !modal;
-          for (let element = this; element && !reachable; element = parentOf(element)) reachable = element === modal;
-          if (!visible && !(ancestorsShown && reachable && this.localName === 'input' && this.type === 'file' && !this.disabled)) return null;
+          ${elementRules(!drawnOnly)}
+          if (!ancestorsShown(this)) return null;
+          const visible = this.getClientRects().length > 0 && !hides(this);
+          if (!visible && (outsideModal(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
           return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, visible };
         }`,
-          [drawnOnly],
+          [],
           sessionId,
           contextId,
         ),

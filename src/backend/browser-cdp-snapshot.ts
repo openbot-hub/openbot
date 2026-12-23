@@ -108,9 +108,26 @@ const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
 
 export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
-function isFileInputNode(node: CdpResult): boolean {
-  const tag = (stringValue(node.localName) || stringValue(node.nodeName)).toLowerCase();
-  return tag === "input" && nodeAttributes(node.attributes).type?.toLowerCase() === "file";
+export function elementRules(strict: boolean): string {
+  return `const hides = node => {
+      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert') || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true')) return true;
+      const style = node.ownerDocument.defaultView?.getComputedStyle(node);
+      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
+    };
+    const parentOf = node => {
+      if (node.parentElement) return node.parentElement;
+      const root = node.getRootNode();
+      return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? root.host : null;
+    };
+    const ancestorsShown = node => {
+      for (let element = parentOf(node); element; element = parentOf(element)) if (hides(element)) return false;
+      return true;
+    };
+    const outsideModal = node => {
+      if (!node.ownerDocument.querySelector(':modal')) return false;
+      for (let element = node; element; element = parentOf(element)) if (element.matches(':modal')) return false;
+      return true;
+    };`;
 }
 
 const ACTIONABLE_ROLES = new Set([
@@ -950,7 +967,8 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                     functionDeclaration: `function() {
                       const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
-                      const hiddenFileInput = this.localName === 'input' && this.type === 'file' && !this.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+                      ${elementRules(!drawnOnly)}
+                      const hiddenFileInput = this.localName === 'input' && this.type === 'file' && hides(this);
                       return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenFileInput };
                     }`,
                     returnByValue: true,
@@ -966,11 +984,11 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const axNodes = Array.isArray(partialAxTree.nodes) ? partialAxTree.nodes.filter(isRecord) : [];
             const ax =
               axNodes.find((candidate) => numberValue(candidate.backendDOMNodeId) === backendNodeId) ?? axNodes[0];
-            if (!drawnOnly && (!ax || ax.ignored === true) && !isFileInputNode(node)) return null;
             const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
+            const hiddenFileInput = pageRead?.hiddenFileInput === true;
+            if (!drawnOnly && (!ax || ax.ignored === true) && !hiddenFileInput) return null;
             const visibleText = stringValue(pageRead?.text);
             const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
-            const hiddenFileInput = pageRead?.hiddenFileInput === true;
             const { role, name } = controlIdentity(node, ax, visibleText);
             if (!ACTIONABLE_ROLES.has(role)) return null;
             return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue, hiddenFileInput };
@@ -1020,22 +1038,7 @@ function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass:
       if (!semantic && !roles.has(explicitRole)) return false;
       return node.getClientRects().length > 0;
     };
-    const hides = node => {
-      if (node.hasAttribute('hidden') || node.hasAttribute('inert') || (${rule === "strict"} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true')) return true;
-      const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${rule === "strict"} && style.opacity === '0');
-    };
-    const parentOf = node => node.parentElement ?? (node.getRootNode()?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? node.getRootNode().host : null);
-    const ancestorsShown = node => {
-      for (let element = parentOf(node); element; element = parentOf(element)) if (hides(element)) return false;
-      return true;
-    };
-    const outsideModal = node => {
-      const modal = node.ownerDocument.querySelector(':modal');
-      if (!modal) return false;
-      for (let element = node; element; element = parentOf(element)) if (element === modal) return false;
-      return true;
-    };
+    ${elementRules(rule === "strict")}
     const limit = ${Math.max(0, limit)};
     while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
       const root = roots.shift();

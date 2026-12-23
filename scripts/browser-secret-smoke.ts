@@ -1382,8 +1382,11 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         () => false,
         () => true,
       );
-      const snapshotNames = async (body: string) => {
-        await modalContents.executeJavaScript(`document.body.innerHTML = ${JSON.stringify(body)}; true`, true);
+      const snapshotNames = async (body: string, script = "") => {
+        await modalContents.executeJavaScript(
+          `document.body.innerHTML = ${JSON.stringify(body)}; ${script}; true`,
+          true,
+        );
         const { elements } = await runCauseEffect(browser.snapshot(modalTab.id));
         return elements.map((element) => element.name);
       };
@@ -1393,6 +1396,17 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           '<input type="file" hidden aria-label="Stray"><main aria-hidden="true"><button>Main</button></main>',
         )
       ).includes("Main");
+      const ariaHiddenInputKeepsHiddenPage = (
+        await snapshotNames(
+          '<input type="file" aria-hidden="true" aria-label="Stray"><main aria-hidden="true"><button>Main</button></main>',
+        )
+      ).includes("Main");
+      const modalNames = await snapshotNames(
+        `<input type="file" aria-label="Behind"><dialog><button>First</button></dialog><dialog><button>Second</button>${upload("Top file")}</dialog>`,
+        "document.querySelectorAll('dialog').forEach((dialog) => dialog.showModal())",
+      );
+      const shownInputBehindModalHidden = modalNames.includes("Second") && !modalNames.includes("Behind");
+      const topModalUploadListed = modalNames.includes("Top file");
       const hiddenDialogUploadListed = (
         await snapshotNames(
           `<p>Page</p><div role="dialog" aria-hidden="true" style="position:fixed;inset:0">${upload("Dialog file")}</div>`,
@@ -1416,6 +1430,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           hiddenRefClickRefused &&
           inputBehindModalHidden &&
           strayInputKeepsHiddenPage &&
+          ariaHiddenInputKeepsHiddenPage &&
+          shownInputBehindModalHidden &&
+          topModalUploadListed &&
           hiddenDialogUploadListed &&
           hiddenUploadsReachPage
             ? "passed"
@@ -1436,6 +1453,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         hiddenRefClickRefused,
         inputBehindModalHidden,
         strayInputKeepsHiddenPage,
+        ariaHiddenInputKeepsHiddenPage,
+        shownInputBehindModalHidden,
+        topModalUploadListed,
         hiddenDialogUploadListed,
         uploadedNames,
       };
