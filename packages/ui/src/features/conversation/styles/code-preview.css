@@ -65,12 +65,14 @@
     white-space: nowrap;
   }
 
-  .message-code-heading:has(.message-preview-title) {
+  .message-code-heading:has(.message-preview-title),
+  .message-code-header:has(.message-preview-switch) .message-code-heading:has(.message-code-filename) {
     flex-basis: 100%;
     padding-block: var(--openbot-space-1);
   }
 
-  .message-code-heading:not(:has(.message-preview-title)) {
+  .message-code-header:has(.message-preview-switch)
+    .message-code-heading:not(:has(.message-preview-title, .message-code-filename)) {
     display: none;
   }
 

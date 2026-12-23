@@ -307,11 +307,11 @@
   unicode-bidi: plaintext;
 }
 
-:is(.message-data-table, .message-markdown-table) :is(th, td):first-child {
+.message-table-frame :is(.message-data-table, .message-markdown-table) :is(th, td):first-child {
   padding-inline-start: var(--message-block-text-inset);
 }
 
-:is(.message-data-table, .message-markdown-table) :is(th, td):last-child {
+.message-table-frame :is(.message-data-table, .message-markdown-table) :is(th, td):last-child {
   padding-inline-end: var(--message-block-text-inset);
 }
 
@@ -325,13 +325,13 @@
   border-bottom: 1px solid var(--message-block-line);
 }
 
-:is(.message-data-table, .message-markdown-table) tbody {
+.message-table-frame :is(.message-data-table, .message-markdown-table) tbody {
   position: relative;
   isolation: isolate;
   clip-path: inset(0 round var(--message-block-inner-radius));
 }
 
-:is(.message-data-table, .message-markdown-table) tbody::before {
+.message-table-frame :is(.message-data-table, .message-markdown-table) tbody::before {
   position: absolute;
   z-index: -1;
   inset: 0;
@@ -756,8 +756,9 @@
   will-change: height;
 }
 
-.message-content-resize[data-resizing="true"] {
-  overflow: visible clip;
+.ui-bubble:not(.ui-bubble-variant-ghost) .message-content-resize[data-resizing="true"] {
+  overflow: visible;
+  clip-path: inset(calc(-1 * var(--ui-bubble-padding-block)) calc(-1 * var(--ui-bubble-padding-inline)));
 }
 
 .t-stream-w {
@@ -869,6 +870,15 @@
     --message-block-text-inset: calc(var(--ui-bubble-padding-inline) - var(--message-block-inset));
     --message-block-inner-radius: calc(var(--openbot-radius-bubble) - var(--message-block-inset) - 1px);
   }
+
+  & .message-code-header {
+    padding-inline-end: var(--openbot-space-1);
+  }
+
+  & .message-data-table-actions {
+    padding-inline-end: calc(var(--message-block-inset) + var(--openbot-space-1));
+    padding-block-end: var(--openbot-space-1);
+  }
 }
 
 .ui-bubble:not(.ui-bubble-variant-ghost)
@@ -901,6 +911,10 @@
 
 .ui-bubble.message-bubble-colored.message-bubble-solid .message-code-wrap {
   --openbot-text-muted: var(--openbot-text-secondary);
+}
+
+.ui-bubble.message-bubble-colored .message-code-wrap[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--openbot-text-primary) 16%, transparent);
 }
 
 .message-code-block > :not(.message-code-header, .message-code-frame) {
