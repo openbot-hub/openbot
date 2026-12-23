@@ -1083,7 +1083,7 @@ function registerIpcHandlers({
         remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
-    ...skillIpcHandlers({ skills, pluginCatalog, getMainWindow: getDialogParent, translate: language.translate }),
+    ...skillIpcHandlers({ skills, pluginCatalog }),
     ...agentFolderIpcHandlers({
       folders: agentFolders,
       remoteServers,
@@ -1097,12 +1097,7 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...agentInstructionsIpcHandlers({ files: agentInstructions, remoteServers }),
-    ...hostedSiteIpcHandlers({
-      hostedSites,
-      remoteServers,
-      getMainWindow: getDialogParent,
-      translate: language.translate,
-    }),
+    ...hostedSiteIpcHandlers({ hostedSites, remoteServers }),
     ...githubConnectorIpcHandlers({ githubConnector, remoteServers, openExternal: openLink }),
     ...linkAccountIpcHandlers({ linkAccount }),
     ...nearWalletIpcHandlers({

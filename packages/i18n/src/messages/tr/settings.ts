@@ -897,7 +897,7 @@ export const messages = {
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
-    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex canlı ses sonu kendisi bulur.",
+    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex ve Gemini canlı ses sonu kendisi bulur.",
   "settings.voice.pause.seconds": "{seconds} sn",
   "settings.voice.pause.custom": "Özel",
   "settings.voice.pause.range": "{min} ile {max} saniye arasında bir değer girin.",
@@ -993,6 +993,10 @@ export const messages = {
   "settings.voice.live.account": "Hesap",
   "settings.voice.live.accountAutomatic": "Otomatik",
   "settings.voice.live.accountDescription": "Canlı sesin kullandığı ChatGPT hesabı. Planı sesi içeren bir hesap seçin.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Otomatik",
+  "settings.voice.live.modelDescription":
+    "Bir sonraki sesli konuşmanızda geçerli olur. Otomatik, standart modeli korur. Daha eski bir OpenBot sürümü kullanan sunucu da standart modeli kullanır.",
   "settings.voice.recognition.title": "Konuşma tanıma",
   "settings.voice.recognition.changeLabel": "Konuşma tanıma modelini değiştir",
   "settings.voice.replyVoice.title": "Yanıt sesi",
@@ -1169,6 +1173,12 @@ export const messages = {
     "{server} üzerinde bu adlara sahip ajanlar zaten var: {names}. Kopyalama her biri için ikinci bir ajan ekler. Her kopya, kendi sohbetleri, dosyaları ve bellekleri olan ayrı bir ajandır.",
   "settings.transfer.copy.duplicatesConfirm": "Yinelenenleri kopyala",
   "settings.transfer.copy.copying": "Kopyalanıyor…",
+  "settings.transfer.copy.preparing": "Ajanlar {server} üzerinde hazırlanıyor…",
+  "settings.transfer.copy.downloading": "Ajanlar {server} sunucusundan alınıyor…",
+  "settings.transfer.copy.uploading": "Ajanlar {server} sunucusuna gönderiliyor…",
+  "settings.transfer.copy.installing": "Ajanlar {server} sunucusuna ekleniyor…",
+  "settings.transfer.copy.stalled":
+    "30 saniyedir veri gelmedi. OpenBot yeniden deniyor. Sunucu yanıt vermezse kopyalama durur ve bir hata gösterir.",
   "settings.transfer.copy.done": {
     one: "{count} ajan {server} sunucusuna kopyalandı.",
     other: "{count} ajan {server} sunucusuna kopyalandı.",

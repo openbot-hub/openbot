@@ -31,6 +31,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
   "status.agent.modelSwitchedForNoLicense":
@@ -63,6 +64,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.vaultCardPayment":
+    "保存済みカード {card} で {site} に {amount} を支払います: {item}。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardFillNoAmount":
+    "保存済みカード {card} を {site} に入力します。ページに金額が表示されていません。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardUsed": "カード {card} を {site} に入力しました ({amount}): {item}",
   "status.agent.solveSecurityCheck":
     "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":
@@ -101,6 +107,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "ワークフロー {title} を実行履歴とバージョンごと削除します。実行中のステップは停止します。",
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "{agents} をチャット、ファイル、プロバイダーの履歴ごと削除します。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。元に戻せません。",
   "status.agent.nearSignatureReceived": "OpenBot が署名を受け取りました。このタブは閉じてかまいません。",
   "status.agent.nearSignatureUnknown": "OpenBot はこの署名を待っていません。OpenBot でもう一度始めてください。",
   "status.agent.nearPayment":
@@ -180,6 +188,7 @@ export const messages = {
     "メモリー: {saved} 件保存、{updated} 件更新、{forgotten} 件忘却、{notChanged} 件は別のスレッドが先に変更したため未変更。",
   "status.agent.mcpToolCall": "MCP サーバー {name} のツール {tool} を実行します。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
+  "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",
   "status.agent.apiKeyScope.agent": "このエージェントのみ",

@@ -60,6 +60,7 @@ import { createMemo, createSignal, createStore, Show } from "solid-js";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import { type LiveVoiceAccountChoice, LiveVoiceAccountRow } from "./LiveVoiceAccountRow";
+import { LiveVoiceModelRow } from "./LiveVoiceModelRow";
 import { MeetModelSetting } from "./MeetModelSetting";
 import { SpeechSettingsRows } from "./SpeechSettingsRows";
 import type { SettingsVoiceStore } from "./settings-voice-store";
@@ -718,6 +719,12 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
                 </Select>
               </ItemActions>
             </Item>
+            <LiveVoiceModelRow
+              model={speech().settings?.codexLiveModel ?? null}
+              disabled={!speech().settings?.codexLive}
+              selectMount={props.selectMount}
+              onChange={props.store.setCodexLiveModel}
+            />
             <Show when={props.liveVoiceAccount}>
               {(choice) => (
                 <LiveVoiceAccountRow

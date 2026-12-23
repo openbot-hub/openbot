@@ -55,6 +55,35 @@ trigger changed or if the due time moved. Otherwise, it uses the latest instruct
 The scheduler commits the run record before it advances or completes the trigger. After a
 restart, recovery can reuse the same run and mailbox delivery.
 
+### A busy database
+
+A write waits up to 5 seconds for `openbot.db`. When another connection holds the file for longer, the
+write fails with "database is locked". The agent and channel schedulers then keep the routine due, and
+the routine timer tries again after about 2 seconds (`src/backend/database/busy-database.ts`). A run
+that is saved but not yet in a queue stays pending and starts later as the same run, with the same
+idempotency key and the first result of its check script. A routine at its end date also waits, so its
+end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
+when the database stays busy for about 1 minute. A Test run and all other errors show at once.
+
+## A computer clock that was wrong
+
+When OpenBot starts, it records each routine time that passed while it was closed as a missed run
+(`skipMissed` in `src/backend/routine-store.ts`). If the clock is ahead at that moment, the record covers
+times that did not come yet, and it would keep the real run from starting. A missed run with a time after
+the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
+covered, but not to a time before the last change of the routine. The rule for missed runs then applies
+as usual. Runs that started, and skips that have a reason, stay.
+
+The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
+current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
+
+OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
+clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
+than 1 minute, the timer does the same check and calculates the next run of each repeating routine
+again. The timer wakes at least once a minute, so a restart is not necessary. A restored time that is more
+than 2 minutes old follows the missed run setting of the routine, the same as at a start. Both checks also
+remove the false record of a paused routine, so it does not block a run after the routine is on again.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person
@@ -81,6 +110,28 @@ preview from memory. If OpenBot restarts first, the task stays in the preview.
 The `turn-completed` event sets `quiet: true`. The desktop app then suppresses both the notification
 and the completion sound. The run marker and history remain visible. A longer answer that contains
 a marker is a report and stays visible. A Test run is never quiet.
+
+The run history shows "Nothing new" for a run that ended quiet, and for a run that its check script
+skipped. The host keeps this in the receipt `routine:quiet-run:<run ID>`, so it needs no migration, and
+lists it as `quiet` on the run. It is set only from the tool, the marker or the check script, never from
+missing text. It is not set when the run showed a result with a tool, sent a message to a teammate, or
+still waits for an event or for work that it started. A run that a usage limit stopped keeps with its
+message what it left (`outcome`), so its continued turn is judged with the earlier turns. The Team API
+sends `quiet` in the admin run history to a client with `routine-quiet-runs-v1`. A run from before this
+change, and a run that came with a server transfer, stays "Succeeded".
+
+A run that did steps and then ended with no text and no no-update signal did not report, so it is a
+failed run with a reason (`#noteRunWithoutReport`, #21359). Its delivery stays completed: the steps do
+not run again and memory changes stay. This applies to the providers in `NO_ANSWER_CHECKED_PROVIDERS`.
+The run does not fail when it shows a file, an image or a question, sends a message to a teammate, or
+waits for work that it started (`#runDeliveredOrWaits`). It also does not fail when an OpenBot tool left
+an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such as a chat-app post, an
+email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
+Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
+outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
+the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
+with no text and no signal; the run prompt tells the agent this.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -719,6 +770,11 @@ a read receipt or a new run does not count as a visit. Closing the tab keeps the
 that member's list. Other members have their own lists. When a local user joins the server,
 the host copies their visits with their read positions.
 
+A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
+thread that a member of the source opened, or that was never hidden, is in the list of every member
+after the import. Other routine threads stay hidden. A file from an older version has no `listed`
+field: the import then lists the routine threads that are not archived.
+
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
 turns, background work, queued messages and open requests to end. This includes requests to other agents.
@@ -738,8 +794,10 @@ The two-minute indication of recent use also applies. Stopping a run releases it
 without clearing other turns on the same tab.
 
 A card can show the history of an archived thread. A preview leaves the thread archived.
-Opening the thread restores it if the member has chat access. A member with view access
-can read it without restoring it. A visit by any member keeps the thread open after later
+Opening the thread from a card or in the chat restores it if the member has chat access. On the
+Threads page and from a phone notification, the archived thread opens with its message box, and the
+first message restores it. A member with view access can read it without restoring it and gets no
+message box. A visit by any member keeps the thread open after later
 runs. If the thread is older than the first page of results, the client loads older pages
 when the member selects the card. Opening an older card selects the request for that run
 in the shared routine thread.
@@ -1760,6 +1818,10 @@ cannot change as the reason, but not a way to improve it that the agent left out
 The check also sees the folder of a Codex command that did not run in the agent's workspace. Without it, a file
 that the agent wrote from inside a new folder looked like a file in the wrong place.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
+The check gets each question and form that the user answered in the request, with the option that the user
+chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
+see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
+forms, are not in this list.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
@@ -1853,6 +1915,13 @@ Before, the task stopped until the person clicked Continue (#11425). The turn di
 repeats nothing. A second empty run, or an empty turn from the person outside a channel, shows the
 error. A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
 on its card.
+A channel turn that did steps and then ends with no answer does not run again, because its steps can
+repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it
+keeps waiting (#29607). `ChannelService.answerMissing` decides it: a turn that posted a result, gave
+work to a member, changed the channel or belongs to a routine run still completes. A progress note
+after the last step also completes the task, also when only a memory, a plan update, a history read or
+a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
+the memories that the agent saved in it.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
@@ -1894,6 +1963,20 @@ import adds no answer. For the report of a failed or stopped task, or of a task 
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
 way gets the hint in its prompt.
 
+A full workflow run that an agent starts with `run_workflow` reports back in the same way (#28894).
+`Workflows` keeps the agent, the chat, the turn and the requesters in the idempotency key of the run
+(`agentRunKey`, prefix `agent:`), so the run needs no new column and the record stays after a restart. A client
+cannot make such a key: its request ID always gets the prefix `manual:`. While the run is open,
+`TurnLifecycle` starts no plan continuation for the request that started it, and the finish check of a later
+request in that chat can answer "waiting". A run that waits for an approval does not count for a later request.
+When the run ends, `AgentService.reportWorkflowRun` queues a message from the agent to itself with
+`workflowRunReport`. It is queued before the run is saved as ended, with the key
+`workflow-run-report:<runId>:<number of steps>`, so a crash between the two loses no report and sends none two
+times. The message has the title and the status but no output: the agent reads the output with
+`read_workflow_runs`, which checks the access of the requesters. A run that ends inside the tool call sends no
+report, because the tool result has the status. The report of a done run can end with `routine_no_update`, and
+a report turn starts no plan continuation. A run of only one step (`only`) sends no report.
+
 The short answer of a single task shows in the main chat at once, and its report also wakes the agent
 (#32278), because only the agent knows whether its work waited for that answer. The key
 `shown-task-report:<turnId>` marks this report. Its prompt says that the user already saw the answer.
@@ -1920,6 +2003,18 @@ Gemini (Antigravity) can write its reply and then run one more tool step before 
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
 the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
+
+A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
+as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report
+card showed only the short line. The routine prompt says that text before a tool call is hidden, but some
+models still do this. So when such a run completes with an answer, is not quiet, and has a note that is
+longer than the answer, OpenBot runs one background check (`routine-report-check.ts`). The length only
+decides whether to check. The check gets the task, the answer and the longer notes, and says if the answer
+holds the result, and which notes are the finished report. OpenBot then puts those notes, word for word,
+above the last answer in the same message (`#addHiddenRoutineReport`) and saves it before the run ends, so
+the card, the digest, a workflow step and the recovery after a restart use the same text. The last answer
+always stays, so a wrong choice only adds text. A doubt, a failure, a stop, or no answer in 30 seconds
+leaves the run as it was. `scripts/routine-hidden-report-e2e.ts` checks it.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
@@ -2163,7 +2258,11 @@ and Bash commands to the background with `backgroundTasks(toolUseId)`. It waits 
 reach Claude in order. A task keeps running after its tool call returns. Claude can answer the
 message at its next step and gets the task result later. For Bash, a separate `<openbot_steer>` block
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
-when the command has no output yet. Slash commands get no such block.
+when the command has no output yet. Claude Code reports each `backgroundTasks` move as "manually
+backgrounded by user", so the block also says that OpenBot moved the command, why the Bash result is
+wrong, and what to tell a user who asks. A note that only denies the Bash result is not sufficient:
+Claude Haiku then told users that it could not tell who moved the command. Slash commands get no such
+block.
 
 Claude Code runs a typed command only when the last text block of the message starts with `/`. For
 `/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
@@ -2344,6 +2443,30 @@ accept it deletes the agents one after the other and reports `ok` or the error f
 the sidebar or Library cleanup fails after an agent is deleted, the tool logs it and reports the
 agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
 checks these rules.
+An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
+any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
+execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). It deletes them
+after the agent record is gone, so that a failed delete keeps the agent's provider context:
+
+- An ACP session (OpenCode, the other ACP providers and custom ACP agents): `session/delete` through
+  the provider client, which it starts when it is not running.
+- A Claude transcript: `<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder, only for a
+  UUID id. It reads each project folder once for all the sessions.
+- A Pi session file: only inside `<Pi agent dir>/sessions`.
+- A Codex thread stays archived.
+
+It looks in the config dir of the shared provider and of each provider account
+(`agent/provider-session-history.ts`). When the delete fails, it deletes only the sessions whose
+records the earlier stages already removed, because a retry no longer sees them. A session that the
+provider cannot delete now (a provider that does not start, no connection, no delete support, a
+failure, or the 15-second step limit) stays. The log gives the provider and the count, not the id or
+path, and the delete does not fail for it.
+
+Released clients tell the user that provider history is not deleted, so the host keeps it for them. The
+agent `DELETE` route deletes it only when the client has `agent-delete-provider-history-v1`
+(`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
+shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
+the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the
@@ -2391,6 +2514,14 @@ them with `chatBackdropBubbles` while that page shows and sets them in
 `BackdropBubbles` context of `@openbot/ui`. They replace the chat color of the reader's own bubbles
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
+
+The result of `html_render` has a `link`, such as `[Title](chat-page:<id>)`. When the final answer of
+the same turn has this link alone on a line, the desktop app, the web client and the phone draw the
+page there, and the page has no row of its own (`@openbot/contracts/chat-page-links`). The position
+comes only from the reply text, so the stored messages and the Team API do not change. A client that
+does not know the link, a link in a list or a quote, and a link in an agent note show the title, and
+the page stays above the reply. The report of a task in the main chat gets the IDs of the copied
+pages. A turn that answers an external chat app gets no link.
 
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
 and in the web client, a button on the page opens it as a file tab of the side panel too. The router

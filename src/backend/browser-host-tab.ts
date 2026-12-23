@@ -40,6 +40,7 @@ export interface BrowserHostTab {
   secretShown?: boolean;
   keptSecrets?: readonly string[] | undefined;
   filledCard?: boolean;
+  chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
   privateSession?: Session;

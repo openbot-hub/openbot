@@ -33,6 +33,8 @@ export const messages = {
     "Periksa daftar situs. Jika situs tidak ada, biarkan OpenBot tetap berjalan dan coba lagi di komputer atau server yang sama dengan file dan pengaturan yang sama. Unggahan dapat dilanjutkan. Unggahan yang belum selesai dapat memakai slot hingga {minutes} menit tanpa muncul di daftar. Situs lain dapat memakai slot itu lebih cepat. {reason}",
   "error.site.hiddenUploadLimit":
     "Unggahan yang belum selesai memakai slot hingga {minutes} menit dan tidak ada di daftar situs. Untuk menyelesaikannya, terbitkan lagi file yang sama. {reason}",
+  "error.site.notListedHere":
+    "Server ini tidak menemukan situs ini. Situs mungkin milik server lain atau akun OpenBot lain, sudah kedaluwarsa, atau dihapus. Minta agen di server yang memublikasikannya, atau publikasikan situs baru dengan alamat baru.",
   "error.site.serverLimit": {
     other:
       "Server ini telah mencapai batas {count} situs aktif. Untuk memublikasikan situs lain, hapus satu situs atau gunakan server cloud dengan paket yang menyediakan lebih banyak situs.",

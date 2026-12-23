@@ -966,7 +966,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatycznie",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
-    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex sam rozpoznaje koniec.",
+    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex i Gemini sam rozpoznaje koniec.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Własna",
   "settings.voice.pause.range": "Wpisz czas od {min} do {max} sekund.",
@@ -1064,6 +1064,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automatycznie",
   "settings.voice.live.accountDescription":
     "Konto ChatGPT, którego używa głos na żywo. Wybierz konto, którego plan obejmuje głos.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Automatyczny",
+  "settings.voice.live.modelDescription":
+    "Dotyczy następnej rozmowy głosowej. Opcja Automatyczny zachowuje model standardowy. Serwer ze starszą wersją OpenBot też używa modelu standardowego.",
   "settings.voice.recognition.title": "Rozpoznawanie mowy",
   "settings.voice.recognition.changeLabel": "Zmień model rozpoznawania mowy",
   "settings.voice.replyVoice.title": "Głos odpowiedzi",
@@ -1253,6 +1257,12 @@ export const messages = {
     "{server} ma już agentów o tych nazwach: {names}. Kopiowanie doda drugiego agenta dla każdego z nich. Każda kopia to osobny agent z własnymi czatami, plikami i wspomnieniami.",
   "settings.transfer.copy.duplicatesConfirm": "Kopiuj duplikaty",
   "settings.transfer.copy.copying": "Kopiowanie…",
+  "settings.transfer.copy.preparing": "Przygotowywanie agentów na {server}…",
+  "settings.transfer.copy.downloading": "Odbieranie agentów z {server}…",
+  "settings.transfer.copy.uploading": "Wysyłanie agentów do {server}…",
+  "settings.transfer.copy.installing": "Dodawanie agentów do {server}…",
+  "settings.transfer.copy.stalled":
+    "Od 30 sekund nie dotarły żadne dane. OpenBot próbuje ponownie. Jeśli serwer nie odpowie, kopiowanie zatrzyma się i pokaże błąd.",
   "settings.transfer.copy.done": {
     one: "Skopiowano {count} agenta na {server}.",
     few: "Skopiowano {count} agentów na {server}.",

@@ -901,7 +901,7 @@ export const messages = {
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
-    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex מזהה את הסוף בעצמו.",
+    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex ושל Gemini מזהה את הסוף בעצמו.",
   "settings.voice.pause.seconds": "{seconds} שנ'",
   "settings.voice.pause.custom": "מותאם אישית",
   "settings.voice.pause.range": "יש להזין ערך בין {min} ל־{max} שניות.",
@@ -995,6 +995,10 @@ export const messages = {
   "settings.voice.live.account": "חשבון",
   "settings.voice.live.accountAutomatic": "אוטומטי",
   "settings.voice.live.accountDescription": "חשבון ChatGPT שבו משתמש הקול החי. יש לבחור חשבון שהמינוי שלו כולל קול.",
+  "settings.voice.live.model": "מודל",
+  "settings.voice.live.modelAutomatic": "אוטומטי",
+  "settings.voice.live.modelDescription":
+    "חל על השיחה הקולית הבאה שלכם. במצב אוטומטי נשאר המודל הרגיל. גם שרת עם גרסה ישנה יותר של OpenBot משתמש במודל הרגיל.",
   "settings.voice.server.section": "שרת קול",
   "settings.voice.server.title": "שרת תואם OpenAI",
   "settings.voice.server.notSetUp": "לא הוגדר",
@@ -1015,6 +1019,7 @@ export const messages = {
   "settings.voice.server.route.speechModel": "מודל תשובות מוקראות",
   "settings.voice.server.route.voice": "קול",
   "settings.voice.server.route.missing": "לא קיים בשרת הזה",
+  "settings.voice.server.route.other": "מודלים אחרים בשרת הזה",
   "settings.voice.server.connect": "חיבור",
   "settings.voice.server.connecting": "מתחבר…",
   "settings.voice.server.probeFailed": "לא ניתן להתחבר לשרת הקול.",
@@ -1187,6 +1192,12 @@ export const messages = {
     "ב-{server} כבר יש סוכנים בשמות האלה: {names}. ההעתקה מוסיפה סוכן שני לכל אחד מהם. כל עותק הוא סוכן נפרד עם צ'אטים, קבצים וזיכרונות משלו.",
   "settings.transfer.copy.duplicatesConfirm": "העתקת כפילויות",
   "settings.transfer.copy.copying": "מעתיק…",
+  "settings.transfer.copy.preparing": "מכין את הסוכנים ב-{server}…",
+  "settings.transfer.copy.downloading": "מקבל את הסוכנים מ-{server}…",
+  "settings.transfer.copy.uploading": "שולח את הסוכנים ל-{server}…",
+  "settings.transfer.copy.installing": "מוסיף את הסוכנים ל-{server}…",
+  "settings.transfer.copy.stalled":
+    "לא הגיעו נתונים במשך 30 שניות. OpenBot מנסה שוב. אם השרת לא עונה, ההעתקה נעצרת ומציגה שגיאה.",
   "settings.transfer.copy.done": {
     one: "סוכן אחד הועתק אל {server}.",
     two: "שני סוכנים הועתקו אל {server}.",

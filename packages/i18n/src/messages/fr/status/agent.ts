@@ -35,6 +35,7 @@ export const messages = {
     "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
   "status.agent.modelSwitchedForError": "Erreur du fournisseur. Passage à {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",
   "status.agent.modelSwitchedForNoLicense":
@@ -66,6 +67,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturer la fenêtre {name} et envoyer l’image au modèle de l’agent.",
   "status.agent.screenCaptureRegion":
     "Capturer la zone de l’écran à {x}, {y}, {width} × {height} points et envoyer l’image au modèle de l’agent.",
+  "status.agent.vaultCardPayment":
+    "Payer {amount} à {site} avec la carte enregistrée {card} : {item}. Après votre approbation, les agents peuvent utiliser cette carte sur ce site dans les limites de la carte. Retirez le site dans Réglages du serveur > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Remplir la carte enregistrée {card} sur {site}. La page n’affiche aucun montant. Après votre approbation, les agents peuvent utiliser cette carte sur ce site dans les limites de la carte. Retirez le site dans Réglages du serveur > Vault.",
+  "status.agent.vaultCardUsed": "Carte {card} remplie sur {site} pour {amount} : {item}",
   "status.agent.solveSecurityCheck":
     "Autoriser cet agent à résoudre les contrôles de sécurité (CAPTCHA) de {site}. Après votre accord, il le fera aussi dans les tâches et routines suivantes. Pour l’arrêter, supprimez le souvenir de {site} dans les réglages de l’agent. Refusez pour résoudre ce contrôle vous-même.",
   "status.agent.reportProblem":
@@ -105,6 +111,8 @@ export const messages = {
     "Supprimer le workflow {title} avec ses exécutions et ses versions. Ses étapes en cours s'arrêtent.",
   "status.agent.deleteAgents":
     "Supprimer {agents} avec leurs discussions et leurs fichiers. Cette action est irréversible.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Supprimer {agents} avec leurs discussions, leurs fichiers et l’historique du fournisseur. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester. Cette action est irréversible.",
   "status.agent.nearSignatureReceived": "OpenBot a reçu la signature. Vous pouvez fermer cet onglet.",
   "status.agent.nearSignatureUnknown": "OpenBot n’attend pas cette signature. Recommencez depuis OpenBot.",
   "status.agent.nearPayment":
@@ -188,6 +196,7 @@ export const messages = {
     "Souvenirs : {saved} enregistrés, {updated} mis à jour, {forgotten} oubliés, {notChanged} non modifiés, car un autre fil les a modifiés avant.",
   "status.agent.mcpToolCall": "Exécuter l’outil {tool} du serveur MCP {name}.",
   "status.agent.uiBlockClosedByMessage": "Fermé par un nouveau message",
+  "status.agent.emailClosedByMessage": "L'e-mail n'a pas été envoyé. Fermé par un nouveau message.",
   "status.agent.apiKeyScope.label": "Enregistrer pour",
   "status.agent.apiKeyScope.vault": "Tous les agents (Vault)",
   "status.agent.apiKeyScope.agent": "Cet agent seulement",

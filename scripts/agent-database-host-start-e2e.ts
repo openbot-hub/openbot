@@ -59,9 +59,12 @@ interface Report {
   twoProfiles?: { refusedForOtherProfile: string; afterDelete: string };
   deadlines?: Awaited<ReturnType<typeof checkDeadlines>>;
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
+  unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
+  failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
   failure?: string;
 }
 
+const OWNERS_UNREAD = "The owners could not be read.";
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-database-host-start-e2e-"));
 const report: Report = { passed: false };
 const children: ChildProcess[] = [];
@@ -162,6 +165,73 @@ async function checkTwoProfiles(home: string) {
       profile.tables.dispose();
       profile.store.database.close();
     }
+  }
+}
+
+class UnreadOwnersSupervisor extends AgentDatabaseSupervisor {
+  refusesOwners = false;
+
+  override send(...[request]: Parameters<AgentDatabaseSupervisor["send"]>) {
+    if (
+      this.refusesOwners &&
+      request.kind === "statement" &&
+      request.sql.startsWith("SELECT table_name, owner_agent_id")
+    )
+      return Effect.succeed<AgentDatabaseOutcome>({ ok: false, failure: { kind: "busy", message: OWNERS_UNREAD } });
+    return super.send(request);
+  }
+}
+
+async function checkUnreadOwners() {
+  const supervisor = new UnreadOwnersSupervisor({
+    spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+  });
+  const tables = new AgentTables({ sharedRoot: join(root, "unread-owners"), agentExists: () => true, supervisor });
+  try {
+    for (const name of ["kept_remove", "kept_drop"]) {
+      const created = await Effect.runPromise(tables.execute("A", `CREATE TABLE ${name} (id INTEGER PRIMARY KEY)`, []));
+      assert.ok(created.ok);
+    }
+    supervisor.refusesOwners = true;
+    const refused = {
+      remove: await Effect.runPromise(tables.remove("B", "kept_remove")),
+      drop: await Effect.runPromise(tables.execute("B", "DROP TABLE kept_drop", [])),
+      list: await Effect.runPromise(tables.list()),
+    };
+    supervisor.refusesOwners = false;
+    const listed = await Effect.runPromise(tables.list());
+    assert.ok(listed.ok);
+    const kept = listed.value.map((table) => `${table.name}:${table.ownerAgentId}`).sort();
+    assert.deepEqual(kept, ["kept_drop:A", "kept_remove:A"], "a table was removed while its owner could not be read");
+    for (const [call, result] of Object.entries(refused))
+      assert.ok(!result.ok && result.message === OWNERS_UNREAD, `${call} did not report the failed owner read`);
+    const removed = await Effect.runPromise(tables.remove("A", "kept_remove"));
+    assert.ok(removed.ok, "the owner could not remove its table after the owners were readable again");
+    return { refused: Object.keys(refused), kept };
+  } finally {
+    tables.dispose();
+  }
+}
+
+async function checkFailedProvision() {
+  const sharedRoot = join(root, "blocked-root");
+  await writeFile(sharedRoot, "");
+  const tables = new AgentTables({
+    sharedRoot,
+    agentExists: () => true,
+    supervisor: new AgentDatabaseSupervisor({
+      spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+    }),
+  });
+  const create = () => Effect.runPromise(tables.execute("A", "CREATE TABLE later (id INTEGER PRIMARY KEY)", []));
+  try {
+    await assert.rejects(create());
+    await rm(sharedRoot);
+    const created = await create();
+    assert.ok(created.ok, "the shared tables stayed unavailable after the folder was repaired");
+    return { afterRepair: "ok" };
+  } finally {
+    tables.dispose();
   }
 }
 
@@ -585,6 +655,8 @@ try {
     report.concurrentCatalog = { createdOwner: added.ownerAgentId, afterRemoval: after.length };
     report.deletedOwner = await checkDeletedOwner(tables, deletedAgents);
     report.twoProfiles = await checkTwoProfiles(join(root, "profiles"));
+    report.unreadOwners = await checkUnreadOwners();
+    report.failedProvision = await checkFailedProvision();
   } finally {
     tables.dispose();
   }

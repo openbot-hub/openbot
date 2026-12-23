@@ -115,7 +115,8 @@ again after the purge (#8017). A normal reload, a reload from `evaluate`, or ope
 can go through the worker and refuse the fill again. Cookies, localStorage and
 IndexedDB stay, because clearing them signs the user out and deletes offline data. So a site whose
 own code runs a stored value as code is not protected, as from any other script that the site
-loads. The same rules apply to `fill_card`. A login matches by 1Password's autofill rule, on the registrable domain
+loads. The same rules apply to `fill_card`, and
+[card payments](browser.md#card-payments) describes its approval and limits. A login matches by 1Password's autofill rule, on the registrable domain
 with private suffixes such as `github.io` counted. Agents and providers never receive the token, a
 password or a code.
 
@@ -200,7 +201,10 @@ the CLI data. The phone shows the connector with no action.
 
 The GitHub connector is built in and has no SQLite row. `src/main/github-connector-service.ts` signs
 in to the `openbotgit` GitHub App with the device flow, which needs only the public Client ID, and keeps
-the tokens in `openbot-github-connector-v1.json`, encrypted with `safeStorage`. While it is
+the tokens in `openbot-github-connector-v1.json`, encrypted with `safeStorage`. GitHub accepts each
+refresh token one time. For a token that was already used, it answers `incorrect_client_credentials`,
+not `bad_refresh_token`, so both answers to a renewal end the connection and show Reconnect. At quit, a
+renewal that already started can finish and save its new tokens. While it is
 connected, `McpGateway.enabled()` adds the `openbot-github` server (`api.githubcopilot.com/mcp/`),
 and `mcpAuthorization()` gives it a fresh bearer at each hand-off. An enabled server that the user added
 with the name `github` wins. For `gh` and `git`, the service writes the token to

@@ -265,4 +265,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "要移除 {name} 嗎？",
   "customProvider.list.confirmDescription":
     "它的 API 金鑰會被丟棄，它的模型會從選擇器中消失，使用其中任一模型的助手會改用預設模型。",
+  "customProvider.unreadable.unnamed": "未命名的端點",
+  "customProvider.unreadable.summary": "無法讀取：{names}",
+  "customProvider.unreadable.description":
+    "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
+  "customProvider.unreadable.confirmDescription": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
 } as const satisfies PartialTranslation<typeof source>;

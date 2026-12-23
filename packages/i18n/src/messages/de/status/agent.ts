@@ -35,6 +35,7 @@ export const messages = {
     "Übersprungen: Die letzte Ausführung wartet auf den Start des Anbieters",
   "status.agent.routineSkippedUsageLimit": "Übersprungen: Nutzungslimit erreicht",
   "status.agent.modelSwitchedForError": "Anbieterfehler. Zu {model} gewechselt.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
   "status.agent.modelSwitchedForNoLicense":
@@ -68,6 +69,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Das Fenster {name} aufnehmen und das Bild an das Modell des Agenten senden.",
   "status.agent.screenCaptureRegion":
     "Den Bildschirmbereich bei {x}, {y}, {width} × {height} Punkten aufnehmen und das Bild an das Modell des Agenten senden.",
+  "status.agent.vaultCardPayment":
+    "Bezahle {amount} an {site} mit der gespeicherten Karte {card}: {item}. Nach deiner Genehmigung können Agenten diese Karte auf dieser Website innerhalb der Kartenlimits verwenden. Entferne die Website unter Servereinstellungen > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Gespeicherte Karte {card} auf {site} ausfüllen. Die Seite zeigt keinen Betrag. Nach deiner Genehmigung können Agenten diese Karte auf dieser Website innerhalb der Kartenlimits verwenden. Entferne die Website unter Servereinstellungen > Vault.",
+  "status.agent.vaultCardUsed": "Karte {card} auf {site} für {amount} ausgefüllt: {item}",
   "status.agent.solveSecurityCheck":
     "Diesen Agenten die Sicherheitsprüfungen (CAPTCHAs) von {site} lösen lassen. Nach deiner Zustimmung macht er das auch in späteren Aufgaben und Routinen. Um das zu beenden, lösche die Erinnerung für {site} in den Einstellungen des Agenten. Lehne ab, um diese Prüfung selbst zu lösen.",
   "status.agent.reportProblem":
@@ -106,6 +112,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "Den Workflow {title} mit seinen Ausführungen und Versionen löschen. Seine offenen Schritte werden beendet.",
   "status.agent.deleteAgents": "{agents} mit ihren Chats und Dateien löschen. Das lässt sich nicht rückgängig machen.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "{agents} mit ihren Chats, Dateien und dem Anbieterverlauf löschen. Codex archiviert seine Chats nur, und ein Teil des Anbieterverlaufs kann bleiben. Das lässt sich nicht rückgängig machen.",
   "status.agent.nearSignatureReceived": "OpenBot hat die Signatur erhalten. Du kannst diesen Tab schließen.",
   "status.agent.nearSignatureUnknown": "OpenBot wartet nicht auf diese Signatur. Starte sie in OpenBot erneut.",
   "status.agent.nearPayment": "{amount} {symbol} aus der Krypto-Wallet an {recipient} zahlen, für {domain}: {reason}",
@@ -187,6 +195,7 @@ export const messages = {
     "Erinnerungen: {saved} gespeichert, {updated} aktualisiert, {forgotten} vergessen, {notChanged} nicht geändert, weil ein anderer Thread sie zuerst geändert hat.",
   "status.agent.mcpToolCall": "Das Tool {tool} des MCP-Servers {name} ausführen.",
   "status.agent.uiBlockClosedByMessage": "Durch neue Nachricht geschlossen",
+  "status.agent.emailClosedByMessage": "Die E-Mail wurde nicht gesendet. Durch neue Nachricht geschlossen.",
   "status.agent.apiKeyScope.label": "Speichern für",
   "status.agent.apiKeyScope.vault": "Alle Agenten (Vault)",
   "status.agent.apiKeyScope.agent": "Nur dieser Agent",

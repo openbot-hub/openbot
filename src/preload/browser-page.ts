@@ -2,6 +2,11 @@ import { contextBridge } from "electron";
 
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 
+interface OpenFilePickerOptions {
+  multiple?: boolean;
+  types?: { accept?: Record<string, string | string[]> }[];
+}
+
 function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
@@ -191,6 +196,94 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     target.addEventListener("DOMContentLoaded", restoreAfterFrameSetup, { capture: true, once: true });
   };
 
+  const readsTopDocument = (target: typeof globalThis): boolean => {
+    try {
+      return Boolean(target.top?.document);
+    } catch {
+      return false;
+    }
+  };
+
+  const acceptedFileTypes = (options: OpenFilePickerOptions | null | undefined): string =>
+    (options?.types ?? [])
+      .flatMap((type) => Object.entries(type.accept ?? {}).flat(2))
+      .filter((type) => type !== "*/*")
+      .join(",");
+
+  const pickedFileHandle = (target: typeof globalThis, file: File): FileSystemFileHandle => {
+    const refuseWrite = () =>
+      target.Promise.reject(
+        new target.DOMException(
+          "The request is not allowed by the user agent or the platform in the current context.",
+          "NotAllowedError",
+        ),
+      );
+    const permission = (descriptor?: { mode?: string }) =>
+      target.Promise.resolve(descriptor?.mode === "readwrite" ? "denied" : "granted");
+    const handle: FileSystemFileHandle = Object.create(target.FileSystemFileHandle.prototype);
+    const methods = {
+      getFile: () => target.Promise.resolve(file),
+      createWritable: refuseWrite,
+      isSameEntry: (other: unknown) => target.Promise.resolve(other === handle),
+      queryPermission: permission,
+      requestPermission: permission,
+    };
+    for (const [name, method] of Object.entries(methods)) natives.set(method, name);
+    for (const [key, value] of Object.entries({ kind: "file", name: file.name, ...methods })) {
+      Object.defineProperty(handle, key, { value, enumerable: true, configurable: true });
+    }
+    return handle;
+  };
+
+  const openFileInputs = new Set<HTMLInputElement>();
+  const pickFilesWithFileInput = (target: typeof globalThis): void => {
+    const descriptor = Object.getOwnPropertyDescriptor(target, "showOpenFilePicker");
+    if (!descriptor || typeof descriptor.value !== "function") return;
+    const native: (options?: OpenFilePickerOptions | null) => Promise<FileSystemFileHandle[]> = descriptor.value;
+    const fileInput = (options: OpenFilePickerOptions | null | undefined): HTMLInputElement | null => {
+      try {
+        const input = target.document.createElement("input");
+        input.type = "file";
+        input.multiple = Boolean(options?.multiple);
+        input.accept = acceptedFileTypes(options);
+        return input;
+      } catch {
+        return null;
+      }
+    };
+    const picker = nativeProxy(target, native, (method, self: unknown, args: [OpenFilePickerOptions?]) => {
+      const permitted = target.navigator.userActivation.isActive && readsTopDocument(target);
+      const input = permitted && (self === undefined || self === target) ? fileInput(args[0]) : null;
+      if (!input) {
+        try {
+          return method.apply(self, args);
+        } catch (error) {
+          removeTrapFrame(error);
+          throw error;
+        }
+      }
+      return new target.Promise<FileSystemFileHandle[]>((resolve, reject) => {
+        openFileInputs.add(input);
+        input.addEventListener("change", () => {
+          openFileInputs.delete(input);
+          resolve(Array.from(input.files ?? [], (file) => pickedFileHandle(target, file)));
+        });
+        input.addEventListener("cancel", () => {
+          openFileInputs.delete(input);
+          reject(
+            new target.DOMException(
+              "Failed to execute 'showOpenFilePicker' on 'Window': The user aborted a request.",
+              "AbortError",
+            ),
+          );
+        });
+        input.click();
+      });
+    });
+    natives.set(picker, "showOpenFilePicker");
+    Object.defineProperty(target, "showOpenFilePicker", { ...descriptor, value: picker });
+  };
+
   const debugVendor = 0x9245; // WEBGL_debug_renderer_info.UNMASKED_VENDOR_WEBGL
   const debugRenderer = 0x9246; // WEBGL_debug_renderer_info.UNMASKED_RENDERER_WEBGL
   const laptopGpu = {
@@ -316,6 +409,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
+    pickFilesWithFileInput(target);
     if (onLinux) replaceSoftwareGpuName(target);
 
     const chrome = existing ?? {};

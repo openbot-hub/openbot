@@ -39,6 +39,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",
   "status.agent.modelSwitchedForNoLicense":
@@ -70,8 +71,11 @@ export const messages = {
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureWindow": "จับภาพหน้าต่าง {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureRegion": "จับภาพพื้นที่หน้าจอที่ {x}, {y} ขนาด {width} × {height} จุด และส่งภาพไปยังโมเดลของเอเจนต์",
-  "status.agent.vaultCardFill":
-    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หลังจากคุณอนุมัติ เอเจนต์จะกรอกบัตรนี้บนเว็บไซต์นี้ได้โดยไม่ต้องขออนุมัติ นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardPayment":
+    "จ่าย {amount} ให้ {site} ด้วยบัตรที่บันทึกไว้ {card}: {item} หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardFillNoAmount":
+    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หน้านี้ไม่แสดงจำนวนเงิน หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardUsed": "กรอกบัตร {card} บน {site} สำหรับ {amount} แล้ว: {item}",
   "status.agent.solveSecurityCheck":
     "อนุญาตให้เอเจนต์นี้แก้การตรวจสอบความปลอดภัย (CAPTCHA) ของ {site} เมื่อคุณอนุมัติแล้ว เอเจนต์จะทำเช่นนี้ในงานและงานประจำครั้งต่อไปด้วย หากต้องการหยุด ให้ลบความจำของ {site} ในการตั้งค่าเอเจนต์ ปฏิเสธเพื่อแก้การตรวจสอบนี้ด้วยตัวเอง",
   "status.agent.reportProblem": "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอปและข้อมูลระบบของคุณ โดยไม่แสดงชื่อของคุณ",
@@ -107,6 +111,8 @@ export const messages = {
   "status.agent.feedbackSending": "กำลังส่งความคิดเห็นของคุณถึงทีม OpenBot…",
   "status.agent.workflowDelete": "ลบเวิร์กโฟลว์ {title} พร้อมการรันและเวอร์ชันทั้งหมด ขั้นตอนที่เปิดอยู่จะหยุด",
   "status.agent.deleteAgents": "ลบ {agents} พร้อมแชทและไฟล์ทั้งหมด ย้อนกลับไม่ได้",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "ลบ {agents} พร้อมแชท ไฟล์ และประวัติของผู้ให้บริการ Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่ ย้อนกลับไม่ได้",
   "status.agent.vaultCardFillFrames": "ช่องข้อมูลบัตรอยู่ในเฟรมจาก {origins}",
   "status.agent.linkCardFill":
     "กรอกบัตร Link แบบใช้ครั้งเดียว {card} บน {site} คุณอนุมัติการชำระเงินนี้ใน Link สำหรับ {merchant} แล้ว",
@@ -191,6 +197,7 @@ export const messages = {
   "status.agent.mcpToolCall": "รันเครื่องมือ {tool} ของเซิร์ฟเวอร์ MCP {name}",
   "status.agent.mcpSignInRequested": "เซิร์ฟเวอร์ MCP {name} ต้องลงชื่อเข้าใช้ ลงชื่อเข้าใช้ได้ที่ มาร์เก็ตเพลส, แอป, {name}",
   "status.agent.uiBlockClosedByMessage": "ปิดเนื่องจากมีข้อความใหม่",
+  "status.agent.emailClosedByMessage": "ยังไม่ได้ส่งอีเมล ปิดเนื่องจากมีข้อความใหม่",
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",

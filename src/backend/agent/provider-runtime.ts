@@ -63,6 +63,7 @@ import {
   cliSpawnTarget,
   forgetLoginPath,
   forgetWindowsLookups,
+  isCompleteCodex,
   isVersion,
   isWindowsBlockedCopy,
   loginShellUnread,
@@ -159,6 +160,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./provider-diagnostics";
+import type { SessionHistoryEnvironment } from "./provider-session-history";
 import {
   isProviderTimeout,
   orNewSavedSignIn,
@@ -254,6 +256,16 @@ function fromAnotherDevice(provider: AgentProvider, atHost: boolean): boolean {
 }
 const START_FAILURE_LIMIT = 3;
 const STABLE_RUN_MS = 2 * 60_000;
+const REPORTED_MCP_FAILURES_LIMIT = 500;
+
+function mcpFailureReportKey(
+  provider: AgentProvider,
+  server: string,
+  kind: string,
+  conversation: string | null,
+): string {
+  return [provider, server, kind, ...(conversation ? [conversation] : [])].join("\u0000");
+}
 
 function sameMajorVersion(copy: string, installed: string): boolean {
   return isVersion(copy) && isVersion(installed) && copy.split(".")[0] === installed.split(".")[0];
@@ -272,6 +284,14 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
     reason === sourceText("error.provider.geminiSettingsUnreadable") ||
     reason === sourceText("error.provider.geminiAccountSettingsUnreadable") ||
     reason === sourceText("error.provider.grokDefaultModelNotAllowed")
+  );
+}
+
+function keepsStartReason(reason: string | null | undefined): reason is string {
+  return (
+    reason === sourceText("error.provider.opencodeLocalServiceBlocked") ||
+    reason === sourceText("error.provider.geminiModelsVerifyAccount") ||
+    reason === sourceText("error.provider.geminiModelsAccountRefused")
   );
 }
 function codexServiceUnreachableFailure(failure: ProviderOperationFailed): ProviderOperationFailed {
@@ -400,6 +420,7 @@ export interface ProviderHooks {
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
+  poolSignInText?(agent: AgentSummary): string | null;
   onProvidersUnready?(): void;
   captureConfigRevision(): number;
   endpointsPending?(harness: CustomProviderHarness): boolean;
@@ -456,6 +477,7 @@ export class ProviderRuntime implements ProviderPort {
   >();
   readonly #accounts = new Map<AgentProvider, AccountReadResult["account"]>();
   readonly #providerStarts = new Map<AgentProvider, Deferred.Deferred<void, ProviderOperationFailed>>();
+  #firstLaunchStart: { provider: AgentProvider; ended: Deferred.Deferred<void> } | null = null;
   #launchStartsPending = false;
   readonly #providerConnectionCommands = new Map<AgentProvider, Deferred.Deferred<void, ProviderOperationFailed>>();
   readonly #replacingCli = new Set<AgentProvider>();
@@ -930,7 +952,7 @@ export class ProviderRuntime implements ProviderPort {
         preferInstalled,
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
-      if (unchanged) return unchanged;
+      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
       this.#wakeClis.delete(provider);
       const { cli, passedOver } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
@@ -1778,12 +1800,22 @@ export class ProviderRuntime implements ProviderPort {
     });
     const exit = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
-        if (first)
+        if (first) {
+          const ended = Deferred.makeUnsafe<void>();
+          this.#firstLaunchStart = { provider: first, ended };
           yield* this.#connect(
             "starting",
             [first],
             othersFollow ? { othersFollow, refreshRuntimeInBackground: true, skipReadyHook: true } : {},
+          ).pipe(
+            Effect.ensuring(
+              Effect.suspend(() => {
+                this.#firstLaunchStart = null;
+                return Deferred.succeed(ended, undefined);
+              }),
+            ),
           );
+        }
         starting = others.filter((provider) => !this.#clients.has(provider) && !this.#providerStarts.has(provider));
         for (const provider of starting) this.#providerStarts.set(provider, completion);
         yield* this.#connect("starting", starting, {
@@ -2147,9 +2179,11 @@ export class ProviderRuntime implements ProviderPort {
           .pipe(toProviderOperationFailed);
         return this.status();
       case "acp-authenticate": {
+        const row = this.#status.providers?.find((status) => status.id === provider);
+        const accountRefused = row?.message === sourceText("error.provider.geminiModelsAccountRefused");
         const fresh =
           provider === "antigravity" &&
-          this.#status.providers?.find((row) => row.id === provider)?.state === "available" &&
+          (row?.state === "available" || accountRefused) &&
           !this.#credentials.apiKey("antigravity");
         if (fresh && this.#hooks.isProviderBusy(provider)) {
           return yield* new ProviderOperationFailed({
@@ -2727,6 +2761,15 @@ export class ProviderRuntime implements ProviderPort {
     return count > 0 ? openCodeSignInMessage(count) : null;
   }
 
+  readonly waitForProviderStart = Effect.fn("ProviderRuntime.waitForProviderStart")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.#firstLaunchStart?.provider === provider) yield* Deferred.await(this.#firstLaunchStart.ended);
+    const start = this.#providerStarts.get(provider);
+    if (start) yield* Deferred.await(start).pipe(Effect.ignore);
+  }).bind(this);
+
   readonly reloadCustomProviderConfig = Effect.fn("ProviderRuntime.reloadCustomProviderConfig")(function* (
     this: ProviderRuntime,
     harness: CustomProviderHarness,
@@ -3196,6 +3239,15 @@ export class ProviderRuntime implements ProviderPort {
     return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
   }
 
+  sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[] {
+    const shared: SessionHistoryEnvironment = {
+      ...process.env,
+      ...(isProviderEnvironmentProvider(provider) ? (this.#credentials.providerEnvironment?.(provider) ?? {}) : {}),
+    };
+    const accounts = this.#providerAccounts?.homeEnvironments(provider) ?? [];
+    return [shared, ...accounts.map((home) => ({ ...shared, ...home }))];
+  }
+
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {
     return this.#compactionModes.get(providerForAgent(agent));
   }
@@ -3290,7 +3342,9 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.ensureProvider(provider);
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
-        cause: new ProviderSignInError({ message: this.#ownSignedOutMessage(provider) }),
+        cause: new ProviderSignInError({
+          message: this.#hooks.poolSignInText?.(agent) ?? this.#ownSignedOutMessage(provider),
+        }),
       });
     for (;;) {
       yield* this.#awaitConfinedStart(agent.id);
@@ -4916,8 +4970,8 @@ export class ProviderRuntime implements ProviderPort {
 
   #reportMcpStartupStatus(client: AgentClient, params: unknown): void {
     const key = getString(params, "name");
-    if (getString(params, "status") !== "failed" || !key) return;
-    const message = shortenDiagnostic(this.#redactMcp(getString(params, "error") ?? ""));
+    const status = getString(params, "status");
+    if ((status !== "failed" && status !== "ready") || !key) return;
     const rows = this.#credentials.mcpServers();
     const config =
       rows.find((row) => key === `openbot_${providerMcpServerName(row.name)}`) ??
@@ -4925,6 +4979,13 @@ export class ProviderRuntime implements ProviderPort {
       rows.find((row) => key === row.name);
     const builtIn = config?.id === COMPUTER_USE_MCP_SERVER_ID || config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID;
     const server = config && !builtIn ? config.name : null;
+    const threadId = getString(params, "threadId");
+    const conversation = threadId && this.#conversation.isChatSession(threadId) ? threadId : null;
+    if (status === "ready") {
+      if (server && conversation) this.#forgetMcpServerFailures(client.provider, server, conversation);
+      return;
+    }
+    const message = shortenDiagnostic(this.#redactMcp(getString(params, "error") ?? ""));
     stderrLogger.warn("A provider reported an MCP server failure.", {
       provider: client.provider,
       server: server ?? config?.id ?? null,
@@ -4941,7 +5002,12 @@ export class ProviderRuntime implements ProviderPort {
       getString(params, "failureReason") === "reauthenticationRequired" ||
       isMcpSignInDiagnostic(message) ||
       this.#mcpAwaitsSignIn?.(config) === true;
-    this.#reportMcpServerFailure(client.provider, server, message, signIn);
+    this.#reportMcpServerFailure(client.provider, server, message, signIn, signIn ? null : conversation);
+  }
+
+  #forgetMcpServerFailures(provider: AgentProvider, server: string, conversation: string): void {
+    for (const kind of Object.keys(MCP_PROVIDER_FAILURE_TEXT))
+      this.#reportedMcpFailures.delete(mcpFailureReportKey(provider, server, kind, conversation));
   }
 
   #handleExit(client: AgentClient, exit: Error): void {
@@ -5071,7 +5137,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #startStoppedMessage(provider: AgentProvider, reason?: string | null): string {
     if (this.#startWaitsForUser.has(provider) && userMustFixStart(reason)) return reason;
-    if (reason === sourceText("error.provider.opencodeLocalServiceBlocked")) return reason;
+    if (keepsStartReason(reason)) return reason;
     return sourceText("error.provider.startPaused", { provider: providerLabel(provider) });
   }
 
@@ -5447,11 +5513,16 @@ export class ProviderRuntime implements ProviderPort {
     server: string,
     message: string,
     signIn = isMcpSignInDiagnostic(message),
+    conversation: string | null = null,
   ): void {
     const kind = signIn ? "sign_in" : mcpProviderFailureKind(message);
-    const key = [provider, server, kind].join("\u0000");
+    const key = mcpFailureReportKey(provider, server, kind, conversation);
     if (this.#reportedMcpFailures.has(key)) return;
     this.#reportedMcpFailures.add(key);
+    if (this.#reportedMcpFailures.size > REPORTED_MCP_FAILURES_LIMIT) {
+      const [oldest] = this.#reportedMcpFailures;
+      if (oldest !== undefined) this.#reportedMcpFailures.delete(oldest);
+    }
     const text = sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: providerLabel(provider), name: server });
     if (kind === "sign_in" && this.#reportMcpSignIn) this.#reportMcpSignIn(provider, server, text);
     else this.#emitError("mcp_server_not_started", text);

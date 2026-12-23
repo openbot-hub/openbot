@@ -526,11 +526,16 @@ try {
         { name: "danger button", spec: dangerSpec, admin: ["delete"] },
         { name: "danger card", spec: { ...confirmSpec, danger: true }, admin: ["send"] },
         { name: "second confirmation", spec: ownerOnlySpec, admin: ["yes"] },
-        { name: "Gmail send", spec: plain, confirmed: { actionId: "send", run }, admin: ["send", "send-always"] },
+        {
+          name: "Gmail send",
+          spec: plain,
+          confirmed: { sendsEmail: true, actionId: "send", run },
+          admin: ["send", "send-always"],
+        },
         {
           name: "team mailbox send",
           spec: plain,
-          confirmed: { actionId: "send", members: true, run, alternative },
+          confirmed: { sendsEmail: true, actionId: "send", members: true, run, alternative },
           admin: ["send-always"],
         },
         { name: "quick replies", spec: repliesSpec, admin: [] },
@@ -801,6 +806,41 @@ try {
     assert.equal(message.uiBlock?.state.status, "closed");
     assert.equal(message.uiBlock?.state.outcome, "Closed by a new message");
     return message.uiBlock?.state;
+  });
+
+  await step("a chat message closes a question card with a reason, and the person's X does not (#29326)", async () => {
+    const closedQuestion = async (turnId: string, close: (id: number) => unknown) => {
+      const id = nextRequest++;
+      const questions = [
+        {
+          id: "send",
+          header: "Send",
+          question: "Send the report?",
+          options: [
+            { label: "Yes", description: "" },
+            { label: "No", description: "" },
+          ],
+        },
+      ];
+      const request = { id, method: "item/tool/call", params: { threadId: THREAD, turnId, arguments: { questions } } };
+      registry.surfaceDynamicPrompt(client, request);
+      await close(id);
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
+      return message?.questionPrompt?.resolution;
+    };
+    const closed = {
+      byMessage: await closedQuestion("turn-29326-message", () =>
+        registry.releaseForUserMessage("agent-1", THREAD, "turn-29326-message"),
+      ),
+      byPerson: await closedQuestion("turn-29326-person", (id) => answer(id, {}, OWNER)),
+      byTurnEnd: await closedQuestion("turn-29326-end", () => registry.clearForTurn(THREAD, "turn-29326-end", true)),
+    };
+    assert.deepEqual(closed, {
+      byMessage: { status: "cancelled", closedBy: "message" },
+      byPerson: { status: "cancelled" },
+      byTurnEnd: { status: "expired" },
+    });
+    return closed;
   });
 
   await step("a member's message keeps an owner-only card open for the owner (#29282)", async () => {

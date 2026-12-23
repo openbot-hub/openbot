@@ -29,6 +29,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "已跳過：上一次執行在等待供應商啟動",
   "status.agent.routineSkippedUsageLimit": "已跳過：已達到使用額度上限",
   "status.agent.modelSwitchedForError": "供應商出錯。已切換到 {model}。",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} 結束本輪對話時沒有給出回答。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的額度已用完。已切換到 {model}。要再次使用它，請新增額度，然後選擇它。",
   "status.agent.modelSwitchedForNoLicense":
@@ -57,8 +58,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "擷取視窗 {name}，並把圖片傳送給該助手的模型。",
   "status.agent.screenCaptureRegion":
     "擷取位於 {x}, {y}、大小為 {width} × {height} 點的螢幕區域，並把圖片傳送給該助手的模型。",
-  "status.agent.vaultCardFill":
-    "在 {site} 上填寫已儲存的銀行卡 {card}。你批准後，助手可以在此網站上填寫此卡而無需再次批准。可在「伺服器設定 > 保險庫」中移除該網站。",
+  "status.agent.vaultCardPayment":
+    "使用已儲存的銀行卡 {card} 向 {site} 支付 {amount}：{item}。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
+  "status.agent.vaultCardFillNoAmount":
+    "在 {site} 上填寫已儲存的銀行卡 {card}。頁面未顯示金額。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
+  "status.agent.vaultCardUsed": "已在 {site} 上填寫銀行卡 {card}，金額 {amount}：{item}",
   "status.agent.solveSecurityCheck":
     "允許此助手完成 {site} 的安全驗證（CAPTCHA）。批准後，它在以後的任務和自動化任務中也會這樣做。要停止，請在助手的設定中刪除 {site} 的記憶。如果想自己完成此驗證，請拒絕。",
   "status.agent.reportProblem": "這會成為一個公開的 GitHub issue，附帶應用版本和你的系統資訊。不會顯示你的名字。",
@@ -94,6 +98,8 @@ export const messages = {
   "status.agent.feedbackSending": "正在將你的回饋傳送給 OpenBot 團隊…",
   "status.agent.workflowDelete": "刪除工作流 {title} 及其執行記錄和版本。其未完成的步驟會停止。",
   "status.agent.deleteAgents": "刪除 {agents} 及其聊天和檔案。此操作無法撤銷。",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "刪除 {agents} 及其聊天、檔案和供應商的歷史記錄。Codex 只會歸檔其聊天，供應商的部分歷史記錄可能仍會保留。此操作無法撤銷。",
   "status.agent.vaultCardFillFrames": "卡片欄位位於來自 {origins} 的框架中。",
   "status.agent.nearSignatureReceived": "OpenBot 已收到簽名。你可以關閉此分頁。",
   "status.agent.nearSignatureUnknown": "OpenBot 沒有在等待此簽名。請在 OpenBot 中重新開始。",
@@ -177,6 +183,7 @@ export const messages = {
   "status.agent.mcpToolCall": "執行 MCP 伺服器 {name} 的工具 {tool}。",
   "status.agent.mcpSignInRequested": "MCP 伺服器 {name} 需要登入。請在 市場、應用、{name} 中登入。",
   "status.agent.uiBlockClosedByMessage": "因新訊息而關閉",
+  "status.agent.emailClosedByMessage": "郵件未傳送。因新訊息而關閉。",
   "status.agent.vaultAdded": "已存入保險庫：{name}",
   "status.agent.vaultUpdated": "保險庫中已更改：{name}",
   "status.agent.vaultDeleted": "已從保險庫中移除：{name}",

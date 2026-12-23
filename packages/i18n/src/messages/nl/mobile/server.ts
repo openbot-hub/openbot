@@ -349,12 +349,12 @@ export const messages = {
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archiveren",
   "mobile.server.threads.reopen": "Herstellen",
-  "mobile.server.threads.closedNote": "Deze thread is gearchiveerd. Herstel hem om een bericht te sturen.",
   "mobile.server.threads.queued": "Berichten die in deze thread wachten",
   "mobile.server.threads.failedTitle": "De thread is mislukt",
   "mobile.server.threads.failedBody": "De aanbieder gaf geen reden. Stuur een bericht om het opnieuw te proberen.",
   "mobile.server.threads.messagePlaceholder": "Bericht aan de thread",
   "mobile.server.threads.continuePlaceholder": "Thread voortzetten",
+  "mobile.server.threads.restorePlaceholder": "Stuur een bericht om deze thread te herstellen",
   "mobile.server.threads.notFound": "Deze thread staat niet meer op de server.",
   "mobile.server.threads.error.start": "Kan de thread niet starten.",
   "mobile.server.threads.error.send": "Kan het bericht niet naar de thread sturen.",
@@ -815,6 +815,15 @@ export const messages = {
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
+  "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
+  "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",
+  "mobile.server.vault.cardLimitDay": "Limiet per dag (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Voer een bedrag hoger dan 0 in, zoals 50 of 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Dit is meer dan de daglimiet.",
+  "mobile.server.vault.cardSpent": "{spent} van {limit} vandaag",
+  "mobile.server.vault.cardAsks": "Agents vragen het vóór elke betaling",
+  "mobile.server.vault.fillSitesFooter":
+    "Agents vragen het de eigenaar voordat ze deze kaart op een andere site gebruiken.",
   "mobile.server.route.connectors": "Connectors",
   "mobile.server.connectors.unavailable":
     "Maak verbinding met deze server als eigenaar of beheerder om de connectors te beheren.",
@@ -1318,6 +1327,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Account toevoegen met code",
   "mobile.server.providers.addAccountWithKey": "Account toevoegen met API-sleutel",
   "mobile.server.providers.accountFailedTitle": "Kan het account niet wijzigen",
+  "mobile.server.providers.accountSignInAgain": "Opnieuw inloggen",
   "mobile.server.providers.accountSignInWithCode": "Inloggen met code",
   "mobile.server.providers.accountsKeyHint":
     "Elke agent gebruikt één account. Kies het in de instellingen van de agent. Een nieuw account heeft een API-sleutel van dat account nodig.",
@@ -1466,6 +1476,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Kan de runtime niet verwijderen",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kan de installatie niet annuleren",
   "mobile.server.customProviders.removeFailedTitle": "Kan het endpoint niet verwijderen",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint zonder naam",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
   "mobile.server.mcp.unsupported": "Werk OpenBot bij op deze server om de MCP-servers hier te beheren.",
   "mobile.server.mcp.accessUnsupported": "Werk OpenBot bij op deze server om te kiezen wie de MCP-servers krijgt.",
   "mobile.server.mcp.loading": "MCP-servers laden…",
@@ -2051,6 +2066,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Werk de dashboardkaart ‘{title}’ (ID {id}) bij met actuele gegevens.",
   "mobile.server.dashboard.changeFailed": "De wijziging aan het dashboard is niet opgeslagen.",
   "mobile.server.dashboard.tryAgain": "Probeer het opnieuw.",
+  "mobile.server.dashboard.dataTable": "Datatabel",
+  "mobile.server.dashboard.pageStatic":
+    "Getoond zonder scripts en externe inhoud, omdat externe inhoud uit staat op deze server.",
+  "mobile.server.dashboard.quote": "Citeren",
   "mobile.server.providers.updateAllFailedTitle": "Sommige updates zijn niet gestart",
   "mobile.server.route.googleApps": "Google-apps",
   "mobile.server.googleApps.unsupported":

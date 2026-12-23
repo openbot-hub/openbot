@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { app, BrowserWindow, type WebContents, webContents } from "electron";
+import { BrowserPageLoadFailure } from "../src/backend/browser-effects";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
@@ -32,8 +33,23 @@ const ENDLESS_SCRIPT = `setTimeout(() => {
 }, 0); true`;
 
 const looping = Promise.withResolvers<void>();
+const heldResponses: ServerResponse[] = [];
 const server = createServer((request, response) => {
   if (request.url === "/looping") looping.resolve();
+  if (request.url?.startsWith("/held-")) {
+    heldResponses.push(response);
+    return;
+  }
+  if (request.url === "/redirecting") {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><title>redirecting</title><script>location.replace("/held-page")</script>`);
+    return;
+  }
+  if (request.url?.startsWith("/slow")) {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><title>${request.url}</title><p>shown</p><img src="/held-picture${request.url}">`);
+    return;
+  }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   response.end(`<!doctype html><meta charset="utf-8"><title>${request.url}</title><p>${request.url}</p>`);
 });
@@ -117,6 +133,50 @@ async function main(): Promise<void> {
     await runCauseEffect(host.snapshot(tab.id));
     recordCases("tab-works-after-silent-page");
 
+    phase("slow-pages");
+    const typed = await runCauseEffect(host.open(page("typed"), "thread-a", "agent-a"));
+    const reloaded = await runCauseEffect(host.open(page("before-reload"), "thread-a", "agent-a"));
+    const reloadedContents = pageContents(page("before-reload"));
+    await reloadedContents.executeJavaScript(`history.replaceState(null, "", "/slow-reload"); true`);
+    const outcome = (work: Promise<void>) =>
+      work.then(
+        () => null,
+        (error: unknown) => error,
+      );
+    const [typedFailure, reloadFailure, redirectFailure] = await Promise.all([
+      outcome(runCauseEffect(host.loadUrl(typed.id, page("slow-typed")))),
+      outcome(runCauseEffect(host.reload(reloaded.id))),
+      outcome(runCauseEffect(host.loadUrl(tab.id, page("redirecting")))),
+    ]);
+    const slow = pageContents(page("slow-typed"));
+    assert.equal(typedFailure, null, `A page that shows its text failed: ${String(typedFailure)}`);
+    assert.equal(await slow.mainFrame.executeJavaScript("document.body.innerText.trim()"), "shown");
+    assert(slow.isLoading(), "The host stopped the page while a picture was still loading.");
+    recordCases("typed-address-keeps-a-slow-page-that-opened");
+
+    assert(reloadFailure instanceof Error, "The reload of a slow page ended with no failure.");
+    assert(!(reloadFailure instanceof BrowserPageLoadFailure), "A slow page that opened counts as not opened.");
+    recordCases("slow-page-is-not-a-page-that-did-not-open");
+
+    assert(
+      redirectFailure instanceof BrowserPageLoadFailure,
+      `A redirect to an address that never answers gave: ${String(redirectFailure)}`,
+    );
+    recordCases("redirect-that-never-answers-is-a-page-that-did-not-open");
+
+    for (const response of heldResponses) response.end();
+    server.closeAllConnections();
+
+    phase("refused-page");
+    const refused = createServer();
+    const refusedPort = await listenOnLoopback(refused);
+    await new Promise<void>((resolve) => refused.close(() => resolve()));
+    const refusedFailure = await outcome(
+      runCauseEffect(host.loadUrl(tab.id, `http://127.0.0.1:${refusedPort}/refused`)),
+    );
+    assert(refusedFailure instanceof BrowserPageLoadFailure, `A refused page gave: ${String(refusedFailure)}`);
+    recordCases("refused-page-is-a-page-that-did-not-open");
+
     await writeFixtureReport(reportPath, {
       status: "passed",
       runId,
@@ -130,7 +190,7 @@ async function main(): Promise<void> {
       longestStallMs,
       cases,
       scope:
-        "Owned hidden native process, temporary profile, and a loopback page with an endless script. BrowserHost loads another page in the same tab. No provider calls, no agent service, no Team API transport.",
+        "Owned hidden native process, temporary profile, and a loopback page with an endless script. BrowserHost loads another page in the same tab. A slow page has a picture that the server never sends, and a refused page has a closed port. No provider calls, no agent service, no Team API transport.",
     });
   } catch (error) {
     await writeFixtureReport(reportPath, {

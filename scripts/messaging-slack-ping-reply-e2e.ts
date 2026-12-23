@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
 import { Effect, Scope } from "effect";
@@ -18,6 +20,7 @@ import type {
   MessagingIngress,
   TransportSink,
 } from "../src/backend/messaging/messaging-types";
+import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
 import { slackInboundMessage } from "../src/backend/messaging/slack/slack-events";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
@@ -125,6 +128,8 @@ function posted(method: string, text: string): string {
   return ts();
 }
 let sink: TransportSink | null = null;
+let heldPost: Promise<void> | null = null;
+let agentEvent: ((event: AgentEvent) => void) | null = null;
 
 const adapter: MessagingAdapter = {
   platform: "slack",
@@ -136,7 +141,13 @@ const adapter: MessagingAdapter = {
       appId: "A-ping-e2e",
       missingScopes: [],
     }),
-  post: (_target, body) => Effect.sync(() => posted("post", body.text)),
+  post: (_target, body) =>
+    Effect.gen(function* () {
+      const messageId = posted("post", body.text);
+      const held = heldPost;
+      if (held) yield* Effect.promise(() => held);
+      return messageId;
+    }),
   edit: (_target, id, body) =>
     Effect.sync(() => {
       calls.push({ method: "edit", text: body.text });
@@ -225,7 +236,12 @@ const messaging = new MessagingService({
     listAgents: () => agents.listAgents(),
     respondToApproval: (input) => agents.respondToApproval(input),
     approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-    onEvent: () => () => {},
+    onEvent: (listener) => {
+      agentEvent = listener;
+      return () => {
+        agentEvent = null;
+      };
+    },
     createAgentProfile: (input) => agents.createAgentProfile(input),
     createMemory: (input) => agents.createMemory(input),
     ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
@@ -303,6 +319,112 @@ try {
       calls.find((call) => call.method === "postAnswer" && call.text === answer),
     );
     return { working, answer };
+  });
+
+  await step("an approval answered on the host while its Slack post is on the way shows as answered", async () => {
+    const link = agents.messaging.store.links(orchestrator.agentId)[0];
+    assert.ok(link && agentEvent);
+    const release = Promise.withResolvers<void>();
+    heldPost = release.promise;
+    const command = "ls held-approval";
+    const answered = sourceTranslateFor("pt")("status.messaging.answeredOnHost");
+    try {
+      agentEvent({
+        type: "approval",
+        approval: {
+          requestId: "held-approval",
+          agentId: link.agentId,
+          threadId: link.threadId,
+          turnId: "held-turn",
+          kind: "command",
+          command,
+          cwd: null,
+          reason: null,
+          grantRoot: null,
+          permissions: null,
+        },
+      });
+      await waitFor("the approval post", () =>
+        calls.find((call) => call.method === "post" && call.text?.includes(command)),
+      );
+      agentEvent({
+        type: "agent-input-resolved",
+        agentId: link.agentId,
+        requestId: "held-approval",
+        kind: "approval",
+      });
+    } finally {
+      heldPost = null;
+      release.resolve();
+    }
+    const edits = () => calls.filter((call) => call.method === "edit" && call.text?.includes(command));
+    await waitFor("the edit that removes the buttons", () => edits()[0]);
+    assert.equal(edits().length, 1);
+    assert.ok(edits()[0]?.text?.endsWith(answered));
+    return { answered };
+  });
+
+  await step("a long Slack thread gives its first message and its newest messages as context", async () => {
+    const root = "1700000000.000100";
+    const at = (index: number) => `${1_700_000_000 + index}.000100`;
+    const thread = Array.from({ length: 451 }, (_, index) => ({
+      ts: at(index),
+      user: OTHER,
+      text: `message ${index}`,
+    }));
+    const requests: { oldest: string | null; cursor: string | null }[] = [];
+    let limitedAfterFirstPage = false;
+    const server = createServer(async (request, response) => {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const params = new URLSearchParams(body);
+      const send = (value: unknown) => response.end(JSON.stringify(value));
+      response.setHeader("content-type", "application/json");
+      if (request.url === "/api/users.info") return send({ ok: true, user: { profile: { display_name: "Tom" } } });
+      assert.equal(request.url, "/api/conversations.replies");
+      const cursor = params.get("cursor");
+      requests.push({ oldest: params.get("oldest"), cursor });
+      if (cursor && limitedAfterFirstPage) {
+        response.writeHead(429, { "retry-after": "60" });
+        return send({ ok: false, error: "ratelimited" });
+      }
+      const oldest = Number(params.get("oldest") ?? "0");
+      const latest = Number(params.get("latest"));
+      const range = thread.filter(
+        (message) => message.ts !== root && Number(message.ts) > oldest && Number(message.ts) < latest,
+      );
+      const start = Number(cursor ?? "0");
+      const end = start + Number(params.get("limit"));
+      return send({
+        ok: true,
+        messages: [thread[0], ...range.slice(start, end)],
+        has_more: end < range.length,
+        response_metadata: { next_cursor: end < range.length ? String(end) : "" },
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address === "object");
+      const slack = slackDriver({ origin: `http://127.0.0.1:${address.port}` }).createAdapter(
+        { botToken: "fake-bot-token-for-history-e2e" },
+        { connectionId: "history", rateLimited: () => {} },
+      );
+      const read = async (after: string | null) =>
+        (await runCauseEffect(slack.history(CHANNEL, root, after, at(450)))).map((entry) => entry.text);
+      const all = await read(null);
+      assert.equal(all.length, 100);
+      assert.deepEqual([all[0], all[1], all.at(-1)], ["message 0", "message 351", "message 449"]);
+      const later = await read(at(200));
+      assert.equal(later.length, 100);
+      assert.deepEqual([later[0], later.at(-1)], ["message 350", "message 449"]);
+      limitedAfterFirstPage = true;
+      const limited = await read(null);
+      assert.deepEqual([limited[0], limited.at(-1)], ["message 0", "message 200"]);
+      return { requests, first: all[0], newest: all.at(-1), withRateLimit: limited.at(-1) };
+    } finally {
+      server.close();
+    }
   });
 
   await step("a post with a live mention records the person; other posts record nobody", async () => {

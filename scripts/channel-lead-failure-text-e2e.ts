@@ -273,7 +273,7 @@ const CASES = [
   {
     name: "content blocked",
     text: "ROUTE-FAIL cause:content_blocked",
-    shown: sourceText("error.backend.channelLeadBlocked"),
+    shown: sourceText("error.backend.channelLeadSafetyBlocked"),
   },
   {
     name: "empty answer",

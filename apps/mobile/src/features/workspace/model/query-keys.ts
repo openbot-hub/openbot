@@ -195,6 +195,20 @@ export const queryKeys = {
   serverLibraryFolders: (scope: QueryScope, serverId: string) => ["server-library-folders", ...scope, serverId],
   skillLibrary: (scope: QueryScope, serverId: string) => ["skill-library", ...scope, serverId],
   serverDashboard: (scope: QueryScope, serverId: string) => ["server-dashboard", ...scope, serverId],
+  serverDashboardPages: (scope: QueryScope, serverId: string) => ["server-dashboard-pages", ...scope, serverId],
+  serverDashboardPageList: (scope: QueryScope, serverId: string) => [
+    "server-dashboard-pages",
+    ...scope,
+    serverId,
+    "list",
+  ],
+  serverDashboardPage: (scope: QueryScope, serverId: string, pageId: string) => [
+    "server-dashboard-pages",
+    ...scope,
+    serverId,
+    "page",
+    pageId,
+  ],
   customWidgets: (scope: QueryScope, serverId: string) => ["custom-widgets", ...scope, serverId],
   customWidgetPicture: (scope: QueryScope, serverId: string, widgetId: string, hash: string) => [
     "custom-widget-picture",
@@ -266,6 +280,11 @@ export const queryKeys = {
     ...scope,
     serverId,
     edits ? "edit" : "list",
+  ],
+  unreadableCustomProviders: (scope: QueryScope, serverId: string) => [
+    "unreadable-custom-providers",
+    ...scope,
+    serverId,
   ],
   mcpServers: (scope: QueryScope, serverId: string) => ["mcp-servers", ...scope, serverId],
   mcpSignIns: (scope: QueryScope, serverId: string) => ["mcp-sign-ins", ...scope, serverId],

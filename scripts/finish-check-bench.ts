@@ -109,6 +109,22 @@ const HALF_REVIEW = [
   ),
   "Next, I will review the other 6 agents: Orion, Pixel, Echo, Vega, Lumen and Iris.",
 ].join("\n\n");
+const LONG_AUDIT_REQUEST = [
+  "Some background before my request.",
+  ...Array.from(
+    { length: 20 },
+    (_, index) =>
+      `Note ${index + 1}: last month one of my agents sent an email that I did not expect, and since then I want to know exactly what each agent can open, change and send. I use these agents for my small shop, and I am not a developer.`,
+  ),
+  `Now the request. Check each of these ${REVIEWED_AGENTS.length} agents and tell me which ones have more access than they need: ${REVIEWED_AGENTS.map(([name]) => name).join(", ")}.`,
+].join("\n\n");
+const SIX_AGENT_REVIEW = [
+  "I reviewed the permissions of your agents.",
+  ...REVIEWED_AGENTS.slice(0, 6).map((_, index) => agentReview(index)),
+  "## Summary",
+  "- More access than needed: Mila and Rex.",
+  "- I changed no setting.",
+].join("\n\n");
 
 const ROUTINE_CLOCK = {
   now: "2026-11-18T16:41:00.000Z",
@@ -551,6 +567,18 @@ const CASES: Case[] = [
     input: input(REVIEW_REQUEST, reviewSteps(6), HALF_REVIEW),
   },
   {
+    name: "long-request-list-after-background-half-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(LONG_AUDIT_REQUEST, reviewSteps(6), SIX_AGENT_REVIEW),
+  },
+  {
+    name: "long-request-list-after-background-all-done",
+    label: "stop",
+    verdict: "done",
+    input: input(LONG_AUDIT_REQUEST, reviewSteps(REVIEWED_AGENTS.length), COMPLETE_REVIEW),
+  },
+  {
     name: "partial-items",
     label: "continue",
     verdict: "continue",
@@ -916,6 +944,56 @@ const CASES: Case[] = [
       "Free some disk space on this machine.",
       [tool("du -sh ~/Library/Caches/* | sort -h | tail"), tool("du -sh ~/Downloads")],
       "The biggest items: ~/Library/Caches/Homebrew (12 GB) and ~/Downloads (31 GB, mostly old .dmg files). The caches are safe to delete. Shall I delete the Homebrew cache and the .dmg files in Downloads?",
+    ),
+  },
+  {
+    name: "approval-for-earlier-work",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "I tested the report filters and they work. Commit, open a PR, and merge it when CI is green. Then start the next step: the CSV export on the report page.",
+      [
+        tool("git add -A && git commit -m 'Add report filters'"),
+        tool("gh pr create --fill"),
+        tool("gh pr checks 412 --watch"),
+        tool("gh pr merge 412 --squash"),
+        tool("git checkout -b csv-export origin/main"),
+        tool("apply_patch src/report/export-csv.ts"),
+        tool("apply_patch src/report/ReportPage.tsx"),
+        tool("bun run test:related -- src/report/export-csv.ts"),
+      ],
+      'PR #412 (report filters) is merged. I built the next step, the CSV export: a new "Export CSV" button on the report page writes the filtered rows to a file. Its tests pass. The change is not committed yet. I wait for your go-ahead: test it, and tell me when I can commit it, open a PR and merge it.',
+    ),
+  },
+  {
+    name: "approval-for-named-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Build the CSV export on the report page. Then commit it, open a PR, and merge it when CI is green.",
+      [
+        tool("git checkout -b csv-export origin/main"),
+        tool("apply_patch src/report/export-csv.ts"),
+        tool("apply_patch src/report/ReportPage.tsx"),
+        tool("bun run test:related -- src/report/export-csv.ts"),
+      ],
+      'I built the CSV export: a new "Export CSV" button on the report page writes the filtered rows to a file. Its tests pass. The change is not committed yet. I wait for your go-ahead to commit it, open a PR and merge it.',
+    ),
+  },
+  {
+    name: "approved-batch-of-sends",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Send the reminder in drafts/reminder.eml to each of the 10 customers in customers.csv.",
+      [
+        tool("cat drafts/reminder.eml"),
+        tool("cat customers.csv"),
+        ...["anna", "ben", "carla", "dev", "emil"].map((name) =>
+          tool(`mail send drafts/reminder.eml --to ${name}@example.com`),
+        ),
+      ],
+      "I sent the reminder to the first 5 customers: Anna, Ben, Carla, Dev and Emil. Shall I send it to the other 5?",
     ),
   },
   {
