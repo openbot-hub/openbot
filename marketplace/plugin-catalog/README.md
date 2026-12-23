@@ -276,6 +276,35 @@ registration and the S256 challenge method.
   In the MCP servers settings, select **Sign out** on the TryPost server. Select **Sign in**
   and choose the workspace that contains the posts and channels.
 
+## Upload-Post
+
+The listing connects to Upload-Post's own MCP server at `https://mcp.upload-post.com/mcp`
+(<https://docs.upload-post.com/guides/mcp-server-integration>). Its source is public under the MIT
+license (<https://github.com/Upload-Post/upload-post-mcp>). It answers 401 with a `Bearer`
+challenge. The protected-resource metadata names `https://mcp.upload-post.com`, which has dynamic
+client registration with S256, so the user signs in through the browser.
+
+The same address also takes the API key from API Keys in Upload-Post as
+`Authorization: ApiKey <key>`, so the listing keeps a key flow as a second way in. The Free plan
+includes API access, but it does not publish to TikTok.
+
+`upload_video`, `upload_photos`, `upload_text` and `upload_document` publish immediately when the
+call has no `scheduledDate` and no `addToQueue`. Such a call first returns a preview with the status
+`confirmation_required` and sends nothing. The post goes out when the agent calls the tool again
+with `confirmed: true`. The server cannot check that the user saw the preview, so the permission
+mode of the agent still decides if OpenBot asks the user. A post with a date or in the queue needs
+no confirmation, and `cancel_scheduled` cancels it before it goes out
+(<https://docs.upload-post.com/guides/mcp-tool-permissions>).
+
+Troubleshooting:
+
+- The server answers 401 with `invalid_api_key`: the key is wrong or was revoked. Copy a current key
+  from API Keys in Upload-Post and connect the app again, or sign in instead.
+- An upload cannot find a file on the computer: the hosted server does not read local paths. Give
+  the agent a public https link, or let it send the file with `create_media_upload` and
+  `complete_media_upload`.
+- A network is not connected: `get_connect_link` gives the link where the user connects it.
+
 ## Adobe Analytics
 
 The listing connects to Adobe's own MCP server at `https://aa-mcp.adobe.io/mcp`

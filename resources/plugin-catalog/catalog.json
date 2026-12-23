@@ -321,6 +321,12 @@
       "detailSha256": "36585a592a36d0cf39eaad48eb5f297dbaed2d54cfa62e08af0c47e998dafb54"
     },
     {
+      "slug": "upload-post",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "19445d623d25db8c4bfdf46e88940d259be39b53a0526e313e1419ad29335ee9"
+    },
+    {
       "slug": "composio",
       "version": "1.2.1",
       "featured": false,
