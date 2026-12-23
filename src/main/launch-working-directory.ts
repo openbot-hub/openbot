@@ -1,5 +1,6 @@
 import { accessSync, constants } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
+import type { CommandLine } from "electron";
 
 export type LaunchWorkingDirectory = "kept" | "moved" | "unusable";
 
@@ -26,4 +27,11 @@ function moveTo(directory: () => string): boolean {
 export function leaveUnusableWorkingDirectory(): LaunchWorkingDirectory {
   if (canEnterWorkingDirectory()) return "kept";
   return FALLBACK_DIRECTORIES.some(moveTo) ? "moved" : "unusable";
+}
+
+export function pinUserDataDirectory(commandLine: Pick<CommandLine, "appendSwitch">, directory: string): void {
+  commandLine.appendSwitch("user-data-dir", directory);
+  process.argv = process.argv.map((argument) =>
+    argument.startsWith("--user-data-dir=") ? `--user-data-dir=${directory}` : argument,
+  );
 }
