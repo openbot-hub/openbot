@@ -353,6 +353,10 @@ try {
     await run(skills.installVersion({ agentId: linked.id, skillId: skill.id, versionId: skill.versionId }));
   for (const folder of [".agents/skills/tone", ".claude/skills/tone"])
     await writeFile(join(linked.workspacePath, folder, "notes.md"), "My own notes.\n");
+  for (const folder of [".agents/skills/style-mine", ".claude/skills/style-mine"]) {
+    await mkdir(join(linked.workspacePath, folder), { recursive: true });
+    await writeFile(join(linked.workspacePath, folder, "SKILL.md"), skillMarkdown("style"));
+  }
   linked.marketplaceSource = {
     listingId: listing.id,
     versionId: "linked-listing-version-1",
@@ -371,7 +375,8 @@ try {
     }),
   );
   const moved = agents.find((agent) => agent.id === linkedImport.agents[0]?.id);
-  assert.ok(moved, "The import creates the catalog agent.");
+  assert.ok(moved, `The import creates the catalog agent: ${JSON.stringify(linkedImport.skipped)}`);
+  assert.deepEqual(linkedImport.warnings, [], "The import keeps every skill of the catalog agent.");
   const linkedSkills = async (agentId: string): Promise<LinkedSkill[]> =>
     (await run(skills.listInstalled(agentId))).map(({ skillId, installedVersion, state }) => ({
       skillId,
@@ -381,6 +386,7 @@ try {
   const before = { source: await linkedSkills(linked.id), imported: await linkedSkills(moved.id) };
   assert.deepEqual(before.source, [
     { skillId: "catalog-style", version: 1, state: "update-available" },
+    { skillId: "workspace:style-mine", version: 1, state: "installed" },
     { skillId: "catalog-tone", version: 1, state: "modified" },
   ]);
   assert.deepEqual(before.imported, before.source, "The catalog skills keep their identity and state.");
@@ -405,6 +411,7 @@ try {
     report.linkedSkills.updated,
     [
       { skillId: "catalog-style", version: 2, state: "installed" },
+      { skillId: "workspace:style-mine", version: 1, state: "installed" },
       { skillId: "catalog-tone", version: 1, state: "modified" },
     ],
     "The update of a moved catalog agent replaces its skills and keeps a changed skill.",

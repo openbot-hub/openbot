@@ -1848,10 +1848,19 @@ export class InstanceTransferService {
     const skills: Array<{
       files: Array<readonly [string, Uint8Array]>;
       slug: string;
+      folder: string;
       catalog: CatalogSkillEntry | undefined;
     }> = [];
-    for (const skill of source.skills)
-      skills.push({ ...(yield* readSkillEffect(archive, under(skill))), catalog: catalogSkills.get(skill) });
+    for (const path of source.skills)
+      skills.push({
+        ...(yield* readSkillEffect(archive, under(path))),
+        folder: path.slice(path.lastIndexOf("/") + 1),
+        catalog: catalogSkills.get(path),
+      });
+    const catalogFolders = new Set(
+      skills.flatMap(({ catalog }) => (catalog ? [catalog.slug, ...(catalog.folders ?? [])] : [])),
+    );
+    const isCatalogNamesake = (skill: (typeof skills)[number]) => !skill.catalog && catalogFolders.has(skill.slug);
     const model = this.options.agents
       .listModels()
       .find((option) => option.provider === source.provider && option.id === source.model);
@@ -1890,6 +1899,7 @@ export class InstanceTransferService {
           }
           const library = this.options.skills.library();
           for (const skill of skills) {
+            if (isCatalogNamesake(skill)) continue;
             if (skill.catalog) {
               yield* this.options.skills
                 .restoreCatalogSkill({
@@ -1922,6 +1932,23 @@ export class InstanceTransferService {
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );
+          }
+
+          for (const skill of skills.filter(isCatalogNamesake)) {
+            const targets = MANAGED_SKILL_FOLDERS.map((root) =>
+              join(agent.workspacePath, ...root.split("/"), skill.folder),
+            );
+            if (targets.some((target) => existsSync(target))) {
+              warnings.push(
+                sourceText("error.import.hermesSkillSkipped", {
+                  name: source.name,
+                  skill: skill.folder,
+                  reason: sourceText("error.skill.folderTaken"),
+                }),
+              );
+              continue;
+            }
+            for (const target of targets) yield* writeTreeEffect(target, skill.files);
           }
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);
