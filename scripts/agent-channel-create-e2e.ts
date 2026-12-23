@@ -501,7 +501,7 @@ try {
   pass(
     "A name of 80 code points and 81 UTF-16 units is refused",
     !tooLongName.success &&
-      tooLongName.text.includes("at most 80 characters; received 81") &&
+      tooLongName.text.includes("name has 81 characters. Reduce it to 80 characters or fewer.") &&
       channelOf(channelId).name === savedText.name,
     tooLongName.text,
   );
