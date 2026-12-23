@@ -229,6 +229,7 @@ interface StoredDelivery extends UsageLimitState {
   steerFallback?: QueueSteerFallback;
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
+  waitReminders?: string[];
 }
 
 export interface FailedTurnEvidence {
@@ -1427,6 +1428,31 @@ export class MailboxStore {
 
   inMessagingLane(agentId: string, linkId: string): boolean {
     return this.#usesMessagingLane(agentId, linkId);
+  }
+
+  turnEnded(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return (
+      delivery !== undefined &&
+      delivery.turnId !== null &&
+      delivery.status !== "queued" &&
+      delivery.status !== "starting" &&
+      delivery.status !== "running"
+    );
+  }
+
+  sentWaitReminders(agentId: string): ReadonlySet<string> {
+    return new Set(
+      this.#deliveriesFor(agentId).flatMap((delivery) =>
+        delivery.waitReminders &&
+        (delivery.status === "running" ||
+          delivery.status === "completed" ||
+          delivery.status === "interrupted" ||
+          delivery.planContinuation !== undefined)
+          ? delivery.waitReminders
+          : [],
+      ),
+    );
   }
 
   laneIdForDelivery(deliveryId: string): string | null {
@@ -4270,6 +4296,22 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  saveWaitReminders = Effect.fn("MailboxStore.saveWaitReminders")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    reminders: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      const delivery = this.#deliveryById(deliveryId);
+      if (!delivery) return;
+      delivery.waitReminders = [...new Set([...(delivery.waitReminders ?? []), ...reminders])];
+      this.#changes.deliveryIds.add(delivery.id);
+      this.#persist("delivery.updated");
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
   requeueAfterRestart = Effect.fn("MailboxStore.requeueAfterRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -4926,6 +4968,7 @@ export class MailboxStore {
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
       turnStarts: _turnStarts,
+      waitReminders: _waitReminders,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -5662,6 +5705,8 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (isString(value.error) || value.error === null) &&
     isString(value.createdAt) &&
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
+    (value.waitReminders === undefined ||
+      (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

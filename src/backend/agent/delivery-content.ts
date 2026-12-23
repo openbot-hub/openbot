@@ -23,7 +23,7 @@ import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { Effect, Result } from "effect";
-import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
+import { CLOSE_WAIT_TOOL, wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
@@ -141,6 +141,7 @@ export interface DeliveryPromptSources {
   routineEndsAt?: string | undefined;
   wokenWaits?: readonly AgentWait[];
   continuesWait?: boolean;
+  forgottenWaits?: readonly AgentWait[];
   executionText?: string | undefined;
   tags?: TagReferenceSource | undefined;
   answeredRoutine?: AnsweredRoutine | null;
@@ -206,6 +207,13 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
 }
 
+function forgottenWaitsNote(waits: readonly AgentWait[]): string {
+  const list = waits
+    .map((wait) => `"${tagLine(wait.note, WAIT_NOTE_LIMIT)}" (waitId ${wait.id}, opened ${wait.createdAt})`)
+    .join("; ");
+  return `OpenBot note, not from the user: a routine run woke these waits of yours, and they are still open: ${list}. Call openbot.${CLOSE_WAIT_TOOL} for each wait whose request is done, or can no longer be done. Leave a wait open when its work still runs or you are not sure. Do not write about this note or the waits, unless the user asks. Then answer the message.`;
+}
+
 function shownReportsNote(reports: readonly ShownReport[]): string {
   const list = reports
     .map(
@@ -264,6 +272,7 @@ export interface TagReferenceSource {
 }
 
 const TAG_TITLE_LIMIT = 80;
+const WAIT_NOTE_LIMIT = 160;
 const TAG_URL_LIMIT = 60;
 const TAG_DETAIL_LIMIT = 300;
 const SHOWN_REPORT_NOTE_LIMIT = 2000;
@@ -994,6 +1003,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
+    text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
   const notesBeforeCommand = text.trim();
   const prompt: DeliveryInputItem[] =
