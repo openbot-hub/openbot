@@ -1,30 +1,34 @@
 ---
 name: merge-as
-description: Switch the current branch to a second GitHub account. Sign in to that account with gh, make it the author of the developer's commits, and save it for the branch, so the ship and babysit skills use it. Never merges. Use only when the user types /merge-as with an account name.
+description: Switch the current branch to a second GitHub account. Open a gh sign-in, make the account that signs in the author of the developer's commits, save it for the branch, so the ship and babysit skills use it, and approve the open pull request. Never merges. Use only when the user types /merge-as.
 disable-model-invocation: true
 ---
 
 # Merge as
 
-`/merge-as <account>` gives the current branch to the GitHub account
-`<account>`. It signs in, changes the commit author, and saves the account for
-this branch. The skills that open, review and merge the pull request then use
+`/merge-as` gives the current branch to a second GitHub account. It has no
+arguments: the account is the one that approves the sign-in. The skill changes
+the commit author, saves the account for this branch, and approves the open
+pull request. The skills that open, review and merge the pull request then use
 that account.
 
-This skill never merges, approves, or opens a pull request. For that, the user
-runs `ship` or `smoke-and-ship` after it.
+This skill never merges and never opens a pull request. For that, the user runs
+`ship` or `smoke-and-ship` after it.
 
 When the user invokes this skill, they approve one author rewrite of this
-branch and one `--force-with-lease` push of it. The owner of `<account>` gives
-their consent for this branch when they approve the sign-in. Never ask for
-their password or token.
+branch, one `--force-with-lease` push of it, and an approval of its pull
+request when Step 4 permits it. The owner of the account gives their consent
+for this branch when they approve the sign-in. Never ask for their password or
+token.
 
 In the commands below, write the real values in place of `<...>`. Do not keep
 them in shell variables: a later command does not see them.
 
 - `<branch>`: `git branch --show-current`. Stop when it is `main`.
-- `<folder>`: `~/.config/gh-<account>-<branch>`, with `-` for each `/` in the
+- `<folder>`: `~/.config/gh-merge-as-<branch>`, with `-` for each `/` in the
   branch name.
+- `<account>`: the account that signed in to `<folder>`. Step 1 finds it. Do not
+  ask the user for it.
 
 ## Step 1: Sign in
 
@@ -33,9 +37,9 @@ default account at the same time. Never run `gh auth switch` to the second
 account, and never sign out the default account.
 
 1. Write down the default account: `gh api user --jq .login`.
-2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints
-   `<account>`, the owner already signed in for this branch. Go to item 6. Do
-   not use the sign-in of a different branch.
+2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints an
+   account, the owner already signed in for this branch. Go to item 6. Do not
+   use the sign-in of a different branch.
 3. Start the sign-in in the background:
 
 ```
@@ -49,12 +53,15 @@ GH_CONFIG_DIR=<folder> BROWSER=true gh auth login --hostname github.com \
    The system keychain is shared by all folders, so a second sign-in there can
    change the default account.
 4. Read the link and the one-time code from `<folder>/login.log`. Show both to
-   the user before you wait, and say that the browser must be signed in as
-   `<account>`. The code expires after 15 minutes.
+   the user before you wait, the link as a clickable link. Say that the account
+   that is active in the browser becomes the author. The code expires after 15
+   minutes.
 5. When the command ends, delete `<folder>/login.log`. When the sign-in is not
    possible or expires, stop and give the reason. Change nothing else.
-6. `GH_CONFIG_DIR=<folder> gh api user --jq .login` must print `<account>`. For
-   a different account, sign out of `<folder>` and stop.
+6. Write down `<account>`: `GH_CONFIG_DIR=<folder> gh api user --jq .login`.
+   When it is the default account, there is nothing to switch. Sign out of
+   `<folder>`, tell the user to select a different account in the browser, and
+   stop.
 7. `gh api user --jq .login` must still print the default account. If not, run
    `gh auth switch --user <default account>` and check again.
 8. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
@@ -105,8 +112,40 @@ git config branch.<branch>.mergeAsEmail <email>
 git config branch.<branch>.mergeAsFolder <folder>
 ```
 
-Then stop and give the report. Do not start `ship` unless the user asked for it
-in the same message.
+## Step 4: Approve the pull request
+
+Find the pull request:
+`GH_CONFIG_DIR=<folder> gh pr view --json number,state,isDraft,author,headRefOid,files`.
+Skip this step, and give the reason in the report, when:
+
+- there is no open pull request. `ship` opens it from `<account>`, and GitHub
+  refuses an approval from the account that opened the pull request;
+- `<account>` opened the pull request;
+- the pull request is a draft.
+
+Do not approve a change to a database migration, `AGENTS.md`, secret redaction,
+or the renderer-to-main trust boundary. A person must review it.
+
+1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them as
+   "While you wait" in the `ship` skill says.
+2. Read the full diff on the current head SHA.
+3. Approve only when `Check` and `NorbiAI review` are success on that SHA, no
+   finding or review conversation is open, and the tests in this thread show
+   that the change works. An item that nobody could check is permitted when the
+   pull request names it. If not, do not approve, and give the reason. Do not
+   fix the cause: `ship` does it.
+
+```
+GH_CONFIG_DIR=<folder> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
+  -f commit_id=<head-sha> -f event=APPROVE -f body='<text>' --jq '{state, user: .user.login}'
+```
+
+In the text, write what was checked and what was not checked. The approval is
+not an independent review when the same agent wrote the change. Do not call it
+one.
+
+Then stop and give the report. Do not merge. Do not start `ship` unless the user
+asked for it in the same message.
 
 ## Use the account
 
@@ -115,25 +154,14 @@ with a saved account, until the pull request is merged.
 
 1. Read the three values with `git config --get-regexp '^branch\.<branch>\.mergeas'`.
 2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it does not print
-   `<account>`, stop and ask the user to run `/merge-as <account>` again. Do
-   not use the default account.
+   `<account>`, stop and ask the user to run `/merge-as` again. Do not use
+   the default account.
 3. Put `GH_CONFIG_DIR=<folder>` before each `gh` command and each `git push`.
    Do not export it.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Approve the pull request only when the user asked for an approval. GitHub
-   refuses an approval from the account that opened the pull request: then skip
-   it and say so. Approve the head SHA immediately before the merge, when each
-   merge condition is true:
-
-```
-GH_CONFIG_DIR=<folder> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
-  -f commit_id=<head-sha> -f event=APPROVE -f body='<text>' --jq '{state, user: .user.login}'
-```
-
-   In the text, write what was checked and what was not checked. The approval
-   is not an independent review when the same agent wrote the change. Do not
-   call it one.
+5. When Step 4 approved an earlier head SHA and a later push changed it, do
+   Step 4 again on the new head immediately before the merge.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
@@ -156,6 +184,7 @@ git config --unset branch.<branch>.mergeAsFolder
 | Sign-in | new / already done for this branch | active account, default account |
 | Author | changed / already correct | old SHA, new SHA |
 | Saved | yes | branch name |
+| Approval | done / skipped / refused, with the reason | head SHA |
 
 Then state:
 
