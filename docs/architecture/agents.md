@@ -2495,9 +2495,12 @@ Claude uses the SDK’s `AskUserQuestion` flow instead of the `ask_user` MCP too
 There is no separate prompt-generation button or review dialog.
 
 Agents can organize teammates and channels into sidebar sections through `list_sections`,
-`create_section`, `rename_section`, `delete_section`, and `assign_agent_section`. Assignment takes an
-agent or channel id as `agentId` (the store files both under one key), and accepts a null section
-to ungroup it; deleting a section also ungroups its agents and channels without deleting them. These tools
+`create_section`, `move_section`, `rename_section`, `delete_section`, and `assign_agent_section`.
+`create_section` takes an optional `parentId`, and `move_section` puts a section with all it holds in
+another section, or at the top level with a null `parentId`. A section that is already there does not
+move. Assignment takes an agent or channel id as `agentId` (the store files both under one key), and
+accepts a null section to ungroup it. Deleting a section deletes no agents, channels or sections: they
+move up one level. These tools
 use the same `SidebarLayoutStore` as manual sidebar edits, including persistence, validation,
 and change events delivered to desktop and connected clients.
 

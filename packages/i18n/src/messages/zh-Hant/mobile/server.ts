@@ -1985,6 +1985,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "餘額",
   "mobile.server.googleApps.addCredits": "新增點數",
   "mobile.server.googleApps.addCreditsHint": "將你帳戶中的點數轉到此伺服器。",
+  "mobile.server.googleApps.noBuyInApp": "你無法在應用內購買點數。",
   "mobile.server.googleApps.limitSection": "每月點數上限",
   "mobile.server.googleApps.limit": "每月點數上限",
   "mobile.server.googleApps.limitAmount": "上限",

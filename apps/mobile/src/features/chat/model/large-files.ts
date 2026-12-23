@@ -2,6 +2,7 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteLargeDownload } from "@openbot/team-client/remote-peer";
 import { create } from "zustand";
+import { useLowPowerReduces } from "@/features/low-power/model/low-power-mode";
 import { useLargeFilePreference } from "@/features/settings/model/large-files";
 import type { MobileText } from "@/shared/lib/text";
 
@@ -25,8 +26,14 @@ function downloadOf(size: number, automatic: boolean, requested: boolean): Attac
   return automatic || requested ? "download" : "ask";
 }
 
-export function useAttachmentDownload(serverId: string, attachment: AttachmentSummary) {
+function useAutomaticDownload(): boolean {
   const automatic = useLargeFilePreference((state) => state.automatic);
+  const lowPower = useLowPowerReduces("files");
+  return automatic && !lowPower;
+}
+
+export function useAttachmentDownload(serverId: string, attachment: AttachmentSummary) {
+  const automatic = useAutomaticDownload();
   const requested = useRequestedFiles((state) => state.keys.has(fileKey(serverId, attachment.id)));
   return {
     download: downloadOf(attachment.size, automatic, requested),
@@ -51,7 +58,7 @@ export function useStoppedFile(serverId: string, attachmentId: string): boolean 
 }
 
 export function useUnrequestedLargeFiles(serverId: string, attachments: readonly AttachmentSummary[]) {
-  const automatic = useLargeFilePreference((state) => state.automatic);
+  const automatic = useAutomaticDownload();
   const keys = useRequestedFiles((state) => state.keys);
   return attachments.filter(({ id, size }) => downloadOf(size, automatic, keys.has(fileKey(serverId, id))) === "ask");
 }

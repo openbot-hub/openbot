@@ -446,6 +446,7 @@ import {
   decodeSelectionMeterActive,
   decodeSelectionPopup,
   decodeSelectionSpeech,
+  decodeSelectionSpeechKeys,
 } from "./shortcut-decoding";
 import {
   decodeAgentInstallation,
@@ -1011,6 +1012,7 @@ const openbotApi: OpenBotDesktopApi = {
     popupAction: decodeVoid,
     openSettings: decodeVoid,
     controls: decodeSelectionChange,
+    keys: decodeSelectionSpeechKeys,
     publishLevel: decodeSelectionMeterActive,
     speak: (value) => (value === null ? null : decodeSpeechAudio(value)),
     reading: decodeSelectionSpeech,

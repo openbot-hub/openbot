@@ -412,6 +412,21 @@ Without this wait, the agent read the placeholders and took a second snapshot. C
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.
 
+A web page with no controls and no text (and no canvas or video, and not a picture file) waits
+longer while it still works (`waitForFirstDraw`): a document, frame, fetch or script request is
+open, or the DOM still changes. A change that draws nothing, such as a new `<style>`, does not end
+this wait. It ends when the page shows text or a control, when the page is idle, or 2 seconds after
+its load event. A page that loaded earlier gets 1 second. An idle empty page waits no longer than
+before. When a page is replaced while the snapshot waits or reads, the snapshot reads the next page,
+for up to 2 redirects. When the next page does not arrive in 5 seconds, the read fails and the page
+keeps loading. `BrowserPageRequests` keeps script requests apart, so they do not make the settle
+wait after an action longer. This wait also counts a second request to an address that already
+answered. When the loaded page is still empty, the snapshot has `emptyPageNote`, which tells the
+agent to take a screenshot or to use `wait_for` before it decides that the page failed or that a
+sign-in is missing (#36878). A bot check, also one that the page draws during the wait, and an HTTP
+sign-in have their own `challenge` field and get no note. `bun run test:browser
+--scenario=late-draw` covers these rules.
+
 `bun run bench:browser-tools --tasks=spa-skeleton` opens a page that shows a skeleton for 1.5 seconds.
 Before, `navigate` returned only the heading, and the agent took a second snapshot in all 5 runs:
 3 calls and 101k input tokens. After, `navigate` returned the prices: 2 calls and 75k tokens in all
@@ -872,6 +887,8 @@ it.
 | Retry | Same thread and agent, so the same tabs are still reachable. |
 | Restart | Restored from the browser's own state file. A tab loads its page only when a person shows it or an agent uses it, the selected tab too. |
 | Not shown and idle 2 min | Stays open and loaded, but its page is frozen with `Page.setWebLifecycleState`: timers, animation and scripts stop. The next use (agent call, preview, live view, takeover or recording) makes it active again first. A tab that a page opened (a `target=_blank` link or `window.open`) is frozen too. A tab with an open dialog or a pending restore, a tab with a live link to its opener, and a tab that has such a linked tab are not frozen. On Linux a hidden tab stays visible to its page, so only the freeze stops its media. |
+| Selected, but the main window is hidden or minimized for 2 min, or the app is hidden on macOS | Frozen in the same way, but it does not go to sleep or close. It runs again when the window shows. A tab that a person watches from another device is not frozen. A tab whose page sends data (`POST`, `PUT` or `PATCH`), or sent data in the last 2 min, is not frozen, so an upload can finish. |
+| Not shown, 15 s after the turn of its agent ends | Frozen in the same way, if no chat that owns or shares the tab runs a turn and its page sent no data in these 15 s. |
 | Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
 | Close the selected tab while the browser is hidden | The replacement stays asleep until a person shows it or an agent uses it. |
 | Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |

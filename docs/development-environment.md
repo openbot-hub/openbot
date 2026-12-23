@@ -55,7 +55,13 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   (`scripts/dev-automation/supervisor-guard.ts`) that stops its process group within about 7
   seconds after its supervisor dies, also after `SIGKILL`. A dev profile does not use the Chromium
   HTTP disk cache, because the renderer loads thousands of Vite modules and each cache write
-  causes file events that `fseventsd` and Spotlight must process.
+  causes file events that `fseventsd` and Spotlight must process. Storybook stops after 30 minutes
+  with no open page. A dev app stack does not stop by itself, because agents can work in it: stop it
+  with `bun run dev:stop`.
+- **A dev server stops with `JavaScript heap out of memory`.** Storybook, the API server and
+  `electron-vite` each have a heap limit of 1536 MB (`scripts/dev-server-command.ts`). Set
+  `OPENBOT_DEV_SERVER_HEAP_MB` to a larger number and start the server again. The limit does not
+  apply to Electron or to the provider CLIs.
 
 ## Linux probes in Docker
 

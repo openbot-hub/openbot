@@ -2040,6 +2040,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "잔액",
   "mobile.server.googleApps.addCredits": "크레딧 추가",
   "mobile.server.googleApps.addCreditsHint": "내 계정의 크레딧을 이 서버로 옮겨요.",
+  "mobile.server.googleApps.noBuyInApp": "앱에서는 크레딧을 구매할 수 없어요.",
   "mobile.server.googleApps.limitSection": "월간 크레딧 한도",
   "mobile.server.googleApps.limit": "월간 크레딧 한도",
   "mobile.server.googleApps.limitAmount": "한도",

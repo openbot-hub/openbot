@@ -43,6 +43,8 @@ export const messages = {
   "error.team.avatarUrlInvalid": "L’URL de l’avatar du compte n’est pas valide.",
   "error.team.serverNameLength": "Le nom du serveur doit contenir entre {min} et {max} caractères.",
   "error.team.serverNameHostname": "Le nom du serveur doit produire un nom d’hôte public valide.",
+  "error.team.serverNameControlCharacters":
+    "Retirez les sauts de ligne et les caractères de contrôle du nom du serveur.",
   "error.team.usernameInvalid":
     "Le nom d’utilisateur doit contenir de 3 à 32 lettres, chiffres, points, tirets ou traits de soulignement.",
   "error.team.passwordLength": "Le mot de passe doit contenir entre 12 et 256 caractères.",

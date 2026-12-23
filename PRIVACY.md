@@ -432,7 +432,10 @@ contact sales, provider usage limit, agent template, phone connection, connector
 permission, help link, channel, server export and import, Usage view, and confirmed
 application-version-change actions. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. The app records when it shows the license
+not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
+tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
+suggested agents you added. They never send the text that you typed, your name, or anything from your
+coding history. The app records when it shows the license
 reminder, how you close it, and whether you open or close the purchase dialog, select checkout
 or contact sales from the reminder. These events contain no message counts, message dates or email
 domains. Connector events name only the connector type,
@@ -2828,20 +2831,24 @@ When you continue, you accept the terms. There is no separate acceptance step fo
 the local agent service starts when the app opens. When you finish setup, OpenBot saves the time and
 your selected provider and model in its local application-support directory.
 
-You can turn on **Read selected text aloud** in **Settings → Keyboard**. It is off by default.
+You can turn on **Read selected text aloud** in **Settings → Read aloud**. It is off by default.
 When this setting is on, OpenBot checks for changes to the selection in the active app.
 It uses the selection position, the active window and input activity to place a **Read aloud**
 button. It does not record the keys you press. On Linux with X11, it checks for text formats
-in the primary selection. OpenBot saves the reader shortcut, speed and voice on this
+in the primary selection. OpenBot saves the reader shortcut, voice model, voices and speed on this
 computer. These choices apply only to selected text.
 
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
-does not change your clipboard. Only Supertonic 3 on this computer reads the text, even if you
-use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
-from `huggingface.co`. The download request contains no selected text. OpenBot does not save
-the selection or audio, add it to a chat, or send it to an agent, a server, or a speech
-provider. Click **Stop reading** or press the shortcut again to stop.
+does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
+you use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
+from `huggingface.co`. The download request contains no selected text. When you select an
+ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
+reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`
+with your own API key, and receives the audio. It first masks the passwords and API keys that it
+recognizes. The provider handles the text and the audio under its own policy and your plan. OpenBot
+does not save the selection or audio, add it to a chat, or send it to an agent or another server.
+Click **Stop reading** or press the shortcut again to stop.
 
 When you start **Ask about the screen**, the desktop app takes one picture of the display under
 the pointer. It finds highlights on your computer. The picture stays in memory while you select

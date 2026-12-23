@@ -84,6 +84,10 @@ export const messages = {
     "공급자가 이 채팅을 압축하지 못해 다시 시도하고 있습니다. 압축이 끝날 때까지 이 채팅의 새 메시지는 대기합니다. 곧 끝나지 않으면 OpenBot이 압축을 중지하고 메시지를 보냅니다.",
   "error.backend.contextCompactionFailed":
     "이 채팅을 압축하지 못했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
+  "error.backend.contextCompactionRefused":
+    '{provider}에서 이 채팅의 압축을 거부했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
+  "error.backend.contextCompactionRefusedStopped":
+    '{provider}에서 이 채팅의 압축을 거부했습니다. 이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
   "error.backend.contextCompactionTimedOut":
     "이 채팅의 압축 시간이 너무 오래 걸려 OpenBot이 중지했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
   "error.backend.providerModelAtCapacity":
@@ -335,7 +339,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service}이(가) 멈췄어요: 이 서버가 Google 앱의 월간 크레딧 한도를 다 썼어요. 소유자나 관리자가 서버 설정 > Google 앱에서 한도를 바꿀 수 있어요.",
   "error.backend.googleAppsNoCredits":
-    "{service}이(가) 멈췄어요: 이 서버가 이번 달 Google 앱 무료 호출을 다 썼고, 더 호출할 크레딧이 부족해요. 새 무료 호출은 다음 달에 시작돼요. 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
+    "{service}이(가) 멈췄어요: 이 서버에 Google 앱을 더 호출할 크레딧이 부족해요. 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service}이(가) 멈췄어요: 이 서버가 이번 달 Google 앱 무료 호출을 다 썼고, 더 호출할 크레딧이 부족해요. 새 무료 호출은 다음 달에 시작돼요. 컴퓨터에서 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
   "error.backend.googleAppsCreditsUnavailable":
     "지금은 OpenBot이 {service} 호출에 쓸 크레딧을 받을 수 없어요. 나중에 다시 시도해 주세요.",
   "error.backend.googleAppsMonthlyLimit":

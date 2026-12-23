@@ -2438,6 +2438,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "יתרה",
   "mobile.server.googleApps.addCredits": "הוספת קרדיטים",
   "mobile.server.googleApps.addCreditsHint": "העברת קרדיטים מהחשבון שלך לשרת הזה.",
+  "mobile.server.googleApps.noBuyInApp": "אי אפשר לקנות קרדיטים באפליקציה.",
   "mobile.server.googleApps.limitSection": "מגבלת קרדיטים חודשית",
   "mobile.server.googleApps.limit": "מגבלת קרדיטים חודשית",
   "mobile.server.googleApps.limitAmount": "מגבלה",

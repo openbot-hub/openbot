@@ -61,6 +61,7 @@ export interface ReplyReading {
 type ReplyHandlers = {
   onPart: (text: string) => void;
   onPartDone?: () => void;
+  onCaughtUp?: () => void;
   onDone: () => void;
   onError: (failure: ReplyVoiceFailure, reason: string | null) => void;
 };
@@ -175,7 +176,9 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       lastDone = index;
       wake?.();
       handlers.onPartDone?.();
-      if (complete && index === parts.length - 1) end();
+      if (ended || index !== parts.length - 1) return;
+      if (complete) end();
+      else if (settledLength === markdownSoFar.length) handlers.onCaughtUp?.();
     },
     error: (id) => {
       if (indexOf(id) >= 0) end("speech");

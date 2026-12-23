@@ -260,6 +260,7 @@ import { deleteServerSideQuestions } from "@/features/chat/model/side-questions"
 import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard/model/dashboard-selection";
 import { publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
+import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -1803,6 +1804,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       };
 
       async function prefetch() {
+        if (lowPowerReduces("chats")) return;
         const limits = await chatPrefetchLimits();
         const state = await channelStore.whenListed(serverId, 5_000);
         if (!eligible()) return;
@@ -1816,6 +1818,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const { id } of byRecency.slice(0, limits.channels)) {
           await yieldToVisibleChat(reading);
           if (!eligible()) return;
+          if (lowPowerReduces("chats")) break;
           const received = await channelStore.prefetch(serverId, id).catch(() => false);
           changed ||= received;
         }
@@ -1823,6 +1826,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const id of queued) {
           await yieldToVisibleChat(reading);
           if (!eligible()) return;
+          if (lowPowerReduces("chats")) break;
           if (!missing(id) || !(await readPage(id, false))) continue;
           conversationStore.markWarmed(id);
           changed = true;
