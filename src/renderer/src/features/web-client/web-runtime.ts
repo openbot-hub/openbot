@@ -1487,6 +1487,10 @@ export function createWebWorkspaceRuntime(
         const start = { tabId };
         latestLiveViewStart = start;
         const replacedOnSameTab = () => latestLiveViewStart !== start && latestLiveViewStart?.tabId === tabId;
+        const replaced = liveView;
+        liveView = null;
+        if (replaced) await runTeamEffect(replaced.close()).catch(() => undefined);
+        if (currentGeneration !== liveViewGeneration) throw new Error(currentText().t("webClient.error.viewChanged"));
         const next = await runTeamEffect(
           browserView.open(
             tabId,

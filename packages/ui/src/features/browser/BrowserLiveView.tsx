@@ -178,7 +178,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       liveViewOwners.set(runtime, owner);
       const start = ++latestStart;
       void runtime.startLiveView(tabId).catch((error: unknown) => {
-        if (start !== latestStart || !ownsLiveView()) return;
+        if (start !== latestStart) return;
         setState(() => ({
           live: false,
           message: errorMessage(error, t("browser.liveView.failed")),
@@ -188,6 +188,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       return () => {
         pausedTabId = document.hidden ? tabId : undefined;
         settleCopy(null);
+        latestStart += 1;
         if (!ownsLiveView()) return;
         liveViewOwners.delete(runtime);
         void runtime.stopLiveView().catch(() => undefined);
