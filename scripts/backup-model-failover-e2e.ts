@@ -1612,6 +1612,8 @@ try {
         [BACKUP],
         "A good answer of the other agent does not end the hold.",
       );
+      await runCauseEffect(service.deleteAgent(failer.id));
+      assert.deepEqual(service.getRuntimeSnapshot().agentFailedModels, [], "A deleted agent leaves the list.");
       await restart();
       return { notes };
     });

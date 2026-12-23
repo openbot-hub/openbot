@@ -574,9 +574,10 @@ export class UsageLimitGate {
   }
 
   agentFailedModels(): NonNullable<AgentRuntimeSnapshot["agentFailedModels"]> {
+    const agentIds = new Set(this.#store.list().map((agent) => agent.id));
     return [...this.#failures.values()]
       .flatMap(({ onlyAgentId, provider, model, accountId }) =>
-        onlyAgentId === null
+        onlyAgentId === null || !agentIds.has(onlyAgentId)
           ? []
           : [{ agentId: onlyAgentId, provider, model, ...(accountId ? { providerAccountId: accountId } : {}) }],
       )
