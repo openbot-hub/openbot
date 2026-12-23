@@ -113,7 +113,6 @@ import {
   type DiagnosticOrigin,
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
-  ProviderSignInEndedError,
   ProviderSignInUnreachableError,
   ProviderStoppedError,
   ProviderTurnActiveError,
@@ -2716,8 +2715,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                     : new Error(this.options.signInMessage),
                 );
               }
-              if (refusal === "ended")
-                return yield* providerFailure(new ProviderSignInEndedError(this.options.signInMessage));
             }
             if (!this.#signedIn) return yield* providerFailure(new Error(this.options.signInMessage));
             if (error instanceof ProviderStoppedError) return yield* providerFailure(error);

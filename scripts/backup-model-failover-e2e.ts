@@ -3359,47 +3359,75 @@ try {
     }
   }
 
-  for (const [reason, line, limitMinutes] of [
-    ["cannot reach Google", "token refresh failed due to network error: dial tcp", 3],
-    ["lost its sign-in", 'token refresh failed: oauth2: "invalid_grant" "Bad Request"', 1],
-  ] as const) {
+  const NETWORK_LINE = "token refresh failed due to network error: dial tcp";
+  const ENDED_LINE = 'token refresh failed: oauth2: "invalid_grant" "Bad Request"';
+  for (const [reason, lines, limitMinutes] of [
+    ["cannot reach Google", [NETWORK_LINE], 3],
+    ["lost its sign-in", [ENDED_LINE], 1],
+    ["lost its sign-in for two agents at once", [ENDED_LINE, ENDED_LINE], 1],
+    ["lost its sign-in while another agent waits for its next try", [NETWORK_LINE, ENDED_LINE], 1],
+  ] satisfies [string, string[], number][]) {
     await higherBackupCheck(`a routine run goes back down when Gemini ${reason} after a move up`, async () => {
-      const agent = await createCodex(`Gemini ${reason}`, {
-        automatic: true,
-        order: [
-          { provider: "antigravity", model: GEMINI_MODEL },
-          { provider: "claude", model: BACKUP },
-        ],
-      });
+      const agents: { id: string }[] = [];
+      for (const [index] of lines.entries())
+        agents.push(
+          await createCodex(`Gemini ${reason} ${index}`, {
+            automatic: true,
+            order: [
+              { provider: "antigravity", model: GEMINI_MODEL },
+              { provider: "claude", model: BACKUP },
+            ],
+          }),
+        );
       writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) + OWN_LIMIT_MINUTES * 60));
-      await send(agent.id, "usage-empty case:gemini");
-      assert.equal(agentOf(agent.id).provider, "antigravity", "The usage limit moved the agent to Gemini.");
-      writeFileSync(geminiFails, "");
+      for (const agent of agents) {
+        await send(agent.id, "usage-empty case:gemini");
+        assert.equal(agentOf(agent.id).provider, "antigravity", "The usage limit moved the agent to Gemini.");
+      }
       parkedFromMs = QUICK_TRY_MS;
       try {
-        assert.deepEqual(await modelsOf(agent.id, ["fail on Gemini"]), [BACKUP], "The lower backup answers.");
+        writeFileSync(geminiFails, "");
+        for (const agent of agents) await send(agent.id, "fail on Gemini");
+        for (const agent of agents) assert.equal(agentOf(agent.id).model, BACKUP, "The agent is on the lower backup.");
         await rm(geminiFails);
         await passTime(11);
-        writeFileSync(geminiRefused, line);
         const refusals = () => readLog<{ refused?: boolean }>(geminiLog).filter((entry) => entry.refused).length;
         const refusedBefore = refusals();
-        const routine = service.createRoutine({
-          agentId: agent.id,
-          name: "Webhook check",
-          instruction: "Report the event.",
-          active: false,
-          timezone: "UTC",
-          schedule: { kind: "daily", time: "09:00" },
-          runIn: "chat",
-        });
         const before = turns().length;
         const startedAt = Date.now();
-        const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
-        const status = () => mailbox.getDelivery(run.deliveryId ?? "")?.delivery.status;
+        const runs: string[] = [];
+        const status = (id: string) => mailbox.getDelivery(id)?.delivery.status ?? "";
+        for (const [index, agent] of agents.entries()) {
+          const line = lines[index] ?? "";
+          if (index > 0 && line !== lines[index - 1])
+            await waitFor(
+              "the first agent to wait for its next try",
+              () => refusals() > refusedBefore + 1 && runs.every((id) => status(id) === "queued"),
+            );
+          writeFileSync(geminiRefused, line);
+          const routine = service.createRoutine({
+            agentId: agent.id,
+            name: "Webhook check",
+            instruction: "Report the event.",
+            active: false,
+            timezone: "UTC",
+            schedule: { kind: "daily", time: "09:00" },
+            runIn: "chat",
+          });
+          const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+          runs.push(run.deliveryId ?? "");
+        }
         const limit = startedAt + limitMinutes * 60_000;
-        while (status() !== "completed") {
-          await waitFor("the run to wait or end", () => ["queued", "completed"].includes(status() ?? ""));
-          await advanceClockUntil("the next try", () => status() !== "queued", limit - Date.now());
+        const ended = () => runs.every((id) => status(id) === "completed");
+        while (!ended()) {
+          await waitFor("the runs to wait or end", () =>
+            runs.every((id) => ["queued", "completed"].includes(status(id))),
+          );
+          await advanceClockUntil(
+            "the next try",
+            () => ended() || runs.some((id) => !["queued", "completed"].includes(status(id))),
+            limit - Date.now(),
+          );
           await settle();
         }
         assert.ok(refusals() > refusedBefore, "The agent tried Gemini first.");
@@ -3407,10 +3435,10 @@ try {
           turns()
             .slice(before)
             .map((turn) => turn.model),
-          [BACKUP],
-          "The run finishes on the lower backup, with no long wait.",
+          agents.map(() => BACKUP),
+          "Each run finishes on the lower backup, with no long wait.",
         );
-        assert.equal(agentOf(agent.id).model, BACKUP, "The agent is back on the lower backup.");
+        for (const agent of agents) assert.equal(agentOf(agent.id).model, BACKUP, "The agent is back down.");
         return { refusals: refusals() - refusedBefore, minutes: (Date.now() - startedAt) / 60_000 };
       } finally {
         parkedFromMs = PARKED_TIMER_MS;

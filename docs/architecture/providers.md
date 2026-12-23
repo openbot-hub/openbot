@@ -1575,8 +1575,8 @@ the log of that process (`sessionSignInRefusal`, by its process ID) before it as
   `error.provider.geminiSignInCheckUnreachable`.
 - No such line: the main connection decides. When it accepts the sign-in, only the refused process closes.
 
-An agent that just moved back up to Gemini does not wait in these two cases. After the quick tries, or at
-once when Google ended the sign-in (`ProviderSignInEndedError`), it goes back down to the lower backup.
+An agent that just moved back up to Gemini does not wait in these two cases. It goes back down to the
+lower backup after the quick tries, or at once when Gemini needs a sign-in (`#leavesMoveUp`).
 
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
 `scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and

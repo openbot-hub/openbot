@@ -24,7 +24,6 @@ import {
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSettingsConflictError,
-  ProviderSignInEndedError,
   ProviderSignInUnreachableError,
   ProviderStoppedError,
   ProviderTurnActiveError,
@@ -509,7 +508,8 @@ export class DrainScheduler {
     if (
       agent &&
       this.#providers.signInRequired(providerForAgent(agent)) &&
-      this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery)
+      this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
+      !this.#leavesMoveUp(agentId, agent.model, undefined)
     )
       return "sign-in";
     if (taskId === null && this.#tasks.oneTurnAtATime(agentId) && !(this.#channels?.mayDrain(agentId) ?? true))
@@ -1566,13 +1566,15 @@ export class DrainScheduler {
           const providerStopped = error instanceof ProviderStoppedError;
           const signInUnreachable = error instanceof ProviderSignInUnreachableError;
           const leavesMoveUp = this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
-          const leavesEndedSignIn = leavesMoveUp && error instanceof ProviderSignInEndedError;
+          const signInRequired = recipient !== undefined && this.#providers.signInRequired(providerForAgent(recipient));
+          const leavesSignedOutMoveUp = leavesMoveUp && signInRequired;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
           const retryLimit =
             error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
           const resumeTimedOut =
+            !leavesSignedOutMoveUp &&
             (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
@@ -1582,10 +1584,7 @@ export class DrainScheduler {
           if (
             error instanceof ProviderTurnActiveError ||
             resumeTimedOut ||
-            (recipient &&
-              !leavesEndedSignIn &&
-              this.#providers.signInRequired(providerForAgent(recipient)) &&
-              this.#waitsForSignIn(delivery))
+            (signInRequired && !leavesSignedOutMoveUp && this.#waitsForSignIn(delivery))
           ) {
             if (
               (error instanceof ProviderTurnActiveError || resumeTimedOut) &&
@@ -1668,6 +1667,7 @@ export class DrainScheduler {
               sessionOpenTimedOut ||
               sessionSetupFailed ||
               (signInUnreachable && !leavesMoveUp)) &&
+            !leavesSignedOutMoveUp &&
             recipient &&
             batch.length === 1 &&
             this.#mayRetryStart(context, error, laneId)
