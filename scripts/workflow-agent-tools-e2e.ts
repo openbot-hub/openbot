@@ -29,11 +29,11 @@ const TITLE_ANSWER = "A red bicycle at dawn";
 const CALLER = "agent-builder";
 const REQUESTER_TIMEZONE = "Europe/Warsaw";
 
-function strictClientRefusal(provider: "acp" | "opencode", input: unknown): string | null {
+function strictClientRefusal(provider: "acp" | "opencode" | "kimi", input: unknown): string | null {
   const tools = visibleDynamicTools(provider).find((namespace) => namespace.name === "openbot")?.tools ?? [];
   const inputSchema = tools.find((tool) => tool.name === "tool_call")?.inputSchema;
   assert.ok(inputSchema, `${provider} has no tool_call`);
-  const document = JsonSchema.fromSchemaDraft2020_12(inputSchema);
+  const document = JsonSchema.fromSchemaDraft07(inputSchema);
   const codec = Schema.make<Schema.Codec<unknown>>(SchemaRepresentation.fromJsonSchemaDocument(document).ast);
   const decoded = Schema.decodeUnknownResult(codec)(input, { errors: "all" });
   return Result.isSuccess(decoded) ? null : String(decoded.failure);
@@ -271,7 +271,7 @@ try {
     mcpName?.tool === "list_workflows" && JSON.stringify(mcpName.arguments) === "{}",
     mcpName,
   );
-  for (const provider of ["acp", "opencode"] as const) {
+  for (const provider of ["acp", "opencode", "kimi"] as const) {
     const refusal = strictClientRefusal(provider, { name: "openbot.read_agent" });
     check(`a strict ${provider} client accepts a tool_call with only a name`, refusal === null, refusal);
   }
