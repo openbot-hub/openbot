@@ -97,6 +97,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const openResponses = new Map<StreamableHTTPServerTransport, number>();
   const leaveTimers = new Map<StreamableHTTPServerTransport, ReturnType<typeof setTimeout>>();
+  const endedStreams = new WeakSet<StreamableHTTPServerTransport>();
   const children = new Set<ServerProcess>();
   const running: RunningServer[] = [];
   let starting: RunningServer | null = null;
@@ -133,14 +134,16 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     request: IncomingMessage,
     response: ServerResponse,
   ) => {
-    const left = leaveTimers.has(transport);
+    const opensStream = request.method === "GET";
     stayInSession(transport);
+    if (opensStream) endedStreams.delete(transport);
     openResponses.set(transport, (openResponses.get(transport) ?? 0) + 1);
     response.once("close", () => {
       const open = (openResponses.get(transport) ?? 1) - 1;
       if (open > 0) openResponses.set(transport, open);
       else openResponses.delete(transport);
-      if (open === 0 && (left || request.method === "GET")) closeLeftSessionLater(transport);
+      if (opensStream) endedStreams.add(transport);
+      if (open === 0 && endedStreams.has(transport)) closeLeftSessionLater(transport);
     });
   };
 

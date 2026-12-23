@@ -25,7 +25,7 @@ process.stdin.on("data", (chunk) => {
   for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
     const message = JSON.parse(buffer.slice(0, end));
     buffer = buffer.slice(end + 1);
-    if (message.id === undefined) continue;
+    if (message.id === undefined || message.params?.name === "hold") continue;
     if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "pid", version: "1" } } });
     else if (message.method === "tools/call") send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "pid " + process.pid }] } });
     else send({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -82,6 +82,7 @@ const request = (method: "GET" | "POST", session: string | null, body?: unknown,
 
 interface Client {
   leave(): void;
+  leaveDuringToolCall(): Promise<void>;
   pid(): Promise<string>;
 }
 
@@ -103,19 +104,29 @@ async function connect(): Promise<Client> {
   const stream = new AbortController();
   const events = await request("GET", session, undefined, stream.signal);
   assert.equal(events.status, 200, "the client opens its event stream");
+  const pid = async () => {
+    const answer = await request("POST", session, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "pid", arguments: {} },
+    });
+    const found = /pid (\d+)/u.exec(await answer.text())?.[1];
+    assert(found, `the client gets a tool answer (${answer.status})`);
+    return found;
+  };
   return {
     leave: () => stream.abort(),
-    pid: async () => {
-      const answer = await request("POST", session, {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: { name: "pid", arguments: {} },
-      });
-      const pid = /pid (\d+)/u.exec(await answer.text())?.[1];
-      assert(pid, `the client gets a tool answer (${answer.status})`);
-      return pid;
+    leaveDuringToolCall: async () => {
+      const call = new AbortController();
+      const hold = { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "hold", arguments: {} } };
+      const held = await request("POST", session, hold, call.signal);
+      assert.equal(held.status, 200, "the tool call stays open");
+      stream.abort();
+      await pid();
+      call.abort();
     },
+    pid,
   };
 }
 
@@ -125,13 +136,15 @@ try {
   const connected = await connect();
   const connectedPid = await connected.pid();
   const left = [await connect(), await connect()];
-  const leftPids = await Promise.all(left.map((client) => client.pid()));
+  const leftDuringCall = await connect();
+  const leftPids = await Promise.all([...left, leftDuringCall].map((client) => client.pid()));
   const newest = await connect();
   const newestPid = await newest.pid();
   report.running.connected = (await runningPids()).length;
-  assert.equal(report.running.connected, 4, "each client has its own server");
+  assert.equal(report.running.connected, 5, "each client has its own server");
 
   for (const client of left) client.leave();
+  await leftDuringCall.leaveDuringToolCall();
   newest.leave();
   await waitFor(
     async () => !(await runningPids()).some((pid) => leftPids.includes(pid)),
