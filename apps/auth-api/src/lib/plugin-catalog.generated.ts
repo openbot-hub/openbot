@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "59c6a507427f5a7b22fc220939183cf48c9bcc466125c7ca3a38b7883e3eafbc",
+  catalogSha256: "d6a5d372141237a98b65ad71cbe63aa7549e2579f969ca78b86e9b7f4c011f07",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -319,6 +319,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.1.0",
       featured: false,
       detailSha256: "8697d90f79d5d0c84198497d55424078f81339fe9881d4124d6fba61cbe6df74",
+    },
+    {
+      slug: "postdelegate",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "d279d6d914d8742e18decaa09275c0403e63dddddbb16a9b76af58e2c21091f3",
     },
     {
       slug: "postiz",
@@ -3601,6 +3607,59 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.omnisend.com",
     privacyPolicyUrl: "https://www.omnisend.com/privacy/",
     termsUrl: "https://www.omnisend.com/terms/",
+    skills: [],
+  },
+  postdelegate: {
+    slug: "postdelegate",
+    name: "PostDelegate",
+    tagline: "Social media drafts, reviews and scheduling",
+    description:
+      "See which channels you connected to PostDelegate and what is on your calendar. Draft posts for review or schedule them for later. Sign in to a workspace or use a scoped agent key to limit access by channel and role. With permission to publish, an agent can post immediately unless your workspace requires approval.",
+    category: "automation",
+    creatorName: "PostDelegate",
+    iconUrl: "https://postdelegate.com/postdelegate-apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-channels", text: "List the channels I can use in my PostDelegate workspace." },
+      { id: "prompt-calendar", text: "Show me what is scheduled for next week in PostDelegate, grouped by day." },
+      { id: "prompt-draft", text: "Save a draft in PostDelegate for my review. Do not schedule or publish it." },
+    ],
+    apps: [
+      {
+        id: "app-postdelegate-mcp",
+        name: "PostDelegate",
+        description:
+          "Read the publishing calendar, create drafts, send posts for review and schedule approved content.",
+        iconUrl: "https://postdelegate.com/postdelegate-apple-touch-icon.png",
+        server: {
+          name: "postdelegate",
+          transport: "http",
+          url: "https://app.postdelegate.com/api/mcp",
+          auth: [
+            { id: "postdelegate-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "postdelegate-key",
+              kind: "key",
+              label: "Scoped agent key",
+              fields: [
+                {
+                  id: "agent-key",
+                  label: "Agent key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "PostDelegate Settings › Global Settings › Agent access",
+                },
+              ],
+              docsUrl: "https://postdelegate.com/docs/mcp#scoped-agent-credentials",
+              docsLabel: "Create an agent key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://postdelegate.com",
+    privacyPolicyUrl: "https://app.postdelegate.com/legal/privacy/",
+    termsUrl: "https://app.postdelegate.com/legal/terms/",
     skills: [],
   },
   postiz: {
