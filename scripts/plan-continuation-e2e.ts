@@ -602,6 +602,17 @@ try {
     assert.ok(!turns[29]?.text.includes("This can be the last automatic continuation"));
     assert.equal(continuationLines(agent.id).length, 30, "Thirty continuation lines show.");
     assert.equal(stopLines(agent.id).length, 1, "The chat says that the agent stopped at the limit.");
+    const checks = loggedChecks().length;
+    const waiting = await createAgent("Capper");
+    const last: FakeTurn = { ...step(30), noAnswer: false, answer: "Aguardo sua aprovação para o item 31." };
+    const asked = await send(
+      waiting.id,
+      `Do 32 more things. ${verdicts({ verdict: "done", missing: "item 31", waitsForUser: true })} ${plan(...names.slice(0, 30).map((_, done) => step(done)), last)}`,
+    );
+    assert.equal(await settled(asked, 60_000), "completed");
+    assert.equal(continuationLines(waiting.id).length, 30);
+    assert.equal(loggedChecks().length - checks, 1, "The check reads the answer at the limit.");
+    assert.equal(stopLines(waiting.id).length, 0, "An approval request at the limit shows no stop line.");
     return { turns: turns.length };
   });
 
@@ -878,6 +889,47 @@ try {
     const otherCheck = loggedChecks()[checks];
     assert.ok(otherCheck && !otherCheck.text.includes('"waitsForUser"'), "Only the check of an open plan asks it.");
     return { cases: cases.map(({ name, waits }) => ({ name, waits })) };
+  });
+
+  await check("an approval request in a continued turn waits, and a turn with no progress still stops", async () => {
+    const agent = await createAgent("Continued");
+    const waits = "Aguardo sua aprovação para aplicar a migração.";
+    const cases: { name: string; answer: string; verdict: Verdict; stops: boolean }[] = [
+      {
+        name: "waits",
+        answer: waits,
+        verdict: { verdict: "done", missing: "waits", asksApproval: false, waitsForUser: true },
+        stops: false,
+      },
+      { name: "idle", answer: "Not yet.", verdict: { verdict: "continue", missing: "idle" }, stops: true },
+      { name: "idle and done", answer: "Not yet.", verdict: { verdict: "done", missing: "idle done" }, stops: true },
+      { name: "no verdict", answer: waits, verdict: "I cannot tell.", stops: true },
+    ];
+    for (const item of cases) {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const stops = stopLines(agent.id).length;
+      const steps: FakeTurn["steps"] = [
+        [`Prepare: ${item.name}`, "completed"],
+        [`Apply: ${item.name}`, "pending"],
+      ];
+      const id = await send(
+        agent.id,
+        `Migrate, ${item.name}. ${verdicts({ verdict: "continue", missing: `Apply ${item.name}.` }, item.verdict)} ${plan(
+          { steps, commands: [`prepare ${item.name}`], answer: "Step 1 is ready." },
+          { steps, answer: item.answer },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      assert.deepEqual(
+        turnsSince(mark).map((turn) => turn.note),
+        [false, true],
+        `${item.name}: the plan continues one time.`,
+      );
+      assert.equal(stopLines(agent.id).length - stops, item.stops ? 1 : 0, `${item.name}: the stop line.`);
+      assert.equal(loggedChecks().length - checks, 2, `${item.name}: the check reads both answers.`);
+    }
+    return { cases: cases.map(({ name, stops }) => ({ name, stops })) };
   });
 
   await check("Stop and a new message end the check of an open plan", async () => {
@@ -3295,8 +3347,21 @@ try {
         "One continuation runs, then the unchanged step stops the chain as in a chat with no wait.",
       );
       assert.equal(stopLines(agent.id).length, 1, "The stop line shows.");
+      const asks = await send(
+        agent.id,
+        `Write item 4. ${verdicts(
+          { verdict: "continue", missing: "Idler must write item 4." },
+          { verdict: "done", missing: "Idler asks for item 4.", waitsForUser: true },
+        )} ${plan(
+          { steps: [["Write item 4", "pending"]], commands: ["read item 4"], answer: "Item 4 is open." },
+          { steps: [["Write item 4", "pending"]], answer: "Aguardo sua aprovação para o item 4." },
+        )}`,
+      );
+      assert.equal(await settled(asks), "completed");
+      assert.equal(turnsSince(mark).length, 4, "The second request continues one time.");
+      assert.equal(stopLines(agent.id).length, 1, "An approval request adds no stop line.");
       await deleteWhenIdle(agent);
-      return { turns: 2 };
+      return { turns: 4 };
     },
   );
 

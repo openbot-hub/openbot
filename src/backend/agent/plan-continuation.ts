@@ -28,6 +28,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
+  elseStops?: true;
 }
 
 const STOPPED = { kind: "stopped" } as const;
@@ -354,6 +355,7 @@ interface Chain {
   gap: string | null;
   earlierGaps: readonly string[];
   final?: true;
+  elseStops?: true;
   failureContinued: boolean;
   plan: ConversationPlan | null;
   openSteps: string;
@@ -496,6 +498,29 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     };
+    const stopUnlessUserMustAct = (): typeof STOPPED | FinishCheckPending => {
+      if (input.checkPlan !== true) return STOPPED;
+      this.#keep(key, {
+        deliveryIds: new Set(input.deliveryIds),
+        count,
+        kind: "finishCheck",
+        shown: this.#shown(count, idleTurns),
+        idleTurns,
+        answer,
+        gap: null,
+        earlierGaps,
+        failureContinued: chained ? previous.failureContinued : false,
+        plan,
+        openSteps: openSignature,
+        earlierSteps,
+        evidence,
+        origin: input.origin,
+        replaces: "plan",
+        elseStops: true,
+        ...briefed,
+      });
+      return { kind: "check", continuations: count, earlierGaps, replaces: "plan", elseStops: true };
+    };
     const timing = nextStepTiming(input.answer);
     if (
       chained &&
@@ -506,12 +531,12 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= this.#limit) return chained && open.length > 0 ? STOPPED : checkAtLimit();
+    if (count >= this.#limit) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =
         chained && previous.kind !== "nextStep" && (previous.kind !== "finishCheck" || previous.replaces === "plan");
-      if (afterPlanStep && !progressed) return STOPPED;
+      if (afterPlanStep && !progressed) return stopUnlessUserMustAct();
       kind = "plan";
     } else if (
       mode !== "only" &&
@@ -621,10 +646,14 @@ export class PlanContinuation {
   continueReplacedStep(
     agentId: string,
     taskId: string | null,
-  ): ({ kind: StepContinuationKind } & ContinuationCount) | null {
+  ): ({ kind: StepContinuationKind } & ContinuationCount) | typeof STOPPED | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
     if (chain?.replaces === undefined || chain.gap !== null) return null;
+    if (chain.elseStops) {
+      this.#chains.delete(key);
+      return STOPPED;
+    }
     const { replaces: kind, ...rest } = chain;
     const shown = this.#shown(chain.count, kind === "plan" ? 0 : chain.idleTurns);
     this.#keep(key, { ...rest, kind, count: chain.count + 1, shown });

@@ -5067,7 +5067,7 @@ export class TurnLifecycle {
               proposed.earlierGaps,
               awaitsEarlierRequest,
               origin,
-              proposed.replaces === "plan" && !eventWaitOpen,
+              proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
             )
           : NO_VERDICT;
       const considered =
