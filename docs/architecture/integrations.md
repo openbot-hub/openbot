@@ -697,6 +697,10 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   `openbot.send_outlook_draft` (`src/backend/outlook-drafts.ts`), which displays the Send
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
+- `list_folders` reads the mail folders at every level, because `/me/mailFolders` returns only the
+  top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
+  reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
+  app and mailbox. Moves take a folder ID, not a name: two folders can have the same name.
 
 ## Add a connector
 
