@@ -73,8 +73,6 @@ const REGISTRATION_REFUSALS = {
     error: "invalid_client_metadata",
     error_description: "No dynamic client registration template matched this request.",
   },
-  uxPilot: { error: "invalid_request", error_description: "Invalid redirect URI." },
-  localhostOnly: { error: "invalid_redirect_uri", error_description: "Use localhost for a loopback redirect." },
 } as const;
 type RegistrationRefusal = keyof typeof REGISTRATION_REFUSALS | "invalid_client_metadata" | "invalid_redirect_uri";
 
@@ -174,15 +172,10 @@ export async function fakeServer(
         if (methodRequired && asked.token_endpoint_auth_method === undefined)
           return json(response, 400, METHOD_REQUIRED);
         const method = asked.token_endpoint_auth_method ?? "client_secret_basic";
-        const asksLink = asked.redirect_uris.some((uri) => uri.startsWith("openbot:"));
-        const asksNumeric = asked.redirect_uris.some((uri) => uri.startsWith("http://127.0.0.1"));
-        const refusedHere =
-          registrationRefused === "uxPilot" ? asksLink : registrationRefused === "localhostOnly" ? asksNumeric : true;
         if (registrationRefused === "invalid_client_metadata" || registrationRefused === "invalid_redirect_uri") {
           if (asked.redirect_uris[0] !== "http://127.0.0.1:28417/callback")
             return json(response, 400, { error: registrationRefused });
-        } else if (registrationRefused && refusedHere)
-          return json(response, 400, REGISTRATION_REFUSALS[registrationRefused]);
+        } else if (registrationRefused) return json(response, 400, REGISTRATION_REFUSALS[registrationRefused]);
         if (!authMethods.includes(method))
           return json(response, 400, {
             code: "SC400",
@@ -309,7 +302,6 @@ async function runCase(
     storedClientRedirects = DROPBOX_REDIRECTS,
     storedClientLost = false,
     relayDeepLink,
-    localDeepLink,
     accountRefused = null,
     tokenForbidden = false,
     storedTokens = false,
@@ -327,7 +319,6 @@ async function runCase(
     storedClientRedirects?: string[];
     storedClientLost?: boolean;
     relayDeepLink?: string | null;
-    localDeepLink?: string;
     accountRefused?: AccountRefusal | null;
     tokenForbidden?: boolean;
     storedTokens?: boolean;
@@ -392,13 +383,9 @@ async function runCase(
       server.redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
       const state = new URL(page).searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => {
-        if (localDeepLink && attempt < attempts - 1) oauth.cancelSignIn(server.url);
-        else oauth.receiveAuthorizationCode(state, code);
-      }, 50);
+      setTimeout(() => oauth.receiveAuthorizationCode(state, code), 50);
     },
     redirectUrl: "http://127.0.0.1:28417/mcp-auth",
-    ...(localDeepLink ? { deepLinkRedirectUrl: () => localDeepLink } : {}),
     signInTimeoutMs: 10_000,
   });
   let attempt = 0;
@@ -459,12 +446,16 @@ async function newRelicCase(
     storedClientRedirects = null,
     attempts = 1,
     offeredRedirect,
+    openedHere = false,
+    scopesSupported,
   }: {
     issuer?: string;
     mcpUrl?: string;
     storedClientRedirects?: string[] | null;
     attempts?: number;
     offeredRedirect?: string;
+    openedHere?: boolean;
+    scopesSupported?: string[];
   },
 ): Promise<Case> {
   const redirects: string[] = [];
@@ -489,6 +480,7 @@ async function newRelicCase(
           authorization_endpoint: `${issuer}/oauth2/auth`,
           token_endpoint: `${issuer}/oauth2/token`,
           registration_endpoint: NEW_RELIC_REGISTRATION,
+          ...(scopesSupported ? { scopes_supported: scopesSupported } : {}),
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token"],
@@ -536,10 +528,12 @@ async function newRelicCase(
         write: (resource, record) => Effect.sync(() => void records.set(resource, record)),
         clear: (resource) => Effect.sync(() => void records.delete(resource)),
       },
-      openExternal: async () => {
-        throw new Error("A relayed sign-in opened a page on the host.");
+      openExternal: async (page) => {
+        if (!openedHere) throw new Error("A relayed sign-in opened a page on the host.");
+        await relayed(page);
       },
       redirectUrl: "http://127.0.0.1:28417/mcp-auth",
+      ...(openedHere ? { deepLinkRedirectUrl: () => offeredRedirect } : {}),
       signInTimeoutMs: 10_000,
       lookup: () => Effect.succeed(["162.247.241.14"]),
     });
@@ -557,7 +551,7 @@ async function newRelicCase(
     const results: Case["attempts"] = [];
     try {
       for (attempt = 0; attempt < attempts; attempt++) {
-        const signIn = oauth.signIn(mcpUrl, relayed, offeredRedirect);
+        const signIn = openedHere ? oauth.signIn(mcpUrl) : oauth.signIn(mcpUrl, relayed, offeredRedirect);
         assert.ok(signIn, "the New Relic sign-in starts");
         const error = await runCauseEffect(
           Effect.gen(function* () {
@@ -1202,6 +1196,86 @@ async function main(): Promise<void> {
       report.cases.push(entry);
     }
 
+    const octoparse = {
+      mcpUrl: "https://mcp.octoparse.com",
+      issuer: "https://identity.octoparse.com",
+      scopesSupported: ["openid", "profile", "offline_access"],
+    };
+    const link = "openbot://mcp-auth";
+    const tries = (...addresses: string[]) =>
+      addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
+    const octoparseCases = [
+      {
+        entry: await newRelicCase("octoparse-second-try-uses-the-link", {
+          ...octoparse,
+          attempts: 2,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, link),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-opened-elsewhere-second-try-uses-the-link", {
+          ...octoparse,
+          attempts: 2,
+          offeredRedirect: link,
+        }),
+        expected: tries(ownListener, link),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-unanswered-link-goes-back-to-loopback", {
+          ...octoparse,
+          attempts: 3,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, link, newRelicCallback),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-without-the-link-uses-localhost", {
+          ...octoparse,
+          attempts: 2,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, newRelicLocalhost),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-web-client-keeps-hosted-return", {
+          ...octoparse,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+        }),
+        expected: tries(MCP_SIGN_IN_RETURN_URLS.web),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("canva-second-try-stays-on-localhost", {
+          mcpUrl: "https://mcp.canva.com/mcp",
+          issuer: "https://mcp.canva.com",
+          scopesSupported: ["read"],
+          attempts: 2,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, newRelicLocalhost),
+        scope: null,
+      },
+    ];
+    for (const { entry, expected, scope } of octoparseCases) {
+      check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
+      check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
+      check(
+        entry,
+        entry.pageScopes.every((asked) => asked === scope),
+        `the pages asked for ${entry.pageScopes.join()}`,
+      );
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
+
     const { web, app } = MCP_SIGN_IN_RETURN_URLS;
     const withDocument = (address: string) => [`page document ${address}`, `token document ${address}`];
     const withSharedClient = [`register ${ownListener}`, `page shared ${ownListener}`, `token shared ${ownListener}`];
@@ -1390,63 +1464,17 @@ async function main(): Promise<void> {
     const deepLink = "openbot://mcp-auth";
     const pages = (entry: Case) =>
       entry.redirects.filter((line) => line.startsWith("page ")).map((line) => line.slice("page ".length));
-    const relayed = await runCase("relay-with-deep-link", ["none"], 2, { relayDeepLink: deepLink });
+    const relayed = await runCase("relay-with-deep-link", ["none"], 3, { relayDeepLink: deepLink });
     check(
       relayed,
-      pages(relayed).join(" ") === [loopback, deepLink].join(" "),
+      pages(relayed).join(" ") === [loopback, localhost, deepLink].join(" "),
       `the pages returned to ${pages(relayed).join(", ")}`,
     );
     check(relayed, relayed.redirects.includes(`register ${deepLink}`), "the deep link was not registered");
     check(relayed, relayed.redirects.at(-1) === `token ${deepLink}`, "the token request did not name the link");
-    check(relayed, relayed.attempts[1]?.error === null, `the second sign-in failed: ${relayed.attempts[1]?.error}`);
+    check(relayed, relayed.attempts[2]?.error === null, `the third sign-in failed: ${relayed.attempts[2]?.error}`);
     check(relayed, relayed.signedIn, "no token is stored after the sign-in");
     report.cases.push(relayed);
-    const afterLink = await runCase("relay-after-unanswered-deep-link", ["none"], 4, { relayDeepLink: deepLink });
-    check(
-      afterLink,
-      pages(afterLink).join(" ") === [loopback, deepLink, localhost, loopback].join(" "),
-      `the pages returned to ${pages(afterLink).join(", ")}`,
-    );
-    check(afterLink, afterLink.redirects.at(-1) === `token ${loopback}`, "the token request did not name 127.0.0.1");
-    check(afterLink, afterLink.signedIn, "no token is stored after the sign-in");
-    report.cases.push(afterLink);
-    const linkRefused = await runCase("relay-deep-link-refused", ["none"], 2, {
-      relayDeepLink: deepLink,
-      registrationRefused: "uxPilot",
-    });
-    const registered = linkRefused.redirects.filter((line) => line.startsWith("register "));
-    check(
-      linkRefused,
-      registered.join(" | ") === [`register ${loopback}`, `register ${deepLink}`, `register ${localhost}`].join(" | "),
-      `the registrations asked for ${registered.join(", ")}`,
-    );
-    check(
-      linkRefused,
-      pages(linkRefused).join(" ") === [loopback, localhost].join(" "),
-      `the pages returned to ${pages(linkRefused).join(", ")}`,
-    );
-    check(linkRefused, linkRefused.signedIn, "no token is stored after the sign-in");
-    report.cases.push(linkRefused);
-    const localhostOnly = await runCase("relay-localhost-only-deep-link", ["none"], 3, {
-      relayDeepLink: deepLink,
-      registrationRefused: "localhostOnly",
-    });
-    check(
-      localhostOnly,
-      pages(localhostOnly).join(" ") === [localhost, deepLink, localhost].join(" "),
-      `the pages returned to ${pages(localhostOnly).join(", ")}`,
-    );
-    check(localhostOnly, localhostOnly.signedIn, "no token is stored after the sign-in");
-    report.cases.push(localhostOnly);
-    const localCallback = "http://127.0.0.1:28417/callback";
-    const local = await runCase("local-deep-link-second-try", ["none"], 3, { localDeepLink: deepLink });
-    check(
-      local,
-      pages(local).join(" ") === [localCallback, deepLink, "http://localhost:28417/callback"].join(" "),
-      `the pages returned to ${pages(local).join(", ")}`,
-    );
-    check(local, local.signedIn, "no token is stored after the sign-in");
-    report.cases.push(local);
     const relayedLoopback = await runCase("relay-without-deep-link", ["none"], 3, { relayDeepLink: null });
     check(
       relayedLoopback,

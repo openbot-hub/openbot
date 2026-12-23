@@ -127,6 +127,10 @@ const HOSTED_RETURN_DOCUMENT_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.heygen.com/mcp/v1", issuer: "https://api2.heygen.com" },
 ];
 
+const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.octoparse.com", issuer: "https://identity.octoparse.com" },
+];
+
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
   if (!issuer) return false;
   const key = builtInResourceKey(resource);
@@ -272,7 +276,7 @@ export class McpOAuth implements McpOAuthAuthority {
   readonly #openedElsewhere = new Set<string>();
   readonly #exchanges = new Map<string, Deferred.Deferred<boolean>>();
   readonly #attempts = new Map<string, Set<SignInAttempt>>();
-  readonly #unanswered = new Map<string, { url: string; openedElsewhere: boolean; before: string | undefined }>();
+  readonly #unanswered = new Map<string, { url: string; openedElsewhere: boolean }>();
   readonly #scope = Scope.makeUnsafe();
   readonly #refreshing = new Map<
     string,
@@ -484,11 +488,10 @@ export class McpOAuth implements McpOAuthAuthority {
     const lastUnanswered = lastAttempt?.unanswered();
     const previous =
       lastAttempt && lastUnanswered
-        ? { url: lastUnanswered, openedElsewhere: lastAttempt.openedElsewhere, before: lastAttempt.unansweredBefore() }
+        ? { url: lastUnanswered, openedElsewhere: lastAttempt.openedElsewhere }
         : this.#unanswered.get(key);
     this.#unanswered.delete(key);
     const unanswered = previous?.openedElsewhere === openedElsewhere ? previous.url : undefined;
-    const unansweredBefore = unanswered === undefined ? undefined : previous?.before;
     const state = randomUUID();
     const grant = Deferred.makeUnsafe<string, Error>();
     const signedInElsewhere = Deferred.makeUnsafe<void>();
@@ -514,15 +517,13 @@ export class McpOAuth implements McpOAuthAuthority {
       () => abandoned,
       open,
       unanswered,
-      unansweredBefore,
       deepLinkRedirectUrl,
       () => settled,
     );
-    const triedBefore = () => (provider.openedRedirectUrl ? unanswered : unansweredBefore);
     const abandon = () => {
       const unansweredNow = provider.openedRedirectUrl ?? unanswered;
       if (!abandoned && !settled && this.#waiting.has(state) && unansweredNow)
-        this.#unanswered.set(key, { url: unansweredNow, openedElsewhere, before: triedBefore() });
+        this.#unanswered.set(key, { url: unansweredNow, openedElsewhere });
       abandoned = true;
       this.#waiting.delete(state);
       this.#openedElsewhere.delete(state);
@@ -545,7 +546,6 @@ export class McpOAuth implements McpOAuthAuthority {
         Deferred.doneUnsafe(signedInElsewhere, Effect.void);
       },
       unanswered: () => provider.openedRedirectUrl ?? unanswered,
-      unansweredBefore: triedBefore,
       openedElsewhere,
       openedUrl: () => provider.openedUrl,
     };
@@ -906,7 +906,6 @@ export class McpOAuth implements McpOAuthAuthority {
     isAbandoned: () => boolean = () => false,
     open?: McpSignInOpener,
     unansweredRedirectUrl?: string,
-    unansweredBeforeRedirectUrl?: string,
     openedDeepLinkRedirectUrl?: string,
     isSettled: () => boolean = () => false,
   ): McpOAuthClientProvider {
@@ -947,7 +946,6 @@ export class McpOAuth implements McpOAuthAuthority {
       legacyIssuer: legacyIssuer(stored),
       hasUnboundCredentials: hasUnboundCredentials(stored),
       unansweredRedirectUrl,
-      unansweredBeforeRedirectUrl,
       googleSignIn: this.#options.googleSignIn,
       microsoftSignIn: this.#options.microsoftSignIn,
     });
@@ -959,7 +957,6 @@ interface SignInAttempt {
   cancel: () => void;
   settle: () => void;
   unanswered: () => string | undefined;
-  unansweredBefore: () => string | undefined;
   openedElsewhere: boolean;
   openedUrl: () => string | null;
 }
@@ -978,7 +975,6 @@ interface ClientProviderOptions {
   legacyIssuer: string | undefined;
   hasUnboundCredentials: boolean;
   unansweredRedirectUrl?: string | undefined;
-  unansweredBeforeRedirectUrl?: string | undefined;
   googleSignIn?: GoogleSignIn | undefined;
   microsoftSignIn?: MicrosoftSignIn | undefined;
 }
@@ -1003,19 +999,20 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     this.#options = options;
     if (isOutlookMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
-    const { unansweredRedirectUrl: unanswered, firstRedirectUrl: first, redirectUrl: own } = options;
-    const loopbackNames = [first, localhostRedirectUrl(first), own, this.#localhostRedirectUrl];
+    const { unansweredRedirectUrl: unanswered } = options;
+    const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
     const offered = options.deepLinkRedirectUrl?.() ?? null;
-    const hosted = offered !== null && isMcpSignInReturnUrl(offered);
-    const linkTriedBefore = offered !== null && options.unansweredBeforeRedirectUrl === offered;
-    const loopbackUnanswered = unanswered !== undefined && loopbackNames.includes(unanswered);
-    this.#offeredRedirectUrl = hosted || (loopbackUnanswered && !linkTriedBefore) ? offered : null;
-    this.#deepLinkUnanswered = !hosted && unanswered === offered;
+    this.#offeredRedirectUrl =
+      (offered && isMcpSignInReturnUrl(offered)) || (unanswered && localhostNames.includes(unanswered))
+        ? offered
+        : null;
+    this.#deepLinkAfterLoopback =
+      unanswered === options.firstRedirectUrl || unanswered === options.redirectUrl ? offered : null;
   }
 
   readonly #localhostRedirectUrl: string | null;
   readonly #offeredRedirectUrl: string | null;
-  readonly #deepLinkUnanswered: boolean;
+  readonly #deepLinkAfterLoopback: string | null;
   #documentRedirectUrl: string | null = null;
   #documentReplacesRegistration = false;
   #openedRedirectUrl: string | null = null;
@@ -1033,13 +1030,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return this.#needsCallbackPath;
   }
 
+  get #returnsInHiddenFrame(): boolean {
+    return listsSignInServer(HIDDEN_FRAME_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
   get #deepLinkRedirectUrl(): string | null {
-    return this.#callbackPathOnly ? null : this.#offeredRedirectUrl;
+    if (this.#callbackPathOnly) return null;
+    return this.#offeredRedirectUrl ?? (this.#returnsInHiddenFrame ? this.#deepLinkAfterLoopback : null);
   }
 
   get #retryRedirectUrl(): string | null {
-    const afterDeepLink = this.#deepLinkUnanswered ? localhostRedirectUrl(this.#firstRedirectUrl()) : null;
-    return this.#deepLinkRedirectUrl ?? afterDeepLink ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
+    return this.#deepLinkRedirectUrl ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
   }
 
   #firstRedirectUrl(): string {
@@ -1109,7 +1110,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   #authorizationServerScope(): string | undefined {
     const discovery = this.#discoveryState;
-    if (!discovery || discovery.resourceMetadata) return undefined;
+    if (!discovery || (discovery.resourceMetadata && !this.#returnsInHiddenFrame)) return undefined;
     return discovery.authorizationServerMetadata?.scopes_supported?.join(" ") || undefined;
   }
 
@@ -1348,11 +1349,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstRedirectUrl();
     const firstNames = [first, localhostRedirectUrl(first)];
     const ownNames = first === this.#options.redirectUrl ? [] : [this.#options.redirectUrl, localhost];
-    const unanswered = this.#options.unansweredRedirectUrl;
-    const numericUnanswered = unanswered === first || unanswered === this.#options.redirectUrl;
-    const hosted = deepLink !== null && isMcpSignInReturnUrl(deepLink);
-    const loopbackNames = numericUnanswered && !hosted ? [...firstNames].reverse() : firstNames;
-    const names = deepLink && sent === deepLink ? [...loopbackNames, ...ownNames] : [this.#otherRedirectName(sent)];
+    const names = deepLink && sent === deepLink ? [...firstNames, ...ownNames] : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names
       .filter((name) => name !== null)
