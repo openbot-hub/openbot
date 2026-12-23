@@ -2729,6 +2729,13 @@ in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi ses
 starts its own process, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
 
+Pi reads its input only after the `session_start` handlers of its extensions end
+([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that
+waits for a dialog in that handler never gets an answer, and Pi exits with code 0. So each Pi that
+loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
+this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
+again without end cannot keep Pi busy. Later dialogs go to the user as before.
+
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.
 Remote clients must complete sign-in on the host. There is no separate Pi account screen.
