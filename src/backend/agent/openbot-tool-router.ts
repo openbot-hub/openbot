@@ -113,7 +113,14 @@ import {
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, maskIdentifiers, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+import {
+  createOpenBotLogger,
+  maskIdentifiers,
+  redactSecretsKeepingUnscanned,
+  redactText,
+  registerSecretValue,
+  toLogValue,
+} from "@openbot/logging";
 import { Duration, Effect, Fiber, Option, Result } from "effect";
 import { z } from "zod";
 import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-api-keys";
@@ -157,6 +164,7 @@ import {
   removeApiKeyToolSchema,
   requestApiKeyToolSchema,
   requestLocationToolSchema,
+  routineNoUpdateToolSchema,
   routineReportFailureToolSchema,
   saveApiKeyToolSchema,
   saveGmailAttachmentsToolSchema,
@@ -3309,6 +3317,7 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === ROUTINE_NO_UPDATE_TOOL) {
+      const { forNextAgent } = routineNoUpdateToolSchema.parse(params.arguments ?? {});
       const channelRun = channelId
         ? yield* this.#channels
             .routineRunPart(channelId, senderAgentId, params.turnId)
@@ -3342,6 +3351,14 @@ export class OpenBotToolRouter {
       if (outcome === "unanswered")
         return openBotToolFailure(
           "Send your result to the teammate who asked with openbot.send_message first, then call this tool again.",
+        );
+      if (forNextAgent?.trim() && channelRun === null)
+        this.#routines.reportToNextAgent(
+          senderAgentId,
+          params.turnId,
+          redactSecretsKeepingUnscanned(
+            this.#hooks.redactModelText(forNextAgent.trim().slice(0, INPUT_LIMITS.messageText)),
+          ),
         );
       if (
         outcome === "quiet" &&

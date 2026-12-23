@@ -1012,12 +1012,13 @@ names the agent whose flows changed.
 - A link belongs to one routine and applies only to runs that started after it. An agent with several
   inputs waits for all of them and gets them in one message. An agent whose inputs all failed is
   skipped, so a failure never leaves a flow waiting.
-- In a quiet run, a step can write its report and also call `routine_no_update`. The chat hides that
-  report, but the flow hands it on (`AgentRoutineStore.answerToHandOn`). Quiet settlement gives
-  reports and progress notes the same item type, so the host first keeps the message IDs of the
-  report in the receipt `routine:hidden-report:<agent ID>:<turn ID>`. Progress notes, markers and
-  filler such as "no reply" are not in it. Text before a tool call is a progress note for Claude and
-  ACP agents, so a report written there does not go on. A step with no report skips the agents after it.
+- In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
+  step with a next agent says so, and the agent gives that result to `routine_no_update` in
+  `forNextAgent`. The chat stays quiet, and the flow hands the text on
+  (`AgentRoutineStore.answerToHandOn`). The host masks it and keeps it in the receipt
+  `routine:next-agent-report:<agent ID>:<turn ID>`; a later call in the same turn replaces it. Other text
+  of a quiet turn never goes on: agents often write a short "nothing new" there, in any language, and
+  such a text must not start the next agent (#5022). A step with no result skips the agents after it.
 - A skipped step keeps its reason in `error`: the agent before it ended without a report, or did not
   finish. `list_routine_flows` gives the steps of the last run of each routine, with these reasons.
 - A handoff is a mailbox delivery from the routine (`RoutineScheduler.enqueueHandoff`). It names the

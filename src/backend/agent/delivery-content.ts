@@ -137,6 +137,7 @@ export interface DeliveryPromptSources {
   skippedRoutineRuns?: SkippedRoutineRuns | null;
   workflowRunSource?: WorkflowRunSource | null;
   workflowStepFeedsWork?: boolean;
+  feedsNextAgent?: boolean;
   routineTimezone?: string | undefined;
   routineEndsAt?: string | undefined;
   wokenWaits?: readonly AgentWait[];
@@ -929,6 +930,11 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           : sources.skippedRoutineRuns
             ? `This is a ${runKind}. Report the skipped runs also when the task has nothing new: do not call the ${ROUTINE_NO_UPDATE_TOOL} tool in this run.`
             : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call: the user then sees a failed run.`,
+      ...(sources.feedsNextAgent && !testRun
+        ? [
+            `Another agent continues this routine with your result. The notification conditions are only about the user. When you have a result that the next agent needs, but nothing for the user, call ${ROUTINE_NO_UPDATE_TOOL} with your full result in forNextAgent. When there is nothing new to work on, such as no new items, call ${ROUTINE_NO_UPDATE_TOOL} without forNextAgent: the routine then stops here and the next agent does not start. Never write in forNextAgent that nothing is new.`,
+          ]
+        : []),
       ...(testRun || run?.source === "script" || sources.workflowStepFeedsWork
         ? []
         : [

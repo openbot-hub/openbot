@@ -78,6 +78,7 @@ interface FakeCall {
     pageId?: string;
     title?: string;
     markdown?: string;
+    forNextAgent?: string;
   };
 }
 
@@ -1600,17 +1601,18 @@ try {
       quietLinkedAnswers.every((message) => message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE),
     { steps: report.flowSteps["Quiet relay"], quietLinkedResult, quietLinkedAnswers },
   );
-  const quietFinisher = quietRelaySteps.find((step) => step.agentId === finisher.id);
   pass(
-    "The agent after a quiet linked step gets the report that the chat hides (#22748)",
-    quietLinked?.output === FAILED_ANSWER &&
-      quietFinisher?.status === "succeeded" &&
-      quietFinisher.input.includes(`Responder answered:\n\n${FAILED_ANSWER}`),
-    quietRelaySteps,
+    "The agent after a quiet linked step is skipped",
+    quietRelaySteps.find((step) => step.agentId === finisher.id)?.status === "skipped",
+    report.flowSteps["Quiet relay"],
   );
 
-  const quietFlow = async (name: string, linkInstruction: string, relayCalls: FakeCall[] = [noUpdate]) => {
-    const routine = createRoutine(relay.id, name, `Report and hand on. <<NEXT${JSON.stringify(relayCalls)}NEXT>>`);
+  const quietFlow = async (name: string, linkInstruction: string, linkedCalls: FakeCall[], ownerPart = "") => {
+    const routine = createRoutine(
+      relay.id,
+      name,
+      ownerPart || `Report and hand on. <<NEXT${JSON.stringify(linkedCalls)}NEXT>>`,
+    );
     await connect(routine.id, relay.id, responder.id, linkInstruction);
     await connect(routine.id, responder.id, finisher.id);
     const ran = await settledRun(
@@ -1618,53 +1620,83 @@ try {
       await runCauseEffect(agents.runRoutineFromAutomation({ agentId: relay.id, routineId: routine.id, payload: "" })),
     );
     const found = await steps(name, ran.run.id, 3);
+    const linked = found.find((step) => step.agentId === responder.id);
     return {
       routine,
-      linked: found.find((step) => step.agentId === responder.id),
+      ownerTurnId: ran.delivery.turnId,
+      linked,
+      linkedTurnId: linked?.deliveryId ? (mailbox.getDelivery(linked.deliveryId)?.delivery.turnId ?? null) : null,
       last: found.find((step) => step.agentId === finisher.id),
     };
   };
+  const passOn = (forNextAgent: string): FakeCall => ({ tool: "routine_no_update", arguments: { forNextAgent } });
+  const promptOf = (turnId: string | null | undefined) =>
+    fakeEntries().find((entry) => entry.method === "turn/start" && entry.turnId === turnId)?.text ?? "";
   const NO_REPORT = sourceText("error.backend.routineFlowNoReport");
   const EARLIER_ENDED = sourceText("error.backend.routineFlowEarlierAgentEnded");
-  const noted = await quietFlow("Quiet note only", "NOTICE NO-FINAL");
+  const NEXT_AGENT_LINE = "Another agent continues this routine with your result.";
+
+  const passedOn = await quietFlow("Quiet, passes on", "NOTICE NO-FINAL", [
+    passOn("First version."),
+    passOn(`The mirror is healthy. The key is ${SECRET}. Tell jane@example.com.`),
+  ]);
   pass(
-    "A quiet linked step with only a progress note skips the next agent and says why (#22748)",
-    noted.linked?.status === "succeeded" &&
-      noted.linked.output === null &&
-      noted.last?.status === "skipped" &&
-      noted.last.error === NO_REPORT,
-    noted,
+    "The next agent gets the result that a quiet step gives it, and the last call counts (#22748)",
+    passedOn.last?.status === "succeeded" &&
+      passedOn.last.input.includes("Responder answered:\n\nThe mirror is healthy. The key is ") &&
+      passedOn.last.input.includes("Tell jane@example.com.") &&
+      !passedOn.last.input.includes("First version.") &&
+      !passedOn.last.input.includes(SECRET),
+    passedOn,
   );
-  for (const [name, text] of [
-    ["Quiet lookalike", "[NO_UPDATE]"],
-    ["Quiet marker text", "[[no-update]]"],
-    ["Quiet filler", "No reply."],
-  ] as const) {
-    const placeholder = await quietFlow(name, finalAnswer(text));
+  const passedOnMessages = passedOn.linkedTurnId
+    ? store.database.readTurnAssistantMessages(responder.id, passedOn.linkedTurnId)
+    : [];
+  pass(
+    "The chat of the quiet step does not show the result for the next agent (#22748)",
+    passedOn.linkedTurnId !== null && passedOnMessages.every((message) => !message.text.includes("The mirror")),
+    passedOnMessages,
+  );
+  pass(
+    "Only a step with a next agent reads that another agent continues (#22748)",
+    promptOf(passedOn.linkedTurnId).includes(NEXT_AGENT_LINE) &&
+      promptOf(passedOn.ownerTurnId).includes(NEXT_AGENT_LINE) &&
+      !promptOf(
+        passedOn.last?.deliveryId ? mailbox.getDelivery(passedOn.last.deliveryId)?.delivery.turnId : null,
+      ).includes(NEXT_AGENT_LINE),
+  );
+  for (const text of ["Nothing to report.", "Brak nowych wiadomości.", "[NO_UPDATE]"]) {
+    const nothingNew = await quietFlow(`Quiet: ${text}`, finalAnswer(text), [noUpdate]);
     pass(
-      `A quiet linked step that writes only ${text} skips the next agent (#22748)`,
-      placeholder.linked?.output === null &&
-        placeholder.last?.status === "skipped" &&
-        placeholder.last.error === NO_REPORT,
-      placeholder,
+      `A quiet linked step that only writes "${text}" skips the next agent and says why (#22748)`,
+      nothingNew.linked?.status === "succeeded" &&
+        nothingNew.linked.output === null &&
+        nothingNew.last?.status === "skipped" &&
+        nothingNew.last.error === NO_REPORT,
+      nothingNew,
     );
   }
-  const secretReport = await quietFlow(
-    "Quiet report with a key",
-    finalAnswer(`The key is ${SECRET}. Build passed. Tell jane@example.com.`),
+  const quietOwner = await quietFlow(
+    "Quiet owner",
+    "Check it.",
+    [],
+    `Check the mail. ${calls(noUpdate)} ${finalAnswer("No new mail.")}`,
   );
   pass(
-    "A hidden report goes on without a secret and without the progress notes (#22748)",
-    secretReport.last?.status === "succeeded" &&
-      secretReport.last.input.includes("Build passed. Tell jane@example.com.") &&
-      !secretReport.last.input.includes(SECRET),
-    secretReport,
+    "A quiet owner step that only writes that nothing is new skips the next agent (#5022)",
+    quietOwner.linked?.status === "skipped" && quietOwner.linked.error === NO_REPORT,
+    quietOwner,
   );
-  const notedReport = await quietFlow("Quiet note and report", `NOTICE ${finalAnswer("The mirror is healthy.")}`);
+  const ownerPasses = await quietFlow(
+    "Quiet owner, passes on",
+    "Check it.",
+    [],
+    `Check the mail. ${calls(passOn("Two new mails."))} NO-FINAL`,
+  );
   pass(
-    "A hidden report goes on without its progress note (#22748)",
-    notedReport.linked?.output === "The mirror is healthy." && notedReport.last?.status === "succeeded",
-    notedReport,
+    "A quiet owner step can give its result to the next agent (#22748)",
+    ownerPasses.linked?.status === "succeeded" && ownerPasses.linked.input.includes("Two new mails."),
+    ownerPasses,
   );
   const failedFlow = await quietFlow("Failed linked step", "Check it.", [reportFailure(LINK_REASON)]);
   pass(
@@ -1685,7 +1717,7 @@ try {
     return turnId ? toolResults(turnId, "list_routine_flows")[0]?.result : null;
   });
   const listedRoutine = JSON.parse(flowListing.contentItems[0]?.text ?? "{}").routines?.find(
-    (entry: { routineId: string }) => entry.routineId === noted.routine.id,
+    (entry: { routineId: string }) => entry.routineId === quietRelay.id,
   );
   pass(
     "list_routine_flows tells an agent why the last run skipped an agent (#22748)",
