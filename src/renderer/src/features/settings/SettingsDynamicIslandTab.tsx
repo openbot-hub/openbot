@@ -106,7 +106,10 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
             keys={{
               title: "settings.notch.xwayland.title",
               description: "settings.notch.xwayland.description",
-              unsupported: "settings.notch.xwayland.unsupported",
+              unsupported: {
+                title: "settings.notch.xwayland.unsupportedTitle",
+                description: "settings.notch.xwayland.unsupported",
+              },
               restart: "settings.notch.xwayland.restart",
             }}
             onRestart={() => settingsPort().dynamicIsland.setXWayland({ enabled: true })}
