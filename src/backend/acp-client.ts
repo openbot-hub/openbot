@@ -5206,11 +5206,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       const held = turn.sdkFailureAt !== null || turn.textToolCallAt !== null;
       const counted = !held || (answerToolCall !== undefined && turn.textToolCallAt === 0);
-      if (text) text = afterDroppedMarker(turn, text);
-      if (turn.answerPaused && text) {
-        turn.answerPaused = false;
-        if (!/\s$/u.test(turn.text) && !/^\s/u.test(text)) text = `\n${text}`;
-      }
+      if (text) text = afterAnswerPause(turn, afterDroppedMarker(turn, text));
       if (counted) {
         const hasChunkText = chunk.trim().length > 0;
         if (hasChunkText || released.trim()) recordAnswerText(turn, "stream");
@@ -5335,22 +5331,30 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #settleAnswerMarker(thread: AcpThread, turn: AcpTurn): void {
     const invented = turn.inventedPrompt?.end();
     if (invented?.cut) this.#noteInventedPrompt(turn);
-    const tail = turn.answerMarkerTail + (invented?.rest ?? "");
-    if (!tail) return;
+    const markers = this.#flavor.trailingAnswerMarkers ?? [];
+    const held = turn.answerMarkerTail + (invented?.rest ?? "");
+    const tail = invented?.rest ? held.slice(answerMarkerTailStart(held, markers)) : held;
     turn.answerMarkerTail = "";
-    const hiddenBlank = turn.sdkFailureAt === null && turn.textToolCallAt === 0 && !turn.text.trim() ? turn.text : "";
-    if (hiddenBlank) turn.textToolCallAt = null;
-    const held = turn.sdkFailureAt !== null || turn.textToolCallAt !== null;
-    if (isAnswerMarker(tail, this.#flavor.trailingAnswerMarkers ?? [])) {
-      turn.receivedOutput = true;
-      if (turn.stallCancel) turn.stallCancel = "answered";
-      if (!held && !turn.text.trim()) turn.text = "";
-      turn.answerMarkerDropped = turn.text !== "";
+    if (tail.length < held.length) this.#releaseHeldText(thread, turn, held.slice(0, held.length - tail.length));
+    if (!tail) return;
+    if (!isAnswerMarker(tail, markers)) {
+      this.#releaseHeldText(thread, turn, tail);
       return;
     }
+    if (turn.sdkFailureAt === null && turn.textToolCallAt === 0 && turn.text && !turn.text.trim())
+      turn.textToolCallAt = null;
+    turn.receivedOutput = true;
+    if (turn.stallCancel) turn.stallCancel = "answered";
+    if (turn.sdkFailureAt === null && turn.textToolCallAt === null && !turn.text.trim()) turn.text = "";
+    turn.answerMarkerDropped = turn.text !== "";
+  }
+
+  #releaseHeldText(thread: AcpThread, turn: AcpTurn, held: string): void {
+    const hiddenBlank = turn.sdkFailureAt === null && turn.textToolCallAt === 0 && !turn.text.trim() ? turn.text : "";
+    if (hiddenBlank) turn.textToolCallAt = null;
     recordAnswerText(turn, "stream");
-    const text = afterDroppedMarker(turn, tail);
-    if (this.#flavor.streamAnswerBeforePromptReturns && !held)
+    const text = afterAnswerPause(turn, afterDroppedMarker(turn, held));
+    if (this.#flavor.streamAnswerBeforePromptReturns && turn.sdkFailureAt === null && turn.textToolCallAt === null)
       this.#showAnswerText(thread, turn, hiddenBlank + text, !turn.text || hiddenBlank !== "");
     turn.text += text;
   }
@@ -7790,6 +7794,12 @@ function afterDroppedMarker(turn: AcpTurn, text: string): string {
   turn.answerMarkerDropped = false;
   if (joins && /[^\n]\n$/u.test(turn.text)) return `\n${text}`;
   return joins && !/\s$/u.test(turn.text) ? `\n\n${text}` : text;
+}
+
+function afterAnswerPause(turn: AcpTurn, text: string): string {
+  const joins = turn.answerPaused && !/\s$/u.test(turn.text) && !/^\s/u.test(text);
+  turn.answerPaused = false;
+  return joins ? `\n${text}` : text;
 }
 
 function isAnswerMarker(tail: string, markers: readonly string[]): boolean {

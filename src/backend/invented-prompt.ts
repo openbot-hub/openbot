@@ -68,7 +68,9 @@ export function matchAntigravityPrompt(text: string): InventedPromptMatch {
   const lineEnd = text.indexOf("\n");
   const line = (lineEnd < 0 ? text : text.slice(0, lineEnd)).trimEnd();
   if (lineEnd < 0)
-    return line && [...ROLE_LINES, REQUEST_TAG].some((start) => start.startsWith(line)) ? "partial" : "none";
+    return text && [...ROLE_LINES, REQUEST_TAG].some((start) => start.startsWith(text) || start === line)
+      ? "partial"
+      : "none";
   const next = text.slice(lineEnd).trimStart();
   if (ROLE_LINES.includes(line)) {
     if (/^<USER_REQUEST>[ \t]*\r?\n/u.test(next) || next.startsWith(SYSTEM_NOTE)) return "whole";

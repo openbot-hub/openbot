@@ -189,6 +189,20 @@ const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
     status: "failed",
   },
   { steps: inChunks(`user\n${INVENTED_REQUEST}`, 7), streamed: "", shown: [] },
+  {
+    steps: ["The heading is:\nUSER_REQUEST\n", GOAL_COMPLETE, RESPONSE_END],
+    streamed: "The heading is:\nUSER_REQUEST",
+    shown: ["final_answer: The heading is:\nUSER_REQUEST"],
+  },
+  {
+    steps: [
+      "The account type is",
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Check." } },
+      "user",
+    ],
+    streamed: "The account type isCheck.\nuser",
+    shown: ["commentary: Check.", "final_answer: The account type is\nuser"],
+  },
   ...[QUOTED_REQUEST, TAG_EXPLANATION, USER_COLUMN, "Name the user"].map((text) => ({
     steps: inChunks(text, 7),
     streamed: text,
