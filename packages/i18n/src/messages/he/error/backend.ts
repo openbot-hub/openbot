@@ -79,6 +79,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "הספק לא הצליח לדחוס את הצ'אט הזה ומנסה שוב. הודעות חדשות בצ'אט הזה ממתינות עד שהדחיסה תסתיים. אם היא לא תסתיים בקרוב, OpenBot יעצור אותה וישלח את ההודעות שלך.",
   "error.backend.contextCompactionFailed": "דחיסת הצ'אט הזה נכשלה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
+  "error.backend.contextCompactionRefused":
+    "{provider} סירב לדחוס את הצ'אט הזה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן. יש לבחור \"כיווץ עכשיו\" כדי לנסות שוב, או להתחיל צ'אט חדש.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} סירב לדחוס את הצ'אט הזה. שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. יש לבחור \"כיווץ עכשיו\" כדי לנסות שוב, או להתחיל צ'אט חדש.",
   "error.backend.contextCompactionTimedOut":
     "דחיסת הצ'אט הזה נמשכה יותר מדי זמן, ולכן OpenBot עצר אותה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
   "error.backend.providerModelAtCapacity":

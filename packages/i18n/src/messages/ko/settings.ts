@@ -201,6 +201,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} 사용 에이전트 변경",
   "settings.agentModels.change": { other: "에이전트 {count}개 변경" },
   "settings.agentModels.newModel": "새 모델",
+  "settings.agentModels.keepEffort": "현재 강도 유지",
+  "settings.agentModels.effortReplaced": {
+    other: "{model}에 현재 강도가 없어서 에이전트 {count}개는 {effort}(으)로 바뀌어요.",
+  },
   "settings.agentModels.alreadyUse": { other: "에이전트 {count}개는 이미 사용 중이에요." },
   "settings.agentModels.cannotUse": { other: "에이전트 {count}개는 자기 폴더에서만 작업하므로 사용할 수 없어요." },
   "settings.agentModels.changed": { other: "에이전트 {count}개를 {model}(으)로 변경했어요" },

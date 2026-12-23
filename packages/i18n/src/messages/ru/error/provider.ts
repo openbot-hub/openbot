@@ -509,6 +509,10 @@ export const messages = {
     "Этот чат стал слишком длинным для {provider}. OpenBot начал новый сеанс {provider} с недавней историей чата. Отправьте сообщение ещё раз. Если это сообщение появится снова, откройте настройки агента и начните новый чат.",
   "error.provider.codexContextRestarted":
     "Этот чат стал слишком длинным для {provider}. OpenBot начал новый сеанс {provider} с недавней историей чата и отправил ваше сообщение ещё раз.",
+  "error.provider.codexCompactionRefused":
+    "{provider} отказался сжать этот чат. OpenBot начал новый сеанс {provider} с недавней историей чата. Агент может забыть более старые подробности. Отправьте сообщение ещё раз. Если это сообщение появится снова, начните новый чат.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} отказался сжать этот чат. OpenBot начал новый сеанс {provider} с недавней историей чата и отправил ваше сообщение ещё раз. Агент может забыть более старые подробности.",
   "error.provider.claudeApiKeyNoCredit":
     "На API-ключе Anthropic нет кредитов API. Тариф Claude не оплачивает запросы с API-ключом. Пополните кредиты в Anthropic Console или войдите в Claude в настройках и выберите аккаунт Claude в меню моделей агента.",
   "error.provider.claudeAccountNoCredit":

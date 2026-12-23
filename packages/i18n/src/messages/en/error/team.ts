@@ -40,6 +40,7 @@ export const messages = defineMessages("error.team", {
   "error.team.avatarUrlInvalid": "The account avatar URL is invalid.",
   "error.team.serverNameLength": "Server name must contain {min} to {max} characters.",
   "error.team.serverNameHostname": "Server name must produce a valid public hostname.",
+  "error.team.serverNameControlCharacters": "Remove line breaks and control characters from the server name.",
   "error.team.usernameInvalid": "Username must contain 3 to 32 letters, numbers, dots, dashes, or underscores.",
   "error.team.passwordLength": "Password must contain 12 to 256 characters.",
   "error.team.bindFailed": "Could not bind the team API.",

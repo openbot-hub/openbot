@@ -1563,7 +1563,8 @@ export class RoutineScheduler implements RoutineDueSource {
     const skipped = yield* routineStep(() => {
       if (record?.limitPolicy !== "skip" || this.#deliveryIdOf(run) !== null) return null;
       if (!this.#hooks.usageLimited(run.agentId)) return null;
-      const cancelled = this.cards.endedBeforeStart(run, "cancelled", null, sideThreadId);
+      const reason = sourceText("status.agent.routineSkippedUsageLimit");
+      const cancelled = this.cards.endedBeforeStart(run, "cancelled", reason, sideThreadId);
       this.stateChanged(run.agentId);
       return cancelled;
     });

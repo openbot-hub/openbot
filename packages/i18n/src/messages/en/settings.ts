@@ -199,6 +199,11 @@ export const messages = defineMessages("settings", {
   "settings.agentModels.changeOnModel": "Change agents on {model}",
   "settings.agentModels.change": { one: "Change {count} agent", other: "Change {count} agents" },
   "settings.agentModels.newModel": "New model",
+  "settings.agentModels.keepEffort": "Keep current",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent gets {effort}, because {model} does not have its current effort.",
+    other: "{count} agents get {effort}, because {model} does not have their current effort.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent already uses it.",
     other: "{count} agents already use it.",

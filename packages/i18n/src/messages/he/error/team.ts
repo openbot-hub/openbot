@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "כתובת ה-URL של תמונת החשבון אינה תקינה.",
   "error.team.serverNameLength": "שם השרת חייב להכיל בין {min} ל-{max} תווים.",
   "error.team.serverNameHostname": "משם השרת חייב להיווצר שם מארח ציבורי תקין.",
+  "error.team.serverNameControlCharacters": "יש להסיר משם השרת מעברי שורה ותווי בקרה.",
   "error.team.usernameInvalid": "שם המשתמש חייב להכיל 3 עד 32 אותיות, ספרות, נקודות, מקפים או קווים תחתונים.",
   "error.team.passwordLength": "הסיסמה חייבת להכיל 12 עד 256 תווים.",
   "error.team.bindFailed": "לא ניתן לקשור את ה-API של הצוות.",

@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "Hesap avatarı URL'si geçersiz.",
   "error.team.serverNameLength": "Sunucu adı {min} ile {max} karakter arasında olmalıdır.",
   "error.team.serverNameHostname": "Sunucu adından geçerli bir genel ana makine adı oluşturulabilmelidir.",
+  "error.team.serverNameControlCharacters": "Sunucu adından satır sonlarını ve denetim karakterlerini kaldırın.",
   "error.team.usernameInvalid": "Kullanıcı adı 3 ile 32 arasında harf, rakam, nokta, tire veya alt çizgi içermelidir.",
   "error.team.passwordLength": "Parola 12 ile 256 karakter arasında olmalıdır.",
   "error.team.bindFailed": "Ekip API'sine bağlanılamadı.",

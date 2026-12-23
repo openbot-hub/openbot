@@ -193,6 +193,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "更改使用 {model} 的智慧體",
   "settings.agentModels.change": { other: "更改 {count} 個智慧體" },
   "settings.agentModels.newModel": "新模型",
+  "settings.agentModels.keepEffort": "保持目前強度",
+  "settings.agentModels.effortReplaced": {
+    other: "{model} 不支援 {count} 個智慧體目前的推理強度，它們將改用{effort}。",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} 個智慧體已在使用。" },
   "settings.agentModels.cannotUse": { other: "{count} 個智慧體只能在自己的資料夾中工作，無法使用它。" },
   "settings.agentModels.changed": { other: "已將 {count} 個智慧體更改為 {model}" },

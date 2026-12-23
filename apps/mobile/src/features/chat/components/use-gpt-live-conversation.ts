@@ -13,6 +13,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { stopActiveReading } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { retryNotSent } from "@/features/workspace/model/connection-waits";
 import { subscribeLiveVoiceEvents } from "@/features/workspace/model/live-voice-events";
@@ -300,7 +301,7 @@ function createController({
     said = "";
     setPhase("starting");
     update({ error: null, caption: "" });
-    speechNative?.stop();
+    stopActiveReading();
     let stream: MediaStream;
     try {
       stream = await webRtc.mediaDevices.getUserMedia({ audio: true, video: false });
