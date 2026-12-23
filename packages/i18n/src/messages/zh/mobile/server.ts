@@ -829,7 +829,7 @@ export const messages = {
     "{host} 会删除 API 密钥和主密码。{host} 上的代理将无法再从 Bitwarden 填写登录信息。",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host} 上的每个助手都可以使用你的 GitHub 仓库、议题和拉取请求，以及 gh 和 git。",
+    "{host} 上的助手可以使用你的 GitHub 仓库、议题和拉取请求，以及 gh 和 git。",
   "mobile.server.connectors.github.unavailable": "此服务器上的 OpenBot 无法连接 GitHub。",
   "mobile.server.connectors.github.connect": "连接 GitHub",
   "mobile.server.connectors.github.codeTitle": "在 GitHub 上输入此代码",
@@ -838,6 +838,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "复制代码并打开 GitHub",
   "mobile.server.connectors.github.accountTitle": "账户",
   "mobile.server.connectors.github.connectedAs": "当前账号 @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "适用于 GitHub 工具、gh 和 git。助手仍可能找到其运行所在电脑上保存的 GitHub 登录信息。",
   "mobile.server.connectors.github.chooseRepositories": "挑选仓库",
   "mobile.server.connectors.github.repositoriesFooter": "助手只能使用已安装 OpenBot GitHub 应用的仓库。",
   "mobile.server.connectors.github.repositoriesTitle": "仓库",

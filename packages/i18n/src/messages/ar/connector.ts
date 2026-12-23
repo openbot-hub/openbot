@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "يمكن لكل وكيل على هذا الحاسوب استخدام مستودعات GitHub ومشكلاتها وطلبات الدمج الخاصة بك، واستخدام gh وgit.",
+    "يمكن للوكلاء على هذا الحاسوب استخدام مستودعات GitHub ومشكلاتها وطلبات الدمج الخاصة بك، واستخدام gh وgit.",
   "connector.github.connect": "ربط GitHub",
   "connector.github.pendingTitle": "اكتب هذا الرمز في GitHub",
   "connector.github.pendingDescription": "فُتح GitHub في المتصفح. اكتب الرمز هناك لإتمام الربط.",
@@ -16,6 +16,8 @@ export const messages = {
   "connector.github.connectedAs": "متصل باسم @{login}",
   "connector.github.repositoriesTitle": "المستودعات",
   "connector.github.repositoriesDescription": "يمكن للوكلاء استخدام المستودعات المثبَّت فيها OpenBot GitHub App فقط.",
+  "connector.github.agentsNote":
+    "يشمل ذلك أدوات GitHub وgh وgit. لا يزال بإمكان الوكيل العثور على تسجيل دخول إلى GitHub محفوظ على الحاسوب الذي يعمل عليه.",
   "connector.github.chooseRepositories": "اختيار المستودعات",
   "connector.github.repositoriesLoading": "جارٍ قراءة المستودعات من GitHub",
   "connector.github.repositoriesFailed": "تعذّر على OpenBot قراءة المستودعات من GitHub.",
@@ -57,12 +59,12 @@ export const messages = {
   "connector.github.failedTitle": "لم يتم ربط GitHub",
   "connector.github.cancelConnecting": "إلغاء ربط GitHub",
   "connector.github.connectedSummary": {
-    zero: "لا مستودعات · كل وكيل على هذا الحاسوب",
-    one: "مستودع واحد · كل وكيل على هذا الحاسوب",
-    two: "مستودعان · كل وكيل على هذا الحاسوب",
-    few: "{count} مستودعات · كل وكيل على هذا الحاسوب",
-    many: "{count} مستودعًا · كل وكيل على هذا الحاسوب",
-    other: "{count} مستودع · كل وكيل على هذا الحاسوب",
+    zero: "لا مستودعات",
+    one: "مستودع واحد",
+    two: "مستودعان",
+    few: "{count} مستودعات",
+    many: "{count} مستودعًا",
+    other: "{count} مستودع",
   },
   "connector.github.done": "تم",
   "connector.github.later": "لاحقًا",
@@ -72,15 +74,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "ثم يُفتح GitHub حيث يمكنك إلغاء وصول OpenBot.",
   "connector.github.disconnectEffectKept": "تبقى الدردشات والملفات وذاكرة الوكلاء على هذا الحاسوب.",
   "connector.github.descriptionHost":
-    "يمكن لكل وكيل على {host} استخدام مستودعات GitHub ومشكلاتها وطلبات الدمج الخاصة بك، واستخدام gh وgit.",
-  "connector.github.connectedSummaryHost": {
-    zero: "لا مستودعات · كل وكيل على {host}",
-    one: "مستودع واحد · كل وكيل على {host}",
-    two: "مستودعان · كل وكيل على {host}",
-    few: "{count} مستودعات · كل وكيل على {host}",
-    many: "{count} مستودعًا · كل وكيل على {host}",
-    other: "{count} مستودع · كل وكيل على {host}",
-  },
+    "يمكن للوكلاء على {host} استخدام مستودعات GitHub ومشكلاتها وطلبات الدمج الخاصة بك، واستخدام gh وgit.",
   "connector.github.disconnectConfirmDescriptionHost": "يزيل قطع الاتصال تسجيل دخول @{login} من {host}.",
   "connector.github.disconnectEffectKeptHost": "تبقى الدردشات والملفات وذاكرة الوكلاء على {host}.",
   "connector.github.keepConnected": "إبقاء الاتصال",

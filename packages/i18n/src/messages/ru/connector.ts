@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Все агенты на этом компьютере могут использовать ваши репозитории, задачи и пул-реквесты GitHub, а также gh и git.",
+    "Агенты на этом компьютере могут использовать ваши репозитории, задачи и пул-реквесты GitHub, а также gh и git.",
   "connector.github.connect": "Связать с GitHub",
   "connector.github.pendingTitle": "Введите код на странице GitHub",
   "connector.github.pendingDescription": "GitHub открылся в браузере. Введите там код, чтобы подключить.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Репозитории",
   "connector.github.repositoriesDescription":
     "Агенты могут работать только с репозиториями, куда установлено приложение OpenBot GitHub App.",
+  "connector.github.agentsNote":
+    "Относится к инструментам GitHub, gh и git. Агент всё равно может найти данные входа в GitHub, сохранённые на компьютере, где он работает.",
   "connector.github.chooseRepositories": "Указать репозитории",
   "connector.github.repositoriesLoading": "Читаем репозитории из GitHub",
   "connector.github.repositoriesFailed": "OpenBot не смог прочитать репозитории из GitHub.",
@@ -55,10 +57,10 @@ export const messages = {
   "connector.github.failedTitle": "Не удалось подключить GitHub",
   "connector.github.cancelConnecting": "Отменить подключение к GitHub",
   "connector.github.connectedSummary": {
-    one: "Репозиториев: {count} · для всех агентов на этом компьютере",
-    few: "Репозиториев: {count} · для всех агентов на этом компьютере",
-    many: "Репозиториев: {count} · для всех агентов на этом компьютере",
-    other: "Репозиториев: {count} · для всех агентов на этом компьютере",
+    one: "Репозиториев: {count}",
+    few: "Репозиториев: {count}",
+    many: "Репозиториев: {count}",
+    other: "Репозиториев: {count}",
   },
   "connector.github.done": "Завершить",
   "connector.github.later": "Не сейчас",
@@ -68,13 +70,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "После этого откроется GitHub: там можно отозвать доступ OpenBot.",
   "connector.github.disconnectEffectKept": "На этом компьютере сохранятся чаты, файлы и память агентов.",
   "connector.github.descriptionHost":
-    "Каждый агент на сервере {host} может работать с вашими репозиториями, задачами и пул-реквестами GitHub, а также с gh и git.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} репозиторий · все агенты на сервере {host}",
-    few: "{count} репозитория · все агенты на сервере {host}",
-    many: "{count} репозиториев · все агенты на сервере {host}",
-    other: "{count} репозитория · все агенты на сервере {host}",
-  },
+    "Агенты на сервере {host} могут работать с вашими репозиториями, задачами и пул-реквестами GitHub, а также с gh и git.",
   "connector.github.disconnectConfirmDescriptionHost": "При отключении вход @{login} будет удалён с сервера {host}.",
   "connector.github.disconnectEffectKeptHost": "Чаты, файлы и память агентов останутся на сервере {host}.",
   "connector.github.keepConnected": "Оставить подключение",

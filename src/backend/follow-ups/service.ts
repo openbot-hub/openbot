@@ -1834,6 +1834,17 @@ export class FollowUps implements RoutineDueSource {
   ) {
     const sources = this.options.sources;
     if (!sources) return;
+    if (sources.allowsGitHub?.(pull.agentId) === false) {
+      const state = current();
+      const later = iso(this.#now() + HOUR);
+      const watches = state?.watches.map((watch) =>
+        watch.repo === pull.repo && watch.number === pull.number
+          ? { ...watch, nextCheck: later, lastFailure: null }
+          : watch,
+      );
+      if (state && watches) this.#save(memberId, { ...state, watches }, false);
+      return;
+    }
     const checked = yield* Effect.result(sources.readPull(pull.repo, pull.number));
     const state = current();
     if (!state?.watches.some((watch) => watch.repo === pull.repo && watch.number === pull.number)) return;

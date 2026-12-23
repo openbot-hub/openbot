@@ -3,7 +3,7 @@ import type { messages as source } from "../en/connector";
 
 export const messages = {
   "connector.github.title": "GitHub",
-  "connector.github.description": "这台电脑上的每个助手都可以使用你的 GitHub 仓库、Issue 和合并请求，以及 gh 和 git。",
+  "connector.github.description": "这台电脑上的助手可以使用你的 GitHub 仓库、Issue 和合并请求，以及 gh 和 git。",
   "connector.github.connect": "接入 GitHub",
   "connector.github.pendingTitle": "在 GitHub 上输入此验证码",
   "connector.github.pendingDescription": "GitHub 已在你的浏览器中打开。请在那里输入验证码以完成连接。",
@@ -15,6 +15,8 @@ export const messages = {
   "connector.github.connectedAs": "已以 @{login} 连接",
   "connector.github.repositoriesTitle": "代码仓库",
   "connector.github.repositoriesDescription": "助手只能使用已安装 OpenBot GitHub App 的那些仓库。",
+  "connector.github.agentsNote":
+    "适用于 GitHub 工具、gh 和 git。助手仍可能找到其运行所在电脑上保存的 GitHub 登录信息。",
   "connector.github.chooseRepositories": "选取仓库",
   "connector.github.repositoriesLoading": "GitHub 仓库读取中",
   "connector.github.repositoriesFailed": "OpenBot 未能从 GitHub 读取仓库。",
@@ -46,7 +48,7 @@ export const messages = {
   "connector.github.failedTitle": "GitHub 未能连接",
   "connector.github.cancelConnecting": "取消接入 GitHub",
   "connector.github.connectedSummary": {
-    other: "{count} 个仓库 · 这台电脑上的每个助手",
+    other: "{count} 个仓库",
   },
   "connector.github.done": "好了",
   "connector.github.later": "以后再说",
@@ -55,11 +57,7 @@ export const messages = {
   "connector.github.disconnectEffectTools": "每个助手都会失去 GitHub 工具以及 gh 和 git。",
   "connector.github.disconnectEffectRevoke": "随后会打开 GitHub，你可以在那里撤销 OpenBot 的授权。",
   "connector.github.disconnectEffectKept": "对话、文件和助手记忆会保留在这台电脑上。",
-  "connector.github.descriptionHost":
-    "{host}上的每个助手都可以使用你的 GitHub 仓库、Issue 和合并请求，以及 gh 和 git。",
-  "connector.github.connectedSummaryHost": {
-    other: "{count} 个仓库 · {host}上的每个助手",
-  },
+  "connector.github.descriptionHost": "{host}上的助手可以使用你的 GitHub 仓库、Issue 和合并请求，以及 gh 和 git。",
   "connector.github.disconnectConfirmDescriptionHost": "断开连接会从 {host} 上移除 @{login} 的登录信息。",
   "connector.github.disconnectEffectKeptHost": "对话、文件和助手记忆会保留在 {host} 上。",
   "connector.github.keepConnected": "继续保持连接",

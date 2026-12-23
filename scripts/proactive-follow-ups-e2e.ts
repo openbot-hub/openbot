@@ -93,6 +93,7 @@ let mail: MailCheck = { kind: "pending", text: "Can you send a quote?" };
 const messagesByUid = new Map<number, MailCheck>();
 let pull: PullCheck = { kind: "failed", sha: "a".repeat(40) };
 let githubCalls = 0;
+let githubWithheld = false;
 let checkPull: ((number: number) => Effect.Effect<PullCheck, unknown>) | undefined;
 let reviewHook: (input: ReviewInput) => void = () => {};
 let reviewResult: (input: ReviewInput) => ReviewResult | undefined = () => undefined;
@@ -145,6 +146,7 @@ function open(storage = database, local = true, chatQueue?: MailboxStore) {
             ]
           : [],
       githubAvailable: () => true,
+      allowsGitHub: () => !githubWithheld,
       readMail: ({ uid }) => (mailFails ? Effect.fail("unavailable") : Effect.succeed(messagesByUid.get(uid) ?? mail)),
       readPull: (repo, number) => {
         assert.equal(repo, "example/project");
@@ -480,8 +482,15 @@ try {
   service.status(owner, { ...personal, revision: 4 });
   assert.equal(snapshot().watches.length, 1);
   pass("Pausing replies also pauses linked GitHub checks without removing them");
-  pull = { kind: "pending" };
+  githubWithheld = true;
   await fire();
+  assert.equal(githubCalls, 1);
+  assert.equal(snapshot().watches.length, 1);
+  assert.equal(new FollowUpStore(database).read(owner)?.watches[0]?.lastFailure, null);
+  githubWithheld = false;
+  pass("An agent without GitHub keeps its linked pull requests, and the checks start again with its access");
+  pull = { kind: "pending" };
+  await fire(HOUR);
   assert.equal(githubCalls, 2);
   assert.equal(snapshot().items.find((item) => item.source === "github")?.state, "open");
   pull = { kind: "clear" };

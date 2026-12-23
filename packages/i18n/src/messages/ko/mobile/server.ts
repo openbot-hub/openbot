@@ -845,7 +845,7 @@ export const messages = {
     "{host}에서 API 키와 마스터 비밀번호를 삭제해요. {host}의 에이전트가 더 이상 Bitwarden에서 로그인을 채울 수 없어요.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host}의 모든 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
+    "{host}의 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
   "mobile.server.connectors.github.unavailable": "이 서버의 OpenBot은 GitHub에 연결할 수 없어요.",
   "mobile.server.connectors.github.connect": "GitHub 연결",
   "mobile.server.connectors.github.codeTitle": "GitHub에 이 코드를 입력하세요",
@@ -854,6 +854,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "코드 복사 후 GitHub 열기",
   "mobile.server.connectors.github.accountTitle": "계정",
   "mobile.server.connectors.github.connectedAs": "@{login}(으)로 연결됨",
+  "mobile.server.connectors.github.agentsFooter":
+    "GitHub 도구, gh, git에 적용돼요. 에이전트가 실행되는 컴퓨터에 저장된 GitHub 로그인 정보는 여전히 찾을 수 있어요.",
   "mobile.server.connectors.github.chooseRepositories": "저장소 선택",
   "mobile.server.connectors.github.repositoriesFooter":
     "에이전트는 OpenBot GitHub 앱이 설치된 저장소만 사용할 수 있어요.",
