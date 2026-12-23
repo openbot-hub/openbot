@@ -735,6 +735,7 @@ const SCENARIOS = [
   "late-draw",
   "upload-quota",
   "site-data",
+  "tab-sound",
 ];
 
 void main().catch((error) => {
@@ -853,6 +854,8 @@ async function main(): Promise<void> {
         } else if (scenario === "site-data") {
           await runSiteDataScenario(browser, origin);
           await runSiteDataRestartScenario(origin, temporaryRoot);
+        } else if (scenario === "tab-sound") {
+          await runTabSoundScenario(browser, origin, window);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
         } else if (scenario === "upload-quota") {
@@ -961,8 +964,11 @@ async function main(): Promise<void> {
       .getAllWebContents()
       .find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(`${origin}/v2`));
     if (!v2Contents) throw new Error("V2 web contents were not available.");
-    const unmutedTabs: string[] = [];
-    if (!v2Contents.isAudioMuted()) unmutedTabs.push("new tab");
+    const wrongSoundTabs: string[] = [];
+    const checkTabSound = (name: string, tabId: string, contents: WebContents) => {
+      if (contents.isAudioMuted() === (browser.activeTabId === tabId)) wrongSoundTabs.push(name);
+    };
+    checkTabSound("new tab", v2Tab.id, v2Contents);
     const v2SnapshotResult = await callBrowserTool(browser, "snapshot", { tabId: v2Tab.id, image: "auto" });
     const v2Snapshot = toolTextPayload(v2SnapshotResult);
     if (!v2SnapshotResult.success || !isDynamicRecord(v2Snapshot) || !Array.isArray(v2Snapshot.elements)) {
@@ -2150,7 +2156,7 @@ async function main(): Promise<void> {
     if (!reloaded.success || reloadedText === beforeReloadText || Date.now() - reloadStartedAt < 150) {
       throw new Error(`V2 reload snapshot did not wait for the new document: ${toolError(reloaded)}`);
     }
-    if (!waitContents.isAudioMuted()) unmutedTabs.push("tab after navigation and reload");
+    checkTabSound("tab after navigation and reload", waitTab.id, waitContents);
     await waitContents.executeJavaScript(
       `document.body.append(Object.assign(document.createElement('a'), { href: ${JSON.stringify(`${origin}/?status-navigation`)}, textContent: 'Status navigation' })); true`,
       true,
@@ -2260,7 +2266,7 @@ async function main(): Promise<void> {
     const childContents = await waitForValue(() =>
       webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL() === childTab.url),
     );
-    if (!childContents.isAudioMuted()) unmutedTabs.push("child tab");
+    checkTabSound("child tab", childTab.id, childContents);
 
     const screenshot = await runCauseEffect(browser.screenshot(tab.id));
     if (!screenshot.startsWith("data:image/png;base64,")) throw new Error("Screenshot failed.");
@@ -2420,7 +2426,7 @@ async function main(): Promise<void> {
       .getAllWebContents()
       .filter((contents) => !existingContentsIds.has(contents.id));
     for (const contents of restoredContents) {
-      if (!contents.isAudioMuted()) unmutedTabs.push(`restored tab ${contents.id}`);
+      if (!contents.isAudioMuted()) wrongSoundTabs.push(`restored tab ${contents.id}`);
     }
     const restoredTabs = restoredBrowser.listTabs();
     const restoredTab = restoredTabs.find((candidate) => candidate.id === persistedTab.id);
@@ -2436,10 +2442,10 @@ async function main(): Promise<void> {
       throw new Error("Restored browser environment was not applied before navigation.");
     }
     process.stdout.write("BrowserHost: persisted tabs passed.\n");
-    if (unmutedTabs.length > 0) {
-      throw new Error(`Browser tabs were not muted: ${unmutedTabs.join(", ")}`);
+    if (wrongSoundTabs.length > 0) {
+      throw new Error(`Browser tabs had the wrong sound state: ${wrongSoundTabs.join(", ")}`);
     }
-    process.stdout.write("BrowserHost: new, navigated, child, and restored tabs stayed muted.\n");
+    process.stdout.write("BrowserHost: only the shown tab had sound, and restored tabs in a hidden window had none.\n");
     await runCauseEffect(restoredBrowser.destroy());
     const persistedState = JSON.parse(await readFile(statePath, "utf8"));
     if (!isDynamicRecord(persistedState)) throw new Error("Persisted browser state is invalid.");
@@ -3113,6 +3119,87 @@ async function focusAppWindow(window: BrowserWindow): Promise<void> {
   window.focus();
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus");
+}
+
+async function runTabSoundScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
+  const bounds = { x: 0, y: 0, width: 800, height: 600 };
+  const first = await openTabWithContents(browser, origin, "smoke-thread", "smoke-bot");
+  const second = await openTabWithContents(browser, `${origin}/child`, "smoke-thread", "smoke-bot");
+  const pages = { first: first.contents, second: second.contents };
+  const cases: Array<{ name: string; expected: string[]; heard: string[]; playing: string[] }> = [];
+  const heard = () =>
+    Object.entries(pages)
+      .filter(([, contents]) => !contents.isAudioMuted())
+      .map(([name]) => name);
+  const playing = () =>
+    Object.entries(pages)
+      .filter(([, contents]) => contents.isCurrentlyAudible())
+      .map(([name]) => name);
+  const check = async (name: string, expected: string[]) => {
+    await waitFor(async () => heard().join() === expected.join(), `sound with ${name}`).catch(() => undefined);
+    cases.push({ name, expected, heard: heard(), playing: playing() });
+  };
+  const show = (visible: boolean) => runCauseEffect(browser.setVisible({ visible, target: "main", bounds }));
+  const pictureInPicture = new BrowserWindow({ show: false, opacity: 0, width: 400, height: 300 });
+  const cover = new BrowserWindow({ show: false });
+  try {
+    for (const contents of Object.values(pages)) {
+      await contents.executeJavaScript(
+        "(() => { const audio = new AudioContext(); const tone = audio.createOscillator(); const gain = audio.createGain(); gain.gain.value = 0.002; tone.connect(gain).connect(audio.destination); tone.start(); return audio.resume(); })()",
+        true,
+      );
+    }
+    await waitFor(async () => playing().length === 2, "both pages to play a tone");
+    await runCauseEffect(browser.activate(first.tab.id));
+    await check("the first tab shown", ["first"]);
+    await runCauseEffect(browser.activate(second.tab.id));
+    await check("the second tab shown", ["second"]);
+    await show(false);
+    await check("the panel closed", []);
+    await show(true);
+    await check("the panel open again", ["second"]);
+    window.hide();
+    await check("the window hidden", []);
+    window.show();
+    await check("the window shown again", ["second"]);
+    cover.setBounds(window.getBounds());
+    cover.show();
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await check("another window in front", ["second"]);
+    cover.hide();
+    if (process.platform !== "linux") {
+      window.minimize();
+      await check("the window minimized", []);
+      window.restore();
+      await check("the window restored", ["second"]);
+    }
+    if (process.platform === "darwin") {
+      app.hide();
+      await check("the app hidden", []);
+      app.focus({ steal: true });
+      await check("the app shown again", ["second"]);
+    }
+    await pictureInPicture.loadURL("about:blank");
+    pictureInPicture.showInactive();
+    browser.setPictureInPictureWindow(pictureInPicture);
+    await runCauseEffect(browser.setVisible({ visible: true, target: "picture-in-picture", bounds }));
+    await check("the tab in picture in picture", ["second"]);
+    window.hide();
+    await check("picture in picture with the main window hidden", ["second"]);
+    window.show();
+    browser.setPictureInPictureWindow(null);
+    await check("picture in picture closed", []);
+    const failures = cases.filter(({ expected, heard }) => expected.join() !== heard.join());
+    const report = { status: failures.length ? "issues_found" : "passed", versions: process.versions, cases };
+    await mkdir(".openbot-build", { recursive: true });
+    await writeFile(join(".openbot-build", "browser-tab-sound.json"), JSON.stringify(report, null, 2));
+    assert.deepEqual(failures, []);
+  } finally {
+    cover.destroy();
+    pictureInPicture.destroy();
+    await runCauseEffect(browser.close(first.tab.id));
+    await runCauseEffect(browser.close(second.tab.id));
+  }
 }
 
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {

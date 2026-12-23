@@ -815,6 +815,12 @@ export class BrowserHost {
     window.on("show", wakeSeenTabs);
     window.on("restore", wakeSeenTabs);
     window.on("focus", wakeSeenTabs);
+    const syncTabSound = () => this.#syncTabSound();
+    window.on("hide", syncTabSound);
+    window.on("show", syncTabSound);
+    window.on("minimize", syncTabSound);
+    window.on("restore", syncTabSound);
+    window.on("focus", syncTabSound);
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
@@ -5404,7 +5410,20 @@ export class BrowserHost {
     }
   }
 
+  #syncTabSound(): void {
+    for (const { contents, view } of this.#tabs.values()) {
+      if (contents.isDestroyed()) continue;
+      const muted = !this.#viewSeen(view);
+      if (contents.isAudioMuted() !== muted) contents.setAudioMuted(muted);
+    }
+  }
+
   #syncAttachedView(): void {
+    this.#placeAttachedView();
+    this.#syncTabSound();
+  }
+
+  #placeAttachedView(): void {
     this.#releasePressHoldsOutOfView();
     const tab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : null;
     const targetWindow = this.#target === "picture-in-picture" ? this.#pictureInPictureWindow : this.#window;
