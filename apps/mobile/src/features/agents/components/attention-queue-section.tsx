@@ -661,7 +661,6 @@ function GroupHeader({
               avatarUrl={agent.avatarUrl}
               size={CHAT_ROW_AVATAR_SIZE}
               animateIdle={false}
-              rings
               activityMood={groupMood(entries, agentActivityMood(activity))}
             />
             {unreadCount > 0 ? (

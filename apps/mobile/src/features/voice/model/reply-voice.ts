@@ -21,6 +21,7 @@ import { useVoiceServer, VoiceServerError, voiceServerSpeech } from "./voice-ser
 import { type ElevenLabsVoice, readElevenLabsKey, useVoiceSettings } from "./voice-settings";
 
 const SUPERTONIC_THREADS = 4;
+const SYNTHESIS_LEAD_CHARACTERS = 320;
 
 export type ReplyVoiceFailure =
   | "not-ready"
@@ -166,6 +167,7 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       const index = indexOf(id);
       if (index < 0) return;
       lastDone = index;
+      wake?.();
       handlers.onPartDone?.();
       if (complete && index === parts.length - 1) end();
     },
@@ -220,6 +222,14 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
     return ended ? null : (parts[index] ?? null);
   }
 
+  async function untilLeadIsShort(index: number): Promise<void> {
+    while (!ended && parts.slice(lastDone + 2, index).join("").length >= SYNTHESIS_LEAD_CHARACTERS) {
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+    }
+  }
+
   async function playElevenLabs(): Promise<void> {
     const key = await readElevenLabsKey();
     const voice = elevenLabsVoice;
@@ -261,6 +271,8 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       norwegian ||= scandinavian && writtenInNorwegian(heard);
       language = norwegian && scandinavian ? "da" : (detected ?? (language === "ja" ? "ja" : null));
       if (!language) return end("language");
+      await untilLeadIsShort(index);
+      if (ended) return;
       native?.speak(idOf(index), part, language, speaker, SUPERTONIC_DENOISING_STEPS);
     }
   }
