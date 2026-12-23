@@ -37,12 +37,12 @@ const HTML_ELEMENTS = new Set([
   ..."table tbody td template textarea tfoot th thead title tr u ul video".split(" "),
 ]);
 
-const TAG = /<(\/?)([a-z][a-z0-9-]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/iuy;
+const TAG = /<(\/?)([a-z][a-z0-9-]*)(?=[\s/>])((?:[^<>"']|"[^"]*"|'[^']*')*)>/iuy;
 const PARTIAL_TAG = /<(\/?)([a-z]*)((?:\s+(?:[a-z]*|(?:dir|style|align)\b[^<>]*))?)$/iuy;
 const FENCE_START = /(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/uy;
-const WRAPPER_TAG = /<\/?(?:div|p|span)((?:[^<>"']|"[^"]*"|'[^']*')*)>/giu;
+const WRAPPER_TAG = /<\/?(?:div|p|span)(?=[\s>])((?:[^<>"']|"[^"]*"|'[^']*')*)>/giu;
 const WRAPPER_START = /<(?:div|p|span)\s/iu;
-const ONLY_WRAPPER_TAGS = /^(?:[ \t]*<\/?(?:div|p|span)(?:[^<>"'\n]|"[^"\n]*"|'[^'\n]*')*>)*[ \t]*(?:\n|$)/iu;
+const ONLY_WRAPPER_TAGS = /^(?:[ \t]*<\/?(?:div|p|span)(?=[\s>])(?:[^<>"'\n]|"[^"\n]*"|'[^'\n]*')*>)*[ \t]*(?:\n|$)/iu;
 
 interface HtmlTag {
   start: number;

@@ -253,11 +253,12 @@ function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, 
   return Object.assign([...settled, ...tail], { links: tail.links });
 }
 
-function lexInlineTokens(body: string): Token[] {
-  const cached = inlineLexerCache.get(body);
+function lexInlineTokens(body: string, parser = markdown): Token[] {
+  const key = (parser === replyMarkdown ? "reply:" : "text:") + body;
+  const cached = inlineLexerCache.get(key);
   if (cached) return cached;
-  const tokens = markdown.Lexer.lexInline(body, markdown.defaults);
-  inlineLexerCache.set(body, tokens);
+  const tokens = parser.Lexer.lexInline(body, parser.defaults);
+  inlineLexerCache.set(key, tokens);
   return tokens;
 }
 
@@ -883,7 +884,9 @@ function MarkdownInline(props: {
               return (
                 <Show
                   when={props.content.onAction}
-                  fallback={<RichText body={token.text} content={props.content} streamingTailAfter={after()} />}
+                  fallback={
+                    <RichText body={unopenedLinkText(token)} content={props.content} streamingTailAfter={after()} />
+                  }
                 >
                   <Button
                     class="markdown-action"
@@ -949,7 +952,7 @@ function MarkdownInline(props: {
                     onOpen={(path) => openWorkspace(path, linkedAsWritten)}
                   />
                 );
-              return <RichText body={token.text} content={props.content} streamingTailAfter={after()} />;
+              return <RichText body={unopenedLinkText(token)} content={props.content} streamingTailAfter={after()} />;
             };
             return <>{link()}</>;
           }
@@ -1381,6 +1384,10 @@ export function markdownPlainText(body: string): string {
   return markdownInlinePlainText(lexInlineTokens(body));
 }
 
+function unopenedLinkText(link: Tokens.Link): string {
+  return inlineWrapperCount(link) > 0 ? markdownInlinePlainText(link.tokens) : link.text;
+}
+
 function markdownInlinePlainText(tokens: Token[]): string {
   return tokens
     .map((token) => {
@@ -1388,6 +1395,7 @@ function markdownInlinePlainText(tokens: Token[]): string {
       if (tokenIs(token, "em")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "del")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "link")) return markdownInlinePlainText(token.tokens);
+      if (tokenIs(token, "inlineWrapper")) return markdownInlinePlainText(token.tokens);
       if (tokenIs(token, "text")) return token.tokens ? markdownInlinePlainText(token.tokens) : token.text;
       if (tokenIs(token, "codespan") || tokenIs(token, "escape") || tokenIs(token, "image")) return token.text;
       if (tokenIs(token, "inlineMath")) return token.raw;
@@ -1450,7 +1458,8 @@ function repairEscapedLocalFileLinkTokens(tokens: Token[]): Token[] {
     const source = candidates.map((token) => token.raw).join("");
     const maskedSource = candidates.map(maskProtectedMarkdownToken).join("");
     const repaired = normalizeEscapedLocalFileLinkCandidate(source, maskedSource);
-    result.push(...(repaired === source ? candidates : lexInlineTokens(repaired)));
+    const parser = candidates.some((token) => inlineWrapperCount(token) > 0) ? replyMarkdown : markdown;
+    result.push(...(repaired === source ? candidates : lexInlineTokens(repaired, parser)));
     candidates = [];
   };
   for (const token of tokens) {
@@ -1460,7 +1469,7 @@ function repairEscapedLocalFileLinkTokens(tokens: Token[]): Token[] {
       updateOpenHtmlElements(openHtmlElements, token.raw);
       continue;
     }
-    if (openHtmlElements.length > 0) {
+    if (openHtmlElements.length > 0 || tokenIs(token, "inlineWrapper")) {
       flushCandidates();
       result.push(token);
       continue;
@@ -1480,6 +1489,7 @@ function maskProtectedMarkdownToken(token: Token): string {
     tokenIs(token, "em") ||
     tokenIs(token, "del") ||
     tokenIs(token, "link") ||
+    tokenIs(token, "inlineWrapper") ||
     tokenIs(token, "text")
       ? token.tokens
       : undefined;

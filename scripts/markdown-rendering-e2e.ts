@@ -195,6 +195,11 @@ async function checkWrapperTags(page: Page) {
   assert.equal(await text.getByRole("listitem").count(), 3);
   report.checks.push("An HTML sample stays visible and does not change the text next to it.");
 
+  await reply(page, '<div dir="rtl">\nإذا كان $a<b$ و $c>d$ فالنتيجة **صحيحة**\n</div>');
+  await text.getByRole("strong").waitFor();
+  assert.ok(!(await text.textContent())?.includes("div"));
+  report.checks.push("Math in a wrapped reply is not an HTML tag.");
+
   const unclosed = 'Use <span dir="rtl"> here.\n\n- Item <span dir="rtl"> one\n- Item two\n\nMore';
   await reply(page, unclosed, true);
   await text.getByText("More").waitFor();
@@ -238,6 +243,33 @@ async function checkWrapperTags(page: Page) {
   }
   assert.deepEqual(kinds(parseFinishedChatMarkdown(`${open}\nText`, true, true)), ["html"]);
   report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
+}
+
+async function checkWrappedFileLinks(page: Page) {
+  await open(page, REVIEW);
+  await page.getByRole("heading", { name: "Results" }).waitFor();
+  const text = page.locator(".message-markdown");
+  const shared = "/data/OpenBot/Shared";
+  const files = [
+    `[<span dir="rtl">تقرير</span>](${shared}/report.pdf)`,
+    `<span dir="rtl">نص</span> **<span dir="rtl">مهم</span>** [Plan]\\(<${shared}/plan.pdf>)`,
+  ];
+  const labels = ["تقرير", "نص مهم Plan"];
+  await reply(page, files.join("\n\n"));
+  await text.getByRole("paragraph").nth(1).waitFor();
+  assert.deepEqual(await text.getByRole("paragraph").allTextContents(), labels);
+  const linked = "conversation-messagebody--named-image-file";
+  await open(page, linked);
+  await page.getByRole("img", { name: "logo.svg" }).waitFor();
+  await updateStoryArgs(page, linked, {
+    message: { id: "named-image-file", author: "agent", time: "10:00", body: files.join("\n\n"), attachments: [] },
+  });
+  const fileLink = page.getByRole("button", { name: "Open shared file report.pdf" });
+  await fileLink.waitFor();
+  assert.match((await fileLink.textContent()) ?? "", /تقرير$/u);
+  await page.getByRole("button", { name: "Open shared file plan.pdf" }).waitFor();
+  assert.ok(!/span/u.test((await text.textContent()) ?? ""));
+  report.checks.push("A file link with a wrapped label shows no tags, with and without an open action.");
 }
 
 async function checkImageAfterTable(page: Page) {
@@ -389,6 +421,7 @@ try {
   await checkTableBoundaries(page);
   await checkWrapperTags(page);
   await checkLongReply(page);
+  await checkWrappedFileLinks(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });
   await checkOpenFence(page);
