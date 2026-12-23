@@ -5333,7 +5333,6 @@ export class BrowserHost {
     const tab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
     if (!tab || tab.closing || tab.contents.isDestroyed()) return null;
     if (!this.#attachedViewShown || this.#attachedView !== tab.view) return null;
-    if (tab.environment.viewport.mode === "fill") return null;
     return this.#personHolds(tab.id) || this.#popupOfHeldPage(tab) ? tab : null;
   }
 
