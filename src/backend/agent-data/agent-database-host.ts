@@ -48,6 +48,7 @@ const SQLITE_IOERR = 10;
 const SQLITE_CORRUPT = 11;
 
 const LARGEST_PROBLEM_COUNT = 2_147_483_647;
+const REPAIR_TIME_PER_QUICK_CHECK = 5;
 const INDEX_PROBLEM =
   /^(?:row \d+ missing from index|row \d+ values differ from index|wrong # of entries in index|non-unique entry in index) (.+)$/u;
 
@@ -369,14 +370,14 @@ function damagedIndexes(database: DatabaseSync): AgentDatabaseValue[][] {
     if (index === undefined || table === undefined) throw new Error("The database has damage outside its indexes.");
     damaged.set(index, table);
   }
-  const checkMs = new Map([...new Set(damaged.values())].map((table) => [table, tableCheckMs(database, table)]));
-  return [...damaged].map(([index, table]) => [index, checkMs.get(table) ?? 0]);
+  const repairMs = new Map([...new Set(damaged.values())].map((table) => [table, estimatedRepairMs(database, table)]));
+  return [...damaged].map(([index, table]) => [index, repairMs.get(table) ?? 0]);
 }
 
-function tableCheckMs(database: DatabaseSync, table: string): number {
+function estimatedRepairMs(database: DatabaseSync, table: string): number {
   const startedAt = performance.now();
-  database.prepare(`PRAGMA integrity_check("${table.replaceAll('"', '""')}")`).all();
-  return Math.round(performance.now() - startedAt);
+  database.prepare(`PRAGMA quick_check("${table.replaceAll('"', '""')}")`).all();
+  return Math.round((performance.now() - startedAt) * REPAIR_TIME_PER_QUICK_CHECK);
 }
 
 function checkDatabase(
@@ -485,7 +486,7 @@ class AgentDatabaseHost extends Context.Service<
         if (request.kind === "integrity-check")
           return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
         if (request.kind === "index-check")
-          return yield* checkDatabase(request.databasePath, ["index", "table_check_ms"], damagedIndexes);
+          return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
         return yield* Effect.acquireUseRelease(
           Effect.sync(() => {
             provisioning = request.provision;

@@ -474,12 +474,12 @@ await check(
 await check("A damaged table that takes too long to check: no repair, and a text that says so", async () => {
   const work = await damagedWorkspace("large-table", [DAMAGE_RECORD_INDEX]);
   const from = logLines.length;
-  const { longestRepairTableCheckMs } = AGENT_DATABASE_LIMITS;
-  Object.assign(AGENT_DATABASE_LIMITS, { longestRepairTableCheckMs: -1 });
+  const { longestRepairMs } = AGENT_DATABASE_LIMITS;
+  Object.assign(AGENT_DATABASE_LIMITS, { longestRepairMs: -1 });
   try {
     assert.equal(await deleteAgent(work.host, work.one.id), DAMAGED_TEXT);
   } finally {
-    Object.assign(AGENT_DATABASE_LIMITS, { longestRepairTableCheckMs });
+    Object.assign(AGENT_DATABASE_LIMITS, { longestRepairMs });
   }
   assert.equal(repairLines(from).length, 0);
   assert.ok(listed(work.host, work.one.id));

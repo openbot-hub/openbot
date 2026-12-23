@@ -7,7 +7,7 @@ import { withTransaction } from "./sqlite-transaction";
 
 export interface DamagedIndexes {
   names: readonly string[];
-  tableCheckMs: number;
+  estimatedMs: number;
   tooLarge: boolean;
 }
 
@@ -20,7 +20,7 @@ export interface IndexRepairResult {
   final: boolean;
   earlier: boolean;
   indexes: readonly string[];
-  tableCheckMs: number;
+  estimatedMs: number;
   durationMs: number;
   failure?: unknown;
 }
@@ -52,15 +52,15 @@ export class IndexRepair {
       Effect.map((damage) => {
         const result: IndexRepairResult = damage
           ? this.#rebuild(damage)
-          : { repaired: false, final: false, earlier: false, indexes: [], tableCheckMs: 0, durationMs: 0 };
+          : { repaired: false, final: false, earlier: false, indexes: [], estimatedMs: 0, durationMs: 0 };
         if (result.final) this.#result = { ...result, earlier: true };
         return result;
       }),
     );
   }
 
-  #rebuild({ names, tableCheckMs, tooLarge }: DamagedIndexes): IndexRepairResult {
-    const outcome = { earlier: false, indexes: names, tableCheckMs };
+  #rebuild({ names, estimatedMs, tooLarge }: DamagedIndexes): IndexRepairResult {
+    const outcome = { earlier: false, indexes: names, estimatedMs };
     if (names.length === 0 || tooLarge) return { ...outcome, repaired: false, final: true, durationMs: 0 };
     const startedAt = performance.now();
     const elapsed = () => Math.round(performance.now() - startedAt);

@@ -69,17 +69,17 @@ export function findDamagedIndexesInHost(databasePath: string): Effect.Effect<Da
       if (response === null) return null;
       if (response.ok) {
         const { rows } = response.result;
-        const tableCheckMs = rows.reduce((total, row) => total + Number(row[1]), 0);
+        const estimatedMs = rows.reduce((total, row) => total + Number(row[1]), 0);
         return {
           names: rows.map((row) => String(row[0])),
-          tableCheckMs,
-          tooLarge: tableCheckMs > AGENT_DATABASE_LIMITS.longestRepairTableCheckMs,
+          estimatedMs,
+          tooLarge: estimatedMs > AGENT_DATABASE_LIMITS.longestRepairMs,
         };
       }
       logger.warn("The database check process found no index damage that it can name.", response.failure);
       const { sqliteCode } = response.failure;
       return sqliteCode === undefined || isDamagedDatabaseCode(sqliteCode)
-        ? { names: [], tableCheckMs: 0, tooLarge: false }
+        ? { names: [], estimatedMs: 0, tooLarge: false }
         : null;
     }),
   );
