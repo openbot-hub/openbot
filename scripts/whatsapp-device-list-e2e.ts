@@ -85,7 +85,7 @@ function bigEndian(value: number, size: number): Uint8Array {
 }
 
 function node(tag: string, content: BinaryNode["content"], attrs: BinaryNode["attrs"] = {}): BinaryNode {
-  return { tag, attrs, content };
+  return { tag, attrs, ...(content === undefined ? {} : { content }) };
 }
 
 function keysOf(jid: string): BinaryNode {
