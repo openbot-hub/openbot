@@ -1512,11 +1512,10 @@ export class BrowserHost {
             if (proxyFailure !== operationFailure) return yield* pageLoadFailure(proxyFailure);
             const certificateFailure = closeOnFailure ? operationFailure : certificateLoadFailure(operationFailure);
             if (certificateFailure !== operationFailure) return yield* pageLoadFailure(certificateFailure);
-            return yield* pageLoadFailure(
-              browserFailure(
-                new Error(sourceText("error.backend.browserOpenFailed", { url: normalizedUrl, reason: String(error) })),
-              ),
+            const openFailure = browserFailure(
+              new Error(sourceText("error.backend.browserOpenFailed", { url: normalizedUrl, reason: String(error) })),
             );
+            return yield* isTabClosedDuringNavigation(operationFailure) ? openFailure : pageLoadFailure(openFailure);
           }),
         ),
       );
