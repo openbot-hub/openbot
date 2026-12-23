@@ -171,8 +171,8 @@ async function main(): Promise<void> {
     await page.mouse.click(target.x, target.y);
     const gapMs = Date.now() - firstClickAt;
     result.secondClick = { gapMs, buttonUnderClick };
-    if (buttonUnderClick === null || gapMs > DOUBLE_CLICK_MS)
-      throw new Error("the second click did not land on a button of the next card within a double-click");
+    if (buttonUnderClick === null || buttonUnderClick === SECOND.pick || gapMs > DOUBLE_CLICK_MS)
+      throw new Error("the second click did not land on a different button of the next card within a double-click");
 
     await page.waitForTimeout(AFTER_GUARD_MS);
     await mkdir(REPORT_DIRECTORY, { recursive: true });
