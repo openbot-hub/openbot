@@ -297,6 +297,15 @@ diff --git a/react-native.js b/react-native.js
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
+@@ -9343,7 +9412,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     }
+     const resolvedOffset = (_a5 = initialScroll.contentOffset) != null ? _a5 : resolveInitialScrollOffset(ctx, initialScroll);
+     return usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
+-  }, [usesBootstrapInitialScroll]);
++  }, []);
+   React2.useLayoutEffect(() => {
+     state.isUnmounted = false;
+     if (state.userScrollContentSize !== void 0 || state.isMomentumScrolling) armUserScrollSettle(ctx);
 diff --git a/react-native.mjs b/react-native.mjs
 --- a/react-native.mjs
 +++ b/react-native.mjs
@@ -488,3 +497,12 @@ diff --git a/react-native.mjs b/react-native.mjs
      if (didChange && follow) {
        const didRetargetInitial = retargetActiveInitialScrollAtEnd(ctx);
        if (!didRetargetInitial) doMaintainScrollAtEnd(ctx);
+@@ -9322,7 +9391,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     }
+     const resolvedOffset = (_a5 = initialScroll.contentOffset) != null ? _a5 : resolveInitialScrollOffset(ctx, initialScroll);
+     return usesBootstrapInitialScroll && ((_b2 = state.initialScrollSession) == null ? void 0 : _b2.kind) === "bootstrap" && Platform.OS === "web" ? void 0 : resolvedOffset;
+-  }, [usesBootstrapInitialScroll]);
++  }, []);
+   useLayoutEffect(() => {
+     state.isUnmounted = false;
+     if (state.userScrollContentSize !== void 0 || state.isMomentumScrolling) armUserScrollSettle(ctx);

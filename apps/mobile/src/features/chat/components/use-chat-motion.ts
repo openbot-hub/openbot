@@ -491,7 +491,7 @@ export function useChatMotion(
     cancelSend();
   }, [leaveLatest, reveal, cancelSend, dragging]);
   const openAt = useCallback(
-    async (index: number, unread = false): Promise<void> => {
+    async (rowId: string, unread = false): Promise<void> => {
       if (unread) followLatest.current = false;
       else leaveLatest();
       const startDrags = drags.current;
@@ -500,11 +500,12 @@ export function useChatMotion(
         for (let attempt = 0; attempt < FOCUS_PLACE_ATTEMPTS; attempt += 1) {
           const list = listRef.current;
           if (!list || drags.current !== startDrags) break;
-          await list.scrollToIndex({ index, viewOffset: header + FOCUS_GAP, animated: false });
+          await list.scrollToKey({ key: rowId, viewOffset: header + FOCUS_GAP, animated: false });
           await afterLayout();
           const state = listRef.current?.getState();
-          if (!state) break;
-          const next = state.positionAtIndex(index) - state.scroll;
+          const position = state?.positionByKey(rowId);
+          if (!state || position === undefined) break;
+          const next = position - state.scroll;
           if (shown !== null && Math.abs(next - shown) <= FOCUS_PLACE_TOLERANCE) break;
           shown = next;
         }

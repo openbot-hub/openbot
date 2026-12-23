@@ -2318,11 +2318,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     }
     if (!focusId || !motion.listPlaced || placedFocus === focusId) return;
     setPlacedFocus(focusId);
-    void focusHandlers.current.openAt(focusIndex, focusUnread).then(() => {
+    void focusHandlers.current.openAt(focusId, focusUnread).then(() => {
       if (!focusUnread) setHighlightedRowId(focusId);
       focusHandlers.current.onFocusPlaced?.();
     });
-  }, [focusId, focusIndex, focusUnread, motion.listPlaced, motion.userScrolled, placedFocus, focusHandlers]);
+  }, [focusId, focusUnread, motion.listPlaced, motion.userScrolled, placedFocus, focusHandlers]);
   const unreadRowMissing = focusUnread && Boolean(focusMessageId) && historyState === "ready" && focusIndex < 0;
   const shownWithoutUnread = focusUnread && !online && !focusId && motion.historyVisible && placedFocus === null;
   useEffect(() => {
