@@ -159,6 +159,16 @@ let markers = 0;
 
 const startScreen = (page: Page) => page.locator("main[role='status']").filter({ hasText: english("app.loading") });
 
+const waitForStart = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      "versionRig" in window &&
+      (document.getElementById("root")?.childElementCount ?? 0) > 0 &&
+      !document.querySelector("main[role='status']"),
+    undefined,
+    { timeout: START_MS },
+  );
+
 async function connectDuringStart(): Promise<void> {
   const page = await openApp({ duringStart: true });
   await emit(page, [{ id: SERVER, name: "Team server", state: "online", sequence: 1, app: "0.92.0", host: "0.94.0" }]);
@@ -246,8 +256,8 @@ async function openApp({ blockStorage = false, search = "", duringStart = false 
   page.on("pageerror", (error) => report.pageErrors.push(error.message));
   await page.goto(url + search, { timeout: START_MS });
   await page.waitForFunction(() => "versionRig" in window, undefined, { timeout: START_MS });
-  await startScreen(page).waitFor({ timeout: START_MS });
-  if (!duringStart) await startScreen(page).waitFor({ state: "detached", timeout: START_MS });
+  if (duringStart) await startScreen(page).waitFor({ timeout: START_MS });
+  else await waitForStart(page);
   return page;
 }
 
@@ -258,8 +268,7 @@ async function savedNotice(page: Page): Promise<void> {
   report.steps.reconnect = await connect(page, 2, "0.92.0", "0.94.0");
   await clearNotices(page);
   await page.reload();
-  await startScreen(page).waitFor({ timeout: START_MS });
-  await startScreen(page).waitFor({ state: "detached", timeout: START_MS });
+  await waitForStart(page);
   report.steps.restart = await connect(page, 1, "0.92.0", "0.94.0");
   await clearNotices(page);
   report.steps.newServerVersion = await connect(page, 2, "0.92.0", "0.95.0");
