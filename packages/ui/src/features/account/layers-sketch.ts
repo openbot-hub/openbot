@@ -163,7 +163,7 @@ function writeMarks(frame: Frame, block: Block, seed: number, written: number): 
   for (const mark of marksOf(block)) {
     const { box, nth, shown } = mark;
     if (isAvatar(mark)) {
-      drawAvatar(frame, mark, top, written * shown);
+      drawAvatar(frame, block, mark, written * shown);
       continue;
     }
     ink(frame, inks.text, 0.7 * written * shown, 1.2);

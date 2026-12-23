@@ -195,12 +195,15 @@ function readInks(root: HTMLElement): Inks {
 }
 
 function loadPictures(pictures: Map<string, LayersPicture>, marks: readonly DrawingMark[]): Promise<void> {
-  const loads = marks.map(async ({ picture: source }) => {
-    if (!source || pictures.has(source)) return;
+  const loads = marks.map(({ picture: source }) => {
+    if (!source) return undefined;
+    const known = pictures.get(source);
+    if (known) return known.decoded;
     const image = new Image();
-    pictures.set(source, { image, shownAt: undefined });
     image.src = source;
-    await image.decode();
+    const decoded = image.decode();
+    pictures.set(source, { image, decoded, shownAt: undefined });
+    return decoded;
   });
   return Promise.allSettled(loads).then(() => undefined);
 }
@@ -238,6 +241,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
   let steady = 0;
   let last = performance.now();
   let request = 0;
+  let stopped = false;
 
   function aimNow(time: number): Aim {
     if (time < RISE_MS) return mixAim(start, rest, easeSmooth(time / RISE_MS));
@@ -333,6 +337,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
   });
 
   function stop(): void {
+    stopped = true;
     cancelAnimationFrame(request);
     theme.disconnect();
     risen.reach();
@@ -347,7 +352,9 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
   if (still) {
     paint(STILL_AT_MS);
     risen.reach();
-    void loaded.then(() => paint(STILL_AT_MS));
+    void loaded.then(() => {
+      if (!stopped) paint(STILL_AT_MS);
+    });
   } else run(performance.now());
   root.dataset.shown = "";
   return { risen: () => risen.reached, land, stop };

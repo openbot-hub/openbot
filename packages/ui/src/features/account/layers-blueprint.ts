@@ -77,7 +77,7 @@ function drawBlueprint(frame: Frame): void {
     pen.setLineDash([]);
     for (const mark of marksOf(block)) {
       if (isAvatar(mark)) {
-        drawAvatar(frame, mark, top, filled * mark.shown);
+        drawAvatar(frame, block, mark, filled * mark.shown);
         continue;
       }
       traceBox(frame, mark.box, top, mark.name === "icon" ? 4 : mark.box.height / 2);

@@ -67,6 +67,7 @@ export interface View {
 
 export interface LayersPicture {
   image: HTMLImageElement;
+  decoded: Promise<void>;
   shownAt: number | undefined;
 }
 
@@ -225,7 +226,26 @@ export function cornerSize(corner: string | undefined, size: number): number {
   return corner?.endsWith("%") ? (value / 100) * size : value;
 }
 
-export function drawAvatar(frame: Frame, mark: ShownMark, z: number, alpha: number): void {
+function reachesOut(inner: DrawingBox, outer: DrawingBox): boolean {
+  return (
+    inner.x < outer.x ||
+    inner.y < outer.y ||
+    inner.x + inner.width > outer.x + outer.width ||
+    inner.y + inner.height > outer.y + outer.height
+  );
+}
+
+function drawCovering(pen: CanvasRenderingContext2D, image: HTMLImageElement, box: DrawingBox): void {
+  const { naturalWidth, naturalHeight } = image;
+  const scale = Math.max(box.width / naturalWidth, box.height / naturalHeight);
+  const width = box.width / scale;
+  const height = box.height / scale;
+  const left = (naturalWidth - width) / 2;
+  const top = (naturalHeight - height) / 2;
+  pen.drawImage(image, left, top, width, height, box.x, box.y, box.width, box.height);
+}
+
+function paintAvatar(frame: Frame, mark: ShownMark, z: number, alpha: number): void {
   const { pen, pictures, inks, time, veil } = frame;
   const { box, tint } = mark;
   const picture = mark.picture ? pictures.get(mark.picture) : undefined;
@@ -235,11 +255,20 @@ export function drawAvatar(frame: Frame, mark: ShownMark, z: number, alpha: numb
     return;
   }
   if (picture.shownAt === undefined) return;
-  pen.save();
   traceBox(frame, box, z, cornerSize(mark.corner, box.height));
   pen.clip();
   pen.globalAlpha = alpha * veil * span(time, picture.shownAt, PICTURE_FADE_MS);
-  onPlane(frame, z, () => pen.drawImage(picture.image, box.x, box.y, box.width, box.height));
+  onPlane(frame, z, () => drawCovering(pen, picture.image, box));
+}
+
+export function drawAvatar(frame: Frame, block: Block, mark: ShownMark, alpha: number): void {
+  const { pen } = frame;
+  pen.save();
+  if (reachesOut(mark.box, block.box)) {
+    traceBox(frame, block.box, block.top, block.corners);
+    pen.clip();
+  }
+  paintAvatar(frame, mark, block.top, alpha);
   pen.restore();
 }
 
@@ -250,7 +279,7 @@ export function drawMarks(frame: Frame, block: Block, color: string, alpha: numb
   for (const mark of marksOf(block)) {
     const { box, shown } = mark;
     if (isAvatar(mark)) {
-      drawAvatar(frame, mark, block.top, written * shown);
+      drawAvatar(frame, block, mark, written * shown);
       continue;
     }
     if (mark.name === "icon") {
