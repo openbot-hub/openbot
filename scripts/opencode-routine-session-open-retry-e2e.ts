@@ -8,6 +8,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
+import { idleAgentBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-routine-session-open-retry-e2e");
 const FAKE = resolve(import.meta.dirname, "provider-fakes/agents/opencode-background-turn.ts");
@@ -75,27 +76,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  prepareSecret: unused,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const browser: AgentBrowserHost = { ...idleAgentBrowser, prepareSecret: unused };
 
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs: number): Promise<T> {
   const deadline = Date.now() + timeoutMs;

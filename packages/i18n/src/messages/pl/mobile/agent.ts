@@ -165,8 +165,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Ten host nie obsługuje umiejętności. Zaktualizuj OpenBot na hoście.",
   "mobile.agent.info.noSkills": "Brak umiejętności.",
   "mobile.agent.info.skillsManaged": "Umiejętnościami tego agenta zarządza się na hoście.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Użyj +, aby utworzyć umiejętność z tym agentem. Umiejętności z Marketplace dodasz w OpenBot na komputerze lub w aplikacji webowej.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Użyj +, aby utworzyć umiejętność z tym agentem. Inne umiejętności dodasz w Marketplace.",
   "mobile.agent.info.filesUnsupported": "Ten host nie obsługuje zarządzania plikami. Zaktualizuj OpenBot na hoście.",
   "mobile.agent.info.memoryGone": "To wspomnienie nie jest już dostępne.",
   "mobile.agent.info.routineGone": "Ta rutyna nie jest już dostępna.",
@@ -442,7 +442,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Gdy {model} osiągnie limit użycia, zanim {name} zacznie pisać, {name} zapyta cię, którego modelu użyć.",
   "mobile.agent.backupModels.introAutomatic":
-    "Gdy {model} osiągnie limit użycia lub wydatków, {name} przełączy się na pierwszy dostępny model w kolejności. {name} przełączy się też, gdy {model} zawiedzie z powodu błędu dostawcy, zanim {name} zacznie pisać.",
+    "Gdy {model} osiągnie limit użycia lub wydatków, {name} przełączy się na pierwszy dostępny model w kolejności. {name} może się też przełączyć, gdy {model} zawiedzie z powodu błędu dostawcy.",
   "mobile.agent.backupModels.ask": "Pytaj przed przełączeniem",
   "mobile.agent.backupModels.order": "Kolejność",
   "mobile.agent.backupModels.empty": "Nie ustawiono kolejności. {name} proponuje każdy dostępny model.",

@@ -14,8 +14,13 @@ const DRIVER_HINT =
   "The driver could not prove this page belongs to that window, so it did nothing. Bind again with get_browser_state, using the browser's main window and pid, not a helper.";
 const TURN_ON = "chrome://inspect/#remote-debugging";
 const TAB_LEFT = "can still be open in that window";
+const FIND_PROMPT = "Call list_windows with the same pid";
+const PROMPT_CLOSED = "closed its pending connection and the prompt";
+const PROMPT_OPEN = "closed its pending connection, but the prompt can still be open";
+const UNANSWERED =
+  'the browser\'s "Allow remote debugging?" prompt was not answered within 120 s; the driver closed its pending connection and the prompt, and changed nothing else';
 
-type Expected = "turn-on" | "turn-on-and-tab" | "driver";
+type Expected = "turn-on" | "turn-on-and-tab" | "find-prompt" | "find-prompt-and-tab" | "driver";
 
 interface RefusalCase {
   code: string;
@@ -26,6 +31,13 @@ interface RefusalCase {
 
 const effects = (opened: boolean | string, closed: boolean): DynamicRecord => ({
   setup_side_effects: { opened_setup_page: opened, closed_setup_page: closed, enabled_remote_debugging: false },
+});
+
+const unanswered = (prompt: DynamicRecord): DynamicRecord => ({
+  reason: "browser_consent_unanswered",
+  waited_for_person_ms: 120_000,
+  driver_cause: null,
+  abandoned_consent_prompt: prompt,
 });
 
 const CASES: Record<string, RefusalCase> = {
@@ -67,6 +79,42 @@ const CASES: Record<string, RefusalCase> = {
     code: "browser_consent_required",
     message: "existing-profile attachment in standard mode requires --grant existing-profile",
     detail: { reason: "launch_grant_required" },
+    expected: "driver",
+  },
+  promptOnOtherWindow: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: unanswered({ closed: false }),
+    expected: "find-prompt",
+  },
+  promptCloseFailed: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: unanswered({ closed: false, error: { code: "browser_wrong_target_refused", message: "it remained" } }),
+    expected: "find-prompt",
+  },
+  promptAfterFirstSetup: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: { ...effects(true, true), cause: { ...effects(true, false), cause: unanswered({ closed: false }) } },
+    expected: "find-prompt",
+  },
+  promptAndTabAfterFirstSetup: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: { ...effects(true, false), cause: { ...effects(true, false), cause: unanswered({ closed: false }) } },
+    expected: "find-prompt-and-tab",
+  },
+  promptClosed: {
+    code: "browser_consent_required",
+    message: UNANSWERED,
+    detail: unanswered({ closed: true }),
+    expected: "driver",
+  },
+  promptDeclined: {
+    code: "browser_consent_revoked",
+    message: "the remote-debugging prompt was cancelled or dismissed",
+    detail: { reason: "browser_consent_declined", abandoned_consent_prompt: { closed: false } },
     expected: "driver",
   },
 };
@@ -121,19 +169,35 @@ function textOf(result: DynamicRecord): string {
     .join("\n");
 }
 
-function checkText(name: string, text: string, { message, expected }: RefusalCase): void {
-  const asksPerson = expected !== "driver";
-  assert(text.includes(message), `${name}: the reason of the driver is missing.`);
-  assert.equal(text.includes(TURN_ON), asksPerson, `${name}: wrong next step.`);
-  assert.equal(text.includes(DRIVER_HINT), !asksPerson, `${name}: wrong driver hint.`);
-  assert.equal(text.includes(TAB_LEFT), expected === "turn-on-and-tab", `${name}: wrong open tab note.`);
+function shownMessage({ message, expected }: RefusalCase): string {
+  return expected.startsWith("find-prompt")
+    ? message.replace(`${PROMPT_CLOSED}, and changed nothing else`, PROMPT_OPEN)
+    : message;
 }
 
-function checkStructured(name: string, structured: unknown, { expected }: RefusalCase): void {
+function checkText(name: string, text: string, item: RefusalCase): void {
+  const { expected } = item;
+  assert(text.includes(shownMessage(item)), `${name}: the reason of the driver is missing.`);
+  assert.equal(text.includes(TURN_ON), expected.startsWith("turn-on"), `${name}: wrong next step.`);
+  assert.equal(text.includes(FIND_PROMPT), expected.startsWith("find-prompt"), `${name}: wrong open prompt step.`);
+  assert.equal(text.includes(DRIVER_HINT), expected === "driver", `${name}: wrong driver hint.`);
+  assert.equal(text.includes(TAB_LEFT), expected.endsWith("-and-tab"), `${name}: wrong open tab note.`);
+  if (expected.startsWith("find-prompt"))
+    assert(!text.includes(PROMPT_CLOSED), `${name}: says that the prompt is closed.`);
+}
+
+function checkStructured(name: string, structured: unknown, item: RefusalCase): void {
   assert(isDynamicRecord(structured) && isDynamicRecord(structured.refusal), `${name}: no refusal.`);
-  const asksPerson = expected !== "driver";
-  assert.equal(String(structured.hint).includes(TURN_ON), asksPerson, `${name}: wrong structured hint.`);
-  assert.equal(Object.hasOwn(structured, "next_call"), !asksPerson, `${name}: wrong next call.`);
+  const { expected } = item;
+  assert.equal(structured.refusal.message, shownMessage(item), `${name}: wrong structured reason.`);
+  assert.deepEqual(structured.refusal.detail, item.detail, `${name}: the driver detail changed.`);
+  assert.equal(String(structured.hint).includes(TURN_ON), expected.startsWith("turn-on"), `${name}: wrong hint.`);
+  assert.equal(
+    String(structured.hint).includes(FIND_PROMPT),
+    expected.startsWith("find-prompt"),
+    `${name}: wrong hint.`,
+  );
+  assert.equal(Object.hasOwn(structured, "next_call"), expected === "driver", `${name}: wrong next call.`);
 }
 
 async function main(): Promise<void> {

@@ -577,7 +577,7 @@ export const messages = {
   "chat.reference.open.thread": "Ouvrir le fil {name}",
   "chat.feedbackSent.title": "Merci pour votre retour 🙏",
   "chat.feedbackSent.badge": "Envoyé",
-  "chat.feedbackSent.body": "L'équipe OpenBot va le lire et s'en occuper 💜",
+  "chat.feedbackSent.body": "L'équipe OpenBot va le lire. Si c'est déjà signalé, nous le relierons à cette issue 💜",
   "chat.feedbackSent.openNamed": "Ouvrir l'issue #{number} sur GitHub",
   "chat.feedbackSent.remove": "Supprimer",
   "chat.feedbackSent.removeConfirm":
@@ -603,6 +603,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot ne trouve pas ce rapport dans la conversation.",
   "chat.feedbackSent.removeMoved":
     "OpenBot ne peut pas supprimer ce rapport. Il a été déplacé ailleurs sur GitHub. Demandez à l'équipe OpenBot de le supprimer.",
+  "chat.feedbackKnown.title": "Nous suivons déjà ce sujet",
+  "chat.feedbackKnown.badge": "Connu",
+  "chat.feedbackKnown.body": "Quelqu'un l'a déjà signalé. Votre rapport aide l'équipe à voir si c'est fréquent.",
+  "chat.feedbackKnown.issueBody": "Votre rapport est lié à l'issue #{number}. Suivez l'avancement là-bas.",
+  "chat.feedbackDone.title": "C'est fait 🎉",
+  "chat.feedbackDone.badge": "Fait",
+  "chat.feedbackDone.body": "Vous l'aurez avec la dernière version d'OpenBot ou avec la prochaine.",
+  "chat.feedbackDone.versionBody": "C'est dans OpenBot {version}. Mettez OpenBot à jour pour l'avoir.",
   "chat.feedbackWithdrawn.title": "Rapport supprimé",
   "chat.feedbackWithdrawn.badge": "Supprimé",
   "chat.feedbackWithdrawn.body":

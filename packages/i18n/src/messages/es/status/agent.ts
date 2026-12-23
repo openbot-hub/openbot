@@ -33,6 +33,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} no tiene créditos. Se cambió a {model}. Para volver a usarlo, añade créditos y luego selecciónalo.",
   "status.agent.modelSwitchedForNoLicense":
@@ -64,6 +65,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar la ventana {name} y enviar la imagen al modelo del agente.",
   "status.agent.screenCaptureRegion":
     "Capturar el área de la pantalla en {x}, {y}, de {width} × {height} puntos, y enviar la imagen al modelo del agente.",
+  "status.agent.vaultCardPayment":
+    "Pagar {amount} a {site} con la tarjeta guardada {card}: {item}. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Rellenar la tarjeta guardada {card} en {site}. La página no muestra ninguna cantidad. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardUsed": "Se ha rellenado la tarjeta {card} en {site} por {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",
   "status.agent.reportProblem":
@@ -73,6 +79,10 @@ export const messages = {
   "status.agent.sendIdea": "Esto se convierte en un issue público de GitHub. Tu nombre no se muestra.",
   "status.agent.feedbackRecentErrors": "Errores recientes en el chat:",
   "status.agent.feedbackSameAs": "Se añade al issue #{issue}",
+  "status.agent.feedbackKnown": "Enviado al equipo de OpenBot: {title}\nYa reportado",
+  "status.agent.feedbackKnownIssue": "Enviado al equipo de OpenBot: {title}\nYa registrado en el issue #{issue}",
+  "status.agent.feedbackDone": "Enviado al equipo de OpenBot: {title}\nListo",
+  "status.agent.feedbackDoneVersion": "Enviado al equipo de OpenBot: {title}\nListo en OpenBot {version}",
   "status.agent.feedbackSent": "Enviado al equipo de OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Eliminado de GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Eliminar el informe #{issue} de GitHub",
@@ -98,6 +108,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "Eliminar el flujo de trabajo {title} con sus ejecuciones y versiones. Sus pasos abiertos se detienen.",
   "status.agent.deleteAgents": "Eliminar {agents} con sus chats y archivos. No se puede deshacer.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Eliminar {agents} con sus chats, archivos e historial del proveedor. Codex solo archiva sus chats y parte del historial del proveedor puede quedar. No se puede deshacer.",
   "status.agent.nearSignatureReceived": "OpenBot recibió la firma. Puedes cerrar esta pestaña.",
   "status.agent.nearSignatureUnknown": "OpenBot no está esperando esta firma. Vuelve a iniciarla en OpenBot.",
   "status.agent.nearPayment": "Pagar {amount} {symbol} a {recipient} desde la cartera cripto, para {domain}: {reason}",
@@ -119,6 +131,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Los agentes pueden volver a pagar desde esta cartera, dentro de tus reglas.",
   "status.agent.screenCaptureProgress": "Pidiendo permiso para capturar la pantalla…",
   "status.agent.screenCaptureReviewing": "Revisando la captura de pantalla…",
+  "status.agent.meetSearchNotConnected":
+    "No pude buscar en la web. La búsqueda web en llamadas necesita ChatGPT. Conéctalo o actívalo en Ajustes del servidor → Proveedores.",
+  "status.agent.meetSearchUsageLimit":
+    "No pude buscar en la web. La cuenta de ChatGPT alcanzó su límite de uso. Pregúntame de nuevo cuando se restablezca el límite.",
+  "status.agent.meetSearchBusy":
+    "No pude buscar en la web. Hay demasiadas búsquedas en curso. Pregúntame de nuevo en un minuto.",
+  "status.agent.meetSearchFailed":
+    "La búsqueda web no terminó. Pregúntame de nuevo. Si vuelve a fallar, revisa ChatGPT en Ajustes del servidor → Proveedores.",
   "status.agent.browserOpening": "Abriendo una página web…",
   "status.agent.browserReading": "Leyendo la página web…",
   "status.agent.browserClicking": "Haciendo clic en la página web…",
@@ -171,6 +191,7 @@ export const messages = {
     "Recuerdos: {saved} guardados, {updated} actualizados, {forgotten} olvidados, {notChanged} sin cambios porque otro hilo los cambió antes.",
   "status.agent.mcpToolCall": "Ejecutar la herramienta {tool} del servidor MCP {name}.",
   "status.agent.uiBlockClosedByMessage": "Cerrado por un mensaje nuevo",
+  "status.agent.emailClosedByMessage": "El correo no se envió. Cerrado por un mensaje nuevo.",
   "status.agent.apiKeyScope.label": "Guardar para",
   "status.agent.apiKeyScope.vault": "Todos los agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Solo este agente",
@@ -215,4 +236,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Enviar y no volver a preguntar",
   "status.agent.gmailSend.automaticTitle": "Enviando este correo",
   "status.agent.questionLateSkipped": "Omití esta pregunta.",
+  "status.agent.channelAssignedTo": "Asignado a {name}.",
+  "status.agent.channelContinuedWith": "{name} continúa el trabajo existente.",
 } as const satisfies PartialTranslation<typeof source>;

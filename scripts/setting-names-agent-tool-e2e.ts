@@ -6,8 +6,8 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/setting-names-agent-tool-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-setting-names-tool-"));
@@ -29,6 +29,9 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const CALL_MARK = "SETTING-CALL";
 const PERSON = { id: "local", name: "Alex" };
+const APP_PERSON = { id: "member-alex", name: "Alex" };
+const PHONE_PERSON = { id: "member-alex", name: "Alex" };
+const SLOW_MARK = "SLOW-TURN";
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -76,7 +79,7 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
       const match = calls.at(-1);
-      if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
+      if (!match) return setTimeout(() => finish(params.threadId, turnId), text.includes(${JSON.stringify(SLOW_MARK)}) ? 1500 : 20);
       const id = "tool-" + turnId;
       waiting.set(id, { threadId: params.threadId, turnId });
       const { __tool, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
@@ -140,26 +143,6 @@ const answerSchema = z.object({
 });
 
 const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -185,11 +168,13 @@ function toolLogs(): ToolLog[] {
 
 const report: {
   answers: Record<string, z.infer<typeof answerSchema>>;
+  computerAnswers: Record<string, string>;
   checks: string[];
   passed: boolean;
   error?: string;
 } = {
   answers: {},
+  computerAnswers: {},
   checks: [],
   passed: false,
 };
@@ -208,6 +193,11 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
+  busyMessageMode: () => "queue",
+  clientComputer: { computers: () => [], call: unused },
+  sentFromThisApp: (sender) => sender === APP_PERSON,
+  geminiLiveKey: () => "test-key",
+  geminiLiveFetch: async () => new Response(JSON.stringify({ name: "auth_tokens/test" })),
 });
 
 try {
@@ -269,6 +259,36 @@ try {
     });
   }
 
+  const remoteDesktop = await ask("control computer");
+  check("Remote desktop has its name on the desktop app and on the phone", () => {
+    assert.equal(remoteDesktop.appNames?.computer["Remote desktop"]?.pl, "Zdalny pulpit");
+    assert.equal(remoteDesktop.appNames?.phone["Control computer"]?.pl, "Steruj komputerem");
+  });
+
+  const serverSearches: Record<string, string[]> = {
+    "remote desktop": ["Remote desktop"],
+    "remote control sunshine server screen": ["Remote desktop", "Publish this server"],
+    sunshine: ["Remote desktop"],
+    "control computer": ["Remote desktop"],
+    "see the screen of my server": ["Use my Claude Code setup", "Remote desktop"],
+    "control my computer from my phone": ["Use my Claude Code setup", "Publish this server", "Remote desktop"],
+    "control another computer": ["Add a server", "Publish this server", "Remote desktop"],
+    "desktop notifications": [],
+    "move agents to remote server": ["Publish this server", "Transfer"],
+    "saved password on remote server": ["Publish this server", "Vault"],
+    "mailbox on remote server": ["Publish this server", "Email"],
+    "password screen on my server": ["Use my Claude Code setup", "Remote desktop", "Vault"],
+  };
+  for (const [setting, titles] of Object.entries(serverSearches)) {
+    const answer = await ask(setting);
+    check(`Server places for: ${setting}`, () => {
+      assert.deepEqual(
+        (answer.serverPlaces ?? []).map(({ title }) => title),
+        titles,
+      );
+    });
+  }
+
   const phoneSearches: Record<string, string[]> = {
     CarPlay: ["CarPlay"],
     "recognize only my voice speaker identification": ["Only my voice"],
@@ -296,6 +316,116 @@ try {
       if (titles.length > 0) assert.equal(answer.status, "matches");
     });
   }
+  const placeTitles = async (setting: string) => ((await ask(setting)).serverPlaces ?? []).map(({ title }) => title);
+  const sharing = "Share this computer with agents";
+  for (const setting of [sharing, "let agents use my laptop", "let agents use my other computer remote"]) {
+    const titles = await placeTitles(setting);
+    check(`The computer sharing switch comes first for: ${setting}`, () => assert.equal(titles[0], sharing));
+  }
+  const keptPlaces: Record<string, string> = {
+    "transfer agents to this computer": "Transfer",
+    "import agents to this computer": "Import",
+    "use my own api key on this machine": "Vault",
+    "control agents from another computer": "Publish this server",
+    "share my computer with teammates": "Publish this server",
+    "share this computer with my team": "Publish this server",
+    "parallel agents on this computer": "Parallel threads",
+  };
+  for (const [setting, title] of Object.entries(keptPlaces)) {
+    const titles = await placeTitles(setting);
+    check(`The computer sharing switch does not replace ${title} for: ${setting}`, () => {
+      assert.ok(titles.includes(title), titles.join(", "));
+      assert.notEqual(titles[0], sharing);
+    });
+  }
+
+  const listMachines = (note: string) =>
+    `${CALL_MARK} ${note} <<ARGS${JSON.stringify({ __tool: "user_computer", action: "list_machines" })}ARGS>>`;
+  const idle = () =>
+    waitFor("the queue to be empty", () =>
+      agents
+        .listQueue(agent.id)
+        .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+    );
+  const computerAnswer = async (label: string, send: () => Promise<unknown>) => {
+    const before = toolLogs().length;
+    await send();
+    const entry = await waitFor(`the computer answer for ${label}`, () => toolLogs()[before]);
+    await idle();
+    assert.equal(entry.result?.success, false);
+    const text = entry.result?.contentItems.map((item) => item.text).join("") ?? "";
+    report.computerAnswers[label] = text;
+    return text;
+  };
+  const isOwnComputer = (text: string) => text.startsWith("The person sent this message from OpenBot on the computer");
+  const isUnreachable = (text: string) => text.startsWith("This server cannot reach a computer of the person");
+
+  const typed = await computerAnswer("typed in this app", () =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, text: listMachines("typed") }, APP_PERSON)),
+  );
+  check("A message typed in this app gets the own-computer text", () => assert.ok(isOwnComputer(typed), typed));
+  const phone = await computerAnswer("sent from the phone", () =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, text: listMachines("phone") }, PHONE_PERSON)),
+  );
+  check("The same person on another device gets the steps, and when no sharing is necessary", () => {
+    assert.ok(isUnreachable(phone), phone);
+    assert.ok(phone.includes("That section does not show for a server that runs on the same computer"));
+  });
+
+  const voice = async (owner: Parameters<typeof agents.startGeminiLive>[1], label: string) => {
+    const session = await runCauseEffect(agents.startGeminiLive(agent.id, owner));
+    return computerAnswer(label, () =>
+      runCauseEffect(
+        agents.askGeminiLive(
+          { sessionId: session.sessionId, callId: label, request: listMachines(label), heard: [] },
+          owner?.memberId ?? null,
+        ),
+      ),
+    );
+  };
+  const localVoice = await voice(null, "live voice in this app");
+  check("A live voice request in this app gets the own-computer text", () =>
+    assert.ok(isOwnComputer(localVoice), localVoice),
+  );
+  const remoteVoice = await voice(
+    { memberId: PHONE_PERSON.id, sender: PHONE_PERSON, privileged: true },
+    "live voice from another device",
+  );
+  check("A live voice request from another device gets the steps", () =>
+    assert.ok(isUnreachable(remoteVoice), remoteVoice),
+  );
+
+  const editedAnswer = async (first: typeof APP_PERSON, last: typeof APP_PERSON, label: string) =>
+    computerAnswer(label, async () => {
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${SLOW_MARK} ${label}` }, first));
+      const text = `Edit me: ${label}`;
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, first));
+      const queued = await waitFor("the queued message", () =>
+        agents
+          .listQueue(agent.id)
+          .deliveries.find((delivery) => delivery.text === text && delivery.status === "queued"),
+      );
+      const edit = { deliveryId: queued.id, editId: `edit-${label}` };
+      const save = {
+        ...edit,
+        action: "save" as const,
+        text: listMachines(label),
+        keepAttachmentIds: [],
+        attachmentDraftIds: [],
+      };
+      await runCauseEffect(agents.editQueuedMessage(agent.id, { ...edit, action: "begin" }, last));
+      await runCauseEffect(agents.editQueuedMessage(agent.id, save, last));
+      await runCauseEffect(agents.editQueuedMessage(agent.id, save, first));
+    });
+  const editedOnPhone = await editedAnswer(APP_PERSON, PHONE_PERSON, "edited-on-the-phone");
+  check("A queued message saved on another device gets the steps, also when this app repeats the save", () =>
+    assert.ok(isUnreachable(editedOnPhone), editedOnPhone),
+  );
+  const editedHere = await editedAnswer(PHONE_PERSON, APP_PERSON, "edited-in-this-app");
+  check(
+    "A queued message saved in this app gets the own-computer text, also when another device repeats the save",
+    () => assert.ok(isOwnComputer(editedHere), editedHere),
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

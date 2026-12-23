@@ -1,6 +1,7 @@
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { matchingSourceKeys } from "@openbot/i18n";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
@@ -11,7 +12,9 @@ import { createServerPaywall } from "@openbot/ui/features/servers/ServerPaywall"
 import { serverPlanBlocks, serverPlanScreenShown } from "@openbot/ui/features/servers/ServerPlanEnd";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { actionToast } from "./action-toast";
 import { appPort } from "./app-port";
+import { useAuth } from "./features/account/account-context";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";
 import { useAgents } from "./features/agents/agents-context";
@@ -51,6 +54,8 @@ import { TasksPanel } from "./features/tasks/TasksPanel";
 import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
+import { createStartupWindowMemory, startupWindow } from "./features/window/startup-window";
+import { keepSavedWindow } from "./features/window/startup-window-store";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
@@ -59,13 +64,14 @@ import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { createGlobalShortcutToasts } from "./global-shortcut-toast";
 import { useLayout } from "./layout";
 import { usePlatform } from "./platform";
-import { startupLoadingScene } from "./startup-animation-preference";
+import { paneLoadingScene, startupLoadingScene } from "./startup-animation-preference";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { WorkspaceOverlays } from "./WorkspaceOverlays";
 
 export function WorkspaceShell(props: {
   account: () => CentralAuthUser;
   behindSplash?: () => boolean;
+  splashShown?: () => boolean;
   onStartupReady?: () => void;
 }) {
   const platform = usePlatform();
@@ -103,6 +109,10 @@ export function WorkspaceShell(props: {
     useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
+  const conversationMissing = () => {
+    const conversation = activeConversation();
+    return middlePane() === "agent" && Boolean(activeAgent()) && !conversation?.loaded && !conversation?.loadError;
+  };
   const { activeDirectMember } = useDirectMessages();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
@@ -259,7 +269,19 @@ export function WorkspaceShell(props: {
     "workspace-ready": () => remote() && scope.loaded(),
     "conversation-ready": () => remote() && activeConversation()?.loaded === true,
   });
-  const hostUnavailable = () => remote() && activeServer()?.issue?.reference === "signal/host_unavailable";
+  const auth = useAuth();
+  const ownerSignedOutHere = () => {
+    const message = activeServer()?.issue?.message;
+    return remote() && message !== undefined && matchingSourceKeys(message).includes("error.remote.ownerSignedOutHere");
+  };
+  const switchAccount = () =>
+    void auth.logoutCentralAccount().catch((error: unknown) => {
+      actionToast.error(t("account.menu.signOutFailed"), {
+        description: errorMessage(error, t("account.menu.signOutFailed")),
+      });
+    });
+  const hostUnavailable = () =>
+    remote() && activeServer()?.issue?.reference === "signal/host_unavailable" && !ownerSignedOutHere();
   const offlineUpsell = createHostedUpsellOffline(hostUnavailable);
   const connectionFailure = () => {
     if (activeServer()?.hostRestart?.state === "restarting") return null;
@@ -336,6 +358,7 @@ export function WorkspaceShell(props: {
       activeServer()?.state === "connecting" ||
       (activeServer()?.state === "offline" && !activeServer()?.issue));
   const [loadingCover, setLoadingCover] = createSignal(false);
+  const covered = () => loadingCover() || props.splashShown?.() === true;
   const [coverOpen, setCoverOpen] = createSignal(false);
   const chatHeld = () => !!props.behindSplash?.() || (loadingCover() && !coverOpen());
   createEffect(
@@ -360,10 +383,28 @@ export function WorkspaceShell(props: {
       onStartupReady?.();
     },
   );
+  const coverScene = (cover: boolean) => {
+    if (!cover) return paneLoadingScene();
+    return secondaryWindow ? "quiet" : startupLoadingScene();
+  };
+  if (!secondaryWindow && !platform.landingPreview) {
+    createStartupWindowMemory(() =>
+      serversLoaded() && !fullWindowLoading() && !loadingCover() && !props.behindSplash?.() && !connectionShown()
+        ? (activeServer()?.id ?? null)
+        : null,
+    );
+    createEffect(
+      () => (serversLoaded() && !serversLoadFailed() ? servers().map((server) => server.id) : null),
+      (serverIds) => {
+        if (serverIds) keepSavedWindow(serverIds);
+      },
+    );
+  }
   const connectionNotice = (cover = false, screen = true) => (
     <ServerConnectionNotice
       screen={screen}
-      loadingScene={startupLoadingScene()}
+      loadingScene={coverScene(cover)}
+      appWindow={cover ? startupWindow(activeServer()?.id) : undefined}
       name={activeServer()?.name ?? ""}
       initial={cover || !scope.connection.synced}
       ready={cover ? !fullWindowLoading() : undefined}
@@ -387,6 +428,7 @@ export function WorkspaceShell(props: {
       }
       onRetry={retry}
       onManage={() => settings.openAppSettings(null, "hosted-servers")}
+      onSwitchAccount={ownerSignedOutHere() ? switchAccount : undefined}
       upsell={offlineUpsell()}
     />
   );
@@ -461,6 +503,7 @@ export function WorkspaceShell(props: {
           compact={layout.leftPanelCompact()}
           narrowPane={frameNarrowPane()}
           narrowEdge={!secondaryWindow}
+          pageLoading={conversationMissing()}
           initialLoading={!serversLoaded() || (!scope.connection.synced && !savedWorkspaceShown())}
           connection={
             <>
@@ -468,7 +511,7 @@ export function WorkspaceShell(props: {
               <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
                 <ConversationLoadNotice
                   name={activeAgent()?.name ?? ""}
-                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
+                  loading={!covered() && !activeConversation()?.loaded && activeConversation()?.loading === true}
                   error={activeConversation()?.loadError ?? null}
                   onRetry={retryConversationLoad}
                 />

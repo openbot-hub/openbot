@@ -55,7 +55,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animation des icônes",
   "settings.iconAnimations.description": "Les icônes rebondissent au survol des commandes.",
   "settings.startupAnimation.title": "Animation de démarrage",
-  "settings.startupAnimation.description": "Affiche l’animation des agents pendant l’ouverture d’OpenBot.",
+  "settings.startupAnimation.description": "Affiche une animation pendant l’ouverture d’OpenBot.",
   "settings.logoColor.title": "Couleur du logo",
   "settings.logoColor.description": "Affichée dans le Dock, la barre des tâches et l’îlot dynamique.",
   "settings.logoColor.buildNote":
@@ -936,7 +936,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
-    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex détecte la fin elle-même.",
+    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex et Gemini détecte la fin elle-même.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personnalisée",
   "settings.voice.pause.range": "Saisissez une durée de {min} à {max} secondes.",
@@ -1207,6 +1207,12 @@ export const messages = {
     "{server} a déjà des agents avec ces noms : {names}. La copie ajoute un deuxième agent pour chacun. Chaque copie est un agent distinct, avec ses propres discussions, fichiers et souvenirs.",
   "settings.transfer.copy.duplicatesConfirm": "Copier les doublons",
   "settings.transfer.copy.copying": "Copie…",
+  "settings.transfer.copy.preparing": "Préparation des agents sur {server}…",
+  "settings.transfer.copy.downloading": "Réception des agents depuis {server}…",
+  "settings.transfer.copy.uploading": "Envoi des agents vers {server}…",
+  "settings.transfer.copy.installing": "Ajout des agents à {server}…",
+  "settings.transfer.copy.stalled":
+    "Aucune donnée depuis 30 secondes. OpenBot réessaie. Si le serveur ne répond pas, la copie s'arrête et affiche une erreur.",
   "settings.transfer.copy.done": {
     one: "{count} agent copié vers {server}.",
     other: "{count} agents copiés vers {server}.",

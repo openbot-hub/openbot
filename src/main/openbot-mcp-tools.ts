@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
+import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
 import { containsSecret, redactText, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
@@ -88,7 +89,9 @@ export interface OpenBotMcpOptions {
   removeServer?: AgentService["removeMcpServer"];
   listServers?: () => McpServerConfig[];
   hostId?: () => string | null;
-  linkRequest?: (hostId: string, body: string) => Effect.Effect<McpLinkResponse, unknown>;
+  checkLink?: (own: string, peer: string) => Effect.Effect<McpLinkIssue | null>;
+  linkConnect?: (hostId: string, joinExpiringSession: boolean) => Effect.Effect<void, unknown>;
+  linkRequest?: (hostId: string, body: string, joinExpiringSession: boolean) => Effect.Effect<McpLinkResponse, unknown>;
 }
 
 export type McpLinkResponse = { status: number; body: string };

@@ -1,5 +1,6 @@
-import type { ConversationQuestionPrompt } from "@openbot/contracts/ipc";
+import type { AgentPromptResolution, ConversationQuestionPrompt } from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
+import { sourceText as sourceMessage } from "@openbot/i18n/source";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { View } from "react-native";
@@ -36,6 +37,18 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Check, ChevronLeft, ChevronRight, X } from "@/shared/ui/icons";
 
+function closedByMessageText(
+  resolution: AgentPromptResolution,
+  uiBlock: ConversationUiBlock | undefined,
+  translate: (text: string) => string,
+): string | undefined {
+  const outcome = uiBlock?.state.outcome;
+  if (outcome === sourceMessage("status.agent.emailClosedByMessage")) return translate(outcome);
+  const closed = sourceMessage("status.agent.uiBlockClosedByMessage");
+  const byMessage = resolution.status === "cancelled" && resolution.closedBy === "message";
+  return byMessage || outcome === closed ? translate(closed) : undefined;
+}
+
 export function ChatQuestionPrompt({
   serverId,
   prompt,
@@ -57,6 +70,9 @@ export function ChatQuestionPrompt({
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const canEditPreview = useMobileWorkspaceSelector((workspace) => workspace.canEditUiBlockPreview(serverId));
+  const answersAsMember = useMobileWorkspaceSelector(
+    (workspace) => workspace.servers.find((server) => server.id === serverId)?.role === "member",
+  );
   const remoteContent = useRemoteChatContent(serverId);
   const vaultRequest = vaultRequestOf(uiBlock);
   if (vaultRequest && uiBlock)
@@ -153,7 +169,7 @@ export function ChatQuestionPrompt({
                   : promptAnswerLabel(prompt.questions[0], resolution, t)
                 : t("mobile.chat.question.answersSent")
               : resolution.status === "cancelled"
-                ? t("mobile.chat.question.formCancelled")
+                ? (closedByMessageText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
                 : t("mobile.chat.question.formExpired")}
           </Typography>
         </View>
@@ -196,6 +212,7 @@ export function ChatQuestionPrompt({
         controller={controller}
         canSend={canSend}
         canEditPreview={canEditPreview}
+        refusedActionIds={answersAsMember ? uiBlock?.adminActionIds : undefined}
       />
     );
   if (choice)

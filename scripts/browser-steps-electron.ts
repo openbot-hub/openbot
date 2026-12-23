@@ -111,6 +111,33 @@ async function main(): Promise<void> {
     assert(tools.includes("run_script") && !tools.includes("run_steps"), "The catalog lacks run_script alone.");
     recordCases("catalog-lists-run-script");
 
+    phase("close-during-wait");
+    for (const wait of ["load", "url"]) {
+      const { tab, contents } = await open("/form");
+      if (wait === "load") {
+        const loading = await call("navigate", { tabId: tab.id, url: `${origin}/slow-console`, timeoutMs: 1_000 });
+        assert(loading.success && contents.isLoading(), text(loading));
+      }
+      const events: NodeJS.EventEmitter = contents;
+      const closeWhenWaiting = (event: string | symbol) => {
+        if (event !== "did-navigate-in-page") return;
+        events.off("newListener", closeWhenWaiting);
+        setImmediate(() => contents.close());
+      };
+      events.on("newListener", closeWhenWaiting);
+      const condition = wait === "url" ? { url: "/never-commit" } : { state: "load" };
+      const result = await call("wait_for", { tabId: tab.id, ...condition });
+      assert.equal(result.success, false);
+      assert.match(text(result), /Browser tab was closed\./u);
+      recordCases(`closed-tab-ends-${wait}-wait`);
+    }
+
+    const replacement = await open("/form");
+    const ready = await call("wait_for", { tabId: replacement.tab.id, url: "/form", state: "load" });
+    assert.equal(ready.success, true, text(ready));
+    await close(replacement.tab.id);
+    recordCases("wait-succeeds-on-new-tab");
+
     phase("script-sequence");
     const form = await open("/form");
     const searched = await runScript({
@@ -147,6 +174,38 @@ async function main(): Promise<void> {
     assert.deepEqual(await form.contents.executeJavaScript("[window.before, window.after]"), [1, undefined]);
     assert(stopped.outcome.snapshot, "A failed script lost its final snapshot.");
     recordCases("script-stops-at-failed-step");
+
+    const postback = await open("/postback");
+    const posted = await runScript({
+      tabId: postback.tab.id,
+      script: `
+        await selectOption("#country", "Germany");
+        return await evaluate("document.querySelector('#posted').textContent");
+      `,
+    });
+    assert.equal(posted.result.success, true, posted.outcome.error);
+    assert.equal(posted.outcome.status, "completed", posted.outcome.error);
+    assert.equal(posted.outcome.value, "Posted de");
+    recordCases("script-select-follows-postback");
+
+    for (const [wanted, value] of [
+      ["Germany", "de"],
+      ["Chile", "cl"],
+    ]) {
+      const menu = await open("/jump-menu");
+      const jumped = await runScript({
+        tabId: menu.tab.id,
+        script: `
+          await selectOption("#jump", ${JSON.stringify(wanted)});
+          return await evaluate("location.search");
+        `,
+      });
+      if (wanted === "Germany" || jumped.outcome.status === "completed") {
+        assert.equal(jumped.outcome.status, "completed", jumped.outcome.error);
+        assert.equal(jumped.outcome.value, `?to=${value}`, "A script continued on the page of another option.");
+      } else assert.match(jumped.outcome.error ?? "", /The page reloaded before select_option reached/u);
+    }
+    recordCases("script-select-stops-on-another-page");
 
     const navigated = await runScript({
       tabId: form.tab.id,
@@ -874,10 +933,25 @@ async function main(): Promise<void> {
 }
 
 const PAGES: Record<string, string> = {
+  "/jump-menu": `<!doctype html><meta charset="utf-8"><title>Jump menu</title>
+    <select id="jump" aria-label="Jump" onchange="location.assign('/jump-target?to=' + this.value)">
+      <option value="">Pick</option><option value="ca">Canada</option><option value="cl">Chile</option><option value="de">Germany</option>
+    </select>`,
+  "/jump-target": `<!doctype html><meta charset="utf-8"><title>Jump target</title><h1>Jump target</h1>`,
   "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
     <form role="search"><input id="query" aria-label="Search"></form>
     <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
   "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
+  "/postback": `<!doctype html><meta charset="utf-8"><title>Postback</title>
+    <form action="/postback"><label>Country <select id="country" name="country" onchange="setTimeout(() => this.form.submit(), 0)">
+      <option value="">Pick a country</option><option value="ca">Canada</option><option value="de">Germany</option>
+    </select></label></form>
+    <p id="posted"></p>
+    <script>
+      const chosen = new URLSearchParams(location.search).get("country") ?? "";
+      document.querySelector("#country").value = chosen;
+      document.querySelector("#posted").textContent = "Posted " + chosen;
+    </script>`,
   "/skeleton": `<!doctype html><meta charset="utf-8"><title>Skeleton</title>
     <main><div class="skeleton" aria-busy="true" style="width:240px;height:40px;background:#ddd"></div></main>
     <script>

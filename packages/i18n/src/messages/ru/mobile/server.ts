@@ -402,12 +402,12 @@ export const messages = {
   "mobile.server.threads.stop": "Остановить ветку",
   "mobile.server.threads.close": "Архивировать",
   "mobile.server.threads.reopen": "Восстановить",
-  "mobile.server.threads.closedNote": "Эта ветка в архиве. Восстановите её, чтобы отправить сообщение.",
   "mobile.server.threads.queued": "Сообщения, ожидающие в этой ветке",
   "mobile.server.threads.failedTitle": "Ветка завершилась с ошибкой",
   "mobile.server.threads.failedBody": "Провайдер не указал причину. Отправьте сообщение, чтобы повторить попытку.",
   "mobile.server.threads.messagePlaceholder": "Сообщение в ветку",
   "mobile.server.threads.continuePlaceholder": "Продолжить ветку",
+  "mobile.server.threads.restorePlaceholder": "Отправьте сообщение, чтобы восстановить ветку",
   "mobile.server.threads.notFound": "Этой ветки больше нет на сервере.",
   "mobile.server.threads.error.start": "Не удалось начать ветку.",
   "mobile.server.threads.error.send": "Не удалось отправить сообщение в ветку.",
@@ -908,6 +908,15 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Чтобы использовать свой компьютер, откройте к нему доступ в настольном приложении OpenBot.",
   "mobile.server.vault.importFailedTitle": "Не удалось импортировать пароли",
+  "mobile.server.vault.payWithoutAsking": "Платить без вопросов",
+  "mobile.server.vault.cardLimitPayment": "Лимит на платёж (USD)",
+  "mobile.server.vault.cardLimitDay": "Лимит на день (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Введите сумму больше 0, например 50 или 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Это больше дневного лимита.",
+  "mobile.server.vault.cardSpent": "{spent} из {limit} сегодня",
+  "mobile.server.vault.cardAsks": "Агенты спрашивают перед каждым платежом",
+  "mobile.server.vault.fillSitesFooter":
+    "Агенты спрашивают владельца, прежде чем использовать эту карту на другом сайте.",
   "mobile.server.route.connectors": "Коннекторы",
   "mobile.server.connectors.unavailable":
     "Подключитесь к этому серверу как владелец или администратор, чтобы управлять его коннекторами.",
@@ -1463,6 +1472,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Добавить аккаунт по коду",
   "mobile.server.providers.addAccountWithKey": "Добавить аккаунт по API-ключу",
   "mobile.server.providers.accountFailedTitle": "Не удалось изменить аккаунт",
+  "mobile.server.providers.accountSignInAgain": "Войти снова",
   "mobile.server.providers.accountSignInWithCode": "Войти по коду",
   "mobile.server.providers.accountsKeyHint":
     "Каждый агент использует один аккаунт. Выберите его в настройках агента. Новому аккаунту нужен API-ключ этого аккаунта.",
@@ -1614,6 +1624,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Не удалось удалить среду выполнения",
   "mobile.server.acpRegistry.cancelFailedTitle": "Не удалось отменить установку",
   "mobile.server.customProviders.removeFailedTitle": "Не удалось удалить эндпоинт",
+  "mobile.server.customProviders.unreadableUnnamed": "Эндпоинт без имени",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Сохранённые адрес, модели и ключ API будут удалены. Это действие нельзя отменить.",
   "mobile.server.mcp.unsupported": "Обновите OpenBot на этом сервере, чтобы управлять его серверами MCP здесь.",
   "mobile.server.mcp.accessUnsupported":
     "Обновите OpenBot на этом сервере, чтобы выбирать, кто получает его серверы MCP.",
@@ -1686,6 +1701,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Этот сервер MCP просит войти. Нажмите «Войти», затем проверьте снова.",
   "mobile.server.mcp.signInNotOffered":
     "Этот сервер не позволяет OpenBot войти. Серверу, который принимает ключ в адресе или в заголовках, вход не нужен: нажмите «Проверить подключение», чтобы узнать, находит ли он инструменты. Если инструментов нет, подключитесь другим способом, например через локальный сервер MCP.",
+  "mobile.server.mcp.signInApp.needed":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. Откройте «Приложение входа» на этой странице, добавьте своё приложение и нажмите «Войти».",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. Сначала сохраните этот сервер. Затем откройте его снова, нажмите «Проверить подключение» и добавьте приложение входа.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. В OpenBot на компьютере откройте этот сервер в разделе Каталог, Приложения, нажмите Проверить подключение и добавьте приложение входа. Затем войдите здесь.",
+  "mobile.server.mcp.signInApp.title": "Приложение входа",
+  "mobile.server.mcp.signInApp.description":
+    "Используйте OAuth-приложение, которое вы зарегистрировали у провайдера сервера. OpenBot использует его, когда сервер не может сам зарегистрировать OpenBot. Оставьте поле пустым, чтобы OpenBot зарегистрировался сам.",
+  "mobile.server.mcp.signInApp.loadFailed": "Не удалось прочитать приложение входа.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL обратного вызова",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Добавьте именно этот URL в разрешённые URL перенаправления приложения.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "URL обратного вызова недоступен.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Копировать URL обратного вызова",
+  "mobile.server.mcp.signInApp.clientId": "ID клиента",
+  "mobile.server.mcp.signInApp.clientSecret": "Секрет клиента",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Необязательно. Только для приложения с секретом.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Секрет сохранён. Введите новый секрет, чтобы заменить его.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Секрет будет удалён при сохранении приложения.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Удалить секрет",
+  "mobile.server.mcp.signInApp.scopes": "Области доступа",
+  "mobile.server.mcp.signInApp.scopesHint": "Необязательно. Разделяйте области доступа пробелами.",
+  "mobile.server.mcp.signInApp.save": "Сохранить приложение",
+  "mobile.server.mcp.signInApp.remove": "Удалить приложение",
+  "mobile.server.mcp.signInApp.removeTitle": "Удалить приложение входа?",
+  "mobile.server.mcp.signInApp.removeBody": "OpenBot также выйдет из этого сервера MCP.",
   "mobile.server.mcp.signedInDescription": "{server} выполнил вход на этот сервер MCP.",
   "mobile.server.mcp.signOut": "Выйти",
   "mobile.server.mcp.saveFailed": "Не удалось сохранить изменение. Повторите попытку.",
@@ -2065,6 +2107,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Импортировать: {agents}",
   "mobile.server.import.importBoth": "Импортировать: {agents} и {channels}",
   "mobile.server.import.importing": "Импорт…",
+  "mobile.server.import.waitForResult":
+    "Агенты могут появиться до того, как OpenBot завершит импорт файлов, навыков, воспоминаний и каналов. Дождитесь результата. Не запускайте импорт повторно.",
   "mobile.server.import.applyFailed": "Импорт не завершён.",
   "mobile.server.import.duplicatesTitle": "Импортировать дубликаты агентов?",
   "mobile.server.import.duplicatesBody":

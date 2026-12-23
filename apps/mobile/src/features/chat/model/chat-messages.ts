@@ -13,7 +13,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import { type CustomWidgetEventAction, customWidgetEvent } from "@openbot/contracts/custom-widgets";
-import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
+import { feedbackIssueUrl, feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import type {
   AgentContextState,
   AgentExchangeSummary,
@@ -73,6 +73,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
+import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
@@ -84,6 +85,7 @@ import {
 } from "@openbot/team-client/meet-transcript";
 import { MOBILE_PLUGINS } from "../../marketplace/model/plugin-catalog.generated";
 import { isMobileConnectorId } from "../../servers/model/connectors";
+import type { MobileConversationMessage } from "../../workspace/model/conversation-store";
 import { thinkingRowId } from "./turn-thinking";
 
 export type RoutineMarkerEvent = RoutineConversationEventAction | RoutineRunStatus;
@@ -199,6 +201,7 @@ export type ChatMessage =
       superseded?: boolean;
       body: string;
       streaming: boolean;
+      shortened?: true;
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null | undefined;
       attachments?: AttachmentSummary[] | undefined;
@@ -717,7 +720,14 @@ function noticeKind(message: ConversationMessage): NoticeKind | null {
     return { notice: "instructions-change" };
   if (feedbackRequest(message)) return { notice: "feedback-request" };
   const issue = feedbackSentIssue(message);
-  if (issue) return { notice: issue.withdrawn ? "feedback-withdrawn" : "feedback-sent", url: issue.url };
+  if (issue) {
+    const { outcome } = readFeedbackCardText(message.text);
+    const original = outcome?.kind === "known" ? outcome.original : null;
+    return {
+      notice: issue.withdrawn ? "feedback-withdrawn" : "feedback-sent",
+      url: original === null ? issue.url : feedbackIssueUrl(original),
+    };
+  }
   return null;
 }
 
@@ -1073,7 +1083,7 @@ function messageBody(message: ConversationMessage): string {
   return message.author === "user" ? message.text : cleanAgentMessageText(message.text);
 }
 
-function projectBubble(message: ConversationMessage, reader: Reader, replaced: boolean): ChatMessage {
+function projectBubble(message: MobileConversationMessage, reader: Reader, replaced: boolean): ChatMessage {
   const cached = projectedBubbles.get(message);
   if (cached?.readerKey === reader.key && cached.replaced === replaced) return cached.bubble;
   const sender = message.author === "user" ? message.senderMember : undefined;
@@ -1089,6 +1099,7 @@ function projectBubble(message: ConversationMessage, reader: Reader, replaced: b
       ...(ownSender ? { mine: true } : {}),
       body: message.exchange ? "" : messageBody(message),
       streaming: message.status === "streaming",
+      ...(message.shortened ? { shortened: true } : {}),
       status: message.status,
       attachments: message.attachments,
       ...visualReply(message),

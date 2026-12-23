@@ -3,6 +3,7 @@ import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
+import { keptPlacedChatPages, type PlacedChatPages, withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentModelChoice,
@@ -160,11 +161,12 @@ import {
 } from "../model/message-file-target";
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
-import { isStreamingReply } from "../model/reply-reveal";
+import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
+import { isReplyInProgress, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
-import { useChatBackdropBase } from "./chat-backdrop-layer";
+import { useBackdropReplyFill, useChatBackdropBase } from "./chat-backdrop-layer";
 import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
 import { DashboardPageLinkContext, useDashboardPageOpener } from "./chat-dashboard-links";
 import { ChatDashboardPageCard } from "./chat-dashboard-page-card";
@@ -182,7 +184,8 @@ import {
   type ChatTimeReveal,
   ChatTimeRevealContext,
   ChatTimesMountedContext,
-  MESSAGE_TIME_WIDTH,
+  MESSAGE_TIME_MAX_FONT_SCALE,
+  useMessageTimeWidth,
 } from "./chat-swipe-gesture";
 import { ChatTagActionsContext, useTaggedTabOpener } from "./chat-tag-actions";
 import { CHAT_TEXT_STYLES } from "./chat-text-styles";
@@ -355,6 +358,7 @@ interface ChatMessageListProps {
   swipeGesture?: ChatSwipeGesture;
   pullShift?: SharedValue<number>;
   pullGesture?: PanGesture;
+  setTouchedPress?: (press: (() => void) | null) => void;
   accessibilityHidden?: boolean;
   activity?: MobileAgentActivity;
   activities?: MobileAgentActivity[];
@@ -369,6 +373,7 @@ interface ChatMessageListProps {
   activeTurnId: string | null;
   turnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   onOpenTurn?: (turnId: string) => void;
+  onOpenNextTurn?: (agentId: string | undefined) => void;
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
@@ -447,6 +452,7 @@ interface MessageRowShared {
   attachmentTint: AttachmentTint | undefined;
   bubbleTone: BubbleTone | undefined;
   plainBubbleFill: string | undefined;
+  replyBubbleFill: string | undefined;
   solidBubbleSurface: string | undefined;
   firstMessageStyle: ComponentProps<typeof Animated.View>["style"];
   screenReaderEnabled: boolean;
@@ -467,6 +473,8 @@ interface MessageRowShared {
   fileAgentId: string | undefined;
   turnAttachments: (turnId: string, speakerId: string | undefined) => AttachmentSummary[];
   chatAttachments: () => AttachmentSummary[];
+  placedPages: PlacedChatPages;
+  placedPageMessages: ReadonlyMap<string, ChatBubbleMessage>;
   openSubagents: ((messageId: string) => void) | undefined;
   openMemoryChanges: ((messageId: string) => void) | undefined;
   loadPrompt: ((byUser: boolean) => Promise<void>) | undefined;
@@ -759,6 +767,7 @@ const MessageRow = memo(function MessageRow({
     userForeground,
     userBubbleStyle,
     plainBubbleFill,
+    replyBubbleFill,
     solidBubbleSurface,
     firstMessageStyle,
     replySession,
@@ -812,6 +821,18 @@ const MessageRow = memo(function MessageRow({
   const tableOutside = useMemo(
     () => chatMarkdownHasTable(fileBody, finishedBody, looseTables),
     [fileBody, finishedBody, looseTables],
+  );
+  const pageIds = shared.placedPages.pagesByReply.get(message.id);
+  const placedPageMessages = shared.placedPageMessages;
+  const drawPage = useCallback(
+    (messageId: string) => {
+      const page = placedPageMessages.get(messageId);
+      const attachment = page?.attachments?.[0];
+      return page && attachment ? (
+        <ChatAttachmentView attachment={attachment} serverId={serverId} alignment="left" visual={page.visual} />
+      ) : null;
+    },
+    [placedPageMessages, serverId],
   );
   const openFile = shared.openFile;
   const turnAttachments = shared.turnAttachments;
@@ -915,7 +936,7 @@ const MessageRow = memo(function MessageRow({
         <ChatBubble
           key={key}
           agent={message.author === "agent"}
-          fill={plainBubbleFill}
+          fill={replyBubbleFill}
           collapsed={waiting}
           className={
             message.author === "user"
@@ -941,7 +962,16 @@ const MessageRow = memo(function MessageRow({
           {children}
         </ChatBubble>
       ) : null,
-    [message, waiting, shared.listWidth, userBubbleStyle, memberColor, plainBubbleFill, solidBubbleSurface],
+    [
+      message,
+      waiting,
+      shared.listWidth,
+      userBubbleStyle,
+      memberColor,
+      plainBubbleFill,
+      replyBubbleFill,
+      solidBubbleSurface,
+    ],
   );
   const sentTable = useCallback(
     (table: ReactNode, key: string) => (
@@ -1124,11 +1154,13 @@ const MessageRow = memo(function MessageRow({
           </Button>
         ) : null}
         {message.body.trim() ? (
-          tableOutside && !selecting ? (
+          (tableOutside || pageIds) && !selecting ? (
             <ChatFileActionsContext value={openMessageFile}>
               <ChatMarkdown
                 {...markdownProps}
                 renderText={bubbleFor}
+                pageIds={pageIds}
+                renderPage={drawPage}
                 renderTable={message.kind === "message" && message.author === "user" ? sentTable : undefined}
                 tableFrame={tone ? tableOnColor : undefined}
                 chartWidth={
@@ -1332,22 +1364,23 @@ const RowContext = createContext<RowContextValue | null>(null);
 
 const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
 
-function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: SharedValue<number> }) {
+function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
   const mounted = useContext(ChatTimesMountedContext);
   return mounted ? <MessageTimeLabel createdAt={createdAt} reveal={reveal} /> : null;
 }
 
-function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: SharedValue<number> }) {
+function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
+  const { offset, width } = reveal;
   const { format } = useText();
   const label = useMemo(() => {
     const at = messageTime(createdAt);
     return Number.isNaN(at) ? null : format.date(new Date(at), MESSAGE_TIME);
   }, [createdAt, format]);
   const style = useAnimatedStyle(() => {
-    const distance = reveal.get();
+    const distance = offset.get();
     return {
-      opacity: interpolate(distance, [MESSAGE_TIME_WIDTH * 0.25, MESSAGE_TIME_WIDTH], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: Math.max(0, MESSAGE_TIME_WIDTH - distance) * END_X }],
+      opacity: interpolate(distance, [width * 0.25, width], [0, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: Math.max(0, width - distance) * END_X }],
     };
   });
   if (!label) return null;
@@ -1357,9 +1390,14 @@ function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: Sh
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       className="absolute top-0 bottom-0 items-end justify-center"
-      style={[{ end: -(LIST_PADDING - 12), width: MESSAGE_TIME_WIDTH }, style]}
+      style={[{ end: -(LIST_PADDING - 12), width }, style]}
     >
-      <Typography.Paragraph type="body-xs" numberOfLines={1} className="text-muted">
+      <Typography.Paragraph
+        type="body-xs"
+        numberOfLines={1}
+        maxFontSizeMultiplier={MESSAGE_TIME_MAX_FONT_SCALE}
+        className="text-muted"
+      >
         {label}
       </Typography.Paragraph>
     </Animated.View>
@@ -1370,8 +1408,9 @@ function MessageWithTime({
   createdAt,
   reveal,
   children,
-}: PropsWithChildren<{ createdAt: string | undefined; reveal: SharedValue<number> }>) {
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -reveal.get() * END_X }] }));
+}: PropsWithChildren<{ createdAt: string | undefined; reveal: ChatTimeReveal }>) {
+  const { offset } = reveal;
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -offset.get() * END_X }] }));
   return (
     <View>
       <Animated.View style={moved}>{children}</Animated.View>
@@ -1475,7 +1514,7 @@ const ChatRowBody = memo(function ChatRowBody({
       {unreadLine ? <UnreadLineRow rowId={message.id} color={unreadLine.color} animated={unreadLine.animated} /> : null}
       {turn ? <ChatTurnStepsRow summary={turn} muted={shared.themeMuted} onPress={openTurn} /> : null}
       {message.kind === "message" && timeReveal ? (
-        <MessageWithTime createdAt={message.createdAt} reveal={timeReveal.offset}>
+        <MessageWithTime createdAt={message.createdAt} reveal={timeReveal}>
           {messageRow}
         </MessageWithTime>
       ) : (
@@ -1557,6 +1596,37 @@ function useKeptValue<T>(value: T, same: (kept: T, next: T) => boolean): T {
   return value;
 }
 
+function samePlacedPages(kept: PlacedChatPages, next: PlacedChatPages): boolean {
+  return keptPlacedChatPages(kept, next) === kept;
+}
+
+function usePlacedPages(messages: ChatMessage[]): PlacedChatPages {
+  const placed = useMemo(() => placedPagesOf(messages), [messages]);
+  return useKeptValue(placed, samePlacedPages);
+}
+
+function samePageMessages(
+  kept: ReadonlyMap<string, ChatBubbleMessage>,
+  next: ReadonlyMap<string, ChatBubbleMessage>,
+): boolean {
+  return kept.size === next.size && [...next].every(([id, message]) => kept.get(id) === message);
+}
+
+function usePlacedPageMessages(messages: ChatMessage[], placed: PlacedChatPages) {
+  const pages = useMemo(
+    () =>
+      new Map(
+        placed.replyByPage.size
+          ? messages.flatMap((row) =>
+              row.kind === "message" && placed.replyByPage.has(row.id) ? [[row.id, row] as const] : [],
+            )
+          : [],
+      ),
+    [messages, placed],
+  );
+  return useKeptValue<ReadonlyMap<string, ChatBubbleMessage>>(pages, samePageMessages);
+}
+
 function onlyAttachmentNamed(attachments: readonly AttachmentSummary[], name: string) {
   const matches = new Map(
     attachments
@@ -1613,7 +1683,7 @@ const LIST_STYLE = { flex: 1 } as const;
 
 function messageCopyText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
-  return expandAttachmentReferences(expandChatTagReferences(message.body), (reference) =>
+  return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
     attachmentNames.get(reference.attachmentId),
   ).trim();
 }
@@ -1980,8 +2050,9 @@ export const ChatMessageList = memo(function ChatMessageList({
   online,
   appActive,
   activeTurnId,
-  turnSummaries,
+  turnSummaries: givenTurnSummaries,
   onOpenTurn,
+  onOpenNextTurn,
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
@@ -2032,20 +2103,22 @@ export const ChatMessageList = memo(function ChatMessageList({
   onSelectText,
   onSelectionChange,
   onDismissSelection,
-  focusMessageId = null,
+  focusMessageId: requestedFocusId = null,
   focusUnread = false,
   onFocusPlaced,
   swipeGesture,
   pullShift,
   pullGesture,
+  setTouchedPress,
 }: ChatMessageListProps) {
   const { t, format, sourceText } = useText();
   const isFocused = useIsFocused();
   const timeOffset = useSharedValue(0);
+  const timeWidth = useMessageTimeWidth();
   const [timesMounted, setTimesMounted] = useState(false);
   const timeReveal = useMemo<ChatTimeReveal>(
-    () => ({ offset: timeOffset, mount: () => setTimesMounted(true) }),
-    [timeOffset],
+    () => ({ offset: timeOffset, width: timeWidth, mount: () => setTimesMounted(true) }),
+    [timeOffset, timeWidth],
   );
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);
@@ -2137,6 +2210,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const plainBubbleFill = seeThrough
     ? undefined
     : (mixColor(bubbleSurface, String(controlFill), PLAIN_BUBBLE_SHARE) ?? String(controlFill));
+  const replyBubbleFill = useBackdropReplyFill() ?? plainBubbleFill;
   const dark = useUniwind().theme === "dark";
   const solidBubbleColor =
     backdropBubbleColor ??
@@ -2164,11 +2238,23 @@ export const ChatMessageList = memo(function ChatMessageList({
     return { backgroundColor: `rgb(${r}, ${g}, ${b})` };
   });
 
+  const placedPages = usePlacedPages(messages);
+  const listedMessages = useMemo(
+    () =>
+      placedPages.replyByPage.size ? messages.filter((message) => !placedPages.replyByPage.has(message.id)) : messages,
+    [messages, placedPages],
+  );
+  const focusMessageId = requestedFocusId && (placedPages.replyByPage.get(requestedFocusId) ?? requestedFocusId);
+  const turnSummaries = useMemo(
+    () => summariesOnReplies(givenTurnSummaries, placedPages),
+    [givenTurnSummaries, placedPages],
+  );
+  const placedPageMessages = usePlacedPageMessages(messages, placedPages);
   const rowShown = useChatRowShown(turnSummaries);
   const listView = useMemo(
     () =>
       chatListView({
-        messages,
+        messages: listedMessages,
         shown: rowShown,
         focusMessageId,
         focusUnread,
@@ -2179,7 +2265,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         viewableImage: isViewableImage,
       }),
     [
-      messages,
+      listedMessages,
       rowShown,
       unreadLineMessageIds,
       focusMessageId,
@@ -2364,6 +2450,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userForeground,
       userBubbleStyle: coloredMessages ? userBubbleStyle : undefined,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       attachmentTint: coloredMessages ? { color: userBubbleColor, foreground: userForeground } : undefined,
       bubbleTone: coloredMessages ? bubbleTone(userForeground) : undefined,
@@ -2386,6 +2473,8 @@ export const ChatMessageList = memo(function ChatMessageList({
       fileAgentId: target.kind === "agent" ? target.id : undefined,
       turnAttachments,
       chatAttachments,
+      placedPages,
+      placedPageMessages,
       openSubagents: onOpenSubagents,
       openMemoryChanges: onOpenMemoryChanges,
       loadPrompt: onLoadPrompt,
@@ -2407,6 +2496,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userBubbleColor,
       coloredMessages,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       motion.firstMessageStyle,
       screenReaderEnabled,
@@ -2427,6 +2517,8 @@ export const ChatMessageList = memo(function ChatMessageList({
       target.id,
       turnAttachments,
       chatAttachments,
+      placedPages,
+      placedPageMessages,
       onOpenSubagents,
       onOpenMemoryChanges,
       onLoadPrompt,
@@ -2668,7 +2760,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     );
     const replying = messages.some(
       (message) =>
-        isStreamingReply(message) &&
+        isReplyInProgress(message) &&
         message.kind === "message" &&
         message.body.trim() &&
         (!activity?.agentId || !message.speaker || message.speaker.id === activity.agentId),
@@ -2717,8 +2809,9 @@ export const ChatMessageList = memo(function ChatMessageList({
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
-    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
-      return null;
+    const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
+    const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
+    if (!(activity || sending || awaitingTurn || savedChatWorks(messages, activeTurnId) || pendingReveal)) return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,
@@ -2727,7 +2820,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       mood: animateActivity ? agentActivityMood(activity) : "idle",
       online,
       animateAvatar: animateActivity,
-      onPress: onOpenTurn && turnId ? () => onOpenTurn(turnId) : undefined,
+      onPress: turnId ? onOpenTurn && (() => onOpenTurn(turnId)) : replyExpected ? openNextTurn : undefined,
       shimmer:
         animateActivity &&
         motion.historyVisible &&
@@ -2948,6 +3041,7 @@ export const ChatMessageList = memo(function ChatMessageList({
             spec={spec}
             foreground={foreground ?? themeForeground}
             muted={muted ?? themeMuted}
+            setTouchedPress={setTouchedPress}
           />
         ))}
       </Animated.View>
@@ -2985,6 +3079,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -(pullShift?.get() ?? 0) }] }));
   const body = (
     <Animated.View
+      onTouchStartCapture={setTouchedPress && (() => setTouchedPress(null))}
       onTouchStart={selectingMessageId ? onTouchStart : undefined}
       onTouchEnd={selectingMessageId ? onTouchEnd : undefined}
       style={[{ flex: 1 }, historyState === "ready" ? motion.historyStyle : undefined, pullStyle]}

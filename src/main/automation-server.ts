@@ -30,7 +30,11 @@ import { createOpenBotLogger, type LogValue, registerSecretValue, toLogValue } f
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
-import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../backend/agent/inactive-attention-request";
+import {
+  ForbiddenAttentionAnswer,
+  InactiveAttentionRequest,
+  UnlistedPromptAnswer,
+} from "../backend/agent/inactive-attention-request";
 import {
   type HiddenModels,
   type ModelRequest,
@@ -259,7 +263,8 @@ export class AutomationServer {
         error instanceof AgentInstructionsRefusedError
       )
         return send(response, 409, { error: error.message });
-      if (error instanceof RoutineInputError) return send(response, 400, { error: error.message });
+      if (error instanceof RoutineInputError || error instanceof UnlistedPromptAnswer)
+        return send(response, 400, { error: error.message });
       logger.warn("An automation request failed.", error);
       if (!response.headersSent) send(response, 500, { error: "internal error" });
     }

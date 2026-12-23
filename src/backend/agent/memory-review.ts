@@ -34,6 +34,7 @@ import type { ProfileClients } from "./profile-clients";
 import { type GenerationObserver, GenerationUsageLimitError, generateTextWithoutTools } from "./profile-generation";
 import type { ProviderOperationFailed } from "./provider-runtime";
 import {
+  addsFilterMarker,
   type LearnedSkillDraft,
   revisionKeepsSkill,
   type SkillLearner,
@@ -475,6 +476,7 @@ export class MemoryReview {
             skillId: skill.skillId,
             name: redact(skill.name),
             description: skill.description === undefined ? undefined : redact(skill.description),
+            updatable: skill.updatable,
           })),
           earlierSuggestions: earlierSkillLines(messages).map(redact),
           automatic: mode === "automatic" && skillLearner !== undefined,
@@ -540,6 +542,14 @@ export class MemoryReview {
         return yield* Effect.fail(
           new Error("The revision drops text or letters of the skill, so the review does not save it."),
         );
+      const holdsRedactedText = (text: string, before = "") =>
+        options.redact(text) !== text || addsFilterMarker(before, text);
+      if (
+        (!current && holdsRedactedText(suggestion.name)) ||
+        holdsRedactedText(written.description, current?.description) ||
+        holdsRedactedText(written.instructions, current?.instructions)
+      )
+        return yield* Effect.fail(new Error("The skill holds redacted text, so the review does not save it."));
       if (options.stopping()) return null;
       const draft: LearnedSkillDraft =
         skillId && current
@@ -547,14 +557,14 @@ export class MemoryReview {
               action: "update",
               skillId,
               expectedRevision: current.revision,
-              description: options.redact(written.description),
-              instructions: options.redact(written.instructions),
+              description: written.description,
+              instructions: written.instructions,
             }
           : {
               action: "create",
-              name: options.redact(suggestion.name),
-              description: options.redact(written.description),
-              instructions: options.redact(written.instructions),
+              name: suggestion.name,
+              description: written.description,
+              instructions: written.instructions,
             };
       const event = yield* learner.save(agent.id, draft, userAsked ? "manual" : "automatic");
       const line: ConversationMessage = {

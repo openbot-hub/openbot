@@ -361,12 +361,12 @@ export const messages = {
   "mobile.server.threads.stop": "Interrompi thread",
   "mobile.server.threads.close": "Archivia",
   "mobile.server.threads.reopen": "Ripristina",
-  "mobile.server.threads.closedNote": "Questo thread è archiviato. Ripristinalo per inviare un messaggio.",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
   "mobile.server.threads.failedBody": "Il provider non ha indicato un motivo. Invia un messaggio per riprovare.",
   "mobile.server.threads.messagePlaceholder": "Messaggio al thread",
   "mobile.server.threads.continuePlaceholder": "Continua il thread",
+  "mobile.server.threads.restorePlaceholder": "Invia un messaggio per ripristinare questo thread",
   "mobile.server.threads.notFound": "Questo thread non è più sul server.",
   "mobile.server.threads.error.start": "Impossibile avviare il thread.",
   "mobile.server.threads.error.send": "Impossibile inviare il messaggio al thread.",
@@ -828,6 +828,15 @@ export const messages = {
     "«Automatico» usa le impostazioni proxy del computer su cui gira il server. Una modifica chiude le schede aperte del profilo.",
   "mobile.server.browserProxies.shareHint": "Per usare il tuo computer, condividilo nell'app desktop di OpenBot.",
   "mobile.server.vault.importFailedTitle": "Impossibile importare le password",
+  "mobile.server.vault.payWithoutAsking": "Paga senza chiedere",
+  "mobile.server.vault.cardLimitPayment": "Limite per pagamento (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite al giorno (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Inserisci un importo maggiore di 0, ad esempio 50 o 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "È più del limite giornaliero.",
+  "mobile.server.vault.cardSpent": "{spent} di {limit} oggi",
+  "mobile.server.vault.cardAsks": "Gli agenti chiedono prima di ogni pagamento",
+  "mobile.server.vault.fillSitesFooter":
+    "Gli agenti chiedono al proprietario prima di usare questa carta su un altro sito.",
   "mobile.server.route.connectors": "Connettori",
   "mobile.server.connectors.unavailable":
     "Connettiti a questo server come proprietario o amministratore per gestirne i connettori.",
@@ -1360,6 +1369,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Aggiungi account con codice",
   "mobile.server.providers.addAccountWithKey": "Aggiungi account con chiave API",
   "mobile.server.providers.accountFailedTitle": "Impossibile cambiare l'account",
+  "mobile.server.providers.accountSignInAgain": "Accedi di nuovo",
   "mobile.server.providers.accountSignInWithCode": "Accedi con un codice",
   "mobile.server.providers.accountsKeyHint":
     "Ogni agente usa un account. Sceglilo nelle impostazioni dell'agente. Un nuovo account richiede una chiave API di quell'account.",
@@ -1510,6 +1520,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Impossibile rimuovere il runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossibile annullare l'installazione",
   "mobile.server.customProviders.removeFailedTitle": "Impossibile rimuovere l'endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint senza nome",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot non riesce a leggere questo endpoint salvato, quindi gli agenti non possono usare i suoi modelli. Rimuovilo, poi aggiungilo di nuovo.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "L’indirizzo, i modelli e la chiave API salvati vengono eliminati. Non puoi annullare questa azione.",
   "mobile.server.mcp.unsupported": "Aggiorna OpenBot su questo server per gestire qui i suoi server MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Aggiorna OpenBot su questo server per scegliere chi riceve i suoi server MCP.",
@@ -1577,6 +1592,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Questo server MCP chiede di accedere. Tocca Accedi, poi prova di nuovo.",
   "mobile.server.mcp.signInNotOffered":
     "Questo server non consente l’accesso a OpenBot. Un server che accetta una chiave nel suo indirizzo o nelle intestazioni non richiede l’accesso: tocca Prova connessione per vedere se trova gli strumenti. Se non ne trova, collegati in un altro modo, ad esempio con un server MCP locale.",
+  "mobile.server.mcp.signInApp.needed":
+    "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Apri App per l’accesso in questa pagina, aggiungi la tua app, poi tocca Accedi.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Salva prima questo server. Poi riaprilo, tocca Prova connessione e aggiungi un’app per l’accesso.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. In OpenBot su un computer, apri questo server in Marketplace, App, fai clic su Prova la connessione e aggiungi un’app per l’accesso. Poi accedi qui.",
+  "mobile.server.mcp.signInApp.title": "App per l’accesso",
+  "mobile.server.mcp.signInApp.description":
+    "Usa un'app OAuth che hai registrato presso il provider del server. OpenBot la usa quando il server non può registrare OpenBot da solo. Lasciala vuota per far registrare OpenBot.",
+  "mobile.server.mcp.signInApp.loadFailed": "Impossibile leggere l’app di accesso.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL di ritorno",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Aggiungi questo URL esatto agli URL di reindirizzamento consentiti dell'app.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "Nessun URL di callback è disponibile.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Copia l’URL di callback",
+  "mobile.server.mcp.signInApp.clientId": "Client ID",
+  "mobile.server.mcp.signInApp.clientSecret": "Client secret",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Facoltativo. Solo per un’app che ha un secret.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Il secret è salvato. Per cambiarlo, inserisci un nuovo secret.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Il secret viene rimosso quando salvi l’app.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Rimuovi secret",
+  "mobile.server.mcp.signInApp.scopes": "Ambiti",
+  "mobile.server.mcp.signInApp.scopesHint": "Facoltativo. Separa gli scope con degli spazi.",
+  "mobile.server.mcp.signInApp.save": "Salva app",
+  "mobile.server.mcp.signInApp.remove": "Rimuovi app",
+  "mobile.server.mcp.signInApp.removeTitle": "Rimuovere l’app per l’accesso?",
+  "mobile.server.mcp.signInApp.removeBody": "OpenBot verrà anche disconnesso da questo server MCP.",
   "mobile.server.mcp.signedInDescription": "{server} ha eseguito l’accesso a questo server MCP.",
   "mobile.server.mcp.signOut": "Esci",
   "mobile.server.mcp.saveFailed": "Impossibile salvare la modifica. Riprova.",
@@ -1885,6 +1927,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importa {agents}",
   "mobile.server.import.importBoth": "Importa {agents} e {channels}",
   "mobile.server.import.importing": "Importazione…",
+  "mobile.server.import.waitForResult":
+    "Gli agenti possono comparire prima che OpenBot finisca di importare file, skill, memorie e canali. Attendi il risultato. Non riavviare l’importazione.",
   "mobile.server.import.applyFailed": "L'importazione non è stata completata.",
   "mobile.server.import.duplicatesTitle": "Importare gli agenti duplicati?",
   "mobile.server.import.duplicatesBody":

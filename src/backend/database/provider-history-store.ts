@@ -42,6 +42,11 @@ export interface ProviderHistoryCompactionBatch {
   bytes: number;
 }
 
+export interface ProviderHistoryItemCursor {
+  itemIndex: number;
+  itemKey: string;
+}
+
 export interface ProviderHistoryStagedTurn {
   sessionId: string;
   turnId: string;
@@ -397,22 +402,50 @@ export class ProviderHistoryStore {
     });
   }
 
-  compactImportedTurn(sessionId: string, turnId: string): void {
-    this.#transaction((db) => {
-      if (!hasCompactionSchema(db)) return;
-      const rows = databaseRows(
-        db
-          .prepare(
-            `SELECT s.rowid AS row_id, s.item_json FROM provider_history_staging s
-             JOIN provider_history_turns t ON t.session_id = s.session_id AND t.turn_id = s.turn_id
-             JOIN provider_history_imports i ON i.session_id = s.session_id
-             WHERE s.session_id = ? AND s.turn_id = ? AND s.imported = 1 AND NOT ${compactedSql("s.item_json")}
-               AND t.complete = 1 AND t.imported = 1 AND i.provider IN ${COMPACTED_PROVIDERS_SQL}`,
-          )
-          .all(sessionId, turnId),
-      );
-      compactRows(db, rows);
-    });
+  compactImportedTurn(
+    sessionId: string,
+    turnId: string,
+    after?: ProviderHistoryItemCursor,
+  ): ProviderHistoryItemCursor | null {
+    const db = this.#core.connection;
+    if (!hasCompactionSchema(db)) return null;
+    const rows = this.#readCompactableTurn(sessionId, turnId, after);
+    if (rows.length === 0) return null;
+    const saved = this.#transaction(() => compactRows(db, rows, performance.now() + COMPACTION_PHASE_MS));
+    const lastSaved = rows[saved.rows - 1];
+    return lastSaved
+      ? {
+          itemIndex: requiredNumberColumn(lastSaved, "item_index"),
+          itemKey: requiredStringColumn(lastSaved, "item_key"),
+        }
+      : null;
+  }
+
+  #readCompactableTurn(sessionId: string, turnId: string, after?: ProviderHistoryItemCursor): DynamicRecord[] {
+    const select = this.#core.statement(
+      `SELECT s.rowid AS row_id, s.item_index, s.item_key, s.item_json
+       FROM provider_history_staging s INDEXED BY provider_history_staging_turn
+       WHERE s.session_id = ? AND s.turn_id = ? AND (s.item_index, s.item_key) > (?, ?)
+         AND s.imported = 1 AND NOT ${compactedSql("s.item_json")}
+         AND EXISTS (
+           SELECT 1 FROM provider_history_turns t
+           JOIN provider_history_imports i ON i.session_id = t.session_id
+           WHERE t.session_id = s.session_id AND t.turn_id = s.turn_id
+             AND t.complete = 1 AND t.imported = 1 AND i.provider IN ${COMPACTED_PROVIDERS_SQL}
+         )
+       ORDER BY s.item_index, s.item_key`,
+    );
+    const deadline = performance.now() + COMPACTION_PHASE_MS;
+    const rows: DynamicRecord[] = [];
+    let bytes = 0;
+    for (const value of select.iterate(sessionId, turnId, after?.itemIndex ?? -1, after?.itemKey ?? "")) {
+      const row = databaseRow(value);
+      if (!row) continue;
+      rows.push(row);
+      bytes += Buffer.byteLength(requiredStringColumn(row, "item_json"));
+      if (compactionBatchFull(rows.length, bytes, deadline)) break;
+    }
+    return rows;
   }
 
   compactImportedItems(afterRowId: number): ProviderHistoryCompactionBatch {
@@ -455,7 +488,7 @@ export class ProviderHistoryStore {
         if (!row) continue;
         rows.push(row);
         bytes += Buffer.byteLength(requiredStringColumn(row, "item_json"));
-        if (rows.length >= COMPACTION_BATCH_ROWS || bytes >= COMPACTION_BATCH_BYTES || performance.now() >= deadline)
+        if (compactionBatchFull(rows.length, bytes, deadline))
           return { rows, lastRowId: requiredNumberColumn(row, "row_id") };
       }
       lastRowId = scanEnd;
@@ -530,10 +563,14 @@ function hasCompactionSchema(db: DatabaseSync): boolean {
   );
 }
 
+function compactionBatchFull(rows: number, bytes: number, deadline: number): boolean {
+  return rows >= COMPACTION_BATCH_ROWS || bytes >= COMPACTION_BATCH_BYTES || performance.now() >= deadline;
+}
+
 function compactRows(
   db: DatabaseSync,
   rows: readonly DynamicRecord[],
-  deadline = Number.POSITIVE_INFINITY,
+  deadline: number,
 ): { rows: number; bytes: number } {
   const select = cachedStatement(
     db,

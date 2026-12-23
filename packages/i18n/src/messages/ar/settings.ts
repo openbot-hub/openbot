@@ -52,7 +52,7 @@ export const messages = {
   "settings.iconAnimations.title": "حركة الأيقونات",
   "settings.iconAnimations.description": "ترتد الأيقونات عند وضع المؤشر فوق عنصر تحكم.",
   "settings.startupAnimation.title": "رسوم البدء المتحركة",
-  "settings.startupAnimation.description": "اعرض رسوم الوكلاء المتحركة أثناء فتح OpenBot.",
+  "settings.startupAnimation.description": "اعرض رسومًا متحركة أثناء فتح OpenBot.",
   "settings.logoColor.title": "لون الشعار",
   "settings.logoColor.description": "يظهر في Dock وشريط المهام وDynamic Island.",
   "settings.logoColor.buildNote": "يحتفظ هذا الإصدار بلون شعاره الخاص. ينطبق الاختيار على التطبيق الرسمي.",
@@ -976,7 +976,7 @@ export const messages = {
   "settings.voice.language.automatic": "تلقائي",
   "settings.voice.pause.title": "التوقف قبل الإرسال",
   "settings.voice.pause.description":
-    "في المحادثة الصوتية، يرسل OpenBot كلماتك عندما تتوقف عن الكلام لهذه المدة. اختر توقفًا أطول إذا كنت تتكلم ببطء أو تتوقف للتفكير. صوت Codex المباشر يحدد النهاية بنفسه.",
+    "في المحادثة الصوتية، يرسل OpenBot كلماتك عندما تتوقف عن الكلام لهذه المدة. اختر توقفًا أطول إذا كنت تتكلم ببطء أو تتوقف للتفكير. صوت Codex وGemini المباشر يحدد النهاية بنفسه.",
   "settings.voice.pause.seconds": "{seconds} ث",
   "settings.voice.pause.custom": "مخصّص",
   "settings.voice.pause.range": "أدخل مدة من {min} إلى {max} ثوانٍ.",
@@ -1091,6 +1091,7 @@ export const messages = {
   "settings.voice.server.route.speechModel": "نموذج الردود المنطوقة",
   "settings.voice.server.route.voice": "الصوت",
   "settings.voice.server.route.missing": "غير موجود على هذا الخادم",
+  "settings.voice.server.route.other": "نماذج أخرى على هذا الخادم",
   "settings.voice.server.connect": "اتصال",
   "settings.voice.server.connecting": "جارٍ الاتصال…",
   "settings.voice.server.probeFailed": "تعذّر الاتصال بخادم الصوت.",
@@ -1292,6 +1293,12 @@ export const messages = {
     "يحتوي {server} بالفعل على وكلاء بهذه الأسماء: {names}. يضيف النسخ وكيلًا ثانيًا لكل واحد منهم. كل نسخة وكيل منفصل له دردشاته وملفاته وذكرياته.",
   "settings.transfer.copy.duplicatesConfirm": "نسخ المكررين",
   "settings.transfer.copy.copying": "جارٍ النسخ…",
+  "settings.transfer.copy.preparing": "جارٍ تجهيز الوكلاء على {server}…",
+  "settings.transfer.copy.downloading": "جارٍ استلام الوكلاء من {server}…",
+  "settings.transfer.copy.uploading": "جارٍ إرسال الوكلاء إلى {server}…",
+  "settings.transfer.copy.installing": "جارٍ إضافة الوكلاء إلى {server}…",
+  "settings.transfer.copy.stalled":
+    "لم تصل بيانات منذ 30 ثانية. يحاول OpenBot مرة أخرى. إذا لم يرد الخادم، يتوقف النسخ ويعرض خطأ.",
   "settings.transfer.copy.done": {
     zero: "لم يُنسخ أي وكيل إلى {server}.",
     one: "نُسخ وكيل واحد إلى {server}.",

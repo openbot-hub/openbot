@@ -77,7 +77,6 @@ import { BloubStageProvider, useBloubStageRequest } from "@/shared/components/bl
 import { BLOUB_PRIORITY } from "@/shared/components/bloub-stage/bloub-stage-store";
 import { StateLayer } from "@/shared/components/states/state-layer";
 import { headerFontOptions, navigationFonts } from "@/shared/lib/app-font";
-import { useReducedMotion } from "@/shared/lib/motion";
 import { nativeSplash } from "@/shared/lib/native-splash";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { queryClient } from "@/shared/lib/query-client";
@@ -127,7 +126,6 @@ function RootNavigator() {
     nativeSplash,
     preferencesReady,
   );
-  const reducedMotion = useReducedMotion();
   useEffect(() => {
     if (preferencesReady) markStartup("preferences");
   }, [preferencesReady]);
@@ -203,13 +201,6 @@ function RootNavigator() {
                   <Stack.Screen
                     name="index"
                     options={{ animation: "fade", animationDuration: SESSION_FADE_MS, headerShown: false }}
-                  />
-                  <Stack.Screen
-                    name="scan-qr-code"
-                    options={{
-                      animation: reducedMotion ? "fade" : "slide_from_right",
-                      title: t("mobile.app.route.scanQrCode"),
-                    }}
                   />
                 </Stack.Protected>
                 <Stack.Protected guard={Boolean(session)} redirectTo="/">

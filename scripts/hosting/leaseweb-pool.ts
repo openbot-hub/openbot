@@ -816,6 +816,11 @@ interface Vps {
   state: string;
   address: string | null;
   key: string;
+  hostKeyName?: string;
+}
+
+function withServerHostKey(machine: Vps, serverId: string): Vps {
+  return { ...machine, hostKeyName: `openbot-${machine.provider}-${machine.id}-${serverId}` };
 }
 
 function toVps(body: unknown, key: string): Vps {
@@ -1765,7 +1770,7 @@ exit "$started"`,
       await this.#alertMoveWaits(planned, `no ready ${target} in the pool`);
       return;
     }
-    const machine = await this.#machine(planned.operator_host);
+    const machine = withServerHostKey(await this.#machine(planned.operator_host), planned.server_id);
     const [row] = this.#planMoves(planned.server_id);
     if (
       !row ||
@@ -2105,7 +2110,7 @@ loginctl disable-linger user 2>/dev/null || true`,
     }
     const serverBytes = Number(this.#remote(machine, SERVER_BYTES, { capture: true }).trim());
     if (!Number.isSafeInteger(serverBytes) || serverBytes <= 0) throw new Error(`${machine.host} has no server data.`);
-    const reserved = await this.#reserveTarget(candidates, product, source, serverBytes);
+    const reserved = await this.#reserveTarget(candidates, product, source, serverBytes, row.server_id);
     if (!reserved) return null;
     try {
       this.#directKey(machine, reserved.target, reserved.hostKey);
@@ -2117,13 +2122,20 @@ loginctl disable-linger user 2>/dev/null || true`,
     return { target: reserved.target, eraseKeys, serverBytes };
   }
 
-  async #reserveTarget(candidates: readonly string[], product: string, source: MachineState, bytes: number) {
+  async #reserveTarget(
+    candidates: readonly string[],
+    product: string,
+    source: MachineState,
+    bytes: number,
+    serverId: string,
+  ) {
     for (const id of candidates) {
       let target: Vps;
       try {
-        target = await this.#freeMachine(id, product);
+        target = withServerHostKey(await this.#freeMachine(id, product), serverId);
         if (!target.address) throw new Error(`${id} has no public IPv4 address.`);
         this.#withdrawOffer(id);
+        this.#forgetHostKeys(target);
       } catch (error) {
         logger.warn(`${id} is not usable for the move.`, toLogValue(error));
         continue;
@@ -2330,7 +2342,7 @@ exit "$started"`,
   async #checkMove(row: z.infer<typeof movedArchiveSchema>) {
     logger.info(`Check the move of server ${row.server_id} on ${row.operator_host}.`);
     if (!this.#apply) return;
-    const machine = await this.#machine(row.operator_host);
+    const machine = withServerHostKey(await this.#machine(row.operator_host), row.server_id);
     const report = moveReport(
       this.#remote(
         machine,
@@ -2568,10 +2580,12 @@ ${compress ? INSTALL_ZSTD : ""}
     throw new Error(`${machine.host} did not finish its reinstall in ${REINSTALL_WAIT_MS / 60_000} minutes.`);
   }
   #forgetHostKeys(machine: Vps) {
-    if (!machine.address) return;
-    try {
-      execFileSync("ssh-keygen", ["-R", machine.address], { stdio: "ignore" });
-    } catch {}
+    for (const name of [machine.address, machine.hostKeyName]) {
+      if (!name) continue;
+      try {
+        execFileSync("ssh-keygen", ["-R", name], { stdio: "ignore" });
+      } catch {}
+    }
   }
   #hostKeys(machine: Vps) {
     if (!machine.address) return "";
@@ -2599,6 +2613,7 @@ ${compress ? INSTALL_ZSTD : ""}
     if (!machine.address) throw new Error(`${machine.host} has no public IPv4 address.`);
     const args = ["-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=20", "-o", "ConnectionAttempts=3"];
     args.push("-o", "ServerAliveInterval=15");
+    if (machine.hostKeyName) args.push("-o", `HostKeyAlias=${machine.hostKeyName}`);
     const env = { ...process.env };
     const askpass = options.password === undefined ? undefined : mkdtempSync(join(tmpdir(), "openbot-askpass-"));
     if (askpass && options.password !== undefined) {

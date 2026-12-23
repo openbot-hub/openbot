@@ -52,7 +52,7 @@ export const messages = {
   "settings.iconAnimations.title": "Анимация значков",
   "settings.iconAnimations.description": "Значки подпрыгивают при наведении указателя на элемент управления.",
   "settings.startupAnimation.title": "Анимация запуска",
-  "settings.startupAnimation.description": "Показывать анимацию агентов, пока OpenBot открывается.",
+  "settings.startupAnimation.description": "Показывать анимацию, пока OpenBot открывается.",
   "settings.logoColor.title": "Цвет лого",
   "settings.logoColor.description": "Отображается в Dock, на панели задач и в Dynamic Island.",
   "settings.logoColor.buildNote":
@@ -962,7 +962,7 @@ export const messages = {
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
-    "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex сам находит конец.",
+    "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex и Gemini сам находит конец.",
   "settings.voice.pause.seconds": "{seconds} с",
   "settings.voice.pause.custom": "Своя пауза",
   "settings.voice.pause.range": "Введите время от {min} до {max} секунд.",
@@ -1251,6 +1251,12 @@ export const messages = {
     "На {server} уже есть агенты с такими именами: {names}. Копирование добавит второго агента для каждого. Каждая копия — отдельный агент со своими чатами, файлами и записями памяти.",
   "settings.transfer.copy.duplicatesConfirm": "Копировать дубликаты",
   "settings.transfer.copy.copying": "Копирование…",
+  "settings.transfer.copy.preparing": "Подготовка агентов на {server}…",
+  "settings.transfer.copy.downloading": "Получение агентов с {server}…",
+  "settings.transfer.copy.uploading": "Отправка агентов на {server}…",
+  "settings.transfer.copy.installing": "Добавление агентов на {server}…",
+  "settings.transfer.copy.stalled":
+    "Данные не приходят 30 секунд. OpenBot пробует снова. Если сервер не ответит, копирование остановится и покажет ошибку.",
   "settings.transfer.copy.done": {
     one: "{count} агент скопирован на {server}.",
     few: "{count} агента скопированы на {server}.",

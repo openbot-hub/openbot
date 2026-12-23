@@ -85,14 +85,10 @@ export const messages = defineMessages("billing", {
   "billing.storage.failed": "Could not add storage.",
   "billing.lifecycle.cancelRenewal": "Cancel renewal",
   "billing.lifecycle.cancelTitle": "Cancel renewal for {name}?",
-  "billing.lifecycle.cancelDescription":
-    "This server works until the end of the paid period. Then it stops. Its agents, conversations and files stay. Other servers are not affected.",
   "billing.lifecycle.resumeDescription":
     "Automatic renewal will resume for this server. Its agents, conversations and files stay.",
   "billing.lifecycle.dataStays": "Renewal is off. Your data stays when the plan ends.",
   "billing.lifecycle.deleteServer": "Delete server…",
-  "billing.lifecycle.planEndsLabel": "Plan ends",
-  "billing.lifecycle.plansDescription": "Manage each server separately. Cancelling renewal keeps its data.",
   "billing.lifecycle.actions": "Actions for {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Next renewal",
@@ -114,8 +110,6 @@ export const messages = defineMessages("billing", {
   "billing.lifecycle.deleteTitle": "Delete {name}?",
   "billing.lifecycle.saving": "Saving…",
   "billing.lifecycle.failed": "The change could not be confirmed. Refresh Billing and try again.",
-  "billing.lifecycle.label": "Design preview · Mock actions only",
-  "billing.lifecycle.reset": "Reset preview",
   "billing.license.title": "License",
   "billing.license.description": "For work at a company. It does not include a server.",
   "billing.license.loadFailed": "Could not load the license.",
@@ -279,6 +273,13 @@ export const messages = defineMessages("billing", {
   "billing.license.invite.title": "Add a user to the license?",
   "billing.license.invite.description": "This invite adds 1 user to your license: {price} more a month.",
   "billing.license.invite.confirm": "Add user and invite",
+  "billing.license.invite.linkDescription":
+    "To let a new person join with this link, add 1 user to your license: {price} more a month.",
+  "billing.license.invite.linkOneUser":
+    "Your license is for 1 user. To let a new person join with this link, change it to Team for {users} users: {price} more a month.",
+  "billing.license.invite.linkNote":
+    "People who already use your servers can join with the link at no extra cost. While your license is full, a new person cannot join with it.",
+  "billing.license.invite.linkOnly": "Create link only",
   "billing.license.invite.oneUser":
     "Your license is for 1 user. This invite changes it to Team for {users} users: {price} more a month.",
   "billing.license.invite.confirmTeam": "Change to Team and invite",
@@ -462,4 +463,24 @@ export const messages = defineMessages("billing", {
   "billing.credits.explainer.next": "Next",
   "billing.credits.explainer.gotIt": "Got it",
   "billing.credits.explainer.place": "OpenBot",
+  "billing.lifecycle.cancelUntil":
+    "The server works until {date}. Then it stops. Its agents, conversations and files stay.",
+  "billing.cancelReason.title": "Tell the OpenBot team why",
+  "billing.cancelReason.optional": "(optional)",
+  "billing.cancelReason.price": "It costs too much",
+  "billing.cancelReason.priceQuestion": "What price is right for you?",
+  "billing.cancelReason.unused": "I do not use it enough",
+  "billing.cancelReason.unusedQuestion": "What did you want to use it for?",
+  "billing.cancelReason.missing": "A feature I need is missing",
+  "billing.cancelReason.missingQuestion": "Which feature do you need?",
+  "billing.cancelReason.quality": "It was slow or did not work well",
+  "billing.cancelReason.qualityQuestion": "What went wrong?",
+  "billing.cancelReason.complex": "It is too hard to use",
+  "billing.cancelReason.complexQuestion": "Which part was hard?",
+  "billing.cancelReason.switched": "I moved to another tool",
+  "billing.cancelReason.switchedQuestion": "Which tool do you use now?",
+  "billing.cancelReason.other": "Another reason",
+  "billing.cancelReason.otherQuestion": "What is the reason?",
+  "billing.cancelReason.thanks": "Renewal cancelled. Thank you for your answer.",
+  "billing.cancelReason.cancelled": "Renewal cancelled.",
 });
