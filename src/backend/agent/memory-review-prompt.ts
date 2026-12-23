@@ -216,6 +216,25 @@ function skillRules(automatic: boolean, canCreate: boolean): string[] {
   ];
 }
 
+export function personCardAnswer(message: ConversationMessage): ConversationMessage | null {
+  const resolution = message.questionPrompt?.resolution;
+  const block = message.uiBlock;
+  if (resolution?.status !== "answered" || resolution.answeredBy || block?.state.autoAnswer?.done) return null;
+  if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
+  const text = (message.questionPrompt?.questions ?? [])
+    .flatMap((question) => {
+      const response = resolution.responses[question.id];
+      if (question.isSecret || response?.status !== "answered" || !response.answers?.length) return [];
+      const asked = block?.spec.type === "confirm" ? question.header : question.question;
+      return [`Question: ${asked}\nAnswer: ${response.answers.join(", ")}`];
+    })
+    .join("\n\n");
+  if (!text) return null;
+  const { id, turnId, createdAt, status } = message;
+  const senderMember = block?.state.respondedBy;
+  return { id, turnId, createdAt, status, author: "user", source: "user", senderMember, text };
+}
+
 type ReviewMemory = MemoryReviewBase["memories"][number];
 
 function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly ConversationMessage[]) {

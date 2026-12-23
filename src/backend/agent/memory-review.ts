@@ -25,6 +25,7 @@ import {
   acceptedSuggestion,
   MemoryReviewResult,
   memoryReviewPrompt,
+  personCardAnswer,
   type ReviewSkill,
   type SkillReviewInput,
   SkillReviewResult,
@@ -401,7 +402,7 @@ export class MemoryReview {
       const prompt = memoryReviewPrompt(
         agent,
         { ...base, memories: memoryEnabled ? redacted : [] },
-        excerpt.map((message) => redactedMessage(message, options.redact)),
+        excerpt.map((message) => redactedMessage(personCardAnswer(message) ?? message, options.redact)),
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
       );

@@ -11,6 +11,7 @@ import {
   type SkillConversationEvent,
   type SkillLearningMode,
 } from "@openbot/contracts/ipc";
+import type { UiConfirmBlock } from "@openbot/contracts/ui-blocks";
 import { translateFor } from "@openbot/i18n";
 import { notificationForAgentEvent } from "@openbot/team-client/agent-notifications";
 import { Effect } from "effect";
@@ -52,10 +53,17 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { USER_BROWSING_RETENTION_MS, UserBrowsingLog } = await import("../src/backend/user-browsing-log");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-interface FakeCall {
-  tool: "remember" | "search_memories" | "revise_skill";
-  arguments: Record<string, string | number>;
+interface FakeQuestion {
+  id: string;
+  header: string;
+  question: string;
+  isSecret?: boolean;
 }
+
+type FakeCall =
+  | { tool: "remember" | "search_memories" | "revise_skill"; arguments: Record<string, string | number> }
+  | { tool: "ask_user"; arguments: { questions: FakeQuestion[] } }
+  | { tool: "ask_ui"; arguments: { block: UiConfirmBlock } };
 
 const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
@@ -1542,6 +1550,75 @@ try {
     );
     assert.ok(prompt.includes("shows what the user said, wants, decided or ordered"), "The review has the rule.");
     return { routineLabel: "Routine", userLabel: "User" };
+  });
+
+  await check("a review shows a person's card answer as their words, not a teammate's or a private one", async () => {
+    const count = reviews().length;
+    const interval = reviewInterval;
+    reviewInterval = 20;
+    control({ operations: [] });
+    const agent = await createAgent("Chooser");
+    const ask = async (call: FakeCall, answer: string, teammate?: string) => {
+      const since = events.length;
+      const sent = send(agent.id, `Go on. ${calls(call)}`);
+      const prompt = await waitFor("the card", () =>
+        events.slice(since).find((event) => event.type === "prompt" && event.agentId === agent.id),
+      );
+      assert.ok(prompt.type === "prompt");
+      const answers = Object.fromEntries(prompt.questions.map((question) => [question.id, [answer]]));
+      await runCauseEffect(
+        service.respondToPrompt(
+          { requestId: prompt.requestId, answers },
+          teammate ? { privileged: true, teammate } : undefined,
+        ),
+      );
+      await sent;
+    };
+    const question = (text: string, isSecret = false): FakeCall => ({
+      tool: "ask_user",
+      arguments: { questions: [{ id: "q1", header: "Choice", question: text, ...(isSecret ? { isSecret } : {}) }] },
+    });
+    await ask(question("Which language should reports use?"), "Polish");
+    await ask(question("Which narrator style fits?"), "Calm style", "Leo");
+    await ask(question("What is the one-time code?", true), "code-4821");
+    await ask(question("Which key does the old server use?"), SECRET);
+    await ask(
+      {
+        tool: "ask_ui",
+        arguments: {
+          block: {
+            type: "confirm",
+            title: "Stop production until 15 January?",
+            preview: "The user ordered this draft.",
+            actions: [
+              { id: "stop", label: "Stop production" },
+              { id: "keep", label: "Keep going" },
+            ],
+          },
+        },
+      },
+      "Stop production",
+    );
+    await runCauseEffect(service.clearAgentContext(agent.id));
+    await reviewed(count + 1);
+    reviewInterval = interval;
+    const prompt = reviews().at(-1) ?? "";
+    const chatText = /<chat>\n([^\n]*)\n<\/chat>/u.exec(prompt)?.[1] ?? "";
+    const entry = (text: string) => JSON.stringify({ from: "User", text });
+    assert.ok(
+      chatText.includes(entry("Question: Which language should reports use?\nAnswer: Polish")),
+      "The answer shows.",
+    );
+    assert.ok(
+      chatText.includes(entry("Question: Stop production until 15 January?\nAnswer: Stop production")),
+      "The approval shows its title and the answer only.",
+    );
+    assert.ok(!prompt.includes("Question: Which narrator style fits?"), "A teammate's answer is not the user's.");
+    assert.ok(!prompt.includes("Calm style"), "A teammate's answer stays out.");
+    assert.ok(!prompt.includes("code-4821"), "A private answer stays out.");
+    assert.ok(prompt.includes("Question: Which key does the old server use?"), "The question with the key shows.");
+    assert.ok(!prompt.includes(SECRET), "The key is redacted.");
+    return { cardAnswers: 3 };
   });
 
   await check("a review adds a site memory, keeps a fact whose site is bad or null, and shows each site", async () => {
