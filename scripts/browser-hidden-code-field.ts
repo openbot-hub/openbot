@@ -33,6 +33,8 @@ const LAYOUTS: Record<string, string> = {
   transparent: codeInput(`style="${OVER_BOXES};opacity:0"`),
   "aria-hidden": codeInput(`aria-hidden="true" style="${OVER_BOXES};color:transparent"`),
   "transparent-wrapper": `<div style="${OVER_BOXES};opacity:0">${codeInput("")}</div>`,
+  "labeled-form": `<form style="${OVER_BOXES};opacity:0"><input type="hidden" name="csrf" value="1"><label>Authenticator code<input id="code" maxlength="6"></label></form>`,
+  "aria-hidden-label": `<input id="code" aria-hidden="true" style="${OVER_BOXES};color:transparent"><label for="code" style="position:absolute;top:60px">Authenticator code</label>`,
 };
 const NOT_LISTED: Record<string, string> = {
   notRendered: '<input aria-label="Field" style="display:none">',
@@ -114,6 +116,14 @@ async function runOtherPages(browser: BrowserHost, origin: string): Promise<Reco
     checks.listIsBounded =
       (await page.names(`${hiddenCode.repeat(30)}<button>Shown</button>`)).filter((name) => name === "Field").length ===
       10;
+    const rows = Array.from({ length: 250 }, (_, index) => `<button>${index}</button>`).join("");
+    checks.listedOnLongPage = (await page.names(`${rows}${hiddenCode}`)).includes("Field");
+    const palette = await page.names(
+      '<p>Page</p><div role="dialog" aria-hidden="true" style="position:fixed;inset:0;background:#fff"><input aria-label="Authenticator code"></div><button style="position:fixed;top:0;z-index:2">Verify</button>',
+    );
+    const typed = await page.call("type", { target: (await page.read()).field, text: "find", mode: "replace" });
+    checks.drawnDialogFieldStaysUsable =
+      typed.success && palette.filter((name) => name === "Authenticator code").length === 1;
     checks.hiddenPageStillRead = (
       await page.names(`${hiddenCode}<main aria-hidden="true"><button>Main</button></main>`)
     ).includes("Main");

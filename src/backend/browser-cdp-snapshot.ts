@@ -109,7 +109,7 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
 
 const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
 
-export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' && hides(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
+export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') || (this.type === 'file' ? '' : this.name) : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
 export function elementRules(strict: boolean): string {
   return `const unusable = node => {
@@ -135,7 +135,11 @@ export function elementRules(strict: boolean): string {
       for (let element = node; element; element = parentOf(element)) if (Element.prototype.matches.call(element, ':modal')) return false;
       return true;
     };
-    const wrapsOneField = node => !String(node.textContent).trim() && Element.prototype.querySelectorAll.call(node, 'input, button, select, textarea, a, [role="button"]').length === 1;
+    const holdsOnlyField = (node, field) => {
+      const text = String(node.textContent).trim();
+      const labels = [...(field.labels ?? [])].map(label => label.textContent.trim());
+      return (!text || labels.includes(text)) && Element.prototype.querySelectorAll.call(node, 'input:not([type="hidden"]), button, select, textarea, a, [role="button"]').length === 1;
+    };
     const concealedSecretField = node => {
       if (node.localName !== 'input' || !['password', 'text', 'tel', 'number'].includes(node.type) || node.disabled || node.readOnly) return false;
       if (node.getAttribute('role') === 'combobox' || node.getClientRects().length === 0 || outsideModal(node)) return false;
@@ -143,7 +147,7 @@ export function elementRules(strict: boolean): string {
       for (let element = node; element; element = parentOf(element)) {
         if (unusable(element)) return false;
         if (!concealed(element)) continue;
-        if (element !== node && !wrapsOneField(element)) return false;
+        if (element !== node && !holdsOnlyField(element, node)) return false;
         found = true;
       }
       return found;
@@ -323,6 +327,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
       }
       if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
       for (const candidate of collected.value) {
+        const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
+        if (targets.has(ref)) continue;
         const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
         const states = properties
           .filter((property) =>
@@ -334,7 +340,6 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         if (overlayPass) states.push(HIDDEN_OVERLAY_STATE);
         if (candidate.hiddenInput === "secret") states.push(HIDDEN_SECRET_FIELD_STATE);
         const frameId = stringValue(candidate.node.frameId) || capture.targetId || "";
-        const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         const element: BrowserElement = {
           ref,
           role: candidate.role,
@@ -1137,7 +1142,7 @@ function actionableNodesExpression(
         if (concealedSecretField(input)) hiddenSecretFields.push(input);
       }
     }
-    return [...inView, ...hiddenFileInputs, ...hiddenSecretFields, ...outside].slice(0, limit);
+    return [...hiddenSecretFields, ...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
   })()`;
 }
 
