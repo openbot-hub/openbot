@@ -16,7 +16,7 @@ const CATALOG_RETRY_MS = 60_000;
 
 const CATALOG_META_KEY = /^models-dev:v(\d+):catalog:meta$/u;
 
-const MODEL_EFFORT_VARIANT = /\/(?:none|minimal|low|medium|high|xhigh|max|ultra)$/u;
+export const MODEL_EFFORT_VARIANT = /\/(?:none|minimal|low|medium|high|xhigh|max|ultra)$/u;
 
 const CATALOG_WORKER_SOURCE = `
 const { readFileSync } = require("node:fs");

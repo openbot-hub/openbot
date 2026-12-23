@@ -22,7 +22,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Clock, Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
-import { openCodeModelFiles } from "../backend/opencode-model-inputs";
+import { MODEL_EFFORT_VARIANT, openCodeModelFiles } from "../backend/opencode-model-inputs";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
 const SHORT_LIST = 12;
@@ -158,8 +158,6 @@ function listedInputs(modalities: unknown): AgentModelInput[] | undefined {
   const listed = modalities.input;
   return AGENT_MODEL_INPUTS.filter((input) => listed.includes(input));
 }
-
-const MODEL_EFFORT_VARIANT = /\/(?:none|minimal|low|medium|high|xhigh|max|ultra)$/;
 
 function catalogInputs(modelId: string, releases: Releases): AgentModelInput[] | undefined {
   const comma = modelId.indexOf(",");
