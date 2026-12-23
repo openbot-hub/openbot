@@ -1,7 +1,6 @@
 import { resolveLocale, translateFor } from "@openbot/i18n";
 import { app, dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
-import { enableStartCodeCache } from "./start-code-cache";
 
 function isDamagedInstallation(error: unknown): boolean {
   if (!app.isPackaged || !(error instanceof Error)) return false;
@@ -37,14 +36,6 @@ if (__OPENBOT_PERF_PROBES__ && !app.isPackaged && process.env.OPENBOT_PERF_PROBE
   const { installPerfProbes } = await import("./perf-probes-install");
   installPerfProbes();
 }
-
-enableStartCodeCache({
-  packaged: app.isPackaged,
-  platform: process.platform,
-  forced: process.env.OPENBOT_START_CODE_CACHE === "1",
-  appVersion: app.getVersion(),
-  userDataPath: app.commandLine.getSwitchValue("user-data-dir").trim() || app.getPath("userData"),
-});
 
 try {
   await import("./index");

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
-import type { Plugin } from "vite";
+import { normalizePath, type Plugin } from "vite";
 import { languageCatalogsOnDisk } from "./packages/i18n/src/disk-catalogs-plugin";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { holdElectronUntilServicesReady } from "./scripts/dev-services-ready-vite-plugin";
@@ -152,11 +152,14 @@ function bundledMainPackages(): string[] {
 }
 
 function databaseHostImportsEffect(): Plugin {
-  const host = resolve("src/backend/agent-data/agent-database-host.ts");
+  const host = normalizePath(resolve("src/backend/agent-data/agent-database-host.ts"));
   return {
     name: "openbot:database-host-imports-effect",
     enforce: "pre",
-    resolveId: (source, importer) => (source === "effect" && importer === host ? { id: source, external: true } : null),
+    resolveId: (source, importer) =>
+      source === "effect" && importer !== undefined && normalizePath(importer) === host
+        ? { id: source, external: true }
+        : null,
   };
 }
 

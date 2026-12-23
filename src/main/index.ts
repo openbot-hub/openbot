@@ -219,7 +219,6 @@ import {
   takeForcedShutdownHang,
   takeForcedStartFailure,
 } from "./start-attempts";
-import { saveStartCodeCacheLater } from "./start-code-cache";
 import { compatiblePreviousRelease, readDatabaseSchemaVersion } from "./start-recovery-release";
 import { openStartRecoveryWindow, type StartRecovery } from "./start-recovery-window";
 import {
@@ -494,7 +493,7 @@ const appIconPath = resolveAppIconPath({
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "openbot-app",
-    privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
   },
   {
     scheme: "openbot-attachment",
@@ -2217,9 +2216,6 @@ if (!hasSingleInstanceLock) {
       performance.mark("openbot:renderer-loaded");
       startAttempts?.finished();
       built.startup?.rendererLoaded();
-      saveStartCodeCacheLater((error) =>
-        logger.warn("Unable to delete the start code cache of an earlier version.", toLogValue(error)),
-      );
       Effect.runFork(built.prewarmAgentDatabase);
       await Effect.runPromise(remoteServers.startEventConnections());
       screen.on("display-added", reconcileDynamicIsland);
