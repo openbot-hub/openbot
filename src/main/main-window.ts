@@ -44,13 +44,15 @@ import {
   isSelectAllShortcut,
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
-import { allowPinchZoom } from "../backend/pinch-zoom";
+import { allowPinchZoom, resetPinchZoom } from "../backend/pinch-zoom";
+import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
+import { noFilePickerIsOpen } from "./linux-file-picker-portal";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
@@ -734,6 +736,7 @@ function attachAppInput(
     const sizeKeyInMenu = !input.shift && input.key !== "+";
     if (!(frameFocused && sizeKeyInMenu) && sizeStep && interfaceSize) {
       event.preventDefault();
+      if (sizeStep === "default") resetPinchZoom(window.webContents);
       Effect.runFork(interfaceSize.step(sizeStep));
       return;
     }
@@ -809,7 +812,9 @@ function attachAppInput(
           return {
             label: t("menu.copyImage"),
             click: () => {
-              if (!window.isDestroyed()) window.webContents.copyImageAt(params.x, params.y);
+              if (window.isDestroyed()) return;
+              window.webContents.copyImageAt(params.x, params.y);
+              void Effect.runPromise(keepOnlyCopiedPicture(window.webContents.session, params.srcURL));
             },
           };
         if (item.kind === "spelling")
@@ -837,7 +842,7 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
-export function createDynamicIslandWindow(bounds: Rectangle, _display: Display): BrowserWindow {
+export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
     ...bounds,
@@ -868,7 +873,11 @@ export function createDynamicIslandWindow(bounds: Rectangle, _display: Display):
   });
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+  keepOverlayOnAllHyprlandWorkspaces(
+    window,
+    process.env,
+    `${app.name} — ${translate("settings.tab.dynamicIsland.title")}`,
+  );
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -877,7 +886,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, _display: Display):
   return window;
 }
 
-function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech"): BrowserWindow {
+function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech", label: string): BrowserWindow {
   const selection = kind === "screen";
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -911,7 +920,7 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech")
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+  keepOverlayOnAllHyprlandWorkspaces(window, process.env, `${app.name} — ${label}`);
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -920,12 +929,12 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech")
   return window;
 }
 
-export function createAgentDockWindow(bounds: Rectangle): BrowserWindow {
-  return createAgentPanel(bounds, "dock");
+export function createAgentDockWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  return createAgentPanel(bounds, "dock", translate("settings.tab.agentDock.title"));
 }
 
-export function createSelectionSpeechWindow(bounds: Rectangle): BrowserWindow {
-  const window = createAgentPanel(bounds, "speech");
+export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "speech", translate("chat.actions.readAloud"));
   window.setAlwaysOnTop(true, process.platform === "darwin" ? "floating" : "normal");
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
@@ -934,8 +943,8 @@ export function createSelectionSpeechWindow(bounds: Rectangle): BrowserWindow {
   return window;
 }
 
-export function createScreenAskWindow(bounds: Rectangle): BrowserWindow {
-  const window = createAgentPanel(bounds, "screen");
+export function createScreenAskWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "screen", translate("agent.screenAsk.title"));
   window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
@@ -1281,6 +1290,20 @@ export function showMainWindow(window: BrowserWindow): void {
   });
 }
 
+function shownWithoutFocus(window: BrowserWindow): boolean {
+  return !window.isMinimized() && window.isVisible() && !window.isFocused() && window.isEnabled();
+}
+
+export async function bringBackMainWindow(window: BrowserWindow): Promise<void> {
+  const wayland = process.platform === "linux" && !usesX11Windows();
+  const maybeMinimizedByDesktop = wayland && !onTilingLinuxDesktop && shownWithoutFocus(window);
+  showMainWindow(window);
+  if (!maybeMinimizedByDesktop || !(await Effect.runPromise(noFilePickerIsOpen()))) return;
+  if (windowsKeptHidden || window.isDestroyed() || !shownWithoutFocus(window)) return;
+  window.hide();
+  showMainWindow(window);
+}
+
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
   url.searchParams.set("surface", "selection-speech");
@@ -1324,6 +1347,7 @@ function closeFocusedDevTools(): void {
 
 function zoomFocusedContents(interfaceSize: InterfaceSizeService, step: InterfaceSizeStep): void {
   const focused = webContents.getFocusedWebContents();
+  if (focused && step === "default") resetPinchZoom(focused);
   if (!focused || focused.session === session.defaultSession) {
     Effect.runFork(interfaceSize.step(step));
     return;

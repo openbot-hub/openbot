@@ -1,5 +1,6 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
@@ -13,7 +14,12 @@ import type { ConnectorRegistry } from "./features/connectors/connector-registry
 import { useConversationController } from "./features/conversation/conversation-controller-context";
 import { conversationPort } from "./features/conversation/conversation-port";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
-import { canManageStorage, serverHasBackgroundProcesses, serverHasStorage } from "./features/files/storage-usage";
+import {
+  canManageStorage,
+  serverHasBackgroundProcesses,
+  serverHasRetention,
+  serverHasStorage,
+} from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
 import type { ServerUpdateOptions } from "./features/servers/ServerUpdatePanel";
 import {
@@ -67,6 +73,8 @@ export function MarketplaceOverlay(props: {
   onPluginSlugConsumed: () => void;
   marketplaceListing?: MarketplaceListingLink | null | undefined;
   onMarketplaceListingConsumed?: (() => void) | undefined;
+  mcpInstall?: McpInstallServer | null | undefined;
+  onMcpInstallConsumed?: (() => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   calls?: MarketplaceCalls | undefined;
   browserRuntime?: BrowserViewRuntime | undefined;
@@ -161,6 +169,7 @@ export function MarketplaceOverlay(props: {
             if (!open) {
               props.onPluginSlugConsumed();
               props.onMarketplaceListingConsumed?.();
+              props.onMcpInstallConsumed?.();
             }
             props.onOpenChange(open);
           }}
@@ -182,6 +191,8 @@ export function MarketplaceOverlay(props: {
           onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
           initialListing={props.marketplaceListing ?? undefined}
           onInitialListingConsumed={props.onMarketplaceListingConsumed}
+          initialMcpInstall={pluginServerId() ? (props.mcpInstall ?? undefined) : undefined}
+          onInitialMcpInstallConsumed={props.onMcpInstallConsumed}
           pluginServerId={pluginServerId()}
           pluginsBlocked={pluginsBlocked()}
           pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
@@ -250,6 +261,7 @@ export function ServerSettingsOverlay(
                 ...props.storage,
                 canManage: canManageStorage(props.server),
                 backgroundProcesses: serverHasBackgroundProcesses(props.server),
+                retention: serverHasRetention(props.server),
               }
             : undefined
         }

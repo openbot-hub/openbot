@@ -181,6 +181,8 @@ export const messages = {
   "error.remote.sessionNotActive": "Uzak oturum aktif değil.",
   "error.remote.accountSessionEnded": "Hesap oturumu bitti.",
   "error.remote.hostOffline": "Ana makine çevrimdışı.",
+  "error.remote.ownerSignedOutHere":
+    "Bu sunucu bu bilgisayarda. Yalnızca sahibinin hesabı burada OpenBot'ta oturum açmışken çalışır. Açmak için sahip hesabıyla oturum açın.",
   "error.remote.sessionEnded": "Uzak oturum bitti.",
   "error.remote.ticketInvalidOrExpired": "Uzak bilet geçerli değil ya da süresi bitmiş.",
   "error.remote.signalInvalidMessage": "Signal geçersiz bir mesaj döndürdü.",
@@ -224,6 +226,8 @@ export const messages = {
   "error.remote.hostRefused": "Ana makine isteği reddetti ({status}).",
   "error.remote.formUnavailable": "Bu form artık kullanılamıyor.",
   "error.remote.hostedServerRemoval": "Barındırılan bir sunucuyu silmek için Faturalandırma'yı kullanın.",
+  "error.remote.hostInUseElsewhere":
+    "Bu sunucuyu şu anda OpenBot'un başka bir kopyası kullanıyor. Diğer bilgisayarda OpenBot'tan çıkın veya 10 dakika sonra tekrar deneyin.",
   "error.remote.hostRemoved": "Sahibi bu sunucuyu hesaptan kaldırdı.",
   "error.remote.ownerTransferSelf": "Bu sunucunun sahibi zaten sizsiniz. Yeni sahibin e-posta adresini girin.",
   "error.remote.ownerTransferHosted": "OpenBot'un barındırdığı bir sunucunun sahibi değiştirilemez.",
