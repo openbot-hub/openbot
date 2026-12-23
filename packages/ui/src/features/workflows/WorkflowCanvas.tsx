@@ -555,21 +555,15 @@ const NO_DRAG = [
 const SCROLL_OVERFLOW = new Set(["auto", "scroll"]);
 
 function scrollsToward(element: HTMLElement, dx: number, dy: number) {
-  const roomY = element.scrollHeight - element.clientHeight;
-  const roomX = element.scrollWidth - element.clientWidth;
-  const alongY = dy !== 0 && roomY > 1;
-  const alongX = dx !== 0 && roomX > 1;
-  if (!alongY && !alongX) return false;
+  const sideways = Math.abs(dx) > Math.abs(dy);
+  const step = sideways ? dx : dy;
+  const room = sideways ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight;
+  if (step === 0 || room <= 1) return false;
   const style = getComputedStyle(element);
-  if (
-    alongY &&
-    SCROLL_OVERFLOW.has(style.overflowY) &&
-    (dy > 0 ? element.scrollTop < roomY - 1 : element.scrollTop > 1)
-  )
-    return true;
-  if (!alongX || !SCROLL_OVERFLOW.has(style.overflowX)) return false;
-  const [min, max] = style.direction === "rtl" ? [-roomX, 0] : [0, roomX];
-  return dx > 0 ? element.scrollLeft < max - 1 : element.scrollLeft > min + 1;
+  if (!SCROLL_OVERFLOW.has(sideways ? style.overflowX : style.overflowY)) return false;
+  const [min, max] = sideways && style.direction === "rtl" ? [-room, 0] : [0, room];
+  const at = sideways ? element.scrollLeft : element.scrollTop;
+  return step > 0 ? at < max - 1 : at > min + 1;
 }
 
 function scrollsInNode(target: EventTarget | null, dx: number, dy: number) {
