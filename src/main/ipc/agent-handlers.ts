@@ -16,7 +16,6 @@ import {
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
-  decodeAgentProfileDraft,
   decodeAgentSteeringModels,
   decodeChannel,
   decodeChannelPage,
@@ -35,7 +34,6 @@ import {
   parseChannelCommand,
   parseChannelRead,
   parseCreditsAskMutedInput,
-  parseGenerateAgentProfile,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
   parseMeetModelRequest,
@@ -79,6 +77,10 @@ import {
   AGENT_ARCHIVED_THREADS_CAPABILITY,
   AGENT_ARCHIVED_THREADS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
+import {
+  AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
+  AGENT_BACKGROUND_WORK_STOP_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -100,6 +102,7 @@ import {
   AGENT_QUEUE_TASK_CAPABILITY,
   AGENT_QUEUE_TASK_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
 import {
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SESSION_SETTINGS_ROUTES,
@@ -184,6 +187,11 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
+import {
+  FOLLOW_UP_CONTROLS_CAPABILITY,
+  FOLLOW_UP_CONTROLS_ROUTES,
+  isFollowUpControlsChange,
+} from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
   FOLLOW_UP_ROUTES,
   FOLLOW_UPS_CAPABILITY,
@@ -289,6 +297,7 @@ import {
   decodeAgentSummaries,
   decodeAgentSummary,
   decodeAssistanceFromHost,
+  decodeFollowUpControlsFromHost,
   decodeFollowUpServerStatusFromHost,
   decodeFollowUpStatusFromHost,
   decodeFollowUpsFromHost,
@@ -586,7 +595,9 @@ export function agentIpcHandlers({
         local: () =>
           runCauseEffect(
             service.getServerRecap(recapTimeZone(), {
-              memberIds: [...new Set([host.channelActor().id, SIGNED_OUT_CHANNEL_MEMBER_ID])],
+              memberIds: [
+                ...new Set([host.channelActor().id, ...host.formerMemberIds(), SIGNED_OUT_CHANNEL_MEMBER_ID]),
+              ],
               unsigned: true,
             }),
           ),
@@ -876,6 +887,38 @@ export function agentIpcHandlers({
           },
         },
       ),
+      followUpControls: scopedQueryHandler({
+        local: () => service.followUps.controls(host.channelActor().id),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, FOLLOW_UP_CONTROLS_CAPABILITY))
+            throw new Error(sourceText("error.agent.followUpsRead"));
+          return runCauseEffect(
+            remoteServers.request(serverId, FOLLOW_UP_CONTROLS_ROUTES.list, decodeFollowUpControlsFromHost, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      changeFollowUpControls: scopedHandler(
+        (value) => {
+          if (!isFollowUpControlsChange(value)) throw new Error(sourceText("error.agent.followUpsChange"));
+          return value;
+        },
+        {
+          local: (change) => service.followUps.controls(host.channelActor().id, change),
+          remote: (change, serverId) => {
+            if (!remoteServers.supportsCapability(serverId, FOLLOW_UP_CONTROLS_CAPABILITY))
+              throw new Error(sourceText("error.agent.followUpsChange"));
+            return runCauseEffect(
+              remoteServers.request(serverId, FOLLOW_UP_CONTROLS_ROUTES.change, decodeFollowUpControlsFromHost, {
+                method: "POST",
+                body: change,
+              }),
+            );
+          },
+        },
+      ),
       followUps: scopedQueryHandler({
         local: () => service.followUps.list(host.channelActor().id),
         remote: (serverId) => {
@@ -1150,17 +1193,6 @@ export function agentIpcHandlers({
           runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items, new Set(), folderItems)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
       }),
-      generateProfile: scopedHandler(parseGenerateAgentProfile, {
-        local: (input) => runCauseEffect(service.generateProfile(input, sidebarLayout.getSnapshot().sections)),
-        remote: (input, serverId) =>
-          runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.agents.generateProfile, decodeAgentProfileDraft, {
-              method: "POST",
-              body: input,
-              timeoutMs: 150_000,
-            }),
-          ),
-      }),
       askSideQuestion: scopedHandler(parseAskSideQuestion, {
         local: (input) => runCauseEffect(service.askSideQuestion(input)),
         remote: (input, serverId) => {
@@ -1214,7 +1246,9 @@ export function agentIpcHandlers({
         local: (parsed) =>
           runCauseEffect(service.createAgent(parsed, undefined, undefined, host.conversationSender(), true)),
         remote: async (parsed, serverId) => {
-          const { avatarColor, providerAccountId, ...input } = parsed;
+          const { avatarColor, providerAccountId, quietStart, ...profile } = parsed;
+          const quiet = quietStart && remoteServers.supportsCapability(serverId, AGENT_QUIET_START_CAPABILITY);
+          const input = quiet ? { ...profile, quietStart } : profile;
           const operation = remoteServers.supportsCapability(serverId, AGENT_CREATE_OPERATION_CAPABILITY)
             ? createOperationId([serverId, input])
             : null;
@@ -1460,11 +1494,12 @@ export function agentIpcHandlers({
           ),
       }),
       openMessageLink: scopedHandler(parseOpenMessageLink, {
-        local: async ({ url }) => {
-          await openMessageLink(url, openExternal);
+        local: async ({ url, showSource }) => {
+          await openMessageLink(url, showSource, openExternal);
           return null;
         },
-        remote: ({ agentId, url }, serverId) => runCauseEffect(messageLinks.open(serverId, agentId, url)),
+        remote: ({ agentId, url, showSource }, serverId) =>
+          runCauseEffect(messageLinks.open(serverId, agentId, url, showSource)),
       }),
       pasteMessageLink: scopedHandler(parsePasteMessageLink, {
         local: () => Promise.reject(new Error(sourceText("error.mcp.relayEnded"))),
@@ -2059,6 +2094,19 @@ export function agentIpcHandlers({
                 body: parsed.model ? { turnId: parsed.turnId, model: parsed.model } : { turnId: parsed.turnId },
               },
             ),
+          );
+        },
+      }),
+      stopBackgroundWork: scopedHandler(parseAgentId, {
+        local: (agentId) => runCauseEffect(service.stopBackgroundWork(agentId)),
+        remote: async (agentId, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_BACKGROUND_WORK_STOP_CAPABILITY))
+            throw new Error(sourceText("error.team.hostUpdateRequired"));
+          await runCauseEffect(
+            remoteServers.request(serverId, AGENT_BACKGROUND_WORK_STOP_ROUTE, () => undefined, {
+              method: "POST",
+              body: { agentId },
+            }),
           );
         },
       }),

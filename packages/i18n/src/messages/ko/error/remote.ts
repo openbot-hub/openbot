@@ -179,6 +179,8 @@ export const messages = {
   "error.remote.sessionNotActive": "원격 세션이 활성 상태가 아니에요.",
   "error.remote.accountSessionEnded": "계정 세션이 종료되었어요.",
   "error.remote.hostOffline": "호스트가 오프라인이에요.",
+  "error.remote.ownerSignedOutHere":
+    "이 서버는 이 컴퓨터에 있습니다. 소유자 계정이 여기에서 OpenBot에 로그인되어 있는 동안에만 실행됩니다. 열려면 소유자 계정으로 로그인하세요.",
   "error.remote.sessionEnded": "원격 세션이 종료되었어요.",
   "error.remote.ticketInvalidOrExpired": "원격 티켓이 올바르지 않거나 만료되었어요.",
   "error.remote.signalInvalidMessage": "Signal이 잘못된 메시지를 반환했어요.",
@@ -224,6 +226,8 @@ export const messages = {
   "error.remote.hostRefused": "호스트가 요청을 거부했어요({status}).",
   "error.remote.formUnavailable": "이 양식은 더 이상 사용할 수 없어요.",
   "error.remote.hostedServerRemoval": "호스팅 서버를 삭제하려면 결제에서 삭제해 주세요.",
+  "error.remote.hostInUseElsewhere":
+    "다른 OpenBot이 지금 이 서버를 사용하고 있어요. 다른 컴퓨터에서 OpenBot을 종료하거나 10분 후에 다시 시도하세요.",
   "error.remote.hostRemoved": "소유자가 이 서버를 계정에서 삭제했어요.",
   "error.remote.ownerTransferSelf": "이미 이 서버의 소유자예요. 새 소유자의 이메일을 입력하세요.",
   "error.remote.ownerTransferHosted": "OpenBot이 호스팅하는 서버는 소유자를 바꿀 수 없어요.",

@@ -5,7 +5,7 @@ map. This document explains the decisions and the failures that led to them.
 
 ## IPC coverage and privileged imports
 
-The main process runs with the user's full privileges. Agents already use `danger-full-access`;
+The main process runs with the user's full privileges. Agents already have full access by default;
 Electron sandboxing, context isolation, navigation policy and sender validation protect the process
 boundary that remains. A renderer feature must be assessed as a capability available to a
 compromised renderer.
@@ -122,6 +122,13 @@ There is no configuration for a developer or for a packaged build:
   callback to the relay by `state` (#9209). The web client and the phone do not. The deep link is sent only in the
   attempt that registered it, because builds before the loopback listener registered it too and
   Canva refuses it at `/authorize`.
+- The Octoparse sign-in page says that the sign-in finished, but it loads a loopback return in a
+  hidden frame, which Chrome and Edge block (#19918). `localhost` gets the same frame. So the servers
+  in `HIDDEN_FRAME_RETURN_MCP_SERVERS`, matched by resource and issuer, get the deep link after the
+  first `127.0.0.1` attempt with no grant. The other servers keep `localhost` as the second address,
+  because Canva and others accept the deep link at registration and refuse it at `/authorize`, where
+  OpenBot cannot see the refusal. Octoparse also answers `invalid_scope` to a page with no `scope`,
+  and its resource metadata names none, so OpenBot asks for the scopes of its sign-in server.
 
 ## Remote services and released protocols
 

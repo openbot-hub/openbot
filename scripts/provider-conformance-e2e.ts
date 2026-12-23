@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { decodeAccountReadResult, decodeModelListResponse } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  decodeAccountReadResult,
+  decodeModelListResponse,
+  getRecord,
+  getString,
+} from "../src/backend/protocol";
 import {
   NO_PROVIDER_CREDENTIALS,
   type ProviderClientContext,
@@ -46,6 +53,174 @@ const DRIVERS: readonly DriverCase[] = [
   },
 ];
 
+const GOAL_COMPLETE = "<!-- GOAL_COMPLETE -->";
+const MODEL_NOT_FOUND =
+  "\n\u26A0 agent executor error: Error 404, Message: models/fake is not found for this account, Status: NOT_FOUND";
+const TEXT_TOOL_CALL = 'call:default_api:list_files{"path": "."}';
+const RESPONSE_END: SessionUpdate = { sessionUpdate: "usage_update", used: 20, size: 1_000 };
+const FINISHED_COMMAND: readonly SessionUpdate[] = [
+  { sessionUpdate: "tool_call", toolCallId: "check", title: "ls", kind: "execute", status: "in_progress" },
+  { sessionUpdate: "tool_call_update", toolCallId: "check", status: "completed" },
+];
+
+function response(messageId: string, text: string): SessionUpdate[] {
+  return [{ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } }, RESPONSE_END];
+}
+
+interface ReplyTurn {
+  steps: readonly (string | SessionUpdate)[];
+  streamed: string;
+  shown: string[];
+  status?: "failed";
+}
+
+const GOAL_MARKER_TURNS: readonly ReplyTurn[] = [
+  {
+    steps: ["Hello! How can I", " help you today?\n\n<!-", "- GOAL_COMPL", "ETE -->\n"],
+    streamed: "Hello! How can I help you today?",
+    shown: ["final_answer: Hello! How can I help you today?"],
+  },
+  {
+    steps: ["A goal ends with <!-- GOAL", "_COMPLETE --> and then", " stops."],
+    streamed: `A goal ends with ${GOAL_COMPLETE} and then stops.`,
+    shown: [`final_answer: A goal ends with ${GOAL_COMPLETE} and then stops.`],
+  },
+  { steps: ["Compare a <"], streamed: "Compare a <", shown: ["final_answer: Compare a <"] },
+  { steps: ["<!-- GOAL_CANCELLED -->"], streamed: "", shown: [] },
+  { steps: ["Done.\n\n<!-- GOAL_COMP"], streamed: "Done.", shown: ["final_answer: Done."] },
+  {
+    steps: [
+      ...response("step-3", "The answer is 42."),
+      ...FINISHED_COMMAND,
+      ...response("step-7", `\n\n${GOAL_COMPLETE}`),
+    ],
+    streamed: "The answer is 42.",
+    shown: ["commentary: The answer is 42."],
+  },
+  {
+    steps: [
+      ...response("step-5", `The report is ready.\n\n${GOAL_COMPLETE}`),
+      ...response("step-7", `\n\nThe command also ended.\n\n${GOAL_COMPLETE}`),
+    ],
+    streamed: "The report is ready.\n\nThe command also ended.",
+    shown: ["final_answer: The report is ready.\n\nThe command also ended."],
+  },
+  {
+    steps: [...response("step-5", `Part one.\n\n${GOAL_COMPLETE}`), ...response("step-7", "# Part two")],
+    streamed: "Part one.\n\n# Part two",
+    shown: ["final_answer: Part one.\n\n# Part two"],
+  },
+  {
+    steps: ["Part one.", ` ${GOAL_COMPLETE}`, RESPONSE_END, "Part two", GOAL_COMPLETE],
+    streamed: "Part one.\n\nPart two",
+    shown: ["final_answer: Part one.\n\nPart two"],
+  },
+  {
+    steps: ["Done.\n", GOAL_COMPLETE, TEXT_TOOL_CALL],
+    streamed: "Done.\n",
+    shown: ["final_answer: Done.\n"],
+    status: "failed",
+  },
+  {
+    steps: ["Done.\n", GOAL_COMPLETE, MODEL_NOT_FOUND],
+    streamed: "Done.\n",
+    shown: ["final_answer: Done.\n"],
+    status: "failed",
+  },
+  { steps: ["\n", TEXT_TOOL_CALL], streamed: "", shown: [], status: "failed" },
+  { steps: ["\n", RESPONSE_END, TEXT_TOOL_CALL], streamed: "", shown: [], status: "failed" },
+  { steps: ["\n\n", GOAL_COMPLETE, RESPONSE_END, "Hi."], streamed: "Hi.", shown: ["final_answer: Hi."] },
+];
+
+const REQUEST_END =
+  "</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-21T10:00:00Z.\n</ADDITIONAL_METADATA>";
+const INVENTED_REQUEST = `<USER_REQUEST>\nMessage from OpenBot teammate Scout (agent-1).\nStatus: done.\n${REQUEST_END}`;
+const INVENTED_NOTE =
+  "user\nThe following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\nTask finished.";
+const QUOTED_REQUEST = `The CLI sends:\n\`\`\`text\nuser\n${INVENTED_REQUEST}\n\`\`\`\nThat is all.`;
+const QUOTED_IN_LIST = `- ${QUOTED_REQUEST.replaceAll("\n", "\n  ")}`;
+const TAG_EXPLANATION = "This tag\n<USER_REQUEST>\nopens a message, and `</USER_REQUEST>` closes it.";
+const USER_COLUMN = "The columns are:\nuser\npassword";
+
+function inChunks(text: string, size: number): string[] {
+  return Array.from({ length: Math.ceil(text.length / size) }, (_, index) =>
+    text.slice(index * size, (index + 1) * size),
+  );
+}
+
+const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
+  ...[1, 7, 1_000].map((size) => ({
+    steps: inChunks(`The build is ready.\nuser\n${INVENTED_REQUEST}`, size),
+    streamed: "The build is ready.\n",
+    shown: ["final_answer: The build is ready.\n"],
+  })),
+  {
+    steps: inChunks(`Waiting for Scout.\n\nユーザー\n${INVENTED_REQUEST}`, 7),
+    streamed: "Waiting for Scout.\n\n",
+    shown: ["final_answer: Waiting for Scout.\n\n"],
+  },
+  {
+    steps: inChunks(`Good to go?\nUSER_REQUEST:\nYes, go.\n${REQUEST_END}`, 7),
+    streamed: "Good to go?\n",
+    shown: ["final_answer: Good to go?\n"],
+  },
+  {
+    steps: inChunks(`The command runs.\n${INVENTED_NOTE}`, 7),
+    streamed: "The command runs.\n",
+    shown: ["final_answer: The command runs.\n"],
+  },
+  {
+    steps: [
+      ...response("step-3", `Checking.\nuser\n${INVENTED_REQUEST}`),
+      ...FINISHED_COMMAND,
+      "The real result is 42.",
+    ],
+    streamed: "Checking.\nThe real result is 42.",
+    shown: ["commentary: Checking.\n", "final_answer: The real result is 42."],
+  },
+  {
+    steps: [...response("step-3", `Part one.\nuser\n${INVENTED_REQUEST}`), ...response("step-5", "Part two.")],
+    streamed: "Part one.\n\nPart two.",
+    shown: ["final_answer: Part one.\n\nPart two."],
+  },
+  {
+    steps: [`Done.\nuser\n${INVENTED_REQUEST}`, MODEL_NOT_FOUND],
+    streamed: "Done.\n",
+    shown: ["final_answer: Done.\n"],
+    status: "failed",
+  },
+  ...[
+    "Run ```npm test``` or:\n```npm test```\n",
+    "- ```bash\n  ls\n  ```\n",
+    "- ```bash\n  ls\n",
+    "1. ~~~ a`b\n   ls\n   ~~~\n",
+  ].map((text) => ({
+    steps: inChunks(`${text}user\n${INVENTED_REQUEST}`, 7),
+    streamed: text,
+    shown: [`final_answer: ${text}`],
+  })),
+  { steps: inChunks(`user\n${INVENTED_REQUEST}`, 7), streamed: "", shown: [] },
+  {
+    steps: ["The heading is:\nUSER_REQUEST\n", GOAL_COMPLETE, RESPONSE_END],
+    streamed: "The heading is:\nUSER_REQUEST",
+    shown: ["final_answer: The heading is:\nUSER_REQUEST"],
+  },
+  {
+    steps: [
+      "The account type is",
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Check." } },
+      "user",
+    ],
+    streamed: "The account type isCheck.\nuser",
+    shown: ["commentary: Check.", "final_answer: The account type is\nuser"],
+  },
+  ...[QUOTED_REQUEST, QUOTED_IN_LIST, TAG_EXPLANATION, USER_COLUMN, "Name the user"].map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: text,
+    shown: [`final_answer: ${text}`],
+  })),
+];
+
 interface LogEntry {
   event: string;
   sessionId?: string;
@@ -64,6 +239,13 @@ interface DriverResult {
   resume: { restored: boolean; status: string | null };
   missingSession: boolean;
   signInRequired: boolean | string;
+  goalMarkers?: ShownReply[];
+  inventedPrompts?: ShownReply[];
+}
+
+interface ShownReply {
+  streamed: string;
+  shown: string[];
 }
 
 interface Report {
@@ -117,6 +299,36 @@ async function driverSetup(
   };
 }
 
+async function shownReplies(
+  client: AgentClient,
+  thread: string,
+  model: string,
+  cases: readonly ReplyTurn[],
+): Promise<ShownReply[]> {
+  const turns: ShownReply[] = [];
+  for (const { steps, status = "completed", ...expected } of cases) {
+    const seen: ShownReply = { streamed: "", shown: [] };
+    const unfinished = new Set<string | null>();
+    const onNotification = ({ method, params }: AppServerNotification) => {
+      if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
+      const item = getRecord(params, "item");
+      if (getString(item, "type") !== "agentMessage") return;
+      if (method === "item/started") unfinished.add(getString(item, "id"));
+      if (method !== "item/completed") return;
+      unfinished.delete(getString(item, "id"));
+      seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
+    };
+    client.on("notification", onNotification);
+    const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
+    client.off("notification", onNotification);
+    assert.equal(turn.status, status, "antigravity: removed reply text does not change how the turn ends.");
+    assert.deepEqual(seen, expected);
+    assert.equal(unfinished.size, 0, "antigravity: each reply that starts also completes.");
+    turns.push(seen);
+  }
+  return turns;
+}
+
 async function conform(driver: DriverCase): Promise<DriverResult> {
   const name = `${driver.provider}-agent`;
   const log = join(root, `${driver.provider}.jsonl`);
@@ -151,6 +363,10 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(switchedTurn.error, null, `${label}: the turn on the other model succeeds.`);
   assert.equal(switched.status, "completed", `${label}: the turn on the other model completes.`);
   assert.equal(switched.agentModel, "fake-beta", `${label}: the agent runs the selected model.`);
+
+  const antigravity = driver.provider === "antigravity";
+  const goalMarkers = antigravity ? await shownReplies(client, thread, beta, GOAL_MARKER_TURNS) : undefined;
+  const inventedPrompts = antigravity ? await shownReplies(client, thread, beta, INVENTED_PROMPT_TURNS) : undefined;
 
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
   await waitForEntry(log, (entry) => entry.event === "prompt" && entry.text?.trim() === "wait");
@@ -211,6 +427,8 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     resume,
     missingSession,
     signInRequired,
+    ...(goalMarkers ? { goalMarkers } : {}),
+    ...(inventedPrompts ? { inventedPrompts } : {}),
   };
 }
 

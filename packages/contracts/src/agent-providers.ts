@@ -1,6 +1,6 @@
 import type { AgentModelId } from "./ipc-agent-identity";
 import type { AgentInstructionFileName } from "./ipc-agent-instructions";
-import type { AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
+import type { AccountUsageGroup, AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { decodedModelId } from "./model-id-encoding";
 import { isOneOf, isString } from "./runtime-values";
@@ -74,6 +74,7 @@ export interface AgentProviderDescriptor {
   readonly localCodeSignIn: "device" | "paste" | null;
   readonly windowsCodeSignIn?: "link";
   readonly accountSignIn?: "key";
+  readonly keyAccountsHavePlan?: true;
   readonly accountApiKeySignIn?: true;
   readonly accountCodeSignIn?: "device" | "paste";
   readonly signInPageEnd: "callback" | "page";
@@ -123,7 +124,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     onboardingDescription: "Included with OpenBot",
     signInMessage: "Connect Claude to continue.",
     installGuideLink: "claude-install",
-    defaultModel: "claude-haiku-5-5",
+    defaultModel: "claude-sonnet-5-6",
     legacyModelPrefix: "claude-",
     authKind: "claude",
     pickerOrder: 0,
@@ -178,6 +179,8 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     authKind: "opencode",
     pickerOrder: 3,
     localCodeSignIn: null,
+    accountSignIn: "key",
+    keyAccountsHavePlan: true,
     signInPageEnd: "callback",
     skillFolders: [".opencode/skills", ".agents/skills", ".claude/skills"],
     homeSkills: "native",
@@ -729,7 +732,7 @@ export function accountUsageHasReading(limit: Pick<AccountUsageLimit, "primary" 
 export function usageQuotaForModel(
   limit: AccountUsageLimit,
   model: string | null | undefined,
-): Pick<AccountUsageLimit, "primary" | "secondary"> | undefined {
+): AccountUsageLimit | AccountUsageGroup | undefined {
   return model && limit.groups?.some((group) => group.models.length > 0)
     ? usageGroupForModel(limit.groups, model)
     : limit;
