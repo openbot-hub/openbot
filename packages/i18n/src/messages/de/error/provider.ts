@@ -518,6 +518,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Das Konto hat sein Nutzungslimit erreicht.",
   "error.provider.claudeContextFull":
     "Dieser Chat ist für Claude zu lang geworden. OpenBot hat eine neue Claude-Code-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
+  "error.provider.claudeCompactionStopped":
+    "Claude hat diesen Chat oft komprimiert, er blieb aber zu voll. Deine nächste Nachricht startet eine neue Claude-Sitzung. Der Agent kann Details vergessen: Wiederhole Wichtiges. Falls es erneut passiert und das Modell es zulässt, erhöhe „Chats komprimieren bei“ unter Servereinstellungen → Anbieter.",
   "error.provider.codexContextFull":
     "Dieser Chat ist für {provider} zu lang geworden. OpenBot hat eine neue {provider}-Sitzung mit dem letzten Chatverlauf gestartet. Sende deine Nachricht erneut. Wenn diese Meldung wieder erscheint, öffne die Einstellungen des Agenten und starte einen neuen Chat.",
   "error.provider.codexContextRestarted":

@@ -539,6 +539,7 @@
     "test:claude-background-wake-language": "bun scripts/claude-background-wake-language-e2e.ts",
     "test:claude-turn-context": "bun scripts/claude-turn-context-e2e.ts",
     "test:claude-skill-reload": "bun scripts/claude-skill-reload-e2e.ts",
+    "test:claude-autocompact-stop": "bun scripts/claude-autocompact-stop-e2e.ts",
     "test:claude-compaction-instructions": "bun scripts/claude-compaction-instructions-e2e.ts && bun scripts/claude-compaction-instructions-e2e.ts --long-lines",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts --drop && bun scripts/claude-steer-idle-release-e2e.ts --exit-mid && bun scripts/claude-stop-queued-steer-e2e.ts && bun scripts/claude-stop-queued-steer-e2e.ts --old-cli && bun scripts/claude-stop-queued-steer-e2e.ts --openbot-stop",
     "test:claude-routine-steer": "bun scripts/claude-routine-steer-e2e.ts",
