@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Match, Switch } from "solid-js";
 import type { TextValue } from "../../text";
 import {
@@ -42,7 +43,11 @@ import {
   whatsappAgentAnswerers,
   whatsappAgentState,
 } from "../settings/WhatsAppAgentPanel";
-import { whatsappIntegrationState, whatsappOrchestrator } from "../settings/WhatsAppIntegrationPanel";
+import {
+  whatsappIntegrationState,
+  whatsappOrchestrator,
+  whatsappReconnecting,
+} from "../settings/WhatsAppIntegrationPanel";
 
 export type ConnectorDetail =
   | { id: "github"; props: GitHubConnectorPanelProps }
@@ -215,9 +220,11 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
             ? t("connector.whatsapp.attentionTitle", { count: state.attention })
             : count === 0
               ? t("connector.whatsapp.description")
-              : orchestrator
-                ? t("connector.whatsapp.summaryConnected", { count })
-                : t("connector.whatsapp.summaryNoAgent", { count }),
+              : whatsappReconnecting(connections)
+                ? t("connector.whatsapp.summaryReconnecting")
+                : orchestrator
+                  ? t("connector.whatsapp.summaryConnected", { count })
+                  : t("connector.whatsapp.summaryNoAgent", { count }),
         agents: orchestrator ? [orchestrator] : [],
       };
     }
@@ -253,7 +260,11 @@ export function connectorDescription(detail: ConnectorDetail, t: TextValue["t"])
 }
 
 export function ConnectorDetailPanel(
-  props: { detail: ConnectorDetail; setup?: boolean | undefined } & IntegrationPageSlots,
+  props: {
+    detail: ConnectorDetail;
+    setup?: boolean | undefined;
+    githubAgents?: JSX.Element;
+  } & IntegrationPageSlots,
 ) {
   const github = () => (props.detail.id === "github" ? props.detail : undefined);
   const onePassword = () => (props.detail.id === "onepassword" ? props.detail : undefined);
@@ -268,41 +279,20 @@ export function ConnectorDetailPanel(
         {(detail) => (
           <GitHubConnectorPanel
             {...detail().props}
+            agents={props.githubAgents}
             tagline={props.tagline}
-            intro={props.intro}
             details={props.details}
           />
         )}
       </Match>
       <Match when={onePassword()}>
-        {(detail) => (
-          <OnePasswordConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <OnePasswordConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={bitwarden()}>
-        {(detail) => (
-          <BitwardenConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <BitwardenConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={protonPass()}>
-        {(detail) => (
-          <ProtonPassConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <ProtonPassConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={workspace()}>
         {(detail) => (
@@ -311,30 +301,15 @@ export function ConnectorDetailPanel(
             platform={detail().id}
             setup={props.setup}
             tagline={props.tagline}
-            intro={props.intro}
             details={props.details}
           />
         )}
       </Match>
       <Match when={telegram()}>
-        {(detail) => (
-          <TelegramIntegrationPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <TelegramIntegrationPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
       <Match when={whatsapp()}>
-        {(detail) => (
-          <WhatsAppConnectorPanel
-            {...detail().props}
-            tagline={props.tagline}
-            intro={props.intro}
-            details={props.details}
-          />
-        )}
+        {(detail) => <WhatsAppConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
       </Match>
     </Switch>
   );

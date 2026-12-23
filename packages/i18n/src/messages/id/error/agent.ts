@@ -85,6 +85,12 @@ export const messages = {
     "Model agen “{model}” yang dipilih tidak tersedia karena tidak tercantum di {provider}. Gunakan salah satu nilai yang dicantumkan {provider} untuk model ini: {models}.",
   "error.agent.modelProviderMismatch": "Model yang dipilih bukan milik penyedia itu.",
   "error.agent.modelNotListed": "Model “{model}” tidak tersedia. Model yang tersedia: {models}.",
+  "error.agent.modelEndpointLoading": "Model “{model}” belum tersedia. {reason} Setelah itu, coba lagi.",
+  "error.agent.endpointLoading": "{runner} membaca perubahan terakhir endpoint ini setelah tugasnya saat ini selesai.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} masih menjalankan pekerjaan latar belakang (perintah latar belakang atau subagen) di obrolan {agents}. {runner} membaca perubahan terakhir endpoint ini setelah pekerjaan itu berhenti, paling lama 30 menit setelah tidak ada aktivitas. Memulai ulang {runner} di {settings} akan langsung membaca perubahan itu dan menghentikan pekerjaan tersebut.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} masih menjalankan pekerjaan latar belakang (perintah latar belakang atau subagen) di obrolannya. {runner} membaca perubahan terakhir endpoint ini setelah pekerjaan itu berhenti, paling lama 30 menit setelah tidak ada aktivitas. Memulai ulang {runner} di {settings} akan langsung membaca perubahan itu dan menghentikan pekerjaan tersebut.",
   "error.agent.providerNotListed":
     "Saat ini tidak ada model {provider} yang tersedia. Panggil list_models untuk melihat model yang tersedia.",
   "error.agent.providerNotReady":
@@ -96,6 +102,7 @@ export const messages = {
     "Model “{model}” tidak mendukung tingkat upaya penalaran “{effort}”. Tingkat yang didukung: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” tidak memiliki pengaturan upaya penalaran sehingga tingkat upayanya tidak dapat diubah.",
+  "error.agent.providerNotConnected": "{provider} belum terhubung. Hubungkan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModelInSettings":
     "Tidak ada model yang tersedia di {provider} maupun di penyedia lain yang sudah Anda masuki. Masuk ke penyedia atau ubah penyedia bawaan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModel":
@@ -131,8 +138,14 @@ export const messages = {
     "{provider} berkali-kali mengulangi langkah yang gagal sehingga OpenBot menghentikan giliran ini. Kirim ulang pesan atau pilih model lain.",
   "error.agent.repeatedStepStopped":
     "{provider} mengulangi langkah yang sama berkali-kali sehingga OpenBot menghentikan giliran ini. Kirim ulang pesan atau pilih model lain.",
+  "error.agent.repetitionStopped":
+    "{provider} terus-menerus menulis teks yang sama sehingga OpenBot menghentikan giliran ini. Kirim ulang pesan atau pilih model lain.",
   "error.agent.answerCutOff":
     "Agen berhenti sebelum menyelesaikan jawabannya sehingga jawaban tidak lengkap. Kirim ulang pesan.",
+  "error.agent.routineProviderStopped":
+    "Rutinitas ini berhenti karena {provider} berhenti secara tak terduga. Pekerjaannya mungkin belum selesai. Minta agen untuk menyelesaikannya, atau jalankan lagi rutinitas ini.",
+  "error.agent.routineRestarted":
+    "Rutinitas ini berhenti karena OpenBot dimulai ulang. Pekerjaannya mungkin belum selesai. Minta agen untuk menyelesaikannya, atau jalankan lagi rutinitas ini.",
   "error.agent.compactionConnectionLost":
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet, lalu kirim pesan untuk melanjutkan.",
   "error.agent.compactionConnectionLostAddress":
@@ -156,7 +169,13 @@ export const messages = {
   "error.agent.profileNotStarted": "Penyedia gagal memulai pembuatan profil.",
   "error.agent.deletionBusy": "Penghapusan agen sedang berlangsung.",
   "error.agent.stopBeforeDelete": "Hentikan agen dan batalkan pesan dalam antreannya sebelum menghapus agen.",
+  "error.agent.setupGuideProtected":
+    "Anda dapat menyembunyikan atau memindahkan agen OpenBot. Anda tidak dapat menghapusnya.",
   "error.agent.deleteIncomplete": "Sebagian data agen gagal dihapus. Coba hapus agen lagi.",
+  "error.agent.deleteDataDamaged":
+    "Data OpenBot di komputer yang menjalankan agen ini rusak, sehingga agen tidak dapat dihapus. Mencoba lagi tidak akan membantu. Beberapa file agen ini mungkin sudah terhapus. Simpan salinan folder data OpenBot di komputer tersebut.",
+  "error.agent.deleteRepairLater":
+    "Data OpenBot di komputer yang menjalankan agen ini rusak dan OpenBot tidak dapat memperbaikinya sekarang. Agen tidak dihapus, tetapi beberapa filenya mungkin sudah terhapus. Pastikan komputer tersebut memiliki ruang disk kosong dan tidak sedang sibuk, lalu hapus agen lagi nanti.",
   "error.agent.deleteFolderInUse":
     "Agen lain masih menggunakan folder agen ini untuk tugasnya. Hapus lagi agen ini setelah tugas itu selesai atau setelah Anda memulai ulang OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -164,7 +183,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
   "error.agent.deleteWhenFolderFree":
-    "Agen lain masih menggunakan folder agen ini untuk tugasnya. OpenBot akan menghapus agen ini setelah tugas itu selesai.",
+    "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",
   "error.agent.waitBeforeDuplicate": "Tunggu hingga agen selesai dan antreannya kosong sebelum menduplikasinya.",
   "error.agent.saveOtherAgent": "Data tersimpan ini milik agen lain.",
@@ -210,6 +229,10 @@ export const messages = {
     "Izin Hanya ruang kerja memerlukan {tool}, tetapi OpenBot tidak menemukannya. Instal alat tersebut atau pilih Akses penuh di pengaturan agen.",
   "error.agent.codexSandboxUnavailable":
     "Izin Hanya ruang kerja memerlukan sandbox Codex. Codex tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
+  "error.agent.codexSandboxFolderRefused":
+    'Izin Hanya ruang kerja tidak dapat digunakan untuk folder "{folder}": Windows tidak mengizinkan Codex melindunginya. OpenBot mengecualikannya, jadi kirim pesanmu lagi. Agar agen dapat mengubah file di sana, pilih Tanya dulu atau Akses penuh di pengaturan agen.',
+  "error.agent.codexSandboxFoldersFailed":
+    "Izin Hanya ruang kerja tidak dapat menyiapkan folder agen ini sehingga perintahnya gagal. Di pengaturan agen, hapus folder yang tidak berada di disk komputer ini, atau pilih Tanya dulu atau Akses penuh.",
   "error.agent.codexSandboxLinkRefused":
     "Izin Hanya ruang kerja tidak dapat digunakan untuk salah satu folder agen ini karena jalurnya melewati tautan yang dapat diubah oleh agen dengan izin tersebut. Hapus tautan itu atau pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.claudeSandboxUnavailable":
@@ -220,6 +243,8 @@ export const messages = {
     "Izin Hanya ruang kerja memerlukan sandbox Claude. Claude tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeModelRestricted":
     "Organisasi Anda tidak mengizinkan {requested}. Claude menggunakan {effective} sebagai gantinya.",
+  "error.agent.claudeSkillsBlocked":
+    "Pengaturan Claude organisasi Anda tidak mengizinkan agen ini memakai keahliannya di komputer ini. Agen tetap bisa mengobrol dan memakai alat lainnya.",
   "error.agent.screenCaptureOff":
     "Pengambilan tangkapan layar dinonaktifkan untuk agen ini. Pengguna dapat mengaktifkan Kendali Komputer di pengaturan agen.",
   "error.agent.screenCaptureUnavailable": "Tangkapan layar tidak tersedia di komputer ini.",
@@ -256,6 +281,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Gagal mengambil tangkapan layar. Coba lagi.",
   "error.agent.screenCaptureDenied":
     "Desktop Anda tidak mengizinkan OpenBot mengambil tangkapan layar. Izinkan OpenBot mengambil tangkapan layar di pengaturan privasi desktop, lalu coba lagi.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot tidak dapat menentukan monitor mana yang diambil sistem. Sebagai gantinya, lampirkan tangkapan layar ke obrolan.",
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",

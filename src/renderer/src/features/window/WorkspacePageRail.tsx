@@ -2,9 +2,11 @@ import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
+import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
+import { waitsForIdleInstall } from "@openbot/ui/features/updates/update-status";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, Show } from "solid-js";
@@ -18,7 +20,14 @@ import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
 import { serverHasEmail } from "../email/email-access";
-import { LIBRARY_FILES_INPUT, prefetchStorageUsage, serverHasStorage } from "../files/storage-usage";
+import { createEmailNotice } from "../email/email-notice";
+import { desktopEmailHost } from "../email/email-port";
+import {
+  hostedPlanStorageGb,
+  LIBRARY_FILES_INPUT,
+  prefetchStorageUsage,
+  serverHasStorage,
+} from "../files/storage-usage";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { useServerActions } from "../servers/server-actions";
@@ -98,6 +107,13 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     },
     title: () => activeServer()?.name ?? text.t("sidebar.topbar.localServer"),
     read: (serverId) => window.openbot.storage.getMachineMetrics(serverId),
+    storageGb: () => hostedPlanStorageGb(activeServer()),
+    countsUserFiles: () => {
+      const server = activeServer();
+      return server !== undefined && serverSupportsCapability(server, STORAGE_USER_FILES_CAPABILITY);
+    },
+    getDisk: (serverId) => window.openbot.storage.getDisk(serverId),
+    onOpenStorage: (serverId) => openServerSettings(serverId, null, "storage"),
   });
   const { customAgentUsage } = useCustomAgents();
   const localAgentUsage = () => (activeServer()?.kind === "local" ? customAgentUsage() : []);
@@ -106,8 +122,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       ? windowPage.page() !== "agents" || layout.narrowPane() === "conversation"
       : layout.leftPanelCompact();
   const updateNotice = () => {
-    const phase = updates.status().phase;
+    const status = updates.status();
+    const phase = status.phase;
     if (!sidebarHidden() || !isUpdateActivePhase(phase)) return undefined;
+    if (waitsForIdleInstall(status)) return text.t("account.update.waiting");
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
   const tasksAvailable = () => {
@@ -126,6 +144,12 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function emailRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasEmail(activeServer()) && usage.emailEnabled() === true ? windowPage.openEmail : undefined;
   }
+  const emailPageOpen = () => windowPage.page() === "email";
+  const emailNotice = createEmailNotice({
+    serverId: () => (emailRailAction() && (!props.hidden || emailPageOpen()) ? activeServer()?.id : undefined),
+    host: desktopEmailHost,
+    pageOpen: emailPageOpen,
+  });
   function emailWindowAction(): (() => void) | undefined {
     const server = activeServer();
     if (!server || !emailRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
@@ -226,6 +250,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onCrmConnectors={crmConnectorsAction()}
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
+      emailNotice={emailNotice()}
       onCredits={creditsRailAction()}
       creditWallet={creditWallet()}
       onCreditMove={creditMove.open}

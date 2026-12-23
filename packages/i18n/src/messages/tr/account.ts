@@ -60,6 +60,9 @@ export const messages = {
   "account.update.downloadLabel": "Güncellemeyi indir. Yeni güncelleme var.",
   "account.update.available": "Yeni güncelleme var",
   "account.update.ready": "Güncelleme hazırlandı",
+  "account.update.waiting": "Güncelleme sırada",
+  "account.update.details": "Ayrıntılar",
+  "account.update.detailsLabel": "Ayrıntılar. Güncelleme, ajanlar boşta olana kadar bekler.",
   "account.update.notInstalled": "Yükleme başarısız",
   "account.update.progress": "Güncelleme indirme durumu",
   "account.login.connectingTitle": "OpenBot ile bağlantı kuruluyor",
@@ -71,6 +74,7 @@ export const messages = {
   "account.login.unavailableDescription": "Şu anda OpenBot hesap hizmetine bağlanamıyor.",
   "account.login.signInDescription":
     "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın. Size tek kullanımlık bir kod göndereceğiz.",
+  "account.login.emailStepDescription": "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın.",
   "account.login.keyringChangedDescription":
     "Sistem anahtarlığı son oturumunuzu kaybetti. OpenBot artık oturumları bu bilgisayardaki kendi dosyasında saklıyor. Bir kez daha oturum açın.",
   "account.login.codeAccepted": "Kod kabul edildi.",
@@ -107,7 +111,6 @@ export const messages = {
   "account.login.resendFailed": "Yeni kod gönderilirken bir sorun oluştu. Tekrar deneyin.",
   "account.login.stillUnreachable": "OpenBot hesap hizmetine hâlâ ulaşamıyor.",
   "account.login.resetFailed": "OpenBot oturum açmayı yeniden başlatamadı. Tekrar deneyin.",
-  "account.login.codeHint": "Devam için 8 karakterin tamamı gerekli.",
   "account.login.verified": "Doğrulama tamam. OpenBot açılıyor…",
   "account.login.developmentCode": "Geliştirme kodu: {code}",
   "account.login.sendNewCode": "Yeni kod gönder",

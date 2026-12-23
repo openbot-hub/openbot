@@ -153,6 +153,7 @@ background (`read.verified`) and compares them with the copy (place `host-read`)
 makes `compare` 1 in 100.
 
 Read counters stay in the isolate and are written as one upsert after 60 s, or by the `*/1` cron.
+The other counters of the isolate share this buffer and are written at the same time.
 With `TRUTH_COUNTER_SINK` `object`, they go to the counter sink after 300 s instead (see
 [Counter sink](#counter-sink)).
 
@@ -409,6 +410,8 @@ to D1 directly. The retry, memory and double-count rules are in
 [session truth counter sink](session-truth.md#counter-sink). The E2E
 (`bun run test:host-truth-shadow`) checks that the sink holds the counts until its flush, that the
 flush writes the exact counts, and that a failed sink call writes to D1 directly, for both tables.
+It also checks that one isolate sends the two tables together, with one sink call for each table in
+300 s.
 
 ## Write budget (object SQLite rows, measured by the E2E)
 
@@ -504,8 +507,8 @@ In `read`, 1 in `TICKET_TRUTH_SAMPLE` object answers is checked against the D1 p
 background (`ticket.verify.<kind>`). Other kinds: `ticket.valid`, `start.valid`,
 `<route>.fallback.<reason>`, `<route>.newer` and `<route>.slow`.
 
-The counters stay in the isolate and go to `host_truth_differences` through `sendTruthCounts`, the
-same path as the host truth read counters. With `TRUTH_COUNTER_SINK` `d1`, the isolate writes one
+The counters stay in the isolate and go to `host_truth_differences` in the same buffer as the host
+truth read counters. With `TRUTH_COUNTER_SINK` `d1`, the isolate writes one
 upsert after 5 min, or with the `*/1` cron. The 1-minute upsert of the host truth read counters cost
 more than it saved (see [Read mode result](#read-mode-result-2026-12-05)). With `object`, the isolate
 sends them to the counter sink after 300 s, and goes to D1 directly when the sink fails.

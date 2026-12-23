@@ -40,6 +40,7 @@ export interface BrowserHostTab {
   secretShown?: boolean;
   keptSecrets?: readonly string[] | undefined;
   filledCard?: boolean;
+  chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
   privateSession?: Session;
@@ -52,6 +53,7 @@ export interface BrowserHostTab {
   ownerAgentId: string | null;
   sharedThreadIds?: Set<string>;
   openedByPerson?: boolean;
+  kept?: boolean;
   revision: number;
   delivered?: DeliveredSnapshot;
   operations?: number;
@@ -67,6 +69,8 @@ export interface BrowserHostTab {
   challengeClick?: { document: number; waited: boolean };
   checkOrigin?: string;
   checkAfterTakeover?: string;
+  untriedCheckOrigin?: string | undefined;
+  triedCheckOrigin?: string | undefined;
   siteRecall?: { turnId: string; host: string };
   preview?: (BrowserPreviewPage & { frame: BrowserPreview }) | undefined;
   previewCapture?:
@@ -79,8 +83,11 @@ export interface BrowserHostTab {
   idleUnloadNoted?: Set<string>;
   unsentText?: boolean;
   lastUsedAt: number;
+  unseenSince?: number | undefined;
   lastToolChat?: { threadId: string; at: number } | undefined;
   activeToolTurns?: Map<string, string>;
+  personPressedAt?: number | undefined;
+  takeoverInputAt?: number;
   focusOnVisible: boolean;
   focusOnCommit?: boolean | undefined;
   focusedAtPageClose?: boolean | undefined;

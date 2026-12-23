@@ -40,6 +40,7 @@ import {
   decodeLicenseReminderClaim,
   decodeMobileConnectedDevices,
   decodeMobileConnectTicket,
+  decodeNavigationSwipe,
   decodeNotificationOpenedEvent,
   decodeNotificationPreference,
   decodePendingEmailLink,
@@ -160,7 +161,10 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   [
     "a voice server test that found models",
     decodeVoiceServerProbe,
-    { ok: true, models: { transcription: ["whisper-1"], speech: ["kokoro"], voices: ["af_heart"] } },
+    {
+      ok: true,
+      models: { transcription: ["whisper-1"], speech: ["kokoro"], other: ["voxtral-mini"], voices: ["af_heart"] },
+    },
   ],
   [
     "a voice server test that failed",
@@ -495,6 +499,8 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   ],
   ["opened follow-ups", decodeFollowUpsOpenedEvent, { serverId: "local" }],
   ["chat windows", decodeChatWindowTargets, [{ serverId: "local", agentId: "agent-1" }]],
+  ["a back swipe", decodeNavigationSwipe, "back"],
+  ["a forward swipe", decodeNavigationSwipe, "forward"],
   ["detected model servers", decodeDetectedModelServers, [detectedServer]],
   ["custom agents", decodeCustomAgents, [customAgent, { ...customAgent, id: "qwen", resolvedCommand: null }]],
   ["a custom agent with a usage prompt", decodeCustomAgents, [{ ...customAgent, usagePrompt: "/usage" }]],
@@ -783,6 +789,8 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["opened workflow notification without a workflow", decodeWorkflowNotificationOpenedEvent, { serverId: "local" }],
   ["a chat window without an agent", decodeChatWindowTargets, [{ serverId: "local" }]],
   ["chat windows that are not a list", decodeChatWindowTargets, { serverId: "local", agentId: "agent-1" }],
+  ["an up swipe", decodeNavigationSwipe, "up"],
+  ["a swipe that is not text", decodeNavigationSwipe, { direction: "back" }],
   ["a detected server with a key", decodeDetectedModelServers, [{ ...detectedServer, apiKey: "sk-x" }]],
   ["a detected server with headers", decodeDetectedModelServers, [{ ...detectedServer, headers: [] }]],
   ["a custom agent with its environment", decodeCustomAgents, [{ ...customAgent, env: [] }]],

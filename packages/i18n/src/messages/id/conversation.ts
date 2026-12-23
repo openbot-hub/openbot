@@ -53,6 +53,10 @@ export const messages = {
   "conversation.header.modelNextTurn": "Setelah giliran ini",
   "conversation.header.modelNextTurnDetail":
     "{running} menyelesaikan giliran ini. {next} mulai pada giliran berikutnya.",
+  "conversation.header.modelAfterThreads": "Setelah utas samping",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelKeepRunning": "Pertahankan {running}",
   "conversation.sidePanel.label": "Panel samping",
   "conversation.sidePanel.open": "Buka panel samping",
   "conversation.sidePanel.close": "Tutup panel samping",
@@ -86,6 +90,7 @@ export const messages = {
   "conversation.threads.empty": "Belum ada utas",
   "conversation.threads.waitingCount": "Menunggu Anda: {count}",
   "conversation.threads.allUnread": "Semua utas, balasan baru",
+  "conversation.threads.notShownCount": { other: "{count} utas" },
   "conversation.threads.open": "Buka utas",
   "conversation.threads.current": "Utas: {title}",
   "conversation.threads.actions": "Tindakan utas",
@@ -97,6 +102,9 @@ export const messages = {
   "conversation.threads.toSide": "Buka di samping obrolan",
   "conversation.threads.toChat": "Buka di obrolan",
   "conversation.threads.archive": "Arsipkan",
+  "conversation.threads.archiveCard.done": { other: "{count} utas diarsipkan" },
+  "conversation.threads.archiveCard.showAll": "Tampilkan semua ({count})",
+  "conversation.threads.archiveCard.undone": "Diurungkan",
   "conversation.threads.archived": "Diarsipkan",
   "conversation.threads.archivedOlder": "Tampilkan utas lama",
   "conversation.threads.restore": "Pulihkan",
@@ -159,6 +167,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "Tekan untuk bicara",
   "conversation.voice.holdToTalk": "Tahan untuk bicara",
   "conversation.voice.downloading": "Menyiapkan {progress}%",
+  "conversation.voice.liveCodexMissing.title": "Suara langsung Codex tidak dapat dimulai",
+  "conversation.voice.liveCodexMissing.description":
+    "ChatGPT belum diunduh di komputer yang menjalankan agen ini. Percakapan ini menggunakan suara OpenBot.",
   "conversation.voice.spaceKey": "Spasi",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

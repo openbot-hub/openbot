@@ -107,6 +107,8 @@ export const messages = {
   "mcp.panel.notTested": "لم يتم الاختبار بعد.",
   "mcp.panel.signIn": "تسجيل الدخول",
   "mcp.panel.signOut": "تسجيل الخروج",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot مسجّل الدخول بالفعل إلى {name}. لتسجيل الدخول مرة أخرى، اختر «تسجيل الخروج» ثم «تسجيل الدخول».",
   "mcp.panel.cancelSignIn": "إلغاء تسجيل الدخول",
   "mcp.panel.useAddress": "استخدم هذا العنوان",
   "mcp.panel.signInTo": "تسجيل الدخول إلى {name}",
@@ -127,6 +129,7 @@ export const messages = {
     many: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
     other: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
   },
+  "mcp.panel.addSignInApp": "إضافة تطبيق تسجيل الدخول",
   "mcp.panel.appTitle": "تطبيق تسجيل الدخول",
   "mcp.panel.appDescription":
     "استخدم تطبيق OAuth سجّلته لدى مزوّد الخادم. يستخدمه OpenBot عندما لا يستطيع الخادم تسجيل OpenBot بنفسه. اتركه فارغًا ليسجّل OpenBot بنفسه.",

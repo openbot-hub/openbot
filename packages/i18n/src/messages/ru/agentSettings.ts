@@ -55,6 +55,7 @@ export const messages = {
   "agentSettings.folders.inShared": "Папка {folder} находится в общей папке, поэтому {agent} уже может её изменять",
   "agentSettings.folders.inFolder": "Папка {folder} находится в уже добавленной папке {parent}",
   "agentSettings.folders.protected": "Нельзя добавить папку {folder}: в ней данные OpenBot или файлы других агентов",
+  "agentSettings.folders.wholeDrive": "{folder} — это весь диск. Добавьте папку внутри него",
   "agentSettings.folders.missing": "На этом компьютере нет папки {folder}",
   "agentSettings.folders.limit": {
     one: "Можно добавить не больше {count} папки",
@@ -107,7 +108,7 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Если {model} достигнет лимита использования до того, как {name} начнёт писать, {name} спросит вас, какую модель использовать.",
   "agentSettings.backupModels.introAutomatic":
-    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также переключится, если {model} завершится с ошибкой провайдера до того, как {name} начнёт писать.",
+    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
   "agentSettings.backupModels.ask": "Спрашивать перед переключением",
   "agentSettings.backupModels.order": "Порядок",
   "agentSettings.backupModels.listLabel": "Резервные модели по порядку",

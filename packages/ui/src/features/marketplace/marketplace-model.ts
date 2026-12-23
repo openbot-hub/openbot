@@ -154,6 +154,7 @@ export interface MarketplaceMacAutomation {
 
 export interface MarketplaceMcpAccess {
   entry: (mcpServerId: string) => McpServerAccess;
+  covers: (mcpServerId: string) => boolean;
   roles: () => readonly { id: string; name: string }[];
   busy: () => boolean;
   set: (changes: readonly McpAccessChange[]) => Promise<boolean>;

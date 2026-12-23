@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} 位於共享資料夾中，{agent} 已可更改它",
   "agentSettings.folders.inFolder": "{folder} 位於已新增的 {parent} 中",
   "agentSettings.folders.protected": "無法新增 {folder}：其中包含 OpenBot 資料或其他助手的檔案",
+  "agentSettings.folders.wholeDrive": "{folder} 是整個磁碟。請新增其中的資料夾",
   "agentSettings.folders.missing": "{folder} 不是此電腦上的資料夾",
   "agentSettings.folders.limit": { one: "最多可新增 {count} 個資料夾", other: "最多可新增 {count} 個資料夾" },
   "agentSettings.folders.browse.places": "前往",
@@ -78,7 +79,7 @@ export const messages = {
   "agentSettings.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },
   "agentSettings.backupModels.intro": "當 {model} 在 {name} 開始寫入前達到用量上限時，{name} 會詢問你使用哪個模型。",
   "agentSettings.backupModels.introAutomatic":
-    "當 {model} 達到用量上限或消費上限時，{name} 會切換到順序中第一個可用的模型。如果 {model} 在 {name} 開始寫入前因供應商錯誤而失敗，{name} 也會切換。",
+    "當 {model} 達到用量上限或消費上限時，{name} 會切換到順序中第一個可用的模型。如果 {model} 因供應商錯誤而失敗，{name} 也可能會切換。",
   "agentSettings.backupModels.ask": "切換前先詢問",
   "agentSettings.backupModels.order": "先後順序",
   "agentSettings.backupModels.listLabel": "備用模型，按順序排列",

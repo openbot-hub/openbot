@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Semua agen di komputer ini dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
+    "Agen di komputer ini dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "connector.github.connect": "Hubungkan GitHub",
   "connector.github.pendingTitle": "Ketik kode ini di GitHub",
   "connector.github.pendingDescription": "GitHub terbuka di browser Anda. Ketik kode di sana untuk menghubungkan.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repositori",
   "connector.github.repositoriesDescription":
     "Agen hanya dapat menggunakan repositori yang sudah dipasangi aplikasi GitHub OpenBot.",
+  "connector.github.agentsNote":
+    "Mencakup alat GitHub, gh, dan git. Agen masih dapat menemukan info masuk GitHub yang tersimpan di komputer tempatnya berjalan.",
   "connector.github.chooseRepositories": "Pilih repositori",
   "connector.github.repositoriesLoading": "Membaca repositori dari GitHub",
   "connector.github.repositoriesFailed": "OpenBot tidak dapat membaca repositori dari GitHub.",
@@ -43,7 +45,7 @@ export const messages = {
   "connector.github.codeLabel": "Kode {code}",
   "connector.github.failedTitle": "GitHub gagal terhubung",
   "connector.github.cancelConnecting": "Batalkan koneksi ke GitHub",
-  "connector.github.connectedSummary": { other: "{count} repositori · semua agen di komputer ini" },
+  "connector.github.connectedSummary": { other: "{count} repositori" },
   "connector.github.done": "Selesai",
   "connector.github.later": "Nanti",
   "connector.github.disconnectConfirmTitle": "Putuskan koneksi GitHub?",
@@ -53,8 +55,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "Setelah itu, GitHub terbuka agar Anda dapat mencabut akses OpenBot.",
   "connector.github.disconnectEffectKept": "Obrolan, file, dan memori agen tetap ada di komputer ini.",
   "connector.github.descriptionHost":
-    "Semua agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
-  "connector.github.connectedSummaryHost": { other: "{count} repositori · semua agen di {host}" },
+    "Agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "connector.github.disconnectConfirmDescriptionHost": "Jika koneksi diputus, data masuk @{login} dihapus dari {host}.",
   "connector.github.disconnectEffectKeptHost": "Obrolan, file, dan memori agen tetap ada di {host}.",
   "connector.github.keepConnected": "Tetap terhubung",
@@ -279,10 +280,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Tautkan obrolan Telegram",
   "connector.telegram.connectDescription":
     "Tambahkan bot OpenBot ke grup atau mulai obrolan langsung dengannya. Satu bot melayani semua obrolan Anda.",
-  "connector.telegram.connectStepBrowser": "Telegram terbuka di browser Anda",
+  "connector.telegram.connectStepBrowser": "Browser Anda membuka tautan Telegram",
   "connector.telegram.connectStepPick": "Pilih grup atau tekan Mulai di obrolan langsung",
   "connector.telegram.connectStepReturn": "Dialog ini berlanjut setelah obrolan tertaut",
   "connector.telegram.connectWaiting": "Menunggu Telegram. Pilih obrolan di Telegram.",
+  "connector.telegram.qrLabel": "Kode QR tautan Telegram",
+  "connector.telegram.linkScan": "Telegram tidak terbuka? Pindai kode ini dengan aplikasi Telegram di ponsel Anda.",
+  "connector.telegram.copyLink": "Salin tautan",
+  "connector.telegram.openAgain": "Buka lagi",
+  "connector.telegram.linkExpired": "Tautan kedaluwarsa. Pilih tombol di bawah untuk mendapatkan tautan baru.",
   "connector.telegram.agentStepTitle": "Tambah Telegram Orchestrator",
   "connector.telegram.agentStepDescription":
     "Agen baru ini menjawab pesan untuk OpenBot di {chat} dan di tiap obrolan yang Anda tautkan nanti.",
@@ -310,8 +316,10 @@ export const messages = {
     "Tautkan nomor WhatsApp ke server ini. WhatsApp Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
   "connector.whatsapp.statusConnected": "Terhubung",
   "connector.whatsapp.statusAttention": "Perlu perhatian",
+  "connector.whatsapp.statusReconnecting": "Menghubungkan kembali",
   "connector.whatsapp.summaryConnected": { other: "{count} nomor · WhatsApp Orchestrator membalas" },
   "connector.whatsapp.summaryNoAgent": { other: "{count} nomor · Belum ada agen yang membalas" },
+  "connector.whatsapp.summaryReconnecting": "OpenBot menghubungkan kembali ke WhatsApp",
   "connector.whatsapp.attentionTitle": { other: "{count} nomor perlu perhatian" },
   "connector.whatsapp.attentionDescription": "Status di bawah menunjukkan tindakan yang perlu dilakukan.",
   "connector.whatsapp.connect": "Tautkan WhatsApp",
@@ -329,6 +337,8 @@ export const messages = {
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "connector.whatsapp.helpError":
     "OpenBot tidak dapat mengakses WhatsApp di nomor ini. Hubungkan kembali atau putuskan koneksi nomor.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot kehilangan koneksi ke WhatsApp dan menghubungkan kembali secara otomatis. Postingan agen menunggu beberapa menit.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "connector.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
@@ -400,6 +410,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp menolak penautan. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.failedBusy": "Penautan lain sedang berlangsung. Tunggu hingga selesai, lalu coba lagi.",
   "connector.whatsapp.failedUnavailable": "OpenBot tidak dapat menghubungi WhatsApp. Periksa koneksi internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp tidak menerima koneksi dari OpenBot. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.tryAgain": "Coba lagi",
   "connector.whatsapp.agentStepTitle": "Tambah WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":

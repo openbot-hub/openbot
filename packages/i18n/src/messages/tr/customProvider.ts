@@ -30,8 +30,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "{max} modelden fazlasını eklemeyin.",
   "customProvider.error.modelIdRequired": "Model kimliğini girin.",
   "customProvider.error.modelIdDuplicate": "Bu sağlayıcı {id} modelini zaten listeliyor.",
-  "customProvider.error.modelIdInvalid":
-    "Bu model kimliği geçersiz. Boşlukları, tırnak işaretlerini ve diğer noktalamaları silin.",
+  "customProvider.error.modelIdInvalid": "Bu model kimliği geçersiz. Tırnak işaretlerini ve diğer noktalamaları silin.",
   "customProvider.error.contextWindowInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
   "customProvider.error.maxOutputInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
   "customProvider.error.maxOutputNeedsWindow": "En fazla çıktı için bir bağlam penceresi gerekir.",
@@ -278,4 +277,18 @@ export const messages = {
   "customProvider.list.confirmTitle": "{name} silinsin mi?",
   "customProvider.list.confirmDescription":
     "API anahtarı silinir, modelleri seçiciden kalkar ve onlardan birini kullanan her ajan varsayılan bir modele döner.",
+  "customProvider.unreadable.unnamed": "Adsız uç nokta",
+  "customProvider.unreadable.summary": "Okunamıyor: {names}",
+  "customProvider.unreadable.description":
+    "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
+  "customProvider.unreadable.confirmDescription":
+    "Kayıtlı adresi, modelleri ve API anahtarı silinir. Bunu geri alamazsınız.",
+  "customProvider.unreadableList.title": "Kayıtlı uç noktalar okunamıyor",
+  "customProvider.unreadableList.description":
+    "OpenBot kayıtlı uç noktalarınızın dosyasını okuyamıyor, bu yüzden ajanlar onların modellerini kullanamıyor. Yeni bir liste başlatın, sonra uç noktalarınızı yeniden ekleyin. OpenBot eski dosyayı saklar.",
+  "customProvider.unreadableList.start": "Yeni liste başlat",
+  "customProvider.unreadableList.confirmTitle": "Yeni liste başlatılsın mı?",
+  "customProvider.unreadableList.confirmDescription":
+    "Yeni liste boştur, bu yüzden uç noktalarınızı ve API anahtarlarını yeniden eklemeniz gerekir. OpenBot eski dosyayı saklar.",
+  "customProvider.unreadableList.failed": "Yeni liste başlatılamadı.",
 } as const satisfies PartialTranslation<typeof source>;

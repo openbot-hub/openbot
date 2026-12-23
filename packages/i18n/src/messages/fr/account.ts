@@ -57,6 +57,9 @@ export const messages = {
   "account.update.downloadLabel": "Télécharger la mise à jour. Nouvelle mise à jour disponible.",
   "account.update.available": "Nouvelle mise à jour disponible",
   "account.update.ready": "Mise à jour prête",
+  "account.update.waiting": "Mise à jour différée",
+  "account.update.details": "Détails",
+  "account.update.detailsLabel": "Détails. La mise à jour attend que les agents soient inactifs.",
   "account.update.notInstalled": "Installation échouée",
   "account.update.progress": "Progression du téléchargement de la mise à jour",
   "account.login.connectingTitle": "Connexion à OpenBot",
@@ -68,6 +71,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot ne peut pas joindre le service de compte pour le moment.",
   "account.login.signInDescription":
     "Utilisez votre e-mail pour vous connecter ou créer un compte. Nous vous enverrons un code à usage unique.",
+  "account.login.emailStepDescription": "Utilisez votre e-mail pour vous connecter ou créer un compte.",
   "account.login.keyringChangedDescription":
     "Le trousseau du système a perdu votre dernière connexion. OpenBot conserve désormais les connexions dans son propre fichier sur cet ordinateur. Connectez-vous encore une fois.",
   "account.login.codeAccepted": "Votre code a été accepté.",
@@ -99,7 +103,6 @@ export const messages = {
   "account.login.resendFailed": "Un problème est survenu lors de l’envoi d’un nouveau code. Réessayez.",
   "account.login.stillUnreachable": "OpenBot ne peut toujours pas joindre le service de compte.",
   "account.login.resetFailed": "OpenBot n’a pas pu relancer la connexion. Réessayez.",
-  "account.login.codeHint": "Saisissez les 8 caractères pour continuer.",
   "account.login.verified": "Vérifié. Ouverture d’OpenBot…",
   "account.login.developmentCode": "Code de développement : {code}",
   "account.login.sendNewCode": "Envoyer un nouveau code",

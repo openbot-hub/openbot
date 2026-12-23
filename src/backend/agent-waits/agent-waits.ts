@@ -67,6 +67,37 @@ export class AgentWaits {
     return { agentId, waits: this.#store.list(agentId) };
   }
 
+  openInChat(agentId: string, isChat: (taskId: string | null) => boolean): boolean {
+    return this.#store.list(agentId).some((wait) => {
+      const taskId = this.#requestChatOf(wait);
+      return taskId !== undefined && isChat(taskId);
+    });
+  }
+
+  servesDeliveries(agentId: string, deliveryIds: readonly string[]): boolean {
+    return this.#store
+      .list(agentId)
+      .some((wait) =>
+        [wait.requestMessageId, wait.wakeDeliveryId, ...this.#userRequestsOf(wait)].some(
+          (id) => id !== null && deliveryIds.includes(id),
+        ),
+      );
+  }
+
+  forgottenInChat(agentId: string, taskId: string | null): AgentWait[] {
+    const open = this.#store
+      .list(agentId)
+      .filter(
+        (wait) =>
+          wait.wakeDeliveryId !== null &&
+          this.#mailbox.turnEnded(wait.wakeDeliveryId) &&
+          (this.#requestChatOf(wait) ?? null) === taskId,
+      );
+    if (open.length === 0) return open;
+    const sent = this.#mailbox.sentWaitReminders(agentId);
+    return open.filter((wait) => !sent.has(waitReminderKey(wait)));
+  }
+
   cancel(agentId: string, waitId: string): void {
     if (!this.#store.delete(agentId, waitId)) throw new AgentWaitError(sourceText("error.backend.agentWaitGone"));
     this.#changed(agentId);
@@ -182,7 +213,7 @@ export class AgentWaits {
         ? `The next run of routine ${wait.routineId} wakes this wait, or a script event that names it.`
         : "The next run of any of your routines wakes this wait, or a script event that names it.",
       scriptEvent: `A local script names the wait with "waitId": "${wait.id}" next to "payload" in the body of its routine run request.`,
-      next: "Say in one short sentence what you wait for, then end your turn. The run that wakes the wait repeats the request and your note in the chat where you opened the wait. Close the wait with openbot.close_wait when the request is done.",
+      next: "Say in one short sentence what you wait for, then end your turn. The run that wakes the wait repeats the request and your note in the chat where you opened the wait. When the request is done, close the wait with openbot.close_wait before you write your final answer.",
     });
   }
 
@@ -224,6 +255,12 @@ export class AgentWaits {
     return this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : undefined;
   }
 
+  #userRequestsOf(wait: AgentWait): string[] {
+    const request = this.#mailbox.getDelivery(wait.requestMessageId)?.delivery;
+    if (request?.sender.kind !== "agent" || request.sender.agentId === wait.agentId) return [];
+    return this.#mailbox.userRequestsOfReply(wait.agentId, request.messageId).map((context) => context.delivery.id);
+  }
+
   #sideThreadOf(wait: AgentWait): string | null {
     const taskId = this.#mailbox.taskIdForDelivery(wait.requestMessageId);
     return taskId !== null && this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : null;
@@ -237,6 +274,10 @@ export class AgentWaits {
   #changed(agentId: string): void {
     this.#hooks.emit({ type: "waits-changed", snapshot: this.list(agentId) });
   }
+}
+
+export function waitReminderKey(wait: AgentWait): string {
+  return `${wait.id}:${wait.wakeDeliveryId}`;
 }
 
 function awaitEventArgumentsError(error: z.ZodError): string {
@@ -261,7 +302,7 @@ export function wokenWaitsPromptText(waits: readonly AgentWait[]): string | null
   if (waits.length === 0) return null;
   return [
     "--- open waits that this run wakes ---",
-    `You opened these waits with openbot.${AWAIT_EVENT_TOOL}. Continue each request with what this run brings. When a request is done, or can no longer be done, tell the user and call openbot.${CLOSE_WAIT_TOOL} with its wait id. To wait for the next run again, leave the wait open.`,
+    `You opened these waits with openbot.${AWAIT_EVENT_TOOL}. Continue each request with what this run brings. When a request is done, or can no longer be done, first call openbot.${CLOSE_WAIT_TOOL} with its wait id, then write the full result for the user as your final answer. When work remains, continue it, or leave the wait open to wait for the next run again.`,
     ...waits.flatMap((wait) => [
       "",
       `Wait ID: ${wait.id}`,
