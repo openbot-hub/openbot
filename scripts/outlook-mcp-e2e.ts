@@ -944,6 +944,166 @@ async function runSignInChecks() {
   });
 }
 
+interface SignInPageCase {
+  resource: string;
+  authorizationEndpoint: string;
+  issuer?: string;
+  scopes?: string[];
+  app?: { clientId: string; scope: string };
+}
+
+const ENTRA_AUTHORIZE = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+const OTHER_MCP_URL = "https://mcp.example.com/mcp";
+const OWN_CLIENT_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+async function openedSignInPage(input: SignInPageCase): Promise<URL> {
+  const issuer = input.issuer ?? MICROSOFT_AUTHORIZATION_SERVER;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (target: string | URL | Request): Promise<Response> => {
+      const url = new URL(target instanceof Request ? target.url : target);
+      if (url.pathname.startsWith("/.well-known/oauth-protected-resource"))
+        return Response.json({
+          resource: input.resource,
+          authorization_servers: [issuer],
+          scopes_supported: input.scopes ?? [],
+        });
+      if (url.origin === new URL(issuer).origin && url.pathname.includes("/.well-known/"))
+        return Response.json({
+          issuer,
+          authorization_endpoint: input.authorizationEndpoint,
+          token_endpoint: `${new URL(issuer).origin}/token`,
+          jwks_uri: `${new URL(issuer).origin}/keys`,
+          subject_types_supported: ["public"],
+          id_token_signing_alg_values_supported: ["RS256"],
+          response_types_supported: ["code"],
+          code_challenge_methods_supported: ["S256"],
+        });
+      return new Response(null, { status: 404 });
+    },
+    { preconnect: realFetch.preconnect },
+  );
+  const pages: URL[] = [];
+  const oauth = new McpOAuth({
+    storage: memoryStorage().storage,
+    redirectUrl: "http://127.0.0.1:28417/mcp-auth",
+    microsoftSignIn: { clientId: MICROSOFT_CLIENT_ID },
+    lookup: () => Effect.succeed(["20.190.159.0"]),
+    openExternal: async (url) => {
+      pages.push(new URL(url));
+    },
+  });
+  try {
+    if (input.app) await Effect.runPromise(oauth.saveSignInApp(input.resource, { ...input.app, clientSecret: null }));
+    const attempt = oauth.signIn(input.resource);
+    assert.ok(attempt);
+    await Effect.runPromise(attempt.begin());
+    attempt.abandon();
+    const [page] = pages;
+    assert.ok(page);
+    return page;
+  } finally {
+    globalThis.fetch = realFetch;
+    await Effect.runPromise(oauth.close());
+  }
+}
+
+async function runMicrosoftPromptChecks() {
+  const outlook = { authorizationEndpoint: ENTRA_AUTHORIZE };
+  const other = {
+    resource: OTHER_MCP_URL,
+    scopes: ["api://example/.default", "offline_access"],
+    app: { clientId: OWN_CLIENT_ID, scope: "" },
+  };
+  const cases: Array<{ name: string; input: SignInPageCase; prompts: string[] }> = [
+    { name: "outlook-mail", input: { ...outlook, resource: OUTLOOK_MAIL_MCP_URL }, prompts: ["select_account"] },
+    {
+      name: "outlook-calendar",
+      input: { ...outlook, resource: OUTLOOK_CALENDAR_MCP_URL },
+      prompts: ["select_account"],
+    },
+    {
+      name: "outlook-own-client-id",
+      input: { ...outlook, resource: OUTLOOK_MAIL_MCP_URL, app: { clientId: OWN_CLIENT_ID, scope: "" } },
+      prompts: ["select_account"],
+    },
+    {
+      name: "outlook-own-client-id-and-scope",
+      input: {
+        ...outlook,
+        resource: OUTLOOK_MAIL_MCP_URL,
+        app: { clientId: OWN_CLIENT_ID, scope: "openid User.Read Mail.Read" },
+      },
+      prompts: ["select_account"],
+    },
+    {
+      name: "other-entra-server",
+      input: { ...other, authorizationEndpoint: ENTRA_AUTHORIZE },
+      prompts: ["select_account"],
+    },
+    {
+      name: "app-scope-adds-offline-access",
+      input: {
+        ...other,
+        authorizationEndpoint: ENTRA_AUTHORIZE,
+        scopes: ["api://example/.default"],
+        app: { clientId: OWN_CLIENT_ID, scope: "api://example/.default offline_access" },
+      },
+      prompts: ["select_account"],
+    },
+    {
+      name: "entra-server-without-offline-access",
+      input: { ...other, authorizationEndpoint: ENTRA_AUTHORIZE, scopes: ["api://example/.default"] },
+      prompts: [],
+    },
+    {
+      name: "entra-server-publishes-consent",
+      input: { ...other, authorizationEndpoint: `${ENTRA_AUTHORIZE}?prompt=consent` },
+      prompts: ["consent"],
+    },
+    {
+      name: "entra-server-publishes-consent-without-offline-access",
+      input: {
+        ...other,
+        authorizationEndpoint: `${ENTRA_AUTHORIZE}?prompt=consent`,
+        scopes: ["api://example/.default"],
+      },
+      prompts: ["consent"],
+    },
+    {
+      name: "entra-server-publishes-login",
+      input: { ...other, authorizationEndpoint: `${ENTRA_AUTHORIZE}?prompt=login` },
+      prompts: ["login"],
+    },
+    {
+      name: "other-sign-in-server-keeps-consent",
+      input: {
+        ...other,
+        issuer: "https://auth.example.com",
+        authorizationEndpoint: "https://auth.example.com/authorize",
+      },
+      prompts: ["consent"],
+    },
+    {
+      name: "lookalike-host-keeps-consent",
+      input: {
+        ...other,
+        issuer: "https://login.microsoftonline.com.example.com",
+        authorizationEndpoint: "https://login.microsoftonline.com.example.com/authorize",
+      },
+      prompts: ["consent"],
+    },
+  ];
+  for (const { name, input, prompts } of cases) {
+    await check(`sign-in-prompt-${name}`, async () => {
+      const page = await openedSignInPage(input);
+      assert.deepEqual(page.searchParams.getAll("prompt"), prompts, name);
+      if (input.resource === OUTLOOK_MAIL_MCP_URL && !input.app?.scope)
+        assert.equal(page.searchParams.get("scope"), OUTLOOK_MAIL_SCOPES);
+    });
+  }
+}
+
 async function runDraftSendChecks() {
   await check("outlook-draft-confirm-and-send", async () => {
     const calls: Array<{ method: string; url: string; contentType: string | null; hasBody: boolean }> = [];
@@ -1085,6 +1245,7 @@ await runMailMcpChecks();
 await runMailFolderChecks();
 await runCalendarMcpChecks();
 await runSignInChecks();
+await runMicrosoftPromptChecks();
 await runDraftSendChecks();
 
 await mkdir(OUT, { recursive: true });

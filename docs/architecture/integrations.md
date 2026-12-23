@@ -712,6 +712,11 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   one-click sign-in. In a locked-down tenant, an owner or admin can still save their own Entra
   Client ID in the server's "Sign-in app" section, and OpenBot supplies the required Microsoft
   Graph scopes automatically.
+- The MCP SDK adds `prompt=consent` when the scope has `offline_access`. Entra then ignores consent that
+  an admin gave and refuses users who may not consent (AADSTS90094). So each sign-in page on
+  `login.microsoftonline.com`, also of other MCP servers, gets `prompt=select_account` instead
+  (`withMicrosoftAccountChoice`). Entra still asks for consent that is missing. A `prompt` that the
+  server publishes stays. Google keeps `prompt=consent`, which it needs for a refresh token.
 - Joined servers use the existing `mcp-sign-in-v1`, `mcp-sign-in-app-v1`, `mcp-access-v1`,
   `sign-in-relay-v1` and hosted return routes without new Team API endpoints.
 - Outlook Mail exposes no direct send tool: agents write or edit drafts and call
