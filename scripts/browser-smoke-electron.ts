@@ -328,7 +328,7 @@ const server = createServer((request, response) => {
     const acceptOnly = url.searchParams.has("accept-only");
     const manual = url.searchParams.has("manual");
     const shadow = url.searchParams.has("shadow");
-    const pageAction = url.searchParams.has("page-action");
+    const pageAction = url.searchParams.get("page-action");
     const banner = shadow
       ? `<div id="notice" style="position:fixed;bottom:0;left:0;right:0;padding:16px;background:#eee">
         <banner-text></banner-text><banner-actions></banner-actions>
@@ -338,15 +338,24 @@ const server = createServer((request, response) => {
         <button onclick="decide('accepted')">Accept all</button>
         ${acceptOnly ? "" : `<button onclick="decide('rejected')">Reject all</button>`}
       </div>`;
-    const pageActionPage = `<div id="app">
-        <main>
-          <output>banner</output>
-          <div style="position:sticky;bottom:0;padding:16px;background:#eee">
-            <button onclick="document.querySelector('output').textContent = 'rejected'">Reject</button>
-          </div>
-        </main>
+    const rejectApplicant = `<output>banner</output>
+      <button onclick="document.querySelector('output').textContent = 'rejected'">Reject</button>`;
+    const pageActionBar = `<div style="position:sticky;bottom:0;padding:16px;background:#eee">${rejectApplicant}</div>`;
+    const pageActionPages: Record<string, string> = {
+      footer: `<div id="app">
+        <main>${pageActionBar}</main>
         <footer><a href="/legal">Cookies, privacy and terms</a></footer>
-      </div>`;
+      </div>`,
+      shell: `<div id="app" style="position:fixed;inset:0;overflow:auto">
+        <main><h1>Candidate</h1>${pageActionBar}<button>Accept</button></main>
+        <footer><a href="/terms">Terms of use</a> <a href="/cookies">How we use cookies</a></footer>
+      </div>`,
+      drawer: `<div role="dialog" style="position:fixed;top:0;right:0;width:400px;height:500px">
+        <h2>Candidate</h2><p>Applied for: Engineer</p><h3>Resume</h3>
+        <p>Our site uses secure session cookies.</p>
+        ${rejectApplicant}<button>Accept</button>
+      </div>`,
+    };
     const components = `
         customElements.define("banner-text", class extends HTMLElement {
           connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<p>We use cookies to improve this site.</p>"; }
@@ -360,7 +369,7 @@ const server = createServer((request, response) => {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<!doctype html>
       <title>Cookie banner</title>
-      ${pageAction ? pageActionPage : "<main><output>banner</output></main>"}
+      ${(pageAction && pageActionPages[pageAction]) ?? "<main><output>banner</output></main>"}
       ${acceptOnly ? banner : ""}
       <script>
         function decide(value) {
@@ -4898,7 +4907,11 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
   const shadow = await openBanner("?shadow", true);
   const acceptOnly = await openBanner("?accept-only", true);
   const takeover = await openBanner("?manual", true);
-  const pageAction = await openBanner("?page-action", true);
+  const pageActions = [
+    { name: "footer", ...(await openBanner("?page-action=footer", true)) },
+    { name: "shell", ...(await openBanner("?page-action=shell", true)) },
+    { name: "drawer", ...(await openBanner("?page-action=drawer", true)) },
+  ];
   const { tab: personTab, contents: person } = await openBanner("", false);
   try {
     const output = (contents: WebContents) =>
@@ -4909,8 +4922,11 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     await waitFor(async () => (await output(shadow.contents)) === "rejected", "the shadow banner to be refused");
     await waitFor(async () => (await consentScript(acceptOnly.contents)) !== null, "the script in the accept-only tab");
     const acceptOnlyOutput = await trackStep("read the accept-only output", () => output(acceptOnly.contents));
-    await waitFor(async () => (await consentScript(pageAction.contents)) !== null, "the script in the page action tab");
-    const pageActionOutput = await trackStep("read the page action output", () => output(pageAction.contents));
+    const pageActionTabs: Record<string, string> = {};
+    for (const { name, contents } of pageActions) {
+      await waitFor(async () => (await consentScript(contents)) !== null, `the script in the page action ${name} tab`);
+      pageActionTabs[name] = await trackStep(`read the page action ${name} output`, () => output(contents));
+    }
     await waitFor(async () => (await consentScript(takeover.contents)) === true, "the script in the takeover tab");
     await trackStep("begin the takeover", () => runCauseEffect(browser.beginTakeover(takeover.tab.id)));
     await waitFor(
@@ -4923,7 +4939,7 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     const report = {
       status:
         acceptOnlyOutput === "banner" &&
-        pageActionOutput === "banner" &&
+        Object.values(pageActionTabs).every((value) => value === "banner") &&
         personScript === null &&
         personOutput === "banner"
           ? "passed"
@@ -4931,7 +4947,7 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
       agentTab: "rejected",
       shadowTab: "rejected",
       acceptOnlyTab: acceptOnlyOutput,
-      pageActionTab: pageActionOutput,
+      pageActionTabs,
       takeoverTab: "stopped",
       personTab: { output: personOutput, consentScript: personScript },
     };
@@ -4943,7 +4959,8 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     await trackStep("close the shadow cookie banner tab", () => runCauseEffect(browser.close(shadow.tab.id)));
     await trackStep("close the accept-only cookie banner tab", () => runCauseEffect(browser.close(acceptOnly.tab.id)));
     await trackStep("close the takeover cookie banner tab", () => runCauseEffect(browser.close(takeover.tab.id)));
-    await trackStep("close the page action cookie banner tab", () => runCauseEffect(browser.close(pageAction.tab.id)));
+    for (const { name, tab } of pageActions)
+      await trackStep(`close the page action ${name} tab`, () => runCauseEffect(browser.close(tab.id)));
     await trackStep("close the person's cookie banner tab", () => runCauseEffect(browser.close(personTab.id)));
   }
 }

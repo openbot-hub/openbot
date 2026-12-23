@@ -38,14 +38,33 @@ const REJECT_LABEL = new RegExp(
   "u",
 );
 
-const COOKIE_WORD = String.raw`(?:cookie|ciastecz)\S*`;
+const ACCEPT_LABEL = new RegExp(
+  `(?:^| )(?:${[
+    "accept|agree|allow|enable all|ok(?:ay)?(?= |$)|got it|understood|consent",
+    "akzeptier|zustimm|einverstanden|erlaub|zulassen|verstanden",
+    "accepte|autorise|compris|d accord",
+    "acept|permitir|entendido|de acuerdo",
+    "accett|acconsent|consenti|ho capito",
+    "akceptuj|zaakceptuj|zgadzam|zezwól|zezwalam|rozumiem",
+    "accepteer|akkoord|toestaan|begrepen",
+    "aceit|concordo|entendi",
+  ].join("|")})`,
+  "u",
+);
 
-const NOTICE_WORD = String.raw`(?:us(?:e|es|ed|ing|a|o|amos)|utili[sz]\S*|stor\S*|accept\S*|consent\S*|allow\S*|preferen\S*|setting\S*|choice\S*|necessary|essential|optional|analytic\S*|marketing|advertis\S*|partner\S*|device\S*|rel(?:y|ies|ying)|setz(?:e\S*|t)|emplea\S*|verwend(?:e\S*|ung)|(?:be)?nutz(?:e\S*|t|ung)|einstellung\S*|akzeptier\S*|zustimm\S*|notwendig\S*|param\S*|n[ée]cessaire\S*|configura\S*|necesari\S*|necessari\S*|necessári\S*|impostazion\S*|accett\S*|używ\S*|korzysta(?:my|ją)?|wykorzystuj\S*|akceptuj\S*|ustawie\S*|niezbędn\S*|gebruik\S*|instelling\S*|noodzakelijk\S*|aceit\S*)`;
+const COOKIE_WORD = /cookie|ciastecz/u;
 
-const COOKIE_TEXT = new RegExp(COOKIE_WORD, "u");
-
-const COOKIE_NOTICE = new RegExp(
-  String.raw`(?:^| )(?:${NOTICE_WORD}(?: \S+){0,6} ${COOKIE_WORD}|${COOKIE_WORD}(?: \S+){0,6} ${NOTICE_WORD})(?= |$)`,
+const SITE_VOICE = new RegExp(
+  `(?:^| )(?:${[
+    "we|us|our|you|your|(?:this|the|our) (?:site|website|web|page|app|service)|(?:web)?site uses",
+    "wir|uns|unser\\S*|sie|ihr\\S*|dein\\S*|(?:diese|unsere) \\S*(?:seite|site)",
+    "nous|notre|nos|vous|votre|vos|(?:ce|le|notre) site",
+    "nuestr\\S*|usted|utilizamos|usamos|(?:este|esta|nuestro|nuestra) (?:sitio|web|página)",
+    "noi|nostr\\S*|tuo|tua|utilizziamo|usiamo|(?:questo|il nostro) sito",
+    "nasz\\S*|tw[oó]j\\S*|używamy|korzystamy|wykorzystujemy|stosujemy|(?:ta|nasza) (?:strona|witryna)",
+    "wij|onze|ons|jouw|uw|deze (?:site|website|webpagina)",
+    "nós|noss\\S*|você|(?:este|nosso) site",
+  ].join("|")})(?= |$)`,
   "u",
 );
 
@@ -58,8 +77,9 @@ const CONSENT_SCRIPT = String.raw`(() => {
   globalThis.__openbotConsent = true;
   const selectors = ${JSON.stringify(REJECT_SELECTORS)};
   const rejectLabel = new RegExp(${JSON.stringify(REJECT_LABEL.source)}, "u");
-  const cookieText = new RegExp(${JSON.stringify(COOKIE_TEXT.source)}, "u");
-  const cookieNotice = new RegExp(${JSON.stringify(COOKIE_NOTICE.source)}, "u");
+  const acceptLabel = new RegExp(${JSON.stringify(ACCEPT_LABEL.source)}, "u");
+  const cookieWord = new RegExp(${JSON.stringify(COOKIE_WORD.source)}, "u");
+  const siteVoice = new RegExp(${JSON.stringify(SITE_VOICE.source)}, "u");
   const consentName = new RegExp(${JSON.stringify(CONSENT_NAME.source)}, "iu");
   const noticeName = new RegExp(${JSON.stringify(NOTICE_NAME.source)}, "iu");
   const candidates = "button, [role=button], input[type=button], input[type=submit], a";
@@ -90,17 +110,48 @@ const CONSENT_SCRIPT = String.raw`(() => {
     const href = element.getAttribute("href");
     return !href || href.startsWith("#") || href.startsWith("javascript:");
   };
-  const deepText = (node, depth) => {
-    let content = node.nodeType === Node.ELEMENT_NODE ? node.innerText || "" : "";
-    if (node.nodeType !== Node.ELEMENT_NODE)
-      for (const child of node.children) if (child.tagName !== "STYLE" && child.tagName !== "SCRIPT") content += " " + (child.innerText || "");
-    if (depth >= 5) return content;
-    if (node.shadowRoot) content += " " + deepText(node.shadowRoot, depth + 1);
-    for (const element of node.querySelectorAll("*")) {
-      if (content.length >= 5000) break;
-      if (element.shadowRoot) content += " " + deepText(element.shadowRoot, depth + 1);
-    }
-    return content;
+  const parentOf = (node) => node.parentElement || node.getRootNode().host;
+  const inside = (element, container) => {
+    let node = element;
+    while (node && node !== container) node = parentOf(node);
+    return Boolean(node);
+  };
+  const standsAlone = (link) =>
+    ![...link.parentNode.childNodes].some((node) => node.nodeName !== "A" && /\p{L}/u.test(node.textContent));
+  const sentences = (container, target, limit) => {
+    const found = [];
+    let current = "";
+    const end = () => {
+      const sentence = words(current);
+      current = "";
+      if (sentence) found.push(sentence);
+    };
+    const read = (node) => {
+      for (const child of [...(node.shadowRoot?.childNodes ?? []), ...node.childNodes]) {
+        if (found.length >= limit) return;
+        if (child.nodeType === Node.TEXT_NODE) {
+          const parts = child.data.split(/[!?·|•]+|\.(?=\s|$)/u);
+          parts.forEach((part, index) => {
+            if (index > 0) end();
+            current += part;
+          });
+          continue;
+        }
+        if (child.nodeType !== Node.ELEMENT_NODE) continue;
+        if (child.matches("style, script, noscript, template, select, textarea, button, [role=button], input")) continue;
+        if (child.matches("footer, nav") && !inside(target, child)) continue;
+        if (child.tagName === "A" && standsAlone(child)) continue;
+        const display = getComputedStyle(child).display;
+        if (display === "none") continue;
+        const block = child.tagName === "BR" || !(display.startsWith("inline") || display === "contents");
+        if (block) end();
+        read(child);
+        if (block) end();
+      }
+    };
+    read(container);
+    end();
+    return found.slice(0, limit);
   };
   const isBox = (node) => {
     const role = node.getAttribute("role");
@@ -116,19 +167,42 @@ const CONSENT_SCRIPT = String.raw`(() => {
       consentName.test(node.getAttribute("class") || "")
     );
   };
-  const showsNotice = (node) => {
-    const content = words(deepText(node, 0));
-    if (content.length >= 5000) return false;
-    if (noticeName.test(node.id) || noticeName.test(node.getAttribute("class") || "")) return cookieText.test(content);
-    return cookieNotice.test(content);
+  const named = (node) =>
+    [node.id, node.getAttribute("class"), node.getAttribute("aria-label")].some((name) => noticeName.test(name || ""));
+  const offersAccept = (container, all) =>
+    all.some((root) =>
+      [...root.querySelectorAll(candidates)].some((element) => {
+        const text = label(element);
+        return (
+          text.length <= 60 && acceptLabel.test(text) && !rejectLabel.test(text) && inside(element, container) && visible(element)
+        );
+      }),
+    );
+  const showsNotice = (container, target, all) => {
+    if (named(container)) return sentences(container, target, 40).some((sentence) => cookieWord.test(sentence));
+    return (
+      offersAccept(container, all) &&
+      sentences(container, target, 3).some((sentence) => cookieWord.test(sentence) && siteVoice.test(sentence))
+    );
   };
-  const inBanner = (element) => {
-    let node = element;
+  const fillsWindow = (node) => {
+    const { width, height } = node.getBoundingClientRect();
+    return width >= innerWidth * 0.8 && height >= innerHeight * 0.8;
+  };
+  const inBanner = (target, all) => {
+    const namesCookies = cookieWord.test(label(target));
+    let panel = null;
+    let node = target;
     for (let depth = 0; node && node !== document.body && node !== document.documentElement && depth < 15; depth++) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        if (node.getBoundingClientRect().height <= innerHeight + 1 && isBox(node) && showsNotice(node)) return true;
+      const page = fillsWindow(node);
+      if (node.getBoundingClientRect().height <= innerHeight + 1 && isBox(node)) {
+        if (namesCookies) return true;
+        const banner = page ? panel : node;
+        const overlay = !page || (panel && node.innerText.trim() === panel.innerText.trim());
+        if (overlay && showsNotice(banner, target, all)) return true;
       }
-      node = node.parentElement || node.getRootNode().host;
+      if (!page) panel = node;
+      node = parentOf(node);
     }
     return false;
   };
@@ -142,7 +216,7 @@ const CONSENT_SCRIPT = String.raw`(() => {
     for (const root of all) {
       for (const element of root.querySelectorAll(candidates)) {
         const text = label(element);
-        if (text.length > 0 && text.length <= 60 && rejectLabel.test(text) && safeLink(element) && visible(element) && inBanner(element))
+        if (text.length > 0 && text.length <= 60 && rejectLabel.test(text) && safeLink(element) && visible(element) && inBanner(element, all))
           return element;
       }
     }
