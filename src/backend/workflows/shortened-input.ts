@@ -1,6 +1,7 @@
 import { EXTERNAL_EVENT_END, EXTERNAL_EVENT_START } from "../webhook-trigger";
 
 const MARKER_ROOM = 128;
+const EVENT_FRAME_END = `\n${EXTERNAL_EVENT_END}`;
 const MARKER_END = " characters were removed here because the text was too long.]";
 const SHORTENED_MARKER = /\[\d[\d,]* characters were removed here because the text was too long\.\]/u;
 
@@ -21,12 +22,16 @@ function cutAt(text: string, length: number): number {
 function keptPart(text: string, kept: number): string {
   if (kept >= text.length) return text;
   const start = text.slice(0, cutAt(text, kept)).trimEnd();
-  const eventEnd = endsInsideEvent(start) ? `\n${EXTERNAL_EVENT_END}` : "";
+  const eventEnd = endsInsideEvent(start) ? EVENT_FRAME_END : "";
   return `${start}\n\n${removedMarker(text.length - start.length - eventEnd.length)}${eventEnd}`;
 }
 
 function endsInsideEvent(text: string): boolean {
-  return text.lastIndexOf(EXTERNAL_EVENT_START) > text.lastIndexOf(EXTERNAL_EVENT_END);
+  return text.lastIndexOf(EXTERNAL_EVENT_START) > text.lastIndexOf(EVENT_FRAME_END);
+}
+
+export function removedEventText(removed: number): string {
+  return `${EXTERNAL_EVENT_START}\n${removedMarker(removed)}${EVENT_FRAME_END}`;
 }
 
 function fairShares(lengths: readonly number[], budget: number): number[] {
