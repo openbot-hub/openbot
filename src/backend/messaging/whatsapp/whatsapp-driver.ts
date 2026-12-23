@@ -178,9 +178,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     const failureNotice = yield* WhatsAppFailureSend;
     const sent = yield* this.#send(
       target,
-      failureNotice
-        ? { text: body.text, linkPreview: null }
-        : { text: this.#statusText(body), ...this.#mentions(body.text) },
+      failureNotice ? { text: body.text, linkPreview: null } : this.#mentionedText(target, this.#statusText(body)),
     );
     if (body.buttons?.length)
       this.#handle.chats.rememberMenu(sent, {
@@ -245,10 +243,10 @@ class WhatsAppAdapter implements MessagingAdapter {
   ) {
     yield* this.#checkPlace(target.platformChannelId);
     const [first = "", ...rest] = whatsAppChunks(markdown);
-    const firstMentions = this.#mentions(first);
+    const firstPost = this.#mentionedText(target, first);
     let firstId: string | null = null;
     const sentAt = replaceMessageId ? this.#sentAt.get(replaceMessageId) : undefined;
-    if (replaceMessageId && !firstMentions.mentions && sentAt !== undefined && Date.now() - sentAt <= EDIT_WINDOW_MS) {
+    if (replaceMessageId && !firstPost.mentions && sentAt !== undefined && Date.now() - sentAt <= EDIT_WINDOW_MS) {
       const edited = yield* Effect.result(
         this.#session().send(target.platformChannelId, { text: first, edit: this.#ownKey(target, replaceMessageId) }),
       );
@@ -262,11 +260,11 @@ class WhatsAppAdapter implements MessagingAdapter {
       return Effect.succeed(messageId);
     });
     if (firstId === null) {
-      firstId = yield* this.#send(target, { text: first, ...firstMentions }).pipe(keepUnconfirmed);
+      firstId = yield* this.#send(target, firstPost).pipe(keepUnconfirmed);
       if (replaceMessageId) yield* this.remove(target, replaceMessageId).pipe(Effect.catch(() => Effect.void));
     }
     for (const chunk of rest)
-      yield* this.#send(target, { text: chunk, ...this.#mentions(chunk) }).pipe(
+      yield* this.#send(target, this.#mentionedText(target, chunk)).pipe(
         keepUnconfirmed,
         Effect.mapError((failure) =>
           replaceMessageId
@@ -316,7 +314,8 @@ class WhatsAppAdapter implements MessagingAdapter {
     const content = yield* this.#fileContent(file).pipe(Effect.catch(() => Effect.succeed(null)));
     if (!content) return null;
     yield* this.#checkPlace(target.platformChannelId);
-    return yield* this.#send(target, { ...content, caption, ...this.#mentions(caption) }).pipe(
+    const { text, ...mentions } = this.#mentionedText(target, caption);
+    return yield* this.#send(target, { ...content, caption: text, ...mentions }).pipe(
       Effect.catch((failure) => {
         const cause = failure.cause;
         const stops =
@@ -602,10 +601,18 @@ class WhatsAppAdapter implements MessagingAdapter {
     return [whatsAppText(body.text), ...menu].join("\n\n");
   }
 
-  #mentions(text: string): { mentions?: string[] } {
-    const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]+`/gu, "");
-    const numbers = [...prose.matchAll(/(?<![\w@])@([0-9]{5,20})\b/gu)].map((match) => userJid(match[1] ?? ""));
-    return numbers.length ? { mentions: [...new Set(numbers)] } : {};
+  #mentionedText(target: MessageTarget, text: string): { text: string; mentions?: string[] } {
+    const mentions = new Set<string>();
+    const group = isJidGroup(target.platformChannelId);
+    const formatted = text.replace(
+      /```[\s\S]*?(?:```|$)|`[^`\n]+`|(?<![\w@])@(\+?)([0-9]{5,20})\b/gu,
+      (literal, prefix: string | undefined, number: string | undefined) => {
+        if (!number || (prefix && !group)) return literal;
+        mentions.add(userJid(number));
+        return `@${number}`;
+      },
+    );
+    return mentions.size ? { text: formatted, mentions: [...mentions] } : { text };
   }
 }
 
