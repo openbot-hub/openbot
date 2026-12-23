@@ -440,6 +440,10 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#routines.skipMissed(now, held);
   }
 
+  clockMovedBack(now: Date): void {
+    for (const agentId of this.#routines.recheckAfterClockMovedBack(now)) this.stateChanged(agentId);
+  }
+
   pauseForAgentsHiddenBeforeWork(): number {
     return this.#routines.pauseForAgentsHiddenBeforeWork(
       this.#hooks.listAgents().flatMap((agent) => (agent.hiddenAt === undefined ? [] : [agent.id])),

@@ -65,6 +65,20 @@ idempotency key and the first result of its check script. A routine at its end d
 end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
 when the database stays busy for about 1 minute. A Test run and all other errors show at once.
 
+## A computer clock that was wrong
+
+When OpenBot starts, it records each routine time that passed while it was closed as a missed run
+(`skipMissed` in `src/backend/routine-store.ts`). If the clock is ahead at that moment, the record covers
+times that did not come yet, and it would keep the real run from starting. A missed run with a time after
+the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
+covered, but not to a time before the last change of the routine. The rule for missed runs then applies
+as usual. Runs that started, and skips that have a reason, stay.
+
+OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
+clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
+than 1 minute, the timer does the same check and calculates the next run of each repeating routine
+again. The timer wakes at least once a minute, so a restart is not necessary.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person

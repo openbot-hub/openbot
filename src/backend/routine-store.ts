@@ -915,8 +915,78 @@ export class RoutineStore {
     });
   }
 
+  recheckAfterClockMovedBack(now: Date): string[] {
+    const missesAhead = this.#missesAhead(now);
+    const changedOwners = new Set<string>();
+    for (const stored of this.#allActive()) {
+      if (stored.trigger.schedule.kind === "once") continue;
+      const firstMissed = missesAhead.get(stored.trigger.id);
+      const { id, ownerId, timezone, trigger } = this.#undoMissAhead(stored, firstMissed, now);
+      const next =
+        Date.parse(trigger.nextRunAt) > now.getTime()
+          ? nextRoutineOccurrence(trigger.schedule, timezone, now).toISOString()
+          : trigger.nextRunAt;
+      this.advanceTrigger(id, trigger.id, next);
+      if (firstMissed || next !== stored.trigger.nextRunAt) changedOwners.add(ownerId);
+    }
+    return [...changedOwners];
+  }
+
+  #missesAhead(now: Date): Map<string, string> {
+    return new Map(
+      databaseRows(
+        this.database.connection
+          .prepare(
+            `SELECT trigger_id, MIN(scheduled_for) AS first_missed FROM ${this.tables.runTable}
+             WHERE trigger_id IS NOT NULL AND ${MISSED_AHEAD} GROUP BY trigger_id`,
+          )
+          .all(now.toISOString()),
+      ).map((row) => [requiredStringColumn(row, "trigger_id"), requiredStringColumn(row, "first_missed")]),
+    );
+  }
+
+  #undoMissAhead(routine: OwnedRoutine, firstMissed: string | undefined, now: Date): OwnedRoutine {
+    const { trigger } = routine;
+    if (!firstMissed || trigger.schedule.kind === "once") return routine;
+    const restoresFirst = firstMissed < trigger.nextRunAt && firstMissed > routine.updatedAt;
+    const nextRunAt = restoresFirst ? firstMissed : trigger.nextRunAt;
+    const { commandPrefix, eventPrefix, routineAggregate, runAggregate, triggerTable, runTable } = this.tables;
+    this.database.dispatch(
+      `${commandPrefix}-trigger:undo-missed:${trigger.id}:${randomUUID()}`,
+      [
+        {
+          aggregateType: runAggregate,
+          aggregateId: routine.id,
+          eventType: `${eventPrefix}.run-missed-undone`,
+          payload: { triggerId: trigger.id, scheduledFor: firstMissed },
+        },
+        {
+          aggregateType: routineAggregate,
+          aggregateId: routine.id,
+          eventType: `${eventPrefix}.trigger-advanced`,
+          payload: { triggerId: trigger.id, nextRunAt },
+        },
+      ],
+      (db, sequences) => {
+        const timestamp = new Date().toISOString();
+        db.prepare(`DELETE FROM ${runTable} WHERE trigger_id = ? AND ${MISSED_AHEAD}`).run(
+          trigger.id,
+          now.toISOString(),
+        );
+        db.prepare(
+          `UPDATE ${triggerTable} SET next_run_at = ?, updated_at = ?, last_event_sequence = ?
+           WHERE trigger_id = ? AND routine_id = ?`,
+        ).run(nextRunAt, timestamp, sequences[1] ?? 0, trigger.id, routine.id);
+        return null;
+      },
+    );
+    return { ...routine, trigger: { ...trigger, nextRunAt } };
+  }
+
   skipMissed(now = new Date(), held?: RoutineHoldWindow): void {
-    for (const routine of this.#allActive()) {
+    const missesAhead = this.#missesAhead(now);
+    for (const stored of this.#allActive()) {
+      const routine = this.#undoMissAhead(stored, missesAhead.get(stored.trigger.id), now);
       const { missedPolicy, trigger } = routine;
       const due = Date.parse(trigger.nextRunAt);
       if (held && due >= held.since.getTime() && due <= held.until.getTime()) continue;
@@ -1125,7 +1195,7 @@ export class RoutineStore {
     const until = skipped.count > 1 ? skipped.until.toISOString() : null;
     const next = nextRunAt?.toISOString() ?? null;
     this.database.dispatch(
-      `${commandPrefix}-trigger:${reason ? "skip-start" : "missed"}:${triggerId}:${scheduledFor}`,
+      `${commandPrefix}-trigger:${reason ? "skip-start" : "missed"}:${triggerId}:${scheduledFor}:${runId}`,
       [
         {
           aggregateType: runAggregate,
@@ -1624,6 +1694,7 @@ type RunSource = Pick<OwnedRoutine, "id" | "ownerId" | "name" | "instruction">;
 
 const MISSED_WALK_LIMIT = ROUTINE_MISSED_COUNT_LIMIT + 1;
 const SKIPPED_ROWS_LIMIT = 20;
+const MISSED_AHEAD = "missed_count IS NOT NULL AND error IS NULL AND COALESCE(missed_until, scheduled_for) > ?";
 
 export interface SkippedRunRows {
   rows: { count: number; error: string | null }[];

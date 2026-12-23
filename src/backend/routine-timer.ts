@@ -9,10 +9,14 @@ export interface RoutineDueSource {
     active: () => boolean,
     forkRun?: ForkRoutineRun,
   ): Effect.Effect<void, { readonly cause: unknown }>;
+  clockMovedBack?(now: Date): void;
 }
 
 const MAX_DELAY = 60_000;
 const MIN_REFIRE_GAP = 2_000;
+const CLOCK_STEP_BACK_MS = 60_000;
+
+const clockOffset = () => Date.now() - performance.now();
 
 export class RoutineTimer {
   #timer: NodeJS.Timeout | null = null;
@@ -21,6 +25,7 @@ export class RoutineTimer {
   #held = false;
   #lastFiredAt = Number.NEGATIVE_INFINITY;
   #readFailing = false;
+  #clockOffset = clockOffset();
 
   constructor(
     private readonly sources: () => Iterable<RoutineDueSource>,
@@ -36,6 +41,7 @@ export class RoutineTimer {
     if (this.#paused() || !this.isRunning()) return;
     let earliest: string | null;
     try {
+      this.#recheckMovedBackClock();
       earliest = this.nextDueAt();
     } catch (error) {
       this.#retryArmAfterReadFailure(error);
@@ -55,6 +61,23 @@ export class RoutineTimer {
       Effect.runFork(this.#fire());
     }, delay);
     this.#timer.unref?.();
+  }
+
+  #recheckMovedBackClock(): void {
+    const previous = this.#clockOffset;
+    const current = clockOffset();
+    if (previous - current <= CLOCK_STEP_BACK_MS) {
+      this.#clockOffset = Math.max(previous, current);
+      return;
+    }
+    this.#clockOffset = current;
+    try {
+      const now = new Date();
+      for (const source of this.sources()) source.clockMovedBack?.(now);
+    } catch (error) {
+      this.#clockOffset = previous;
+      throw error;
+    }
   }
 
   #retryArmAfterReadFailure(error: unknown): void {
