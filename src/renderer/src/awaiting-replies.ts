@@ -97,14 +97,14 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       const thread = exchange.recipientThread;
       if (reply) {
         shownReplies.add(reply.id);
-        if (!thread || delivery.status !== "interrupted") {
+        if (!thread || !stoppedDelivery(delivery.status)) {
           const row = rowFor(delivery.recipientAgentId, "replied", id, reply);
           rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
           continue;
         }
       }
       if (thread) {
-        const stopped = delivery.status === "interrupted";
+        const stopped = stoppedDelivery(delivery.status);
         const result = stopped ? undefined : threadResult(exchange.messageId, delivery.recipientAgentId);
         const threadState = result ? "replied" : stopped ? "stopped" : deliveryState(delivery.status);
         const replaced = index < lastUserIndex || index < (lastThreadIndex.get(thread.taskId) ?? index);
@@ -231,6 +231,10 @@ function lastRequestIndexByThread(messages: readonly AgentMessage[]): Map<string
       last.set(exchange.recipientThread.taskId, index);
   });
   return last;
+}
+
+function stoppedDelivery(status: QueueDelivery["status"]): boolean {
+  return status === "interrupted" || status === "cancelled";
 }
 
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {

@@ -1986,8 +1986,10 @@ report for the main chat of its owner, is not in the owner's note of open thread
 the owner's main chat. A message with `replyToMessageId` of that result, or of the request, continues the
 thread and opens it again when it is archived. The sender's outgoing `exchange` has `recipientThread`
 (task ID and title), and the task has `startedByAgentId`. A host sends both only to a client with
-`teammate-threads-v1`; another client shows the request as before. When the user stops such a thread, the
-sender gets a note that says so and that it must not send the request again unless the user asks. A
+`teammate-threads-v1`; another client shows the request as before. When the user stops, archives or deletes
+such a thread, its running and waiting requests end and do not move to the owner's main chat. The sender
+gets a note for each one, which says that it must not send the request again unless the user asks. A
+follow-up has the same limits as a new thread; when it is refused, it does not go to the main chat. A
 completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
 with its title, progress, result, Open and Stop (`src/renderer/src/awaiting-replies.ts`).
 

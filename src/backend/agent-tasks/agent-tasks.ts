@@ -945,10 +945,34 @@ export class AgentTasks implements TaskLanes {
     return { status: "started", taskId: task.taskId, receipt };
   });
 
-  reopenForTeammate(agentId: string, taskId: string): boolean {
+  readonly continueForTeammate = Effect.fn("AgentTasks.continueForTeammate")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    taskId: string,
+    sentTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A> | { status: "gone" }, E> {
+    return yield* this.#starts.withPermit(this.#continueForTeammate(agentId, taskId, sentTaskId, enqueue));
+  });
+
+  readonly #continueForTeammate = Effect.fn("AgentTasks.continueTeammateThread")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    taskId: string,
+    sentTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A> | { status: "gone" }, E> {
     const task = this.#store.task(taskId);
-    return task?.agentId === agentId && this.#openWithRoom(agentId, task) !== null;
-  }
+    if (task?.agentId !== agentId) return { status: "gone" };
+    if (sentTaskId() !== taskId) {
+      const running = task.closedAt === null && !this.#finished(task);
+      if (!running && this.#unfinishedTasks(agentId) >= AGENT_STARTED_UNFINISHED_TASKS) return { status: "busy" };
+      if (!this.#openWithRoom(agentId, task)) return { status: "full" };
+    }
+    const receipt = yield* enqueue(taskId);
+    this.changed(agentId);
+    return { status: "started", taskId, receipt };
+  });
 
   readonly #message = Effect.fn("AgentTasks.message")(function* (
     this: AgentTasks,

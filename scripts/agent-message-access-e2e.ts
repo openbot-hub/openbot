@@ -595,9 +595,45 @@ async function checkTeammateThreads() {
       !mailbox.conversationMessages(lead.id).some((message) => message.text === "STEP:held-ninth"),
     refused.text,
   );
+  const lateFollowUp = await ask("thread-late", {
+    text: "One more thing.",
+    replyToMessageId: pricingResult.messageId,
+  });
+  pass(
+    "A follow-up over the limit is refused and does not go to the teammate's own chat",
+    !lateFollowUp.success &&
+      !mailbox.conversationMessages(lead.id).some((message) => message.text === "One more thing."),
+    lateFollowUp.text,
+  );
+  const waiting = threads().filter((task) => task.state === "queued");
+  const [archived, deleted, stopped] = waiting;
+  assert.ok(archived && deleted && stopped, "The thread limit holds at least three threads.");
+  const ownBefore = (await chat(worker.id)).messages.length;
+  await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: archived.id }));
+  await runCauseEffect(agents.deleteTask({ agentId: worker.id, taskId: deleted.id }));
+  await runCauseEffect(agents.stopTask({ agentId: worker.id, taskId: stopped.id }));
+  const stopNotes = () =>
+    mailbox
+      .conversationMessages(lead.id)
+      .filter((message) => message.text.includes("the user selected Stop for this work")).length;
+  await waitFor("the sender to learn of each ended request", () => stopNotes() === 4);
+  const running = threads().find((task) => task.state === "running");
+  assert.ok(running);
+  await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: running.id }));
+  await waitFor("the sender to learn of the archived running thread", () => stopNotes() === 5);
   for (let index = 0; index < 8; index += 1) release(`held-fill-${index}`);
   await idle(worker.id);
   await idle(lead.id);
+  pass(
+    "A waiting request does not run after its thread is archived, deleted or stopped",
+    (await chat(worker.id)).messages.length === ownBefore &&
+      [archived, deleted, stopped, running].every(
+        (task) =>
+          !mailbox
+            .conversationMessages(lead.id)
+            .some((message) => message.text === `Result of held-fill-${task.title.split(" ").at(-1)}`),
+      ),
+  );
 }
 
 async function checkTeammateReads() {

@@ -5600,16 +5600,12 @@ export class OpenBotToolRouter {
         threadRequestIds.map((requestId) => this.#mailbox.answerTaskId(senderAgentId, requestId, recipientValues)),
       );
       const [answerTaskId = null] = answerTaskIds.size === 1 ? answerTaskIds : [];
+      const taskId = answerTaskId && this.#tasks.threadId(answerTaskId) !== null ? answerTaskId : undefined;
+      const answersThread = taskId !== undefined && replyTo !== null && this.#mailbox.expectsReply(replyTo);
       const continuedTaskId =
-        replyTo && threadAgentId !== undefined && recipientValues.length === 1
+        replyTo && !answersThread && threadAgentId !== undefined && recipientValues.length === 1
           ? this.#mailbox.threadStartedInTeammate(senderAgentId, replyTo, threadAgentId)
           : null;
-      const taskId =
-        answerTaskId && this.#tasks.threadId(answerTaskId) !== null
-          ? answerTaskId
-          : continuedTaskId && threadAgentId && this.#tasks.reopenForTeammate(threadAgentId, continuedTaskId)
-            ? continuedTaskId
-            : undefined;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
       const text = params.arguments.text;
       const idempotencyKey = toolCallIdempotencyKey(params);
@@ -5628,19 +5624,25 @@ export class OpenBotToolRouter {
           ...(laneTaskId ? { taskId: laneTaskId } : {}),
           idempotencyKey,
         });
+      const sentTaskId = () => this.#mailbox.taskIdForKey(idempotencyKey);
       const started =
-        newThreadTitle !== undefined && threadAgentId !== undefined
-          ? yield* this.#tasks
-              .startForTeammate(
-                threadAgentId,
-                newThreadTitle,
-                () => this.#mailbox.taskIdForKey(idempotencyKey),
-                enqueue,
-              )
-              .pipe(toToolOperationFailed)
-          : null;
-      if (started && started.status !== "started") return openBotToolFailure(TEAMMATE_THREAD_REFUSED[started.status]);
-      const receipt = started ? started.receipt : yield* enqueue(taskId).pipe(toToolOperationFailed);
+        threadAgentId === undefined
+          ? null
+          : newThreadTitle !== undefined
+            ? yield* this.#tasks
+                .startForTeammate(threadAgentId, newThreadTitle, sentTaskId, enqueue)
+                .pipe(toToolOperationFailed)
+            : continuedTaskId !== null
+              ? yield* this.#tasks
+                  .continueForTeammate(threadAgentId, continuedTaskId, sentTaskId, enqueue)
+                  .pipe(toToolOperationFailed)
+              : null;
+      if (started?.status === "busy" || started?.status === "full")
+        return openBotToolFailure(
+          (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
+        );
+      const receipt =
+        started?.status === "started" ? started.receipt : yield* enqueue(taskId).pipe(toToolOperationFailed);
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
@@ -5653,7 +5655,9 @@ export class OpenBotToolRouter {
             text: JSON.stringify({
               ...receipt,
               deliveries,
-              ...(started ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {}),
+              ...(started?.status === "started"
+                ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } }
+                : {}),
             }),
           },
         ],
@@ -5693,6 +5697,11 @@ const STATIC_PAGE_NOTE =
 
 const TEAMMATE_THREAD_NOTE =
   "The work runs in its own thread of the recipient, and its result comes back to you. To continue it later, reply to that result with replyToMessageId.";
+
+const TEAMMATE_FOLLOW_UP_REFUSED = {
+  busy: "The recipient already has 8 unfinished threads, so this follow-up was not sent. Send it when one of them ends.",
+  full: "The thread is archived and the recipient has no room to open it again, so this follow-up was not sent. Tell the user, who can archive another thread of the recipient.",
+} as const;
 
 const TEAMMATE_THREAD_REFUSED = {
   busy: "The recipient already has 8 unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.",

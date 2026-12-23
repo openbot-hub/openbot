@@ -853,6 +853,15 @@ export class MailboxStore {
     return received ? request.taskId : null;
   }
 
+  #isThreadRequest(agentId: string, message: StoredMessage): boolean {
+    if (!message.taskId || message.sender.kind !== "agent") return false;
+    if (this.teammateStarter(agentId, message.taskId) !== message.sender.agentId) return false;
+    return (
+      message.replyToMessageId === null ||
+      this.#answeredRequestOf(agentId, { replyToMessageId: message.replyToMessageId }) === undefined
+    );
+  }
+
   teammateThreadOfRequest(agentId: string, messageId: string): string | undefined {
     const taskId = this.#messageById(messageId)?.taskId;
     return taskId && this.teammateStarter(agentId, taskId) !== null ? taskId : undefined;
@@ -1570,7 +1579,12 @@ export class MailboxStore {
       if (waitsForPlanContinuation(delivery)) return [];
       const message = this.#requireMessage(delivery.messageId);
       if (message.taskId !== taskId) return [];
-      if (options.teammateAnswers === false && message.sender.kind === "agent" && message.sender.agentId !== agentId)
+      if (
+        options.teammateAnswers === false &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId !== agentId &&
+        !this.#isThreadRequest(agentId, message)
+      )
         return [];
       return [{ deliveryId: delivery.id, text: message.text, createdAt: message.createdAt }];
     });
@@ -2280,6 +2294,7 @@ export class MailboxStore {
           const message = this.#requireMessage(delivery.messageId);
           return message.taskId === taskId &&
             message.sender.kind === "agent" &&
+            !this.#isThreadRequest(agentId, message) &&
             (message.sender.agentId !== agentId || message.replyToMessageId !== null)
             ? [message.id]
             : [];
@@ -3658,7 +3673,9 @@ export class MailboxStore {
     const request = delivery && this.#messageById(delivery.messageId);
     const steered = delivery?.status === "interrupted" && this.steeredIntoOtherWork(deliveryId);
     const outcome =
-      delivery?.status === "failed" || (delivery?.status === "interrupted" && (steered || recovered || stoppedByUser))
+      delivery?.status === "failed" ||
+      (delivery?.status === "interrupted" && (steered || recovered || stoppedByUser)) ||
+      (delivery?.status === "cancelled" && stoppedByUser)
         ? delivery.status
         : null;
     if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return null;
