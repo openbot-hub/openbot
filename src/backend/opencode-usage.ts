@@ -289,7 +289,7 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
     type,
     status: status ?? null,
     reason: message ?? null,
-    body: getString(response, "body") ?? null,
+    body: getString(response, "body"),
   } satisfies AcpProviderRefusal;
 });
 
