@@ -2866,6 +2866,39 @@ Limits:
 - Not confirmed: the memory of each child, the agent browser in a child with no window, and which
   process gets an `openbot://` link on macOS.
 
+### Copied server identity
+
+A full copy of a computer (Migration Assistant, a disk image) copies the server ID and key pair of
+"Local" in `openbot-team-server-v2.json`, so two computers run one server. Each computer then hides
+the other from its server list (`reconcileWebRtcHosts`). Server settings > General > "Make this a new
+server" (`HostService.startNewIdentity`, `host:start-new-identity`) fixes this on the computer where
+the owner runs it. It changes only this computer's own server, for the signed-in account:
+
+- It stops the host runtime, then `TeamStore.startNewIdentity` writes a new server ID, a new key
+  pair and a new owner member ID. It keeps the name, logo, appearance and the publish preference,
+  and removes the other members, the invitations and the sessions. When a step fails, the old
+  identity stays. The runtime stops again after the write, so a start that came in meanwhile cannot
+  keep the old identity online.
+- Before the write, `AgentAccessStore.copyServer` copies the agent access rules to the new server ID
+  with no members in the roles, so a restricted agent stays restricted for the people that the owner
+  invites.
+- The owner's read state, Proactivity data (`FollowUps.adoptFormerIds`), Home Screen widgets and
+  own-computer browser proxy (`moveOwnerData`) move to the new member ID. The open tabs of the
+  profiles that use this proxy close. Pins and notification settings use the owner key.
+- Stored messages keep the old member ID as their sender. The owner's record keeps it in `formerIds`,
+  and `HostStatus.formerMemberIds` sends it to the window, so these messages still show as own
+  messages on this computer. Another device of the owner shows them with the owner's name.
+- The computer registers the new host, uploads its logo and appearance, and starts it again when it
+  was published. The old host keeps all that the account service stores by host ID: members,
+  invitations, plan and credits, company sign-in, published sites, webhook routes, and Slack, Discord
+  and Telegram routes. Linked servers know the old host ID, so the owner links them again.
+- The account service also ties a desktop crypto wallet to the host ID. A new server could not reach
+  its funds, so `requireReplaceableServer` refuses the change until the owner disconnects the wallet
+  in the Vault. A wallet with an unfinished setup holds no funds and is forgotten.
+- Then `onServerReplaced` opens the Signal ingress socket again with the new host ID, so the computer
+  receives no messages for the old server, registers a new public MCP address, and clears the
+  publications of the Dashboard pages, so the owner can publish them again.
+
 ## macOS Host Manager
 
 `scripts/macos-tenant-setup.swift` is a separate administrator command for new Standard accounts.

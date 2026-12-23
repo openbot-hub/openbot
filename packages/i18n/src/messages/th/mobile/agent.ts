@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "เซิร์ฟเวอร์ดำเนินการนี้ไม่สำเร็จ ลองอีกครั้ง",
   "mobile.agent.menu.deleteTitle": "ลบ {name} ไหม",
   "mobile.agent.menu.deleteBody": "การดำเนินการนี้จะนำเอเจนต์ออกจากเซิร์ฟเวอร์นี้",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "การดำเนินการนี้จะนำเอเจนต์และบทสนทนา OpenBot ของเอเจนต์ออกจากแอป คิว ความจำ งานประจำ และเวิร์กสเปซของเอเจนต์จะถูกลบ ประวัติแชทที่ผู้ให้บริการ CLI ที่เชื่อมต่อเก็บไว้จะถูกลบด้วย Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่",
   "mobile.agent.menu.markRead": "ทำเครื่องหมายว่าอ่านแล้ว",
   "mobile.agent.menu.markUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",
   "mobile.agent.menu.mute": "ปิดเสียง",

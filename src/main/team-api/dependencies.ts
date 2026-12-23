@@ -252,7 +252,16 @@ export type TeamApiAgents = TeamApiAgentMethods & {
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
     AgentService["followUps"],
-    "status" | "controls" | "serverStatus" | "list" | "change" | "assistance" | "subscribe" | "reconcile" | "forget"
+    | "status"
+    | "controls"
+    | "serverStatus"
+    | "list"
+    | "change"
+    | "assistance"
+    | "subscribe"
+    | "reconcile"
+    | "forget"
+    | "adoptFormerIds"
   >;
   readonly meetEnabled?: boolean;
   readonly meetModelSettings?: AgentService["meetModelSettings"];

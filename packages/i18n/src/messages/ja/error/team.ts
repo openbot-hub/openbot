@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "この OpenBot はまだ設定されていません。",
   "error.team.keyRotationMissing": "保留中のサーバーキー変更はありません。",
   "error.team.serverNotActive": "このサーバーは、サインイン中のアカウントの有効なサーバーではなくなりました。",
+  "error.team.newServerHasWallet":
+    "ここに接続されている暗号資産ウォレットは、古いサーバーでしか使えません。必要な資金を移動し、Vault で「ウォレットの接続を解除」を選んでから、もう一度お試しください。",
   "error.team.logoInvalid": "512 KB 以下の有効な PNG、JPEG、または WebP 画像を選択してください。",
   "error.team.ownerMembershipConflict": "コントロールプレーンのオーナーのメンバーシップがこのホストと競合しています。",
   "error.team.ownerIdentityMismatch": "コントロールプレーンのオーナーの ID がこのホストと一致しません。",

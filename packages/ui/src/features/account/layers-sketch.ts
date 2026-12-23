@@ -246,5 +246,6 @@ export const SKETCH: LookPlan = {
   slab: 34,
   composer: 0.8,
   share: { width: 0.76, height: 0.78 },
+  fillsRoom: false,
   raised: (index, time) => easeOut(span(time, 620 + index * 22, 760)),
 };

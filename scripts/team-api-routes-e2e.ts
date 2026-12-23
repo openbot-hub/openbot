@@ -30882,6 +30882,22 @@ try {
         dashboardPagesStore.getSnapshot().pages.find((page) => page.id === "page-card")?.published === undefined,
       [notAdmin, notOwner, shortPassword, notPublished, agentPublished, agentRewrite, agentOpened, agentUnpublished],
     );
+    const republished = await agentTool("agent-ada", { action: "publish", pageId: "page-card" }, true);
+    const oldServerSites = siteCalls.length;
+    await Effect.runPromise(publisher.forgetPublications());
+    const afterForget = dashboardPagesStore.getSnapshot().pages.filter((page) => page.published);
+    const publishedAgain = await agentTool("agent-ada", { action: "publish", pageId: "page-card" }, true);
+    const newServerUpload = siteCalls.at(-1);
+    await agentTool("agent-ada", { action: "unpublish", pageId: "page-card" }, true);
+    check(
+      "after the computer becomes a new server, its pages forget the sites of the old server with no site call and can be published again",
+      republished.success &&
+        afterForget.length === 0 &&
+        siteCalls.length === oldServerSites + 2 &&
+        publishedAgain.success &&
+        newServerUpload?.call === "publish",
+      [republished, afterForget, publishedAgain, newServerUpload?.call],
+    );
     const pendingEdit = () =>
       runDashboardPageTool(
         dashboardPages.forAgents(),

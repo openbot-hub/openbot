@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "השרת לא הצליח להשלים את הפעולה הזאת. יש לנסות שוב.",
   "mobile.agent.menu.deleteTitle": "למחוק את {name}?",
   "mobile.agent.menu.deleteBody": "הפעולה מסירה את הסוכן מהשרת הזה.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "הפעולה מסירה מהאפליקציה את הסוכן ואת שיחת OpenBot שלו. התור, הזיכרונות, השגרות וסביבת העבודה שלו נמחקים. גם ההיסטוריה של הצ'אטים שלו אצל ספק ה-CLI המחובר נמחקת. Codex רק מעביר את הצ'אטים שלו לארכיון, וחלק מהיסטוריית הספק עשוי להישאר.",
   "mobile.agent.menu.markRead": "סימון כנקרא",
   "mobile.agent.menu.markUnread": "סימון כלא נקרא",
   "mobile.agent.menu.mute": "השתקה",

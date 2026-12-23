@@ -53,7 +53,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, hostStatus, joinServerOpen } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -82,6 +82,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
+      formerMemberIds: hostStatus().formerMemberIds,
       accountUserId: state.status === "signed_in" ? state.user.id : null,
       onOwnComputer: activeServer()?.kind === "local",
     });

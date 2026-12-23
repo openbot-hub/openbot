@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Este OpenBot ainda não foi configurado.",
   "error.team.keyRotationMissing": "Nenhuma alteração de chave do servidor está pendente.",
   "error.team.serverNotActive": "Este servidor não é mais o ativo da conta conectada.",
+  "error.team.newServerHasWallet":
+    "Só o servidor antigo pode usar a carteira cripto conectada aqui. Mova os fundos de que você precisa, selecione Desconectar carteira no Vault e tente de novo.",
   "error.team.logoInvalid": "Escolha uma imagem PNG, JPEG ou WebP de até 512 KB.",
   "error.team.ownerMembershipConflict":
     "A associação do proprietário no plano de controle entra em conflito com este anfitrião.",

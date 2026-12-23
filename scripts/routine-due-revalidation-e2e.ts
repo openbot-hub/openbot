@@ -860,6 +860,7 @@ async function blockedDelivery(recovery: boolean): Promise<void> {
     );
     const first = recovery ? runs.list(agentId)[0] : runs.create({ ...input, agentId }, at(5));
     assert.ok(first);
+    if (recovery) scheduler.update({ agentId, routineId: first.id, missedPolicy: "run-once" }, silent);
     const later = runs.create(
       { ...input, agentId: other.id, name: "Independent", schedule: schedule("once", at(3)) },
       at(5),
@@ -1060,10 +1061,16 @@ async function recoverCrash(kind: ScheduleKind) {
       resumed.map(({ id }) => id),
       [pending.id],
     );
-    const delivery = resumed[0]?.deliveryId;
-    assert.ok(delivery);
-    assert.equal(scheduler.quietRunForDelivery(delivery), true);
-    assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    if (kind === "cron") {
+      assert.equal(resumed[0]?.status, "cancelled");
+      assert.equal(resumed[0]?.deliveryId, null);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), []);
+    } else {
+      const delivery = resumed[0]?.deliveryId;
+      assert.ok(delivery);
+      assert.equal(scheduler.quietRunForDelivery(delivery), true);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    }
     assert.deepEqual(fixture.errors, []);
     assert.equal(database.connection.prepare("PRAGMA quick_check").get()?.quick_check, "ok");
   } finally {

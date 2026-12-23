@@ -10,6 +10,8 @@ export const messages = defineMessages("error.team", {
   "error.team.notConfigured": "This OpenBot has not been configured.",
   "error.team.keyRotationMissing": "No server key change is waiting.",
   "error.team.serverNotActive": "This server is no longer the active one for the signed-in account.",
+  "error.team.newServerHasWallet":
+    "Only the old server can use the crypto wallet that is connected here. Move the funds that you need, select Disconnect wallet in the Vault, then try again.",
   "error.team.logoInvalid": "Choose a valid PNG, JPEG, or WebP image up to 512 KB.",
   "error.team.ownerMembershipConflict": "The control-plane owner membership conflicts with this host.",
   "error.team.ownerIdentityMismatch": "The control-plane owner identity does not match this host.",

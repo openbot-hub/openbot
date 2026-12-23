@@ -12,6 +12,8 @@ export const messages = {
   "error.team.notConfigured": "Questa installazione di OpenBot non è stata configurata.",
   "error.team.keyRotationMissing": "Nessun cambio della chiave del server è in attesa.",
   "error.team.serverNotActive": "Questo server non è più quello attivo per l’account con cui hai effettuato l’accesso.",
+  "error.team.newServerHasWallet":
+    "Solo il vecchio server può usare il wallet crypto collegato qui. Sposta i fondi che ti servono, seleziona Disconnetti wallet nel Vault e riprova.",
   "error.team.logoInvalid": "Scegli un'immagine PNG, JPEG o WebP valida fino a 512 KB.",
   "error.team.ownerMembershipConflict":
     "L'appartenenza del proprietario nel control plane è in conflitto con questo host.",

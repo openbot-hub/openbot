@@ -524,6 +524,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Son değişiklik",
   "server.settings.hostKeyChangedDescription": "{date}. Önceki anahtar ve yeni anahtar bu değişikliği imzaladı.",
   "server.settings.hostKeyOwnerOnly": "Sunucu anahtarını yalnızca sahip değiştirebilir.",
+  "server.settings.newServerTitle": "Yeni sunucu yap",
+  "server.settings.newServerDescription":
+    "Bu bilgisayar başka bir bilgisayardan, örneğin Geçiş Yardımcısı ile kopyalandıysa ve iki bilgisayar birbirinin sunucusunu görmüyorsa bunu kullanın.",
+  "server.settings.newServerAction": "Yeni sunucu",
+  "server.settings.newServerConfirmTitle": "Bu bilgisayar yeni bir sunucu yapılsın mı?",
+  "server.settings.newServerConfirmDescription":
+    "Bu bilgisayar yeni bir sunucu kimliği alır. Ajanları, sohbetleri ve dosyaları burada kalır. Eski sunucu; üyeleri, davetleri, kredileri, yayımlanan siteleri, webhook bağlantıları, diğer sunucularla bağlantıları ve Slack, Discord ve Telegram bağlantılarıyla diğer bilgisayarda kalır. Yeni sunucuda kişileri yeniden davet edin, siteleri yeniden yayımlayın, sunucuları ve sohbet uygulamalarını yeniden bağlayın.",
+  "server.settings.newServerDone": "Bu bilgisayar artık yeni bir sunucu",
   "server.settings.removeTitle": "Sunucuyu kaldır",
   "server.settings.removeDescription":
     "Bu sunucuyu tüm üyeler için hesap hizmetinden kaldırın. Bilgisayarı artık kullanılamadığında bunu kullanın.",

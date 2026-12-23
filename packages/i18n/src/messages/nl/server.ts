@@ -543,6 +543,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. De vorige en de nieuwe sleutel hebben deze wijziging ondertekend.",
   "server.settings.hostKeyOwnerOnly": "Alleen de eigenaar kan de serversleutel wijzigen.",
+  "server.settings.newServerTitle": "Maak hier een nieuwe server van",
+  "server.settings.newServerDescription":
+    "Gebruik dit als deze computer van een andere computer is gekopieerd, bijvoorbeeld met de Migratie-assistent, en de twee computers elkaars server niet zien.",
+  "server.settings.newServerAction": "Nieuwe server",
+  "server.settings.newServerConfirmTitle": "Deze computer een nieuwe server maken?",
+  "server.settings.newServerConfirmDescription":
+    "Deze computer krijgt een nieuwe serveridentiteit. Zijn agents, chats en bestanden blijven hier. De oude server blijft op de andere computer met zijn leden, uitnodigingen, credits, gepubliceerde sites, webhooklinks, koppelingen met andere servers en verbindingen met Slack, Discord en Telegram. Nodig op de nieuwe server mensen opnieuw uit, publiceer sites opnieuw en verbind servers en chatapps opnieuw.",
+  "server.settings.newServerDone": "Deze computer is nu een nieuwe server",
   "server.settings.removeTitle": "Server verwijderen",
   "server.settings.removeDescription":
     "Verwijder deze server uit de accountservice voor alle leden. Gebruik dit als de computer ervan niet meer beschikbaar is.",

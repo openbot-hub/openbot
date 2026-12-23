@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "ยังไม่ได้ตั้งค่า OpenBot นี้",
   "error.team.keyRotationMissing": "ไม่มีการเปลี่ยนคีย์เซิร์ฟเวอร์ที่รออยู่",
   "error.team.serverNotActive": "เซิร์ฟเวอร์นี้ไม่ใช่เซิร์ฟเวอร์ที่ใช้งานอยู่ของบัญชีที่ลงชื่อเข้าใช้แล้ว",
+  "error.team.newServerHasWallet":
+    "มีเพียงเซิร์ฟเวอร์เดิมเท่านั้นที่ใช้กระเป๋าคริปโตที่เชื่อมต่อที่นี่ได้ ย้ายเงินที่คุณต้องใช้ เลือกยกเลิกการเชื่อมต่อกระเป๋าในห้องนิรภัย แล้วลองอีกครั้ง",
   "error.team.logoInvalid": "เลือกรูปภาพ PNG, JPEG หรือ WebP ที่ถูกต้อง ขนาดไม่เกิน 512 KB",
   "error.team.ownerMembershipConflict": "การเป็นสมาชิกของเจ้าของใน control plane ขัดแย้งกับโฮสต์นี้",
   "error.team.ownerIdentityMismatch": "ข้อมูลระบุตัวตนของเจ้าของใน control plane ไม่ตรงกับโฮสต์นี้",

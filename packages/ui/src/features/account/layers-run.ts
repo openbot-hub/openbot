@@ -22,6 +22,7 @@ interface LayersRun {
   waiting: Set<object>;
   screens: Set<object>;
   leaving: boolean;
+  restedAt: number | undefined;
 }
 
 export interface LayersSeat {
@@ -31,6 +32,8 @@ export interface LayersSeat {
   pictures: Map<string, LayersPicture>;
   age: () => number;
   animationTime: (now: number) => number;
+  restedAt: () => number | undefined;
+  rest: (time: number) => void;
   alone: () => boolean;
   handOver: () => void;
   land: () => void;
@@ -69,6 +72,7 @@ export function takeLayersSeat(appWindow: AppWindowView | undefined): LayersSeat
           waiting: new Set(),
           screens: new Set(),
           leaving: false,
+          restedAt: undefined,
         };
   shared.run = run;
   const token = {};
@@ -81,6 +85,10 @@ export function takeLayersSeat(appWindow: AppWindowView | undefined): LayersSeat
     pictures: run.pictures,
     age: () => performance.now() - run.startedAt,
     animationTime: (at) => readClock(run.clock, at),
+    restedAt: () => run.restedAt,
+    rest: (time) => {
+      run.restedAt = time;
+    },
     alone: () => run.waiting.size === 1 && run.waiting.has(token),
     handOver: () => {
       run.waiting.delete(token);

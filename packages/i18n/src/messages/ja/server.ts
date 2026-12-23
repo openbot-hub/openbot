@@ -515,6 +515,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "最終変更",
   "server.settings.hostKeyChangedDescription": "{date}。以前のキーと新しいキーの両方がこの変更に署名しました。",
   "server.settings.hostKeyOwnerOnly": "サーバーキーを変更できるのはオーナーだけです。",
+  "server.settings.newServerTitle": "新しいサーバーにする",
+  "server.settings.newServerDescription":
+    "このコンピューターが移行アシスタントなどで別のコンピューターからコピーされ、2 台のコンピューターが互いのサーバーを表示しない場合に使います。",
+  "server.settings.newServerAction": "新しいサーバーにする",
+  "server.settings.newServerConfirmTitle": "このコンピューターを新しいサーバーにしますか？",
+  "server.settings.newServerConfirmDescription":
+    "このコンピューターに新しいサーバー ID が作成されます。エージェント、チャット、ファイルはこのコンピューターに残ります。古いサーバーは、メンバー、招待、クレジット、公開済みのサイト、Webhook リンク、他のサーバーとのリンク、Slack・Discord・Telegram との接続とともにもう一方のコンピューターに残ります。新しいサーバーでは、メンバーの招待、サイトの公開、サーバーとチャットアプリの接続をもう一度行ってください。",
+  "server.settings.newServerDone": "このコンピューターは新しいサーバーになりました",
   "server.settings.removeTitle": "サーバーを削除",
   "server.settings.removeDescription":
     "すべてのメンバーについて、このサーバーをアカウントサービスから削除します。サーバーのコンピューターが使えなくなったときに使います。",

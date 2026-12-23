@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "서버가 이 작업을 완료하지 못했어요. 다시 시도해 주세요.",
   "mobile.agent.menu.deleteTitle": "{name}을(를) 삭제할까요?",
   "mobile.agent.menu.deleteBody": "이 서버에서 에이전트가 제거돼요.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "앱에서 에이전트와 OpenBot 대화가 삭제돼요. 에이전트의 대기열, 메모리, 루틴, 워크스페이스도 삭제돼요. 연결된 CLI 제공자가 저장한 채팅 기록도 삭제돼요. Codex는 채팅을 보관만 하고, 제공자 기록 일부가 남을 수 있어요.",
   "mobile.agent.menu.markRead": "읽음으로 표시",
   "mobile.agent.menu.markUnread": "읽지 않음으로 표시",
   "mobile.agent.menu.mute": "음소거",

@@ -96,5 +96,6 @@ export const BLUEPRINT: LookPlan = {
   slab: 0,
   composer: 1,
   share: { width: 0.72, height: 0.8 },
+  fillsRoom: false,
   raised: (index, time) => easeOut(span(time, 520 + index * 12, 900)),
 };

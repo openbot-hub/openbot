@@ -3152,6 +3152,7 @@ export async function createApplicationServices({
       owner: (memberId) =>
         teamStore.configured ? memberId === teamStore.getOwnerMemberId() : memberId === host.channelActor().id,
       memberAccountId: (memberId) => teamStore.getMemberAccountId(memberId),
+      memberFormerIds: (memberId) => teamStore.getMemberFormerIds(memberId),
       active: (memberId) => {
         if (memberId === host.channelActor().id) return true;
         const member = teamStore.configured ? teamStore.getMember(memberId) : null;
@@ -4683,6 +4684,11 @@ export async function createApplicationServices({
     notificationRules,
     sidebarPins,
     agentAccess,
+    moveOwnerData: (memberId, nextMemberId) =>
+      customWidgets.addOwner(memberId, nextMemberId).pipe(
+        Effect.andThen(browserProfiles.moveComputer(memberId, nextMemberId)),
+        Effect.mapError((cause) => new RemoteWorkflowError({ cause })),
+      ),
     serverAudit,
     agentTasks: service,
     workflowBuilder: service,
@@ -4846,6 +4852,25 @@ export async function createApplicationServices({
     handOverRemoteHostKey: (hostId, handover) =>
       centralAuth.handOverRemoteHostKey(hostId, handover).pipe(toRemoteWorkflowError),
     onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
+    requireReplaceableServer: () => {
+      if (nearWallet.connectedToServer()) throw new Error(sourceText("error.team.newServerHasWallet"));
+    },
+    onServerReplaced: () => {
+      signalIngress.reconnect();
+      Effect.runFork(openbotMcp.resumePublicAddress());
+      Effect.runFork(nearWallet.forgetUnfinishedServerWallet());
+      Effect.runFork(
+        dashboardPagePublisher
+          .forgetPublications()
+          .pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() =>
+                logger.warn("The published pages of the old server were not cleared.", toLogValue(cause)),
+              ),
+            ),
+          ),
+      );
+    },
     issueRemoteHostTicket: (hostId, home) =>
       centralAuth
         .issueRemoteHostTicket(hostId, home && { ...home, preferredSignalHome: hostSignalHome.preferred() })

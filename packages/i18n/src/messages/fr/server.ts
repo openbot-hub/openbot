@@ -531,6 +531,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Dernier changement",
   "server.settings.hostKeyChangedDescription": "{date}. L’ancienne clé et la nouvelle clé ont signé ce changement.",
   "server.settings.hostKeyOwnerOnly": "Seul le propriétaire peut changer la clé du serveur.",
+  "server.settings.newServerTitle": "En faire un nouveau serveur",
+  "server.settings.newServerDescription":
+    "Utilisez cette option si cet ordinateur a été copié depuis un autre ordinateur, par exemple avec l’Assistant migration, et que les deux ordinateurs ne voient pas le serveur de l’autre.",
+  "server.settings.newServerAction": "Nouveau serveur",
+  "server.settings.newServerConfirmTitle": "Faire de cet ordinateur un nouveau serveur ?",
+  "server.settings.newServerConfirmDescription":
+    "Cet ordinateur reçoit une nouvelle identité de serveur. Ses agents, discussions et fichiers restent ici. L’ancien serveur reste sur l’autre ordinateur avec ses membres, invitations, crédits, sites publiés, liens webhook, liens avec d’autres serveurs et connexions à Slack, Discord et Telegram. Sur le nouveau serveur, invitez à nouveau des personnes, republiez les sites et reconnectez les serveurs et les applications de discussion.",
+  "server.settings.newServerDone": "Cet ordinateur est maintenant un nouveau serveur",
   "server.settings.removeTitle": "Supprimer le serveur",
   "server.settings.removeDescription":
     "Supprimez ce serveur du service de comptes pour tous les membres. Utilisez cette action quand son ordinateur n’est plus disponible.",

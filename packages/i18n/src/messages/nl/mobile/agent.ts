@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "De server kan deze actie niet voltooien. Probeer het opnieuw.",
   "mobile.agent.menu.deleteTitle": "{name} verwijderen?",
   "mobile.agent.menu.deleteBody": "Hiermee verwijder je de agent van deze server.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Hiermee verwijder je de agent en zijn OpenBot-gesprek uit de app. De wachtrij, herinneringen, routines en werkruimte worden verwijderd. De chatgeschiedenis die de verbonden CLI-aanbieder bewaart, wordt ook verwijderd. Codex archiveert zijn chats alleen, en een deel van de aanbiedersgeschiedenis kan blijven.",
   "mobile.agent.menu.markRead": "Markeer als gelezen",
   "mobile.agent.menu.markUnread": "Markeer als ongelezen",
   "mobile.agent.menu.mute": "Dempen",
