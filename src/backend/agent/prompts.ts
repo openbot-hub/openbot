@@ -48,6 +48,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
@@ -361,7 +362,10 @@ const DENIED_ACTION_CHARACTERS = 300;
 
 export function denialNote(approval: Pick<AgentApproval, "kind" | "command" | "grantRoot">): string {
   const target = (approval.command ?? approval.grantRoot ?? "").replace(/\s+/g, " ").trim();
-  const action = target ? `${approval.kind}: ${target.slice(0, DENIED_ACTION_CHARACTERS)}` : approval.kind;
+  const end = splitsSurrogatePair(target, DENIED_ACTION_CHARACTERS)
+    ? DENIED_ACTION_CHARACTERS - 1
+    : DENIED_ACTION_CHARACTERS;
+  const action = target ? `${approval.kind}: ${target.slice(0, end)}` : approval.kind;
   return `${DENIAL_NOTE_TAG}OpenBot note, not a message from the user. The user selected Deny on the approval card for this action (${action}). It did not run and will not run, so do not wait for it. They refused only the goal of that action and what depends on it. Do not run it again, and do not use another command or tool for that goal, unless the user asks for it again. They did not refuse the other parts of the request. Do each other part now with its own command, also when it was in the refused command or needs its own approval card. At the end, say in one short sentence what you did not do. Do not mention this note.</openbot_denial_note>`;
 }
 
