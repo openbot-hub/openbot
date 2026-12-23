@@ -746,7 +746,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     yield* this.request("thread/archive", { threadId }, decodeRecordResponse);
   });
 
-  readonly newestTurnId = Effect.fn("CodexAppServer.newestTurnId")(function* (
+  readonly newestTurn = Effect.fn("CodexAppServer.newestTurn")(function* (
     this: CodexAppServerClient,
     threadId: string,
   ) {
@@ -755,7 +755,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       { threadId, limit: 1, sortDirection: "desc", itemsView: "notLoaded" },
       decodeTurnHistoryPage,
     );
-    return page.data[0]?.id ?? null;
+    const turn = page.data[0];
+    return turn ? { id: turn.id, startedAtMs: turn.startedAt === undefined ? null : turn.startedAt * 1000 } : null;
   });
 
   readonly nameThread = Effect.fn("CodexAppServer.nameThread")(function* (

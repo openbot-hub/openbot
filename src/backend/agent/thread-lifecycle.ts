@@ -806,22 +806,13 @@ export class ThreadLifecycle {
     const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
     if (!session) return;
     const externalThreadId = session.externalSessionId;
+    yield* this.#archiveRetries.archiveLater(externalThreadId);
     const releasing = this.#idleReleases.get(externalThreadId);
     if (releasing) yield* Deferred.await(releasing);
-    const openClient = this.#conversation.openClientFor(externalThreadId);
-    const client = openClient ?? agentClient;
-    const work = client?.running
-      ? yield* Effect.result(client.archiveEndsWork?.(externalThreadId) ?? Effect.succeed(false))
-      : null;
-    if (!client || !work || Result.isFailure(work) || work.success) {
-      if (openClient?.running || !this.#hooks.isArchivedThread(publicThreadId)) return;
-      const { messages } = yield* threadStep(() =>
-        this.#store.database.readLatestConversation(agentId, publicThreadId),
-      );
-      const lastTurnId = messages.findLast((message) => message.turnId)?.turnId ?? null;
-      yield* this.#archiveRetries.archiveLater(externalThreadId, lastTurnId);
-      return;
-    }
+    const client = this.#conversation.openClientFor(externalThreadId) ?? agentClient;
+    if (!client?.running) return;
+    const work = yield* Effect.result(client.archiveEndsWork?.(externalThreadId) ?? Effect.succeed(false));
+    if (Result.isFailure(work) || work.success) return;
     if (
       !this.#hooks.isArchivedThread(publicThreadId) ||
       this.#idleReleases.has(externalThreadId) ||
@@ -836,7 +827,7 @@ export class ThreadLifecycle {
     publicThreadId: string,
   ) {
     const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
-    if (session) yield* this.#archiveRetries.keepOpen(session.externalSessionId);
+    if (session) yield* this.#archiveRetries.forget(session.externalSessionId);
   }, Effect.uninterruptible).bind(this);
 
   #idleSessionState(
@@ -1875,7 +1866,7 @@ export class ThreadLifecycle {
   ) {
     const releasing = this.#idleReleases.get(externalThreadId);
     if (releasing) yield* Deferred.await(releasing);
-    if (client.provider === "codex") yield* this.#archiveRetries.keepOpen(externalThreadId);
+    if (client.provider === "codex") yield* this.#archiveRetries.forget(externalThreadId);
     this.#conversation.bindThread(externalThreadId, agent.id);
     const givenContext = yield* this.#turnContextKey(agent, client);
     const threadParams = yield* this.threadParams(agent, client, externalThreadId);

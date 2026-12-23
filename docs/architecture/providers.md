@@ -626,9 +626,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   Codex session (`ThreadLifecycle.archiveCodexSession`), so the session leaves the Codex list and its writer lock
   ends (#37080). Work in the agent's other threads does not delay it. A Codex archive ends the subagents and
   the background terminals of the thread. So a session with one of them stays open (`archiveEndsWork`), and the
-  idle release archives it after they end. When Codex is not running, or another Codex app holds the session,
-  `provider-archive-retries.json` keeps the archive for the next Codex session start or resume, and drops it
-  if the session has a newer turn. A restore also drops it, and the next turn sends `thread/unarchive`.
+  idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
+  until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
+  next Codex session start or resume tries again. It drops the archive if the session has a turn that started
+  later. A restore also drops it, and the next turn sends `thread/unarchive`.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
