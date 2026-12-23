@@ -545,9 +545,10 @@ export class RemoteControlPlaneError extends Schema.TaggedError<RemoteControlPla
   status: Schema.Number,
   code: Schema.String,
   message: Schema.String,
+  retryAfterSeconds: Schema.optional(Schema.Number),
 }) {
-  constructor(status: number, code: string, message: string) {
-    super({ status, code, message });
+  constructor(status: number, code: string, message: string, retryAfterSeconds?: number) {
+    super({ status, code, message, retryAfterSeconds });
   }
 }
 class RemoteOperationError extends Schema.TaggedError<RemoteOperationError>()("RemoteOperationError", {}) {}
@@ -941,12 +942,22 @@ const JOINED_HOST_COLUMNS = HOST_CREDENTIAL_COLUMNS.split(", ")
 
 const REGISTER_READ_SQL = `SELECT ${JOINED_HOST_COLUMNS},
     m.membership_id AS member_membership_id, m.role AS member_role, m.status AS member_status,
-    r.server_id AS reserved_server_id, r.owner_user_id AS reserved_owner_user_id, r.desired_state AS reserved_state
+    r.server_id AS reserved_server_id, r.owner_user_id AS reserved_owner_user_id, r.desired_state AS reserved_state,
+    h.updated_at AS host_updated_at
   FROM (SELECT ? AS host_id) k
   LEFT JOIN remote_hosts h ON h.host_id = k.host_id
   LEFT JOIN remote_memberships m ON m.host_id = k.host_id AND m.user_id = ?
   LEFT JOIN hosted_servers r ON r.server_id = k.host_id
   LIMIT 1`;
+
+const CREDENTIAL_CONTEST_EPOCH = 100;
+const CREDENTIAL_CONTEST_HOLD_MS = 10 * 60_000;
+
+function credentialHoldMs(read: RegisterRead, now: number): number {
+  if (!read.host?.machine_token_hash || read.hostUpdatedAt === null) return 0;
+  if (read.host.auth_epoch < CREDENTIAL_CONTEST_EPOCH) return 0;
+  return Math.min(CREDENTIAL_CONTEST_HOLD_MS, read.hostUpdatedAt + CREDENTIAL_CONTEST_HOLD_MS - now);
+}
 
 const ACTIVE_OWNER_SQL = `EXISTS(
              SELECT 1 FROM remote_memberships
@@ -967,16 +978,18 @@ interface RegisterReadRow extends Omit<RemoteHostRow, "host_id"> {
   reserved_server_id?: string | null;
   reserved_owner_user_id?: string | null;
   reserved_state?: string | null;
+  host_updated_at?: number | null;
 }
 
 interface RegisterRead {
   host: RemoteHostRow | null;
+  hostUpdatedAt: number | null;
   membership: RemoteMembershipRow | null;
   reservation: { owner_user_id: string; desired_state: string } | null;
 }
 
 function registerRead(row: RegisterReadRow | null, hostId: string, userId: string): RegisterRead {
-  if (!row) return { host: null, membership: null, reservation: null };
+  if (!row) return { host: null, hostUpdatedAt: null, membership: null, reservation: null };
   const {
     host_id,
     member_membership_id,
@@ -985,9 +998,11 @@ function registerRead(row: RegisterReadRow | null, hostId: string, userId: strin
     reserved_server_id,
     reserved_owner_user_id,
     reserved_state,
+    host_updated_at,
     ...host
   } = row;
   return {
+    hostUpdatedAt: host_updated_at ?? null,
     host: host_id === null ? null : { ...host, host_id },
     membership:
       member_membership_id && member_role && member_status
@@ -2500,6 +2515,15 @@ export class RemoteControlPlane {
           authEpoch: existing.auth_epoch,
           machineToken: null,
         };
+      }
+      const holdMs = read ? credentialHoldMs(read, now) : 0;
+      if (holdMs > 0) {
+        return yield* new RemoteControlPlaneError(
+          429,
+          "host_in_use_elsewhere",
+          "Another copy of OpenBot uses this server now. Quit OpenBot on the other computer, or try again in 10 minutes.",
+          Math.ceil(holdMs / 1000),
+        );
       }
       const machineToken = randomToken();
       const machineTokenHash = yield* sha256(machineToken).pipe(
