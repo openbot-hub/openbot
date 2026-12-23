@@ -201,6 +201,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "De MCP-server {name} vraagt om in te loggen. Log in via Marktplaats, Apps, {name}.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
+  "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",

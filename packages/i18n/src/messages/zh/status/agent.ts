@@ -181,6 +181,7 @@ export const messages = {
   "status.agent.mcpToolCall": "运行 MCP 服务器 {name} 的工具 {tool}。",
   "status.agent.mcpSignInRequested": "MCP 服务器 {name} 需要登录。请在 市场、应用、{name} 中登录。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",
+  "status.agent.emailClosedByMessage": "邮件未发送。因新消息而关闭。",
   "status.agent.vaultAdded": "已存入保险库：{name}",
   "status.agent.vaultUpdated": "保险库中已更改：{name}",
   "status.agent.vaultDeleted": "已从保险库中移除：{name}",

@@ -1759,6 +1759,7 @@ export class OpenBotToolRouter {
         blockId: randomUUID(),
         spec,
         confirmed: {
+          sendsEmail: true,
           actionId: EMAIL_SEND_ACTION_ID,
           members: true,
           run: (responder) =>
@@ -1816,6 +1817,7 @@ export class OpenBotToolRouter {
       spec,
       ...(note ? { note } : {}),
       confirmed: {
+        sendsEmail: true,
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
@@ -1863,6 +1865,7 @@ export class OpenBotToolRouter {
       blockId: randomUUID(),
       spec,
       confirmed: {
+        sendsEmail: true,
         actionId: OUTLOOK_SEND_ACTION_ID,
         run: () =>
           sendOutlookDraft(draft, readAccounts ? readAccounts(agentId) : Effect.succeed([]), api).pipe(

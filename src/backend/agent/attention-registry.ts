@@ -199,6 +199,7 @@ interface PendingPrompt {
   questions: AgentPromptQuestion[];
   uiBlock?: SurfacedUiBlock;
   saving?: boolean;
+  sendTried?: boolean;
   autoAnswer?: { state: UiBlockAutoAnswer; timer: ReturnType<typeof setTimeout> };
   detach?: { target: LateAnswerTarget; timer?: ReturnType<typeof setTimeout> };
   detached?: LateAnswerTarget;
@@ -246,6 +247,10 @@ function staysOpenForMessage(pending: PendingPrompt): boolean {
   return pending.uiBlock?.vault !== undefined;
 }
 
+function leavesEmailUnsent(pending: PendingPrompt): boolean {
+  return pending.uiBlock?.confirmed?.sendsEmail === true && !pending.sendTried;
+}
+
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
   return pending.uiBlock !== undefined && uiBlockHasPrivilegedAction(pending.uiBlock.spec);
 }
@@ -288,6 +293,7 @@ export interface SurfacedUiBlock {
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
   confirmed?: {
+    sendsEmail: true;
     actionId: string;
     members?: true;
     run: (responder: PromptResponder | undefined) => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
@@ -1516,6 +1522,7 @@ export class AttentionRegistry {
       if ((responder && !responder.privileged) || (chosenAlternative && person && !person.privileged))
         throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockActionNotAllowed"));
       pending.saving = true;
+      pending.sendTried = true;
       return { pending, run };
     });
     if (!answer) return null;
@@ -3463,7 +3470,11 @@ export class AttentionRegistry {
     const uiBlockState = pending.uiBlock
       ? answeredUiBlockState(pending.uiBlock.spec, null, undefined, undefined)
       : undefined;
-    if (uiBlockState) uiBlockState.outcome = sourceText("status.agent.uiBlockClosedByMessage");
+    const emailUnsent = leavesEmailUnsent(pending);
+    if (uiBlockState)
+      uiBlockState.outcome = sourceText(
+        emailUnsent ? "status.agent.emailClosedByMessage" : "status.agent.uiBlockClosedByMessage",
+      );
     this.#closePrompt(
       requestId,
       pending,
@@ -3472,6 +3483,7 @@ export class AttentionRegistry {
         pending.uiBlock?.blockId,
         pending.client.userInputNote,
         pending.uiBlock?.note,
+        emailUnsent,
       ),
       { status: "cancelled" },
       uiBlockState,
@@ -3562,7 +3574,7 @@ export class AttentionRegistry {
   #noteClosedPrompt(pending: PendingPrompt): void {
     if (pending.subagent || pending.responseKind === "mcp-elicitation") return;
     this.noteClosedQuestions(pending.agentId, pending.publicThreadId, [
-      closedQuestionTitle(pending.questions, pending.uiBlock !== undefined),
+      closedQuestionTitle(pending.questions, pending.uiBlock !== undefined, leavesEmailUnsent(pending)),
     ]);
   }
 

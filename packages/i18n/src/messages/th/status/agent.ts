@@ -196,6 +196,7 @@ export const messages = {
   "status.agent.mcpToolCall": "รันเครื่องมือ {tool} ของเซิร์ฟเวอร์ MCP {name}",
   "status.agent.mcpSignInRequested": "เซิร์ฟเวอร์ MCP {name} ต้องลงชื่อเข้าใช้ ลงชื่อเข้าใช้ได้ที่ มาร์เก็ตเพลส, แอป, {name}",
   "status.agent.uiBlockClosedByMessage": "ปิดเนื่องจากมีข้อความใหม่",
+  "status.agent.emailClosedByMessage": "ยังไม่ได้ส่งอีเมล ปิดเนื่องจากมีข้อความใหม่",
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",

@@ -190,6 +190,7 @@ export const messages = {
     "Recuerdos: {saved} guardados, {updated} actualizados, {forgotten} olvidados, {notChanged} sin cambios porque otro hilo los cambió antes.",
   "status.agent.mcpToolCall": "Ejecutar la herramienta {tool} del servidor MCP {name}.",
   "status.agent.uiBlockClosedByMessage": "Cerrado por un mensaje nuevo",
+  "status.agent.emailClosedByMessage": "El correo no se envió. Cerrado por un mensaje nuevo.",
   "status.agent.apiKeyScope.label": "Guardar para",
   "status.agent.apiKeyScope.vault": "Todos los agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Solo este agente",

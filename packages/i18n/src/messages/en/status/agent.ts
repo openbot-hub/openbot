@@ -294,6 +294,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpToolCall": "Run the tool {tool} of the MCP server {name}.",
   "status.agent.mcpSignInRequested": "The MCP server {name} needs a sign-in. Sign in from Marketplace, Apps, {name}.",
   "status.agent.uiBlockClosedByMessage": "Closed by a new message",
+  "status.agent.emailClosedByMessage": "The email was not sent. Closed by a new message.",
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",

@@ -305,6 +305,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "Server MCP {name} meminta Anda masuk. Masuk dari Marketplace > Aplikasi > {name}.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",
+  "status.agent.emailClosedByMessage": "Email tidak dikirim. Ditutup oleh pesan baru.",
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
   "status.agent.vaultUpdated": "Diubah di Brankas: {name}",
   "status.agent.vaultDeleted": "Dihapus dari Brankas: {name}",

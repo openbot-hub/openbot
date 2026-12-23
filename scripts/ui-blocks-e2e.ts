@@ -526,11 +526,16 @@ try {
         { name: "danger button", spec: dangerSpec, admin: ["delete"] },
         { name: "danger card", spec: { ...confirmSpec, danger: true }, admin: ["send"] },
         { name: "second confirmation", spec: ownerOnlySpec, admin: ["yes"] },
-        { name: "Gmail send", spec: plain, confirmed: { actionId: "send", run }, admin: ["send", "send-always"] },
+        {
+          name: "Gmail send",
+          spec: plain,
+          confirmed: { sendsEmail: true, actionId: "send", run },
+          admin: ["send", "send-always"],
+        },
         {
           name: "team mailbox send",
           spec: plain,
-          confirmed: { actionId: "send", members: true, run, alternative },
+          confirmed: { sendsEmail: true, actionId: "send", members: true, run, alternative },
           admin: ["send-always"],
         },
         { name: "quick replies", spec: repliesSpec, admin: [] },

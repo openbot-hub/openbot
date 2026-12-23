@@ -1,5 +1,6 @@
 import type { ConversationQuestionPrompt } from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
+import { sourceText as sourceMessage } from "@openbot/i18n/source";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { View } from "react-native";
@@ -35,6 +36,14 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Check, ChevronLeft, ChevronRight, X } from "@/shared/ui/icons";
+
+function unsentEmailOutcome(
+  uiBlock: ConversationUiBlock | undefined,
+  translate: (text: string) => string,
+): string | undefined {
+  const outcome = uiBlock?.state.outcome;
+  return outcome === sourceMessage("status.agent.emailClosedByMessage") ? translate(outcome) : undefined;
+}
 
 export function ChatQuestionPrompt({
   serverId,
@@ -156,7 +165,7 @@ export function ChatQuestionPrompt({
                   : promptAnswerLabel(prompt.questions[0], resolution, t)
                 : t("mobile.chat.question.answersSent")
               : resolution.status === "cancelled"
-                ? t("mobile.chat.question.formCancelled")
+                ? (unsentEmailOutcome(uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
                 : t("mobile.chat.question.formExpired")}
           </Typography>
         </View>
