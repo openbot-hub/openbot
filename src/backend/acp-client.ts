@@ -966,7 +966,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       modelNotOffered: options.flavor.modelNotOffered,
       loadingRefusalMs: options.flavor.loadingRefusalMs,
       listedModelRefused: options.flavor.listedModelRefused,
-      confirmsUnlistedModel: options.flavor.confirmsUnlistedModel === true,
+      confirmsUnlistedModel: options.flavor.confirmsUnlistedModel,
       modelConfigId: options.flavor.modelConfigId,
       configSetUnsaved: options.flavor.configSetUnsaved,
       configConflict: options.flavor.configConflict,

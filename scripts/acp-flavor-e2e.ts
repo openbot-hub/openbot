@@ -152,7 +152,9 @@ const HERMES_REFUSED_MODELS = {
   "openai-codex:gpt-6.2-luna": "a model that Hermes does not know",
   "openai-codex:gpt-6.2-sol": "a provider whose sign-in expired",
   "openai-codex:gpt-6.2-terra": "a model change that was not confirmed",
+  "custom:removed:qwen": "a model of an endpoint that Hermes no longer has",
 };
+const HERMES_NEVER_ASKED_MODEL = "custom:removed:qwen";
 
 const HERMES_FAILURES = [
   ["context_overflow", "context_too_long"],
@@ -782,9 +784,6 @@ try {
       await runTurn(client, accepted, { model: HERMES_ACCEPTED_MODEL, timeoutMs: 10_000 }),
       await runTurn(client, accepted, { model: HERMES_ACCEPTED_MODEL, timeoutMs: 10_000 }),
     ];
-    const sets = (await readJsonl<{ sessionId: string; value: string }>(log)).filter(
-      ({ sessionId }) => sessionId === accepted,
-    );
     const refusals: HermesUnlistedModel["refusals"] = {};
     for (const model of Object.keys(HERMES_REFUSED_MODELS)) {
       const refused = await startThread(client, { cwd: workspace, model });
@@ -793,6 +792,9 @@ try {
         (error: unknown) => String(error),
       );
     }
+    const allSets = await readJsonl<{ sessionId: string; value: string }>(log);
+    const sets = allSets.filter(({ sessionId }) => sessionId === accepted);
+    const probeSession = allSets.find(({ sessionId }) => sessionId.endsWith("-1"))?.sessionId;
     report.hermesUnlistedModels.push({
       flavor: entry.name,
       ranOn: turns.map(({ reply }) => reply),
@@ -805,6 +807,10 @@ try {
       `${entry.name} Hermes: a model that the session leaves out runs when Hermes accepts it.`,
     );
     assert.equal(sets.length, 1, `${entry.name} Hermes: the next turn does not set the same model again.`);
+    assert.ok(
+      !allSets.some(({ sessionId, value }) => sessionId !== probeSession && value === HERMES_NEVER_ASKED_MODEL),
+      `${entry.name} Hermes: OpenBot does not ask for a model that Hermes would send to its default endpoint.`,
+    );
     for (const [model, reason] of Object.entries(HERMES_REFUSED_MODELS))
       assert.equal(
         refusals[model],

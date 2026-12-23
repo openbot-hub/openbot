@@ -7,7 +7,8 @@ const REFUSALS: Readonly<Record<string, string>> = {
   "openai-codex:gpt-6.2-sol": "provider_reauth_required",
   "openai-codex:gpt-6.2-terra": "model_switch_cancelled",
 };
-const ALL_MODELS = [LISTED, ACCEPTED, ...Object.keys(REFUSALS)];
+const REMOVED_ENDPOINT = "custom:removed:qwen";
+const ALL_MODELS = [LISTED, ACCEPTED, REMOVED_ENDPOINT, ...Object.keys(REFUSALS)];
 const sessions = new Map<string, { listed: readonly string[]; current: string }>();
 
 function configOptions(sessionId: string) {

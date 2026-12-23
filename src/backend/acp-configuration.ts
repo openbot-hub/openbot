@@ -72,7 +72,7 @@ export interface AcpConfigurationOptions {
   modelNotOffered?: ((error: RequestError) => boolean) | undefined;
   loadingRefusalMs?: number | undefined;
   listedModelRefused?: ((error: RequestError) => boolean) | undefined;
-  confirmsUnlistedModel?: boolean;
+  confirmsUnlistedModel?: ((model: string) => boolean) | undefined;
   modelConfigId?: string | undefined;
   configSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   configConflict?: ((error: unknown) => boolean) | undefined;
@@ -431,12 +431,14 @@ export class AcpConfiguration {
           (candidate) =>
             value.startsWith(`${candidate.value}-`) && isReasoningEffort(value.slice(candidate.value.length + 1)),
         );
-      if (notListed && !this.options.modelNotOffered) return yield* this.#modelNotOffered(value, models);
+      const confirmsUnlisted = notListed ? this.options.confirmsUnlistedModel?.(value) : undefined;
+      if (notListed && (!this.options.modelNotOffered || confirmsUnlisted === false))
+        return yield* this.#modelNotOffered(value, models);
       const selected = offered ?? (notListed ? value : undefined);
       if (!selected) continue;
       if (
         this.options.setsConfigOnlyOnChange &&
-        (listed || (notListed && this.options.confirmsUnlistedModel)) &&
+        (listed || confirmsUnlisted) &&
         option.currentValue === selected &&
         !this.#unconfirmedSets.get(thread)?.has(option.id)
       ) {
@@ -513,7 +515,7 @@ export class AcpConfiguration {
       thread.configOptions = response.configOptions;
       const confirmed =
         listsValue(response.configOptions, option.id, selected) ||
-        (this.options.confirmsUnlistedModel === true && selectsValue(response.configOptions, option.id, selected));
+        (confirmsUnlisted === true && selectsValue(response.configOptions, option.id, selected));
       if (notListed && !confirmed) return yield* this.#modelNotOffered(value, models);
       if (category === "model") thread.currentModelId = selected;
     }
