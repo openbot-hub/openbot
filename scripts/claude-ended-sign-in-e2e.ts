@@ -1087,6 +1087,7 @@ async function plansWithTheirOwnList() {
 
 const { apiKeySet, apiKeyClear } = PROVIDERS_ADMIN_ROUTES;
 const NEW_KEY = `${KEY}-new`;
+const LOST_WORK_NOTE = "This background work stopped";
 const keysOf = (turns: readonly TurnLog[]) => turns.map((turn) => turn.key).join();
 const processOf = (text: string) => turnsWith(text).at(-1)?.process;
 
@@ -1171,6 +1172,30 @@ async function keyInUseChangesDuringTurns() {
       keysOf(turnsWith("IDLE-SCRIPT")) === "saved",
       turnsWith("IDLE-SCRIPT"),
     );
+    await service.send(watcher, "BACKGROUND-START-ON-OLD-KEY");
+    endHeld = await service.startHeldTurn(busy, "HELD-DEAD-KEY");
+    await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+    writeFileSync(servedFile, JSON.stringify({ acceptedKey: NEW_KEY }));
+    writeFileSync(refusalFile, KEY_REFUSED);
+    const onDeadKey = await service.send(watcher, "WATCHER-ON-DEAD-KEY");
+    await waitFor("the agent to hear about the work that stopped", () => turnsWith(LOST_WORK_NOTE).length > 0);
+    const recovered = await service.send(watcher, "WATCHER-RECOVERED");
+    pass(
+      "A chat with background work leaves a refused old key after one failed turn, and the agent hears what stopped",
+      onDeadKey.status === "failed" &&
+        keysOf(onDeadKey.turns) === "saved" &&
+        keysOf(turnsWith(LOST_WORK_NOTE)) === "other" &&
+        recovered.status === "completed" &&
+        keysOf(recovered.turns) === "other" &&
+        ownRow(service).state === "connected",
+      { onDeadKey, note: turnsWith(LOST_WORK_NOTE), recovered },
+    );
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await endHeld();
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    await waitFor("Claude to be available on the first key", () => service.claude()?.state === "available");
+
     endHeld = await service.startHeldTurn(idle, "HELD-NEW-REFUSED");
     writeFileSync(refusalFile, KEY_REFUSED);
     await endHeld();
@@ -1315,6 +1340,7 @@ async function keyAccountChangesDuringTurns() {
         backupModels: { automatic: true, order: [{ provider: "claude", model: MODEL }] },
       }),
     );
+    await service.send(keyed, "BACKGROUND-START-WITH-BACKUP");
     await service.startHeldTurn(keyed, "HELD-BACKUP");
     await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
     writeFileSync(servedFile, JSON.stringify({ acceptedKey: KEY }));
@@ -1325,7 +1351,7 @@ async function keyAccountChangesDuringTurns() {
     await rm(refusalFile, { force: true });
     await rm(servedFile, { force: true });
     pass(
-      "After a refusal of the old key, an agent with a backup model stays on the API key account",
+      "After a refusal of the old key, an agent with a backup model and background work stays on the API key account",
       keysOf(turnsWith("HELD-BACKUP")) === "other,saved" && keysOf(stays.turns) === "saved",
       { again: turnsWith("HELD-BACKUP"), stays },
     );

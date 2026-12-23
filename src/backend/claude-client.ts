@@ -4669,6 +4669,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ) {
     const turn = runtime.activeTurn;
     if (!turn) return;
+    let credentialReplaced = false;
     if (processEnds) turn.heldSteers.length = 0;
     else this.#releaseHeldSteers(runtime, false);
     if (runtime.compacting) {
@@ -4729,7 +4730,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           : null;
       const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
       const message = folderMessage ?? turnMessage;
-      const credentialReplaced = (signInFailed || billing) && this.#holdsReplacedApiKey(runtime);
+      credentialReplaced = (signInFailed || billing) && this.#holdsReplacedApiKey(runtime);
       const credentialRefusal =
         signInFailed &&
         !turn.accessDenied &&
@@ -4784,6 +4785,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
     runtime.activeTurn = null;
     runtime.lastCompletedTurnId = status === "completed" ? turn.id : null;
+    if (credentialReplaced && runtime.config.persistSession && !processEnds) {
+      const lost = lostBackgroundWork(runtime);
+      if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost });
+      queryLogger.info("Closed a Claude query whose replaced API key was refused.", {
+        threadId: runtime.id,
+        backgroundTasks: runtime.backgroundTasks,
+      });
+      yield* this.#threads.releaseNow(runtime);
+      return;
+    }
     if (runtime.unreadSteers.size > 0) this.#threads.awaitOwnTurn(runtime);
     else yield* this.#threads.markIdle(runtime);
   });
