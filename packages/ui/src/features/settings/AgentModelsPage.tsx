@@ -224,8 +224,6 @@ function ChangeDialog(props: {
     const count = split().changing.length;
     return count === 0 ? t("common.close") : t("settings.agentModels.change", { count });
   };
-  const [mount, setMount] = createSignal<HTMLElement>();
-  let rows: HTMLElement | undefined;
   const model = () => modelOptionOf(props.catalog, props.target.provider, props.target.model);
   const efforts = createMemo<AgentBulkEffort[]>(() => {
     const choices = effortChoices(model());
@@ -250,7 +248,7 @@ function ChangeDialog(props: {
       onCancel={() => props.onCancel()}
       onConfirm={() => props.onConfirm(split().changing)}
     >
-      <ItemGroup ref={(element) => (rows = element)} class="settings-modal-card agent-settings-runtime-rows">
+      <ItemGroup class="settings-modal-card agent-settings-runtime-rows">
         <ProviderModelPicker
           variant="field"
           portalClass="agent-models-picker"
@@ -268,9 +266,6 @@ function ChangeDialog(props: {
             options={efforts()}
             optionTextValue={effortName}
             value={props.target.reasoningEffort}
-            onOpenChange={(open) => {
-              if (open) setMount(rows?.closest<HTMLElement>(".ui-confirm-dialog") ?? undefined);
-            }}
             onChange={(reasoningEffort) => {
               if (reasoningEffort && reasoningEffort !== props.target.reasoningEffort)
                 props.onTargetChange({ ...props.target, reasoningEffort });
@@ -283,7 +278,7 @@ function ChangeDialog(props: {
                 {(state) => effortName(state.selectedOption() ?? props.target.reasoningEffort)}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent mount={mount()} />
+            <SelectContent class="agent-models-effort-menu" data-kb-top-layer="" />
           </Select>
         </Show>
       </ItemGroup>
