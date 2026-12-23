@@ -129,17 +129,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Um quiz sobre dinossauros",
   "app.gameStudio.starters": "Ou comece com um destes",
   "app.gameStudio.fox": "Salto da raposa",
-  "app.gameStudio.foxIdea":
-    "Crie um jogo em pixel art em que uma raposa pula entre ilhas flutuantes para coletar 5 moedas de ouro.",
+  "app.gameStudio.foxHat": "Coloque um chapéu na raposa",
+  "app.gameStudio.foxSnow": "Faça nevar",
   "app.gameStudio.race": "Corrida ao pôr do sol",
-  "app.gameStudio.raceIdea":
-    "Dirija um carro vermelho por uma estrada costeira em 3D ao pôr do sol. Colete 5 raios para acelerar.",
+  "app.gameStudio.raceNight": "Deixe de noite",
+  "app.gameStudio.raceCar": "Troque por um carro mais rápido",
   "app.gameStudio.rocket": "Timer Foguete",
-  "app.gameStudio.rocketIdea":
-    "Crie um timer. Um foguete voa até um planeta roxo enquanto o tempo passa, e as estrelas se acendem no final.",
+  "app.gameStudio.rocketPlanet": "Adicione um planeta novo",
+  "app.gameStudio.rocketHomework": "Transforme em um timer para o dever de casa",
   "app.gameStudio.farm": "Quiz da Fazenda",
-  "app.gameStudio.farmIdea":
-    "Crie um quiz para crianças sobre animais da fazenda, com 5 perguntas, imagens grandes e sons engraçados.",
+  "app.gameStudio.farmAnimals": "Adicione mais animais",
+  "app.gameStudio.farmNumbers": "Transforme em um quiz de contar",
+  "app.gameStudio.starterReady": "Este app agora é seu. Experimente e depois me diga o que mudar.",
   "app.gameStudio.failed": "Não foi possível iniciar o app. Tente novamente.",
   "app.gameStudio.play": "Abrir",
   "app.gameStudio.restart": "Reiniciar",

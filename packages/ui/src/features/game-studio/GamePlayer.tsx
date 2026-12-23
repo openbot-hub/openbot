@@ -180,6 +180,7 @@ export function GamePlayer(props: {
             <ChatVisual
               title={props.name}
               fill
+              standalone
               fullscreenRef={(enter) => (enterFullscreen = enter)}
               focusOnLoad={() => document.activeElement === document.body}
               remoteContent

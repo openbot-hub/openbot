@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { STUDIO_STARTER_APPS, type StudioStarter, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord as isRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -15,6 +16,7 @@ import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-proto
 import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import {
@@ -26,6 +28,7 @@ import {
   decodeTeamProtocolV10WebRtcHttpRequest,
   encodeTeamProtocolV10WebRtcHttpRequest,
 } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
+import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { plugin } from "bun";
@@ -35,6 +38,7 @@ import type { AgentService as AgentServiceType } from "../src/backend/agent-serv
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
 import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
@@ -425,6 +429,50 @@ async function sentFor(agentId: string, marker: string): Promise<{ messages: num
   };
 }
 
+async function createStarter(token: string, starter: StudioStarter) {
+  const request = {
+    token,
+    protocol: TEAM_PROTOCOL_V10,
+    body: {
+      name: starter.app,
+      description: GAME_STUDIO_PROMPT,
+      avatarSeed: starter.app,
+      avatarHue: null,
+      initialMessage: `starter-marker ${starter.app}`,
+      firstRequest: true,
+      operationId: crypto.randomUUID(),
+      starter,
+    },
+  } as const;
+  const answers = [
+    await call("POST", TEAM_API_ROUTES.agents.all, request),
+    await call("POST", TEAM_API_ROUTES.agents.all, request),
+  ];
+  for (const answer of answers) assert.equal(answer.status, 201, JSON.stringify(answer.body));
+  const ids = new Set(answers.map((answer) => (isRecord(answer.body) ? answer.body.id : null)));
+  assert.equal(ids.size, 1, "A retry made a second app.");
+  const agent = current()
+    .agents.listAgents()
+    .find((item) => ids.has(item.id));
+  assert.ok(agent);
+  const page = await readFile(join(agent.workspacePath, WEB_GAME_FILE), "utf8");
+  assert.ok(page.includes(`<html lang="${starter.language}" dir="${localeDirection(starter.language)}">`));
+  const words = /<script id="words" type="application\/json">([\s\S]*?)<\/script>/u.exec(page)?.[1];
+  const values = Object.values(JSON.parse(words ?? "{}"));
+  assert.ok(values.length > 5 && values.every((value) => typeof value === "string" && value.length > 0));
+  const conversation = await runCauseEffect(current().agents.readConversation(agent.id));
+  assert.equal(conversation.messages.length, 0, "The app has a message that the person did not send.");
+  assert.equal(conversation.activeTurnId, null);
+  const history = await call("POST", STUDIO_HISTORY_ROUTE, {
+    token,
+    protocol: TEAM_PROTOCOL_V10,
+    body: { kind: "list", agentId: agent.id },
+  });
+  assert.ok(isRecord(history.body) && Array.isArray(history.body.items), JSON.stringify(history));
+  assert.equal(history.body.items.length, 1, "The app has no first version to go back to.");
+  return { app: starter.app, language: starter.language, bytes: page.length, words: values.length };
+}
+
 try {
   host = await startHost();
   const ownerToken = await login(OWNER);
@@ -667,6 +715,16 @@ try {
     return { newAgents: 1, messages: 0, unread: 0, turns: 0, firstMessage: first };
   });
 
+  await step("each App Studio starter opens as a finished app in the language of the person", async () => {
+    const token = await login(OWNER);
+    const languages = ["en", "ar", "de", "zh-Hant"] as const;
+    const opened = [];
+    for (const [index, app] of STUDIO_STARTER_APPS.entries())
+      opened.push(await createStarter(token, { app, language: languages[index] ?? "en" }));
+    assert.equal(turns().filter((turn) => turn.text.includes("starter-marker")).length, 0, "A starter ran a turn.");
+    return opened;
+  });
+
   await step(
     "the host refuses a new agent at the agent limit of the server, and allows it above the limit",
     async () => {
@@ -727,6 +785,14 @@ try {
       assert.equal(agentIds().length, 0, "The refused create left an agent.");
       return refused;
     });
+
+  await step("a starter opens while no AI is connected", async () => {
+    await stopHost();
+    await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+    await writeFile(fakeState, "signed-out");
+    host = await startHost(join(root, "user-data-starter"));
+    return createStarter(await login(OWNER), { app: "rocket", language: "pl" });
+  });
 
   await step("a signed-out provider keeps its own catalog instruction", async () => {
     const instruction = sourceText("error.provider.deepseekSignIn");

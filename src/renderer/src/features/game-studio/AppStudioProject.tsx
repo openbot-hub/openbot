@@ -242,6 +242,7 @@ export function AppStudioProject(
       messages={chat()}
       loaded={!!messages.page()}
       hasGame={props.hasGame}
+      starter={draft.state.starters[id]}
       failed={messages.failed()}
       hasOlder={!!messages.page()?.pageInfo.olderCursor}
       loadingOlder={messages.loadingOlder()}
@@ -310,7 +311,7 @@ export function AppStudioProject(
               started={messages.started()}
               onTesting={setTesting}
               onGameFound={props.onGameFound}
-              playRequested={props.active && draft.state.playId === id}
+              playRequested={props.active && draft.state.play?.id === id ? draft.state.play : undefined}
               onPlayRequested={draft.finishPlayRequest}
               canSend={canSend()}
               onAsk={(request) => void ask(request)}

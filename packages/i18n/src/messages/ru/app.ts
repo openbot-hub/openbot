@@ -136,17 +136,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Викторина про динозавров",
   "app.gameStudio.starters": "Или начни с одного из этих",
   "app.gameStudio.fox": "Прыжки лисы",
-  "app.gameStudio.foxIdea":
-    "Сделай пиксельную игру, где лиса прыгает между парящими островами и собирает 5 золотых монет.",
+  "app.gameStudio.foxHat": "Надень на лису шляпу",
+  "app.gameStudio.foxSnow": "Пусть идёт снег",
   "app.gameStudio.race": "Гонка на закате",
-  "app.gameStudio.raceIdea":
-    "Сделай гонку в 3D. Веди красную машину вдоль берега на закате и собери 5 молний, чтобы ускориться.",
+  "app.gameStudio.raceNight": "Сделай ночь",
+  "app.gameStudio.raceCar": "Дай мне машину побыстрее",
   "app.gameStudio.rocket": "Ракета-таймер",
-  "app.gameStudio.rocketIdea":
-    "Сделай таймер. Пока идёт время, ракета летит к фиолетовой планете, а в конце загораются звёзды.",
+  "app.gameStudio.rocketPlanet": "Добавь новую планету",
+  "app.gameStudio.rocketHomework": "Сделай таймер для домашних заданий",
   "app.gameStudio.farm": "Викторина на ферме",
-  "app.gameStudio.farmIdea":
-    "Сделай викторину для детей про животных на ферме: 5 вопросов, большие картинки и смешные звуки.",
+  "app.gameStudio.farmAnimals": "Добавь больше животных",
+  "app.gameStudio.farmNumbers": "Сделай викторину на счёт",
+  "app.gameStudio.starterReady": "Теперь это приложение ваше. Попробуйте его и скажите, что изменить.",
   "app.gameStudio.failed": "Не удалось запустить приложение. Попробуй ещё раз.",
   "app.gameStudio.play": "Открыть",
   "app.gameStudio.restart": "Сначала",

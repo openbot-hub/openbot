@@ -1,9 +1,16 @@
-import { GAME_STUDIO_PROFILE, type StudioVersion, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import {
+  GAME_STUDIO_PROFILE,
+  type StudioStarterApp,
+  type StudioVersion,
+  WEB_GAME_FILE,
+} from "@openbot/contracts/game-studio";
 import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationSubagent,
   conversationSubagentsText,
+  type FilePreview,
   type ServerSummary,
+  type WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_FIRST_REQUEST_CAPABILITY,
@@ -13,10 +20,15 @@ import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/stud
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
-import pixelGames from "@openbot/ui/features/game-studio/pixel-games.webp?inline";
+import rocketPicture from "@openbot/ui/features/game-studio/starter-rocket.webp?inline";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { studioStarterPage } from "../../backend/agent/studio-starter-page";
+import farmPage from "../../backend/agent/studio-starters/farm.html?raw";
+import foxPage from "../../backend/agent/studio-starters/fox.html?raw";
+import racerPage from "../../backend/agent/studio-starters/racer.html?raw";
+import rocketPage from "../../backend/agent/studio-starters/rocket.html?raw";
 import { App } from "../src/App";
 import { skipStartupSplash } from "../src/AppView";
 import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
@@ -24,12 +36,18 @@ import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { requireFixture, STORY_AGENT_SUMMARIES, STORY_SERVERS, STORY_SNAPSHOTS } from "./fixtures";
 
 const rocketId = "project-1";
+const STARTER_PAGES: Readonly<Record<StudioStarterApp, string>> = {
+  farm: farmPage,
+  fox: foxPage,
+  racer: racerPage,
+  rocket: rocketPage,
+};
 
 function starChaser(limit: number) {
   return `<!doctype html>
 <style>
   body { margin: 0; overflow: hidden; font: bold 5vmin system-ui; color: white; }
-  body::before { content: ""; position: fixed; inset: 0; background: midnightblue url("${pixelGames}") left bottom / 100% 201%; filter: ${limit === 3 ? "grayscale(1)" : "none"}; }
+  body::before { content: ""; position: fixed; inset: 0; background: midnightblue url("${rocketPicture}") center / cover; filter: ${limit === 3 ? "grayscale(1)" : "none"}; }
   output { position: absolute; inset: 4% auto auto 3%; padding: 1vmin 4vmin; background: rgb(0 0 42 / 80%); border-radius: 6vmin; }
   button { position: absolute; translate: -50% -50%; border: 0; background: transparent; color: gold; font: bold 16vmin system-ui; cursor: pointer; text-shadow: 0 0 1vmin midnightblue; }
 </style>
@@ -51,13 +69,49 @@ function starChaser(limit: number) {
 </script>`;
 }
 
+function webGameFolder(size: number, modifiedAt: number): WorkspaceDirectory {
+  return {
+    name: currentText().t("files.agent.workspace"),
+    root: ".",
+    path: ".",
+    parentPath: null,
+    truncated: false,
+    entries: [{ kind: "file", name: WEB_GAME_FILE, path: WEB_GAME_FILE, size, modifiedAt }],
+  };
+}
+
+function webGamePreview(html: string): FilePreview {
+  const bytes = new TextEncoder().encode(html);
+  return { name: WEB_GAME_FILE, size: bytes.length, bytes, mimeType: "text/html", previewKind: "text" };
+}
+
+function serveStarters({ agent }: ReturnType<typeof createMockOpenBot>["api"]) {
+  const { createAgent, previewWorkspaceFile, listWorkspaceDirectory } = agent;
+  const opened = new Map<string, { file: FilePreview; openedAt: number }>();
+  agent.createAgent = async (input, serverId) => {
+    const created = await createAgent(input, serverId);
+    const { starter } = input;
+    if (starter) {
+      const file = webGamePreview(studioStarterPage(STARTER_PAGES[starter.app], starter));
+      opened.set(created.id, { file, openedAt: Date.now() });
+    }
+    return created;
+  };
+  agent.listWorkspaceDirectory = async (input, serverId) => {
+    const app = opened.get(input.agentId);
+    return app ? webGameFolder(app.file.size, app.openedAt) : listWorkspaceDirectory(input, serverId);
+  };
+  agent.previewWorkspaceFile = async (input, serverId) =>
+    opened.get(input.agentId)?.file ?? previewWorkspaceFile(input, serverId);
+}
+
 function createStudioMock(options?: MockOpenBotOptions) {
   const mock = createMockOpenBot(options);
+  serveStarters(mock.api);
   if (!options?.agents?.some((project) => project.id === rocketId)) return mock;
   const { agent, gameStudio } = mock.api;
   const { previewWorkspaceFile, listWorkspaceDirectory } = agent;
   const { history } = gameStudio;
-  const { t } = currentText();
   const id = (number: number) => String(number).padStart(40, "0");
   const savedAt = Date.now();
   const versions: StudioVersion[] = [
@@ -69,32 +123,13 @@ function createStudioMock(options?: MockOpenBotOptions) {
     [id(2), starChaser(5)],
   ]);
   const current = () => requireFixture(versions[0], "Current version");
-  const file = () => {
-    const bytes = new TextEncoder().encode(requireFixture(games.get(current().id), "Game"));
-    return { name: WEB_GAME_FILE, size: bytes.length, bytes };
-  };
-  agent.listWorkspaceDirectory = async (input, serverId) => {
-    if (input.agentId !== rocketId) return listWorkspaceDirectory(input, serverId);
-    const entry = (name: string, size: number) => ({
-      kind: "file" as const,
-      name,
-      path: name,
-      size,
-      modifiedAt: current().savedAt,
-    });
-    return {
-      name: t("files.agent.workspace"),
-      root: ".",
-      path: ".",
-      parentPath: null,
-      truncated: false,
-      entries: [entry(WEB_GAME_FILE, file().size)],
-    };
-  };
+  const file = () => webGamePreview(requireFixture(games.get(current().id), "Game"));
+  agent.listWorkspaceDirectory = async (input, serverId) =>
+    input.agentId === rocketId
+      ? webGameFolder(file().size, current().savedAt)
+      : listWorkspaceDirectory(input, serverId);
   agent.previewWorkspaceFile = async (input, serverId) =>
-    input.agentId === rocketId && input.path === WEB_GAME_FILE
-      ? { ...file(), mimeType: "text/html", previewKind: "text" }
-      : previewWorkspaceFile(input, serverId);
+    input.agentId === rocketId && input.path === WEB_GAME_FILE ? file() : previewWorkspaceFile(input, serverId);
   gameStudio.history = async (input, serverId) => {
     if (input.agentId !== rocketId) return history(input, serverId);
     if (input.kind === "list")
@@ -156,7 +191,7 @@ function savedProjects(): MockOpenBotOptions {
           {
             id: "rocket-request",
             author: "user",
-            text: t("app.gameStudio.rocketIdea"),
+            text: t("app.gameStudio.rocketHomework"),
             status: "completed",
             createdAt: new Date().toISOString(),
           },

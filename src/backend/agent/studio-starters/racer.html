@@ -1,0 +1,1401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title></title>
+<style>
+:root {
+	color-scheme: light;
+	--cream: #fff4df;
+	--ink: #43231d;
+	--gold: #ffc14d;
+	--glass: #432018a3;
+	--spring: cubic-bezier(0.2, 1.5, 0.4, 1);
+	--gap: clamp(10px, 2.2vmin, 22px);
+	--foot: calc(var(--gap) + env(safe-area-inset-bottom));
+	--round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+	margin: 0;
+	background: #f4ac6c;
+	font: 700 16px/1.25 var(--round);
+	color: var(--cream);
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+	touch-action: none;
+}
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+svg { display: block; width: 100%; height: 100%; }
+.icon { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; pointer-events: auto; transition: 0.14s ease; }
+button:hover { filter: brightness(1.1); transform: scale(1.03); }
+button:active { transform: scale(0.94); }
+button:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+.chip { background: var(--glass); border-radius: 20px; box-shadow: inset 0 1px 0 #ffeccd47, 0 6px 18px #43201838; }
+.top-bar { position: absolute; inset: var(--gap) var(--gap) auto; display: flex; align-items: center; gap: var(--gap); }
+#position { direction: ltr; padding: 6px 16px 8px; font: 900 clamp(17px, 2.8vmin, 24px)/1 var(--round); white-space: nowrap; }
+#placeNow { display: inline-block; min-width: 0.65em; text-align: center; font-size: 2.15em; }
+#placeTotal { opacity: 0.8; }
+
+#trackBar { position: relative; flex: 1; height: 14px; max-width: 620px; margin-inline: auto; direction: ltr; }
+#trackFill { position: absolute; inset: 3px auto 3px 3px; border-radius: 9px; background: linear-gradient(90deg, #ff9b3d, var(--gold)); }
+#trackBar i { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--cream); transform: translate(-50%, -50%); }
+#trackBar i:last-child { width: 23px; height: 23px; border-width: 3px; }
+#trackBar svg { position: absolute; right: -6px; bottom: 5px; width: 24px; height: 28px; }
+
+#sound { width: 52px; height: 52px; flex: none; padding: 13px; margin-inline-start: auto; border-radius: 50%; }
+#sound[aria-pressed="false"] .waves, #sound[aria-pressed="true"] .cross { display: none; }
+
+#speed { position: absolute; left: var(--gap); bottom: var(--foot); padding: 8px 18px 10px; font-size: clamp(14px, 2.2vmin, 19px); white-space: nowrap; }
+#speed b { display: inline-block; min-width: 1.75em; text-align: end; font: 900 2.3em/1 var(--round); font-variant-numeric: tabular-nums; }
+.boosting #speed b { color: var(--gold); }
+
+#boost { position: absolute; right: var(--gap); bottom: var(--foot); width: clamp(84px, 13vmin, 112px); aspect-ratio: 1; padding: 0; border-radius: 50%; touch-action: none; }
+#boost circle { fill: none; stroke-width: 9; stroke: #fff4df38; }
+#boost #charge { stroke: #2fd0c0; stroke-dasharray: 1; }
+#bolt { fill: #fff; opacity: 0.4; }
+#boost.ready { box-shadow: 0 0 0 4px #2fd0c040, 0 6px 22px #146e6e73; }
+.ready #bolt { opacity: 1; }
+
+.steer { position: absolute; bottom: 30%; width: 62px; height: 62px; padding: 15px; display: none; opacity: 0.6; }
+#steerLeft { left: var(--gap); }
+#steerRight { right: var(--gap); }
+.steer.held { opacity: 1; transform: scale(1.16); }
+.touch:is([data-phase="count"], [data-phase="race"]) .steer { display: block; }
+:is([data-phase="menu"], [data-phase="result"]) .gauge { display: none; }
+
+#countdown { position: absolute; inset: 12% 0 auto; text-align: center; font: 900 clamp(90px, 25vmin, 210px)/1 var(--round); color: #fff; text-shadow: 0 5px 0 #c24a22, 0 14px 34px #5c221080; }
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; text-align: center; padding: var(--gap); }
+[data-phase="menu"] #startScreen, [data-phase="result"] #resultScreen { display: flex; }
+#startScreen { padding-top: clamp(10px, 5.5vh, 70px); }
+h1 {
+	font: 900 min(124px, 13vh, 11.5vw, calc(150vw / var(--longest-word)))/1 var(--round);
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+	color: #fffaf0;
+	text-shadow: 0 3px 0 #e8792f, 0 6px 0 #b9441f, 0 16px 36px #6e2a1073;
+}
+[dir="rtl"] h1 { letter-spacing: 0; }
+[dir="rtl"] kbd + kbd { order: -1; }
+#goal { margin: clamp(8px, 2.2vh, 20px) 0 clamp(10px, 2.6vh, 24px); max-width: 620px; font-size: clamp(16px, 2.7vmin, 24px); text-wrap: balance; text-shadow: 0 1px 3px #5c2210, 0 2px 14px #5c2210; }
+.main-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	max-width: 100%;
+	padding: clamp(10px, 2vh, 18px) clamp(30px, 6vmin, 52px);
+	border-radius: 99px;
+	font: 900 clamp(22px, 4vmin, 34px)/1.1 var(--round);
+	color: #fff;
+	background: linear-gradient(#f4513a, #d62c27);
+	box-shadow: 0 6px 0 #97191b, 0 16px 30px #5c181066, inset 0 2px 0 #ffdcbe99;
+}
+.main-button:active { transform: translateY(5px); box-shadow: 0 1px 0 #97191b; }
+.main-button svg { width: 0.85em; height: 0.85em; flex: none; }
+
+.controls { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px clamp(14px, 3vmin, 30px); padding: 10px 20px; font-size: clamp(14px, 2vmin, 17px); }
+.controls > div { display: flex; align-items: center; gap: 6px; }
+kbd { width: 32px; height: 32px; padding: 8px; margin-bottom: 3px; border-radius: 9px; color: var(--ink); background: var(--cream); box-shadow: 0 3px 0 #d3ab83; }
+kbd.wide { width: 60px; }
+.touch .for-keys, .for-touch { display: none !important; }
+.touch .for-touch { display: flex !important; }
+
+#resultScreen { justify-content: center; }
+#card {
+	display: grid;
+	justify-items: center;
+	gap: clamp(6px, 1.4vh, 14px);
+	width: min(500px, 100%);
+	padding: clamp(14px, 3vmin, 30px);
+	color: var(--ink);
+	background: linear-gradient(#fffaf0, #ffe9c8);
+	border-radius: 34px;
+	box-shadow: inset 0 0 0 4px #fff, 0 10px 0 #974b23bf, 0 30px 60px #5c221073;
+	animation: arrive 0.6s var(--spring) both;
+}
+#award { width: clamp(110px, 24vmin, 190px); height: auto; fill: var(--metal); animation: arrive 0.8s 0.25s var(--spring) both; }
+#award .dark { fill: var(--metal-dark); }
+#award .light { fill: var(--metal-light); }
+#rays, .handles { fill: none; stroke: var(--metal-dark); stroke-width: 6; stroke-linecap: round; }
+#award text { font: 900 34px var(--round); text-anchor: middle; fill: #fffaf0; stroke: var(--metal-dark); stroke-width: 5; paint-order: stroke; }
+@keyframes arrive { from { transform: translateY(40px) scale(0.6); opacity: 0; } }
+h2 { font: 900 clamp(28px, 5.6vmin, 46px)/1.05 var(--round); }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; font-size: clamp(15px, 2.3vmin, 19px); }
+.facts p { padding: 7px 15px; border-radius: 99px; background: #d6783029; }
+#again { margin: 4px 0 6px; }
+
+#curtain { position: absolute; inset: 0; background: #ffdca8; opacity: 0; }
+
+@media (max-width: 600px) {
+	#startScreen { padding-top: 78px; }
+}
+@media (max-height: 480px) {
+	#card { width: min(600px, 100%); grid-template-columns: auto 1fr; column-gap: 24px; text-align: start; justify-items: start; }
+	#award { grid-row: 1 / 4; align-self: center; width: 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	* { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+}
+</style>
+</head>
+<body>
+<script id="words" type="application/json">{}</script>
+
+<canvas id="view" role="img"></canvas>
+
+<div id="hud">
+	<div class="top-bar">
+		<div class="chip gauge" id="position"><b id="placeNow"></b><span id="placeTotal"></span></div>
+		<div class="chip gauge" id="trackBar">
+			<div id="trackFill"></div>
+			<svg aria-hidden="true" viewBox="0 0 24 28"><path d="M5 3h17v13H5z" fill="#fff4df"/><path d="M5 3h6v6.5H5zm11 0h6v6.5h-6zM11 9.5h5V16h-5z" fill="#43231d"/><path d="M3 2v25" stroke="#fff4df" stroke-width="3" stroke-linecap="round"/></svg>
+		</div>
+		<button class="chip" id="sound" type="button" aria-pressed="true">
+			<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6m2.8-8.7a8 8 0 0 1 0 11.4"/><path class="cross" d="M16 9.5l5 5m0-5l-5 5"/></svg>
+		</button>
+	</div>
+
+	<div class="chip gauge" id="speed"></div>
+	<div class="chip steer" id="steerLeft"><svg aria-hidden="true" class="icon" viewBox="0 0 16 16"><path d="M10.5 3l-5 5 5 5"/></svg></div>
+	<div class="chip steer" id="steerRight"><svg aria-hidden="true" class="icon" viewBox="0 0 16 16"><path d="M5.5 3l5 5-5 5"/></svg></div>
+	<button class="chip gauge" id="boost" type="button" tabindex="-1">
+		<svg aria-hidden="true" viewBox="0 0 100 100"><g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r="41"/><circle id="charge" cx="50" cy="50" r="41" pathLength="1"/></g><path id="bolt" d="M56 20L31 55h15l-4 26 27-37H53z"/></svg>
+	</button>
+	<div id="countdown" aria-live="assertive"></div>
+
+	<section class="screen" id="startScreen">
+		<h1 id="title">Sunset Racer</h1>
+		<p id="goal"></p>
+		<button class="main-button" id="play" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 3l11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg><span id="playLabel"></span></button>
+		<div class="controls chip">
+			<div>
+				<kbd><svg aria-hidden="true" class="icon" viewBox="0 0 16 16"><path d="M13 8H3m4-4L3 8l4 4"/></svg></kbd>
+				<kbd><svg aria-hidden="true" class="icon" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd>
+				<span id="steerLabel"></span>
+			</div>
+			<div>
+				<kbd class="for-keys wide"><svg aria-hidden="true" class="icon" viewBox="0 0 34 16"><path d="M3 6v5h28V6"/></svg></kbd>
+				<kbd class="for-touch"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M10 0L3 9h4l-1 7 7-9H9z" fill="currentColor"/></svg></kbd>
+				<span id="boostLabel"></span>
+			</div>
+			<div class="for-keys">
+				<kbd><svg aria-hidden="true" class="icon" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg></kbd>
+				<span id="brakeLabel"></span>
+			</div>
+		</div>
+	</section>
+
+	<section class="screen" id="resultScreen">
+		<div id="card">
+			<svg aria-hidden="true" id="award" viewBox="0 0 120 120">
+				<path id="rays" d="M60 3v7M16 20l5 5m83-5l-5 5M4 58h7m98 0h7"/>
+				<path class="handles" d="M33 30H18c-2 18 6 30 22 32m47-32h15c2 18-6 30-22 32"/>
+				<path class="dark" d="M52 72h16l4 22H48z"/>
+				<path d="M30 20h60c1 30-6 52-30 55C36 72 29 50 30 20z"/>
+				<path class="dark" d="M72 20h18c1 30-6 52-30 55 12-10 14-32 12-55z"/>
+				<path class="light" d="M36 30q0 18 8 30l4-3q-6-10-6-27z"/>
+				<rect class="light" x="27" y="15" width="66" height="10" rx="5"/>
+				<rect x="37" y="92" width="46" height="18" rx="6" fill="#6b3324"/><rect x="48" y="97" width="24" height="7" rx="3"/>
+				<text id="awardNumber" x="60" y="60"></text>
+			</svg>
+			<h2 id="resultTitle">…</h2>
+			<div class="facts"><p id="resultPlace"></p><p id="resultTime"></p></div>
+			<button class="main-button" id="again" type="button"></button>
+		</div>
+	</section>
+	<div id="curtain"></div>
+</div>
+
+<script>
+"use strict";
+
+const WORDS = JSON.parse(document.getElementById("words").textContent);
+
+const SPEED = { cruise: 58, boost: 84, brake: 18, grass: 30, parade: 36 };
+const GRIP = { accelerate: 17, boost: 42, coast: 15, brake: 42, sideways: 12.5, steerRate: 7, curvePush: 46 };
+const NITRO = { start: 0.67, cost: 0.33, seconds: 1.5, refillPerSecond: 0.055, pickup: 0.16 };
+const ROAD = { segment: 4, half: 7, rumble: 0.75, rail: -9.6, leftLimit: -8.4, rightLimit: 10.2, drawSegments: 150, pickupRows: 17 };
+const CAMERA = { distance: 6, near: 1.1, horizon: 0.44, zoom: 0.8, follow: 0.86 };
+const START_Z = -46;
+const MENU_Z = 1240;
+const COUNT_SECONDS = 0.9;
+const STEP = 1 / 120;
+
+const RIVALS = [
+	{ paint: ["#ffdf74", "#f3ab22", "#a3600f"], lead: 34, release: 0.07, lane: 2.6 },
+	{ paint: ["#6fdccb", "#1d9c98", "#0d5560"], lead: 68, release: 0.25, lane: -2.8 },
+	{ paint: ["#fffaf0", "#eadcc4", "#a18470"], lead: 100, release: 0.45, lane: 3.4 },
+	{ paint: ["#7fb4ea", "#2e66b4", "#1b3468"], lead: 130, release: 0.67, lane: -1.4 },
+	{ paint: ["#bfd56a", "#6c9a34", "#35561f"], lead: 160, release: 0.88, lane: 1.6 },
+];
+const RIVAL_SPEED = { min: 48, chase: 66, escape: 80, accelerate: 19 };
+
+const ROAD_PLAN = [
+	[70, 0, 0], [80, 0.036, 6], [70, -0.05, 9], [60, 0, -13], [100, 0.058, 0],
+	[60, 0, 14], [90, -0.06, -9], [60, 0.032, -10], [90, -0.045, 13], [70, 0, 8],
+	[100, 0.062, -16], [80, -0.055, 7], [70, 0, -9],
+].map(([length, curve, climb]) => ({ length, curve, climb }));
+const ZONES = [
+	{ until: 0.3, trees: ["palm", "tallPalm"], houses: 0.1 },
+	{ until: 0.56, trees: ["pine", "pine", "cypress"], houses: 0.05 },
+	{ until: 0.8, trees: ["cypress", "palm", "pine"], houses: 0.6 },
+	{ until: 1, trees: ["tallPalm", "palm"], houses: 0.12 },
+];
+const PLANTS = ["bush", "bush", "rock"];
+
+const HAZE = "#f8c08a";
+const HAZE_STEPS = 32;
+const SHADOW = "rgba(58,28,38,0.27)";
+const COLORS = {
+	road: ["#74645e", "#6f5f5a"],
+	sheen: ["#786760", "#857167", "#9a7d6b", "#b28e73", "#bf997a", "#b28e73", "#9a7d6b", "#857167", "#786760"],
+	rumble: ["#d8402e", "#fbe9cf"],
+	line: "#fff0d6",
+	sand: ["#dfb273", "#d8a968"],
+	verge: ["#b59a45", "#ab9040"],
+	banks: [["#a8953f", "#9f8c3a"], ["#a3923f", "#99883a"], ["#8f8a3e", "#888339"], ["#747a3c", "#6f7539"]],
+	sky: ["#5c86a6", "#8aa5ad", "#dbba98", "#f9c380", "#ffd894"],
+	sea: ["#fbcf8f", "#b9ac92", "#6ba09c", "#4f8f92", "#397c86", "#256a78"],
+	confetti: ["#e2382b", "#ffc14d", "#2fd0c0", "#fff4df", "#2e66b4", "#ef7d9a"],
+};
+const METALS = [["#ffc233", "#d9861f", "#ffe9a4"], ["#c9ced2", "#83868f", "#f2f5f5"], ["#d99058", "#95532f", "#f3c49a"], ["#4fb9b0", "#1f716f", "#a8e4da"]];
+const BANK_LINE = [[10.4, 0], [19, 0.24], [42, 0.64], [110, 1], [1700, 1.08]];
+const HILLS = [
+	{ parallax: 0.24, tall: 0.18, seed: 3, start: 0.42, colors: ["#dfa78c", "#f5c390"] },
+	{ parallax: 0.34, tall: 0.1, seed: 5, start: 0.6, colors: ["#c08a75", "#e4ab7e"] },
+];
+const SUN_PLACE = 0.4;
+
+const SPRITES = {
+	palm: [9.6, 9.2, () => paintPalm(6, 0.9, 2)],
+	tallPalm: [10, 12, () => paintPalm(8.7, -1.2, 9)],
+	pine: [7.6, 7.6, paintPine],
+	cypress: [2.8, 7.8, paintCypress],
+	bush: [2.8, 1.6, paintBush],
+	rock: [2.6, 1.3, paintRock],
+	house: [9.4, 7.2, paintHouse],
+	arrows: [2.8, 2.9, paintArrows],
+	crowd: [8.6, 3, paintCrowd],
+	charge: [1.5, 1.5, paintCharge],
+};
+const SPRITE_LEVELS = [[0, 100], [16, 64], [34, 36], [60, 22], [95, 14], [140, 10], [210, 7], [320, 5], [450, 4]];
+
+const { PI, abs, atan2, ceil, cos, exp, floor, max, min, round, sin } = Math;
+const byId = id => document.getElementById(id);
+const canvas = byId("view");
+const ctx = canvas.getContext("2d", { alpha: false });
+let pen = ctx;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const clamp = (value, low, high) => min(high, max(low, value));
+const mix = (from, to, amount) => from + (to - from) * amount;
+const smooth = amount => amount * amount * (3 - 2 * amount);
+const approach = (value, target, step) => value + clamp(target - value, -step, step);
+const vary = range => (Math.random() - 0.5) * 2 * range;
+
+function createRandom(seed) {
+	let state = seed * 7919;
+	const random = (low = 0, high = 1) => {
+		state = (state * 48271) % 2147483647;
+		return low + (state / 2147483647) * (high - low);
+	};
+	random.pick = options => options[floor(random(0, options.length))];
+	return random;
+}
+
+const channels = hex => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
+const shadeTables = new Map();
+let haze = 0;
+function ink(color) {
+	if (!haze || color[0] !== "#") return color;
+	if (!shadeTables.has(color)) {
+		const to = channels(HAZE);
+		shadeTables.set(color, Array.from({ length: HAZE_STEPS + 1 }, (_, step) =>
+			`rgb(${channels(color).map((part, i) => round(mix(part, to[i], step / HAZE_STEPS)))})`));
+	}
+	return shadeTables.get(color)[haze];
+}
+const hazeLevel = distance => round(min(0.97, 1 - exp(-((distance / 330) ** 1.5))) * HAZE_STEPS);
+
+const segments = buildTrack();
+const TRACK_LENGTH = segments.length * ROAD.segment;
+const segmentAt = index => segments[((index % segments.length) + segments.length) % segments.length];
+
+function buildTrack() {
+	const list = [];
+	let height = 0;
+	for (const { length, curve, climb } of ROAD_PLAN) {
+		for (let i = 0; i < length; i++) {
+			const along = i / length;
+			const bend = smooth(clamp(min(along, 1 - along) * 3.4, 0, 1));
+			list.push({ curve: curve * bend, y: height + climb * smooth(along), objects: [], shadows: [], pickups: [] });
+		}
+		height += climb;
+	}
+	shapeLand(list);
+	plantScenery(list);
+	placePickups(list);
+	return list;
+}
+
+function shapeLand(list) {
+	const turn = (PI * 2) / list.length;
+	const total = list.reduce((sum, segment) => sum + segment.curve, 0);
+	let heading = 0;
+	list.forEach((segment, i) => {
+		segment.bank = 10 + 5 * sin(i * turn * 3) + 3 * sin(i * turn * 8 + 1) + 0.8 * sin(i * turn * 31);
+		segment.edge = -(15 + 2.6 * sin(i * turn * 13) + 1.3 * sin(i * turn * 37 + 2));
+		segment.heading = heading - (total * i) / list.length;
+		heading += segment.curve;
+	});
+	const widest = max(...list.map(segment => abs(segment.heading)));
+	for (const segment of list) segment.heading /= widest;
+}
+
+function bankHeight(segment, x) {
+	const i = BANK_LINE.findIndex(([edge]) => x <= edge);
+	if (i < 1) return 0;
+	const [[from, low], [to, high]] = [BANK_LINE[i - 1], BANK_LINE[i]];
+	return mix(low, high, (x - from) / (to - from)) * segment.bank;
+}
+
+function plantScenery(list) {
+	const random = createRandom(11);
+	const add = (i, sprite, x, size = 1) => list[i].objects.push({ sprite, x, size, phase: random(0, 6) });
+	list.forEach((segment, i) => {
+		const zone = ZONES.find(({ until }) => i / list.length < until);
+		const nearFinish = i < 14 || i > list.length - 14;
+		const bend = abs(segment.curve) > 0.028;
+		if (i % 9 === 4) {
+			const tree = random.pick(zone.trees);
+			const x = random(-12.4, -11.2);
+			add(i, tree, x, random(0.8, 1.1));
+			castShadow(list, i, x, SPRITES[tree][0] * 0.26);
+		}
+		if (i % 9 === 0 && !nearFinish) add(i, random.pick(zone.trees), random(12.5, 14.5), random(0.85, 1.15));
+		if (i % 4 === 0) add(i, random.pick(zone.trees), random(24, 70), random(0.9, 1.4));
+		if (i % 3 === 1) add(i, random.pick(PLANTS), random(11, 18), random(0.7, 1.4));
+		if (i % 4 === 2) add(i, random.pick(PLANTS), random(-12.6, -10.6), random(0.5, 0.9));
+		if (i % 12 === 6 && random() < zone.houses) add(i, "house", random(21, 36), random(0.9, 1.25));
+		if (i % 7 === 0 && bend) add(i, "arrows", segment.curve > 0 ? -10.1 : 9.6);
+		if (nearFinish && i % 2 === 0) add(i, "crowd", 12.8);
+	});
+}
+
+function castShadow(list, treeIndex, x, crown) {
+	const width = step => step < 4 ? 0.2 : crown * sin(((step - 3.6) / 2.6) * PI) + 0.1;
+	for (let step = 0; step < 6; step++) {
+		const segment = list[(treeIndex - 1 - step + list.length) % list.length];
+		segment.shadows.push({ farX: x + step * 3.4, nearX: x + (step + 1) * 3.4, farWidth: width(step), nearWidth: max(0.05, width(step + 1)) });
+	}
+}
+
+function placePickups(list) {
+	const random = createRandom(5);
+	for (let row = 1; row <= ROAD.pickupRows; row++) {
+		const start = round((row / (ROAD.pickupRows + 1)) * list.length);
+		const from = random(-4.5, 4.5);
+		const to = clamp(from + random(-2.5, 2.5), -5, 5);
+		for (let i = 0; i < 4; i++) list[start + i * 4].pickups.push({ x: mix(from, to, i / 3), taken: false });
+	}
+}
+
+const paths = new Map();
+function shape(color, path) {
+	if (!paths.has(path)) paths.set(path, new Path2D(path));
+	pen.fillStyle = ink(color);
+	pen.fill(paths.get(path));
+}
+function polygon(color, points) {
+	pen.fillStyle = ink(color);
+	pen.beginPath();
+	for (let i = 0; i < points.length; i += 2) pen.lineTo(points[i], points[i + 1]);
+	pen.fill();
+}
+function disc(color, x, y, rx, ry = rx) {
+	pen.fillStyle = ink(color);
+	pen.beginPath();
+	pen.ellipse(x, y, rx, ry, 0, 0, PI * 2);
+	pen.fill();
+}
+function box(color, x, y, width, height, radius = 0) {
+	pen.fillStyle = ink(color);
+	pen.beginPath();
+	pen.roundRect(x, y, width, height, radius);
+	pen.fill();
+}
+function line(color, width, points) {
+	pen.strokeStyle = ink(color);
+	pen.lineWidth = width;
+	pen.lineCap = "round";
+	pen.beginPath();
+	for (let i = 0; i < points.length; i += 2) pen.lineTo(points[i], points[i + 1]);
+	pen.stroke();
+}
+function ramp(x1, y1, x2, y2, colors) {
+	const gradient = pen.createLinearGradient(x1, y1, x2, y2);
+	colors.forEach((color, i) => { gradient.addColorStop(i / (colors.length - 1), ink(color)); });
+	return gradient;
+}
+function glow(x, y, radius, rgb, strengths) {
+	const gradient = pen.createRadialGradient(x, y, 0, x, y, radius);
+	[...strengths, 0].forEach((strength, i) => { gradient.addColorStop(i / strengths.length, `rgba(${rgb},${strength})`); });
+	pen.fillStyle = gradient;
+	pen.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function paintAt(x, y, scale, paint, squash = 1) {
+	pen.save();
+	pen.translate(x, y);
+	pen.scale(scale, scale * squash);
+	paint();
+	pen.restore();
+}
+
+function paintPalm(height, lean, seed) {
+	const random = createRandom(seed);
+	for (let i = 0; i < 26; i++) {
+		const [t1, t2] = [i / 26, (i + 1) / 26];
+		const [x1, x2] = [lean * t1 * t1, lean * t2 * t2];
+		const width = mix(0.28, 0.13, t1);
+		polygon(i % 2 ? "#7a4e35" : "#6b422e", [x1 - width, -height * t1, x1 + width, -height * t1, x2 + width * 0.9, -height * t2 - 0.03, x2 - width * 0.9, -height * t2 - 0.03]);
+		line("#eba95f", width * 0.35, [x1 - width * 0.8, -height * t1, x2 - width * 0.75, -height * t2]);
+	}
+	const fronds = Array.from({ length: 15 }, (_, i) => ({ angle: mix(-3.5, 0.36, i / 14) + random(-0.1, 0.1), length: random(2.5, 3.3), back: i % 2 === 0 }));
+	for (const frond of fronds.sort((a, b) => b.back - a.back)) paintFrond(lean, -height, frond);
+	for (let i = 0; i < 4; i++) disc(i % 2 ? "#7c4a26" : "#9a6230", lean - 0.24 + i * 0.16, 0.18 - height, 0.14);
+}
+
+function paintFrond(x, y, { angle, length, back }) {
+	const [reach, lift] = [cos(angle) * length, sin(angle) * length * 0.8];
+	const spine = [];
+	for (let t = 0; t <= 1; t += 0.04) {
+		const px = x + reach * t;
+		const py = y + lift * t + 1.75 * t * t;
+		const direction = atan2(lift + 3.5 * t, reach);
+		const size = 0.85 * sin(PI * (0.14 + t * 0.8));
+		for (const side of [-0.95, 0.95]) {
+			const color = back ? "#4b5f2c" : side * reach < 0 ? "#93993c" : "#61762f";
+			line(color, 0.1, [px, py, px + cos(direction + side) * size, py + (sin(direction + side) + 0.22) * size]);
+		}
+		spine.push(px, py);
+	}
+	line(back ? "#8a8038" : "#f2c462", 0.06, spine);
+}
+
+function paintPine() {
+	const random = createRandom(4);
+	line("#6d4030", 0.4, [0, 0, 0.12, -2.4, -0.05, -4.2]);
+	for (const x of [-1.7, -0.6, 0.8, 1.6]) line("#6d4030", 0.2, [0, -3.6, x * 0.5, -4.4, x, -5.4]);
+	for (const [x, y, size] of [[-2, -5.1, 1.5], [1.9, -5.2, 1.5], [0, -5.4, 1.7], [-1.1, -5.9, 1.5], [1.1, -6, 1.5], [0, -6.4, 1.4]]) {
+		disc("#3f5230", x, y + 0.14, size, size * 0.48);
+		disc("#586b34", x - 0.08, y, size * 0.94, size * 0.4);
+		for (let i = 0; i < 34; i++) {
+			const angle = random(PI, PI * 2);
+			const px = cos(angle) * size * random(0.2, 0.95);
+			disc(px < 0 ? "#c2a548" : "#7d853a", x + px, y + sin(angle) * size * 0.42 * random(0.3, 1), random(0.1, 0.24), random(0.05, 0.1));
+		}
+	}
+}
+
+function paintCypress() {
+	const random = createRandom(8);
+	line("#6d4030", 0.3, [0, -0.1, 0, -1]);
+	shape("#40552e", "M0-7.4C.7-5.6 1.2-2.6.75-.7Q0-.3-.75-.7C-1.2-2.6-.7-5.6 0-7.4");
+	shape("#6d7c38", "M0-7.4C.1-5.6.3-2.6 0-.55Q-.5-.5-.75-.7C-1.2-2.6-.7-5.6 0-7.4");
+	for (let i = 0; i < 50; i++) {
+		const t = random(0.15, 0.95);
+		const x = random(-0.6, 0.6) * min(1, t * 1.6);
+		line(x < 0 ? "#b9a14a" : "#5d7036", 0.06, [x, t * 6.4 - 7, x * 0.9, t * 6.4 - 7.4]);
+	}
+}
+
+function paintBush() {
+	const random = createRandom(3);
+	for (let i = 0; i < 15; i++) disc(i < 6 ? "#4d5d2e" : i < 11 ? "#76803a" : "#a8993f", random(-0.8, 0.8), -0.35 - random(0, 0.055) * i, random(0.28, 0.44), random(0.24, 0.36));
+	for (let i = 0; i < 16; i++) disc(i % 2 ? "#e58ba0" : "#f3cb68", random(-0.9, 0.8), random(-1, -0.4), 0.075);
+}
+
+function paintRock() {
+	shape("#8b5a45", "M-1.1 0L-.9-.6-.3-1.05.5-.9 1-.4 1.15 0z");
+	shape("#dba06a", "M-1.1 0L-.9-.6-.3-1.05-.15-.5-.5 0z");
+	shape("#b87a55", "M-.3-1.05L.5-.9.35-.42-.15-.5z");
+}
+
+function paintHouse() {
+	const wall = ramp(-4, 0, 4, 0, ["#ffe9c4", "#f2cfa2", "#d5a684"]);
+	box(wall, -4, -3.4, 5.4, 3.4);
+	box(wall, 0.4, -5.6, 3.6, 5.6);
+	shape("#c4552f", "M-4.4-3.3l1-1.3H.4v1.3z");
+	shape("#d9713c", "M0-5.5l1-1.3h2.4l1 1.3z");
+	for (const [x, y] of [[-3.3, -2.5], [-1.6, -2.5], [1.1, -4.7], [2.6, -4.7], [2.6, -2.4]]) {
+		box("#2f7f84", x - 0.3, y - 0.05, 1.4, 1.3, 0.04);
+		box("#ffc65c", x, y, 0.8, 1.2, 0.05);
+	}
+	box("#7d4430", 1, -2.2, 1, 2.2, [0.5, 0.5, 0, 0]);
+}
+
+function paintArrows() {
+	for (const x of [-0.75, 0.61]) box("#6f5650", x, -1.4, 0.14, 1.4);
+	box("#a81f1f", -1.25, -2.62, 2.5, 1.5, 0.16);
+	box("#fff1d8", -1.17, -2.54, 2.34, 1.34, 0.12);
+	for (const x of [-0.42, 0.26, 0.94]) polygon("#d8402e", [x, -2.4, x - 0.28, -2.4, x - 0.6, -1.87, x - 0.28, -1.34, x, -1.34, x - 0.32, -1.87]);
+}
+
+function paintCrowd() {
+	const random = createRandom(21);
+	for (let i = 0; i < 16; i++) {
+		const x = (i % 8) - (i < 8 ? 3 : 3.5) + random(-0.12, 0.12);
+		const top = (i < 8 ? -2.2 : -1.75) + random(-0.15, 0.15);
+		const skin = random.pick(["#8a5236", "#d9986a", "#f0bd92", "#6b3d2a"]);
+		if (random() < 0.55) for (const side of [-1, 1]) line(skin, 0.13, [x + side * 0.24, top + 0.55, x + side * 0.38, top - 0.2]);
+		box(random.pick(COLORS.confetti), x - 0.31, top + 0.4, 0.62, -top - 0.4, [0.24, 0.24, 0, 0]);
+		disc(random.pick(["#3a221c", "#6b3a22", "#c98a3a"]), x, top + 0.09, 0.24);
+		disc(skin, x, top + 0.17, 0.2);
+	}
+}
+
+function paintCharge() {
+	glow(0, -0.65, 0.72, "90,235,220", [0.9, 0.6, 0.3]);
+	disc("#0f7f7c", 0, -0.62, 0.5);
+	disc("#8ff2e4", 0, -0.66, 0.48);
+	disc("#26b9ad", 0, -0.64, 0.42);
+	shape("#fffbe8", "M.09-.99L-.22-.6h.19l-.05.29.31-.42h-.2z");
+}
+
+function drawOffscreen(width, height, scale, paint) {
+	const image = document.createElement("canvas");
+	image.width = ceil(width * scale);
+	image.height = ceil(height * scale);
+	pen = image.getContext("2d");
+	pen.scale(scale, scale);
+	paint();
+	pen = ctx;
+	return image;
+}
+
+const spriteImages = {};
+function prepareSprites() {
+	for (const [name, [width, height, paint]] of Object.entries(SPRITES)) {
+		spriteImages[name] = SPRITE_LEVELS.map(([from, scale]) => drawOffscreen(width, height, scale, () => {
+			paintAt(width / 2, height - 0.1, 1, paint);
+			pen.globalCompositeOperation = "source-atop";
+			pen.globalAlpha = hazeLevel(from * 1.15) / HAZE_STEPS;
+			box(HAZE, 0, 0, width, height);
+		}));
+	}
+}
+
+const view = {};
+const camera = {};
+const game = { phase: "menu", phaseTime: 0, clock: 0 };
+const player = { paint: ["#ff6a4a", "#df2a24", "#8c1420"] };
+const rivals = RIVALS.map(plan => ({ ...plan }));
+const input = { left: false, right: false, brake: false, pointers: new Map() };
+const nodes = Array.from({ length: ROAD.drawSegments + 1 }, () => ({}));
+let particles = [];
+
+function valueAt(z, key) {
+	const index = floor(z / ROAD.segment);
+	return mix(segmentAt(index)[key], segmentAt(index + 1)[key], z / ROAD.segment - index);
+}
+
+function resetWorld(startZ, speed) {
+	const still = { speed, steer: 0, slide: 0, roll: 0, hop: 0, wheel: 0, dodge: 0, braking: false };
+	Object.assign(player, still, { z: startZ, x: 2.4, nitro: NITRO.start, boostLeft: 0, boost: 0 });
+	rivals.forEach((rival, i) => {
+		const z = startZ + (speed ? 13 + i * 17 : 8 + i * 8);
+		Object.assign(rival, still, { z, x: i % 2 ? 2.4 : -2.4 });
+	});
+	for (const { pickups } of segments) for (const pickup of pickups) pickup.taken = false;
+	Object.assign(game, { raceTime: 0, timeScale: 1, place: RIVALS.length + 1, count: 0, shake: 0 });
+	Object.assign(camera, { x: player.x * CAMERA.follow, pitch: 0 });
+	particles = [];
+}
+
+function setPhase(phase) {
+	game.phase = phase;
+	game.phaseTime = 0;
+	hud.dataset.phase = phase;
+}
+
+function update(realTime) {
+	const racing = game.phase === "race";
+	const ending = game.phase === "finish" || game.phase === "result";
+	const slow = racing ? player.z > TRACK_LENGTH - 30 : game.phase === "finish" && game.phaseTime < 1;
+	game.timeScale = approach(game.timeScale, slow ? 0.32 : 1, realTime * 2.6);
+	const dt = realTime * game.timeScale;
+	game.clock += dt;
+	game.phaseTime += realTime;
+	game.shake = max(0, game.shake - realTime * 2.4);
+	if (game.phase === "count") updateCountdown();
+	else {
+		updatePlayer(dt, racing);
+		rivals.forEach(rival => { updateRival(rival, dt, racing); });
+	}
+	if (racing) updateRace(dt);
+	if (game.phase === "finish" && game.phaseTime > 2.3) showResult();
+	if (ending && Math.random() < realTime * (game.place === 1 ? 34 : 14)) addConfetti(-view.height / view.carScale);
+	updateParticles(dt);
+	updateCamera(realTime);
+}
+
+function updateCountdown() {
+	const count = min(4, floor(game.phaseTime / COUNT_SECONDS));
+	if (count === game.count) return;
+	game.count = count;
+	showCount(count < 4 ? String(4 - count) : WORDS.go);
+	playTone(count < 4 ? 392 : 784, count < 4 ? 0.22 : 0.55, 0.09);
+	if (count === 4) setPhase("race");
+}
+
+function updateRace(dt) {
+	game.raceTime += dt;
+	collectPickups();
+	rivals.forEach(touchRival);
+	updatePlace();
+	if (player.z >= TRACK_LENGTH) crossFinish();
+}
+
+function steerWish() {
+	const sides = [...input.pointers.values()];
+	return (input.right || sides.includes("right")) - (input.left || sides.includes("left"));
+}
+
+function updatePlayer(dt, racing) {
+	const { curve } = segmentAt(floor(player.z / ROAD.segment));
+	const offRoad = abs(player.x) > ROAD.half + 0.2;
+	const boosting = player.boostLeft > 0;
+	const cruise = clamp((1.6 - player.x) * 0.25 + curve * 2, -0.6, 0.6);
+	player.braking = racing && input.brake;
+	player.steer = approach(player.steer, racing ? steerWish() : cruise, GRIP.steerRate * dt);
+	player.boostLeft = max(0, player.boostLeft - dt);
+	player.nitro = min(1, player.nitro + NITRO.refillPerSecond * dt);
+	player.boost = approach(player.boost, boosting ? 1 : 0, dt * 3.2);
+	changeSpeed(dt, racing, offRoad, boosting);
+
+	const pace = player.speed / SPEED.cruise;
+	player.slide *= exp(-dt * 4);
+	const push = curve * GRIP.curvePush * pace * pace;
+	player.x += (player.steer * GRIP.sideways * min(1, pace * 1.7) - push + player.slide) * dt;
+	if (player.x < ROAD.leftLimit) scrapeRail();
+	player.x = min(player.x, ROAD.rightLimit);
+	player.z += player.speed * dt;
+	player.wheel += player.speed * dt;
+	player.roll = mix(player.roll, player.steer * 0.045 * min(1, pace) + curve * 0.5 * pace, 1 - exp(-dt * 9));
+	player.hop = abs(sin(player.z * (offRoad ? 0.9 : 0.35))) * (offRoad ? 0.07 : 0.012) * min(1, pace);
+	if (offRoad && player.speed > 8) {
+		game.shake = max(game.shake, 0.22);
+		if (Math.random() < dt * 36) addDust();
+	}
+}
+
+function changeSpeed(dt, racing, offRoad, boosting) {
+	let target = boosting ? SPEED.boost : SPEED.cruise;
+	if (offRoad) target = SPEED.grass;
+	if (player.braking) target = SPEED.brake;
+	if (!racing) target = SPEED.parade;
+	const gain = boosting ? GRIP.boost : GRIP.accelerate;
+	const loss = player.braking || offRoad ? GRIP.brake : GRIP.coast;
+	player.speed = approach(player.speed, target, (player.speed < target ? gain : loss) * dt);
+}
+
+function scrapeRail() {
+	player.x = ROAD.leftLimit;
+	if (player.slide > 1 || player.speed < 12) return;
+	player.slide = 3.5;
+	game.shake = max(game.shake, 0.5);
+	throwSparks(-1.1);
+	playNoise(0.16, 1900, 0.05);
+}
+
+function startBoost() {
+	if (game.phase !== "race" || player.nitro < NITRO.cost || player.boostLeft > 0.25) return;
+	player.nitro -= NITRO.cost;
+	player.boostLeft = NITRO.seconds;
+	playNoise(0.9, 900, 0.1);
+	playTone(196, 0.5, 0.06, 588);
+}
+
+function wantedGap({ lead, release }) {
+	const share = player.z / TRACK_LENGTH / release;
+	if (share > 1) return (lead - 200) * 0.3;
+	return 4 + lead * smooth(clamp(share / 0.3, 0, 1)) * clamp((1 - share) / 0.7, 0, 1);
+}
+
+function updateRival(rival, dt, racing) {
+	const { lane, lead, release } = rival;
+	const gap = rival.z - player.z;
+	const top = player.z < TRACK_LENGTH * release ? RIVAL_SPEED.escape : RIVAL_SPEED.chase;
+	let target = clamp(SPEED.cruise + (wantedGap(rival) - gap) * 0.7, RIVAL_SPEED.min, top);
+	if (!racing) target = SPEED.parade + (game.phase === "menu" ? 0 : 8);
+	rival.braking = target < rival.speed - 6;
+	rival.speed = approach(rival.speed, target, RIVAL_SPEED.accelerate * dt);
+	rival.z += rival.speed * dt;
+	rival.wheel += rival.speed * dt;
+	rival.dodge *= exp(-dt * 1.4);
+	const wantedX = !racing && abs(gap) < 12 ? -4 : lane + sin(game.clock * 0.6 + lead) * 1.1 + rival.dodge;
+	const drift = clamp((clamp(wantedX, -5.6, 5.6) - rival.x) * 1.6, -5, 5);
+	rival.x += drift * dt;
+	rival.steer = drift / 6;
+	rival.roll = rival.steer * 0.04;
+}
+
+function touchRival(rival) {
+	const ahead = rival.z - player.z;
+	const beside = player.x - rival.x;
+	if (abs(ahead) > 4.1 || abs(beside) > 2.2) return;
+	const away = beside >= 0 ? 1 : -1;
+	player.slide = away * 7;
+	rival.dodge = -away * 4;
+	if (ahead > 1.5) {
+		player.speed = min(player.speed, rival.speed * 0.86);
+		player.z = min(player.z, rival.z - 4.1);
+		rival.speed += 3;
+	}
+	if (game.shake > 0.3) return;
+	game.shake = 0.7;
+	throwSparks(-away * 0.9);
+	playTone(110, 0.2, 0.14, 55);
+	playNoise(0.12, 700, 0.08);
+}
+
+function collectPickups() {
+	for (const pickup of segmentAt(floor(player.z / ROAD.segment)).pickups) {
+		if (pickup.taken || abs(pickup.x - player.x) > 1.9) continue;
+		pickup.taken = true;
+		player.nitro = min(1, player.nitro + NITRO.pickup);
+		playTone(880, 0.16, 0.06, 1320);
+		for (let i = 0; i < 9; i++) addParticle({ x: pickup.x - player.x, y: -0.8, vx: vary(4), vy: vary(4), size: 0.09, life: 0.45, color: i % 2 ? "#9ff5ea" : "#2fd0c0" });
+	}
+}
+
+function updatePlace() {
+	const place = 1 + rivals.filter(rival => rival.z > player.z).length;
+	if (place === game.place) return;
+	if (place < game.place) [587, 880].forEach((pitch, i) => { playTone(pitch, 0.2, 0.06, pitch, i * 0.09); });
+	game.place = place;
+	ui.placeNow.animate([{ scale: 1 }, { scale: 1.6, color: "#ffc14d" }, { scale: 1 }], { duration: calm.matches ? 0 : 420, easing: "ease-out" });
+}
+
+function crossFinish() {
+	setPhase("finish");
+	for (let i = 0; i < (calm.matches ? 20 : 90); i++) addConfetti(-1 - Math.random() * 4);
+	const melody = game.place === 1 ? [523, 659, 784, 1047, 784, 1047] : [523, 659, 784];
+	melody.forEach((pitch, i) => { playTone(pitch, 0.34, 0.08, pitch, i * 0.14); });
+}
+
+function addParticle(particle) {
+	if (particles.length < 260) particles.push({ age: 0, grow: 0, gravity: 0, spin: 0, opacity: 1, ...particle });
+}
+function addDust() {
+	const side = Math.random() < 0.5 ? -1 : 1;
+	addParticle({ x: side * 0.9, y: -0.1, vx: side * 1.2 + vary(0.8), vy: -0.6 - Math.random(), size: 0.2, grow: 1.5, life: 0.65, color: "#ecc893", opacity: 0.4 });
+}
+function throwSparks(x) {
+	for (let i = 0; i < 12; i++) addParticle({ x, y: -0.5, vx: vary(4) - x * 1.5, vy: -Math.random() * 4, size: 0.05, life: 0.5, gravity: 9, color: i % 3 ? "#ffd36b" : "#fff6dc" });
+}
+function addConfetti(y) {
+	const color = COLORS.confetti[floor(Math.random() * COLORS.confetti.length)];
+	addParticle({ x: vary(view.width / 2 / view.carScale), y, vx: vary(1), vy: 0.9 + Math.random(), size: 0.07 + Math.random() * 0.06, life: 6, spin: 2 + Math.random() * 6, color });
+}
+function updateParticles(dt) {
+	for (const particle of particles) {
+		particle.age += dt;
+		particle.vy += particle.gravity * dt;
+		particle.x += (particle.vx + sin(particle.age * particle.spin) * 0.6) * dt;
+		particle.y += particle.vy * dt;
+		particle.size += particle.grow * dt;
+	}
+	particles = particles.filter(particle => particle.age < particle.life);
+}
+
+function updateCamera(dt) {
+	const slope = (valueAt(player.z + 60, "y") - valueAt(player.z + 4, "y")) / 56;
+	camera.x = mix(camera.x, player.x * CAMERA.follow, 1 - exp(-dt * 8));
+	camera.pitch = mix(camera.pitch, clamp(slope * 0.55, -0.05, 0.05), 1 - exp(-dt * 3));
+	setFocus(1 - 0.17 * smooth(player.boost));
+}
+function setFocus(zoom) {
+	view.focus = min(view.height * CAMERA.zoom, view.width * 0.98) * zoom;
+	view.carScale = view.focus / CAMERA.distance;
+}
+
+function resize() {
+	view.width = innerWidth;
+	view.height = innerHeight;
+	view.ratio = min(devicePixelRatio || 1, 2);
+	canvas.width = round(view.width * view.ratio);
+	canvas.height = round(view.height * view.ratio);
+	setFocus(1);
+	const carLine = view.height > view.width * 1.2 ? 0.76 : 0.87;
+	view.eye = ((carLine - CAMERA.horizon) * view.height) / view.carScale;
+	view.sunRadius = clamp(view.height * 0.105, 44, 110);
+	view.layers = [
+		makeLayer(0.14, paintSky),
+		makeLayer(0.18, paintClouds),
+		...HILLS.map(hill => makeLayer(hill.parallax, (width, base) => paintHills(width, base, hill))),
+	];
+}
+
+function makeLayer(parallax, paint) {
+	const reach = round(max(view.width, view.height * 0.7) * parallax);
+	const base = round(view.height * (CAMERA.horizon + 0.1));
+	const width = view.width + reach * 2;
+	return { image: drawOffscreen(width, base, view.ratio, () => paint(width, base, reach)), reach, base, width };
+}
+
+function paintSky(width, base, reach) {
+	const radius = view.sunRadius;
+	const x = reach + view.width * SUN_PLACE;
+	const y = base - radius * 0.86;
+	box(ramp(0, 0, 0, base, COLORS.sky), 0, 0, width, base);
+	glow(x, y, radius * 9, "255,200,108", [0.85, 0.5, 0.3, 0.17, 0.08]);
+	glow(x, y, radius * 2.1, "255,238,176", [1, 0.9, 0.3]);
+	disc(ramp(0, y - radius, 0, y + radius, ["#fffbe4", "#ffeeb0", "#ffcf76"]), x, y, radius);
+}
+
+function paintClouds(width, base) {
+	const random = createRandom(17);
+	const tints = [["151,120,134", 0.16, -10, 1], ["255,222,176", 0.3, 2, 0.8], ["255,240,206", 0.42, 9, 0.5]];
+	for (let i = 0; i < 11; i++) {
+		const level = random(0.08, 0.76);
+		const size = (mix(1.25, 0.42, level) * view.height) / 900;
+		const x = ((i + random(0.1, 0.9)) / 11) * width;
+		const length = random(150, 270) * size;
+		for (const [tint, strength, drop, squash] of tints) {
+			for (let puff = 0; puff < 22; puff++) {
+				const along = random(-1, 1);
+				const radius = random(60, 120) * size * (1.15 - abs(along) * 0.85) * squash;
+				paintAt(x + along * length, level * base + (drop + random(-9, 6)) * size, 1, () => glow(0, 0, radius, tint, [strength, strength, strength * 0.4]), 0.27);
+			}
+		}
+	}
+}
+
+function paintHills(width, base, { tall, seed, start, colors }) {
+	const random = createRandom(seed);
+	const waves = Array.from({ length: 7 }, (_, i) => ({ rate: (i + 1.3) * random(3.6, 6.2), phase: random(0, 6), size: 1 / (i + 1.4) }));
+	const height = tall * view.height;
+	const points = [0, base + 2];
+	for (let x = 0; x <= width + 3; x += 3) {
+		const share = x / width;
+		const mainland = smooth(clamp((share - start) / 0.3, 0, 1));
+		const ridge = waves.reduce((sum, { rate, phase, size }) => sum + abs(sin(share * rate + phase)) * size, 0) / 2.3;
+		points.push(x, base - mainland * height * (0.25 + ridge * 0.75));
+	}
+	points.push(width, base + 2);
+	polygon(ramp(0, base - height, 0, base, colors), points);
+}
+
+function drawBackdrop(horizon) {
+	const heading = valueAt(player.z, "heading") * (calm.matches ? 0.4 : 1);
+	view.sunX = view.width * SUN_PLACE - heading * view.layers[0].reach;
+	box(COLORS.sky[0], 0, 0, view.width, view.height);
+	view.layers.forEach(({ image, reach, base, width }, i) => {
+		if (i === 2) drawSea(horizon);
+		ctx.drawImage(image, -reach * (1 + heading), horizon - base, width, base);
+	});
+}
+
+function drawSea(horizon) {
+	const depth = view.height * 0.4;
+	box(ramp(0, horizon, 0, horizon + depth, COLORS.sea), 0, horizon - 0.5, view.width, view.height);
+	for (let i = 0; i < 90; i++) {
+		const share = ((i * 0.618) % 1) ** 1.7;
+		const spread = view.height * (0.05 + share * 0.2);
+		const flicker = 0.5 + 0.5 * sin(game.clock * 2.2 + i * 2.4);
+		ctx.globalAlpha = 0.25 + flicker * 0.6;
+		disc(i % 3 ? "#ffe7a8" : "#fffbe2", view.sunX + sin(i * 12.9 + game.clock * 0.3) * spread, horizon + 2 + share * depth * 0.8, (4 + share * 46) * (0.4 + flicker), 0.7 + share * 2.2);
+	}
+	ctx.globalAlpha = 1;
+	for (const [place, size] of [[-0.24, 0.017], [-0.1, 0.01]]) {
+		paintAt(view.sunX + view.width * place, horizon + size * view.height * 0.6, size * view.height, () => {
+			shape("#fff6e0", "M-.1-2.3v2h-1zM.1-1.9v1.6h.7z");
+			shape("#8d4a3a", "M-1.1-.2H1L.6.2H-.8z");
+		});
+	}
+}
+
+function projectRoad(horizon) {
+	const cameraZ = player.z - CAMERA.distance;
+	const first = floor(cameraZ / ROAD.segment);
+	const part = cameraZ / ROAD.segment - first;
+	const eyeY = valueAt(player.z, "y") + view.eye;
+	let slope = -segmentAt(first).curve * part;
+	let bend = (-slope * part) / 2;
+	nodes.forEach((node, i) => {
+		const segment = segmentAt(first + i);
+		node.segment = segment;
+		node.index = first + i;
+		node.z = max(node.index * ROAD.segment - cameraZ, CAMERA.near);
+		node.side = bend - camera.x;
+		node.drop = eyeY - segment.y;
+		node.scale = view.focus / node.z;
+		node.centre = view.width / 2 + node.side * node.scale;
+		node.ground = horizon + node.drop * node.scale;
+		bend += slope + segment.curve / 2;
+		slope += segment.curve;
+	});
+	return cameraZ;
+}
+
+function strip(color, near, far, left, right, farLeft = left, farRight = right, heights = [0, 0, 0, 0]) {
+	polygon(color, [
+		near.centre + left * near.scale, near.ground - heights[0] * near.scale + 0.7,
+		near.centre + right * near.scale, near.ground - heights[1] * near.scale + 0.7,
+		far.centre + farRight * far.scale, far.ground - heights[3] * far.scale,
+		far.centre + farLeft * far.scale, far.ground - heights[2] * far.scale,
+	]);
+}
+
+function drawGround(near, far) {
+	const { segment, index } = near;
+	const next = far.segment;
+	haze = hazeLevel(near.z);
+	const band = abs(floor(index / 3)) % 2;
+	for (let i = 3; i >= 0; i--) {
+		const [[from, low], [to, high]] = [BANK_LINE[i], BANK_LINE[i + 1]];
+		strip(COLORS.banks[i][band], near, far, from, to, from, to, [low * segment.bank, high * segment.bank, low * next.bank, high * next.bank]);
+	}
+	strip(COLORS.sand[band], near, far, segment.edge, 0, next.edge, 0);
+	strip(COLORS.verge[band], near, far, 0, BANK_LINE[0][0]);
+	drawTarmac(near, far, band);
+	drawRail(near, far);
+}
+
+function drawTarmac(near, far, band) {
+	const { segment, index } = near;
+	strip(COLORS.rumble[band], near, far, -ROAD.half - ROAD.rumble, ROAD.half + ROAD.rumble);
+	strip(view.roadFill[band], near, far, -ROAD.half, ROAD.half);
+	ctx.globalAlpha = haze / HAZE_STEPS;
+	strip(HAZE, near, far, -ROAD.half, ROAD.half);
+	ctx.globalAlpha = 1;
+	if (near.z < 260) {
+		for (const x of [-6.52, 6.52]) strip(COLORS.line, near, far, x - 0.1, x + 0.1);
+		if (abs(index) % 5 < 2) for (const x of [-2.33, 2.33]) strip(COLORS.line, near, far, x - 0.09, x + 0.09);
+	}
+	ctx.globalAlpha = 1 - haze / HAZE_STEPS;
+	for (const { nearX, nearWidth, farX, farWidth } of segment.shadows) strip(SHADOW, near, far, nearX - nearWidth, nearX + nearWidth, farX - farWidth, farX + farWidth);
+	ctx.globalAlpha = 1;
+	if (index % segments.length === 0) for (let i = 0; i < 14; i++) strip(i % 2 ? "#3c2b2b" : "#fff6e2", near, far, i - 7, i - 6);
+}
+
+function drawRail(near, far) {
+	const wall = (color, low, high) => strip(color, near, far, ROAD.rail, ROAD.rail, ROAD.rail, ROAD.rail, [low, high, low, high]);
+	if (near.segment.curve > 0.026) {
+		wall(COLORS.rumble[abs(near.index) % 2], 0, 0.95);
+		return;
+	}
+	if (near.index % 2 === 0) box("#6f5650", near.centre + (ROAD.rail - 0.08) * near.scale, near.ground - 0.75 * near.scale, 0.16 * near.scale, 0.75 * near.scale);
+	wall("#a58a7c", 0.36, 0.62);
+	wall("#f5dcb8", 0.62, 0.82);
+}
+
+function drawObjects(node) {
+	const { segment } = node;
+	for (const { sprite, x, size, phase } of segment.objects) {
+		const jump = sprite === "crowd" ? abs(sin(game.clock * 5 + phase)) * 0.16 : 0;
+		drawSprite(sprite, node, x, bankHeight(segment, x) + jump, size);
+	}
+	for (const { taken, x } of segment.pickups) {
+		if (taken || node.z > 220) continue;
+		disc(SHADOW, node.centre + x * node.scale, node.ground, 0.5 * node.scale, 0.1 * node.scale);
+		drawSprite("charge", node, x, 0.35 + sin(game.clock * 4 + node.index) * 0.12, 1);
+	}
+	if (node.index % segments.length === 0 && node.z > 2) paintAt(node.centre, node.ground, node.scale, drawGantry);
+}
+
+function drawSprite(name, node, x, lift, size) {
+	const [width, height] = SPRITES[name];
+	const scale = size * node.scale;
+	const centre = node.centre + x * node.scale;
+	const half = (width * scale) / 2;
+	if (node.z < 1.8 || centre - half > view.width || centre + half < 0) return;
+	ctx.save();
+	ctx.translate(centre, node.ground - lift * node.scale + 0.1 * scale);
+	if (x < 0) ctx.scale(-1, 1);
+	ctx.drawImage(spriteImages[name][SPRITE_LEVELS.findLastIndex(([from]) => from <= node.z)], -half, -height * scale, half * 2, height * scale);
+	ctx.restore();
+}
+
+function drawGantry() {
+	for (const x of [-9.2, 8.6]) {
+		box("#8f3125", x, -7.4, 0.64, 7.4);
+		box("#f0a055", x, -7.4, 0.16, 7.4);
+		box("#fbe9cf", x - 0.18, -0.9, 1, 0.9, 0.12);
+	}
+	box("#a81f1f", -9.7, -8.5, 19.4, 2.3, 0.3);
+	box("#e2382b", -9.7, -8.5, 19.4, 2.1, 0.3);
+	box("#3c2226", -9.2, -8.15, 18.4, 1.4, 0.1);
+	for (let i = 0; i < 46; i++) box("#fff6e2", -9.2 + i * 0.4, -8.15 + (i % 2) * 0.7, 0.4, 0.7);
+	if (player.z < TRACK_LENGTH / 2) drawLamps();
+}
+
+function drawLamps() {
+	const counting = game.phase === "count";
+	box("#3c2226", -3, -8.9, 6, 2.9, 0.6);
+	for (let i = 0; i < 3; i++) {
+		const x = (i - 1) * 1.85;
+		const lit = !counting || i < game.count;
+		disc("#1f1216", x, -7.45, 0.82);
+		disc(lit ? (counting ? "#ff5a3c" : "#7fe08a") : "#5b3334", x, -7.45, 0.68);
+	}
+}
+
+function drawCarAt(car, depth) {
+	const slot = nodes.findLastIndex(node => node.z <= depth);
+	if (slot < 0 || slot >= ROAD.drawSegments) return;
+	const near = nodes[slot];
+	const far = nodes[slot + 1];
+	const amount = (depth - near.z) / (far.z - near.z);
+	const scale = view.focus / depth;
+	const side = mix(near.side, far.side, amount) + car.x;
+	const turn = clamp(car.steer * 0.26 + near.segment.curve * 1.6 - (side / depth) * 0.42, -0.5, 0.5);
+	haze = hazeLevel(depth);
+	paintAt(view.width / 2 + side * scale, view.base + mix(near.drop, far.drop, amount) * scale, scale, () => drawCar(car, turn));
+}
+
+const CAR_SHAPES = {
+	body: "M-1.06-.26C-1.21-.46-1.23-.84-1.03-.95-.78-1.05-.36-1.04 0-1.04S.78-1.05 1.03-.95C1.23-.84 1.21-.46 1.06-.26Q0-.18-1.06-.26",
+	edge: "M-1.13-.8C-1.04-1.01-.6-1.035 0-1.035S.86-1.05 1.02-.95C.8-1.01.4-1 0-1-.6-1-1-1-1.13-.8",
+	roof: "M-.9-.94C-.7-1.26-.58-1.45-.32-1.47Q0-1.51.32-1.47C.58-1.45.7-1.26.9-.94z",
+	shine: "M-.56-1.4Q-.4-1.48 0-1.485.2-1.485.3-1.465 0-1.465-.3-1.445-.45-1.43-.56-1.4",
+	glass: "M-.68-.98C-.56-1.22-.48-1.36-.3-1.38Q0-1.41.3-1.38C.48-1.36.56-1.22.68-.98z",
+	underside: "M-.92-.34H.92L.8-.1H-.8z",
+};
+
+function drawCar(car, turn) {
+	paintAt(0.1, 0.08, 1, () => glow(0, 0, 1.75, "45,20,32", [0.75, 0.7, 0.4]), 0.2);
+	for (const x of [-0.89, 0.89]) drawWheel(car.wheel, x);
+	ctx.translate(0, 0.05 - car.hop);
+	ctx.rotate(car.roll);
+	paintAt(turn * 0.55, 0, 1, () => drawCabin(car.paint));
+	drawBody(car.paint, turn);
+	drawTail(car);
+	if (car.boost > 0) drawFlames(car.boost);
+}
+
+function drawWheel(travel, x) {
+	box("#2b1c1f", x - 0.22, -0.6, 0.44, 0.62, 0.13);
+	for (let i = 0; i < 5; i++) box("#5a4140", x - 0.18, ((i / 5 + travel * 0.33) % 1) * 0.52 - 0.54, 0.36, 0.035);
+}
+
+function drawCabin([light, base, dark]) {
+	for (const side of [-1, 1]) box(side < 0 ? light : base, side * 0.92 - 0.12, -1.2, 0.24, 0.15, 0.07);
+	shape(ramp(-0.8, -1.5, 0.8, -1, [light, base, dark]), CAR_SHAPES.roof);
+	shape("#fff0c8", CAR_SHAPES.shine);
+	shape(ramp(-0.4, -1.4, 0.3, -0.95, ["#f6c288", "#9b6a62", "#47303a", "#2a1d26"]), CAR_SHAPES.glass);
+	for (const seat of [-0.27, 0.27]) box("rgba(28,18,25,0.5)", seat - 0.12, -1.24, 0.24, 0.3, 0.09);
+}
+
+function drawBody([light, base, dark], turn) {
+	paintAt(turn * 0.42, -0.04, 0.97, () => shape(dark, CAR_SHAPES.body));
+	shape(ramp(0, -1.06, 0, -0.24, [light, base, base, base, dark]), CAR_SHAPES.body);
+	shape(ramp(-1.2, 0, 1.2, 0, ["rgba(255,214,140,0.5)", "rgba(255,214,140,0)", "rgba(60,8,30,0)", "rgba(60,8,30,0)", "rgba(60,8,30,0.4)"]), CAR_SHAPES.body);
+	shape("#ffe7b8", CAR_SHAPES.edge);
+}
+
+function drawTail({ braking }) {
+	const lamp = braking ? "#ff6a4a" : "#f0301f";
+	box("#331319", -0.98, -0.82, 1.96, 0.27, 0.13);
+	box(lamp, -0.5, -0.72, 1, 0.045, 0.02);
+	for (const x of [-0.8, -0.54, 0.54, 0.8]) {
+		disc(lamp, x, -0.685, 0.1);
+		disc(braking ? "#fff3d0" : "#ff9a70", x, -0.685, 0.045);
+		glow(x, -0.685, 0.45, "255,90,53", [braking ? 0.6 : 0.2]);
+	}
+	box("#fff1d8", -0.23, -0.52, 0.46, 0.13, 0.03);
+	shape("#24161a", CAR_SHAPES.underside);
+	for (const x of [-0.6, -0.42, 0.42, 0.6]) {
+		disc("#d8b594", x, -0.24, 0.075);
+		disc("#150c10", x, -0.24, 0.052);
+	}
+}
+
+function drawFlames(boost) {
+	for (const x of [-0.51, 0.51]) {
+		const size = boost * (0.8 + Math.random() * 0.35);
+		glow(x, -0.22, 0.62 * size, "255,180,90", [0.9, 0.5, 0.2]);
+		disc("#7ff0e2", x, -0.2, 0.17 * size, 0.13 * size);
+		disc("#fffbe8", x, -0.21, 0.1 * size, 0.08 * size);
+	}
+}
+
+function drawParticles() {
+	for (const { x, y, size, age, life, color, opacity, spin } of particles) {
+		ctx.globalAlpha = min(1, (1 - age / life) * 2) * opacity;
+		disc(color, x, y, size, size * abs(cos(age * spin)));
+	}
+	ctx.globalAlpha = 1;
+}
+
+function drawSpeedLines(horizon) {
+	if (calm.matches || player.boost === 0) return;
+	for (let i = 0; i < 26; i++) {
+		const travel = (game.clock * 1.9 + i * 0.377) % 1;
+		const dx = cos(i * 2.4) * view.height * 1.5;
+		const dy = sin(i * 2.4) * view.height;
+		const start = 0.42 + travel * 0.5;
+		const end = start + 0.1 + travel * 0.2;
+		ctx.globalAlpha = player.boost * 0.4 * sin(travel * PI);
+		line("#fff3cf", 1 + travel * 4, [view.width / 2 + dx * start, horizon + dy * start, view.width / 2 + dx * end, horizon + dy * end]);
+	}
+	ctx.globalAlpha = 1;
+}
+
+function lightRoad() {
+	const spread = max(view.width, view.height) * 0.45;
+	view.roadFill = COLORS.road.map(color => ramp(view.sunX - spread, 0, view.sunX + spread, 0, [color, ...COLORS.sheen, color]));
+}
+
+function render() {
+	const shake = calm.matches ? 0 : game.shake * game.shake * view.height * 0.012;
+	const horizon = view.height * (CAMERA.horizon + camera.pitch);
+	view.base = horizon;
+	ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+	drawBackdrop(horizon);
+	lightRoad();
+	ctx.save();
+	ctx.translate(sin(game.clock * 71) * shake, sin(game.clock * 93) * shake);
+	drawWorld(projectRoad(horizon));
+	ctx.restore();
+	ctx.globalCompositeOperation = "screen";
+	glow(view.sunX, horizon - view.sunRadius * 0.8, view.height * 0.75, "255,180,90", [0.5, 0.25, 0.12, 0.05]);
+	ctx.globalCompositeOperation = "source-over";
+	paintAt(view.width / 2 + (player.x - camera.x) * view.carScale, horizon + view.eye * view.carScale, view.carScale, drawParticles);
+	drawSpeedLines(horizon);
+}
+
+function drawWorld(cameraZ) {
+	const cars = [...rivals, player].map(car => {
+		const distance = car.z - cameraZ;
+		const depth = distance - round(distance / TRACK_LENGTH) * TRACK_LENGTH;
+		return { car, depth, row: floor((cameraZ + depth - 2.6) / ROAD.segment) - nodes[0].index };
+	});
+	for (let i = ROAD.drawSegments - 1; i >= 0; i--) {
+		drawGround(nodes[i], nodes[i + 1]);
+		if (i > 0) drawObjects(nodes[i]);
+		for (const { car, depth, row } of cars) if (row === i) drawCarAt(car, depth);
+	}
+	haze = 0;
+}
+
+const sound = { on: true, context: null, output: null, engine: null };
+
+function wakeSound() {
+	if (!sound.context) {
+		sound.context = new AudioContext();
+		sound.output = sound.context.createGain();
+		sound.output.connect(sound.context.destination);
+		sound.engine = startEngine(sound.context);
+	}
+	sound.context.resume();
+}
+function startEngine(context) {
+	const volume = context.createGain();
+	const filter = context.createBiquadFilter();
+	const voices = [context.createOscillator(), context.createOscillator()];
+	volume.gain.value = 0;
+	filter.connect(volume).connect(sound.output);
+	for (const voice of voices) {
+		voice.type = "sawtooth";
+		voice.connect(filter);
+		voice.start();
+	}
+	return { volume, filter, voices };
+}
+function tuneEngine() {
+	if (!sound.engine) return;
+	const { volume, filter, voices } = sound.engine;
+	const driving = ["count", "race"].includes(game.phase);
+	const pitch = 46 + player.speed * 0.62 + (player.speed < 57 ? player.speed % 19 : 14);
+	const follow = (setting, value, seconds) => setting.setTargetAtTime(value, sound.context.currentTime, seconds);
+	follow(voices[0].frequency, pitch, 0.06);
+	follow(voices[1].frequency, pitch * 0.503, 0.06);
+	follow(filter.frequency, 190 + player.speed * 4 + player.boost * 260, 0.08);
+	follow(volume.gain, driving ? 0.026 + player.boost * 0.014 : 0, 0.25);
+}
+function playSource(source, output, seconds, volume, start) {
+	const gain = sound.context.createGain();
+	gain.gain.setValueAtTime(0.0001, start);
+	gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+	gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+	output.connect(gain).connect(sound.output);
+	source.start(start);
+	source.stop(start + seconds);
+}
+function playTone(pitch, seconds, volume, endPitch = pitch, delay = 0) {
+	if (!sound.context) return;
+	const start = sound.context.currentTime + delay;
+	const voice = sound.context.createOscillator();
+	voice.type = "triangle";
+	voice.frequency.setValueAtTime(pitch, start);
+	voice.frequency.exponentialRampToValueAtTime(endPitch, start + seconds);
+	playSource(voice, voice, seconds, volume, start);
+}
+function playNoise(seconds, pitch, volume) {
+	if (!sound.context) return;
+	const { context } = sound;
+	const source = context.createBufferSource();
+	const filter = context.createBiquadFilter();
+	source.buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
+	source.buffer.getChannelData(0).forEach((_, i, data) => { data[i] = vary(1); });
+	filter.type = "bandpass";
+	filter.frequency.value = pitch;
+	source.connect(filter);
+	playSource(source, filter, seconds, volume, context.currentTime);
+}
+
+const hud = byId("hud");
+const ui = Object.fromEntries([...hud.querySelectorAll("[id]")].map(element => [element.id, element]));
+const speedNumber = document.createElement("b");
+const dots = [...rivals, player].map(car => ({ car, dot: document.createElement("i") }));
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+
+function buildHud() {
+	document.title = WORDS.title;
+	canvas.setAttribute("aria-label", WORDS.scene);
+	for (const id of ["sound", "boost"]) ui[id].setAttribute("aria-label", WORDS[id]);
+	for (const id of ["title", "goal", "again"]) ui[id].textContent = WORDS[id];
+	for (const id of ["play", "steer", "boost", "brake"]) ui[`${id}Label`].textContent = WORDS[id];
+	ui.title.style.setProperty("--longest-word", max(...WORDS.title.split(/\s+/).map(word => word.length)));
+	ui.placeTotal.textContent = `/${dots.length}`;
+	const [before, after] = WORDS.speed.split("{number}");
+	ui.speed.append(before, speedNumber, after);
+	for (const { car, dot } of dots) {
+		dot.style.background = car.paint[1];
+		ui.trackBar.append(dot);
+	}
+}
+
+function showCount(text) {
+	const pop = calm.matches ? 1 : 1.8;
+	ui.countdown.textContent = text;
+	ui.countdown.animate([{ scale: pop, opacity: 0 }, { scale: 1, opacity: 1, offset: 0.25 }, { scale: 1, opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: COUNT_SECONDS * 1000, fill: "forwards" });
+}
+function updateHud() {
+	const wish = steerWish();
+	for (const { car, dot } of dots) dot.style.left = `${clamp((car.z - START_Z) / (TRACK_LENGTH - START_Z), 0, 1) * 100}%`;
+	ui.trackFill.style.width = `calc(${dots.at(-1).dot.style.left} - 6px)`;
+	ui.placeNow.textContent = game.place;
+	speedNumber.textContent = round(player.speed * 3.6);
+	ui.charge.style.strokeDashoffset = 1 - player.nitro;
+	ui.boost.classList.toggle("ready", player.nitro >= NITRO.cost);
+	hud.classList.toggle("boosting", player.boostLeft > 0);
+	ui.steerLeft.classList.toggle("held", wish < 0);
+	ui.steerRight.classList.toggle("held", wish > 0);
+}
+
+function showResult() {
+	const won = game.place === 1;
+	const seconds = floor(game.raceTime * 10) / 10;
+	const time = `${floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
+	const [metal, dark, light] = METALS[min(game.place, METALS.length) - 1];
+	ui.award.style.cssText = `--metal:${metal};--metal-dark:${dark};--metal-light:${light}`;
+	ui.awardNumber.textContent = game.place;
+	ui.rays.style.opacity = Number(won);
+	ui.resultTitle.textContent = won ? WORDS.win : WORDS.done;
+	ui.resultPlace.textContent = fill(WORDS.place, { number: game.place, total: dots.length });
+	ui.resultTime.textContent = fill(WORDS.time, { time });
+	setPhase("result");
+	ui.again.focus({ preventScroll: true });
+}
+
+function startRace() {
+	if (game.phase === "result" && game.phaseTime < 0.7) return;
+	wakeSound();
+	document.activeElement.blur();
+	resetWorld(START_Z, 0);
+	setPhase("count");
+	ui.curtain.animate([{ opacity: 1 }, { opacity: 0 }], calm.matches ? 0 : 500);
+}
+
+const KEYS = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowDown: "brake", KeyS: "brake", ArrowUp: "boost", KeyW: "boost", Space: "boost" };
+
+function onKeyDown(event) {
+	const action = KEYS[event.code];
+	const confirm = event.code === "Space" || event.code === "Enter";
+	wakeSound();
+	if (confirm && document.activeElement instanceof HTMLButtonElement) return;
+	if (action) event.preventDefault();
+	if (event.repeat) return;
+	if (confirm && game.phase === "menu") startRace();
+	else if (action === "boost") startBoost();
+	else if (action) input[action] = true;
+}
+function onKeyUp(event) {
+	const action = KEYS[event.code];
+	if (action in input) input[action] = false;
+}
+function releaseAll() {
+	Object.assign(input, { left: false, right: false, brake: false });
+	input.pointers.clear();
+}
+function holdSide({ pointerId, clientX }) {
+	input.pointers.set(pointerId, clientX < view.width / 2 ? "left" : "right");
+}
+function onPointerDown(event) {
+	window.focus();
+	wakeSound();
+	if (event.pointerType === "touch") hud.classList.add("touch");
+	if (event.target === canvas) holdSide(event);
+	if (ui.boost.contains(event.target)) startBoost();
+}
+
+function toggleSound(event) {
+	sound.on = !sound.on;
+	wakeSound();
+	sound.output.gain.setTargetAtTime(sound.on ? 1 : 0, sound.context.currentTime, 0.03);
+	ui.sound.setAttribute("aria-pressed", String(sound.on));
+	if (event.detail) ui.sound.blur();
+}
+
+function listen() {
+	addEventListener("resize", () => { resize(); render(); });
+	addEventListener("keydown", onKeyDown);
+	addEventListener("keyup", onKeyUp);
+	addEventListener("blur", releaseAll);
+	addEventListener("pointerdown", onPointerDown);
+	addEventListener("pointermove", event => { if (input.pointers.has(event.pointerId)) holdSide(event); });
+	for (const type of ["pointerup", "pointercancel"]) addEventListener(type, event => input.pointers.delete(event.pointerId));
+	addEventListener("contextmenu", event => event.preventDefault());
+	document.addEventListener("visibilitychange", () => {
+		releaseAll();
+		sound.context?.[document.hidden ? "suspend" : "resume"]();
+	});
+	for (const button of [ui.play, ui.again]) button.addEventListener("click", startRace);
+	ui.sound.addEventListener("click", toggleSound);
+}
+
+let lastFrame = 0;
+function frame(now) {
+	const elapsed = clamp((now - lastFrame) / 1000, 0, 0.05);
+	const steps = ceil(elapsed / STEP);
+	lastFrame = now;
+	for (let i = 0; i < steps; i++) update(elapsed / steps);
+	render();
+	updateHud();
+	tuneEngine();
+	requestAnimationFrame(frame);
+}
+
+prepareSprites();
+buildHud();
+listen();
+hud.classList.toggle("touch", matchMedia("(pointer: coarse)").matches);
+resize();
+resetWorld(MENU_Z, SPEED.parade);
+setPhase("menu");
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

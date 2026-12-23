@@ -7,6 +7,7 @@ import type { Plugin } from "vite";
 import { languageCatalogsOnDisk } from "./packages/i18n/src/disk-catalogs-plugin";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
+import { studioStarterPages } from "./scripts/studio-starters-vite-plugin";
 import { threeGameLibraryAsset } from "./scripts/three-game-library-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
@@ -30,6 +31,7 @@ export default defineConfig({
     plugins: [
       benchBuildMarker(),
       threeGameLibraryAsset(resolve(".")),
+      studioStarterPages(resolve(".")),
       pdfCMapFiles(),
       languageCatalogsOnDisk(),
       externalizeDepsPlugin({

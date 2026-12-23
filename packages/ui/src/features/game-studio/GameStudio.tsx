@@ -1,3 +1,4 @@
+import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import {
   Badge,
   Button,
@@ -31,7 +32,8 @@ import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import { createStudioDrop, hasStudioFiles, type StudioFileControls } from "./StudioFiles";
 import { DeleteProjectDialog, RenameProjectDialog, type StudioProjectActions } from "./StudioProjectDialogs";
 import { StudioProjectTabs, type StudioTabsProps, studioPanelId, studioTabKey } from "./StudioProjectTabs";
-import { EXAMPLE_IDEAS, STARTERS } from "./starters";
+import { StudioStarters } from "./StudioStarters";
+import { EXAMPLE_IDEAS } from "./starters";
 
 export function StudioFrame(
   props: Omit<StudioTabsProps, "onRenameTab" | "onDeleteTab"> &
@@ -245,7 +247,7 @@ export function GameStudio(props: {
   modelPicker: StudioModelPicker | undefined;
   voice?: AgentDockChatVoice | undefined;
   onDraftChange: (value: string) => void;
-  onStart: (idea: string, name: string) => void;
+  onOpenStarter: (app: StudioStarterApp) => void;
   onSend: () => void;
 }) {
   const { t } = useText();
@@ -314,22 +316,7 @@ export function GameStudio(props: {
           </ul>
         </Show>
         <h2>{t("app.gameStudio.starters")}</h2>
-        <div class="studio-starters">
-          <For each={STARTERS}>
-            {(starter) => (
-              <Button
-                type="button"
-                variant="ghost"
-                class="studio-starter"
-                disabled={busy() || props.files.uploads.length > 0}
-                onClick={() => props.onStart(t(starter.idea), t(starter.name))}
-              >
-                <span class="studio-scene" data-scene={starter.scene} />
-                <span class="studio-starter-name">{t(starter.name)}</span>
-              </Button>
-            )}
-          </For>
-        </div>
+        <StudioStarters disabled={busy()} onOpen={props.onOpenStarter} />
       </div>
     </section>
   );

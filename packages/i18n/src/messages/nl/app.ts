@@ -130,17 +130,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Een quiz over dinosaurussen",
   "app.gameStudio.starters": "Of begin met een van deze",
   "app.gameStudio.fox": "Vossensprong",
-  "app.gameStudio.foxIdea":
-    "Maak een pixelspel waarin een vos tussen zwevende eilanden springt en 5 gouden munten verzamelt.",
+  "app.gameStudio.foxHat": "Geef de vos een hoed",
+  "app.gameStudio.foxSnow": "Laat het sneeuwen",
   "app.gameStudio.race": "Avondrace",
-  "app.gameStudio.raceIdea":
-    "Race bij zonsondergang in een rode auto over een 3D-kustweg. Verzamel 5 bliksemschichten om sneller te gaan.",
+  "app.gameStudio.raceNight": "Maak het nacht",
+  "app.gameStudio.raceCar": "Geef me een snellere auto",
   "app.gameStudio.rocket": "Rakettimer",
-  "app.gameStudio.rocketIdea":
-    "Maak een timer. Een raket vliegt naar een paarse planeet terwijl de tijd loopt, en aan het eind lichten de sterren op.",
+  "app.gameStudio.rocketPlanet": "Voeg een nieuwe planeet toe",
+  "app.gameStudio.rocketHomework": "Maak er een huiswerktimer van",
   "app.gameStudio.farm": "Boerderijquiz",
-  "app.gameStudio.farmIdea":
-    "Maak een quiz voor kinderen over boerderijdieren, met 5 vragen, grote plaatjes en grappige geluiden.",
+  "app.gameStudio.farmAnimals": "Voeg meer dieren toe",
+  "app.gameStudio.farmNumbers": "Maak er een telquiz van",
+  "app.gameStudio.starterReady": "Deze app is nu van jou. Probeer hem uit en vertel me dan wat ik moet veranderen.",
   "app.gameStudio.failed": "Kan je app niet starten. Probeer het opnieuw.",
   "app.gameStudio.play": "Openen",
   "app.gameStudio.restart": "Herstarten",

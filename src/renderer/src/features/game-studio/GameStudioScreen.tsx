@@ -1,4 +1,9 @@
-import type { GameProblem, SaveGameAppResult, StudioShareInput } from "@openbot/contracts/game-studio";
+import type {
+  GameProblem,
+  SaveGameAppResult,
+  StudioShareInput,
+  StudioStarterApp,
+} from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentStatus,
@@ -15,6 +20,7 @@ import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { createFirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { GameStudio, StudioFrame } from "@openbot/ui/features/game-studio/GameStudio";
+import { STARTERS } from "@openbot/ui/features/game-studio/starters";
 import { useText } from "@openbot/ui/text";
 import { type ComponentProps, createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -192,7 +198,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
 }
 
 function NewStudioProject(props: StudioScreenProps) {
-  const { t, errorMessage } = useText();
+  const { t, errorMessage, locale } = useText();
   const mounted = createScopeGuard();
   const draft = untrack(() => props.draft);
   const [focusRequest, setFocusRequest] = createSignal(1);
@@ -230,7 +236,24 @@ function NewStudioProject(props: StudioScreenProps) {
     };
   });
 
-  async function send(text: string, starter?: string) {
+  function readyModel() {
+    const model = selected();
+    const option = model && findModelOption(props.models, props.status.providers, model.provider, model.model);
+    if (!model || !option) return;
+    return {
+      provider: model.provider,
+      model: model.model,
+      ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
+      ...(model.fastMode && option.fastServiceTier
+        ? {
+            fastMode: true as const,
+            ...(model.ultrafast && option.ultrafastServiceTier ? { ultrafast: true as const } : {}),
+          }
+        : {}),
+    };
+  }
+
+  async function send(text: string) {
     const attachmentDraftIds = files.attached.map((file) => file.id);
     const idea = text.trim() || (attachmentDraftIds.length ? t("app.gameStudio.fileIdea") : "");
     if (
@@ -245,9 +268,8 @@ function NewStudioProject(props: StudioScreenProps) {
       actionToast.error(t("error.agent.messageTooLong"));
       return;
     }
-    const model = selected();
-    const option = model && findModelOption(props.models, props.status.providers, model.provider, model.model);
-    if (!props.ready || !model || !option) {
+    const model = readyModel();
+    if (!props.ready || !model) {
       if (!props.ready || stillStarting(props.status)) actionToast.warning(t("app.gameStudio.starting"));
       else {
         const connect = props.onConnect;
@@ -258,28 +280,41 @@ function NewStudioProject(props: StudioScreenProps) {
       }
       return;
     }
+    await create(t("app.gameStudio.myGame"), {
+      ...model,
+      initialMessage: idea,
+      ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+    });
+  }
+
+  async function openStarter(app: StudioStarterApp) {
+    if (draft.state.sending || !mounted() || props.draft.serverId !== draft.serverId) return;
+    if (!props.ready) {
+      actionToast.warning(t("app.gameStudio.starting"));
+      return;
+    }
+    const name = t(STARTERS[app].name);
+    await create(name, {
+      ...readyModel(),
+      initialMessage: name,
+      starter: { app, language: locale() },
+    });
+  }
+
+  async function create(title: string, request: Partial<CreateAgentInput> & Pick<CreateAgentInput, "initialMessage">) {
     const { avatarSeed, avatarHue } = createFirstAgentDraft();
     const names = [...props.agentNames, ...props.projects.map((project) => project.name)];
-    const name = gameTitle(starter ?? t("app.gameStudio.myGame"), names);
-    const input: CreateAgentInput = {
-      name,
+    const input = draft.begin({
+      ...request,
+      name: gameTitle(title, names),
       avatarSeed,
       avatarHue,
       description: GAME_STUDIO_PROMPT,
-      provider: model.provider,
-      model: model.model,
-      ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
-      ...(model.fastMode && option.fastServiceTier
-        ? { fastMode: true, ...(model.ultrafast && option.ultrafastServiceTier ? { ultrafast: true } : {}) }
-        : {}),
       firstRequest: true,
-      initialMessage: idea,
-      ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
-    };
-    const request = draft.begin(input, starter !== undefined);
+    });
     let createdId: string | undefined;
     try {
-      const agent = await trackedStudioAction("create", props.server?.kind, () => props.create(request));
+      const agent = await trackedStudioAction("create", props.server?.kind, () => props.create(input));
       createdId = agent.id;
       if (mounted() && props.ready && props.draft.serverId === draft.serverId) {
         props.onCreated(agent);
@@ -301,7 +336,7 @@ function NewStudioProject(props: StudioScreenProps) {
     untrack(() => props.runtime),
     {
       seatKey: "game-studio",
-      draft: draft.idea,
+      draft: () => draft.state.typed,
       setDraft: draft.change,
       send: (text) => void send(text),
       focus,
@@ -312,7 +347,7 @@ function NewStudioProject(props: StudioScreenProps) {
     <GameStudio
       games={props.projects}
       onOpenGame={draft.openGame}
-      idea={draft.idea()}
+      idea={draft.state.typed}
       files={files}
       focusRequest={focusRequest()}
       sending={draft.state.sending}
@@ -320,8 +355,8 @@ function NewStudioProject(props: StudioScreenProps) {
       modelPicker={picker()}
       voice={microphone}
       onDraftChange={draft.change}
-      onStart={(idea, name) => void send(idea, name)}
-      onSend={() => void send(draft.idea())}
+      onOpenStarter={(app) => void openStarter(app)}
+      onSend={() => void send(draft.state.typed)}
     />
   );
 }

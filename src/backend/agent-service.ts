@@ -419,6 +419,7 @@ import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
 import type { StudioShareHost } from "./agent/studio-share";
+import { openStudioStarter } from "./agent/studio-starter";
 import {
   agentProviderAccount,
   isCodexTurnNotRunning,
@@ -4863,14 +4864,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         yield* this.#prepareAgentWorkspace(agent);
-        agent = yield* this.#assignNewAgentModel(agent, input, true);
+        agent = yield* this.#assignNewAgentModel(agent, input, !input.starter);
         if (configure) agent = yield* configure(agent);
         yield* this.#store
           .ensureThreadId(agent.id)
           .pipe(
             Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
           );
-        if (input.quietStart) {
+        if (input.starter) {
+          yield* openStudioStarter(agent.workspacePath, input.starter).pipe(
+            Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
+          );
+          yield* this.#store.studioHistory.save(agent.id, "after");
+        }
+        if (input.quietStart || input.starter) {
           if (idempotencyKey) this.#quietAgentCreates.set(idempotencyKey, { agentId: agent.id, createdAt: Date.now() });
           this.#emit({ type: "agents-changed", agents: this.listAgents() });
           return this.#store.get(agent.id) ?? agent;

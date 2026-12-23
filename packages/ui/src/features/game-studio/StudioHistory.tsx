@@ -281,6 +281,7 @@ export function StudioHistory(props: {
                       html={value.kind === "web" ? value.html : undefined}
                       src={value.kind === "page" ? value.src : undefined}
                       fill
+                      standalone
                       remoteContent
                       isAppShortcut={props.isAppShortcut}
                       onOpenLink={() => {}}

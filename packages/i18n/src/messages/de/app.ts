@@ -130,17 +130,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Ein Quiz über Dinosaurier",
   "app.gameStudio.starters": "Oder fang mit einer dieser Ideen an",
   "app.gameStudio.fox": "Fuchssprung",
-  "app.gameStudio.foxIdea":
-    "Mach ein Pixelspiel, in dem ein Fuchs von Insel zu Insel springt und 5 Goldmünzen sammelt. Die Inseln schweben.",
+  "app.gameStudio.foxHat": "Dem Fuchs einen Hut geben",
+  "app.gameStudio.foxSnow": "Es schneien lassen",
   "app.gameStudio.race": "Abendrennen",
-  "app.gameStudio.raceIdea":
-    "Fahre bei Sonnenuntergang in einem roten Auto auf einer 3D-Küstenstraße. Sammle 5 Blitze für mehr Tempo.",
+  "app.gameStudio.raceNight": "Nacht werden lassen",
+  "app.gameStudio.raceCar": "Ein schnelleres Auto nehmen",
   "app.gameStudio.rocket": "Raketen-Timer",
-  "app.gameStudio.rocketIdea":
-    "Mach einen Timer. Während die Zeit läuft, fliegt eine Rakete zu einem lila Planeten, und am Ende leuchten die Sterne auf.",
+  "app.gameStudio.rocketPlanet": "Einen neuen Planeten hinzufügen",
+  "app.gameStudio.rocketHomework": "Einen Hausaufgaben-Timer daraus machen",
   "app.gameStudio.farm": "Bauernhof-Quiz",
-  "app.gameStudio.farmIdea":
-    "Mach ein Quiz für Kinder über Tiere auf dem Bauernhof, mit 5 Fragen, großen Bildern und lustigen Geräuschen.",
+  "app.gameStudio.farmAnimals": "Mehr Tiere hinzufügen",
+  "app.gameStudio.farmNumbers": "Ein Zähl-Quiz daraus machen",
+  "app.gameStudio.starterReady": "Diese App gehört jetzt dir. Probier sie aus und sag mir dann, was ich ändern soll.",
   "app.gameStudio.failed": "Deine App konnte nicht gestartet werden. Versuche es erneut.",
   "app.gameStudio.play": "Öffnen",
   "app.gameStudio.restart": "Neustart",

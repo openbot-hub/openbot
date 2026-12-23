@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  CHAT_VISUAL_NO_DNS_PREFETCH,
-  chatVisualAppTheme,
-  chatVisualDocument,
-  withoutResourceHints,
-} from "@openbot/contracts/chat-visual";
+import { CHAT_VISUAL_NO_DNS_PREFETCH, chatVisualDocument, withoutResourceHints } from "@openbot/contracts/chat-visual";
 import { redactText } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { BrowserWindow, type Session, session, type WebContents } from "electron";
@@ -48,11 +43,7 @@ const ENGINE_STATE = `new Promise(resolve => {
   check();
 })`;
 
-const DOCUMENT_OPTIONS = {
-  theme: chatVisualAppTheme("dark"),
-  appearance: "dark",
-  head: CHAT_VISUAL_NO_DNS_PREFETCH,
-} as const;
+const DOCUMENT_OPTIONS = { standalone: true, head: CHAT_VISUAL_NO_DNS_PREFETCH };
 const PREAMBLE_LINES = chatVisualDocument("", DOCUMENT_OPTIONS).split("\n").length - 1;
 
 const OBSERVE = `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve({

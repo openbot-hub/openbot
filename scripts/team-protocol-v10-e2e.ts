@@ -944,7 +944,15 @@ try {
         { ...first, fastMode: false },
         { ...first, ultrafast: true },
       ];
-      for (const body of [...badFiles, ...badSpeeds]) assert.equal((await post(body)).status, 400);
+      const withStarter = { ...first, starter: { app: "fox", language: "pl" } };
+      const badStarters = [
+        { ...input, starter: withStarter.starter },
+        { ...first, starter: "fox" },
+        { ...first, starter: { app: "../fox", language: "pl" } },
+        { ...first, starter: { app: "fox", language: "system" } },
+        { ...withStarter, attachmentDraftIds: ["draft-1"] },
+      ];
+      for (const body of [...badFiles, ...badSpeeds, ...badStarters]) assert.equal((await post(body)).status, 400);
       assert.equal(calls.length, 0);
       const created = await post(encode(first));
       assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -973,6 +981,13 @@ try {
         encodeTeamProtocolV10WebRtcHttpRequest("POST", path, ultrafast, options),
       );
       assert.ok("result" in speedFrame, JSON.stringify(speedFrame));
+      assert.equal((await post(encode(withStarter))).status, 201);
+      const starterFrame = await web.call(
+        path,
+        teamCapabilityLists(TEAM_PROTOCOL_V10, full),
+        encodeTeamProtocolV10WebRtcHttpRequest("POST", path, withStarter, options),
+      );
+      assert.ok("result" in starterFrame, JSON.stringify(starterFrame));
       const files = { ...input, attachmentDraftIds: withFiles.attachmentDraftIds };
       assert.deepEqual(calls, [
         { input, welcome: false },
@@ -982,13 +997,16 @@ try {
         { input: files, welcome: false },
         { input: { ...input, fastMode: true }, welcome: false },
         { input: { ...input, fastMode: true, ultrafast: true }, welcome: false },
+        { input: { ...input, starter: withStarter.starter }, welcome: false },
+        { input: { ...input, starter: withStarter.starter }, welcome: false },
       ]);
       return {
-        firstRequests: 6,
+        firstRequests: 8,
         withFiles: 2,
         withSpeed: 2,
+        withStarter: 2,
         welcomes: 1,
-        refused: 2 + badFiles.length + badSpeeds.length,
+        refused: 2 + badFiles.length + badSpeeds.length + badStarters.length,
       };
     } finally {
       Object.assign(hostAgents, { createAgent: original });

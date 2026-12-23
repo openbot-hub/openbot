@@ -1,3 +1,4 @@
+import { type AppLanguage, isAppLanguage } from "./app-language";
 import { PAGE_FILE_LIMIT } from "./chat-visual";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
@@ -10,6 +11,22 @@ const STUDIO_PROFILES = [
 ];
 export const WEB_GAME_FILE = "index.html";
 export const GODOT_PROJECT_FILE = "project.godot";
+
+export const STUDIO_STARTER_APPS = ["fox", "racer", "rocket", "farm"] as const;
+export type StudioStarterApp = (typeof STUDIO_STARTER_APPS)[number];
+
+export type StudioStarter = {
+  app: StudioStarterApp;
+  language: Exclude<AppLanguage, "system">;
+};
+
+export function parseStudioStarter(value: unknown): StudioStarter {
+  if (!isDynamicRecord(value)) throw new Error("Invalid App Studio starter.");
+  const { app, language } = value;
+  if (!isOneOf(STUDIO_STARTER_APPS, app) || !isAppLanguage(language) || language === "system")
+    throw new Error("Invalid App Studio starter.");
+  return { app, language };
+}
 
 export function isGameStudioProfile(description: string): boolean {
   return STUDIO_PROFILES.some((profile) => description.startsWith(profile));

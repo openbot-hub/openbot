@@ -10,6 +10,7 @@ export const CHAT_VISUAL_MAX_HEIGHT = 2000;
 export const CHAT_VISUAL_DEFAULT_HEIGHT = 240;
 
 export const CHAT_VISUAL_THEME_FRAGMENT = "openbot-theme=";
+const CHAT_VISUAL_STANDALONE_FRAGMENT = "openbot-standalone";
 
 export const CHAT_VISUAL_SIZE_CHANGED = "ui/notifications/size-changed";
 export const CHAT_VISUAL_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
@@ -250,6 +251,10 @@ export function chatVisualFrameUrl(src: string, theme: ChatVisualTheme): string 
   return `${base}#${CHAT_VISUAL_THEME_FRAGMENT}${encodeURIComponent(JSON.stringify(theme))}`;
 }
 
+export function chatVisualStandaloneFrameUrl(src: string): string {
+  return `${src.split("#", 1)[0] ?? src}#${CHAT_VISUAL_STANDALONE_FRAGMENT}`;
+}
+
 export function chatVisualThemeMessage(theme: ChatVisualTheme) {
   return {
     jsonrpc: "2.0",
@@ -427,7 +432,9 @@ try{Object.defineProperty(window,name,{configurable:true,enumerable:true,get:()=
 const BOOTSTRAP = `(()=>{
 ${CHAT_VISUAL_STORAGE_STAND_IN}
 const parentWindow=window.parent,root=document.documentElement,marker="#${CHAT_VISUAL_THEME_FRAGMENT}";
-const baseSheet=document.getElementById("openbot-visual-base")?.sheet;
+const standaloneFrame=location.hash==="#${CHAT_VISUAL_STANDALONE_FRAGMENT}";
+if(standaloneFrame){document.getElementById("openbot-visual-base")?.remove();try{history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
+const baseStyle=document.getElementById("openbot-visual-base"),baseSheet=baseStyle?.sheet;
 let themeRule;
 const themeDeclarations=()=>{if(!themeRule&&baseSheet){try{themeRule=baseSheet.cssRules[baseSheet.insertRule(":root{}",baseSheet.cssRules.length)];}catch{}}return themeRule&&themeRule.style;};
 const apply=(theme)=>{if(!theme||typeof theme!=="object")return;const declarations=themeDeclarations();if(!declarations)return;for(const [name,value] of Object.entries(theme)){if(name.startsWith("--")&&typeof value==="string")declarations.setProperty(name,value);}};
@@ -482,7 +489,7 @@ send({method:"${CHAT_VISUAL_KEY_DOWN}",params:{key:event.key,code:event.code,met
 addEventListener("keydown",late);
 setTimeout(()=>removeEventListener("keydown",late));
 },true);
-document.addEventListener("click",(event)=>{
+if(baseStyle)document.addEventListener("click",(event)=>{
 if(!event.isTrusted||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||!(event.target instanceof Element))return;
 const image=event.target.closest("img");
 if(!image||image.closest("a[href],button,label"))return;
@@ -569,6 +576,7 @@ export interface ChatVisualDocumentOptions {
   theme?: ChatVisualTheme;
   appearance?: ChatVisualAppearance;
   bootstrap?: boolean;
+  standalone?: boolean;
   head?: string;
 }
 
@@ -584,7 +592,7 @@ function preamble(options: ChatVisualDocumentOptions): string {
   return [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<style id="openbot-visual-base">${BASE_STYLE}${themeStyle(options)}</style>`,
+    options.standalone ? "" : `<style id="openbot-visual-base">${BASE_STYLE}${themeStyle(options)}</style>`,
     options.head ?? "",
     options.bootstrap === false ? "" : `<script id="openbot-visual-bootstrap">${BOOTSTRAP}</script>`,
   ].join("");

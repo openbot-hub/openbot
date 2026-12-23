@@ -39,7 +39,7 @@ export function GamePlayPanel(props: {
   onTesting?: (testing: boolean) => void;
   onGameFound?: (found: boolean) => void;
   onPlaying?: (revision: string) => void;
-  playRequested?: boolean;
+  playRequested?: { inPage: boolean } | undefined;
   onPlayRequested?: () => void;
   canSend: boolean;
   onAsk: (request: string) => void;
@@ -275,11 +275,13 @@ export function GamePlayPanel(props: {
     return entries() ? "empty" : "loading";
   });
   createEffect(
-    () => (props.playRequested && phase() !== "loading" ? phase() : undefined),
-    (reached) => {
-      if (!reached) return;
+    () => (phase() === "loading" ? undefined : props.playRequested && { ...props.playRequested, reached: phase() }),
+    (request) => {
+      if (!request) return;
+      const { reached, inPage } = request;
       props.onPlayRequested?.();
-      if (reached === "ready" || reached === "window" || reached === "windowUpdated") void playNow();
+      if (inPage && reached === "ready") void playInPage();
+      else if (reached === "ready" || reached === "window" || reached === "windowUpdated") void playNow();
     },
   );
   const canAsk = () => !props.working && props.canSend;

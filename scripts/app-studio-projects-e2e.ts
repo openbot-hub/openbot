@@ -621,7 +621,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await history.getByRole("button", { name: t("common.retry") }).click();
     await history.getByText(t("app.gameStudio.busyVersion")).waitFor({ state: "hidden" });
     await version(2).getByText(t("app.gameStudio.current")).waitFor();
-    await version(2).getByText(t("app.gameStudio.rocketIdea")).waitFor();
+    await version(2).getByText(t("app.gameStudio.rocketHomework")).waitFor();
     await version(1).click();
     await earlier.getByText("0 / 3", { exact: true }).waitFor();
     await earlier.locator("#star").click();
@@ -748,12 +748,12 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await editor.fill(idea);
     return idea;
   }
-  async function create(name: string, idea: string) {
+  async function openStarter(name: string) {
     await starters.getByRole("button", { name, exact: true }).click();
-    await log.getByText(idea, { exact: true }).waitFor();
+    await log.getByText(t("app.gameStudio.starterReady"), { exact: true }).waitFor();
     assert.equal(await selectedTab.innerText(), name);
     assert.equal(await current.locator(".game-player").count(), 1);
-    await log.locator(".studio-message").nth(1).waitFor();
+    await stage.locator("iframe").waitFor();
   }
   await page.goto(`${storybook}/iframe.html?id=features-app-studio--${story}&viewMode=story`);
   if (story === "saved-projects") return checkSavedProjects();
@@ -797,7 +797,11 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
       else mode = next;
     };
   });
-  await create(rocket, t("app.gameStudio.rocketIdea"));
+  await openStarter(rocket);
+  await button(t("app.gameStudio.rocketPlanet")).waitFor();
+  await button(t("app.gameStudio.rocketHomework")).click();
+  await log.getByText(t("app.gameStudio.rocketHomework"), { exact: true }).waitFor();
+  await log.locator(".studio-message").nth(1).waitFor();
   await editor.fill(firstDraft);
   await checkVoice();
   assert.equal(await editor.innerText(), firstDraft);
@@ -805,14 +809,15 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   const left = await discussion.boundingBox();
   const right = await stage.boundingBox();
   assert.ok(left && right && left.x + left.width <= right.x + 1);
-  await button(t("app.gameStudio.playHere")).click();
   const score = stage.frameLocator("iframe").locator("#points");
   await score.click();
   assert.equal(await score.innerText(), "1");
   await button(t("app.gameStudio.restart")).click();
   await score.getByText("0", { exact: true }).waitFor();
   await score.click();
-  report.checks.push("One picture starts a game. Restart starts the game again.");
+  report.checks.push(
+    "One picture opens a finished app that runs at once. Its ideas change it. Restart starts it again.",
+  );
   const openWindow = button(t("conversation.sidePanel.openWindow"));
   const playHere = button(t("app.gameStudio.playHere"));
   assert.deepEqual(await stage.locator("iframe").boundingBox(), right);
@@ -891,7 +896,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   assert.equal(await editor.innerText(), firstDraft);
   await tab(t("app.gameStudio.newProject")).click();
   assert.equal(await editor.innerText(), nextIdea);
-  await create(fox, t("app.gameStudio.foxIdea"));
+  await openStarter(fox);
   assert.ok(await stage.isVisible());
   assert.equal((await discussion.boundingBox())?.width, left.width);
   const unread = await page.evaluateHandle(async (name) => {
@@ -906,7 +911,6 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   }, rocket);
   const followUp = "Give the fox a kite";
   await editor.fill(followUp);
-  await button(t("app.gameStudio.playHere")).click();
   await score.click();
   assert.equal(await score.innerText(), "1");
   await current.locator(".dictation-button").click();
@@ -941,7 +945,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await gameFile.evaluate((change) => change("changed"));
   await send.click();
   await log.getByText(followUp, { exact: true }).waitFor();
-  await log.locator(".studio-message").nth(3).waitFor();
+  await log.locator(".studio-message").nth(1).waitFor();
   report.checks.push("Each project keeps its own history and draft.");
   await button(t("app.gameStudio.playNew")).waitFor();
   assert.equal(await score.innerText(), "1");
@@ -961,7 +965,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await gameFile.evaluate((change) => change("good"));
   await button(t("app.gameStudio.issue")).click();
   await log.getByText(t("app.gameStudio.issuePrompt"), { exact: true }).waitFor();
-  await log.locator(".studio-message").nth(5).waitFor();
+  await log.locator(".studio-message").nth(3).waitFor();
   await score.waitFor();
   assert.equal(await button(t("app.gameStudio.issue")).count(), 0);
   report.checks.push(
@@ -1009,11 +1013,10 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   assert.equal(await studio.count(), 0);
   assert.ok(!(await page.locator("body").innerText()).includes(t("app.gameStudio.farm")));
   await rail(t("app.rail.gameStudio")).click();
-  await log.getByText(t("app.gameStudio.farmIdea"), { exact: true }).waitFor();
+  await log.getByText(t("app.gameStudio.starterReady"), { exact: true }).waitFor();
   assert.equal(await selectedTab.innerText(), farm);
   report.checks.push("A late response selects the new project without switching the tab.");
   assert.deepEqual(await openTabs(), [rocket, fox, farm]);
-  await button(t("app.gameStudio.playHere")).click();
   await score.click();
   await tab(farm).press("Home");
   await tab(rocket).and(selectedTab).waitFor();
@@ -1197,7 +1200,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
 
     await tab(starter).click();
     assert.equal((await editor.innerText()).trim(), "");
-    await create(t("app.gameStudio.race"), t("app.gameStudio.raceIdea"));
+    await openStarter(t("app.gameStudio.race"));
     await page.reload();
     await tab(rocket).and(selectedTab).waitFor();
     assert.deepEqual(await openTabs(), [farm, rocket]);

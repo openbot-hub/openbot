@@ -1,0 +1,1494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title></title>
+<style>
+:root {
+  --ink: #fff8ee;
+  --ink-soft: #cfc6f2;
+  --panel: rgba(27, 20, 68, 0.86);
+  --panel-edge: rgba(214, 196, 255, 0.28);
+  --control: rgba(190, 170, 255, 0.15);
+  --control-hover: rgba(190, 170, 255, 0.27);
+  --gold: #ffc65c;
+  --gold-deep: #d9713c;
+  --gold-ink: #33123a;
+  --gap: 14px;
+  --edge: 32px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0e0b2e;
+  color: var(--ink);
+  font: 16px/1.25 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[hidden] { display: none !important; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud button { pointer-events: auto; }
+
+.heading {
+  position: absolute;
+  top: calc(var(--edge) - 4px);
+  inset-inline-start: var(--edge);
+  max-width: min(340px, 38vw);
+  text-shadow: 0 2px 14px rgba(12, 8, 40, 0.8);
+}
+.goal::before {
+  content: "";
+  position: absolute;
+  inset: -90px -70px -60px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(14, 11, 46, 0.78), rgba(14, 11, 46, 0.5) 50%, rgba(14, 11, 46, 0));
+}
+h1 { font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
+.goal { position: relative; margin-top: 8px; font-size: 17px; line-height: 1.4; color: var(--ink-soft); text-wrap: pretty; }
+.shelf { margin-top: 14px; font-size: 15px; font-weight: 650; color: var(--ink-soft); }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.badges svg { width: 34px; height: 34px; display: block; }
+
+.panel {
+  position: absolute;
+  inset-inline-end: var(--edge);
+  bottom: var(--edge);
+  width: 392px;
+  padding: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  border-radius: 34px;
+  background: linear-gradient(170deg, rgba(74, 52, 150, 0.82), var(--panel) 62%);
+  border: 1px solid var(--panel-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 24px 60px rgba(6, 3, 26, 0.5);
+}
+.time-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.time {
+  direction: ltr;
+  flex: 1;
+  text-align: center;
+  font-size: 78px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+[data-phase="flying"] .time, [data-phase="paused"] .time { font-size: 116px; }
+[data-phase="paused"] .time { color: var(--ink-soft); }
+.made { text-align: center; padding: 6px 0 2px; }
+.made h2 { font-size: 40px; font-weight: 800; line-height: 1.08; color: var(--gold); text-wrap: balance; }
+.made p { margin-top: 8px; font-size: 18px; color: var(--ink-soft); }
+.chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease-out, background-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+button:active { transform: scale(0.96); }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+button svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.chip {
+  min-height: 46px;
+  padding: 6px 4px;
+  border-radius: 16px;
+  background: var(--control);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] { background: #efe6ff; color: #2c1b66; }
+.round { display: grid; place-items: center; width: 50px; height: 50px; flex: none; border-radius: 50%; background: var(--control); }
+.round:disabled { opacity: 0.35; cursor: default; }
+.primary {
+  flex: 99 1 auto;
+  max-width: 100%;
+  min-height: 62px;
+  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffe08c, var(--gold) 55%, #ffab4f);
+  color: var(--gold-ink);
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.1;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 5px 0 var(--gold-deep), 0 14px 26px rgba(8, 3, 30, 0.4);
+}
+.primary:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 1px 0 var(--gold-deep); }
+.secondary {
+  flex: 1 1 auto;
+  max-width: 100%;
+  min-height: 62px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 22px;
+  background: var(--control);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.keycap { display: none; padding: 7px 9px 6px; border-radius: 8px; background: rgba(51, 18, 58, 0.14); box-shadow: 0 2px 0 rgba(51, 18, 58, 0.28); }
+.sound { position: absolute; top: 24px; inset-inline-end: 24px; background: rgba(58, 42, 128, 0.8); }
+.sound[aria-pressed="true"] .muted, .sound[aria-pressed="false"] .waves { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover, .round:hover:enabled, .secondary:hover { background: var(--control-hover); }
+  .chip[aria-pressed="true"]:hover { background: #fff; }
+  .primary:hover { filter: brightness(1.06); }
+  .keycap { display: block; }
+}
+
+[data-layout="tall"] { --edge: 16px; }
+[data-layout="tall"] .heading { max-width: calc(100vw - 100px); }
+[data-layout="tall"] .goal { font-size: 15px; max-width: 230px; }
+[data-layout="tall"] h1 { font-size: 27px; }
+[data-layout="tall"] .sound { top: 14px; inset-inline-end: 14px; }
+[data-layout="tall"] .panel { inset-inline: 16px; width: auto; max-width: 440px; margin-inline: auto; padding: 16px; gap: 14px; border-radius: 30px; }
+[data-layout="tall"] .time { font-size: 70px; }
+[data-layout="tall"][data-phase="flying"] .time, [data-layout="tall"][data-phase="paused"] .time { font-size: 100px; }
+[data-layout="short"] { --edge: 18px; }
+[data-layout="short"] h1 { font-size: 24px; }
+[data-layout="short"] .goal { font-size: 14px; max-width: 220px; }
+[data-layout="short"] .heading { max-width: calc(100vw - 460px); }
+[data-layout="short"] .panel { width: 330px; padding: 16px; gap: 14px; border-radius: 28px; }
+[data-layout="short"] .time { font-size: 62px; }
+[data-layout="short"][data-phase="flying"] .time, [data-layout="short"][data-phase="paused"] .time { font-size: 92px; }
+[data-layout="short"] .sound { top: 14px; inset-inline-end: 364px; }
+[data-layout="short"] .secondary { padding-inline: 12px; font-size: 15px; }
+[data-layout="tall"] .badges svg, [data-layout="short"] .badges svg { width: 28px; height: 28px; }
+@media (max-height: 640px) { [data-layout="tall"] .goal { display: none; } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+<script id="words" type="application/json">{}</script>
+
+<canvas id="scene" role="img"></canvas>
+
+<main id="hud">
+  <header class="heading">
+    <h1 data-word="title">Rocket Timer</h1>
+    <p class="goal" id="goal" data-word="goal"></p>
+    <section class="shelf" id="shelf" hidden>
+      <p id="flights"></p>
+      <div class="badges" id="badges" aria-hidden="true"></div>
+    </section>
+  </header>
+
+  <section class="panel">
+    <div class="time-row" id="timeRow">
+      <button type="button" class="round" id="less" data-label="less"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <div class="time" id="time" role="timer" data-label="timeLeft"></div>
+      <button type="button" class="round" id="more" data-label="more"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+    <div class="made" id="made" role="status"></div>
+    <div class="chips" id="chips"></div>
+    <div class="actions">
+      <button type="button" class="primary" id="primary">
+        <span id="primaryLabel"></span>
+        <span class="keycap"><svg aria-hidden="true" width="26" height="9" viewBox="0 0 26 9"><path d="M2 2v5h22V2"/></svg></span>
+      </button>
+      <button type="button" class="secondary" id="startOver">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/></svg>
+        <span data-word="startOver"></span>
+      </button>
+    </div>
+  </section>
+
+  <button type="button" class="round sound" id="sound" data-label="sound" aria-pressed="true">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.500z" fill="currentColor"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18.2 6.500a8 8 0 0 1 0 11"/><path class="muted" d="M16 9.500l5 5M21 9.500l-5 5"/></svg>
+  </button>
+</main>
+
+<script>
+"use strict";
+
+const TIMER = { choices: [1, 5, 10, 25], start: 25, min: 1, max: 60, waypointSeconds: [10, 15, 30, 60, 120, 180, 300, 600] };
+const FRAME_RATE = { calm: 30, lively: 60, livelyAfterLaunch: 4, livelyAfterLanding: 14 };
+const MOTION = { liftSeconds: 3.2, landSeconds: 3, exitAt: 3.1, exitSeconds: 1, flagAt: 4.3, returnSeconds: 1.5 };
+const SOUND = { volume: 0.3, chimeRepeats: 3, chimeGap: 2.8, chimeNotes: [659.25, 830.61, 987.77] };
+const PANEL_SPACE = { tall: 290, short: 348 };
+const LAYOUTS = {
+  wide: { home: [0.17, 1.07, 0.37], pad: -1.12, moon: [0.47, 0.71, 0.05], goal: [0.76, 0.35, 0.155], rocket: 0.27, zoom: 1.75, closeUp: [0.55, 0.41] },
+  tall: { home: [0.17, 1.05, 0.36], pad: -1.4, moon: [0.8, 0.83, 0.055], goal: [0.73, 0.47, 0.13], rocket: 0.27, zoom: 1.7, closeUp: [0.46, 0.55] },
+  short: { home: [0.15, 1.07, 0.37], pad: -1.2, moon: [0.66, 0.84, 0.05], goal: [0.73, 0.46, 0.15], rocket: 0.27, zoom: 1.6, closeUp: [0.5, 0.52] }
+};
+const LANDING_ANGLE = -1.95;
+const FLAG_ANGLE = -1.3;
+const FAR_SCALE = 0.52;
+const COLORS = {
+  space: [14, 11, 46],
+  clouds: [[38, 62, 140], [84, 50, 176], [160, 62, 158], [244, 134, 112]],
+  gold: "#ffcf6b",
+  coral: "#ff6257",
+  coralDark: "#c23560",
+  outline: "#2a1a55",
+  hull: ["#ffffff", "#fff6ea", "#b9a8e6"],
+  confetti: ["#ffcf6b", "#ff7d6b", "#8fe3ff", "#d9b3ff", "#fff8ee"]
+};
+const PLANET_RINGS = [[1.38, 0.05, "#d97fb4"], [1.47, 0.12, "#ffab8a"], [1.57, 0.08, "#ffdca6"], [1.68, 0.13, "#ff9486"], [1.86, 0.1, "#ffe6bd"], [1.95, 0.08, "#f58fa0"], [2.03, 0.06, "#ffc898"]];
+const RING_TILT = -0.32;
+const SHAPES = Object.fromEntries(Object.entries({
+  hull: "M-13-11C-25-38-21-76 0-100C21-76 25-38 13-11Q0-7-13-11Z",
+  nose: "M-24-104H24V-78Q0-71-24-78Z",
+  stripe: "M-26-25Q0-18 26-25",
+  seam: "M-26-34Q0-27 26-34",
+  shine: "M-13.5-40Q-15-66-7-84",
+  nozzle: "M-8-12L-10-4Q0-1 10-4L8-12Z",
+  fin: "M15-38C31-31 34-13 28 0C25-8 19-12 12-12Z",
+  tree: "M0-56Q6-45 18-40Q8-37 5-39Q9-28 23-22Q10-19 6-21Q11-11 28-5Q0 1-28-5Q-11-11-6-21Q-10-19-23-22Q-9-28-5-39Q-8-37-18-40Q-6-45 0-56Z",
+  houseWall: "M-15 2V-8A15 15 0 0 1 15-8V2Z",
+  houseRoof: "M-16-9A16 16 0 0 1 16-9Q0-14-16-9Z",
+  tower: "M-50 2L-46-78M-36 2L-40-78M-50 0L-37-13L-49-26L-38-39L-47-52L-40-65L-46-78M-36 0L-49-13L-37-26L-48-39L-39-52L-46-65L-40-78",
+  towerArms: "M-43-66H-24M-43-36H-26"
+}).map(([name, path]) => [name, new Path2D(path)]));
+const BADGES = [["#ff8f6b", "#c4405e", 0], ["#6fd3ff", "#2f62c9", 1], ["#ffd36b", "#d9713c", 0], ["#b98cff", "#5f33bd", 1], ["#7be3a4", "#1f8573", 0], ["#ff9ed2", "#a9408f", 1]];
+const MOST_BADGES = 8;
+
+const words = JSON.parse(document.getElementById("words").textContent);
+const element = (id) => document.getElementById(id);
+const fill = (text, count) => text.replace("{number}", count);
+const hud = Object.fromEntries(["goal", "shelf", "flights", "badges", "timeRow", "less", "time", "more", "made", "chips", "primary", "primaryLabel", "startOver", "sound"].map((id) => [id, element(id)]));
+const canvas = element("scene");
+const ctx = canvas.getContext("2d", { alpha: false });
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const TAU = Math.PI * 2;
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const mix = (from, to, amount) => from + (to - from) * amount;
+const smooth = (amount) => { const t = clamp(amount, 0, 1); return t * t * (3 - 2 * t); };
+const popOut = (amount) => { const t = clamp(amount, 0, 1) - 1; return 1 + 2.7 * t * t * t + 1.7 * t * t; };
+const randomBetween = (low, high) => low + Math.random() * (high - low);
+
+function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const flight = { phase: "ready", minutes: TIMER.start, endAt: 0, remaining: TIMER.start * 60000, done: 0 };
+const scene = {
+  width: 0, height: 0, ratio: 1, size: 0, layout: null, art: null,
+  clock: 0, phaseClock: 0, lift: 0, power: 0, closeUp: 0, drift: 0, shake: 0,
+  comeback: null, pose: null, exhaust: [], confetti: [], shootingStar: null, nextShootingStar: 5, exhaustDebt: 0, flagPlanted: false, touchedDown: false
+};
+
+let audio = null;
+let chime = { at: 0, nodes: [] };
+let soundOn = true;
+
+function openAudio() {
+  if (!audio) {
+    audio = { context: new AudioContext(), output: null };
+    audio.output = audio.context.createGain();
+    audio.output.gain.value = soundOn ? SOUND.volume : 0;
+    audio.output.connect(audio.context.destination);
+  }
+  if (audio.context.state !== "running") audio.context.resume();
+}
+
+function playNote(frequency, at, length, volume, type = "sine") {
+  const oscillator = audio.context.createOscillator();
+  const gain = audio.context.createGain();
+  oscillator.type = type;
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  oscillator.connect(gain).connect(audio.output);
+  oscillator.start(at);
+  oscillator.stop(at + length + 0.05);
+  return oscillator;
+}
+
+function playPair(first, second) {
+  const now = audio.context.currentTime;
+  playNote(first, now, 0.18, 0.22);
+  playNote(second, now + 0.09, 0.24, 0.22);
+}
+
+function playLaunch() {
+  const { context, output } = audio;
+  const length = 2.4;
+  const buffer = context.createBuffer(1, context.sampleRate * length, context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+  const source = context.createBufferSource();
+  const filter = context.createBiquadFilter();
+  const gain = context.createGain();
+  const now = context.currentTime;
+  source.buffer = buffer;
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(160, now);
+  filter.frequency.exponentialRampToValueAtTime(900, now + 1);
+  filter.frequency.exponentialRampToValueAtTime(140, now + length);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.5, now + 0.5);
+  gain.gain.linearRampToValueAtTime(0, now + length);
+  source.connect(filter).connect(gain).connect(output);
+  source.start(now);
+}
+
+function scheduleChime(secondsFromNow) {
+  cancelChime();
+  const start = audio.context.currentTime + secondsFromNow;
+  const nodes = [];
+  for (let repeat = 0; repeat < SOUND.chimeRepeats; repeat += 1) {
+    SOUND.chimeNotes.forEach((frequency, index) => {
+      const at = start + repeat * SOUND.chimeGap + index * 0.24;
+      nodes.push(playNote(frequency, at, 2.2, 0.3), playNote(frequency * 2.76, at, 0.7, 0.05));
+    });
+  }
+  chime = { at: start, nodes };
+}
+
+function cancelChime() {
+  chime.nodes.forEach((node) => { node.stop(); });
+  chime = { at: 0, nodes: [] };
+}
+
+function ensureChime() {
+  const onTime = audio.context.state === "running" && Math.abs(audio.context.currentTime - chime.at) < 1;
+  if (!onTime) {
+    openAudio();
+    scheduleChime(0.05);
+  }
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  openAudio();
+  audio.output.gain.setTargetAtTime(soundOn ? SOUND.volume : 0, audio.context.currentTime, 0.02);
+  hud.sound.setAttribute("aria-pressed", soundOn);
+  if (soundOn) playPair(659, 880);
+}
+
+let tickTimer = 0;
+
+function remainingNow() {
+  return flight.phase === "flying" ? Math.max(0, flight.endAt - Date.now()) : flight.remaining;
+}
+
+function flightProgress() {
+  return 1 - remainingNow() / (flight.minutes * 60000);
+}
+
+function tick() {
+  clearTimeout(tickTimer);
+  if (flight.phase !== "flying") return;
+  const remaining = remainingNow();
+  if (remaining <= 0) {
+    finishFlight();
+    return;
+  }
+  showTime(remaining);
+  tickTimer = setTimeout(tick, (remaining % 1000) + 4);
+}
+
+function enterPhase(phase) {
+  flight.phase = phase;
+  scene.phaseClock = 0;
+  renderPanel();
+  tick();
+}
+
+function setMinutes(minutes) {
+  const next = clamp(minutes, TIMER.min, TIMER.max);
+  if (flight.phase !== "ready" || next === flight.minutes) return;
+  flight.minutes = next;
+  flight.remaining = next * 60000;
+  openAudio();
+  playNote(440 + next * 9, audio.context.currentTime, 0.12, 0.16);
+  renderPanel();
+  pop(hud.time);
+}
+
+function launch() {
+  openAudio();
+  playLaunch();
+  flight.endAt = Date.now() + flight.remaining;
+  scheduleChime(flight.remaining / 1000);
+  scene.lift = 0;
+  scene.shake = 1;
+  puffFromPad();
+  enterPhase("flying");
+}
+
+function pauseFlight() {
+  flight.remaining = remainingNow();
+  cancelChime();
+  playPair(587, 440);
+  enterPhase("paused");
+}
+
+function resumeFlight() {
+  openAudio();
+  flight.endAt = Date.now() + flight.remaining;
+  scheduleChime(flight.remaining / 1000);
+  playPair(440, 587);
+  enterPhase("flying");
+}
+
+function finishFlight() {
+  flight.remaining = 0;
+  flight.done += 1;
+  scene.lift = 1;
+  scene.touchedDown = false;
+  scene.flagPlanted = false;
+  ensureChime();
+  addBadge();
+  enterPhase("landed");
+  pop(hud.made);
+}
+
+function resetFlight() {
+  openAudio();
+  cancelChime();
+  playPair(523, 392);
+  scene.comeback = { from: scene.pose, clock: 0 };
+  scene.lift = 0;
+  scene.exhaust = [];
+  scene.confetti = [];
+  flight.remaining = flight.minutes * 60000;
+  enterPhase("ready");
+}
+
+const primaryActions = {
+  ready: { label: words.launch, run: launch },
+  flying: { label: words.pause, run: pauseFlight },
+  paused: { label: words.resume, run: resumeFlight },
+  landed: { label: words.flyAgain, run: resetFlight }
+};
+
+function formatTime(milliseconds) {
+  const seconds = Math.ceil(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function showTime(remaining) {
+  const text = formatTime(remaining);
+  hud.time.textContent = text;
+  document.title = flight.phase === "ready" ? words.title : `${text} · ${words.title}`;
+}
+
+function renderPanel() {
+  const { phase, minutes } = flight;
+  const ready = phase === "ready";
+  const landed = phase === "landed";
+  document.body.dataset.phase = phase;
+  hud.goal.hidden = !ready;
+  hud.less.hidden = hud.more.hidden = hud.chips.hidden = !ready;
+  hud.less.disabled = minutes === TIMER.min;
+  hud.more.disabled = minutes === TIMER.max;
+  hud.timeRow.hidden = landed;
+  hud.startOver.hidden = ready || landed;
+  hud.primaryLabel.textContent = primaryActions[phase].label;
+  for (const chip of hud.chips.children) chip.setAttribute("aria-pressed", Number(chip.dataset.minutes) === minutes);
+  showTime(flight.remaining);
+  hud.made.replaceChildren();
+  hud.made.hidden = !landed;
+  if (landed) {
+    const heading = document.createElement("h2");
+    const line = document.createElement("p");
+    heading.textContent = words.madeIt;
+    line.textContent = fill(words.flightDone, minutes);
+    hud.made.append(heading, line);
+    document.title = `${words.madeIt} · ${words.title}`;
+  }
+}
+
+function addBadge() {
+  const [light, dark, ringed] = BADGES[(flight.done - 1) % BADGES.length];
+  const ring = ringed ? `<path d="M5 25C-2 31 12 30 23 23S42 6 34 10" fill="none" stroke="#ffe0b0" stroke-width="2.6" stroke-linecap="round"/>` : "";
+  hud.badges.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" fill="${dark}"/><path d="M20 7a13 13 0 1 0 6 24.500A17 17 0 0 1 20 7z" fill="${light}"/><circle cx="15" cy="17" r="3" fill="${dark}" opacity=".45"/><circle cx="18" cy="26" r="2" fill="${dark}" opacity=".45"/>${ring}</svg>`);
+  if (hud.badges.children.length > MOST_BADGES) hud.badges.firstElementChild.remove();
+  hud.flights.textContent = fill(words.flights, flight.done);
+  hud.shelf.hidden = false;
+  pop(hud.badges.lastElementChild);
+}
+
+function pop(target) {
+  if (reducedMotion.matches) return;
+  target.animate([{ transform: "scale(0.9)" }, { transform: "scale(1.06)", offset: 0.5 }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+}
+
+function makeSprite(width, height, scale, draw) {
+  const sprite = document.createElement("canvas");
+  sprite.width = Math.max(1, Math.ceil(width * scale));
+  sprite.height = Math.max(1, Math.ceil(height * scale));
+  const pen = sprite.getContext("2d");
+  pen.scale(scale, scale);
+  pen.translate(width / 2, height / 2);
+  draw(pen);
+  return { image: sprite, width, height };
+}
+
+function drawSprite(sprite, x, y, scale = 1) {
+  const width = sprite.width * scale;
+  const height = sprite.height * scale;
+  ctx.drawImage(sprite.image, x - width / 2, y - height / 2, width, height);
+}
+
+function disc(pen, x, y, radius, color) {
+  pen.fillStyle = color;
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, TAU);
+  pen.fill();
+}
+
+function oval(pen, x, y, radiusX, radiusY, color, turn = 0) {
+  pen.fillStyle = color;
+  pen.beginPath();
+  pen.ellipse(x, y, radiusX, radiusY, turn, 0, TAU);
+  pen.fill();
+}
+
+function radial(pen, x, y, inner, outer, stops) {
+  const gradient = pen.createRadialGradient(x, y, inner, x, y, outer);
+  stops.forEach(([offset, color]) => { gradient.addColorStop(offset, color); });
+  return gradient;
+}
+
+function blob(pen, x, y, radiusX, radiusY, random, color) {
+  const points = Array.from({ length: 11 }, (_, index) => {
+    const angle = (index / 11) * TAU;
+    const reach = 0.72 + random() * 0.5;
+    return [x + Math.cos(angle) * radiusX * reach, y + Math.sin(angle) * radiusY * reach];
+  });
+  const middle = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  pen.beginPath();
+  pen.moveTo(...middle(points[10], points[0]));
+  points.forEach((point, index) => { pen.quadraticCurveTo(...point, ...middle(point, points[(index + 1) % 11])); });
+  pen.fillStyle = color;
+  pen.fill();
+}
+
+function starShape(pen, x, y, radius, turn = 0) {
+  pen.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const reach = i % 2 ? radius * 0.52 : radius;
+    const angle = turn - Math.PI / 2 + (i * Math.PI) / 5;
+    pen.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+  }
+  pen.closePath();
+}
+
+function crater(pen, x, y, radius, dark, light) {
+  oval(pen, x + radius * 0.1, y + radius * 0.12, radius, radius * 0.86, light);
+  oval(pen, x, y, radius, radius * 0.86, dark);
+}
+
+function makeNoise(seed) {
+  const random = seededRandom(seed);
+  const grid = Float32Array.from({ length: 4096 }, random);
+  const at = (x, y) => grid[((y & 63) << 6) | (x & 63)];
+  const sample = (x, y) => {
+    const left = Math.floor(x);
+    const top = Math.floor(y);
+    const across = smooth(x - left);
+    const down = smooth(y - top);
+    return mix(mix(at(left, top), at(left + 1, top), across), mix(at(left, top + 1), at(left + 1, top + 1), across), down);
+  };
+  return (x, y) => sample(x, y) * 0.5 + sample(x * 2.1, y * 2.1) * 0.26 + sample(x * 4.3, y * 4.3) * 0.14 + sample(x * 8.7, y * 8.7) * 0.1;
+}
+
+function paintNebula() {
+  const width = 480;
+  const height = 320;
+  const image = document.createElement("canvas");
+  image.width = width;
+  image.height = height;
+  const pen = image.getContext("2d");
+  const pixels = pen.createImageData(width, height);
+  const noise = makeNoise(11);
+  const grain = seededRandom(5);
+    for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const u = x / width;
+      const v = y / height;
+      const warp = noise(u * 4 + 9, v * 3 + 2);
+      const cloud = noise(u * 5 + warp * 1.7, v * 4 + warp * 1.5);
+      const wisps = noise(u * 8 + warp * 2.4, v * 7 + 20);
+      const band = Math.exp(-(((v - 0.86 + u * 0.72) / 0.27) ** 2));
+      const core = Math.exp(-(((u - 0.5) / 0.2) ** 2) - ((v - 0.52) / 0.22) ** 2);
+      const density = smooth((cloud - 0.34) * 2.7);
+      const dust = smooth((wisps - 0.5) * 4) * band * 0.55;
+      const amounts = [smooth((wisps - 0.36) * 2.4) * 0.5, 0.12 + density * (0.4 + band * 0.4), density * band * 0.5, density * core * 0.72];
+      const offset = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel += 1) {
+        const light = COLORS.clouds.reduce((color, cloudColor, index) => mix(color, cloudColor[channel], amounts[index]), COLORS.space[channel]);
+        pixels.data[offset + channel] = mix(light, COLORS.space[channel], dust) + grain() * 3;
+      }
+      pixels.data[offset + 3] = 255;
+    }
+  }
+  pen.putImageData(pixels, 0, 0);
+  return image;
+}
+
+const nebula = paintNebula();
+
+const glows = Object.fromEntries(Object.entries({
+  white: "255,255,255", blue: "160,205,255", gold: "255,200,100", fire: "255,130,60"
+}).map(([name, color]) => [name, makeSprite(64, 64, 1, (pen) => {
+  pen.fillStyle = radial(pen, 0, 0, 0, 32, [[0, `rgba(${color},1)`], [0.18, `rgba(${color},.75)`], [0.5, `rgba(${color},.2)`], [1, `rgba(${color},0)`]]);
+  pen.fillRect(-32, -32, 64, 64);
+})]));
+
+function drawGlow(name, x, y, radius, alpha) {
+  ctx.globalAlpha = alpha;
+  drawSprite(glows[name], x, y, radius / 32);
+  ctx.globalAlpha = 1;
+}
+
+const starRandom = seededRandom(77);
+const twinklingStars = Array.from({ length: 78 }, () => ({
+  across: starRandom(), down: starRandom(), depth: 0.25 + starRandom() ** 2 * 0.75, beat: starRandom() * TAU, pace: 0.5 + starRandom() * 1.3,
+  glow: starRandom() < 0.65 ? "white" : starRandom() < 0.6 ? "blue" : "gold"
+}));
+
+function paintBackdrop(width, height, ratio) {
+  return makeSprite(width, height, ratio, (pen) => {
+    const cover = Math.max(width / nebula.width, height / nebula.height);
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(nebula, (-nebula.width * cover) / 2, (-nebula.height * cover) / 2, nebula.width * cover, nebula.height * cover);
+    const random = seededRandom(31);
+    const count = Math.round((width * height) / 2600);
+    for (let i = 0; i < count; i += 1) {
+      const y = random() * height - height / 2;
+      const x = random() * width - width / 2;
+      const size = 0.35 + random() ** 4 * 1.1;
+      disc(pen, x, y, size, `rgba(255,${225 + Math.round(random() * 30)},${230 + Math.round(random() * 25)},${0.25 + random() * 0.6})`);
+    }
+    pen.fillStyle = radial(pen, 0, 0, Math.min(width, height) * 0.45, Math.hypot(width, height) * 0.56, [[0, "rgba(8,5,30,0)"], [1, "rgba(8,5,30,.62)"]]);
+    pen.fillRect(-width / 2, -height / 2, width, height);
+  });
+}
+
+function clipToPlanet(pen, radius, draw) {
+  pen.save();
+  pen.beginPath();
+  pen.arc(0, 0, radius, 0, TAU);
+  pen.clip();
+  draw();
+  pen.restore();
+}
+
+function shadePlanet(pen, radius, shadow, rim) {
+  const reach = radius * 1.75;
+  pen.fillStyle = radial(pen, -radius * 0.42, -radius * 0.5, 0, reach, [[0, "rgba(255,255,255,.3)"], [0.3, "rgba(255,255,255,.04)"], [0.52, `rgba(${shadow},.12)`], [0.78, `rgba(${shadow},.62)`], [1, `rgba(${shadow},.92)`]]);
+  pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+  pen.fillStyle = radial(pen, 0, 0, radius * 0.8, radius, [[0, `rgba(${rim},0)`], [0.7, `rgba(${rim},.12)`], [1, `rgba(${rim},.6)`]]);
+  pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+}
+
+function paintAtmosphere(pen, radius, color) {
+  pen.fillStyle = radial(pen, -radius * 0.05, -radius * 0.06, radius * 0.94, radius * 1.26, [[0, `rgba(${color},.62)`], [0.25, `rgba(${color},.26)`], [1, `rgba(${color},0)`]]);
+  pen.fillRect(-radius * 1.4, -radius * 1.4, radius * 2.8, radius * 2.8);
+}
+
+function onSurface(pen, radius, angle, unit, draw) {
+  pen.save();
+  pen.rotate(angle + Math.PI / 2);
+  pen.translate(0, -radius);
+  pen.scale(unit, unit);
+  draw();
+  pen.restore();
+}
+
+function horizontalPaint(pen, half, ...colors) {
+  const paint = pen.createLinearGradient(-half, 0, half, 0);
+  colors.forEach((color, index) => { paint.addColorStop(index / (colors.length - 1), color); });
+  return paint;
+}
+
+function paintTree(pen, height) {
+  pen.save();
+  pen.scale(height / 60, height / 60);
+  pen.translate(0, -6);
+  pen.fillStyle = "#6b3f56";
+  pen.fillRect(-3, -6, 6, 14);
+  pen.fillStyle = horizontalPaint(pen, 24, "#86eaa5", "#1f7f74");
+  pen.fill(SHAPES.tree);
+  pen.restore();
+}
+
+function paintHouse(pen) {
+  pen.fillStyle = horizontalPaint(pen, 15, "#fff2dd", "#c3a6d8");
+  pen.fill(SHAPES.houseWall);
+  pen.fillStyle = horizontalPaint(pen, 16, "#ff8a70", COLORS.coralDark);
+  pen.fill(SHAPES.houseRoof);
+  pen.fillStyle = "#4b2b63";
+  pen.beginPath();
+  pen.roundRect(-3.5, -8, 7, 10, [3.5, 3.5, 0, 0]);
+  pen.fill();
+  disc(pen, -9, -4, 2.4, "#ffd978");
+  disc(pen, 9, -4, 2.4, "#ffd978");
+}
+
+function paintLaunchPad(pen) {
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  pen.strokeStyle = "#a99bdc";
+  pen.lineWidth = 1.8;
+  pen.stroke(SHAPES.tower);
+  pen.strokeStyle = "#d8ccff";
+  pen.lineWidth = 3.5;
+  pen.stroke(SHAPES.towerArms);
+  pen.fillStyle = horizontalPaint(pen, 40, "#f1e8ff", "#7d69bd");
+  pen.beginPath();
+  pen.roundRect(-40, -4, 80, 14, 4);
+  pen.fill();
+  for (let x = -30; x <= 30; x += 15) disc(pen, x, 1, 1.7, COLORS.gold);
+}
+
+function paintHome(radius, unit, pad, ratio) {
+  const base = makeSprite(radius * 3.4, radius * 3.4, ratio, (pen) => {
+    paintAtmosphere(pen, radius, "110,195,255");
+    [[-0.88, 30], [-0.74, 38], [0.49, 34], [0.63, 25], [-1.02, 24]].forEach(([angle, height]) => { onSurface(pen, radius, pad + angle, unit, () => paintTree(pen, height)); });
+    onSurface(pen, radius, pad - 0.55, unit, () => paintHouse(pen));
+    onSurface(pen, radius, pad, unit, () => paintLaunchPad(pen));
+    clipToPlanet(pen, radius, () => {
+      pen.fillStyle = radial(pen, -radius * 0.3, -radius * 0.4, 0, radius * 1.4, [[0, "#4fb6f5"], [0.6, "#2a72d8"], [1, "#1c479e"]]);
+      pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+      [[0.18, -0.86, 0.62, 0.26], [-0.62, -0.42, 0.34, 0.26], [0.5, -0.12, 0.27, 0.36], [-0.16, 0.2, 0.34, 0.24], [0.72, 0.5, 0.2, 0.16]].forEach(([x, y, wide, high], index) => {
+        const shape = [x * radius, y * radius, wide * radius, high * radius];
+        const seed = 40 + index * 7;
+        pen.save();
+        pen.translate(0, radius * 0.012);
+        blob(pen, shape[0], shape[1], shape[2] * 1.08, shape[3] * 1.1, seededRandom(seed), "#f3dc9c");
+        pen.restore();
+        blob(pen, ...shape, seededRandom(seed), "#55c98a");
+        blob(pen, shape[0] - shape[2] * 0.12, shape[1] - shape[3] * 0.1, shape[2] * 0.55, shape[3] * 0.5, seededRandom(seed + 3), "#83e0a0");
+      });
+    });
+  });
+  const clouds = makeSprite(radius * 2, radius * 2, ratio, (pen) => {
+    [[0.2, 0.78, 1], [1.05, 0.55, 0.8], [1.75, 0.83, 0.75], [2.6, 0.62, 1], [3.5, 0.8, 0.9], [4.4, 0.6, 0.8], [5.3, 0.74, 1.1]].forEach(([angle, height, size]) => { onSurface(pen, radius * height, angle, radius * 0.1 * size, () => {
+      [[0, -0.35, 1], [-1.1, 0, 0.7], [1.15, 0, 0.78], [2.1, 0.2, 0.42], [-1.9, 0.2, 0.36]].forEach(([x, y, puff]) => { oval(pen, x, y, puff, puff * 0.72, "#fff"); });
+      oval(pen, 0, 0.32, 2.4, 0.4, "#fff");
+    }); });
+  });
+  const shade = makeSprite(radius * 2, radius * 2, ratio, (pen) => clipToPlanet(pen, radius, () => shadePlanet(pen, radius, "18,10,66", "150,220,255")));
+  return { base, clouds, shade };
+}
+
+function paintRings(pen, radius, from, to) {
+  pen.save();
+  pen.rotate(RING_TILT);
+  pen.scale(1, 0.27);
+  PLANET_RINGS.forEach(([reach, thick, color]) => {
+    [[0, thick, color], [thick * 0.3, thick * 0.16, "rgba(255,255,255,.4)"], [-thick * 0.36, thick * 0.14, "rgba(120,30,90,.28)"]].forEach(([shift, width, paint]) => {
+      pen.strokeStyle = paint;
+      pen.lineWidth = width * radius;
+      pen.beginPath();
+      pen.arc(0, 0, (reach + shift) * radius, from, to);
+      pen.stroke();
+    });
+  });
+  pen.restore();
+}
+
+function paintGoalPlanet(radius, ratio) {
+  return makeSprite(radius * 4.6, radius * 3.2, ratio, (pen) => {
+    paintAtmosphere(pen, radius, "214,150,255");
+    paintRings(pen, radius, Math.PI, TAU);
+    clipToPlanet(pen, radius, () => {
+      pen.fillStyle = "#a273f7";
+      pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+      pen.rotate(RING_TILT);
+      [[-0.86, 0.17, "#d3b0ff"], [-0.55, 0.1, "#7f4fe0"], [-0.3, 0.13, "#c79cff"], [-0.04, 0.08, "#8a56e8"], [0.24, 0.14, "#f0a6e0"], [0.5, 0.1, "#7440d2"], [0.78, 0.18, "#b98aff"]].forEach(([y, thick, color]) => {
+        pen.strokeStyle = color;
+        pen.lineWidth = thick * radius;
+        pen.beginPath();
+        for (let x = -1.1; x <= 1.11; x += 0.1) pen.lineTo(x * radius, (y + 0.12 * (1 - x * x) + Math.sin(x * 7 + y * 9) * 0.018) * radius);
+        pen.stroke();
+      });
+      [[-0.42, -0.5, 0.13], [0.3, -0.62, 0.08], [0.52, -0.2, 0.12], [-0.05, -0.28, 0.06], [-0.66, -0.06, 0.08], [0.1, 0.62, 0.12]].forEach(([x, y, size]) => { crater(pen, x * radius, y * radius, size * radius, "rgba(82,40,170,.72)", "rgba(240,215,255,.7)"); });
+      pen.strokeStyle = "rgba(40,14,100,.42)";
+      pen.lineWidth = radius * 0.2;
+      pen.beginPath();
+      pen.ellipse(0, -radius * 0.02, radius * 1.5, radius * 0.27, 0, 0.1, Math.PI - 0.1);
+      pen.stroke();
+      pen.rotate(-RING_TILT);
+      shadePlanet(pen, radius, "32,8,84", "245,205,255");
+    });
+    paintRings(pen, radius, 0, Math.PI);
+  });
+}
+
+function paintMoon(radius, ratio) {
+  return makeSprite(radius * 3, radius * 3, ratio, (pen) => {
+    paintAtmosphere(pen, radius, "255,170,130");
+    clipToPlanet(pen, radius, () => {
+      pen.fillStyle = "#ffb48f";
+      pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+      [[-0.35, -0.3, 0.26], [0.35, 0.1, 0.2], [-0.2, 0.45, 0.17], [0.25, -0.6, 0.13], [-0.72, 0.18, 0.12]].forEach(([x, y, size]) => { crater(pen, x * radius, y * radius, size * radius, "#d97b6d", "#ffd9ba"); });
+      shadePlanet(pen, radius, "60,14,72", "255,220,190");
+    });
+  });
+}
+
+function surfacePoint(planet, angle, height = 0) {
+  return { x: planet.x + Math.cos(angle) * (planet.radius + height), y: planet.y + Math.sin(angle) * (planet.radius + height) };
+}
+
+function buildRoute(from, control1, control2, to) {
+  const bezier = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
+  const points = [];
+  let length = 0;
+  for (let i = 0; i <= 240; i += 1) {
+    const t = i / 240;
+    const x = bezier(from.x, control1.x, control2.x, to.x, t);
+    const y = bezier(from.y, control1.y, control2.y, to.y, t);
+    const last = points[i - 1];
+    if (last) length += Math.hypot(x - last.x, y - last.y);
+    points.push({ x, y, length });
+  }
+  return { points, length };
+}
+
+function routePoint(progress) {
+  const { points, length } = scene.route;
+  const target = clamp(progress, 0, 1) * length;
+  let index = 1;
+  while (index < points.length - 1 && points[index].length < target) index += 1;
+  const before = points[index - 1];
+  const after = points[index];
+  const part = (target - before.length) / (after.length - before.length);
+  return { x: mix(before.x, after.x, part), y: mix(before.y, after.y, part), heading: Math.atan2(after.y - before.y, after.x - before.x), scale: mix(1, FAR_SCALE, clamp(progress, 0, 1)) };
+}
+
+function chooseLayout(width, height) {
+  if (width >= 820 && height >= 600 && width > height * 1.15) return "wide";
+  return width > height * 1.5 ? "short" : "tall";
+}
+
+function viewSize() {
+  return { width: innerWidth || 900, height: innerHeight || 600, ratio: Math.min(devicePixelRatio || 1, 2) };
+}
+
+function fitView() {
+  const { width, height, ratio } = viewSize();
+  if (width === scene.width && height === scene.height && ratio === scene.ratio) return;
+  const name = chooseLayout(width, height);
+  const layout = LAYOUTS[name];
+  const stageWidth = width - (name === "short" ? PANEL_SPACE.short : 0);
+  const stageHeight = height - (name === "tall" ? PANEL_SPACE.tall : 0);
+  const size = Math.min(stageHeight, stageWidth * (name === "tall" ? 1.15 : 0.74));
+  const place = ([x, y, radius]) => ({ x: x * stageWidth, y: y * stageHeight, radius: radius * size });
+  document.body.dataset.layout = name;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  Object.assign(scene, { width, height, ratio, size, layout, home: place(layout.home), moon: place(layout.moon), goal: place(layout.goal), closeUpPoint: { x: layout.closeUp[0] * stageWidth, y: layout.closeUp[1] * stageHeight }, unit: (layout.rocket * size) / 100 });
+  const half = scene.unit * 50;
+  const start = surfacePoint(scene.home, layout.pad, half * 1.75);
+  const end = surfacePoint(scene.goal, LANDING_ANGLE, half * FAR_SCALE * 1.4);
+  const bend = Math.hypot(end.x - start.x, end.y - start.y) * 0.5;
+  const outward = { x: start.x + Math.cos(layout.pad) * bend, y: start.y + Math.sin(layout.pad) * bend };
+  scene.route = buildRoute(start, outward, { x: end.x - bend * 0.7, y: end.y - bend * 0.36 }, end);
+  scene.art = {
+    backdrop: paintBackdrop(width, height, ratio),
+    home: paintHome(scene.home.radius, scene.unit, layout.pad, ratio),
+    moon: paintMoon(scene.moon.radius, ratio),
+    goal: paintGoalPlanet(scene.goal.radius, ratio * layout.zoom)
+  };
+  scene.exhaust = [];
+  updateScene(0);
+  drawScene();
+}
+
+function standingPose(planet, angle, scale) {
+  return { ...surfacePoint(planet, angle, scene.unit * 50 * scale), heading: angle, scale };
+}
+
+function mixPose(from, to, amount) {
+  const turn = Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading));
+  return { x: mix(from.x, to.x, amount), y: mix(from.y, to.y, amount), heading: from.heading + turn * amount, scale: mix(from.scale, to.scale, amount) };
+}
+
+function currentPose() {
+  const pad = standingPose(scene.home, scene.layout.pad, 1);
+  if (flight.phase === "ready") return pad;
+  if (flight.phase === "landed") return mixPose(routePoint(1), standingPose(scene.goal, LANDING_ANGLE, FAR_SCALE), smooth(scene.phaseClock / MOTION.landSeconds));
+  const pose = mixPose(pad, routePoint(flightProgress()), smooth(scene.lift));
+  const sway = reducedMotion.matches ? 0 : smooth(scene.lift);
+  pose.x += Math.sin(scene.clock * 0.9) * scene.unit * 1.2 * sway;
+  pose.y += Math.sin(scene.clock * 1.3) * scene.unit * 2 * sway;
+  pose.heading += Math.sin(scene.clock * 0.8) * 0.025 * sway;
+  return pose;
+}
+
+function targetPower() {
+  if (flight.phase === "flying") return scene.lift < 1 ? 1.35 : 1;
+  if (flight.phase === "landed") return scene.phaseClock < MOTION.landSeconds * 0.93 ? 0.75 : 0;
+  return flight.phase === "paused" ? 0.12 : 0;
+}
+
+function puffFromPad() {
+  const angle = scene.layout.pad;
+  const pad = surfacePoint(scene.home, angle);
+  for (let i = 0; i < 26; i += 1) {
+    const side = i % 2 ? 1 : -1;
+    const along = angle + (side * Math.PI) / 2;
+    const speed = scene.unit * randomBetween(8, 34);
+    scene.exhaust.push({ glow: "smoke", x: pad.x, y: pad.y, speedX: Math.cos(along) * speed, speedY: Math.sin(along) * speed - scene.unit * randomBetween(0, 7), age: 0, life: randomBetween(2, 4), size: scene.unit * randomBetween(5, 12) });
+  }
+}
+
+function updateExhaust(seconds) {
+  const { pose, unit, power } = scene;
+  scene.exhaustDebt += power > 0.3 ? seconds * 16 * power : 0;
+  while (scene.exhaustDebt >= 1) {
+    scene.exhaustDebt -= 1;
+    const back = pose.heading + Math.PI + randomBetween(-0.16, 0.16);
+    const reach = unit * pose.scale;
+    scene.exhaust.push({ glow: Math.random() < 0.6 ? "fire" : "gold", x: pose.x + Math.cos(back) * reach * 56, y: pose.y + Math.sin(back) * reach * 56, speedX: Math.cos(back) * reach * randomBetween(16, 34), speedY: Math.sin(back) * reach * randomBetween(16, 34), age: 0, life: randomBetween(0.9, 2), size: reach * randomBetween(4, 9) });
+  }
+  scene.exhaust = scene.exhaust.filter((spark) => {
+    spark.age += seconds;
+    spark.x += spark.speedX * seconds;
+    spark.y += spark.speedY * seconds;
+    spark.speedX *= 1 - 0.6 * seconds;
+    spark.speedY *= 1 - 0.6 * seconds;
+    return spark.age < spark.life;
+  });
+}
+
+function throwConfetti(count) {
+  const size = scene.size / scene.layout.zoom;
+  const origin = surfacePoint(scene.goal, (LANDING_ANGLE + FLAG_ANGLE) / 2, size * 0.1);
+  const total = reducedMotion.matches ? count / 3 : count;
+  for (let i = 0; i < total; i += 1) {
+    const angle = randomBetween(-Math.PI, 0);
+    const speed = size * randomBetween(0.15, 0.75);
+    scene.confetti.push({ ...origin, speedX: Math.cos(angle) * speed, speedY: Math.sin(angle) * speed, turn: randomBetween(0, TAU), spin: randomBetween(-2, 2), age: 0, life: randomBetween(3.5, 7), size: size * randomBetween(0.008, 0.018), color: COLORS.confetti[i % COLORS.confetti.length] });
+  }
+}
+
+function updateConfetti(seconds) {
+  const drag = Math.exp(-1.5 * seconds);
+  const size = scene.size / scene.layout.zoom;
+  scene.confetti = scene.confetti.filter((star) => {
+    star.age += seconds;
+    star.speedX *= drag;
+    star.speedY = star.speedY * drag + size * 0.075 * seconds;
+    star.x += (star.speedX + Math.sin(star.age * 2 + star.turn) * size * 0.012) * seconds;
+    star.y += star.speedY * seconds;
+    star.turn += star.spin * seconds;
+    return star.age < star.life;
+  });
+}
+
+function updateCelebration() {
+  if (flight.phase !== "landed") return;
+  if (!scene.touchedDown && scene.phaseClock > MOTION.landSeconds) {
+    scene.touchedDown = true;
+    throwConfetti(40);
+  }
+  if (!scene.flagPlanted && scene.phaseClock > MOTION.flagAt) {
+    scene.flagPlanted = true;
+    throwConfetti(70);
+  }
+}
+
+function updateShootingStar(seconds) {
+  if (reducedMotion.matches) return;
+  scene.nextShootingStar -= seconds;
+  if (scene.nextShootingStar < 0) {
+    scene.nextShootingStar = randomBetween(9, 20);
+    scene.shootingStar = { x: scene.width * randomBetween(0.25, 0.95), y: scene.height * randomBetween(0.02, 0.4), age: 0 };
+  }
+  if (scene.shootingStar) {
+    scene.shootingStar.age += seconds;
+    if (scene.shootingStar.age > 1.3) scene.shootingStar = null;
+  }
+}
+
+function updateScene(seconds) {
+  scene.clock += seconds;
+  scene.phaseClock += seconds;
+  scene.drift += seconds * (reducedMotion.matches ? 0 : flight.phase === "flying" ? 5 : 1);
+  scene.shake = Math.max(0, scene.shake - seconds * 0.8);
+  if (flight.phase === "flying") scene.lift = Math.min(1, scene.lift + seconds / MOTION.liftSeconds);
+  scene.power = mix(scene.power, targetPower(), 1 - Math.exp(-4 * seconds));
+  const closeUp = flight.phase === "landed" ? 1 : 0;
+  scene.closeUp = reducedMotion.matches ? closeUp : clamp(scene.closeUp + (closeUp ? 1 : -1.7) * (seconds / MOTION.landSeconds), 0, 1);
+  scene.pose = currentPose();
+  if (scene.comeback) {
+    scene.comeback.clock += seconds;
+    const amount = scene.comeback.clock / MOTION.returnSeconds;
+    scene.pose = mixPose(scene.comeback.from, scene.pose, smooth(amount));
+    if (amount >= 1) scene.comeback = null;
+  }
+  updateExhaust(seconds);
+  updateCelebration();
+  updateConfetti(seconds);
+  updateShootingStar(seconds);
+}
+
+function drawStars() {
+  const { width, height } = scene;
+  ctx.globalCompositeOperation = "lighter";
+  twinklingStars.forEach((star) => {
+    const x = (((star.across * width - scene.drift * star.depth) % width) + width) % width;
+    const twinkle = reducedMotion.matches ? 0.75 : 0.62 + Math.sin(scene.clock * star.pace + star.beat) * 0.36;
+    drawGlow(star.glow, x, star.down * height, 2.5 + star.depth * 7, twinkle);
+  });
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function drawShootingStar() {
+  if (!scene.shootingStar) return;
+  const { x, y, age } = scene.shootingStar;
+  const travel = age / 1.3;
+  const headX = x - travel * scene.size * 0.42;
+  const headY = y + travel * scene.size * 0.2;
+  const tail = scene.size * 0.16;
+  const trail = ctx.createLinearGradient(headX, headY, headX + tail * 0.9, headY - tail * 0.43);
+  trail.addColorStop(0, "rgba(255,246,225,.95)");
+  trail.addColorStop(1, "rgba(255,246,225,0)");
+  ctx.globalAlpha = Math.sin(travel * Math.PI);
+  ctx.strokeStyle = trail;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(headX, headY);
+  ctx.lineTo(headX + tail * 0.9, headY - tail * 0.43);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function waypointProgress() {
+  const total = flight.minutes * 60;
+  const step = TIMER.waypointSeconds.find((seconds) => total / seconds <= scene.route.length / (scene.size * 0.075));
+  const marks = [];
+  for (let at = step; at < total; at += step) marks.push(at / total);
+  return marks;
+}
+
+function drawRoute() {
+  const progress = flight.phase === "ready" ? -1 : flightProgress();
+  const dots = Math.round(scene.route.length / (scene.size * 0.021));
+  const waypoints = waypointProgress();
+  for (let i = 0; i <= dots; i += 1) {
+    const at = i / dots;
+    if (waypoints.some((mark) => Math.abs(mark - at) * dots < 1.15)) continue;
+    const spot = routePoint(at);
+    const passed = at <= progress;
+    disc(ctx, spot.x, spot.y, scene.size * 0.0036 * (0.6 + spot.scale * 0.6), passed ? COLORS.gold : "rgba(226,214,255,.62)");
+  }
+  waypoints.forEach((at) => {
+    const spot = routePoint(at);
+    const sincePassed = (progress - at) * flight.minutes * 60;
+    const lit = sincePassed >= 0;
+    const radius = scene.size * 0.0165 * (0.55 + spot.scale * 0.5) * (lit && !reducedMotion.matches ? popOut(0.4 + sincePassed) : 1);
+    if (lit) drawGlow("gold", spot.x, spot.y, radius * 3.4, 0.55);
+    starShape(ctx, spot.x, spot.y, radius, 0.12);
+    ctx.fillStyle = lit ? "#ffe08a" : "#453489";
+    ctx.strokeStyle = lit ? "#fff6d8" : "#c9b9ff";
+    ctx.lineWidth = Math.max(1.2, scene.size * 0.0022);
+    ctx.lineJoin = "round";
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+function drawHome() {
+  const { home, art, unit } = scene;
+  drawSprite(art.home.base, home.x, home.y);
+  ctx.save();
+  ctx.translate(home.x, home.y);
+  ctx.rotate(reducedMotion.matches ? 0 : scene.clock * 0.006);
+  ctx.globalAlpha = 0.88;
+  drawSprite(art.home.clouds, 0, 0);
+  ctx.restore();
+  drawSprite(art.home.shade, home.x, home.y);
+  ctx.save();
+  ctx.translate(home.x, home.y);
+  onSurface(ctx, home.radius, scene.layout.pad, unit, () => {
+    disc(ctx, -43, -81, 2.6, COLORS.coral);
+    drawGlow("fire", -43, -81, 13, reducedMotion.matches ? 0.6 : 0.45 + Math.sin(scene.clock * 2) * 0.4);
+  });
+  ctx.restore();
+}
+
+function drawMoonlet(front) {
+  const { goal } = scene;
+  const angle = scene.clock * (reducedMotion.matches ? 0 : 0.07) + 2.5;
+  if (Math.sin(angle) > 0 !== front) return;
+  const x = Math.cos(angle) * goal.radius * 2.35;
+  const y = Math.sin(angle) * goal.radius * 0.7;
+  const size = goal.radius * (0.1 + Math.sin(angle) * 0.02);
+  drawSprite(scene.art.moon, goal.x + x * Math.cos(RING_TILT) - y * Math.sin(RING_TILT), goal.y + x * Math.sin(RING_TILT) + y * Math.cos(RING_TILT), size / scene.moon.radius);
+}
+
+function drawExhaust() {
+  scene.exhaust.forEach((spark) => {
+    const life = spark.age / spark.life;
+    if (spark.glow === "smoke") {
+      ctx.globalAlpha = Math.min(0.9, (1 - life) * 1.6);
+      disc(ctx, spark.x, spark.y, spark.size * (0.6 + smooth(life * 2) * 0.6), "#d9cdf5");
+      disc(ctx, spark.x - spark.size * 0.12, spark.y - spark.size * 0.16, spark.size * (0.45 + smooth(life * 2) * 0.5), "#f6f0ff");
+      ctx.globalAlpha = 1;
+    } else {
+      drawGlow(spark.glow, spark.x, spark.y, spark.size * (1 + life * 0.9), (1 - life) * 0.8);
+    }
+  });
+}
+
+function drawFlame(power) {
+  if (power < 0.02) return;
+  const flicker = reducedMotion.matches ? 1 : 1 + Math.sin(scene.clock * 17) * 0.07 + Math.sin(scene.clock * 29) * 0.06;
+  const length = 40 * power * flicker;
+  drawGlow("fire", 0, 6, 26 + length * 0.7, Math.min(0.6, power));
+  [[9, 1, "#ff6a3c"], [6.5, 0.72, "#ffb940"], [3.6, 0.44, "#fff6d0"]].forEach(([half, reach, color]) => {
+    const width = half * Math.min(1, 0.45 + power * 0.55);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-width * 0.7, -6);
+    ctx.bezierCurveTo(-width * 1.5, length * reach * 0.35, -width * 0.4, length * reach * 0.6, 0, length * reach);
+    ctx.bezierCurveTo(width * 0.4, length * reach * 0.6, width * 1.5, length * reach * 0.35, width * 0.7, -6);
+    ctx.fill();
+  });
+}
+
+function drawFace(x, y, radius) {
+  const blink = scene.clock % 4.2 < 0.14 ? 0.15 : 1;
+  oval(ctx, x, y + radius * 0.12, radius * 0.72, radius * 0.7, "#ffd2ad");
+  ctx.fillStyle = "#7a3b3f";
+  ctx.beginPath();
+  ctx.ellipse(x, y - radius * 0.18, radius * 0.76, radius * 0.56, 0, Math.PI, 0);
+  ctx.quadraticCurveTo(x + radius * 0.2, y - radius * 0.44, x - radius * 0.1, y - radius * 0.14);
+  ctx.quadraticCurveTo(x - radius * 0.4, y - radius * 0.42, x - radius * 0.76, y - radius * 0.18);
+  ctx.fill();
+  oval(ctx, x - radius * 0.28, y + radius * 0.14, radius * 0.1, radius * 0.15 * blink, "#33203f");
+  oval(ctx, x + radius * 0.28, y + radius * 0.14, radius * 0.1, radius * 0.15 * blink, "#33203f");
+  oval(ctx, x - radius * 0.46, y + radius * 0.36, radius * 0.12, radius * 0.08, "rgba(255,110,110,.6)");
+  oval(ctx, x + radius * 0.46, y + radius * 0.36, radius * 0.12, radius * 0.08, "rgba(255,110,110,.6)");
+  ctx.strokeStyle = "#8c3440";
+  ctx.lineWidth = radius * 0.1;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(x, y + radius * 0.3, radius * 0.2, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+}
+
+function drawFin(side) {
+  ctx.save();
+  ctx.scale(side, 1);
+  const paint = ctx.createLinearGradient(10, -34, 32, 0);
+  paint.addColorStop(0, side < 0 ? "#ff8a70" : "#f0525c");
+  paint.addColorStop(1, side < 0 ? "#e0455c" : "#a92a58");
+  ctx.fillStyle = paint;
+  ctx.fill(SHAPES.fin);
+  ctx.stroke(SHAPES.fin);
+  ctx.restore();
+}
+
+function drawHull() {
+  const red = horizontalPaint(ctx, 18, "#ff9b80", COLORS.coral, COLORS.coralDark);
+  ctx.save();
+  ctx.clip(SHAPES.hull);
+  ctx.fillStyle = horizontalPaint(ctx, 21, ...COLORS.hull);
+  ctx.fillRect(-26, -104, 52, 100);
+  ctx.fillStyle = red;
+  ctx.fill(SHAPES.nose);
+  ctx.strokeStyle = red;
+  ctx.lineWidth = 4;
+  ctx.stroke(SHAPES.stripe);
+  ctx.strokeStyle = "rgba(72,48,130,.32)";
+  ctx.lineWidth = 0.9;
+  ctx.stroke(SHAPES.seam);
+  ctx.strokeStyle = "rgba(255,255,255,.75)";
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.stroke(SHAPES.shine);
+  ctx.restore();
+  ctx.strokeStyle = COLORS.outline;
+  ctx.lineWidth = 1.5;
+  ctx.stroke(SHAPES.hull);
+}
+
+function drawPorthole() {
+  disc(ctx, 0, -55, 13, COLORS.outline);
+  disc(ctx, 0, -55, 12, "#ffc65c");
+  disc(ctx, 0.6, -54.4, 10.2, "#c9743f");
+  disc(ctx, 0, -55, 9.6, "#27356f");
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, -55, 9.6, 0, TAU);
+  ctx.clip();
+  oval(ctx, 0, -43.5, 9, 5, "#f4efff");
+  drawFace(0, -54.2, 9);
+  ctx.strokeStyle = "rgba(255,255,255,.65)";
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.arc(0, -55, 7.6, 3.5, 4.4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRocket() {
+  const { pose, unit, power } = scene;
+  const rumble = reducedMotion.matches || flight.phase !== "flying" ? 0 : scene.shake * Math.sin(scene.clock * 60) * 0.8;
+  const settle = flight.phase === "landed" ? scene.phaseClock - MOTION.landSeconds : -1;
+  const squash = settle > 0 && settle < 0.6 && !reducedMotion.matches ? Math.sin(settle * 14) * 0.09 * (1 - settle / 0.6) : 0;
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.rotate(pose.heading + Math.PI / 2);
+  ctx.scale(unit * pose.scale, unit * pose.scale);
+  ctx.translate(rumble, 50);
+  ctx.scale(1 + squash, 1 - squash);
+  drawFlame(power);
+  ctx.strokeStyle = COLORS.outline;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.fillStyle = "#5a478f";
+  ctx.fill(SHAPES.nozzle);
+  ctx.stroke(SHAPES.nozzle);
+  drawFin(-1);
+  drawFin(1);
+  drawHull();
+  drawPorthole();
+  oval(ctx, 0, -15, 3.2, 14, COLORS.outline);
+  oval(ctx, 0, -15, 2.2, 13, "#ff7a66");
+  ctx.restore();
+}
+
+function drawFlag(growth) {
+  if (growth <= 0) return;
+  const height = 46 * popOut(growth);
+  const wave = reducedMotion.matches ? 0 : Math.sin(scene.clock * 2.6) * 2;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#fff3dc";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.lineTo(0, -height);
+  ctx.stroke();
+  ctx.fillStyle = COLORS.gold;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(1, -height);
+  ctx.bezierCurveTo(9, -height - 4 - wave, 17, -height + 4 + wave, 27, -height + wave);
+  ctx.lineTo(27, -height + 17 + wave);
+  ctx.bezierCurveTo(17, -height + 21 + wave, 9, -height + 13 - wave, 1, -height + 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  disc(ctx, 14, -height + 8.5, 4.6, "#7a48dc");
+  ctx.strokeStyle = "#fff8ee";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(14, -height + 8.5, 8, 2.4, RING_TILT, -0.6, Math.PI + 0.6);
+  ctx.stroke();
+}
+
+function drawAstronaut(wave) {
+  ctx.strokeStyle = COLORS.outline;
+  ctx.lineWidth = 1.1;
+  const suit = ctx.createLinearGradient(-9, 0, 9, 0);
+  suit.addColorStop(0, "#ffffff");
+  suit.addColorStop(1, "#c5b6ea");
+  const part = (x, y, width, height, radius, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fill();
+    ctx.stroke();
+  };
+  part(-10, -21, 6, 13, 3, "#8f7cc9");
+  part(-6.5, -7, 5.8, 8, 2.5, suit);
+  part(0.7, -7, 5.8, 8, 2.5, suit);
+  part(-7, -21, 14, 16, 5.5, suit);
+  part(-3, -15, 6, 4, 1.3, COLORS.coral);
+  [[-6, 2.4 + wave], [6, -0.9]].forEach(([x, turn]) => {
+    ctx.save();
+    ctx.translate(x, -17.5);
+    ctx.rotate(turn);
+    part(-2.3, -1, 4.6, 11, 2.3, suit);
+    ctx.restore();
+  });
+  disc(ctx, 0, -29, 10.6, COLORS.outline);
+  disc(ctx, 0, -29, 9.6, "#fff7ec");
+  disc(ctx, 0, -28.5, 7.9, "#3a4a8f");
+  drawFace(0, -28.5, 7.6);
+}
+
+function drawExplorer() {
+  if (flight.phase !== "landed") return;
+  const walk = clamp((scene.phaseClock - MOTION.exitAt) / MOTION.exitSeconds, 0, 1);
+  if (walk <= 0) return;
+  const { goal, unit } = scene;
+  const angle = mix(LANDING_ANGLE + 0.12, FLAG_ANGLE - 0.2, smooth(walk));
+  const cheer = scene.flagPlanted && !reducedMotion.matches ? Math.abs(Math.sin(scene.phaseClock * 2.6)) : 0;
+  const hop = Math.abs(Math.sin(walk * Math.PI * 2)) * 9 + cheer * 3.5;
+  ctx.save();
+  ctx.translate(goal.x, goal.y);
+  onSurface(ctx, goal.radius, FLAG_ANGLE, unit * FAR_SCALE, () => drawFlag((scene.phaseClock - MOTION.flagAt) / 0.5));
+  onSurface(ctx, goal.radius, angle, unit * FAR_SCALE, () => {
+    const size = popOut(walk * 3);
+    oval(ctx, 0, 1, 9, 2, "rgba(40,14,100,.4)");
+    ctx.translate(0, -hop);
+    ctx.scale(size, size);
+    drawAstronaut(Math.sin(scene.phaseClock * 5) * 0.3 * cheer);
+  });
+  ctx.restore();
+}
+
+function drawConfetti() {
+  scene.confetti.forEach((star) => {
+    ctx.globalAlpha = Math.min(1, (star.life - star.age) * 1.2);
+    ctx.fillStyle = star.color;
+    starShape(ctx, star.x, star.y, star.size, star.turn);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawScene() {
+  const { width, height, ratio, art, home, moon, goal, layout, closeUpPoint } = scene;
+  const mirrored = document.documentElement.dir === "rtl";
+  ctx.setTransform(mirrored ? -ratio : ratio, 0, 0, ratio, mirrored ? canvas.width : 0, 0);
+  const closeUp = smooth(scene.closeUp);
+  const focus = surfacePoint(goal, LANDING_ANGLE + 0.2);
+  const zoom = mix(1, layout.zoom, closeUp);
+  const farZoom = 1 + (zoom - 1) * 0.14;
+  drawSprite(art.backdrop, focus.x + (width / 2 - focus.x) * farZoom, focus.y + (height / 2 - focus.y) * farZoom, farZoom);
+  drawStars();
+  drawShootingStar();
+  ctx.save();
+  const tremble = reducedMotion.matches ? 0 : scene.shake * scene.unit * 0.8;
+  ctx.translate(mix(focus.x, closeUpPoint.x, closeUp) + Math.sin(scene.clock * 41) * tremble, mix(focus.y, closeUpPoint.y, closeUp) + Math.cos(scene.clock * 47) * tremble);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-focus.x, -focus.y);
+  drawSprite(art.moon, moon.x, moon.y);
+  drawMoonlet(false);
+  drawSprite(art.goal, goal.x, goal.y);
+  drawMoonlet(true);
+  drawHome();
+  drawRoute();
+  drawExhaust();
+  drawConfetti();
+  drawExplorer();
+  drawRocket();
+  ctx.restore();
+}
+
+let lastFrame = 0;
+
+function frameRate() {
+  const lively = (flight.phase === "flying" && scene.phaseClock < FRAME_RATE.livelyAfterLaunch) || (flight.phase === "landed" && scene.phaseClock < FRAME_RATE.livelyAfterLanding) || scene.comeback;
+  return lively ? FRAME_RATE.lively : FRAME_RATE.calm;
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  fitView();
+  const elapsed = now - lastFrame;
+  if (elapsed < 1000 / frameRate() - 4) return;
+  lastFrame = now;
+  updateScene(Math.min(elapsed / 1000, 0.1));
+  drawScene();
+}
+
+function stepOnHold(button, step) {
+  let holdTimer = 0;
+  let repeated = false;
+  const release = () => clearTimeout(holdTimer);
+  const repeat = () => {
+    repeated = true;
+    setMinutes(flight.minutes + step);
+    holdTimer = setTimeout(repeat, 90);
+  };
+  button.addEventListener("pointerdown", () => {
+    release();
+    repeated = false;
+    holdTimer = setTimeout(repeat, 420);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((name) => { button.addEventListener(name, release); });
+  addEventListener("blur", release);
+  button.addEventListener("click", (event) => {
+    if (!repeated || event.detail === 0) setMinutes(flight.minutes + step);
+    repeated = false;
+  });
+}
+
+function onKeyDown(event) {
+  const focusedButton = document.activeElement.closest("button");
+  const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
+  if (step) {
+    event.preventDefault();
+    setMinutes(flight.minutes + step);
+  } else if (event.key === "Enter" && event.repeat) {
+    event.preventDefault();
+  } else if (event.code === "Space" && !focusedButton) {
+    event.preventDefault();
+    if (!event.repeat) primaryActions[flight.phase].run();
+  }
+}
+
+function buildWords() {
+  document.querySelectorAll("[data-word]").forEach((node) => { node.textContent = words[node.dataset.word]; });
+  document.querySelectorAll("[data-label]").forEach((node) => { node.setAttribute("aria-label", words[node.dataset.label]); });
+  canvas.setAttribute("aria-label", words.scene);
+  TIMER.choices.forEach((minutes) => {
+    const chip = document.createElement("button");
+    chip.className = "chip";
+    chip.dataset.minutes = minutes;
+    chip.textContent = fill(words.minutes, minutes);
+    chip.addEventListener("click", () => setMinutes(minutes));
+    hud.chips.append(chip);
+  });
+}
+
+function connectControls() {
+  hud.primary.addEventListener("click", () => primaryActions[flight.phase].run());
+  hud.startOver.addEventListener("click", () => {
+    resetFlight();
+    hud.primary.focus({ focusVisible: false });
+  });
+  hud.sound.addEventListener("click", toggleSound);
+  stepOnHold(hud.less, -1);
+  stepOnHold(hud.more, 1);
+  addEventListener("click", (event) => {
+    if (event.detail > 0) document.activeElement.blur();
+  });
+  addEventListener("pointerdown", () => window.focus());
+  addEventListener("keydown", onKeyDown);
+  document.addEventListener("visibilitychange", tick);
+}
+
+buildWords();
+connectControls();
+renderPanel();
+fitView();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

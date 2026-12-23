@@ -9,6 +9,7 @@ import {
   chatVisualFrameHeight,
   chatVisualFrameUrl,
   chatVisualReplyMessage,
+  chatVisualStandaloneFrameUrl,
   chatVisualStaticDocument,
   chatVisualStaticFrameUrl,
   chatVisualThemeMessage,
@@ -76,6 +77,7 @@ interface ChatVisualProps {
   height?: number | undefined;
   failed?: boolean;
   fill?: boolean;
+  standalone?: boolean;
   fullscreenRef?: ((enter: () => void) => void) | undefined;
   focusOnLoad?: () => boolean;
   onOpenLink: (url: string) => void;
@@ -126,19 +128,21 @@ function VisualFrame(props: ChatVisualProps) {
   const url = () => {
     const current = theme();
     if (!current || props.html !== undefined || props.src === undefined) return undefined;
-    return staticPage()
-      ? chatVisualStaticFrameUrl(props.src, documentColorScheme())
-      : chatVisualFrameUrl(props.src, current);
+    if (staticPage()) return chatVisualStaticFrameUrl(props.src, documentColorScheme());
+    return props.standalone ? chatVisualStandaloneFrameUrl(props.src) : chatVisualFrameUrl(props.src, current);
   };
   const pageDocument = () => {
     const current = theme();
     if (!current || props.html === undefined) return undefined;
     return staticPage()
       ? chatVisualStaticDocument(props.html, { theme: current })
-      : chatVisualDocument(props.html, { theme: current });
+      : chatVisualDocument(props.html, props.standalone ? { standalone: true } : { theme: current });
   };
   const filled = () => props.fill === true || fullscreen();
   const expandable = () => props.fill !== true || props.fullscreenRef !== undefined;
+  const sendTheme = () => {
+    if (frame && !props.standalone) frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+  };
   const pageFrame = (isStatic: boolean) => (
     <iframe
       ref={(element) => (frame = element)}
@@ -152,7 +156,7 @@ function VisualFrame(props: ChatVisualProps) {
       style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
       onLoad={() => {
         if (frame && untrack(theme)) {
-          frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+          sendTheme();
           if (props.focusOnLoad?.()) frame.focus({ preventScroll: true });
         }
       }}
@@ -307,7 +311,7 @@ function VisualFrame(props: ChatVisualProps) {
   createEffect(documentColorScheme, (scheme) => {
     if (scheme === shownScheme) return;
     shownScheme = scheme;
-    if (frame && untrack(theme)) frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+    if (untrack(theme)) sendTheme();
   });
 
   return (

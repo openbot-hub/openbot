@@ -1,3 +1,4 @@
+import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { AgentApproval, AgentEvent, AttachmentSummary, ConversationSubagent } from "@openbot/contracts/ipc";
 import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
@@ -25,7 +26,7 @@ import {
   StudioSentFiles,
 } from "./StudioFiles";
 import { StudioHelpers } from "./StudioHelpers";
-import { CHANGE_IDEAS, UNFINISHED_IDEA } from "./starters";
+import { CHANGE_IDEAS, STARTERS, UNFINISHED_IDEA } from "./starters";
 
 type ProjectPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
@@ -56,6 +57,7 @@ export function StudioProjectView(props: {
   failed: boolean;
   loaded: boolean;
   hasGame: boolean | undefined;
+  starter?: StudioStarterApp | undefined;
   hasOlder: boolean;
   loadingOlder: boolean;
   working: boolean;
@@ -93,8 +95,14 @@ export function StudioProjectView(props: {
     if (props.prompt) return t("composer.placeholder.answer");
     return t(props.working && !props.limit ? "app.gameStudio.addMore" : "app.gameStudio.change");
   };
+  const untouched = () => props.loaded && props.hasGame === true && messages().length === 0 && !props.unsaved.length;
   const showIdeas = () =>
-    props.loaded && !busy() && !props.draft && !hasStudioFiles(props.files) && !voiceBusy() && messages().length > 0;
+    props.loaded &&
+    !busy() &&
+    !props.draft &&
+    !hasStudioFiles(props.files) &&
+    !voiceBusy() &&
+    (untouched() || messages().length > 0);
   const unfinished = () => {
     const last = messages().findLast((message) => message.itemType !== "commentary");
     return props.hasGame === false || last?.author === "you" || last?.kind === "error";
@@ -103,7 +111,8 @@ export function StudioProjectView(props: {
     if (props.hasGame === undefined) return [];
     if (unfinished()) return [t(UNFINISHED_IDEA)];
     const asked = new Set(messages().flatMap((message) => (message.author === "you" ? [message.body.trim()] : [])));
-    return CHANGE_IDEAS.map((idea) => t(idea)).filter((idea) => !asked.has(idea));
+    const own = props.starter ? STARTERS[props.starter].changes : [];
+    return [...own, ...CHANGE_IDEAS].map((idea) => t(idea)).filter((idea) => !asked.has(idea));
   });
   const limitText = () => {
     const reset = formatUsageReset(props.limit?.resetsAt ?? null, { t, format });
@@ -253,6 +262,13 @@ export function StudioProjectView(props: {
               >
                 {t("conversation.threads.view.loadOlder")}
               </Button>
+            </Show>
+            <Show when={untouched() && !props.working}>
+              <Bubble class="studio-message" align="start" variant="muted">
+                <BubbleContent>
+                  <span>{t("app.gameStudio.starterReady")}</span>
+                </BubbleContent>
+              </Bubble>
             </Show>
             <For each={messages()} keyed={(message) => message.id}>
               {(message) => (

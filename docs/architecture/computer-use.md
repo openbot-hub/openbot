@@ -297,6 +297,17 @@ project in **App Studio**. They keep the selected agent and the project separate
 The host uses the same workspace and conversation services for both. The project keeps its
 message history and model when the user changes projects.
 
+The four pictures on the start page open finished apps. Each one is one HTML file in
+`src/backend/agent/studio-starters/`. The create request has an optional `starter` with the app
+and the language. The host puts the words of that language in the file, writes it as `index.html`
+in the new workspace, and starts no AI turn. The words are the `starterApp.*` keys of
+`@openbot/i18n`. The next request of the user changes this file. The card pictures and their
+short motion pictures are in `packages/ui/src/features/game-studio/starter-*.webp`. Make them
+again when the look of a starter changes.
+
+The pane, the history and the app window show an app with `standalone` of `ChatVisual`. The page then
+gets no OpenBot theme and no base styles, so it looks the same as its shared copy.
+
 The host saves app files in a private Git repository per project under
 `<userData>/app-studio-history/<agentId>.git`. It uses the bundled Git library. It does
 not need an account or a Git installation. It leaves the workspace's Git settings, index,

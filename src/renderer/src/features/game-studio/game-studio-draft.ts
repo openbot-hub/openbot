@@ -1,3 +1,4 @@
+import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import type { CreationModelChoice } from "@openbot/ui/features/agents/agent-creation-model";
 import type { StudioChatSize } from "@openbot/ui/features/game-studio/StudioProjectView";
@@ -23,8 +24,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       hiddenPreviews: Record<string, boolean>;
       chatSizes: Record<string, StudioChatSize>;
       typed: string;
-      starter: string;
-      playId: string | null;
+      starters: Record<string, StudioStarterApp>;
+      play: { id: string; inPage: boolean } | null;
       model: StudioModelChoice | undefined;
       sending: boolean;
     }
@@ -34,8 +35,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     hiddenPreviews: {},
     chatSizes: {},
     typed: "",
-    starter: "",
-    playId: null,
+    starters: {},
+    play: null,
     model: undefined,
     sending: false,
   });
@@ -55,19 +56,19 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       if (!draft.tabs.length && id && keepsIdea) draft.tabs.push(null);
       if (!draft.tabs.includes(id)) draft.tabs.push(id);
       draft.projectId = id;
-      draft.playId = null;
+      draft.play = null;
     });
   }
   function playProject(id: string) {
     openGame(id);
     setState((draft) => {
       delete draft.hiddenPreviews[id];
-      draft.playId = id;
+      draft.play = { id, inPage: false };
     });
   }
   function finishPlayRequest() {
     setState((draft) => {
-      draft.playId = null;
+      draft.play = null;
     });
   }
   function openGame(id: string) {
@@ -101,6 +102,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       delete draft.drafts[id];
       delete draft.hiddenPreviews[id];
       delete draft.chatSizes[id];
+      delete draft.starters[id];
     });
   }
   const previewOpen = (id = state.projectId) => !id || !state.hiddenPreviews[id];
@@ -128,7 +130,6 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     });
   }
   let request: CreateAgentInput | undefined;
-  const idea = () => state.starter || state.typed;
   function selectModel(model: StudioModelChoice) {
     setState((draft) => {
       draft.model = model;
@@ -139,9 +140,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       draft.typed = text;
     });
   }
-  function begin(input: CreateAgentInput, fromStarter: boolean) {
+  function begin(input: CreateAgentInput) {
     setState((draft) => {
-      draft.starter = fromStarter ? (input.initialMessage ?? "") : "";
       draft.sending = true;
     });
     if (
@@ -151,6 +151,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       request.reasoningEffort === input.reasoningEffort &&
       request.fastMode === input.fastMode &&
       request.ultrafast === input.ultrafast &&
+      request.starter?.app === input.starter?.app &&
+      request.starter?.language === input.starter?.language &&
       sameFiles(request.attachmentDraftIds, input.attachmentDraftIds)
     )
       return request;
@@ -158,6 +160,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     return request;
   }
   function finish(createdId: string | undefined) {
+    const starter = request?.starter?.app;
     if (createdId) {
       files.clear(null, request?.attachmentDraftIds ?? []);
       request = undefined;
@@ -168,9 +171,11 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
         if (index >= 0) draft.tabs.splice(index, 1);
         if (!draft.tabs.includes(createdId)) draft.tabs.splice(index < 0 ? draft.tabs.length : index, 0, createdId);
         if (draft.projectId === null) draft.projectId = createdId;
-        if (!draft.starter) draft.typed = "";
+        if (starter) {
+          draft.starters[createdId] = starter;
+          if (draft.projectId === createdId) draft.play = { id: createdId, inPage: true };
+        } else draft.typed = "";
       }
-      draft.starter = "";
       draft.sending = false;
     });
   }
@@ -178,7 +183,6 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     serverId,
     state,
     files,
-    idea,
     change,
     selectModel,
     begin,

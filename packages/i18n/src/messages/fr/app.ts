@@ -130,17 +130,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Un quiz sur les dinosaures",
   "app.gameStudio.starters": "Ou commence par une de celles-ci",
   "app.gameStudio.fox": "Le saut du renard",
-  "app.gameStudio.foxIdea":
-    "Crée un jeu en pixel art où un renard saute entre des îles flottantes pour ramasser 5 pièces d’or.",
+  "app.gameStudio.foxHat": "Mets un chapeau au renard",
+  "app.gameStudio.foxSnow": "Fais tomber la neige",
   "app.gameStudio.race": "Course au couchant",
-  "app.gameStudio.raceIdea":
-    "Pilote une voiture rouge sur une route côtière en 3D au coucher du soleil. Attrape 5 éclairs pour accélérer.",
+  "app.gameStudio.raceNight": "Fais-en une course de nuit",
+  "app.gameStudio.raceCar": "Donne-moi une voiture plus rapide",
   "app.gameStudio.rocket": "Minuteur fusée",
-  "app.gameStudio.rocketIdea":
-    "Crée un minuteur. Une fusée vole vers une planète violette pendant que le temps passe, et les étoiles s’allument à la fin.",
+  "app.gameStudio.rocketPlanet": "Ajoute une nouvelle planète",
+  "app.gameStudio.rocketHomework": "Fais-en un minuteur pour les devoirs",
   "app.gameStudio.farm": "Quiz de la ferme",
-  "app.gameStudio.farmIdea":
-    "Crée un quiz pour enfants sur les animaux de la ferme, avec 5 questions, de grandes images et des sons amusants.",
+  "app.gameStudio.farmAnimals": "Ajoute d’autres animaux",
+  "app.gameStudio.farmNumbers": "Fais-en un quiz pour compter",
+  "app.gameStudio.starterReady": "Cette app est à toi maintenant. Essaie-la, puis dis-moi ce que tu veux changer.",
   "app.gameStudio.failed": "Impossible de lancer ton app. Réessaie.",
   "app.gameStudio.play": "Ouvrir",
   "app.gameStudio.restart": "Recommencer",

@@ -129,17 +129,18 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Dinozorlar hakkında bir bilgi yarışması",
   "app.gameStudio.starters": "Ya da bunlardan biriyle başla",
   "app.gameStudio.fox": "Zıplayan Tilki",
-  "app.gameStudio.foxIdea":
-    "Bir tilkinin havada süzülen adalar arasında zıplayıp 5 altın para topladığı bir piksel sanatı oyunu yap.",
+  "app.gameStudio.foxHat": "Tilkiye bir şapka tak",
+  "app.gameStudio.foxSnow": "Kar yağdır",
   "app.gameStudio.race": "Gün Batımı Yarışı",
-  "app.gameStudio.raceIdea":
-    "Gün batımında 3 boyutlu bir sahil yolunda kırmızı bir araba sür. Hızlanmak için 5 şimşek topla.",
+  "app.gameStudio.raceNight": "Gece yap",
+  "app.gameStudio.raceCar": "Bana daha hızlı bir araba ver",
   "app.gameStudio.rocket": "Roket Zamanlayıcı",
-  "app.gameStudio.rocketIdea":
-    "Bir zamanlayıcı yap. Süre işlerken bir roket mor bir gezegene uçsun, bitince yıldızlar parlasın.",
+  "app.gameStudio.rocketPlanet": "Yeni bir gezegen ekle",
+  "app.gameStudio.rocketHomework": "Bunu ödev zamanlayıcısı yap",
   "app.gameStudio.farm": "Çiftlik Yarışması",
-  "app.gameStudio.farmIdea":
-    "Çocuklar için çiftlik hayvanları hakkında 5 soruluk, büyük resimli ve komik sesli bir bilgi yarışması yap.",
+  "app.gameStudio.farmAnimals": "Daha fazla hayvan ekle",
+  "app.gameStudio.farmNumbers": "Bunu bir sayma testi yap",
+  "app.gameStudio.starterReady": "Bu uygulama artık senin. Dene, sonra bana neyi değiştireceğimi söyle.",
   "app.gameStudio.failed": "Uygulaman başlatılamadı. Tekrar dene.",
   "app.gameStudio.play": "Aç",
   "app.gameStudio.restart": "Yeniden başlat",

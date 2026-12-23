@@ -129,17 +129,19 @@ export const messages = {
   "app.gameStudio.tryQuiz": "Kuis tentang dinosaurus",
   "app.gameStudio.starters": "Atau mulai dengan salah satu ini",
   "app.gameStudio.fox": "Lompatan Rubah",
-  "app.gameStudio.foxIdea":
-    "Buat game pixel art tentang rubah yang melompat di antara pulau terapung untuk mengumpulkan 5 koin emas.",
+  "app.gameStudio.foxHat": "Beri rubah itu topi",
+  "app.gameStudio.foxSnow": "Buat salju turun",
   "app.gameStudio.race": "Balapan Senja",
-  "app.gameStudio.raceIdea":
-    "Buat game balapan 3D. Kendarai mobil merah di sepanjang pantai saat matahari terbenam dan kumpulkan 5 petir agar lebih cepat.",
+  "app.gameStudio.raceNight": "Buat jadi malam",
+  "app.gameStudio.raceCar": "Ganti dengan mobil yang lebih cepat",
   "app.gameStudio.rocket": "Timer Roket",
-  "app.gameStudio.rocketIdea":
-    "Buat timer. Sebuah roket terbang ke planet ungu selama waktu berjalan, dan bintang-bintang menyala saat selesai.",
+  "app.gameStudio.rocketPlanet": "Tambahkan planet baru",
+  "app.gameStudio.rocketHomework": "Jadikan timer untuk PR",
   "app.gameStudio.farm": "Kuis Peternakan",
-  "app.gameStudio.farmIdea":
-    "Buat kuis untuk anak-anak tentang hewan peternakan, dengan 5 pertanyaan, gambar besar, dan suara lucu.",
+  "app.gameStudio.farmAnimals": "Tambahkan lebih banyak hewan",
+  "app.gameStudio.farmNumbers": "Jadikan kuis berhitung",
+  "app.gameStudio.starterReady":
+    "Aplikasi ini sekarang milik Anda. Coba dulu, lalu beri tahu saya apa yang ingin diubah.",
   "app.gameStudio.failed": "Gagal memulai aplikasi Anda. Coba lagi.",
   "app.gameStudio.play": "Buka",
   "app.gameStudio.restart": "Mulai ulang",
