@@ -4363,6 +4363,9 @@ try {
       "你想几点运行？",
       "稍後我會建立任務。",
       "現在使用しているモデルは Haiku です。",
+      "任务已经创建，现在就可以使用了。",
+      "我来为您介绍一下定时任务。",
+      "好的，我就先不创建任务。",
     ];
     const ask = async (index: number, answer: string, verdict: Verdict) => {
       const agent = await createAgent(`Chinese${index}`);
