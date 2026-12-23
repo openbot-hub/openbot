@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "14caeb72f4f609dc848c2801fcdc93fdfcc5b04aa73e3440ad291e68b356a09c",
+  catalogSha256: "057d30364a842eb9c8197f171eec1f6e4c65a05c894e56797e38e863c96fc4ed",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1129,6 +1129,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "d2aece992ac04b73ed82f7ad8bf318a30b4ff1829d835987dce81af836f6ec6f",
+    },
+    {
+      slug: "monid",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "be7c9f1d4496d4820bdd4b5cea1472fad4b15266626ff9c509ed1ed0680465a5",
     },
     {
       slug: "moomoo",
@@ -8431,6 +8437,43 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://monday.com",
     privacyPolicyUrl: "https://monday.com/l/privacy/privacy-policy/",
     termsUrl: "https://monday.com/l/legal/tos/",
+    skills: [],
+  },
+  monid: {
+    slug: "monid",
+    name: "Monid",
+    tagline: "Paid web, social and company data tools",
+    description:
+      "Monid gives your agents one place to find and run data tools from many providers, such as web search, social media posts and company data. Sign in with your Monid account. Search and price checks are free. Each paid tool that an agent runs uses your Monid balance, so ask the agent for the price first. Your requests go through Monid to the provider of the tool.",
+    category: "research",
+    creatorName: "Monid",
+    iconUrl: "https://monid.ai/apple-icon-180x180.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-price", text: "Use Monid to find a tool that reads X posts and tell me its price. Do not run it." },
+      {
+        id: "prompt-posts",
+        text: "Find recent X posts about AI agents with Monid and summarize them. Tell me the price first.",
+      },
+      { id: "prompt-tools", text: "Which company data tools does Monid have, and what does each one cost?" },
+    ],
+    apps: [
+      {
+        id: "app-monid-mcp",
+        name: "Monid",
+        description: "Search, price checks and paid runs of data tools, over Monid's MCP server with browser sign-in.",
+        iconUrl: "https://monid.ai/apple-icon-180x180.png",
+        server: {
+          name: "monid",
+          transport: "http",
+          url: "https://mcp.monid.ai/v1",
+          auth: [{ id: "monid-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://monid.ai",
+    privacyPolicyUrl: "https://monid.ai/legal/privacy",
+    termsUrl: "https://monid.ai/legal/terms",
     skills: [],
   },
   moomoo: {

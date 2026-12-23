@@ -1785,6 +1785,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       popupAction: async () => undefined,
       onOpenSettings: () => () => undefined,
       onControls: () => () => undefined,
+      keys: async () => ({ elevenlabs: false, xai: false }),
       publishLevel: async () => false,
       speak: async () => null,
       onReading: () => () => undefined,

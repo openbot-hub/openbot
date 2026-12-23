@@ -986,6 +986,15 @@ export const messages = {
   "settings.voice.talkKey.reset": "Zurücksetzen",
   "settings.tab.keyboard.title": "Tastatur",
   "settings.tab.keyboard.description": "Ändere die Tastenkürzel auf diesem Gerät.",
+  "settings.tab.readAloud.title": "Vorlesen",
+  "settings.tab.readAloud.description": "Lass dir markierten Text aus jeder App auf diesem Computer vorlesen.",
+  "settings.readAloud.voice.title": "Vorlesestimme",
+  "settings.readAloud.cloudNotice":
+    "OpenBot sendet den vorgelesenen Text an {provider}. Erkannte Passwörter und API-Schlüssel werden vorher entfernt.",
+  "settings.readAloud.checkKey": "Prüfe den API-Schlüssel für {provider} unter Einstellungen > Vorlesen.",
+  "settings.readAloud.keepLoaded.title": "Modell geladen lassen",
+  "settings.readAloud.keepLoaded.description":
+    "Das Vorlesen beginnt schneller, aber OpenBot braucht mehr Arbeitsspeicher.",
   "settings.shortcuts.section": "Tastenkürzel",
   "settings.shortcuts.fixed.section": "Feste Tastenkürzel",
   "settings.shortcuts.command.readSelection": "Ausgewählten Text vorlesen",

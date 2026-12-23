@@ -347,6 +347,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "متوقفة مؤقتًا",
   "mobile.server.routines.status.failed": "فشلت",
   "mobile.server.routines.status.completed": "مكتملة",
+  "mobile.server.routines.zoneTime": "توقيت {city}",
   "mobile.server.threads.unsupported": "لا يدعم هذا المضيف السلاسل. حدّث OpenBot على المضيف.",
   "mobile.server.threads.agentLabel": "بدء السلسلة مع {name}",
   "mobile.server.threads.section.needsYou": "تحتاج إليك",

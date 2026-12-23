@@ -15,34 +15,27 @@ import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { emailLinkWebOrigin } from "@openbot/contracts/email-links";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
-import type {
-  AgentEvent,
-  AgentStatus,
-  AgentSummary,
-  AppVariant,
-  BrowserDisplayState,
-  CapabilityState,
-  CentralAuthState,
-  CentralAuthUser,
-  ComputerUseHighlightAgent,
-  ComputerUseState,
-  EmailErrorCode,
-  HostVoiceModelChange,
-  ProviderRuntimeSnapshot,
-  SpeechModelStatus,
-  VoiceModelStatus,
-  VoiceServerSettings,
-  VoiceStreamTranscript,
-} from "@openbot/contracts/ipc";
 import {
+  type AgentEvent,
+  type AgentStatus,
+  type AgentSummary,
+  type AppVariant,
   agentAccessRank,
   agentBrowserProfile,
   agentOpenBotMemoryActive,
+  type BrowserDisplayState,
+  type CapabilityState,
+  type CentralAuthState,
+  type CentralAuthUser,
   type ChannelCommand,
+  type ComputerUseHighlightAgent,
+  type ComputerUseState,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   decodeChannel,
   defaultVoiceSettings,
+  type EmailErrorCode,
+  type HostVoiceModelChange,
   IPC_ENDPOINTS,
   isAvatarColor,
   isGroqVoiceModelId,
@@ -51,8 +44,14 @@ import {
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  type ProviderRuntimeSnapshot,
   type SidebarPin,
+  type SpeechModelStatus,
   sidebarPinKey,
+  VOICE_KEY_PROVIDER_NAMES,
+  type VoiceModelStatus,
+  type VoiceServerSettings,
+  type VoiceStreamTranscript,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
@@ -64,7 +63,7 @@ import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
@@ -5639,7 +5638,10 @@ export async function createApplicationServices({
     locale: () => language.locale,
     available: !hostedServer && !serverModeEnvironment && !localServerChild,
     getMainWindow: windows.getMainWindow,
-    presentMainWindow: showMainWindow,
+    presentMainWindow: () => {
+      const window = windows.getMainWindow();
+      if (window) showMainWindow(window);
+    },
     popup:
       windowKind === null || hasSeparateAgentDisplay(process.platform)
         ? null
@@ -5666,29 +5668,39 @@ export async function createApplicationServices({
         },
         expected,
       ),
-    notify(reason) {
+    notify(notice) {
       const t = language.translate;
       const title = t("settings.shortcuts.command.readSelection");
-      const body = t(
-        (
-          {
-            permission: "settings.shortcuts.readSelection.permission",
-            empty: "settings.shortcuts.readSelection.empty",
-            "too-long": "settings.shortcuts.readSelection.tooLong",
-            downloading: "composer.voice.preparing",
-            model: "settings.voice.model.failed",
-            runtime: "error.voice.speech.runtimeUnavailable",
-            unsupported: "settings.shortcuts.readSelection.unsupported",
-            failed: "settings.shortcuts.readSelection.failed",
-          } as const
-        )[reason],
-      );
+      const renamedPage =
+        notice === "permission" && Number.parseInt(process.getSystemVersion(), 10) >= 27
+          ? ` ${t("computerUse.permission.accessibility.newName")}`
+          : "";
+      const message =
+        typeof notice === "string"
+          ? t(
+              (
+                {
+                  permission: "settings.shortcuts.readSelection.permission",
+                  empty: "settings.shortcuts.readSelection.empty",
+                  "too-long": "settings.shortcuts.readSelection.tooLong",
+                  downloading: "composer.voice.preparing",
+                  model: "settings.voice.model.failed",
+                  runtime: "error.voice.speech.runtimeUnavailable",
+                  unsupported: "settings.shortcuts.readSelection.unsupported",
+                  failed: "settings.shortcuts.readSelection.failed",
+                } as const
+              )[notice],
+            )
+          : "keyOf" in notice
+            ? t("settings.readAloud.checkKey", { provider: VOICE_KEY_PROVIDER_NAMES[notice.keyOf] })
+            : localizeSourceText(notice.message, language.locale);
+      const body = `${message}${renamedPage}`;
       if (!Notification.isSupported()) {
         void dialog.showMessageBox({ type: "info", message: title, detail: body });
         return;
       }
       const notification = new Notification({ title, body, silent: true });
-      if (reason === "permission")
+      if (notice === "permission")
         notification.on("click", () => void shell.openExternal(MAC_PERMISSION_URLS.accessibility));
       showRetainedNotification(notification);
     },

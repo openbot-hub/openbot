@@ -1130,7 +1130,6 @@ export function ConversationComposer() {
               disabled={
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
-              attachDisabled={attachmentBusy()}
               onAttach={openAttachmentPicker}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
@@ -1146,7 +1145,12 @@ export function ConversationComposer() {
               </Show>
               <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
                 {(cancelImportFiles) => (
-                  <Button variant="ghost" type="button" onClick={() => void cancelImportFiles()}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    class="composer-upload-cancel"
+                    onClick={() => void cancelImportFiles()}
+                  >
                     {t("composer.upload.cancel")}
                   </Button>
                 )}

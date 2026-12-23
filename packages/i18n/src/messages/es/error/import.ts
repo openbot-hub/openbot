@@ -53,6 +53,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Todos los nombres de archivo de la exportación son rutas completas del equipo, así que no se puede importar nada. Vuelve a hacer la exportación con el agente de exportación de OpenBot.",
+  "error.import.transferFoldersLeftOut":
+    "Se omiten carpetas como node_modules, .venv y .git de los archivos del espacio de trabajo.",
   "error.import.empty": "La exportación está vacía.",
   "error.import.remoteZipTooLarge":
     "Para importar a un servidor al que te has unido, la exportación debe ser un archivo .zip de menos de 100 MB.",

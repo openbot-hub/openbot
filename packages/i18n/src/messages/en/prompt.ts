@@ -9,7 +9,6 @@ export const messages = defineMessages("prompt", {
   "prompt.question.privateAnswer": "Private answer",
   "prompt.question.copyUnsent": "Copy unsent answer",
   "prompt.question.next": "Next",
-  "prompt.question.cancel": "Cancel questions",
   "prompt.question.privatePlaceholder": "Enter a private answer",
   "prompt.question.customAnswerFor": "Custom answer for: {question}",
   "prompt.question.skip": "Skip",
@@ -20,7 +19,6 @@ export const messages = defineMessages("prompt", {
   "prompt.question.emptyBody": "The agent will continue when it needs another decision.",
   "prompt.approval.answerFailed": "Could not answer this approval. Try again.",
   "prompt.approval.grantFailed": "Could not save the standing approval. Try again.",
-  "prompt.approval.label": "Agent approval",
   "prompt.approval.files": "Files",
   "prompt.approval.agentWorkspace": "Agent workspace",
   "prompt.approval.allow": "Allow",
@@ -46,8 +44,6 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.network": "Network access",
   "prompt.approval.read": "Read {path}",
   "prompt.approval.write": "Write {path}",
-  "prompt.browser.title.complete": "Step completed on {host}",
-  "prompt.browser.title.cancelled": "Step cancelled on {host}",
   "prompt.browser.title.pending": "Complete the step on {host}",
   "prompt.browser.cancelled": "Cancelled",
   "prompt.browser.reload":
@@ -68,7 +64,6 @@ export const messages = defineMessages("prompt", {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} does not accept a sign-in from the server. Open this chat in the OpenBot desktop app on your computer, and sign in there. Then {name} continues.",
   "prompt.browser.signInBlocked.cancelledBody": "The sign-in was cancelled.",
-  "prompt.browser.signInBlocked.waiting": "Waiting for the sign-in",
   "prompt.browser.signInBlocked.waitingButton": "Waiting for the sign-in…",
   "prompt.browser.signInBlocked.page": "{host} on {server}",
   "prompt.inputRequiredAnnouncement": "Input required. {question}",

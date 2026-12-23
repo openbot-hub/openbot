@@ -25,7 +25,7 @@
   display: none;
 }
 
-.setup-meet .setup-scene {
+.setup-scene {
   position: relative;
   container-type: size;
   min-width: 0;
@@ -33,6 +33,9 @@
   overflow: clip;
   isolation: isolate;
   user-select: none;
+}
+
+.setup-meet .setup-scene {
   -webkit-app-region: no-drag;
 }
 
@@ -455,8 +458,18 @@
   background: none;
 }
 
+.setup-meet .question-prompt-bubble {
+  --ui-card-bleed: 0px;
+  --ui-card-inset: 0px;
+}
+
+.setup-meet .question-prompt-header > .ui-block-mark {
+  display: none;
+}
+
 .setup-meet .question-prompt-header {
-  padding-inline: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0 var(--openbot-space-8);
   padding-block-end: var(--openbot-space-3);
 }
 
@@ -470,8 +483,12 @@
 }
 
 .setup-meet .question-prompt-options > .question-prompt-option {
+  min-height: 40px;
   grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--openbot-space-3);
   border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-md);
   padding: var(--openbot-space-2) var(--openbot-space-3);
   transition:
     background-color var(--openbot-duration-fast) ease-out,
@@ -491,6 +508,10 @@
 .setup-meet .question-prompt-options > .question-prompt-option:is([data-checked], :active:not([data-disabled])) {
   background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
   border-color: color-mix(in srgb, var(--openbot-border-grouped), var(--openbot-text-primary) 45%);
+}
+
+.setup-meet .question-prompt-footer:not(:has(.ui-block-other)) {
+  padding-block-start: var(--openbot-space-3);
 }
 
 .setup-meet .question-prompt-icon {
@@ -623,6 +644,11 @@
   margin-block-start: var(--openbot-space-2);
 }
 
+.setup-meet .question-prompt-pill.ui-button {
+  padding-inline: var(--openbot-space-4);
+  font-size: var(--openbot-text-md);
+}
+
 .setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-pill.ui-button {
   height: var(--openbot-control-xl);
 }
@@ -659,8 +685,6 @@
   padding-inline: 0;
 }
 
-.setup-meet .question-prompt-cancel,
-.setup-meet .question-prompt-actions > .question-prompt-pill:not(:last-child),
 .setup-meet:not([data-step="work"], [data-step="agents"])
   .question-prompt-form:not(:has(.question-prompt-custom[data-checked]))
   .question-prompt-fold {

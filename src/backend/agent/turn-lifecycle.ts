@@ -113,6 +113,7 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
+import { isAnnouncement, moveAnnouncementsToSteps, turnAnswerOrAnnouncement } from "./next-step-note";
 import {
   continuationPlan,
   earlierPlanOf,
@@ -517,6 +518,7 @@ export interface TurnHooks {
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
   reportBriefs(agentId: string): ReportBriefs;
+  keepTurnsRead(agentId: string, turnIds: readonly string[], waitingSince: string | null): void;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -1389,6 +1391,24 @@ export class TurnLifecycle {
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
   }
 
+  #keepTeammateWorkRead(agentId: string, turnId: string, resultTurnIds: readonly string[]): void {
+    const requestTurnId = resultTurnIds[0] ?? turnId;
+    try {
+      const worksForTeammate = this.#mailbox.turnWorksForTeammate(
+        agentId,
+        requestTurnId,
+        turnId,
+        this.#hooks.reportBriefs(agentId),
+        (id) => this.#store.has(id),
+      );
+      if (!worksForTeammate) return;
+      const turnIds = [...this.#mailbox.attemptTurnIds(agentId, requestTurnId), ...resultTurnIds, turnId];
+      this.#hooks.keepTurnsRead(agentId, turnIds, this.#mailbox.oldestWaitingMessageAt(agentId, turnIds));
+    } catch (error) {
+      logger.warn("The read mark of a teammate's turn did not move.", { agentId, turnId, error });
+    }
+  }
+
   #answersUser(agentId: string, outcome: string, deliveries: readonly DeliveryContext[]): boolean {
     return (
       outcome === "completed" &&
@@ -1524,9 +1544,10 @@ export class TurnLifecycle {
     const earlierTurnIds = new Set(
       deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []).filter((id) => id !== turnId),
     );
+    const provider = this.#store.get(agentId)?.provider;
     const earlierAnswers = [...earlierTurnIds]
       .flatMap((id) => {
-        const message = latestTurnAnswer(snapshot.messages, id);
+        const message = turnAnswerOrAnnouncement(snapshot.messages, id, provider);
         return message && message.text.trim().length > 0 ? [message] : [];
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
@@ -4946,6 +4967,13 @@ export class TurnLifecycle {
                 step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
               ),
             });
+      const provider = running?.client.provider;
+      if (outcome === "completed" && latestAssistant)
+        moveAnnouncementsToSteps(
+          snapshot.messages,
+          requestTurnIds.filter((id) => id !== turnId),
+          provider,
+        );
       const doneBeforeCheck =
         proposed?.kind === "check" &&
         proposed.replaces !== "plan" &&
@@ -5010,7 +5038,10 @@ export class TurnLifecycle {
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
       }
+      if (continuation && latestAssistant && isAnnouncement(latestAssistant, provider))
+        this.#planContinuation.hideAnswer(agentId, laneTaskId);
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
+      let laterResultOf: readonly string[] = [];
       if (deliveries.length > 0) {
         const terminal = outcome === "failed" ? "failed" : outcome === "interrupted" ? "interrupted" : "completed";
         const resulted: DeliveryContext[] = [];
@@ -5106,6 +5137,7 @@ export class TurnLifecycle {
       ) {
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
+          laterResultOf = last.turnIds;
           const kept: DeliveryContext[] = [];
           for (const request of last.requests)
             if (yield* this.#relayLaterResult(agentId, turnId, request, answerText)) kept.push(request);
@@ -5182,7 +5214,6 @@ export class TurnLifecycle {
       ) {
         snapshot.messages.push(turnStoppedNotice(turnId));
       }
-      const provider = running?.client.provider;
       const signInExpired =
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
@@ -5232,6 +5263,8 @@ export class TurnLifecycle {
         if (answer) reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, answer, snapshot);
       }
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
+      if (ownLane && !quiet && outcome === "completed" && (deliveries.length > 0 || laterResultOf.length > 0))
+        this.#keepTeammateWorkRead(agentId, turnId, laterResultOf);
       if (deliveries.length > 0) {
         try {
           this.#mailboxSync.emitQueue(agentId);

@@ -306,6 +306,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "暫停中",
   "mobile.server.routines.status.failed": "未成功",
   "mobile.server.routines.status.completed": "已結束",
+  "mobile.server.routines.zoneTime": "{city}當地時間",
   "mobile.server.threads.unsupported": "此主機不支援討論串。請在主機上更新 OpenBot。",
   "mobile.server.threads.agentLabel": "與 {name} 發起討論串",
   "mobile.server.threads.section.needsYou": "需要你",

@@ -673,7 +673,6 @@ export const messages = {
   "chat.reference.open.tab": "Показать вкладку браузера {name}",
   "chat.reference.open.thread": "Открыть ветку {name}",
   "chat.feedbackSent.title": "Спасибо за отзыв 🙏",
-  "chat.feedbackSent.badge": "Отправлено",
   "chat.feedbackSent.body": "Команда OpenBot это прочитает. Если об этом уже сообщали, мы свяжем отзыв с тем issue 💜",
   "chat.feedbackSent.openNamed": "Открыть issue #{number} на GitHub",
   "chat.feedbackSent.remove": "Удалить",
@@ -698,15 +697,12 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot не может удалить этот отчёт. Он перемещён в другое место на GitHub. Попросите команду OpenBot удалить его.",
   "chat.feedbackKnown.title": "Мы уже отслеживаем это",
-  "chat.feedbackKnown.badge": "Известно",
   "chat.feedbackKnown.body": "Об этом уже сообщали. Ваш отзыв помогает команде понять, как часто это бывает.",
   "chat.feedbackKnown.issueBody": "Ваш отзыв связан с issue #{number}. Следите за ходом работы там.",
   "chat.feedbackDone.title": "Готово 🎉",
-  "chat.feedbackDone.badge": "Готово",
   "chat.feedbackDone.body": "Это будет в новейшей версии OpenBot или в следующей.",
   "chat.feedbackDone.versionBody": "Это есть в OpenBot {version}. Обновите OpenBot, чтобы получить это.",
   "chat.feedbackWithdrawn.title": "Отчёт удалён",
-  "chat.feedbackWithdrawn.badge": "Удалён",
   "chat.feedbackWithdrawn.body":
     "Вашего отчёта больше нет на GitHub. Чтобы отправить исправленный отчёт, попросите агента.",
   "chat.remoteContent.pictureNotLoaded":

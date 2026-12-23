@@ -1113,6 +1113,12 @@
       "detailSha256": "d2aece992ac04b73ed82f7ad8bf318a30b4ff1829d835987dce81af836f6ec6f"
     },
     {
+      "slug": "monid",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "be7c9f1d4496d4820bdd4b5cea1472fad4b15266626ff9c509ed1ed0680465a5"
+    },
+    {
       "slug": "moomoo",
       "version": "1.0.0",
       "featured": false,

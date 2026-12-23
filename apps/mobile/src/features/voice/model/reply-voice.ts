@@ -126,13 +126,22 @@ export function stopActiveReading(): void {
   replaceActive?.();
 }
 
-export function readReply(markdown: string, handlers: ReplyHandlers, choice?: ReplyVoiceChoice): ReplyReading {
-  const reading = streamReply(handlers, choice);
+export function readReply(
+  markdown: string,
+  handlers: ReplyHandlers,
+  choice?: ReplyVoiceChoice,
+  knownLanguage?: SpeechLanguage,
+): ReplyReading {
+  const reading = streamReply(handlers, choice, knownLanguage);
   reading.update(markdown, true);
   return reading;
 }
 
-export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice): ReplyReading {
+export function streamReply(
+  handlers: ReplyHandlers,
+  choice?: ReplyVoiceChoice,
+  knownLanguage?: SpeechLanguage,
+): ReplyReading {
   const native = speechNative;
   const reading = ++nextReading;
   const abort = new AbortController();
@@ -281,8 +290,8 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       const part = await nextPart(index);
       if (part === null) return;
       const text = index === 0 ? speechTextFromMarkdown(markdownSoFar) : part;
-      const detected = speechLanguageOf(text, language ?? fallbackLanguage());
-      const scandinavian = detected === "da" || detected === "sv";
+      const detected: SpeechLanguage | null = knownLanguage ?? speechLanguageOf(text, language ?? fallbackLanguage());
+      const scandinavian: boolean = detected === "da" || detected === "sv";
       heard = `${heard} ${text}`;
       norwegian ||= scandinavian && writtenInNorwegian(heard);
       language = norwegian && scandinavian ? "da" : (detected ?? (language === "ja" ? "ja" : null));

@@ -43,10 +43,11 @@ interface Report {
     rootState: string;
     rootError: string | null;
   } | null;
+  repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
 }
-const report: Report = { cases: {}, guard: null, passed: false };
+const report: Report = { cases: {}, guard: null, repliesToAnotherAgent: {}, passed: false };
 
 const agent = (id: string, name: string): AgentSummary => ({
   id,
@@ -75,6 +76,8 @@ const database = new OpenBotDatabase(directory);
 let channels: ChannelService | null = null;
 let routingAnswer = "";
 let routingCalls = 0;
+let interrupted: string[] = [];
+let limitedAgentId: string | null = null;
 
 const active = (assignment: ChannelAssignment) =>
   assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
@@ -103,8 +106,12 @@ try {
           return routingAnswer;
         }),
       schedule: () => {},
-      interrupt: () => Effect.void,
+      interrupt: (agentId) =>
+        Effect.sync(() => {
+          interrupted.push(agentId);
+        }),
       busy: () => false,
+      usageLimited: (agentId) => agentId === limitedAgentId,
       channelTurnLimit: () => 10,
       changed: () => {},
       error: (error) => {
@@ -346,6 +353,117 @@ try {
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);
+
+  const nameAnotherAgent = async (name: string, channelId: string, text: string, replyToMessageId: string) => {
+    interrupted = [];
+    await send(channelId, text, replyToMessageId);
+    const tasks = service.store.tasks(channelId);
+    report.repliesToAnotherAgent[name] = {
+      interrupted,
+      tasks: tasks.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+    };
+    return tasks;
+  };
+
+  const busy = await startTask("Reply that names another agent");
+  const busyNote = agentMessage(busy.channelId, busy.root.id, lead, "I am preparing the launch notes.");
+  const busyRoot: ChannelTask = { ...busy.root, state: "running" };
+  service.store.update(service.store.get(busy.channelId), {
+    tasks: [busyRoot],
+    assignments: [{ ...busy.leadTurn, state: "running", turnId: randomUUID() }],
+    messages: [busyNote],
+  });
+  for (const [name, replyToMessageId] of [
+    ["replyToAgentMessage", busyNote.id],
+    ["replyToOwnRequest", busy.root.requestMessageId],
+  ] as const) {
+    const before = service.store.tasks(busy.channelId).length;
+    const tasks = await nameAnotherAgent(name, busy.channelId, "@Ana check the numbers.", replyToMessageId);
+    assert.deepEqual(interrupted, [], "A message to another agent stopped the agent that works.");
+    assert.equal(tasks.find((task) => task.id === busy.root.id)?.ownerAgentId, lead.id);
+    assert.equal(tasks.find((task) => task.id === busy.root.id)?.revision, busyRoot.revision);
+    assert.equal(tasks.length, before + 1, "The named agent got no task of its own.");
+    assert.equal(tasks.filter((task) => task.ownerAgentId === writer.id).length, before);
+  }
+  settle(busy.channelId);
+
+  const shared = await withSubtasks("Reply to the lead that names a member", {});
+  const sharedTasks = await nameAnotherAgent(
+    "replyToLeadNamesMember",
+    shared.channelId,
+    "@Ana make the notes shorter.",
+    shared.rootMessage.id,
+  );
+  const sharedRoot = sharedTasks.find((task) => task.id === shared.root.id);
+  assert.equal(sharedTasks.length, 3, "The member got a second task beside its own part.");
+  assert.equal(sharedRoot?.ownerAgentId, lead.id);
+  assert.equal(sharedRoot?.state, "waiting");
+  assert.deepEqual(sharedRoot?.dependencies, shared.root.dependencies);
+  assert.ok(sharedTasks.find((task) => task.id === shared.subtasks[0]?.id)?.sourceMessageIds.length);
+  assert.equal(sharedTasks.find((task) => task.id === shared.subtasks[1]?.id)?.error, null);
+  settle(shared.channelId);
+
+  const ordered = await withSubtasks("Reply to the lead that names a member who waits", {});
+  const [notes, dateCheck] = ordered.subtasks;
+  assert.ok(notes && dateCheck);
+  service.store.update(service.store.get(ordered.channelId), {
+    tasks: [{ ...notes, dependencies: [dateCheck.id] }],
+  });
+  const orderedTasks = await nameAnotherAgent(
+    "replyToLeadNamesWaitingMember",
+    ordered.channelId,
+    "@Ana make the notes shorter.",
+    ordered.rootMessage.id,
+  );
+  await until(
+    () => service.store.assignments(ordered.channelId).find((item) => item.taskId === dateCheck.id && active(item)),
+    "the first part to start",
+  );
+  assert.equal(orderedTasks.length, 3);
+  assert.deepEqual(orderedTasks.find((task) => task.id === notes.id)?.dependencies, [dateCheck.id]);
+  assert.equal(
+    service.store.assignments(ordered.channelId).some((item) => item.taskId === notes.id),
+    false,
+    "The named member started before the part that it waits for.",
+  );
+  settle(ordered.channelId);
+
+  const stopped = await startTask("Reply that moves a stopped task");
+  service.store.update(service.store.get(stopped.channelId), {
+    tasks: [{ ...stopped.root, state: "paused" }],
+    assignments: [{ ...stopped.leadTurn, state: "interrupted" }],
+  });
+  const movedTasks = await nameAnotherAgent(
+    "replyToStoppedTask",
+    stopped.channelId,
+    "@Ana continue this.",
+    stopped.root.requestMessageId,
+  );
+  assert.equal(movedTasks.length, 1);
+  assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
+  settle(stopped.channelId);
+
+  for (const [name, waiting, limited] of [
+    [
+      "replyToTaskThatWaitsForRetry",
+      { state: "waiting", retry: { attempt: 1, limit: 3, at: Date.now() + 600_000 } },
+      null,
+    ],
+    ["replyToTaskAtUsageLimit", { state: "queued" }, lead.id],
+  ] as const) {
+    const held = await startTask(name);
+    service.store.update(service.store.get(held.channelId), {
+      tasks: [{ ...held.root, ...waiting }],
+      assignments: [{ ...held.leadTurn, state: "failed" }],
+    });
+    limitedAgentId = limited;
+    const tasks = await nameAnotherAgent(name, held.channelId, "@Ana do this instead.", held.root.requestMessageId);
+    limitedAgentId = null;
+    assert.equal(tasks.length, 1, "The agent at its limit kept the task, so both agents do it.");
+    assert.equal(tasks[0]?.ownerAgentId, writer.id);
+    assert.equal(tasks[0]?.retry, undefined);
+    settle(held.channelId);
+  }
 
   const guarded = await startTask("Limit still stops a loop");
   const turnId = randomUUID();

@@ -77,6 +77,7 @@ export const messages = {
   "account.login.connectingDescription": "جارٍ بدء خدمة الحساب. يستغرق هذا عادةً لحظة.",
   "account.login.unavailableDescription": "يتعذّر على OpenBot الوصول إلى خدمة الحساب الآن.",
   "account.login.signInDescription": "استخدم بريدك الإلكتروني لتسجيل الدخول أو إنشاء حساب. سنرسل إليك رمزًا لمرة واحدة.",
+  "account.login.emailStepDescription": "استخدم بريدك الإلكتروني لتسجيل الدخول أو إنشاء حساب.",
   "account.login.keyringChangedDescription":
     "فقدت سلسلة مفاتيح النظام آخر تسجيل دخول لك. يحفظ OpenBot الآن تسجيلات الدخول في ملف خاص به على هذا الحاسوب. سجّل الدخول مرة أخرى.",
   "account.login.codeAccepted": "قُبل رمزك.",
@@ -121,7 +122,6 @@ export const messages = {
   "account.login.resendFailed": "حدث خطأ أثناء إرسال رمز جديد. حاول مرة أخرى.",
   "account.login.stillUnreachable": "لا يزال يتعذّر على OpenBot الوصول إلى خدمة الحساب.",
   "account.login.resetFailed": "تعذّر على OpenBot إعادة بدء تسجيل الدخول. حاول مرة أخرى.",
-  "account.login.codeHint": "أدخل الأحرف الثمانية كلها للمتابعة.",
   "account.login.verified": "تم التحقق. جارٍ فتح OpenBot…",
   "account.login.developmentCode": "رمز التطوير: {code}",
   "account.login.sendNewCode": "إرسال رمز جديد",
