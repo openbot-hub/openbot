@@ -170,6 +170,7 @@ export const mcpOAuthRecordSchema = z.object({
     .optional(),
   lostAt: z.number().optional(),
   neededScope: z.string().optional(),
+  replacedAppScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
 });
 
@@ -870,7 +871,13 @@ export class McpOAuth implements McpOAuthAuthority {
         : undefined;
     const boundApp = { ...app, ...(issuer ? { issuer } : {}) };
     if (sameClient) {
-      yield* this.#options.storage.write(key, { ...record, app: boundApp });
+      const defaultScope = microsoftScopeForResource(mcpOAuthServerUrl(key)) ?? "";
+      const savedScope = scope || defaultScope;
+      const currentScope = record.app?.scope ?? defaultScope;
+      if (!sameScopes(savedScope, currentScope)) this.#cancelAttempts(key);
+      const signedInScope = record.replacedAppScope ?? currentScope;
+      const replacedAppScope = record.tokens && !sameScopes(savedScope, signedInScope) ? signedInScope : undefined;
+      yield* this.#options.storage.write(key, { ...record, app: boundApp, replacedAppScope });
       return false;
     }
     this.#invalidate(key);
@@ -1461,7 +1468,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           obtainedAt: Date.now(),
           lostAt: undefined,
           renewalFailedAt: undefined,
-          ...(this.#exchangingCode ? { neededScope: undefined } : {}),
+          ...(this.#exchangingCode ? { neededScope: undefined, replacedAppScope: undefined } : {}),
         });
         this.#registeredClient = undefined;
       }),
@@ -1960,6 +1967,11 @@ function scopeUnion(...scopes: ReadonlyArray<string | null | undefined>): string
   return [...new Set(scopes.flatMap((scope) => scope?.split(/\s+/).filter(Boolean) ?? []))].join(" ");
 }
 
+function sameScopes(first: string, second: string): boolean {
+  const sorted = (scope: string) => scopeUnion(scope).split(" ").sort().join(" ");
+  return sorted(first) === sorted(second);
+}
+
 function withNeededScope(authorizationUrl: URL, needed: string | undefined, granted: string | undefined): URL {
   const base = authorizationUrl.searchParams.get("scope") || granted;
   if (!needed || !base) return authorizationUrl;
@@ -2403,7 +2415,9 @@ function errorKind(error: unknown): string {
 }
 
 function needsNewGrant(record: McpOAuthRecord): boolean {
-  return record.neededScope !== undefined || record.renewalFailedAt !== undefined;
+  return (
+    record.neededScope !== undefined || record.replacedAppScope !== undefined || record.renewalFailedAt !== undefined
+  );
 }
 
 function expiringSoon(record: McpOAuthRecord, marginMs = TOKEN_REFRESH_MARGIN_MS): boolean {

@@ -628,6 +628,7 @@ async function main() {
     return { warnings: warnings().length, status: "http 503", credentialsInLog: false };
   });
 
+  const appScopeChange = await appScopeChangeCase(auth);
   const proxy = await proxyCases(auth);
   const network = await networkCases(auth);
   await auth.close();
@@ -649,6 +650,7 @@ async function main() {
     signInDuringRenewal,
     signOut,
     revokeRefused,
+    appScopeChange,
     ...proxy,
     ...network,
   };
@@ -900,6 +902,137 @@ function asTransport(inner: {
     setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
   };
   return transport;
+}
+
+async function appScopeChangeCase(auth: Awaited<ReturnType<typeof startAuthorizationServer>>) {
+  auth.setTokenMode("rotate");
+  auth.reset();
+  const resource = await startResourceServer(auth.base);
+  resource.valid.add("access-rotated");
+  const root = await mkdtemp(join(tmpdir(), "openbot-mcp-oauth-scope-"));
+  const database = new OpenBotDatabase(root);
+  const { records, storage } = memoryStorage();
+  const pages: URL[] = [];
+  let approve = true;
+  let pageOpened: () => void = () => undefined;
+  const oauth: McpOAuth = new McpOAuth({
+    storage,
+    openExternal: async (address) => {
+      const page = new URL(address);
+      pages.push(page);
+      const state = page.searchParams.get("state");
+      assert.ok(state);
+      pageOpened();
+      if (approve) queueMicrotask(() => oauth.receiveAuthorizationCode(state, "e2e-grant"));
+    },
+    redirectUrl: REDIRECT_URL,
+  });
+  let gateway: McpGateway | undefined;
+  try {
+    await runCauseEffect(database.initialize());
+    const servers = new McpServerStore(database);
+    const config = servers.save({
+      id: "",
+      name: "Scoped",
+      transport: "http",
+      enabled: true,
+      command: "",
+      args: [],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: `${resource.base}/mcp`,
+      headers: [],
+    });
+    let runtimeRefreshes = 0;
+    const scoped = new McpGateway({
+      servers,
+      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
+      agents: () => [],
+      computerUseMcpServer: () => null,
+      logger: createOpenBotLogger("agent-service", () => undefined),
+      hooks: {
+        emitError: () => undefined,
+        refreshAllAgentRuntimes: () =>
+          Effect.sync(() => {
+            runtimeRefreshes += 1;
+          }),
+      },
+    });
+    gateway = scoped;
+    records.set(
+      config.url,
+      mcpOAuthRecordSchema.parse({
+        ...freshRecord(auth.base, config.url),
+        app: { clientId: "own-app", clientSecret: "own-secret", scope: "chat:write chat:list", issuer: auth.base },
+      }),
+    );
+    const saveScope = (scope: string) =>
+      runCauseEffect(scoped.saveSignInApp({ mcpServerId: config.id, clientId: "own-app", clientSecret: null, scope }));
+    const signIn = () => runCauseEffect(scoped.signIn({ config }));
+    const state = () => scoped.signIns().find((entry) => entry.mcpServerId === config.id);
+    const signedIn = { mcpServerId: config.id, signedIn: true, needsSignIn: false };
+    const outOfDate = { mcpServerId: config.id, signedIn: false, needsSignIn: true };
+    const callWorks = async () => {
+      const outcome = await runCauseEffect(scoped.callTool(config, "echo", { text: "still works" }));
+      assert.ok("result" in outcome, "A tool call failed.");
+    };
+
+    await saveScope("  chat:list   chat:write chat:list ");
+    assert.deepEqual(state(), signedIn, "The same scopes in another order asked for a new sign-in.");
+    await saveScope("chat:read");
+    assert.deepEqual(state(), outOfDate);
+    assert.equal(records.get(config.url)?.tokens?.access_token, "access-on-file");
+    assert.equal(runtimeRefreshes, 0, "A scope change restarted the agents.");
+    await callWorks();
+    await saveScope("chat:write chat:list");
+    assert.deepEqual(state(), signedIn, "The scopes of the current sign-in still asked for a new one.");
+
+    await saveScope("chat:read");
+    assert.equal(await runCauseEffect(oauth.refreshAccessToken(config.url, "access-on-file")), "access-rotated");
+    assert.deepEqual(state(), outOfDate, "A token renewal cleared the need for a new sign-in.");
+    await callWorks();
+
+    approve = false;
+    const opened = new Promise<void>((done) => {
+      pageOpened = done;
+    });
+    const staleSignIn = signIn();
+    await opened;
+    assert.equal(pages.at(-1)?.searchParams.get("scope"), "chat:read");
+    await saveScope("chat:read chat:spaces");
+    assert.equal((await staleSignIn).error, sourceText("error.backend.mcpSignInCancelled"));
+    assert.equal(oauth.receiveAuthorizationCode(pages.at(-1)?.searchParams.get("state") ?? "", "late-grant"), false);
+    assert.deepEqual(state(), outOfDate, "A page with the old scopes finished the sign-in.");
+    await callWorks();
+
+    approve = true;
+    assert.equal((await signIn()).error, null);
+    assert.equal(pages.length, 2);
+    assert.equal(pages.at(-1)?.searchParams.get("scope"), "chat:read chat:spaces");
+    assert.deepEqual(state(), signedIn);
+    assert.equal(records.get(config.url)?.replacedAppScope, undefined);
+    assert.equal((await signIn()).error, null);
+    assert.equal(pages.length, 2, "A current sign-in opened another page.");
+
+    await runCauseEffect(scoped.signOut({ mcpServerId: config.id }));
+    await saveScope("chat:write");
+    assert.equal(records.get(config.url)?.replacedAppScope, undefined);
+    return {
+      sameScopesKeepSignIn: true,
+      oldAccessKept: true,
+      renewalKeepsMark: true,
+      stalePageCancelled: true,
+      requestedScope: "chat:read chat:spaces",
+      clearedAfterSignIn: true,
+    };
+  } finally {
+    if (gateway) await runCauseEffect(gateway.close());
+    await runCauseEffect(oauth.close());
+    await resource.close();
+    database.close();
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServer>>) {
