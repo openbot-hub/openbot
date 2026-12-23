@@ -1621,6 +1621,7 @@ export class TurnLifecycle {
       ...snapshot.messages.filter((message) => message.turnId === turnId),
     ];
     sortConversationMessages(snapshot.messages);
+    snapshot.activeTurnId = live.activeTurnId === turnId ? null : live.activeTurnId;
     this.#conversation.emitConversation(snapshot);
   }
 
