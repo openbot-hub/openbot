@@ -5,6 +5,7 @@ import {
   type ChannelRoutineRunStatus,
   type ChannelTask,
   type CreateChannelRoutineInput,
+  channelRoutineRequest,
   channelRunStatusForTasks,
   type DeleteChannelRoutineInput,
   type ListChannelRoutineRunsInput,
@@ -170,10 +171,23 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   }, Effect.uninterruptible);
 
   skipAtLimit(channelId: string, requestMessageId: string): boolean {
-    const run = this.#routines.openRuns(channelId).find((item) => item.requestMessageId === requestMessageId);
+    const open = this.#routines.openRuns(channelId).find((item) => item.requestMessageId === requestMessageId);
+    const run = open ?? this.#cancelledRunFor(channelId, requestMessageId);
     if (!run || this.#routines.getRecord(channelId, run.routineId)?.limitPolicy !== "skip") return false;
-    this.#settle(run, { status: "cancelled", error: null });
+    if (open) this.#settle(open, { status: "cancelled", error: null });
     return true;
+  }
+
+  cancelledRun(channelId: string, requestMessageId: string): boolean {
+    if (this.#routines.runForRequest(requestMessageId))
+      return this.#cancelledRunFor(channelId, requestMessageId) !== null;
+    const request = this.#channels.store.message(channelId, requestMessageId);
+    return request !== null && channelRoutineRequest(request, []) !== null;
+  }
+
+  #cancelledRunFor(channelId: string, requestMessageId: string): ChannelRoutineRun | null {
+    const run = this.#routines.runForRequest(requestMessageId);
+    return run?.channelId === channelId && run.status === "cancelled" ? run : null;
   }
 
   quietRun(requestMessageId: string): boolean {

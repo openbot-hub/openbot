@@ -175,7 +175,7 @@ export function channelAwaitingReplies(input: ChannelAwaitingInput): AwaitingRep
 }
 
 function channelTaskState(state: ChannelTask["state"]): Exclude<AwaitingReplyState, "stopped"> | null {
-  if (state === "paused") return null;
+  if (state === "paused" || state === "cancelled") return null;
   if (state === "queued") return "asked";
   if (state === "running" || state === "waiting") return "working";
   if (state === "completed") return "replied";
