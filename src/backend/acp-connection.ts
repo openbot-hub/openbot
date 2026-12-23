@@ -175,15 +175,15 @@ export class AcpConnection {
     });
     let lastDiagnostic: string | null = null;
     let crashDiagnostic: string | null = null;
+    let blockDiagnostic: string | null = null;
     let causeDiagnostic: string | null = null;
     const diagnostics = createDiagnosticStream({
       redact: (text) => this.options.redact(text),
       emit: (message) => {
         lastDiagnostic = message;
         if (crashDiagnostic === null && CRASH_LINE.test(message)) crashDiagnostic = message;
-        const blockedBeforeAnswer = !answered && reportsWindowsFileBlock(message);
-        if (causeDiagnostic === null && (blockedBeforeAnswer || this.options.causeLine?.(message)))
-          causeDiagnostic = message;
+        if (blockDiagnostic === null && !answered && reportsWindowsFileBlock(message)) blockDiagnostic = message;
+        if (causeDiagnostic === null && this.options.causeLine?.(message)) causeDiagnostic = message;
         this.options.diagnostic(message, { duringStop: this.#stoppedProcesses.has(child), stderr: true });
       },
     });
@@ -197,7 +197,7 @@ export class AcpConnection {
         ended,
         Effect.succeed({
           ending: signal ? `signal ${signal}` : `exit code ${code ?? "unknown"}`,
-          detail: crashDiagnostic ?? causeDiagnostic ?? lastDiagnostic,
+          detail: crashDiagnostic ?? blockDiagnostic ?? causeDiagnostic ?? lastDiagnostic,
         }),
       );
     });

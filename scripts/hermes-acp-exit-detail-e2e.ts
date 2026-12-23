@@ -17,7 +17,10 @@ const MISSING_PACKAGES = [
   "Details: No module named 'pydantic_core._pydantic_core'",
 ];
 
-const cases = [
+const WINDOWS_BLOCK =
+  "Details: DLL load failed while importing _pydantic_core: An Application Control policy has blocked this file.";
+
+const cases: { name: string; stderr: string[]; shows: string; platform?: NodeJS.Platform }[] = [
   {
     name: "missing-acp-packages",
     stderr: MISSING_PACKAGES,
@@ -32,6 +35,12 @@ const cases = [
     name: "crash-before-repair-line",
     stderr: ["Fatal Python error: Segmentation fault", ...MISSING_PACKAGES],
     shows: "Fatal Python error: Segmentation fault",
+  },
+  {
+    name: "windows-block-after-repair-line",
+    stderr: [...MISSING_PACKAGES.slice(0, -1), WINDOWS_BLOCK],
+    shows: WINDOWS_BLOCK,
+    platform: "win32",
   },
 ];
 
@@ -70,6 +79,7 @@ async function shownExit(executable: string): Promise<string | null> {
   }
 }
 
+const hostPlatform = process.platform;
 try {
   process.env.HERMES_HOME = join(root, "home");
   for (const item of cases) {
@@ -79,7 +89,9 @@ try {
     const lines = item.stderr.map((line) => `echo ${JSON.stringify(line)} >&2`).join("\n");
     await writeFile(command, `#!/bin/sh\n${lines}\nexit 1\n`);
     await chmod(command, 0o700);
+    Object.defineProperty(process, "platform", { value: item.platform ?? hostPlatform });
     const shown = await shownExit(command);
+    Object.defineProperty(process, "platform", { value: hostPlatform });
     const passed = shown?.endsWith(` ${item.shows}`) === true;
     report.cases.push({ name: item.name, shown, expected: item.shows, passed });
   }
