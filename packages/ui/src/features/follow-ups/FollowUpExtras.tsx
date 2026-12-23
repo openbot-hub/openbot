@@ -124,9 +124,9 @@ export function ClearFollowUps(props: ListProps) {
   );
 }
 
-export function ClearedFollowUps(props: ListProps) {
+export function ClearedFollowUps(props: ListProps & { now: number }) {
   const { t, format } = useText();
-  const cleared = createMemo(() => followUpCleared(props.groups));
+  const cleared = createMemo(() => followUpCleared(props.groups, props.now));
   async function restore(servers: NonNullable<ReturnType<typeof cleared>>["servers"]) {
     for (const server of servers) await props.controls(server.serverId, server.change);
   }

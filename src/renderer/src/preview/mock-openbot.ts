@@ -768,7 +768,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     );
   }
   const followUpControls = new Map<string, FollowUpControls>();
-  const clearedFollowUps = new Map<string, FollowUpItem[]>();
+  const clearedFollowUps = new Map<string, { items: FollowUpItem[]; events: FollowUpControls["events"] }>();
   function mockFollowUpControls(serverId: string): FollowUpControls {
     const current = followUpControls.get(serverId) ?? {
       revision: 0,
@@ -807,15 +807,20 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     } else if (change.kind === "clear") {
       const at = new Date().toISOString();
       const items = state.items.filter((item) => item.state === "open" && change.ids.includes(item.id));
-      clearedFollowUps.set(serverId, clone(items));
+      const events = controls.events.filter((event) => change.ids.includes(event.id));
+      clearedFollowUps.set(serverId, clone({ items, events }));
       for (const item of items) Object.assign(item, { state: change.action === "done" ? "done" : "dismissed" });
       state.today = state.today.filter((id) => !change.ids.includes(id));
       controls.events = controls.events.filter((event) => !change.ids.includes(event.id));
-      controls.cleared = { count: items.length, at };
+      controls.cleared = { count: items.length + events.length, at };
     } else {
       if (controls.cleared?.at !== change.at) throw new Error(sourceText("error.agent.followUpsStale"));
-      const saved = new Map(clearedFollowUps.get(serverId)?.map((item) => [item.id, item]));
+      const undone = clearedFollowUps.get(serverId);
+      const saved = new Map(undone?.items.map((item) => [item.id, item]));
       state.items = state.items.map((item) => saved.get(item.id) ?? item);
+      controls.events = [...controls.events, ...(undone?.events ?? [])].sort((a, b) =>
+        a.startAt.localeCompare(b.startAt),
+      );
       controls.cleared = null;
     }
     followUps.set(serverId, state);

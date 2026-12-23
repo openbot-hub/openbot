@@ -179,7 +179,12 @@ export function applyCalendar(
     ];
   });
   const added = events.filter((event) => topic && !known.has(event.id));
-  const room = Math.max(0, itemCapacity(state) - items.length);
+  const capacity = itemCapacity(state);
+  const excess = Math.max(0, items.length + added.length - capacity);
+  const closed = items.filter((entry) => entry.item.state !== "open" && !entry.calendar);
+  const evicted = new Set(closed.slice(Math.max(0, closed.length - excess)));
+  const kept = items.filter((entry) => !evicted.has(entry));
+  const room = Math.max(0, capacity - kept.length);
   const entries = added.slice(0, room).flatMap((event): FollowUpEntry[] =>
     topic
       ? [
@@ -195,7 +200,7 @@ export function applyCalendar(
         ]
       : [],
   );
-  return deferCalendar({ ...state, items: [...entries, ...items], lastCheckedAt: iso(now) }, calendarId, now, null);
+  return deferCalendar({ ...state, items: [...entries, ...kept], lastCheckedAt: iso(now) }, calendarId, now, null);
 
   function meeting(event: CalendarEvent, previous: FollowUpItem | undefined, topic: FollowUpItem["topic"]) {
     const snoozedUntil = previous?.snoozedUntil ?? null;

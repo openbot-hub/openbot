@@ -2914,6 +2914,44 @@ try {
     assert.deepEqual([restoredCall?.startAt, restoredCall?.state], [movedStart, "open"]);
     pass("Clear counts only the meetings that the list shows. Undo keeps the new time of a meeting that moved");
 
+    const beforeFull = stored.read(owner);
+    const shownCall = beforeFull?.items.find(({ item }) => item.id === call.id);
+    assert.ok(beforeFull && shownCall);
+    const { calendar: _calendar, ...closedEntry } = shownCall;
+    const closedCount = FOLLOW_UP_LIMITS.items - beforeFull.items.length;
+    const closedItems = Array.from({ length: closedCount }, (_, index) => ({
+      ...closedEntry,
+      item: {
+        ...shownCall.item,
+        id: `closed-${index}`,
+        source: "chat" as const,
+        messageId: say(`closed-${index}`, `Closed task ${index}.`).id,
+        title: `Closed task ${index}`,
+        evidence: `Closed task ${index}.`,
+        state: "done" as const,
+        dueAt: null,
+        updatedAt: iso(now - index * MINUTE),
+      },
+    }));
+    stored.write(owner, { ...beforeFull, items: [...beforeFull.items, ...closedItems] }, iso(now));
+    const lateMeeting = { ...meeting, id: "event-late", title: "Late call", startAt: "2036-04-22T18:00:00.000Z" };
+    calendarCheck = { kind: "events", events: [{ ...open2, startAt: movedStart }, lateMeeting] };
+    await settle(2 * HOUR);
+    assert.deepEqual(
+      controls().events.flatMap(({ title, state }) => (state === "open" ? [title] : [])),
+      ["Cancelled call", "Late call"],
+    );
+    const afterFull = stored.read(owner)?.items ?? [];
+    assert.equal(afterFull.length, FOLLOW_UP_LIMITS.items);
+    assert.ok(beforeFull.items.every(({ item }) => afterFull.some((entry) => entry.item.id === item.id)));
+    assert.deepEqual(
+      closedItems
+        .filter(({ item }) => !afterFull.some((entry) => entry.item.id === item.id))
+        .map(({ item }) => item.id),
+      [`closed-${closedCount - 1}`],
+    );
+    pass("A full list drops its oldest closed item for a new meeting and keeps every meeting");
+
     calendarAccounts = null;
     assert.deepEqual(controls().calendars, [google]);
     calendarAccounts = [];

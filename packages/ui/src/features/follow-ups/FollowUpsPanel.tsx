@@ -359,6 +359,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
   });
   const agentOptions = createMemo(() => [{ key: "", label: t("followUps.anyAgent") }, ...agents().map(agentOption)]);
   const agent = () => agents().find((choice) => choice.key === agentKey()) ?? null;
+  const hasAgentFilter = () => agents().length > 1 || !!agent();
   const groups = createMemo(() => followUpAgentScope(scope(), agent()));
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
@@ -367,7 +368,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
   });
   const hasMeetings = () => current() !== "history" && followUpEventRows(groups(), now()).length > 0;
   const hasNav = () =>
-    !!current() || alternatives().length > 0 || agents().length > 1 || groups().some((server) => server.controls);
+    !!current() || alternatives().length > 0 || hasAgentFilter() || groups().some((server) => server.controls);
   const missing = () => !!picked() && !scope().length;
   const topics = createMemo(() => followUpTopics(groups(), props.preferences));
   const [lastMove, setLastMove] = createSignal<FollowUpMove | null>(null);
@@ -420,7 +421,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
   const showEmpty = () =>
     !hasOffers() &&
     !hasMeetings() &&
-    !followUpCleared(props.groups) &&
+    !followUpCleared(props.groups, now()) &&
     (current() === "history" || !connected().some((server) => server.hasAssistance && !server.assistance)) &&
     current() &&
     !recent() &&
@@ -524,7 +525,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
                     }}
                   />
                 </Show>
-                <Show when={agents().length > 1}>
+                <Show when={hasAgentFilter()}>
                   <SearchSelect
                     class="settings-modal-select"
                     size="sm"
@@ -650,7 +651,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
                 );
               }}
             </Show>
-            <ClearedFollowUps {...props} groups={props.groups} />
+            <ClearedFollowUps {...props} groups={props.groups} now={now()} />
             <Show when={showEmpty()}>
               <div class="follow-up-empty" role="status">
                 <Show when={reviewing()} fallback={<CircleCheck aria-hidden="true" />}>
@@ -752,7 +753,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
                 !hasOffers() &&
                 !hasMeetings() &&
                 !recent() &&
-                !followUpCleared(props.groups) &&
+                !followUpCleared(props.groups, now()) &&
                 !reviewing() &&
                 !summary().incomplete &&
                 !watches().length &&
