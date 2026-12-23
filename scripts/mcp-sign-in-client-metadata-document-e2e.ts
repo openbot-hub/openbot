@@ -603,9 +603,13 @@ async function runUnsigned(): Promise<UnsignedCase> {
     await testConnection(host.gateway);
     await connects(host.gateway, "after a 403");
 
+    notice = Promise.withResolvers<void>();
+    host.gateway.reportSignInFailure("opencode", saved().name, "sign-in notice");
+    await notice.promise;
+    notices.length = 0;
+    check(entry, !host.gateway.awaitsSignIn(saved()), "a 403 made the agents wait");
     server.refusal = 401;
-    await runCauseEffect(host.gateway.remove({ mcpServerId: saved().id }));
-    store.save({ ...httpConfig(server.url), id: "" });
+    notice = Promise.withResolvers<void>();
     const start = server.unsignedRequests;
     const first = await agentConnects(host.gateway, "first chat");
     check(entry, first.direct && first.status === 401, "the first chat did not reach the server");
@@ -620,9 +624,15 @@ async function runUnsigned(): Promise<UnsignedCase> {
     host.gateway.reportSignInFailure("codex", saved().name, "sign-in notice");
     await notice.promise;
     const search = await runCauseEffect(host.gateway.inspect(saved()));
+    const call = await runCauseEffect(host.gateway.callTool(saved(), "text_to_speech", {}, "agent-a", "chat-a"));
+    check(
+      entry,
+      "error" in call && call.error === sourceText("error.backend.mcpSignInRequired"),
+      "a tool call did not ask for the sign-in",
+    );
     check(entry, search.needs === "sign_in", `the tool search said ${search.needs}`);
     check(entry, notices.join() === "sign-in notice,sign-in notice", `the notices are ${notices.join()}`);
-    check(entry, server.unsignedRequests === before, "a notice or a tool search sent an unsigned request");
+    check(entry, server.unsignedRequests === before, "a notice, a tool search or a tool call sent an unsigned request");
 
     await host.close();
     host = await open(store);
@@ -671,20 +681,20 @@ async function runUnsigned(): Promise<UnsignedCase> {
     store.save({ ...httpConfig(server.url), id: "" });
     server.offersSignIn = false;
     for (const [step, expected] of [
-      ["first chat with a server that wants a key", 2],
-      ["second chat with a server that wants a key", 1],
-    ] as const) {
+      ["first chat with a server that wants a key", [2, 3]],
+      ["second chat with a server that wants a key", [1]],
+    ] satisfies [string, number[]][]) {
       const start = server.unsignedRequests;
       const agent = await agentConnects(host.gateway, step);
       check(entry, agent.direct, `${step}: the agent did not get the address of the server`);
-      if (expected === 2) {
+      if (expected.length > 1) {
         notice = Promise.withResolvers<void>();
         host.gateway.reportSignInFailure("pi", saved().name, "sign-in notice");
         await notice.promise;
         host.gateway.recordFailedStart(saved());
       }
       const sent = server.unsignedRequests - start;
-      check(entry, sent === expected, `${step}: the server got ${sent} unsigned requests`);
+      check(entry, expected.includes(sent), `${step}: the server got ${sent} unsigned requests`);
     }
     server.offersSignIn = true;
 

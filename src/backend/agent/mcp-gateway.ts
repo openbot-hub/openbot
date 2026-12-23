@@ -340,7 +340,7 @@ export class McpGateway {
       this.#unsignedChecks.delete(key);
       if (!Exit.isSuccess(exit) || this.#proxied(config)) return;
       const { error, needs, refusedUnsigned } = exit.value;
-      if (error === null || (needs !== null && !refusedUnsigned)) this.#unsignedChecked.add(key);
+      if (error === null || (needs === "key" && refusedUnsigned)) this.#unsignedChecked.add(key);
     });
     return check;
   });
@@ -594,7 +594,7 @@ export class McpGateway {
     ).pipe(toMcpGatewayFailed);
     const outcome = yield* probe;
     if (outcome.error === null) yield* this.#recordSignInAsked(config, false);
-    else if (outcome.refusedUnsigned) yield* this.#recordSignInAsked(config, true);
+    else if (outcome.needs === "sign_in" && outcome.refusedUnsigned) yield* this.#recordSignInAsked(config, true);
     if (outcome.needs !== "sign_in" || outcome.scopeRefused || !oauth || !stored || config.transport !== "http")
       return outcome;
     const rejected = yield* stored.accessToken(config.url).pipe(toMcpGatewayFailed);
@@ -661,6 +661,7 @@ export class McpGateway {
     owner?: string,
     startedAt = Date.now(),
   ) {
+    if (this.#withheld(config)) return { error: sourceText("error.backend.mcpSignInRequired") };
     const meter = this.#googleMeter(config);
     const overLimit = meter ? yield* meter.take([name]) : null;
     if (overLimit) {

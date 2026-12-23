@@ -482,7 +482,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     if (accountRefused && signedIn && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
     const needs = signIn || accountRefused ? null : probeNeed(config, seen.challenge);
-    const refusedUnsigned = needs === "sign_in" && seen.challenge?.status === 401 && !server.authorization;
+    const refusedUnsigned = seen.challenge?.status === 401 && !server.authorization;
     return {
       toolCount: 0,
       error: boundedError(redactMcpValues(described, probeSecrets(server, signIn))),
