@@ -630,16 +630,19 @@ export class DrainScheduler {
     if (!this.#providers.agentProcessHoldsRetiredMcpServers(agentId)) return false;
     const own = new Set(batch.map((item) => item.delivery.id));
     return (
-      this.#conversation.anyWorkingSnapshot(agentId) !== undefined ||
+      this.#runsTurnOrCompaction(agentId) ||
       this.#mailbox.startingDeliveriesForAgent(agentId).some((item) => !own.has(item.delivery.id))
     );
+  }
+
+  #runsTurnOrCompaction(agentId: string): boolean {
+    return this.#conversation.anyWorkingSnapshot(agentId) !== undefined || !this.#compaction.mayDrain(agentId);
   }
 
   retiredAgentProcessInUse(agentId: string): boolean {
     return (
       this.#providers.agentProcessHoldsRetiredMcpServers(agentId) &&
-      (this.#conversation.anyWorkingSnapshot(agentId) !== undefined ||
-        [...this.#drainingLanes].some((key) => laneOf(key).agentId === agentId))
+      (this.#runsTurnOrCompaction(agentId) || [...this.#drainingLanes].some((key) => laneOf(key).agentId === agentId))
     );
   }
 

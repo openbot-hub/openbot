@@ -2627,10 +2627,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.gen({ self: this }, function* () {
           try {
             const ownMcpServerNames = this.#ownMcpServerNames(cwd);
+            const allowedServers = agentMcpServers(this.options.mcpServers?.(agentId) ?? [], computerUse);
+            this.#recordDirectoryMcpServers(cwd, agentId, allowedServers, ownMcpServerNames);
             const usable = providerResult(
               yield* Effect.result(
                 usableMcpServers(
-                  agentMcpServers(this.options.mcpServers?.(agentId) ?? [], computerUse),
+                  allowedServers,
                   this.options.mcpToolRuntimes?.(),
                   this.options.mcpEndpoint,
                   agentId,
@@ -2683,7 +2685,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
-            if (!sessionTransport) this.#recordDirectoryMcpServers(cwd, agentId, given);
             let mcpServers = [...given, ...mcp.servers];
             const trustFolder = this.#flavor.trustFolder;
             if (trustFolder) {
@@ -4665,10 +4666,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#flavor.ownMcpServerNames?.(cwd, this.options.argv) ?? [];
   }
 
-  #recordDirectoryMcpServers(cwd: string, agentId: string | null, servers: readonly AcpMcpServer[]): void {
+  #recordDirectoryMcpServers(
+    cwd: string,
+    agentId: string | null,
+    servers: readonly McpServerConfig[],
+    own: readonly string[],
+  ): void {
     if (!this.#flavor.mcpServersPerDirectory || servers.length === 0) return;
     const held = this.#directoryMcpServers.get(cwd) ?? { names: new Set<string>(), agents: new Set<string | null>() };
-    for (const server of servers) held.names.add(server.name);
+    for (const server of servers) held.names.add(acpMcpServerName(server, own, this.#flavor.mcpServerName));
     held.agents.add(agentId);
     this.#directoryMcpServers.set(cwd, held);
   }
