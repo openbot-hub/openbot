@@ -21,6 +21,7 @@ import {
   handleMcpServerTool,
   type MarketplaceAppServer,
   type McpServerToolName,
+  type McpToolCaller,
   marketplaceAppStatus,
   mcpFallbackRunsServer,
   mcpServersFromGateway,
@@ -240,6 +241,7 @@ try {
       handleMcpServerTool(using, {
         tool,
         agentId: "agent-a",
+        threadId: "chat-a",
         arguments: args,
         approve: (reason) =>
           Effect.sync(() => {
@@ -281,7 +283,7 @@ try {
   const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(using, app, "agent-a", (config) =>
+      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a" }, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -548,8 +550,8 @@ try {
   const signedInWhileWorking = {
     ...tools,
     signIns: () => [{ mcpServerId: readyApp.id, signedIn: true }],
-    signInAwaitsNextTurn: (mcpServerId: string, agentId: string) =>
-      mcpServerId === readyApp.id && agentId === "agent-a",
+    signInAwaitsReload: (mcpServerId: string, { agentId, threadId }: McpToolCaller) =>
+      mcpServerId === readyApp.id && agentId === "agent-a" && threadId === "chat-a",
   };
   const nextTurn =
     /signed in to wiki while you worked.*send the request again.*Do not save, remove or add the server again/u;
@@ -577,7 +579,20 @@ try {
     signedInWhileWorking,
   );
   assert.match(appAfterSignIn.result.next ?? "", nextTurn);
-  const otherAgent = { ...signedInWhileWorking, signInAwaitsNextTurn: () => false };
+  const behindBackgroundWork = { ...signedInWhileWorking, reloadWaitsForBackground: () => Effect.succeed(true) };
+  const testedInBackground = await call(
+    "a sign-in that waits for background work",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    behindBackgroundWork,
+  );
+  assert.match(
+    testedInBackground.result.next ?? "",
+    /after your background work in this chat ends.*send the request again after it ends/u,
+  );
+  assert.doesNotMatch(testedInBackground.result.next ?? "", /from your next turn/u);
+  const otherAgent = { ...signedInWhileWorking, signInAwaitsReload: () => false };
   const testedLater = await call(
     "a sign-in the agent already has",
     "test_mcp_server",

@@ -126,6 +126,7 @@ export type RuntimeRefreshTiming = "now" | "after-background-work";
 
 interface PendingRuntimeRefresh {
   readonly since: number;
+  readonly earlierSince: ReadonlyMap<string, number>;
   readonly sessions: Map<string, ProviderSession>;
   readonly lock: Semaphore.Semaphore;
 }
@@ -383,8 +384,14 @@ export class ThreadLifecycle {
     return this.#pendingRuntimeRefreshes.has(agentId);
   }
 
-  runtimeRefreshPendingSince(agentId: string): number | null {
-    return this.#pendingRuntimeRefreshes.get(agentId)?.since ?? null;
+  runtimeRefreshPendingSince(agentId: string, threadId: string): number | null {
+    const pending = this.#pendingRuntimeRefreshes.get(agentId);
+    if (!pending?.sessions.has(threadId)) return null;
+    return pending.earlierSince.get(threadId) ?? pending.since;
+  }
+
+  runtimeRefreshWaitsForBackground(agentId: string, threadId: string): Effect.Effect<boolean> {
+    return this.#mcpRuntimeRefreshes.has(agentId) ? Effect.succeed(false) : this.runsBackgroundWorkIn([threadId]);
   }
 
   #requestRuntimeRefresh(agent: AgentSummary): void {
@@ -397,9 +404,13 @@ export class ThreadLifecycle {
       if (active) sessions.set(threadId, active);
     }
     const earlier = this.#pendingRuntimeRefreshes.get(agent.id);
-    const since = earlier?.since ?? performance.now();
+    const earlierSince = new Map<string, number>();
+    for (const [threadId, session] of sessions) {
+      const since = this.runtimeRefreshPendingSince(agent.id, threadId);
+      if (since !== null && earlier?.sessions.get(threadId)?.id === session.id) earlierSince.set(threadId, since);
+    }
     const lock = earlier?.lock ?? Semaphore.makeUnsafe(1);
-    this.#pendingRuntimeRefreshes.set(agent.id, { since, sessions, lock });
+    this.#pendingRuntimeRefreshes.set(agent.id, { since: performance.now(), earlierSince, sessions, lock });
   }
 
   threadRuntimeMarks(): Map<string, number> {

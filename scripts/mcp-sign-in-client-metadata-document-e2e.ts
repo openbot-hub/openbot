@@ -399,6 +399,7 @@ async function runTestConnection(
       handleMcpServerTool(tools, {
         tool: "test_mcp_server",
         agentId: "agent-a",
+        threadId: "chat-a",
         arguments: { name: config.name },
         approve: () => Effect.succeed(true),
         keysFromPerson: () => Effect.succeed(true),
@@ -425,7 +426,12 @@ async function runTestConnection(
       }),
     );
     const app = await runCauseEffect(
-      marketplaceAppStatus(tools, { config, setupSteps: [] }, "agent-a", () => Effect.void),
+      marketplaceAppStatus(
+        tools,
+        { config, setupSteps: [] },
+        { agentId: "agent-a", threadId: "chat-a" },
+        () => Effect.void,
+      ),
     );
     const appText = app.contentItems[0]?.type === "inputText" ? app.contentItems[0].text : "{}";
     return {

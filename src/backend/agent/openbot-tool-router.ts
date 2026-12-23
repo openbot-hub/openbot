@@ -3631,12 +3631,13 @@ export class OpenBotToolRouter {
       }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers) {
+        const caller = { agentId: senderAgentId, threadId: executionThreadId };
         if (!inAgentTask)
-          return yield* marketplaceAppStatus(this.#mcpServers, installed, senderAgentId, (config) =>
+          return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
           );
         let needsSignIn = false;
-        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, senderAgentId, () =>
+        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, caller, () =>
           Effect.sync(() => {
             needsSignIn = true;
           }),
@@ -4242,6 +4243,7 @@ export class OpenBotToolRouter {
     return yield* handleMcpServerTool(agentServers, {
       tool: params.tool,
       agentId,
+      threadId,
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
