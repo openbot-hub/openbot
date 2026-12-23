@@ -352,8 +352,20 @@ export function declinedMcpElicitationText(params: unknown): string {
   });
 }
 
-export const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
+const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
 export const TOOL_VIEW_NOTE_ID_PREFIX = "tool-view-";
+const DENIAL_NOTE_TAG = "<openbot_denial_note>";
+export const DENIAL_NOTE_ID_PREFIX = "denial-";
+export const DENIAL_NOTE = `${DENIAL_NOTE_TAG}OpenBot note, not a message from the user. The user selected Deny on the approval card of this action. "rejected by user" is their final no for that goal: do not run it again, and do not use another command or tool for it. Do the other parts of the request that need no approval, then say in one short sentence what you did not do. Do not mention this note.</openbot_denial_note>`;
+
+export function isHostNote(text: string): boolean {
+  const start = text.trimStart();
+  return start.startsWith(TOOL_VIEW_NOTE_TAG) || start.startsWith(DENIAL_NOTE_TAG);
+}
+
+export function isHostNoteId(clientId: string): boolean {
+  return clientId.startsWith(TOOL_VIEW_NOTE_ID_PREFIX) || clientId.startsWith(DENIAL_NOTE_ID_PREFIX);
+}
 
 export function codexToolViewShown(item: unknown): boolean {
   return (

@@ -91,6 +91,7 @@ import {
   type AppServerRequest,
   type DynamicToolCallParams,
   type DynamicToolResult,
+  decodeRecordResponse,
   getArray,
   getRecord,
   getString,
@@ -138,6 +139,8 @@ import {
   closedQuestionTitle,
   commandText,
   confirmedActionPromptResult,
+  DENIAL_NOTE,
+  DENIAL_NOTE_ID_PREFIX,
   declinedMcpElicitationText,
   detachedPromptResult,
   dynamicPromptResult,
@@ -745,6 +748,8 @@ interface PendingBrowserTakeover {
 function heldTakeoverKey(tabId: string, threadId: string): string {
   return JSON.stringify([tabId, threadId]);
 }
+
+const DENIAL_NOTE_TIMEOUT = "3 seconds";
 
 function declinedThreadKey(agentId: string, threadId: string): string {
   return JSON.stringify([agentId, threadId]);
@@ -1618,10 +1623,9 @@ export class AttentionRegistry {
         )
         .pipe(toAttentionOperationFailed);
     } else {
-      if (input.decision === "accept") {
-        this.#approvals.delete(input.requestId);
-        yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
-      }
+      this.#approvals.delete(input.requestId);
+      if (input.decision === "accept") yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
+      else yield* this.#noteDenial(pending);
       pending.client.respond(
         pending.id,
         approvalReply(
@@ -1640,6 +1644,22 @@ export class AttentionRegistry {
     this.#emitRuntimeSnapshot();
     if (allowance) this.#answerAllowedForRequest(allowance, responder);
   }, Effect.uninterruptible).bind(this);
+
+  #noteDenial({ client, params }: PendingApproval): Effect.Effect<void> {
+    const threadId = getString(params, "threadId");
+    const turnId = getString(params, "turnId");
+    if (client.provider !== "codex" || !threadId || !turnId) return Effect.void;
+    const note = {
+      threadId,
+      expectedTurnId: turnId,
+      clientUserMessageId: `${DENIAL_NOTE_ID_PREFIX}${randomUUID()}`,
+      hostNote: true,
+      input: [{ type: "text", text: DENIAL_NOTE }],
+    };
+    return client
+      .request("turn/steer", note, decodeRecordResponse)
+      .pipe(Effect.timeoutOption(DENIAL_NOTE_TIMEOUT), Effect.ignore);
+  }
 
   #requestAllowance(pending: PendingApproval): string | null {
     if (pending.alwaysAsk || pending.ownerOnly || pending.needsPhone || pending.media || pending.creditsHold)

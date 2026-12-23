@@ -258,7 +258,7 @@ const answer = (message) => {
     }
     case "turn/steer": {
       if (!steerable.has(params.expectedTurnId)) return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-      log({ method: "steer", turnId: params.expectedTurnId });
+      log({ method: "steer", turnId: params.expectedTurnId, text: (params.input || []).map((item) => item.text || "").join("\\n") });
       write({ id: message.id, result: { turnId: params.expectedTurnId } });
       const joined = { type: "userMessage", id: "user-" + message.id, clientId: params.clientUserMessageId, content: params.input };
       return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item: joined } });
@@ -3998,16 +3998,38 @@ try {
           {
             steps: [["Create notes.txt", "inProgress"]],
             approvals: ["touch notes.txt"],
+            takesSteer: true,
             answer: "You denied the command, so I did not create notes.txt.",
           },
           { steps: [], approvals: ["touch notes.txt"], answer: "I tried another way." },
         )}`,
       );
+      const events = () => {
+        const steps: { method: string; text?: string; decision?: string }[] = completeLines(
+          readFileSync(fakeLog, "utf8"),
+        )
+          .filter(Boolean)
+          .map((line) => JSON.parse(line));
+        return steps.filter((step) => step.method === "steer" || step.method === "approval");
+      };
+      const eventMark = events().length;
       const pending = await waitFor("the approval card", () =>
         current.service.getRuntimeSnapshot().pendingApprovals.find((approval) => approval.agentId === agent.id),
       );
       await runCauseEffect(current.service.respondToApproval({ requestId: pending.requestId, decision: "decline" }));
       assert.equal(await settled(id), "completed");
+      const denial = events().slice(eventMark);
+      assert.deepEqual(
+        denial.map((step) => step.method),
+        ["steer", "approval"],
+        "The agent gets the denial note before the answer to its approval.",
+      );
+      assert.ok(denial[0]?.text?.includes("The user selected Deny"), "The note says that the user denied the action.");
+      assert.equal(denial[1]?.decision, "decline");
+      assert.ok(
+        !chatMessages(agent.id).some((message) => message.text?.includes("openbot_denial_note")),
+        "The note does not show in the chat.",
+      );
       assert.deepEqual(
         turnsSince(mark).map((turn) => turn.note),
         [false],
