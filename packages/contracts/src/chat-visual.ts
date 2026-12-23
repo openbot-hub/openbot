@@ -490,6 +490,7 @@ const src=image.currentSrc||image.src;
 if(!event.defaultPrevented&&src)send({method:"${CHAT_VISUAL_OPEN_IMAGE}",params:{src,name:image.alt||image.title||""}});
 });
 });
+const framed=parentWindow!==window,nativeOpen=window.open;
 const jump=(fragment)=>{
 const target=document.getElementById(decodeURIComponent(fragment.slice(1)));
 if(target)target.scrollIntoView();
@@ -515,25 +516,42 @@ return;
 }
 const web=url&&(url.protocol==="http:"||url.protocol==="https:");
 if(!web&&${NOT_FILE_LINK}.test(href))return;
-const open=()=>{
-if(event.defaultPrevented)return;
-event.preventDefault();
+let sent=false,popup=null,restoreTarget=null;
+const sendLink=()=>{
+if(sent)return;
+sent=true;
 if(web)send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
 else send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
 };
+const open=()=>{
+if(event.defaultPrevented)return;
+event.preventDefault();
+sendLink();
+};
 const late=(next)=>{if(next===event)open();};
+const takePopup=(address)=>{try{popup=new URL(address,document.baseURI);}catch{}return null;};
+const blockNavigation=()=>{
+if(restoreTarget||event.defaultPrevented)return;
+const target=link.getAttribute("target");
+restoreTarget=()=>{if(target===null)link.removeAttribute("target");else link.setAttribute("target",target);};
+link.setAttribute("target","_blank");
+};
 addEventListener("click",late);
-const written=link.getAttribute("href");
-let held=false;
-const hold=()=>{if(!event.defaultPrevented){held=true;link.removeAttribute("href");}};
+if(framed){
+for(const name of ["stopPropagation","stopImmediatePropagation"])event[name]=()=>{Event.prototype[name].call(event);queueMicrotask(blockNavigation);};
+Object.defineProperty(event,"cancelBubble",{configurable:true,get:()=>Reflect.get(Event.prototype,"cancelBubble",event),set:(stop)=>{if(stop)event.stopPropagation();}});
+if(window.open===nativeOpen)window.open=takePopup;
+addEventListener("beforeunload",sendLink);
+}
 setTimeout(()=>{
 removeEventListener("click",late);
-if(!held)return;
-if(!link.hasAttribute("href"))link.setAttribute("href",written);
+removeEventListener("beforeunload",sendLink);
+if(window.open===takePopup)window.open=nativeOpen;
+if(restoreTarget)restoreTarget();
+if(!framed)return;
 open();
+if(!sent&&popup&&(popup.protocol==="http:"||popup.protocol==="https:"))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:popup.href}});
 });
-for(const name of ["stopPropagation","stopImmediatePropagation"])event[name]=()=>{Event.prototype[name].call(event);queueMicrotask(hold);};
-Object.defineProperty(event,"cancelBubble",{configurable:true,get:()=>Reflect.get(Event.prototype,"cancelBubble",event),set:(stop)=>{if(stop)event.stopPropagation();}});
 },true);
 let selected="",reported="",selectionFrame=0;
 const reportSelection=()=>{

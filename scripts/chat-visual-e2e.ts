@@ -26,6 +26,9 @@ const VIDEO_URL = "https://example.com/video";
 const SITE_URL = "https://example.com/";
 const CARD_URL = "https://example.com/card";
 const TRACKED_URL = "https://example.com/tracked";
+const POPUP_URL = "https://example.com/popup";
+const FIRST_URL = "https://example.com/first";
+const SECOND_URL = "https://example.com/second";
 const PAGE = `<!doctype html><html><body>
 <button id="count" type="button">Count: 0</button>
 <button id="pick" type="button">Pick B</button>
@@ -37,6 +40,8 @@ const PAGE = `<!doctype html><html><body>
 <a id="site" href="${SITE_URL}">Site</a>
 <a id="card" href="${CARD_URL}">Card</a>
 <a id="tracked" href="${TRACKED_URL}">Tracked</a>
+<a id="popup" href="${POPUP_URL}">Popup</a>
+<a id="next" href="${FIRST_URL}">Next</a>
 <p id="gallery" hidden>Gallery open</p>
 <p id="player" hidden>Player open</p>
 <script>
@@ -53,6 +58,8 @@ document.getElementById("photo").onclick = (event) => { event.preventDefault(); 
 document.getElementById("video").onclick = (event) => { document.getElementById("player").hidden = false; event.stopPropagation(); return false; };
 document.getElementById("card").onclick = (event) => event.stopPropagation();
 document.getElementById("tracked").onclick = () => document.getElementById("note").click();
+document.getElementById("popup").onclick = (event) => { window.open(event.currentTarget.href); return false; };
+document.getElementById("next").onclick = (event) => { event.stopPropagation(); event.currentTarget.href = "${SECOND_URL}"; };
 </script></body></html>`;
 const VISUAL_PROMPT = `Call the html_render tool once with the title "${TITLE}" and exactly this HTML, with no change: ${PAGE} Then reply with DONE only.`;
 const english = translateFor("en");
@@ -290,6 +297,9 @@ try {
     ["Site", SITE_URL],
     ["Card", CARD_URL],
     ["Tracked", TRACKED_URL],
+    ["Popup", POPUP_URL],
+    ["Next", FIRST_URL],
+    ["Next", SECOND_URL],
   ] as const) {
     await clickInPage(frame, page.getByRole("link", { name }));
     expected.push(url);
