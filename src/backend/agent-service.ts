@@ -172,6 +172,7 @@ import {
   type BusyMessageMode,
   browserElementNotes,
   browserHttpSignInPrompts,
+  browserLoadFailures,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONTEXT_RESET_ITEM_TYPE,
@@ -1940,6 +1941,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     let browserPageStates = "";
     let browserPermissions = "[]";
     let browserHttpSignIns = "";
+    let browserLoadFailureTabs = "[]";
     let browserElementNoteTabs = "[]";
     this.#browser.onChanged((tabs, activeTabId) => {
       this.#attention.cancelTakeoversForMissingTabs(tabs);
@@ -1966,6 +1968,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (httpSignInKey !== browserHttpSignIns) {
         browserHttpSignIns = httpSignInKey;
         this.#emit({ type: "browser-http-sign-in-changed", tabs: httpSignIns });
+      }
+      const loadFailures = browserLoadFailures(tabs);
+      const loadFailuresKey = JSON.stringify(loadFailures);
+      if (loadFailuresKey !== browserLoadFailureTabs) {
+        browserLoadFailureTabs = loadFailuresKey;
+        this.#emit({ type: "browser-load-failures-changed", tabs: loadFailures });
       }
       const elementNoteTabs = browserElementNotes(tabs);
       const elementNotesKey = JSON.stringify(elementNoteTabs);

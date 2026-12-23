@@ -4,6 +4,7 @@ import {
   type BrowserTab,
   browserElementNotes,
   browserHttpSignInPrompts,
+  browserLoadFailures,
   canAdministerServer,
   type TeamRole,
 } from "@openbot/contracts/ipc";
@@ -20,6 +21,10 @@ import {
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import {
+  BROWSER_LOAD_FAILURES_CAPABILITY,
+  BROWSER_LOAD_FAILURES_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-load-failures-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
   BROWSER_PAGE_STATE_ROUTES,
@@ -285,6 +290,12 @@ export async function routeBrowser(
       await runCauseEffect(browser.answerHttpSignIn(answer));
     }
     return json(200, { tabs: browserHttpSignInPrompts(browser.listTabs().filter((tab) => !hidden(tab.id))) });
+  }
+
+  if (method === "POST" && url.pathname === BROWSER_LOAD_FAILURES_ROUTES.state) {
+    if (!capabilities.has(BROWSER_LOAD_FAILURES_CAPABILITY)) throw new HttpError(400, "Unsupported client.");
+    await readJson(request);
+    return json(200, { tabs: browserLoadFailures(browser.listTabs().filter((tab) => !hidden(tab.id))) });
   }
 
   if (method === "POST" && Object.values(BROWSER_ELEMENT_NOTES_ROUTES).some((path) => path === url.pathname)) {

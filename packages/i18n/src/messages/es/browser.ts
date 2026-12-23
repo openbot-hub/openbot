@@ -29,6 +29,14 @@ export const messages = {
   "browser.panel.label": "Navegador",
   "browser.empty.title": "Abrir una página",
   "browser.empty.description": "El agente puede navegar aquí mientras trabaja.",
+  "browser.loadFailure.title": "Esta página no se abrió",
+  "browser.loadFailure.refused":
+    "{host} rechazó la conexión. Es posible que el sitio no esté en funcionamiento. Si un agente creó esta página, pídele que la inicie de nuevo.",
+  "browser.loadFailure.notFound": "El navegador no encontró {host}. Comprueba si hay errores en la dirección.",
+  "browser.loadFailure.offline":
+    "El navegador no tiene conexión a internet. Comprueba la conexión y recarga la página.",
+  "browser.loadFailure.timedOut": "{host} tardó demasiado en responder. Inténtalo de nuevo más tarde.",
+  "browser.loadFailure.other": "El navegador no pudo cargar {host}. Recarga la página o inténtalo de nuevo más tarde.",
   "browser.address.label": "Dirección del navegador",
   "browser.address.placeholder": "Busca en Google o introduce una URL",
   "browser.tabs.label": "Pestañas del navegador",

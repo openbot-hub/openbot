@@ -47,6 +47,16 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Bu sunucu tarayıcısını telefonda gösteremiyor. Bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.browser.status.off": "Tarayıcı, uygulamanın bu sürümünde kullanılamıyor.",
+  "mobile.browser.loadFailure.title": "Bu sayfa açılmadı",
+  "mobile.browser.loadFailure.refused":
+    "{host} bağlantıyı reddetti. Site çalışmıyor olabilir. Bu sayfayı bir ajan oluşturduysa ajandan sayfayı yeniden başlatmasını isteyin.",
+  "mobile.browser.loadFailure.notFound":
+    "Tarayıcı {host} adresini bulamadı. Adreste yazım hatası olup olmadığını kontrol edin.",
+  "mobile.browser.loadFailure.offline":
+    "Tarayıcının internet bağlantısı yok. Bağlantıyı kontrol edin, ardından sayfayı yeniden yükleyin.",
+  "mobile.browser.loadFailure.timedOut": "{host} çok geç yanıt veriyor. Daha sonra tekrar deneyin.",
+  "mobile.browser.loadFailure.other":
+    "Tarayıcı {host} adresini yükleyemedi. Sayfayı yeniden yükleyin veya daha sonra tekrar deneyin.",
   "mobile.browser.notice.copied": "Telefonunuza kopyalandı.",
   "mobile.browser.notice.nothingSelected": "Sayfada hiçbir şey seçili değil.",
   "mobile.browser.notice.copyFailed": "Sayfadan kopyalanamadı.",

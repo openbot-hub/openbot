@@ -1,3 +1,4 @@
+import type { BrowserLoadFailure } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
 export interface MobileBrowserTab {
@@ -25,6 +26,12 @@ export function mobileHttpSignIns(
   prompts: readonly { tabId: string; origin: string; refused: boolean }[],
 ): MobileHttpSignIns {
   return Object.fromEntries(prompts.map(({ tabId, origin, refused }) => [tabId, { origin, refused }]));
+}
+
+export type MobileLoadFailures = Record<string, BrowserLoadFailure>;
+
+export function mobileLoadFailures(failures: readonly (BrowserLoadFailure & { tabId: string })[]): MobileLoadFailures {
+  return Object.fromEntries(failures.map(({ tabId, host, reason }) => [tabId, { host, reason }]));
 }
 
 function mobileBrowserPopupFailure(value: unknown): MobileBrowserPopupFailure | undefined {

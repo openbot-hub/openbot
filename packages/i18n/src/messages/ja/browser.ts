@@ -29,6 +29,16 @@ export const messages = {
   "browser.panel.label": "ブラウザー",
   "browser.empty.title": "ページを開いてください",
   "browser.empty.description": "エージェントは作業中にここでブラウズできます。",
+  "browser.loadFailure.title": "このページを開けませんでした",
+  "browser.loadFailure.refused":
+    "{host} が接続を拒否しました。サイトが動作していない可能性があります。エージェントが作成したページの場合は、もう一度起動するようエージェントに依頼してください。",
+  "browser.loadFailure.notFound":
+    "ブラウザーは {host} を見つけられませんでした。アドレスに入力ミスがないか確認してください。",
+  "browser.loadFailure.offline":
+    "ブラウザーがインターネットに接続されていません。接続を確認してから、ページを再読み込みしてください。",
+  "browser.loadFailure.timedOut": "{host} の応答に時間がかかりすぎています。後でもう一度お試しください。",
+  "browser.loadFailure.other":
+    "ブラウザーは {host} を読み込めませんでした。ページを再読み込みするか、後でもう一度お試しください。",
   "browser.address.label": "ブラウザーのアドレス",
   "browser.address.placeholder": "Google で検索するか URL を入力してください",
   "browser.tabs.label": "ブラウザーのタブ",

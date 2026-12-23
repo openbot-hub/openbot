@@ -29,6 +29,16 @@ export const messages = {
   "browser.panel.label": "Tarayıcı",
   "browser.empty.title": "Sayfa açarak başlayın",
   "browser.empty.description": "Ajan, çalışırken burada gezinebilir.",
+  "browser.loadFailure.title": "Bu sayfa açılmadı",
+  "browser.loadFailure.refused":
+    "{host} bağlantıyı reddetti. Site çalışmıyor olabilir. Bu sayfayı bir ajan oluşturduysa ajandan sayfayı yeniden başlatmasını isteyin.",
+  "browser.loadFailure.notFound":
+    "Tarayıcı {host} adresini bulamadı. Adreste yazım hatası olup olmadığını kontrol edin.",
+  "browser.loadFailure.offline":
+    "Tarayıcının internet bağlantısı yok. Bağlantıyı kontrol edin, ardından sayfayı yeniden yükleyin.",
+  "browser.loadFailure.timedOut": "{host} çok geç yanıt veriyor. Daha sonra tekrar deneyin.",
+  "browser.loadFailure.other":
+    "Tarayıcı {host} adresini yükleyemedi. Sayfayı yeniden yükleyin veya daha sonra tekrar deneyin.",
   "browser.address.label": "Tarayıcı adres çubuğu",
   "browser.address.placeholder": "Google'da arama yapın ya da URL girin",
   "browser.tabs.label": "Tarayıcının sekmeleri",

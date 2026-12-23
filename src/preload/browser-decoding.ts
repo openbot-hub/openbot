@@ -3,6 +3,7 @@ import {
   type AvatarHue,
   BROWSER_CONTROL_ACTIONS,
   BROWSER_CONTROL_DETAIL_ACTIONS,
+  BROWSER_LOAD_FAILURE_REASONS,
   type BrowserBounds,
   type BrowserControlSession,
   type BrowserControlState,
@@ -12,6 +13,7 @@ import {
   type BrowserEnvironment,
   type BrowserHttpSignIn,
   type BrowserLiveViewEvent,
+  type BrowserLoadFailure,
   type BrowserLocalSignInResult,
   type BrowserPermissionRequest,
   type BrowserPictureInPictureEvent,
@@ -277,6 +279,7 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     canGoForward,
     httpSignIn,
     elementNotes,
+    loadFailure,
   } = tab;
   if (recording !== undefined && !isBoolean(recording)) throw new Error("Invalid recording.");
   if (canGoBack !== undefined && !isBoolean(canGoBack)) throw new Error("Invalid canGoBack.");
@@ -303,6 +306,7 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     ...(canGoForward === undefined ? {} : { canGoForward }),
     ...(httpSignIn === undefined ? {} : { httpSignIn: httpSignInOf(httpSignIn) }),
     ...(elementNotes === undefined ? {} : { elementNotes: elementNotesOf(elementNotes) }),
+    ...(loadFailure === undefined ? {} : { loadFailure: loadFailureOf(loadFailure) }),
   };
 }
 
@@ -358,6 +362,12 @@ function httpSignInOf(value: unknown): BrowserHttpSignIn {
     throw new Error("Invalid browser HTTP sign-in origin.");
   if (signIn.refused !== undefined && signIn.refused !== true) throw new Error("Invalid browser HTTP sign-in.");
   return { origin, ...(signIn.refused === true ? { refused: true } : {}) };
+}
+
+function loadFailureOf(value: unknown): BrowserLoadFailure {
+  const failure = decodeRecord(value, "browser load failure");
+  if (!isOneOf(BROWSER_LOAD_FAILURE_REASONS, failure.reason)) throw new Error("Invalid browser load failure reason.");
+  return { host: requiredString(failure, "host"), reason: failure.reason };
 }
 
 function popupFailureOf(value: unknown): { id: string; message: string } {

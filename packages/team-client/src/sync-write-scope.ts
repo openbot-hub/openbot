@@ -45,6 +45,7 @@ import { BACKGROUND_PROCESSES_ROUTES } from "@openbot/contracts/team-protocol/ba
 import { BITWARDEN_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import { BROWSER_ELEMENT_NOTES_ROUTES } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import { BROWSER_LOAD_FAILURES_ROUTES } from "@openbot/contracts/team-protocol/browser-load-failures-v1";
 import { BROWSER_PAGE_STATE_ROUTES } from "@openbot/contracts/team-protocol/browser-page-state-v1";
 import { BROWSER_PERMISSIONS_ROUTES } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import { BROWSER_PROFILES_ROUTES } from "@openbot/contracts/team-protocol/browser-profiles-v1";
@@ -392,6 +393,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   MCP_SIGN_IN_ROUTES.list,
   MCP_SIGN_IN_ROUTES.status,
   BROWSER_HTTP_SIGN_IN_ROUTES.state,
+  BROWSER_LOAD_FAILURES_ROUTES.state,
   BROWSER_ELEMENT_NOTES_ROUTES.state,
 ];
 

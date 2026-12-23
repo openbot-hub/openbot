@@ -52,6 +52,16 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Ten serwer nie może pokazać swojej przeglądarki na telefonie. Zaktualizuj OpenBot na tym serwerze.",
   "mobile.browser.status.off": "Przeglądarka nie jest dostępna w tej wersji aplikacji.",
+  "mobile.browser.loadFailure.title": "Ta strona się nie otworzyła",
+  "mobile.browser.loadFailure.refused":
+    "{host} odrzuca połączenie. Witryna może nie działać. Jeśli tę stronę utworzył agent, poproś go o ponowne uruchomienie.",
+  "mobile.browser.loadFailure.notFound":
+    "Przeglądarka nie znalazła adresu {host}. Sprawdź, czy w adresie nie ma literówek.",
+  "mobile.browser.loadFailure.offline":
+    "Przeglądarka nie ma połączenia z internetem. Sprawdź połączenie, a potem odśwież stronę.",
+  "mobile.browser.loadFailure.timedOut": "{host} zbyt długo nie odpowiada. Spróbuj ponownie później.",
+  "mobile.browser.loadFailure.other":
+    "Przeglądarka nie mogła wczytać {host}. Odśwież stronę lub spróbuj ponownie później.",
   "mobile.browser.notice.copied": "Skopiowano na telefon.",
   "mobile.browser.notice.nothingSelected": "Na stronie nic nie jest zaznaczone.",
   "mobile.browser.notice.copyFailed": "Nie udało się skopiować ze strony.",

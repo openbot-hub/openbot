@@ -228,6 +228,17 @@ export const PopupBlocked: Story = {
   },
 };
 
+const failedTab: BrowserTab = {
+  ...tab,
+  title: "127.0.0.1",
+  url: "http://127.0.0.1:4173/",
+  loadFailure: { host: "127.0.0.1:4173", reason: "refused" },
+};
+
+export const PageDidNotOpen: Story = {
+  args: { activeTab: failedTab, tabs: [failedTab, ...tabs.slice(1)] },
+};
+
 const siteSignInTab = {
   ...tab,
   title: "401 Unauthorized",

@@ -52,6 +52,15 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Этот сервер не может показать браузер на телефоне. Обновите OpenBot на этом сервере.",
   "mobile.browser.status.off": "Браузер недоступен в этой версии приложения.",
+  "mobile.browser.loadFailure.title": "Страница не открылась",
+  "mobile.browser.loadFailure.refused":
+    "{host} отклоняет подключение. Возможно, сайт не запущен. Если эту страницу создал агент, попросите его запустить её снова.",
+  "mobile.browser.loadFailure.notFound": "Браузер не нашёл {host}. Проверьте, нет ли опечаток в адресе.",
+  "mobile.browser.loadFailure.offline":
+    "У браузера нет подключения к интернету. Проверьте подключение и обновите страницу.",
+  "mobile.browser.loadFailure.timedOut": "{host} слишком долго не отвечает. Повторите попытку позже.",
+  "mobile.browser.loadFailure.other":
+    "Браузеру не удалось загрузить {host}. Обновите страницу или повторите попытку позже.",
   "mobile.browser.notice.copied": "Скопировано на телефон.",
   "mobile.browser.notice.nothingSelected": "На странице ничего не выделено.",
   "mobile.browser.notice.copyFailed": "Не удалось скопировать со страницы.",

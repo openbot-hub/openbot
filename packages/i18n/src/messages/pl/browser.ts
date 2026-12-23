@@ -29,6 +29,14 @@ export const messages = {
   "browser.panel.label": "Przeglądarka",
   "browser.empty.title": "Otwórz stronę",
   "browser.empty.description": "Agent może tu przeglądać strony podczas pracy.",
+  "browser.loadFailure.title": "Ta strona się nie otworzyła",
+  "browser.loadFailure.refused":
+    "{host} odrzuca połączenie. Witryna może nie działać. Jeśli tę stronę utworzył agent, poproś go o ponowne uruchomienie.",
+  "browser.loadFailure.notFound": "Przeglądarka nie znalazła adresu {host}. Sprawdź, czy w adresie nie ma literówek.",
+  "browser.loadFailure.offline":
+    "Przeglądarka nie ma połączenia z internetem. Sprawdź połączenie, a potem odśwież stronę.",
+  "browser.loadFailure.timedOut": "{host} zbyt długo nie odpowiada. Spróbuj ponownie później.",
+  "browser.loadFailure.other": "Przeglądarka nie mogła wczytać {host}. Odśwież stronę lub spróbuj ponownie później.",
   "browser.address.label": "Adres w przeglądarce",
   "browser.address.placeholder": "Szukaj w Google lub wpisz URL",
   "browser.tabs.label": "Karty przeglądarki",

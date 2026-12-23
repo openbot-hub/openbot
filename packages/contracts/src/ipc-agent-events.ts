@@ -16,8 +16,10 @@ import {
 } from "./ipc-approvals";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import {
+  BROWSER_LOAD_FAILURE_REASONS,
   type BrowserControlState,
   type BrowserElementNote,
+  type BrowserLoadFailure,
   type BrowserTab,
   isBrowserElementNote,
 } from "./ipc-browser";
@@ -40,7 +42,7 @@ import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sideb
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isTurnRetryOffer, isTurnRetryWait, type TurnRetryOffer, type TurnRetryWait } from "./ipc-turn-retry";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-requests-events-v1";
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
@@ -211,6 +213,7 @@ export type AgentEvent =
       type: "browser-page-state-changed";
       tabs: { tabId: string; canGoBack: boolean; canGoForward: boolean }[];
     }
+  | { type: "browser-load-failures-changed"; tabs: (BrowserLoadFailure & { tabId: string })[] }
   | { type: "browser-http-sign-in-changed"; tabs: { tabId: string; origin: string; refused: boolean }[] }
   | { type: "browser-element-notes-changed"; tabs: { tabId: string; picking: boolean; notes: BrowserElementNote[] }[] }
   | {
@@ -467,6 +470,17 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
             isString(request.id) &&
             isString(request.origin) &&
             request.permission === "geolocation",
+        )
+      );
+    case "browser-load-failures-changed":
+      return (
+        Array.isArray(value.tabs) &&
+        value.tabs.every(
+          (tab) =>
+            isDynamicRecord(tab) &&
+            isString(tab.tabId) &&
+            isString(tab.host) &&
+            isOneOf(BROWSER_LOAD_FAILURE_REASONS, tab.reason),
         )
       );
     case "browser-http-sign-in-changed":

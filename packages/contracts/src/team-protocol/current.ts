@@ -84,6 +84,7 @@ import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "./browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "./browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "./browser-http-sign-in-v1";
+import { BROWSER_LOAD_FAILURES_CAPABILITY } from "./browser-load-failures-v1";
 import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "./browser-navigation-v1";
 import { BROWSER_PAGE_STATE_CAPABILITY } from "./browser-page-state-v1";
 import { BROWSER_PERMISSIONS_CAPABILITY } from "./browser-permissions-v1";
@@ -518,6 +519,7 @@ export {
   BROWSER_EGRESS_CAPABILITY,
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
+  BROWSER_LOAD_FAILURES_CAPABILITY,
   BROWSER_PAGE_STATE_CAPABILITY,
   BROWSER_PERMISSIONS_CAPABILITY,
   BROWSER_PROFILES_CAPABILITY,
@@ -1232,6 +1234,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROUTINE_QUIET_RUNS_CAPABILITY, V10],
   [LIVE_VOICE_MODEL_CAPABILITY, V10],
   [RETENTION_CAPABILITY, V10],
+  [BROWSER_LOAD_FAILURES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -20,6 +20,25 @@ export interface BrowserTab {
   canGoForward?: boolean;
   httpSignIn?: BrowserHttpSignIn;
   elementNotes?: BrowserElementNotes;
+  loadFailure?: BrowserLoadFailure;
+}
+
+export const BROWSER_LOAD_FAILURE_REASONS = [
+  "refused",
+  "notFound",
+  "offline",
+  "timedOut",
+  "insecure",
+  "other",
+] as const;
+export type BrowserLoadFailureReason = (typeof BROWSER_LOAD_FAILURE_REASONS)[number];
+export interface BrowserLoadFailure {
+  host: string;
+  reason: BrowserLoadFailureReason;
+}
+
+export function browserLoadFailures(tabs: readonly BrowserTab[]): (BrowserLoadFailure & { tabId: string })[] {
+  return tabs.flatMap(({ id, loadFailure }) => (loadFailure ? [{ tabId: id, ...loadFailure }] : []));
 }
 
 export interface BrowserPermissionRequest {

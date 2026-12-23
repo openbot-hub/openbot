@@ -47,6 +47,15 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Deze server kan zijn browser niet op een telefoon tonen. Werk OpenBot bij op deze server.",
   "mobile.browser.status.off": "De browser is niet beschikbaar in deze versie van de app.",
+  "mobile.browser.loadFailure.title": "Deze pagina is niet geopend",
+  "mobile.browser.loadFailure.refused":
+    "{host} heeft de verbinding geweigerd. Mogelijk is de site niet actief. Als een agent deze pagina heeft gemaakt, vraag de agent dan om die opnieuw te starten.",
+  "mobile.browser.loadFailure.notFound": "De browser kon {host} niet vinden. Controleer het adres op typefouten.",
+  "mobile.browser.loadFailure.offline":
+    "De browser heeft geen internetverbinding. Controleer de verbinding en laad de pagina dan opnieuw.",
+  "mobile.browser.loadFailure.timedOut": "{host} deed er te lang over om te antwoorden. Probeer het later opnieuw.",
+  "mobile.browser.loadFailure.other":
+    "De browser kon {host} niet laden. Laad de pagina opnieuw of probeer het later nog eens.",
   "mobile.browser.notice.copied": "Gekopieerd naar je telefoon.",
   "mobile.browser.notice.nothingSelected": "Er is niets geselecteerd op de pagina.",
   "mobile.browser.notice.copyFailed": "Kan niet kopiëren van de pagina.",

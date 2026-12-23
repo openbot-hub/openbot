@@ -11,6 +11,7 @@ import { useConversationController } from "../conversation/conversation-controll
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useBrowserTabs } from "./browser-context";
+import { tabShowsLoadFailure } from "./browser-load-failure";
 import { browserPort } from "./browser-port";
 import {
   closeBrowserTabsInOrder,
@@ -112,7 +113,11 @@ function ServerBrowserWindowRelay() {
         if (closed) void openTab(closed.url, { index: closed.index });
       },
       reload: (tabId) => {
-        if (listed(tabId)) browser.reload(tabId).catch(failed(currentText().t("browser.error.reloadTab")));
+        if (!listed(tabId)) return;
+        browser.reload(tabId).catch(async (error: unknown) => {
+          if (activeTab()?.id === tabId && (await tabShowsLoadFailure(browser, tabId))) return;
+          failed(currentText().t("browser.error.reloadTab"))(error);
+        });
       },
       stop: (tabId) => {
         if (listed(tabId)) browser.stop(tabId).catch(failed(currentText().t("browser.error.stopLoading")));

@@ -11,6 +11,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
+import { tabShowsLoadFailure } from "../../browser/browser-load-failure";
 import {
   newestBrowserControlSession,
   ownsBrowserTab,
@@ -648,7 +649,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       await conversationRuntime(deps.props).browser.reload(tabId);
       analytics.track("browser_action", { action: "reload", result: "succeeded" });
     } catch (error) {
-      deps.setComposerError(currentText().t("browser.error.reloadTab"), target, error);
+      const shown =
+        untrack(activeBrowserTab)?.id === tabId &&
+        (await tabShowsLoadFailure(conversationRuntime(deps.props).browser, tabId));
+      if (!shown) deps.setComposerError(currentText().t("browser.error.reloadTab"), target, error);
       analytics.track("browser_action", {
         action: "reload",
         result: "failed",

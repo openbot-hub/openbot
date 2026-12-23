@@ -313,6 +313,11 @@ import {
   BROWSER_HTTP_SIGN_IN_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
+  BROWSER_LOAD_FAILURES_CAPABILITY,
+  BROWSER_LOAD_FAILURES_ROUTES,
+  decodeBrowserLoadFailuresSnapshot,
+} from "@openbot/contracts/team-protocol/browser-load-failures-v1";
+import {
   BROWSER_PERMISSIONS_CAPABILITY,
   BROWSER_PERMISSIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-permissions-v1";
@@ -12386,6 +12391,60 @@ try {
         isDeepStrictEqual(callsOf("answerHttpSignIn").at(-1), ["tab-site", "cancel"]) &&
         isDeepStrictEqual(cancelled.body, { tabs: [] }),
       summary(cancelled),
+    );
+    browserTabs = savedTabs;
+  }
+
+  {
+    const v10 = { capabilities: [BROWSER_LOAD_FAILURES_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises browser-load-failures to a protocol 10 peer only",
+      list(field(compatibility.body, "capabilities")).includes(BROWSER_LOAD_FAILURES_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(BROWSER_LOAD_FAILURES_CAPABILITY),
+      [summary(compatibility).status, list(field(older.body, "capabilities")).length],
+    );
+    const savedTabs = browserTabs;
+    const failedTab = (id: string, host: string) => ({
+      id,
+      title: "Preview",
+      url: `http://${host}/`,
+      loading: false,
+      ownerThreadId: null,
+      ownerAgentId: null,
+      loadFailure: { host, reason: "refused" as const },
+    });
+    browserTabs = [failedTab("tab-site", "127.0.0.1:4173"), failedTab("tab-private", "private.example.com")];
+    const state = (token: string, options: { capabilities?: string[]; protocol: typeof TEAM_PROTOCOL_V10 }) =>
+      call("POST", BROWSER_LOAD_FAILURES_ROUTES.state, { token, json: {}, ...options });
+    const unsupported = await state(bobToken, { protocol: TEAM_PROTOCOL_V10 });
+    const memberState = await state(bobToken, v10);
+    const adminState = await state(adaToken, v10);
+    check(
+      "a member sees the failed pages of the tabs they can see; an admin sees all; a peer without the capability gets 400",
+      unsupported.status === 400 &&
+        isDeepStrictEqual(memberState.body, {
+          tabs: [{ tabId: "tab-site", host: "127.0.0.1:4173", reason: "refused" }],
+        }) &&
+        list(field(adminState.body, "tabs")).length === 2,
+      [summary(unsupported), summary(memberState), summary(adminState)],
+    );
+    const oldTabs = await call("GET", TEAM_API_ROUTES.browser.tabs, { token: bobToken, protocol: TEAM_PROTOCOL_V10 });
+    check(
+      "the tab list keeps its released shape: a peer without the capability gets the tab with no loadFailure",
+      oldTabs.status === 200 &&
+        JSON.stringify(oldTabs.body).includes("tab-site") &&
+        !JSON.stringify(oldTabs.body).includes("loadFailure"),
+      summary(oldTabs),
+    );
+    check(
+      "a client reads a load failure reason that it does not know as other",
+      isDeepStrictEqual(
+        decodeBrowserLoadFailuresSnapshot({ tabs: [{ tabId: "tab-site", host: "a.example", reason: "newReason" }] }),
+        { tabs: [{ tabId: "tab-site", host: "a.example", reason: "other" }] },
+      ),
+      null,
     );
     browserTabs = savedTabs;
   }

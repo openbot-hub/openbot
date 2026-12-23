@@ -8,6 +8,7 @@ import {
   type AvatarColor,
   type BrowserElementNotes,
   type BrowserHttpSignIn,
+  type BrowserLoadFailure,
   type BrowserPermissionRequest,
   type BrowserTab,
   type ChatColors,
@@ -81,6 +82,7 @@ export class RemoteEventRefresh {
   readonly #browserPageStates = new Map<string, ReadonlyMap<string, { canGoBack: boolean; canGoForward: boolean }>>();
   readonly #browserPermissions = new Map<string, ReadonlyMap<string, BrowserPermissionRequest>>();
   readonly #browserHttpSignIns = new Map<string, ReadonlyMap<string, BrowserHttpSignIn>>();
+  readonly #browserLoadFailures = new Map<string, ReadonlyMap<string, BrowserLoadFailure>>();
   readonly #browserElementNotes = new Map<string, ReadonlyMap<string, BrowserElementNotes>>();
   readonly #browserStates = new Map<string, { tabs: BrowserTab[]; activeTabId: string | null }>();
   readonly #agentColors = new Map<string, ReadonlyMap<string, AvatarColor>>();
@@ -138,6 +140,7 @@ export class RemoteEventRefresh {
       event.type === "browser-page-state-changed" ||
       event.type === "browser-permissions-changed" ||
       event.type === "browser-http-sign-in-changed" ||
+      event.type === "browser-load-failures-changed" ||
       event.type === "browser-element-notes-changed"
     ) {
       if (event.type === "browser-user-control-changed") this.#browserHolds.set(serverId, new Set(event.tabIds));
@@ -148,6 +151,8 @@ export class RemoteEventRefresh {
           serverId,
           new Map(event.requests.map(({ tabId, ...request }) => [tabId, request])),
         );
+      else if (event.type === "browser-load-failures-changed")
+        this.#browserLoadFailures.set(serverId, new Map(event.tabs.map(({ tabId, ...failure }) => [tabId, failure])));
       else if (event.type === "browser-element-notes-changed")
         this.#browserElementNotes.set(
           serverId,
@@ -194,6 +199,7 @@ export class RemoteEventRefresh {
     const pageStates = this.#browserPageStates.get(serverId);
     const permissions = this.#browserPermissions.get(serverId);
     const httpSignIns = this.#browserHttpSignIns.get(serverId);
+    const loadFailures = this.#browserLoadFailures.get(serverId);
     const elementNotes = this.#browserElementNotes.get(serverId);
     const tabs = state.tabs.map((tab) => {
       const {
@@ -202,12 +208,14 @@ export class RemoteEventRefresh {
         canGoForward: _forward,
         permissionRequest: _permissionRequest,
         httpSignIn: _signIn,
+        loadFailure: _loadFailure,
         elementNotes: _elementNotes,
         ...rest
       } = tab;
       const pageState = pageStates?.get(tab.id);
       const permissionRequest = permissions?.get(tab.id);
       const httpSignIn = httpSignIns?.get(tab.id);
+      const loadFailure = loadFailures?.get(tab.id);
       const notes = elementNotes?.get(tab.id);
       return {
         ...rest,
@@ -215,6 +223,7 @@ export class RemoteEventRefresh {
         ...(pageState ? { canGoBack: pageState.canGoBack, canGoForward: pageState.canGoForward } : {}),
         ...(permissionRequest ? { permissionRequest } : {}),
         ...(httpSignIn ? { httpSignIn } : {}),
+        ...(loadFailure ? { loadFailure } : {}),
         ...(notes ? { elementNotes: notes } : {}),
       };
     });
@@ -449,6 +458,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.delete(serverId);
     this.#browserPermissions.delete(serverId);
     this.#browserHttpSignIns.delete(serverId);
+    this.#browserLoadFailures.delete(serverId);
     this.#browserElementNotes.delete(serverId);
     this.#browserStates.delete(serverId);
     this.#runtimeSnapshots.delete(serverId);
@@ -480,6 +490,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.clear();
     this.#browserPermissions.clear();
     this.#browserHttpSignIns.clear();
+    this.#browserLoadFailures.clear();
     this.#browserElementNotes.clear();
     this.#browserStates.clear();
     this.#runtimeSnapshots.clear();

@@ -49,6 +49,13 @@ export const messages = {
   "mobile.browser.status.noTab": "{name}沒有開啟的瀏覽器分頁。",
   "mobile.browser.status.unsupported": "此伺服器無法在手機上顯示其瀏覽器。請在此伺服器上更新 OpenBot。",
   "mobile.browser.status.off": "此版本的應用不支援瀏覽器。",
+  "mobile.browser.loadFailure.title": "此頁面沒有開啟",
+  "mobile.browser.loadFailure.refused":
+    "{host} 拒絕了連線。該網站可能沒有執行。如果此頁面由助手建立，請讓助手重新啟動它。",
+  "mobile.browser.loadFailure.notFound": "瀏覽器找不到 {host}。請檢查地址是否有輸入錯誤。",
+  "mobile.browser.loadFailure.offline": "瀏覽器沒有連線到網際網路。請檢查網路連線，然後重新載入頁面。",
+  "mobile.browser.loadFailure.timedOut": "{host} 響應時間過長。請稍後重試。",
+  "mobile.browser.loadFailure.other": "瀏覽器無法載入 {host}。請重新載入頁面，或稍後重試。",
   "mobile.browser.notice.copied": "已複製到你的手機。",
   "mobile.browser.notice.nothingSelected": "頁面上未選中任何內容。",
   "mobile.browser.notice.copyFailed": "無法從頁面複製內容。",

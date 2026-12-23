@@ -27,6 +27,7 @@ import {
   useAgentBrowserTab,
   useAgentBrowserTabs,
   useBrowserHttpSignIn,
+  useBrowserLoadFailure,
   useBrowserRequests,
   useBrowserTabsLoaded,
 } from "@/features/workspace/components/use-live-workspace";
@@ -62,6 +63,7 @@ import {
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
 import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
+import { BrowserLoadFailurePanel } from "../components/browser-load-failure-panel";
 import { useBrowserFeature } from "../components/use-browser-feature";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
 import { useBrowserLiveView } from "../components/use-browser-live-view";
@@ -198,6 +200,7 @@ function BrowserView({
   const tabs = useAgentBrowserTabs(agent.serverId, agent.id, threadId);
   const tab = useAgentBrowserTab(agent.serverId, agent.id, preferredTabId, threadId);
   const livePrompt = useBrowserHttpSignIn(agent.serverId, tab?.id ?? null);
+  const loadFailure = useBrowserLoadFailure(agent.serverId, tab?.id ?? null);
   const [answering, setAnswering] = useState<{ tabId: string; origin: string } | null>(null);
   const [signInUsername, setSignInUsername] = useState({ key: "", value: "" });
   const httpSignIn =
@@ -739,6 +742,13 @@ function BrowserView({
             send={ready ? sendFromPage : ignoreInput}
             accessibilityLabel={t("mobile.browser.liveView", { title: tab?.title || agent.name })}
           />
+          {!status && loadFailure ? (
+            <BrowserLoadFailurePanel
+              failure={loadFailure}
+              onReload={reload}
+              insets={{ left: insets.left + 32, right: insets.right + 32 }}
+            />
+          ) : null}
           {pageMenu ? (
             <MenuView
               ref={pageMenuView}

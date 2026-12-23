@@ -29,6 +29,13 @@ export const messages = {
   "browser.panel.label": "Browser",
   "browser.empty.title": "Buka halaman",
   "browser.empty.description": "Agen dapat menjelajahi web di sini saat bekerja.",
+  "browser.loadFailure.title": "Halaman ini tidak terbuka",
+  "browser.loadFailure.refused":
+    "{host} menolak koneksi. Situs ini mungkin tidak berjalan. Jika agen membuat halaman ini, minta agen untuk menjalankannya lagi.",
+  "browser.loadFailure.notFound": "Browser tidak dapat menemukan {host}. Periksa apakah ada salah ketik pada alamat.",
+  "browser.loadFailure.offline": "Browser tidak memiliki koneksi internet. Periksa koneksi, lalu muat ulang halaman.",
+  "browser.loadFailure.timedOut": "{host} terlalu lama merespons. Coba lagi nanti.",
+  "browser.loadFailure.other": "Browser tidak dapat memuat {host}. Muat ulang halaman atau coba lagi nanti.",
   "browser.address.label": "Alamat browser",
   "browser.address.placeholder": "Telusuri Google atau masukkan URL",
   "browser.tabs.label": "Tab browser",

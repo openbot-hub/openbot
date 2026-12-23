@@ -29,6 +29,15 @@ export const messages = {
   "browser.panel.label": "Browser",
   "browser.empty.title": "Open een pagina",
   "browser.empty.description": "De agent kan hier browsen terwijl hij werkt.",
+  "browser.loadFailure.title": "Deze pagina is niet geopend",
+  "browser.loadFailure.refused":
+    "{host} heeft de verbinding geweigerd. Mogelijk is de site niet actief. Als een agent deze pagina heeft gemaakt, vraag de agent dan om die opnieuw te starten.",
+  "browser.loadFailure.notFound": "De browser kon {host} niet vinden. Controleer het adres op typefouten.",
+  "browser.loadFailure.offline":
+    "De browser heeft geen internetverbinding. Controleer de verbinding en laad de pagina dan opnieuw.",
+  "browser.loadFailure.timedOut": "{host} deed er te lang over om te antwoorden. Probeer het later opnieuw.",
+  "browser.loadFailure.other":
+    "De browser kon {host} niet laden. Laad de pagina opnieuw of probeer het later nog eens.",
   "browser.address.label": "Browseradres",
   "browser.address.placeholder": "Zoek met Google of voer een URL in",
   "browser.tabs.label": "Browsertabbladen",

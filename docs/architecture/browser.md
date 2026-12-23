@@ -765,7 +765,11 @@ partition. Shutdown and `flushPersistentStorage` flush every persistent partitio
 
 A reload, by the person or by an agent, uses `reloadIgnoringCache`: it gets the files of the page
 from the site again. A site can send a bad file that the browser keeps for hours, and a normal
-reload used that file again (#7772). Opening an address keeps the saved files.
+reload used that file again (#7772). Opening an address keeps the saved files. `reloadIgnoringCache` also
+skips the service worker of the page, so an offline web app would not open on a reload. When the site cannot
+be reached (connection refused, address not found, no internet), the reload tries once more with a normal
+reload, which the service worker can answer (`reloadOrOpenSavedCopy`). A page with no service worker fails the
+same as before.
 
 `src/main/browser-profile-service.ts` owns the operations: list, create (name of 1 to 60
 characters, unique, at most 100 profiles), update (name or color), clear data, delete, and assign.

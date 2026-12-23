@@ -47,6 +47,16 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "このサーバーはスマートフォンにブラウザーを表示できません。このサーバーの OpenBot をアップデートしてください。",
   "mobile.browser.status.off": "このバージョンのアプリではブラウザーを使用できません。",
+  "mobile.browser.loadFailure.title": "このページを開けませんでした",
+  "mobile.browser.loadFailure.refused":
+    "{host} が接続を拒否しました。サイトが動作していない可能性があります。エージェントが作成したページの場合は、もう一度起動するようエージェントに依頼してください。",
+  "mobile.browser.loadFailure.notFound":
+    "ブラウザーは {host} を見つけられませんでした。アドレスに入力ミスがないか確認してください。",
+  "mobile.browser.loadFailure.offline":
+    "ブラウザーがインターネットに接続されていません。接続を確認してから、ページを再読み込みしてください。",
+  "mobile.browser.loadFailure.timedOut": "{host} の応答に時間がかかりすぎています。後でもう一度お試しください。",
+  "mobile.browser.loadFailure.other":
+    "ブラウザーは {host} を読み込めませんでした。ページを再読み込みするか、後でもう一度お試しください。",
   "mobile.browser.notice.copied": "スマートフォンにコピーしました。",
   "mobile.browser.notice.nothingSelected": "ページで何も選択されていません。",
   "mobile.browser.notice.copyFailed": "ページからコピーできませんでした。",

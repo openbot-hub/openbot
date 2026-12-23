@@ -18,6 +18,11 @@ import {
   decodeBrowserHttpSignInSnapshot,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
+  BROWSER_LOAD_FAILURES_CAPABILITY,
+  BROWSER_LOAD_FAILURES_ROUTES,
+  decodeBrowserLoadFailuresSnapshot,
+} from "@openbot/contracts/team-protocol/browser-load-failures-v1";
+import {
   BROWSER_PAGE_STATE_CAPABILITY,
   BROWSER_PAGE_STATE_ROUTES,
   decodeBrowserPageStateSnapshot,
@@ -215,6 +220,20 @@ export function browserIpcHandlers({
         : tab;
     };
   };
+  const loadFailuresUpdate = async (serverId: string): Promise<TabUpdate> => {
+    if (!remoteServers.supportsCapability(serverId, BROWSER_LOAD_FAILURES_CAPABILITY)) return keepTab;
+    const snapshot = await runCauseEffect(
+      remoteServers.request(serverId, BROWSER_LOAD_FAILURES_ROUTES.state, decodeBrowserLoadFailuresSnapshot, {
+        method: "POST",
+        body: {},
+      }),
+    );
+    const failures = new Map(snapshot.tabs.map(({ tabId, ...failure }) => [tabId, failure]));
+    return (tab) => {
+      const loadFailure = failures.get(tab.id);
+      return loadFailure ? { ...tab, loadFailure } : tab;
+    };
+  };
   const elementNotesUpdate = async (serverId: string): Promise<TabUpdate> => {
     if (!remoteServers.supportsCapability(serverId, BROWSER_ELEMENT_NOTES_CAPABILITY)) return keepTab;
     const snapshot = await runCauseEffect(
@@ -235,6 +254,7 @@ export function browserIpcHandlers({
       pageStateUpdate(serverId),
       permissionsUpdate(serverId),
       httpSignInUpdate(serverId),
+      loadFailuresUpdate(serverId),
       elementNotesUpdate(serverId),
     ]);
     return tabs.map((tab) => updates.reduce((updated, update) => update(updated), tab));

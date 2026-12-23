@@ -28,6 +28,13 @@ export const messages = defineMessages("browser", {
   "browser.panel.label": "Browser",
   "browser.empty.title": "Open a page",
   "browser.empty.description": "The agent can browse here while it works.",
+  "browser.loadFailure.title": "This page did not open",
+  "browser.loadFailure.refused":
+    "{host} refused the connection. The site is possibly not running. If an agent made this page, ask the agent to start it again.",
+  "browser.loadFailure.notFound": "The browser could not find {host}. Check the address for typing errors.",
+  "browser.loadFailure.offline": "The browser has no internet connection. Check the connection, then reload the page.",
+  "browser.loadFailure.timedOut": "{host} took too long to answer. Try again later.",
+  "browser.loadFailure.other": "The browser could not load {host}. Reload the page, or try again later.",
   "browser.address.label": "Browser address",
   "browser.address.placeholder": "Search Google or enter a URL",
   "browser.tabs.label": "Browser tabs",

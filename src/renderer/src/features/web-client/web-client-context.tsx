@@ -867,6 +867,7 @@ export function createWebWorkspace(
                 ...(kept?.canGoBack === undefined ? {} : { canGoBack: kept.canGoBack }),
                 ...(kept?.canGoForward === undefined ? {} : { canGoForward: kept.canGoForward }),
                 ...(kept?.httpSignIn === undefined ? {} : { httpSignIn: kept.httpSignIn }),
+                ...(kept?.loadFailure === undefined ? {} : { loadFailure: kept.loadFailure }),
                 ...(kept?.elementNotes === undefined ? {} : { elementNotes: kept.elementNotes }),
               };
             });
@@ -878,6 +879,14 @@ export function createWebWorkspace(
             draft.browserTabs = draft.browserTabs.map(({ canGoBack: _back, canGoForward: _forward, ...tab }) => ({
               ...tab,
               ...states.get(tab.id),
+            }));
+          });
+        if (event.type === "browser-load-failures-changed")
+          setState((draft) => {
+            const failures = new Map(event.tabs.map(({ tabId, ...loadFailure }) => [tabId, { loadFailure }]));
+            draft.browserTabs = draft.browserTabs.map(({ loadFailure: _loadFailure, ...tab }) => ({
+              ...tab,
+              ...failures.get(tab.id),
             }));
           });
         if (event.type === "browser-http-sign-in-changed")

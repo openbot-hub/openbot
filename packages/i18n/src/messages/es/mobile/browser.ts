@@ -47,6 +47,15 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Este servidor no puede mostrar su navegador en un teléfono. Actualiza OpenBot en este servidor.",
   "mobile.browser.status.off": "El navegador no está disponible en esta versión de la app.",
+  "mobile.browser.loadFailure.title": "Esta página no se abrió",
+  "mobile.browser.loadFailure.refused":
+    "{host} rechazó la conexión. Es posible que el sitio no esté en funcionamiento. Si un agente creó esta página, pídele que la inicie de nuevo.",
+  "mobile.browser.loadFailure.notFound": "El navegador no encontró {host}. Comprueba si hay errores en la dirección.",
+  "mobile.browser.loadFailure.offline":
+    "El navegador no tiene conexión a internet. Comprueba la conexión y recarga la página.",
+  "mobile.browser.loadFailure.timedOut": "{host} tardó demasiado en responder. Inténtalo de nuevo más tarde.",
+  "mobile.browser.loadFailure.other":
+    "El navegador no pudo cargar {host}. Recarga la página o inténtalo de nuevo más tarde.",
   "mobile.browser.notice.copied": "Copiado en tu teléfono.",
   "mobile.browser.notice.nothingSelected": "No hay nada seleccionado en la página.",
   "mobile.browser.notice.copyFailed": "No se pudo copiar de la página.",

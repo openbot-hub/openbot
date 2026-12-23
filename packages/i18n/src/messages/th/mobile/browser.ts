@@ -46,6 +46,13 @@ export const messages = {
   "mobile.browser.status.noTab": "{name} ไม่มีแท็บเบราว์เซอร์ที่เปิดอยู่",
   "mobile.browser.status.unsupported": "เซิร์ฟเวอร์นี้แสดงเบราว์เซอร์บนโทรศัพท์ไม่ได้ อัปเดต OpenBot บนเซิร์ฟเวอร์นี้",
   "mobile.browser.status.off": "เบราว์เซอร์ใช้ไม่ได้ในแอปเวอร์ชันนี้",
+  "mobile.browser.loadFailure.title": "เปิดหน้านี้ไม่ได้",
+  "mobile.browser.loadFailure.refused":
+    "{host} ปฏิเสธการเชื่อมต่อ เว็บไซต์อาจไม่ได้ทำงานอยู่ หากเอเจนต์สร้างหน้านี้ ให้ขอให้เอเจนต์เริ่มหน้านี้อีกครั้ง",
+  "mobile.browser.loadFailure.notFound": "เบราว์เซอร์ไม่พบ {host} ตรวจสอบว่าพิมพ์ที่อยู่ถูกต้อง",
+  "mobile.browser.loadFailure.offline": "เบราว์เซอร์ไม่ได้เชื่อมต่ออินเทอร์เน็ต ตรวจสอบการเชื่อมต่อ แล้วโหลดหน้าเว็บซ้ำ",
+  "mobile.browser.loadFailure.timedOut": "{host} ใช้เวลาตอบนานเกินไป ลองอีกครั้งภายหลัง",
+  "mobile.browser.loadFailure.other": "เบราว์เซอร์โหลด {host} ไม่ได้ โหลดหน้าเว็บซ้ำ หรือลองอีกครั้งภายหลัง",
   "mobile.browser.notice.copied": "คัดลอกไปยังโทรศัพท์ของคุณแล้ว",
   "mobile.browser.notice.nothingSelected": "ไม่มีสิ่งใดถูกเลือกบนหน้าเว็บ",
   "mobile.browser.notice.copyFailed": "คัดลอกจากหน้าเว็บไม่สำเร็จ",

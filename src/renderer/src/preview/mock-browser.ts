@@ -88,7 +88,15 @@ export function createMockBrowser(
       emit(browserDisplayListeners, { tabs: browserTabs, activeTabId: activeBrowserTabId });
       emitAgentEvent({ type: "browser-changed", tabs: browserTabs, activeTabId: activeBrowserTabId });
     },
-    reload: async () => undefined,
+    reload: async (tabId) => {
+      browserTabs = browserTabs.map((tab) => {
+        if (tab.id !== tabId) return tab;
+        const { loadFailure: _, ...rest } = tab;
+        return rest;
+      });
+      emit(browserDisplayListeners, { tabs: browserTabs, activeTabId: activeBrowserTabId });
+      emitAgentEvent({ type: "browser-changed", tabs: browserTabs, activeTabId: activeBrowserTabId });
+    },
     stop: async () => undefined,
     answerPermission: async ({ tabId, requestId }) => {
       browserTabs = browserTabs.map((tab) => {

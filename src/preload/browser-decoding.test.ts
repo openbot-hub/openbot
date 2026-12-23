@@ -47,6 +47,7 @@ const fullTab = {
   canGoBack: true,
   canGoForward: false,
   httpSignIn: { origin: "https://files.example.com", refused: true },
+  loadFailure: { host: "example.test", reason: "refused" },
   elementNotes: {
     picking: true,
     notes: [

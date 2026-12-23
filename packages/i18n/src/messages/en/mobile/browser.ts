@@ -45,6 +45,14 @@ export const messages = defineMessages("mobile.browser", {
   "mobile.browser.status.noTab": "{name} has no browser tab open.",
   "mobile.browser.status.unsupported": "This server cannot show its browser on a phone. Update OpenBot on this server.",
   "mobile.browser.status.off": "The browser is not available in this version of the app.",
+  "mobile.browser.loadFailure.title": "This page did not open",
+  "mobile.browser.loadFailure.refused":
+    "{host} refused the connection. The site is possibly not running. If an agent made this page, ask the agent to start it again.",
+  "mobile.browser.loadFailure.notFound": "The browser could not find {host}. Check the address for typing errors.",
+  "mobile.browser.loadFailure.offline":
+    "The browser has no internet connection. Check the connection, then reload the page.",
+  "mobile.browser.loadFailure.timedOut": "{host} took too long to answer. Try again later.",
+  "mobile.browser.loadFailure.other": "The browser could not load {host}. Reload the page, or try again later.",
   "mobile.browser.notice.copied": "Copied to your phone.",
   "mobile.browser.notice.nothingSelected": "Nothing is selected on the page.",
   "mobile.browser.notice.copyFailed": "Could not copy from the page.",

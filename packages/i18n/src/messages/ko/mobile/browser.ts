@@ -47,6 +47,15 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "이 서버는 휴대전화에 브라우저를 표시할 수 없어요. 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.browser.status.off": "이 버전의 앱에서는 브라우저를 사용할 수 없어요.",
+  "mobile.browser.loadFailure.title": "이 페이지를 열지 못했어요",
+  "mobile.browser.loadFailure.refused":
+    "{host}에서 연결을 거부했어요. 사이트가 실행 중이 아닐 수 있어요. 에이전트가 만든 페이지라면 다시 실행해 달라고 요청하세요.",
+  "mobile.browser.loadFailure.notFound": "브라우저가 {host}을(를) 찾지 못했어요. 주소에 오타가 없는지 확인하세요.",
+  "mobile.browser.loadFailure.offline":
+    "브라우저가 인터넷에 연결되어 있지 않아요. 연결을 확인한 다음 페이지를 새로고침하세요.",
+  "mobile.browser.loadFailure.timedOut": "{host}의 응답이 너무 오래 걸려요. 나중에 다시 시도하세요.",
+  "mobile.browser.loadFailure.other":
+    "브라우저가 {host}을(를) 불러오지 못했어요. 페이지를 새로고침하거나 나중에 다시 시도하세요.",
   "mobile.browser.notice.copied": "휴대전화로 복사했어요.",
   "mobile.browser.notice.nothingSelected": "페이지에서 선택한 내용이 없어요.",
   "mobile.browser.notice.copyFailed": "페이지에서 복사할 수 없었어요.",

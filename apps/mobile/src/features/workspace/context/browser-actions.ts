@@ -5,6 +5,11 @@ import {
   decodeBrowserHttpSignInSnapshot,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
+  BROWSER_LOAD_FAILURES_CAPABILITY,
+  BROWSER_LOAD_FAILURES_ROUTES,
+  decodeBrowserLoadFailuresSnapshot,
+} from "@openbot/contracts/team-protocol/browser-load-failures-v1";
+import {
   BROWSER_PERMISSIONS_CAPABILITY,
   BROWSER_PERMISSIONS_ROUTES,
   decodeBrowserPermissionsSnapshot,
@@ -23,6 +28,7 @@ import {
   decodeMobileBrowserTab,
   decodeMobileBrowserTabs,
   mobileHttpSignIns,
+  mobileLoadFailures,
   withBrowserTab,
   withoutBrowserTab,
 } from "@/features/browser/model/browser-tabs";
@@ -48,6 +54,22 @@ export function createBrowserActions({
   MobileWorkspaceContextValue,
   "browserViewSupport" | "openBrowserView" | "controlBrowserTab" | "answerBrowserPermission" | "answerBrowserHttpSignIn"
 > {
+  const showsLoadFailure = async (serverId: string, tabId: string): Promise<boolean> => {
+    if (!capabilities.get(serverId)?.includes(BROWSER_LOAD_FAILURES_CAPABILITY)) return false;
+    try {
+      const { tabs } = await request(
+        "POST",
+        BROWSER_LOAD_FAILURES_ROUTES.state,
+        decodeBrowserLoadFailuresSnapshot,
+        {},
+        serverId,
+      );
+      liveState.update("browserLoadFailures", (current) => ({ ...current, [serverId]: mobileLoadFailures(tabs) }));
+      return tabs.some((tab) => tab.tabId === tabId);
+    } catch {
+      return false;
+    }
+  };
   return {
     browserViewSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
@@ -137,7 +159,11 @@ export function createBrowserActions({
         const body = { tabId: action.tabId, url: action.url };
         await request("POST", TEAM_API_ROUTES.browser.load, ignoreResponse, body, serverId);
       } else if (action.type === "reload") {
-        await request("POST", TEAM_API_ROUTES.browser.reload, ignoreResponse, { tabId: action.tabId }, serverId);
+        try {
+          await request("POST", TEAM_API_ROUTES.browser.reload, ignoreResponse, { tabId: action.tabId }, serverId);
+        } catch (error) {
+          if (!(await showsLoadFailure(serverId, action.tabId))) throw error;
+        }
       } else {
         await request("POST", TEAM_API_ROUTES.browser.close, ignoreResponse, { tabId: action.tabId }, serverId);
         liveState.update("browserTabs", (current) => ({

@@ -78,6 +78,7 @@ export interface ConversationRuntime {
     | "closeWindow"
     | "focusWindow"
     | "navigate"
+    | "listTabs"
     | "onPictureInPictureEvent"
     | "onWindowEvent"
     | "open"

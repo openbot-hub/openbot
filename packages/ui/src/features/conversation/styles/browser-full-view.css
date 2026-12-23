@@ -141,6 +141,36 @@ body[data-browser-full-view] .app-frame {
   overflow: hidden;
 }
 
+.browser-load-failure {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-4);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
+}
+
+.browser-load-failure > strong {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: 600;
+}
+
+.browser-load-failure > span {
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+
+.browser-load-failure > .ui-button {
+  margin-top: var(--openbot-space-2);
+}
+
 .browser-dock-strip {
   position: relative;
   z-index: 1;

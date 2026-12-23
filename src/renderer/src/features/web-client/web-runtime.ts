@@ -24,6 +24,7 @@ import type {
   BrowserHttpSignIn,
   BrowserHttpSignInInput,
   BrowserLiveViewEvent,
+  BrowserLoadFailure,
   BrowserNavigateInput,
   BrowserOpenInput,
   BrowserPreview,
@@ -175,6 +176,11 @@ import {
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import {
+  BROWSER_LOAD_FAILURES_CAPABILITY,
+  BROWSER_LOAD_FAILURES_ROUTES,
+  decodeBrowserLoadFailuresSnapshot,
+} from "@openbot/contracts/team-protocol/browser-load-failures-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
   BROWSER_PAGE_STATE_ROUTES,
@@ -1510,6 +1516,13 @@ export function createWebWorkspaceRuntime(
             ),
           )
         : new Map<string, BrowserHttpSignIn>();
+      const loadFailures = capabilities.includes(BROWSER_LOAD_FAILURES_CAPABILITY)
+        ? new Map(
+            decodeBrowserLoadFailuresSnapshot(await request("POST", BROWSER_LOAD_FAILURES_ROUTES.state, {})).tabs.map(
+              ({ tabId, ...loadFailure }) => [tabId, { loadFailure }],
+            ),
+          )
+        : new Map<string, { loadFailure: BrowserLoadFailure }>();
       const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
         ? new Map(
             decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
@@ -1525,6 +1538,7 @@ export function createWebWorkspaceRuntime(
           ...(held.has(tab.id) ? { userControl: true as const } : {}),
           ...pageStates.get(tab.id),
           ...(httpSignIn ? { httpSignIn } : {}),
+          ...loadFailures.get(tab.id),
           ...(notes ? { elementNotes: notes } : {}),
         };
       });

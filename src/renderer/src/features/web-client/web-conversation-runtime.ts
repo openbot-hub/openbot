@@ -536,6 +536,7 @@ export function createWebConversationRuntime(
       closeWindow: async () => {},
       focusWindow: async () => {},
       navigate: (input) => remote.navigateBrowserTab(input),
+      listTabs: () => remote.browserTabs(),
       onPictureInPictureEvent: () => () => {},
       onWindowEvent: () => () => {},
       open: (input) => remote.openBrowserTab(input),

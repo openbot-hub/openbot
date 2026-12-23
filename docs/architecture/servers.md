@@ -1491,6 +1491,14 @@ keeps the other pairs of that origin, and loads the tab again when it set a cook
 desktop uses this route when the server advertises the capability, and `browser-sign-in` with
 cookies only for an older server. The host never sends the values back or records them.
 
+`browser-load-failures` (protocol 10) tells a client that a tab shows no page because the load failed. `POST
+/v1/browser/load-failures` (empty body) answers with `{ tabs: [{ tabId, host, reason }] }`, and each change
+sends `browser-load-failures-changed` with the same list, filtered like the page state. `reason` is `refused`,
+`notFound`, `offline`, `timedOut`, `insecure` or `other`; a client reads an unknown reason as `other`. The host
+sets a failure only when the browser shows its error page, not when a page stops in the middle and keeps its
+content, and removes it when the tab opens a page. It sends no failure for a tab with a protected sign-in. For an
+older host, the tab stays blank.
+
 `browser-http-sign-in` (protocol 10) is for a site that asks for its sign-in in its own prompt (HTTP
 Basic or Digest), not in a page field (#8462). Before it, Electron cancelled such a prompt, and the
 tab and the takeover showed only the empty 401 page. The host records a prompt only for a page load

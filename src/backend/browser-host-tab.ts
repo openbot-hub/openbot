@@ -3,6 +3,7 @@ import type {
   BrowserElementNotes,
   BrowserElementPickerLabels,
   BrowserEnvironment,
+  BrowserLoadFailure,
   BrowserPermissionRequest,
   BrowserPreview,
   BrowserTab,
@@ -101,6 +102,8 @@ export interface BrowserHostTab {
   visitedHost?: string | undefined;
   secret?: { origin: string; submitted: boolean; replaced: boolean; running: boolean } | undefined;
   httpSignIn?: BrowserHttpSignInPrompt | undefined;
+  loadFailure?: BrowserLoadFailure | undefined;
+  openingSavedCopy?: boolean | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;
   elementNotes?: BrowserHostElementNotes | undefined;
@@ -132,7 +135,12 @@ export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean 
   return history.canGoToOffset(offset) && Boolean(history.getEntryAtIndex(history.getActiveIndex() + offset)?.url);
 }
 
+export function shownLoadFailure(tab: BrowserHostTab): BrowserLoadFailure | undefined {
+  return tab.secret || tab.keptSecrets || tab.pendingRestore ? undefined : tab.loadFailure;
+}
+
 export function toPublicTab(tab: BrowserHostTab): BrowserTab {
+  const loadFailure = shownLoadFailure(tab);
   const environment =
     tab.environment.viewport.mode === "fill"
       ? {
@@ -165,6 +173,7 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
       ? { httpSignIn: { origin: tab.httpSignIn.origin, ...(tab.httpSignIn.refused ? { refused: true as const } : {}) } }
       : {}),
     ...elementNotesField(tab),
+    ...(loadFailure ? { loadFailure } : {}),
   };
 }
 

@@ -29,6 +29,15 @@ export const messages = {
   "browser.panel.label": "브라우저",
   "browser.empty.title": "페이지 열기",
   "browser.empty.description": "에이전트가 작업하는 동안 여기서 탐색할 수 있어요.",
+  "browser.loadFailure.title": "이 페이지를 열지 못했어요",
+  "browser.loadFailure.refused":
+    "{host}에서 연결을 거부했어요. 사이트가 실행 중이 아닐 수 있어요. 에이전트가 만든 페이지라면 다시 실행해 달라고 요청하세요.",
+  "browser.loadFailure.notFound": "브라우저가 {host}을(를) 찾지 못했어요. 주소에 오타가 없는지 확인하세요.",
+  "browser.loadFailure.offline":
+    "브라우저가 인터넷에 연결되어 있지 않아요. 연결을 확인한 다음 페이지를 새로고침하세요.",
+  "browser.loadFailure.timedOut": "{host}의 응답이 너무 오래 걸려요. 나중에 다시 시도하세요.",
+  "browser.loadFailure.other":
+    "브라우저가 {host}을(를) 불러오지 못했어요. 페이지를 새로고침하거나 나중에 다시 시도하세요.",
   "browser.address.label": "브라우저 주소",
   "browser.address.placeholder": "Google 검색 또는 URL 입력",
   "browser.tabs.label": "브라우저 탭",

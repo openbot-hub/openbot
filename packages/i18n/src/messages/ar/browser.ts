@@ -29,6 +29,13 @@ export const messages = {
   "browser.panel.label": "المتصفح",
   "browser.empty.title": "افتح صفحة",
   "browser.empty.description": "يمكن للوكيل التصفح هنا أثناء عمله.",
+  "browser.loadFailure.title": "لم تُفتح هذه الصفحة",
+  "browser.loadFailure.refused":
+    "رفض {host} الاتصال. ربما لا يعمل الموقع الآن. إذا أنشأ وكيل هذه الصفحة، فاطلب منه تشغيلها مرة أخرى.",
+  "browser.loadFailure.notFound": "لم يعثر المتصفح على {host}. تحقق من عدم وجود أخطاء في كتابة العنوان.",
+  "browser.loadFailure.offline": "لا يوجد اتصال بالإنترنت في المتصفح. تحقق من الاتصال، ثم أعد تحميل الصفحة.",
+  "browser.loadFailure.timedOut": "استغرق {host} وقتًا طويلًا للرد. حاول مرة أخرى لاحقًا.",
+  "browser.loadFailure.other": "لم يتمكن المتصفح من تحميل {host}. أعد تحميل الصفحة أو حاول مرة أخرى لاحقًا.",
   "browser.address.label": "عنوان المتصفح",
   "browser.address.placeholder": "ابحث في Google أو أدخل عنوان URL",
   "browser.tabs.label": "علامات تبويب المتصفح",

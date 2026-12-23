@@ -48,6 +48,13 @@ export const messages = {
   "mobile.browser.status.noTab": "{name}没有打开的浏览器标签页。",
   "mobile.browser.status.unsupported": "此服务器无法在手机上显示其浏览器。请在此服务器上更新 OpenBot。",
   "mobile.browser.status.off": "此版本的应用不支持浏览器。",
+  "mobile.browser.loadFailure.title": "此页面没有打开",
+  "mobile.browser.loadFailure.refused":
+    "{host} 拒绝了连接。该网站可能没有运行。如果此页面由助手创建，请让助手重新启动它。",
+  "mobile.browser.loadFailure.notFound": "浏览器找不到 {host}。请检查地址是否有输入错误。",
+  "mobile.browser.loadFailure.offline": "浏览器没有连接到互联网。请检查网络连接，然后重新加载页面。",
+  "mobile.browser.loadFailure.timedOut": "{host} 响应时间过长。请稍后重试。",
+  "mobile.browser.loadFailure.other": "浏览器无法加载 {host}。请重新加载页面，或稍后重试。",
   "mobile.browser.notice.copied": "已复制到你的手机。",
   "mobile.browser.notice.nothingSelected": "页面上未选中任何内容。",
   "mobile.browser.notice.copyFailed": "无法从页面复制内容。",

@@ -13,6 +13,7 @@ export interface BrowserPort {
     | "getDisplayState"
     | "getWindowModel"
     | "hidePictureInPicture"
+    | "listTabs"
     | "navigate"
     | "onDisplayState"
     | "onLiveViewEvent"

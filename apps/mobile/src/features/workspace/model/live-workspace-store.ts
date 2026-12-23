@@ -1,6 +1,6 @@
 import type { BrowserTakeoverRequest, TurnRetryOffer } from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import type { MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
+import type { MobileBrowserTabs, MobileHttpSignIns, MobileLoadFailures } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities } from "./agent-activity";
 import type { MobileContextStates } from "./context-states";
 import type { PendingApproval } from "./pending-approvals";
@@ -26,6 +26,7 @@ export interface LiveWorkspaceState {
   browserTabs: Record<string, MobileBrowserTabs>;
   browserPermissions: Record<string, readonly BrowserPermissionRequestState[]>;
   browserHttpSignIns: Record<string, MobileHttpSignIns>;
+  browserLoadFailures: Record<string, MobileLoadFailures>;
   approvalRequests: Record<string, readonly PendingApproval[]>;
   agentErrors: Record<string, Record<string, AgentErrorEntry>>;
   promptSuggestionsByServer: Record<string, MobilePromptSuggestions>;
@@ -138,6 +139,7 @@ export class LiveWorkspaceStore {
     browserTabs: {},
     browserPermissions: {},
     browserHttpSignIns: {},
+    browserLoadFailures: {},
     approvalRequests: {},
     agentErrors: {},
     promptSuggestionsByServer: {},

@@ -8,6 +8,7 @@ import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Sh
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";
 import BrowserLiveView, { browserPageSite } from "./BrowserLiveView";
+import { BrowserLoadFailurePanel } from "./BrowserLoadFailurePanel";
 import { BrowserTabStrip } from "./BrowserTabStrip";
 import { BrowserTabSwitcher } from "./BrowserTabSwitcher";
 import { BrowserTeachBar } from "./BrowserTeachBar";
@@ -36,6 +37,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
   const narrow = createNarrow();
   const [dismissedPopupFailures, setDismissedPopupFailures] = createSignal<ReadonlySet<string>>(new Set());
   const popupFailure = () => props.activeTab?.popupFailure;
+  const loadFailure = () => (props.pageShownElsewhere ? undefined : props.activeTab?.loadFailure);
   const [httpSignInAnswering, setHttpSignInAnswering] = createSignal<string | undefined>(undefined);
   const [httpSignInUsername, setHttpSignInUsername] = createSignal({ key: "", value: "" });
   const httpSignInKey = () => {
@@ -349,6 +351,17 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   onFrameSize={setFrameSize}
                   onPersonPress={props.onLiveViewPress}
                   onPersonLeave={props.onLiveViewLeave}
+                />
+              )}
+            </Show>
+            <Show when={loadFailure()}>
+              {(failure) => (
+                <BrowserLoadFailurePanel
+                  failure={failure()}
+                  loading={props.activeTab?.loading === true}
+                  onReload={() => {
+                    if (props.activeTab) props.onReload(props.activeTab.id);
+                  }}
                 />
               )}
             </Show>

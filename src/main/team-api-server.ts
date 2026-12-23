@@ -12,6 +12,7 @@ import {
   agentAccessRank,
   browserElementNotes,
   browserHttpSignInPrompts,
+  browserLoadFailures,
   type ChatColors,
   canAdministerServer,
   type DirectConversationPage,
@@ -102,6 +103,7 @@ import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protoco
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import { BROWSER_LOAD_FAILURES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-load-failures-v1";
 import { BROWSER_PAGE_STATE_CAPABILITY } from "@openbot/contracts/team-protocol/browser-page-state-v1";
 import {
   BROWSER_PERMISSIONS_CAPABILITY,
@@ -3077,6 +3079,15 @@ export class TeamApiServer {
     );
   }
 
+  #sendBrowserLoadFailures(client: Ws.WebSocket, connection: EventClientState): void {
+    const tabs = browserLoadFailures(this.#options.browser.listTabs());
+    if (client.readyState !== webSockets.WebSocket.OPEN) return;
+    client.send(
+      JSON.stringify(this.#eventFor(connection, { type: "browser-load-failures-changed", tabs })),
+      UNCOMPRESSED_EVENT_SEND,
+    );
+  }
+
   #sendBrowserElementNotes(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = browserElementNotes(this.#options.browser.listTabs());
     if (client.readyState !== webSockets.WebSocket.OPEN) return;
@@ -3124,6 +3135,15 @@ export class TeamApiServer {
       return { ...event, requests: event.requests.filter((request) => !hidden(request.tabId)) };
     }
     if (event.type === "browser-element-notes-changed") {
+      const hidden = this.#hiddenTab(
+        connection,
+        event.tabs.map((tab) => tab.tabId),
+        access,
+      );
+      if (!hidden) return event;
+      return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
+    }
+    if (event.type === "browser-load-failures-changed") {
       const hidden = this.#hiddenTab(
         connection,
         event.tabs.map((tab) => tab.tabId),
@@ -3280,6 +3300,7 @@ export class TeamApiServer {
             const pageStateWasSent = connection.capabilities.has(BROWSER_PAGE_STATE_CAPABILITY);
             const permissionsWereSent = connection.capabilities.has(BROWSER_PERMISSIONS_CAPABILITY);
             const httpSignInWasSent = connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY);
+            const loadFailuresWereSent = connection.capabilities.has(BROWSER_LOAD_FAILURES_CAPABILITY);
             const elementNotesWereSent = connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY);
             const machineAlertsWereSent = connection.capabilities.has(MACHINE_RESOURCES_CAPABILITY);
             const colorsWereSent = connection.capabilities.has(AGENT_COLORS_CAPABILITY);
@@ -3314,6 +3335,8 @@ export class TeamApiServer {
               this.#sendBrowserPermissions(client, connection);
             if (!httpSignInWasSent && connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY))
               this.#sendBrowserHttpSignIn(client, connection);
+            if (!loadFailuresWereSent && connection.capabilities.has(BROWSER_LOAD_FAILURES_CAPABILITY))
+              this.#sendBrowserLoadFailures(client, connection);
             if (!elementNotesWereSent && connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY))
               this.#sendBrowserElementNotes(client, connection);
             if (!colorsWereSent && connection.capabilities.has(AGENT_COLORS_CAPABILITY))
@@ -4783,6 +4806,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "browser-page-state-changed") return BROWSER_PAGE_STATE_CAPABILITY;
   if (event.type === "browser-permissions-changed") return BROWSER_PERMISSIONS_CAPABILITY;
   if (event.type === "browser-http-sign-in-changed") return BROWSER_HTTP_SIGN_IN_CAPABILITY;
+  if (event.type === "browser-load-failures-changed") return BROWSER_LOAD_FAILURES_CAPABILITY;
   if (event.type === "browser-element-notes-changed") return BROWSER_ELEMENT_NOTES_CAPABILITY;
   if (
     event.type === "agent-tasks-changed" ||

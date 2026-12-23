@@ -94,9 +94,11 @@ import {
   hasHistoryEntry,
   type KeepQueueBlocked,
   restoreWebContentsFocus,
+  shownLoadFailure,
   toPublicTab,
 } from "./browser-host-tab";
 import { BrowserHintRequests, sessionBrowserUserAgent } from "./browser-identity";
+import { browserLoadFailure } from "./browser-load-failure";
 import {
   alwaysLocationKey,
   BrowserLocationRequests,
@@ -370,6 +372,7 @@ const PROXY_ERROR_LIST: readonly (readonly [name: string, code: number, failure:
   ["net::ERR_MANDATORY_PROXY_CONFIGURATION_FAILED", -131, "unreachable"],
 ];
 const EMPTY_RESPONSE_ERROR_CODE = -324;
+const SITE_NOT_REACHED_ERROR_CODES: ReadonlySet<number> = new Set([-102, -105, -106, -137]);
 const PROXY_ROUTE = /^(?:PROXY|HTTPS|SOCKS[45]?|QUIC)\s/u;
 const PROXY_ERRORS = new Map(PROXY_ERROR_LIST.map(([name, , failure]) => [name, failure]));
 const PROXY_ERROR_CODES = new Map(PROXY_ERROR_LIST.map(([, code, failure]) => [code, failure]));
@@ -388,6 +391,11 @@ function proxyErrorInText(text: string): BrowserProxyFailure | undefined {
 
 function navigationLoadFailure(failure: BrowserOperationError): BrowserOperationError {
   return isTabClosedDuringNavigation(failure) || isSlowShownPage(failure) ? failure : pageLoadFailure(failure);
+}
+
+function isSiteNotReached(failure: BrowserOperationError): boolean {
+  const code = chromiumErrorCode(String(failure.cause));
+  return code !== undefined && SITE_NOT_REACHED_ERROR_CODES.has(code);
 }
 
 function certificateLoadFailure(failure: BrowserOperationError): BrowserOperationError {
@@ -1172,8 +1180,13 @@ export class BrowserHost {
     );
   }
 
+  #tabShown(tab: BrowserHostTab): boolean {
+    if (this.#activeTabId !== tab.id) return false;
+    return this.#viewShown(tab.view) || (this.#visible && shownLoadFailure(tab) !== undefined);
+  }
+
   #tabWatched(tab: BrowserHostTab): boolean {
-    return (this.#activeTabId === tab.id && this.#viewShown(tab.view)) || tab.viewInvalidations.size > 0;
+    return this.#tabShown(tab) || tab.viewInvalidations.size > 0;
   }
 
   #pageWatched(): boolean {
@@ -1181,7 +1194,7 @@ export class BrowserHost {
   }
 
   #tabInUse(tab: BrowserHostTab): boolean {
-    return (this.#activeTabId === tab.id && this.#viewShown(tab.view)) || this.#tabBusy(tab);
+    return this.#tabShown(tab) || this.#tabBusy(tab);
   }
 
   #tabBusy(tab: BrowserHostTab): boolean {
@@ -1248,6 +1261,7 @@ export class BrowserHost {
       tab.view = next;
       tab.contents = next.webContents;
       tab.engine = engine.forContents(next.webContents);
+      tab.loadFailure = undefined;
       this.#bindTabEvents(tab);
       this.#unmountView(view);
       if (!contents.isDestroyed()) contents.close();
@@ -1649,10 +1663,7 @@ export class BrowserHost {
         Effect.gen({ self: this }, function* () {
           return yield* untilStopped(
             tab,
-            navigateAndWait(tab.contents, () => {
-              tab.contents.reloadIgnoringCache();
-              return true;
-            }),
+            reloadOrOpenSavedCopy(tab, (initiate) => navigateAndWait(tab.contents, initiate)),
           ).pipe(Effect.mapError(navigationLoadFailure));
         }),
       true,
@@ -2844,10 +2855,7 @@ export class BrowserHost {
                   yield* navigateAndWait(tab.contents, () => navigateHistory(tab.contents, action.type));
                   return;
                 case "reload":
-                  yield* navigateAndWait(tab.contents, () => {
-                    tab.contents.reloadIgnoringCache();
-                    return true;
-                  });
+                  yield* reloadOrOpenSavedCopy(tab, (initiate) => navigateAndWait(tab.contents, initiate));
               }
             });
           const dispatchTimeout = Math.max(1, deadline - Date.now());
@@ -3922,10 +3930,7 @@ export class BrowserHost {
               ),
             );
           } else if (direction === "reload") {
-            yield* loadKeepingCommittedPage(() => {
-              tab.contents.reloadIgnoringCache();
-              return true;
-            });
+            yield* reloadOrOpenSavedCopy(tab, loadKeepingCommittedPage);
           } else if (direction) {
             yield* loadKeepingCommittedPage(() => navigateHistory(tab.contents, direction));
           }
@@ -4957,7 +4962,12 @@ export class BrowserHost {
     contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
       if (tab.contents === contents) this.#releaseLeftDocument(tab);
-      if (tab.secret || tab.keptSecrets) return;
+      if (tab.secret || tab.keptSecrets || (tab.openingSavedCopy && tab.loadFailure)) return;
+      const errorPageShown = description !== "";
+      if (errorPageShown && tab.contents === contents) {
+        tab.loadFailure = browserLoadFailure(code, url);
+        this.#hideFailedPage(tab);
+      }
       tab.diagnostics.add({
         kind: "load",
         level: "error",
@@ -5007,6 +5017,7 @@ export class BrowserHost {
       focusPageAtCommit = tab.focusOnCommit === true;
       focusedBeforeCommit = focusPageAtCommit ? null : this.#focusedContentsOutsideTabs();
       tab.focusOnCommit = false;
+      if (shownLoadFailure(tab)) tab.focusOnVisible = false;
     });
     contents.on("did-navigate", () => {
       if (!focusPersonRequestedPage()) restoreFocusAfterCommit();
@@ -5019,6 +5030,10 @@ export class BrowserHost {
       if (this.#locations.navigated(tab.id, locationOrigin(url)) && this.#sharedLocations.delete(tab.id))
         void runCauseEffect(tab.engine.setLocation(null)).catch(() => {});
       tab.documents += 1;
+      if (tab.loadFailure) {
+        tab.loadFailure = undefined;
+        this.#syncAttachedView();
+      }
       this.#releaseScriptedDocument(tab);
       if (tab.secretDocument) {
         tab.secretDocument = false;
@@ -5276,6 +5291,7 @@ export class BrowserHost {
       tab.closing ||
       tab.contents.isDestroyed() ||
       (tab.secret?.submitted && !this.#takeoverTabIds.has(tab.id)) ||
+      shownLoadFailure(tab) !== undefined ||
       !targetWindow ||
       targetWindow.isDestroyed()
     ) {
@@ -5313,6 +5329,13 @@ export class BrowserHost {
       tab.focusOnVisible = false;
       tab.contents.focus();
     }
+  }
+
+  #hideFailedPage(tab: BrowserHostTab): void {
+    const pageFocused = this.#attachedView === tab.view && tab.contents.isFocused();
+    this.#syncAttachedView();
+    const window = this.#target === "picture-in-picture" ? this.#pictureInPictureWindow : this.#window;
+    if (pageFocused && window && !window.isDestroyed()) window.webContents.focus();
   }
 
   #hideAttachedView(): void {
@@ -6121,6 +6144,35 @@ function signInEnded(protection: NonNullable<BrowserHostTab["secret"]>): boolean
 
 function reloadWithGet(tab: BrowserHostTab): Effect.Effect<void, BrowserOperationError> {
   return navigateAndWait(tab.contents, () => tab.contents.loadURL(currentTabUrl(tab), browserLoadOptions()));
+}
+
+function reloadOrOpenSavedCopy(
+  tab: BrowserHostTab,
+  load: (initiate: () => boolean) => Effect.Effect<void, BrowserOperationError>,
+): Effect.Effect<void, BrowserOperationError> {
+  return Effect.suspend(() => {
+    const pageFocused = tab.contents.isFocused();
+    return load(() => {
+      tab.contents.reloadIgnoringCache();
+      return true;
+    }).pipe(
+      Effect.catchIf(isSiteNotReached, (failure) =>
+        load(() => {
+          tab.focusOnCommit = pageFocused;
+          tab.openingSavedCopy = true;
+          tab.contents.reload();
+          return true;
+        }).pipe(
+          Effect.mapError(() => failure),
+          Effect.ensuring(
+            Effect.sync(() => {
+              tab.openingSavedCopy = false;
+            }),
+          ),
+        ),
+      ),
+    );
+  });
 }
 
 function untilStopped(

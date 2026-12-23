@@ -29,6 +29,13 @@ export const messages = {
   "browser.panel.label": "Браузер",
   "browser.empty.title": "Перейдите на страницу",
   "browser.empty.description": "Здесь агент может просматривать сайты во время работы.",
+  "browser.loadFailure.title": "Страница не открылась",
+  "browser.loadFailure.refused":
+    "{host} отклоняет подключение. Возможно, сайт не запущен. Если эту страницу создал агент, попросите его запустить её снова.",
+  "browser.loadFailure.notFound": "Браузер не нашёл {host}. Проверьте, нет ли опечаток в адресе.",
+  "browser.loadFailure.offline": "У браузера нет подключения к интернету. Проверьте подключение и обновите страницу.",
+  "browser.loadFailure.timedOut": "{host} слишком долго не отвечает. Повторите попытку позже.",
+  "browser.loadFailure.other": "Браузеру не удалось загрузить {host}. Обновите страницу или повторите попытку позже.",
   "browser.address.label": "Адресная строка браузера",
   "browser.address.placeholder": "Введите запрос для Google или адрес",
   "browser.tabs.label": "Вкладки в браузере",

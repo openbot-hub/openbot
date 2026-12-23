@@ -46,6 +46,14 @@ export const messages = {
   "mobile.browser.status.noTab": "אין ל-{name} לשונית דפדפן פתוחה.",
   "mobile.browser.status.unsupported": "השרת הזה לא יכול להציג את הדפדפן שלו בטלפון. יש לעדכן בו את OpenBot.",
   "mobile.browser.status.off": "הדפדפן אינו זמין בגרסה הזו של האפליקציה.",
+  "mobile.browser.loadFailure.title": "הדף הזה לא נפתח",
+  "mobile.browser.loadFailure.refused":
+    "{host} דחה את החיבור. ייתכן שהאתר אינו פועל. אם סוכן יצר את הדף הזה, אפשר לבקש ממנו להפעיל אותו שוב.",
+  "mobile.browser.loadFailure.notFound": "הדפדפן לא מצא את {host}. יש לבדוק שאין שגיאות הקלדה בכתובת.",
+  "mobile.browser.loadFailure.offline": "לדפדפן אין חיבור לאינטרנט. יש לבדוק את החיבור ואז לטעון את הדף מחדש.",
+  "mobile.browser.loadFailure.timedOut": "ל-{host} לקח יותר מדי זמן להשיב. אפשר לנסות שוב מאוחר יותר.",
+  "mobile.browser.loadFailure.other":
+    "הדפדפן לא הצליח לטעון את {host}. אפשר לטעון את הדף מחדש או לנסות שוב מאוחר יותר.",
   "mobile.browser.notice.copied": "הועתק לטלפון.",
   "mobile.browser.notice.nothingSelected": "לא נבחר דבר בדף.",
   "mobile.browser.notice.copyFailed": "לא ניתן להעתיק מהדף.",

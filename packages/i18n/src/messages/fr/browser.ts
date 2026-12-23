@@ -29,6 +29,15 @@ export const messages = {
   "browser.panel.label": "Navigateur",
   "browser.empty.title": "Ouvrez une page",
   "browser.empty.description": "L’agent peut naviguer ici pendant qu’il travaille.",
+  "browser.loadFailure.title": "Cette page ne s’est pas ouverte",
+  "browser.loadFailure.refused":
+    "{host} a refusé la connexion. Le site n’est peut-être pas en marche. Si un agent a créé cette page, demandez-lui de la relancer.",
+  "browser.loadFailure.notFound":
+    "Le navigateur n’a pas trouvé {host}. Vérifiez que l’adresse ne contient pas de faute de frappe.",
+  "browser.loadFailure.offline":
+    "Le navigateur n’a pas de connexion à Internet. Vérifiez la connexion, puis rechargez la page.",
+  "browser.loadFailure.timedOut": "{host} a mis trop de temps à répondre. Réessayez plus tard.",
+  "browser.loadFailure.other": "Le navigateur n’a pas pu charger {host}. Rechargez la page ou réessayez plus tard.",
   "browser.address.label": "Adresse du navigateur",
   "browser.address.placeholder": "Recherchez sur Google ou saisissez une URL",
   "browser.tabs.label": "Onglets du navigateur",

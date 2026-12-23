@@ -29,6 +29,13 @@ export const messages = {
   "browser.panel.label": "דפדפן",
   "browser.empty.title": "פתיחת דף",
   "browser.empty.description": "הסוכן יכול לגלוש כאן בזמן שהוא עובד.",
+  "browser.loadFailure.title": "הדף הזה לא נפתח",
+  "browser.loadFailure.refused":
+    "{host} דחה את החיבור. ייתכן שהאתר אינו פועל. אם סוכן יצר את הדף הזה, אפשר לבקש ממנו להפעיל אותו שוב.",
+  "browser.loadFailure.notFound": "הדפדפן לא מצא את {host}. יש לבדוק שאין שגיאות הקלדה בכתובת.",
+  "browser.loadFailure.offline": "לדפדפן אין חיבור לאינטרנט. יש לבדוק את החיבור ואז לטעון את הדף מחדש.",
+  "browser.loadFailure.timedOut": "ל-{host} לקח יותר מדי זמן להשיב. אפשר לנסות שוב מאוחר יותר.",
+  "browser.loadFailure.other": "הדפדפן לא הצליח לטעון את {host}. אפשר לטעון את הדף מחדש או לנסות שוב מאוחר יותר.",
   "browser.address.label": "כתובת הדפדפן",
   "browser.address.placeholder": "חיפוש ב-Google או הזנת URL",
   "browser.tabs.label": "לשוניות הדפדפן",

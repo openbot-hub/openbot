@@ -47,6 +47,15 @@ export const messages = {
   "mobile.browser.status.unsupported":
     "Server ini tidak dapat menampilkan browsernya di ponsel. Perbarui OpenBot di server ini.",
   "mobile.browser.status.off": "Browser tidak tersedia di versi aplikasi ini.",
+  "mobile.browser.loadFailure.title": "Halaman ini tidak terbuka",
+  "mobile.browser.loadFailure.refused":
+    "{host} menolak koneksi. Situs ini mungkin tidak berjalan. Jika agen membuat halaman ini, minta agen untuk menjalankannya lagi.",
+  "mobile.browser.loadFailure.notFound":
+    "Browser tidak dapat menemukan {host}. Periksa apakah ada salah ketik pada alamat.",
+  "mobile.browser.loadFailure.offline":
+    "Browser tidak memiliki koneksi internet. Periksa koneksi, lalu muat ulang halaman.",
+  "mobile.browser.loadFailure.timedOut": "{host} terlalu lama merespons. Coba lagi nanti.",
+  "mobile.browser.loadFailure.other": "Browser tidak dapat memuat {host}. Muat ulang halaman atau coba lagi nanti.",
   "mobile.browser.notice.copied": "Disalin ke ponsel Anda.",
   "mobile.browser.notice.nothingSelected": "Tidak ada yang dipilih di halaman.",
   "mobile.browser.notice.copyFailed": "Gagal menyalin dari halaman.",

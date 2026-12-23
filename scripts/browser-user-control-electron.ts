@@ -52,6 +52,14 @@ const writingPage = `<!doctype html><meta charset="utf-8"><title>Writing</title>
 <input id="subject" aria-label="Subject" style="top:10px"><textarea id="message" aria-label="Message" style="top:60px"></textarea>
 <script>window.presses = 0; addEventListener("mousedown", () => { window.presses += 1; }, true);</script>`;
 
+const OFFLINE_WORKER = `addEventListener("install", (event) => event.waitUntil(caches.open("app").then((cache) => cache.addAll(["/offline", "/offline-moves"])).then(() => skipWaiting())));
+addEventListener("activate", (event) => event.waitUntil(clients.claim()));
+addEventListener("fetch", (event) => event.respondWith(caches.match(event.request).then((saved) => saved ?? fetch(event.request))));`;
+const OFFLINE_PAGE_THAT_MOVES = `<!doctype html><title>Offline app</title>
+<script>if (localStorage.moves) location.replace("/not-saved");</script>`;
+const OFFLINE_PAGE = `<!doctype html><meta charset="utf-8"><title>Offline app</title><p>saved copy</p>
+<script>window.controlled = new Promise((resolve) => { if (navigator.serviceWorker.controller) resolve(true); navigator.serviceWorker.addEventListener("controllerchange", () => resolve(true)); }); navigator.serviceWorker.register("/sw.js");</script>`;
+
 const framesPage = (frameOrigin: string) => `<!doctype html><meta charset="utf-8"><title>Frames</title>
 <style>body{margin:0}</style>
 <div id="host" style="position:absolute;top:10px;left:10px;width:200px;height:30px"></div>
@@ -439,6 +447,154 @@ async function main(): Promise<void> {
     }
 
     {
+      const { tab } = await open();
+      const site = createServer((request, response) => {
+        response.setHeader("Content-Type", "text/html");
+        if (request.url === "/sw.js") {
+          response.setHeader("Content-Type", "text/javascript");
+          return response.end(OFFLINE_WORKER);
+        }
+        if (request.url === "/offline") return response.end(OFFLINE_PAGE);
+        if (request.url === "/offline-moves") return response.end(OFFLINE_PAGE_THAT_MOVES);
+        if (request.url !== "/cut") {
+          response.setHeader("Cache-Control", "max-age=3600");
+          return response.end("<!doctype html><title>Site</title>");
+        }
+        response.setHeader("Content-Length", "100000");
+        response.write("<!doctype html><p>part of the page</p>".padEnd(4000), () => response.destroy());
+      });
+      const sitePort = await listenOnLoopback(site);
+      const siteHost = `127.0.0.1:${sitePort}`;
+      const stopSite = async () => {
+        site.closeAllConnections();
+        await new Promise<void>((resolve) => site.close(() => resolve()));
+      };
+      const refused = { host: siteHost, reason: "refused" };
+      let shownPage: string | undefined;
+      host.setMainPageListener((page) => {
+        shownPage = page?.tabId;
+      });
+      const look = (visible: boolean) =>
+        runCauseEffect(host.setVisible({ visible, target: "main", bounds: { x: 0, y: 0, width: 800, height: 600 } }));
+      const sleepIdleTabs = () => runCauseEffect(host.releaseIdleTabs(new Set()));
+      await runCauseEffect(host.loadUrl(tab.id, `http://${siteHost}/`));
+      await runCauseEffect(host.activate(tab.id));
+      await look(true);
+      assert.equal(shownPage, tab.id, "The open page is not shown.");
+      await stopSite();
+      await assert.rejects(runCauseEffect(host.reload(tab.id)), "The reload of a stopped site did not fail.");
+      assert.deepEqual(listed(tab.id)?.loadFailure, refused);
+      assert.equal(shownPage, undefined, "The blank page covers the reason.");
+      await sleepIdleTabs();
+      assert.deepEqual(listed(tab.id)?.loadFailure, refused, "A failed tab went to sleep while the person looked.");
+      await new Promise<void>((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+      await runCauseEffect(host.reload(tab.id));
+      assert.equal(listed(tab.id)?.loadFailure, undefined, "The load failure stayed after the page opened.");
+      assert.equal(shownPage, tab.id, "The page is not shown again after it opened.");
+      await stopSite();
+      await assert.rejects(runCauseEffect(host.reload(tab.id)));
+      await look(false);
+      const failedPage = webContents.getAllWebContents().find((item) => item.getURL() === `http://${siteHost}/`);
+      assert(failedPage, "Missing the failed page.");
+      const unloaded = new Promise<void>((resolve) => failedPage.once("destroyed", () => resolve()));
+      await sleepIdleTabs();
+      await unloaded;
+      assert.equal(listed(tab.id)?.loadFailure, undefined, "A sleeping tab kept its old load failure.");
+      await new Promise<void>((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+      const reopened = new Promise<void>((resolve) => {
+        const unsubscribe = host.onChanged((tabs) => {
+          const current = tabs.find((item) => item.id === tab.id);
+          if (current?.title !== "Site" || current.loading) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+      await look(true);
+      await reopened;
+      assert.equal(shownPage, tab.id, "The browser view did not load the sleeping tab again.");
+      await look(false);
+      host.setMainPageListener(null);
+      await runCauseEffect(host.loadUrl(tab.id, `http://${siteHost}/offline`));
+      const offlinePage = webContents.getAllWebContents().find((item) => item.getURL().endsWith("/offline"));
+      assert(offlinePage, "Missing the offline app.");
+      await offlinePage.executeJavaScript("window.controlled");
+      await stopSite();
+      await runCauseEffect(host.reload(tab.id));
+      assert.equal(await offlinePage.executeJavaScript("document.body.innerText.trim()"), "saved copy");
+      assert.equal(listed(tab.id)?.loadFailure, undefined, "An offline app that opened has a load failure.");
+      const agentReload = success(await routed(params("navigate", { tabId: tab.id, direction: "reload" }), never));
+      assert.equal(agentReload.success, true, "The agent could not reload an offline app.");
+      assert.equal(await offlinePage.executeJavaScript("document.body.innerText.trim()"), "saved copy");
+      await new Promise<void>((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+      await runCauseEffect(host.loadUrl(tab.id, `http://${siteHost}/not-saved`));
+      await stopSite();
+      await assert.rejects(runCauseEffect(host.reload(tab.id)), /ERR_CONNECTION_REFUSED/u);
+      assert.deepEqual(listed(tab.id)?.loadFailure, refused, "The second try replaced the reason.");
+      await new Promise<void>((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+      await runCauseEffect(host.loadUrl(tab.id, `http://${siteHost}/offline-moves`));
+      await offlinePage.executeJavaScript("localStorage.moves = 1");
+      await stopSite();
+      await runCauseEffect(host.reload(tab.id)).catch(() => undefined);
+      assert.deepEqual(
+        listed(tab.id)?.loadFailure,
+        { host: siteHost, reason: "other" },
+        "A saved copy that moves to a page that cannot open left a blank tab.",
+      );
+      await new Promise<void>((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+      await runCauseEffect(host.loadUrl(tab.id, `http://${siteHost}/cut`)).catch(() => undefined);
+      assert.equal(listed(tab.id)?.loadFailure, undefined, "A page that shows a part of its content has a failure.");
+      await stopSite();
+      await runCauseEffect(host.close(tab.id));
+
+      const separate = hiddenFixtureWindow();
+      host.setPictureInPictureWindow(separate);
+      await runCauseEffect(
+        host.setVisible({
+          visible: true,
+          target: "picture-in-picture",
+          bounds: { x: 0, y: 0, width: 800, height: 600 },
+        }),
+      );
+      const { tab: typedTab, contents: typedPage } = await open();
+      await runCauseEffect(host.activate(typedTab.id));
+      let focusRequests = 0;
+      typedPage.focus = () => {
+        focusRequests += 1;
+      };
+      const typeFailedAddress = () => assert.rejects(runCauseEffect(host.loadUrl(typedTab.id, `http://${siteHost}/`)));
+      const agentLoads = async () =>
+        success(await routed(params("navigate", { tabId: typedTab.id, url: `${origin}/page-${++sequence}` }), never));
+      await typeFailedAddress();
+      await agentLoads();
+      assert.equal(listed(typedTab.id)?.loadFailure, undefined);
+      assert.equal(focusRequests, 0, "An agent load after a failed address took the keyboard.");
+      await typeFailedAddress();
+      await runCauseEffect(host.activate(typedTab.id));
+      await agentLoads();
+      assert.equal(focusRequests, 0, "An agent load after a click on a failed tab took the keyboard.");
+      await typeFailedAddress();
+      await runCauseEffect(host.loadUrl(typedTab.id, `${origin}/page-${++sequence}`));
+      assert(focusRequests > 0, "A page that the person asked for did not get the keyboard.");
+      host.setPictureInPictureWindow(null);
+      separate.destroy();
+      await runCauseEffect(host.close(typedTab.id));
+      recordCases(
+        "agent-load-after-a-failed-page-keeps-the-keyboard",
+        "person-load-after-a-failed-page-gets-the-keyboard",
+        "reload-opens-an-offline-app",
+        "agent-reload-opens-an-offline-app",
+        "failed-second-try-keeps-the-first-reason",
+        "saved-copy-that-moves-to-a-failed-page-shows-why",
+        "stopped-site-sets-load-failure",
+        "failed-page-is-hidden-until-it-opens",
+        "watched-failed-tab-stays-awake",
+        "reload-clears-load-failure",
+        "sleeping-failed-tab-loads-again-on-view",
+        "cut-page-has-no-load-failure",
+      );
+    }
+
+    {
       const emitted: AgentEvent[] = [];
       const refresh = new RemoteEventRefresh({
         request: () => Effect.die(new Error("This fixture makes no request.")),
@@ -492,6 +648,19 @@ async function main(): Promise<void> {
         pageKept?.type === "browser-changed" && pageKept.tabs[0]?.canGoBack === true,
         "A tab change lost the remote page state.",
       );
+      const loadFailure = { host: "remote.test", reason: "refused" as const };
+      await Effect.runPromise(
+        refresh.forward("server-1", {
+          type: "browser-load-failures-changed",
+          tabs: [{ tabId: tab.id, ...loadFailure }],
+        }),
+      );
+      await Effect.runPromise(
+        refresh.forward("server-1", { type: "browser-changed", tabs: [tab], activeTabId: tab.id }),
+      );
+      const failed = emitted.at(-1);
+      assert(failed?.type === "browser-changed", "The remote tab list was not sent.");
+      assert.deepEqual(failed.tabs[0]?.loadFailure, loadFailure, "A tab change lost the remote load failure.");
       refresh.forget("server-1");
       await Effect.runPromise(refresh.forward("server-1", { type: "browser-user-control-changed", tabIds: [tab.id] }));
       assert.equal(emitted.at(-1)?.type, "browser-user-control-changed", "A forgotten server kept its tab list.");
@@ -501,6 +670,7 @@ async function main(): Promise<void> {
         "remote-release-clears-hold",
         "remote-event-merges-page-state",
         "remote-tab-change-keeps-page-state",
+        "remote-tab-change-keeps-load-failure",
         "remote-forget-clears-state",
       );
     }

@@ -12,6 +12,7 @@ import { type AgentVoicesEvent, agentVoicesEvent } from "./agent-voices-v1";
 import { type AgentWaitsInvalidatedEvent, agentWaitsInvalidatedEvent } from "./agent-waits-events-v1";
 import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./browser-element-notes-v1";
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
+import { type BrowserLoadFailuresEvent, browserLoadFailuresEvent } from "./browser-load-failures-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
 import { type BrowserPermissionsEvent, browserPermissionsEvent } from "./browser-permissions-v1";
 import { type BrowserProfilesEvent, browserProfilesEvent } from "./browser-profiles-events-v1";
@@ -85,6 +86,7 @@ export type OptionalTeamEvent =
   | ClientComputerEvent
   | BrowserElementNotesEvent
   | BrowserHttpSignInEvent
+  | BrowserLoadFailuresEvent
   | BrowserPageStateEvent
   | BrowserPermissionsEvent
   | BrowserProfilesEvent
@@ -149,6 +151,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     clientComputerEvent(value) ??
     browserElementNotesEvent(value) ??
     browserHttpSignInEvent(value) ??
+    browserLoadFailuresEvent(value) ??
     browserPageStateEvent(value) ??
     browserPermissionsEvent(value) ??
     browserProfilesEvent(value) ??

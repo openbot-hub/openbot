@@ -53,6 +53,13 @@ export const messages = {
   "mobile.browser.status.noTab": "لا توجد علامة تبويب مفتوحة في متصفح {name}.",
   "mobile.browser.status.unsupported": "لا يستطيع هذا الخادم عرض متصفحه على الهاتف. حدّث OpenBot على هذا الخادم.",
   "mobile.browser.status.off": "المتصفح غير متاح في هذا الإصدار من التطبيق.",
+  "mobile.browser.loadFailure.title": "لم تُفتح هذه الصفحة",
+  "mobile.browser.loadFailure.refused":
+    "رفض {host} الاتصال. ربما لا يعمل الموقع الآن. إذا أنشأ وكيل هذه الصفحة، فاطلب منه تشغيلها مرة أخرى.",
+  "mobile.browser.loadFailure.notFound": "لم يعثر المتصفح على {host}. تحقق من عدم وجود أخطاء في كتابة العنوان.",
+  "mobile.browser.loadFailure.offline": "لا يوجد اتصال بالإنترنت في المتصفح. تحقق من الاتصال، ثم أعد تحميل الصفحة.",
+  "mobile.browser.loadFailure.timedOut": "استغرق {host} وقتًا طويلًا للرد. حاول مرة أخرى لاحقًا.",
+  "mobile.browser.loadFailure.other": "لم يتمكن المتصفح من تحميل {host}. أعد تحميل الصفحة أو حاول مرة أخرى لاحقًا.",
   "mobile.browser.notice.copied": "تم النسخ إلى هاتفك.",
   "mobile.browser.notice.nothingSelected": "لا يوجد تحديد في الصفحة.",
   "mobile.browser.notice.copyFailed": "تعذّر النسخ من الصفحة.",

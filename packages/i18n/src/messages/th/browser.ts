@@ -29,6 +29,13 @@ export const messages = {
   "browser.panel.label": "เบราว์เซอร์",
   "browser.empty.title": "เปิดหน้าเว็บ",
   "browser.empty.description": "เอเจนต์ท่องเว็บที่นี่ได้ขณะทำงาน",
+  "browser.loadFailure.title": "เปิดหน้านี้ไม่ได้",
+  "browser.loadFailure.refused":
+    "{host} ปฏิเสธการเชื่อมต่อ เว็บไซต์อาจไม่ได้ทำงานอยู่ หากเอเจนต์สร้างหน้านี้ ให้ขอให้เอเจนต์เริ่มหน้านี้อีกครั้ง",
+  "browser.loadFailure.notFound": "เบราว์เซอร์ไม่พบ {host} ตรวจสอบว่าพิมพ์ที่อยู่ถูกต้อง",
+  "browser.loadFailure.offline": "เบราว์เซอร์ไม่ได้เชื่อมต่ออินเทอร์เน็ต ตรวจสอบการเชื่อมต่อ แล้วโหลดหน้าเว็บซ้ำ",
+  "browser.loadFailure.timedOut": "{host} ใช้เวลาตอบนานเกินไป ลองอีกครั้งภายหลัง",
+  "browser.loadFailure.other": "เบราว์เซอร์โหลด {host} ไม่ได้ โหลดหน้าเว็บซ้ำ หรือลองอีกครั้งภายหลัง",
   "browser.address.label": "ที่อยู่เบราว์เซอร์",
   "browser.address.placeholder": "ค้นหาด้วย Google หรือป้อน URL",
   "browser.tabs.label": "แท็บเบราว์เซอร์",
