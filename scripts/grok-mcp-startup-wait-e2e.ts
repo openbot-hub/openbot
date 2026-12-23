@@ -55,6 +55,7 @@ interface Report {
   grokVersion?: string;
   cases: CaseReport[];
   handoffs: HandoffReport[];
+  sentAgainAfterLostClient?: number;
   error?: string;
 }
 
@@ -248,6 +249,48 @@ async function runCase(
 }
 
 const chatRequests = () => modelRequests.filter(({ body }) => body.includes("run_terminal_command"));
+
+async function sendAgainAfterLostClient(cli: AgentCliInfo, server: McpServerConfig, workspace: string): Promise<void> {
+  const connect = () => {
+    const client = requireProviderDriver("grok").createClient(cli, 60_000, {
+      ...NO_PROVIDER_CREDENTIALS,
+      mcpServers: () => [server],
+    });
+    clients.push(client);
+    client.start();
+    return client;
+  };
+  mcpDelayMs = 0;
+  const first = connect();
+  const thread = await startThread(first, { cwd: workspace });
+  assert.equal((await runTurn(first, thread, { text: "Hello.", timeoutMs: 60_000 })).status, "completed");
+  await stopClients([first]);
+
+  const text = `Does Notion work? ${randomUUID()}`;
+  const resume = (client: AgentClient) =>
+    runCauseEffect(client.request("thread/resume", { threadId: thread, cwd: workspace }, (value) => value));
+  mcpDelayMs = 8_000;
+  modelRequests.length = 0;
+  const lost = connect();
+  await resume(lost);
+  await runCauseEffect(
+    lost.request(
+      "turn/start",
+      { threadId: thread, input: [{ type: "text", text, text_elements: [] }] },
+      (value) => value,
+    ),
+  );
+  await stopClients([lost]);
+  assert.equal(chatRequests().length, 0, "The message was not sent before the client went away.");
+
+  mcpDelayMs = 0;
+  const next = connect();
+  await resume(next);
+  assert.equal((await runTurn(next, thread, { text, timeoutMs: 60_000 })).status, "completed");
+  report.sentAgainAfterLostClient = (chatRequests()[0]?.body.split(text).length ?? 1) - 1;
+  assert.equal(report.sentAgainAfterLostClient, 1, "A message that the user did not stop is not sent twice.");
+  await stopClients([next]);
+}
 
 async function openApp(userData: string, home: string, server: McpServerConfig) {
   const { AgentService } = await import("../src/backend/agent-service");
@@ -490,6 +533,7 @@ try {
   );
   assert.equal(steered.connectingNoteSent, false, "The first prompt still waits for the server.");
 
+  await sendAgainAfterLostClient(cli, server, workspace);
   process.env.OPENBOT_GROK_PATH = cli.executable;
   await runHandoffCases(root, server);
   report.passed = true;

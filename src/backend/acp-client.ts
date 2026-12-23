@@ -315,7 +315,7 @@ const idleStoppedSessions = new Set<string>();
 
 const unsentPrompts = new Map<
   string,
-  { blocks: ContentBlock[]; handoff: string | undefined; sent: Deferred.Deferred<void> }
+  { blocks: ContentBlock[]; handoff: string | undefined; stopped: boolean; sent: Deferred.Deferred<void> }
 >();
 
 type StoppedSessionPrompts = Pick<AcpThread, "instructionsSent" | "contextUsed" | "promptsSinceInstructions">;
@@ -1499,7 +1499,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   unsentPrompt(sessionId: string): UnsentPrompt | null {
     const unsent = unsentPrompts.get(sessionId);
-    return unsent ? { handoff: unsent.handoff, sent: Deferred.await(unsent.sent) } : null;
+    if (!unsent || (!unsent.stopped && !this.#threads.get(sessionId)?.activeTurn)) return null;
+    return { handoff: unsent.handoff, sent: Deferred.await(unsent.sent) };
   }
 
   #noteMcpStarted(sessionId: string): void {
@@ -3306,12 +3307,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       thread.instructionsSent = thread.developerInstructions;
       thread.promptsSinceInstructions = 1;
     }
-    const unsent = unsentPrompts.get(thread.id);
-    if (!command && (unsent || thread.mcpStartup)) {
-      blocks.unshift(...(unsent?.blocks ?? []));
+    if (!command) {
+      const unsent = unsentPrompts.get(thread.id);
+      const stopped = unsent?.stopped ? unsent : undefined;
+      if (stopped) blocks.unshift(...stopped.blocks);
       unsentPrompts.set(thread.id, {
         blocks,
-        handoff: getString(params, "handoff") ?? unsent?.handoff,
+        handoff: getString(params, "handoff") ?? stopped?.handoff,
+        stopped: false,
         sent: Deferred.makeUnsafe<void>(),
       });
     }
@@ -3522,12 +3525,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     let sentAt = 0;
     try {
-      if (yield* this.#awaitMcpStartup(thread, turn)) {
-        if (thread.activeTurn !== turn || turn.completing) return;
-        if (turn.stopped) return yield* this.#completeTurn(thread, turn, "interrupted", null);
+      const waited = yield* this.#awaitMcpStartup(thread, turn);
+      if (waited && (thread.activeTurn !== turn || turn.completing)) return;
+      const held = unsentPrompts.get(thread.id);
+      const unsent = held?.blocks === prompt ? held : undefined;
+      if (waited && turn.stopped) {
+        if (unsent) unsent.stopped = true;
+        return yield* this.#completeTurn(thread, turn, "interrupted", null);
       }
-      const unsent = unsentPrompts.get(thread.id);
-      if (unsent?.blocks === prompt) {
+      if (unsent) {
         unsentPrompts.delete(thread.id);
         Deferred.doneUnsafe(unsent.sent, Exit.void);
       }
