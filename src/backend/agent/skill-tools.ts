@@ -11,8 +11,9 @@ import type {
 } from "@openbot/contracts/ipc";
 import { GITHUB_SKILL_ID_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { z } from "zod";
+import type { ToolApprovalDecision } from "./attention-registry";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const sourcePath = z.string().min(1).max(INPUT_LIMITS.path);
@@ -45,6 +46,23 @@ export interface LocalSkillListing {
   unreadable: UnreadableLocalSkill[];
 }
 
+export interface LocalSkillEdits {
+  name: string;
+  files: string[];
+  fingerprint: string;
+}
+
+export interface SkillEditsQuestion {
+  agentId: string;
+  name: string;
+  files: readonly string[];
+  replaceWith: number | null;
+}
+
+export type AskAboutSkillEdits = (
+  question: SkillEditsQuestion,
+) => Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
+
 interface SkillToolCaller {
   callerId?: string;
 }
@@ -57,8 +75,9 @@ export interface LocalSkillTools {
     input: LocalSkillRevisionInput & SkillToolCaller,
   ): Effect.Effect<MarketplaceSkillDetail & { archivePath: string }, ToolOperationFailed>;
   install(
-    input: LocalSkillRevisionInput & SkillToolCaller & { agentId: string; revision: number },
+    input: LocalSkillRevisionInput & SkillToolCaller & { agentId: string; revision: number; replaceModified?: boolean },
   ): Effect.Effect<InstalledSkill, ToolOperationFailed>;
+  edits(input: LocalSkillRevisionInput & { agentId: string }): Effect.Effect<LocalSkillEdits, ToolOperationFailed>;
   listInstalled(agentId: string): Effect.Effect<InstalledSkill[], ToolOperationFailed>;
   setEnabled(input: SetEnabledSkillInput): Effect.Effect<InstalledSkill, ToolOperationFailed>;
   uninstall(input: UninstallSkillInput): Effect.Effect<void, ToolOperationFailed>;
@@ -90,7 +109,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "install_local_skill",
     description:
-      "Install a selected local skill revision for yourself or another local agent when the user asks to add or update it. Omit agentId for yourself. Preserves disabled state and refuses to overwrite modified files.",
+      "Install a selected local skill revision for yourself or another local agent when the user asks to add or update it. Omit agentId for yourself. Preserves disabled state. If its files were changed, the owner first approves a card.",
     shape: installLocalSkillSchema.shape,
   },
   {
@@ -102,7 +121,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "uninstall_skill",
     description:
-      "Remove an installed skill from yourself or another local agent when the user asks. Omit agentId for yourself. Get the skillId from read_agent. Refuses to remove a skill whose files were changed; only the user can remove those. Cannot remove a workspace folder skill. The local library keeps the skill.",
+      "Remove an installed skill from yourself or another local agent when the user asks. Omit agentId for yourself. Get the skillId from read_agent. If its files were changed, the owner first approves a card. Cannot remove a workspace folder skill. The local library keeps the skill.",
     shape: uninstallSkillSchema.shape,
   },
 ];
@@ -130,6 +149,46 @@ function skillToolDetail(skill: MarketplaceSkillDetail) {
   };
 }
 
+const skillEditsFailure = (message: string) => new ToolOperationFailed({ cause: new Error(message) });
+
+const withSkillEdits = Effect.fn("SkillTools.withEdits")(function* <A>(input: {
+  api: LocalSkillTools;
+  target: { agentId: string; skillId: string; revision?: number };
+  refusal: string;
+  ask: AskAboutSkillEdits | undefined;
+  run: (discardEdits: boolean) => Effect.Effect<A, ToolOperationFailed>;
+}): Effect.fn.Return<A, ToolOperationFailed> {
+  const { api, target, refusal, ask, run } = input;
+  const first = yield* Effect.result(run(false));
+  if (Result.isSuccess(first)) return first.success;
+  const { cause } = first.failure;
+  if (!(cause instanceof Error) || cause.message !== refusal) return yield* first.failure;
+  if (!ask)
+    return yield* skillEditsFailure(
+      "This skill has local changes, and only the owner can discard them. Do not retry in this turn and do not change the installed files. Tell the user to ask for this in your OpenBot chat, or to open Skills in the agent's settings and select Update or Uninstall there.",
+    );
+  const shown = yield* api.edits(target);
+  if (shown.files.length === 0) return yield* first.failure;
+  const decision = yield* ask({
+    agentId: target.agentId,
+    name: shown.name,
+    files: shown.files,
+    replaceWith: target.revision ?? null,
+  });
+  if (decision === "cancel")
+    return yield* skillEditsFailure("Nobody answered the card, so the installed skill and its local changes stay.");
+  if (decision !== "accept")
+    return yield* skillEditsFailure(
+      "The user selected Keep my edits, so the installed skill and its local changes stay. Do not replace or remove it another way, and do not ask again for this request.",
+    );
+  const current = yield* api.edits(target);
+  if (current.fingerprint !== shown.fingerprint)
+    return yield* skillEditsFailure(
+      "The installed skill changed while the card was open, so nothing was replaced or removed. Call this tool again once: the user then sees a new card.",
+    );
+  return yield* run(true);
+});
+
 export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
   api: LocalSkillTools,
   agentId: string,
@@ -137,6 +196,7 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
   args: unknown,
   targetAgent: (agentId: string | undefined) => string,
   onChanged?: (event: SkillConversationEvent) => void,
+  askAboutEdits?: AskAboutSkillEdits,
 ) {
   switch (tool) {
     case "create_skill": {
@@ -163,7 +223,13 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
     case "install_local_skill": {
       const input = yield* toolStep(() => installLocalSkillSchema.parse(args));
       const target = yield* toolStep(() => targetAgent(input.agentId));
-      const skill = yield* api.install({ ...input, agentId: target, callerId: agentId });
+      const skill = yield* withSkillEdits({
+        api,
+        target: { agentId: target, skillId: input.skillId, revision: input.revision },
+        refusal: sourceText("error.skill.replaceModified"),
+        ask: askAboutEdits,
+        run: (replaceModified) => api.install({ ...input, agentId: target, callerId: agentId, replaceModified }),
+      });
       onChanged?.({
         action: "installed",
         skillId: skill.skillId,
@@ -189,7 +255,13 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       if (!installed.some((skill) => skill.skillId === input.skillId && skill.origin !== "workspace")) {
         return yield* new ToolOperationFailed({ cause: new Error(sourceText("error.skill.notFound")) });
       }
-      yield* api.uninstall({ agentId: target, skillId: input.skillId });
+      yield* withSkillEdits({
+        api,
+        target: { agentId: target, skillId: input.skillId },
+        refusal: sourceText("error.skill.removeModified"),
+        ask: askAboutEdits,
+        run: (removeModified) => api.uninstall({ agentId: target, skillId: input.skillId, removeModified }),
+      });
       return { agentId: target, skillId: input.skillId, removed: true };
     }
     default:

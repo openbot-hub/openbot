@@ -588,7 +588,8 @@ fixture measures the Ask first and Off line, which has the same length as the ge
 the skill (`installedRevision` is not null), so the chat shows one "Revised skill" line. Other agents
 keep their revision until an explicit install. When the installed copy has changes that are not in
 the lock file, the install is refused and the tool error says that the revision was saved and the
-copy was kept; the agent installs it with `install_local_skill` and does not revise again.
+copy was kept; the agent installs it with `install_local_skill`, which asks the owner on a card before
+it discards the changes, and does not revise again.
 
 There is no Undo control. Revisions are never deleted and a revision reaches only the agent that
 made it, so the user asks the agent to undo the change: the guidance tells it to read the revision
