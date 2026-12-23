@@ -948,11 +948,6 @@ export function createWebWorkspaceRuntime(
       localDraftPreviews.delete(id);
     }
   }
-  function finishSentDrafts(ids: string[]): void {
-    removeCompletedDrafts(ids);
-    if (ids.some((id) => localDraftPreviews.has(id)))
-      setTimeout(() => revokeLocalDraftPreviews(ids), SENT_DRAFT_PREVIEW_MS);
-  }
   function trackCompletedDraft(id: string, hostId = lockedHostId): void {
     if (!hostId) return;
     let ids = completedDraftIdsByHost.get(hostId);
@@ -1655,7 +1650,7 @@ export function createWebWorkspaceRuntime(
         if (command.type === "read" && lockedHostId)
           closeWebChatNotifications(lockedHostId, { channelId: command.channelId });
         const channel = await channels.channelCommand(command);
-        if (command.type === "send") finishSentDrafts(command.attachmentDraftIds);
+        if (command.type === "send") removeCompletedDrafts(command.attachmentDraftIds);
         return withChannelPicture(channel);
       },
       async setChannelImage({ channelId, image }) {
@@ -1968,7 +1963,9 @@ export function createWebWorkspaceRuntime(
               ...(clientMessageId ? { clientMessageId } : {}),
             });
       if (!isQueuedMessageReceipt(result)) throw new Error(currentText().t("webClient.error.sendUnconfirmed"));
-      finishSentDrafts(voiceRecordingDraftId ? [...attachmentDraftIds, voiceRecordingDraftId] : attachmentDraftIds);
+      removeCompletedDrafts(
+        voiceRecordingDraftId ? [...attachmentDraftIds, voiceRecordingDraftId] : attachmentDraftIds,
+      );
       return result.deliveries[0]?.id ?? result.messageId;
     },
     stop: (id, turnId) =>
@@ -2476,7 +2473,6 @@ export function createWebWorkspaceRuntime(
   };
 }
 
-const SENT_DRAFT_PREVIEW_MS = 5 * 60_000;
 const WEB_FILE_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 const WEB_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES };
 

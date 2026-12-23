@@ -7,7 +7,7 @@
   joined server, the server must also be on the new version.
 - When you change an app server that an OpenCode agent uses, the old process now stops with the last
   session that uses it. Before, it could run until all sessions of the folder closed.
-- The web client releases the memory of saved files and of sent pictures. Before, it kept them until
+- The web client releases the memory of saved files. Before, it kept them until
   you closed the page.
 - Private browser tabs, sign-in windows and human check windows release their memory when they close.
   Before, each one kept about 1 MB until OpenBot closed.
