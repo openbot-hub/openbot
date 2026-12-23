@@ -4728,12 +4728,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           : null;
       const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
       const message = folderMessage ?? turnMessage;
+      const credentialReplaced = (signInFailed || billing) && this.#holdsReplacedApiKey(runtime);
       const credentialRefusal =
         signInFailed &&
         !turn.accessDenied &&
         !CLAUDE_ACCESS_DENIED.test(String(error)) &&
         runtime.firstPartyApi &&
-        !this.#holdsReplacedApiKey(runtime)
+        !credentialReplaced
           ? this.#credentialRefusal(String(error), folderMessage)
           : null;
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
@@ -4759,6 +4760,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                         ? { causeCode: "content_blocked" }
                         : {}),
           ...(credentialRefusal ? { credentialRefusal } : {}),
+          ...(credentialReplaced ? { credentialReplaced } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
           ...(turn.retrying && turn.retryAttempts > 0 ? { retryAttempts: turn.retryAttempts } : {}),
         },

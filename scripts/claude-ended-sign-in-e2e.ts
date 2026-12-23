@@ -142,7 +142,7 @@ process.stdin.on("data", (chunk) => {
       const answer = () => {
       const missing = served().refused === model ? "There's an issue with the selected model (" + model + "). It may not exist or you may not have access to it." : null;
       const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
-      const refusal = local ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      const refusal = local || (key && key === served().acceptedKey) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
       if (refusal !== null) {
         write({ type: "assistant", error: missing ? "model_not_found" : "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
           message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: refusal }],
@@ -1209,10 +1209,20 @@ async function removedKeyComesBackDuringTurns() {
     await runCauseEffect(service.agents.initialize());
     const busy = await service.create("Busy", "BACK-FIRST");
     const endHeld = await service.startHeldTurn(busy, "HELD-BACK");
+    const other = await service.create("Other", "BACK-OTHER-FIRST");
     await service.keyRoute(apiKeyClear, { provider: "claude" });
+    service.agents.cancelProviderRestart("claude");
+    await runCauseEffect(service.agents.refreshProviders({ automatic: false }));
     const saved = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
     pass("A key can be saved again while the old turn runs", saved.status === 200, saved);
-    await endHeld();
+    const atOnce = await service.send(other, "BACK-OTHER-NEXT");
+    pass(
+      "Another agent uses the key that came back, while the old turn runs",
+      atOnce.status === "completed" && keysOf(atOnce.turns) === "other",
+      atOnce,
+    );
+    const held = await endHeld();
+    pass("The old turn finishes after a remove, a cancelled restart and a save", held.status === "completed", held);
     await waitFor(
       "the default account to use the key again",
       () =>
@@ -1259,6 +1269,28 @@ async function keyAccountChangesDuringTurns() {
       held.status === "completed" && keysOf(held.turns) === "saved" && keysOf(heldNext.turns) === "other",
       { held, heldNext },
     );
+
+    await runCauseEffect(
+      service.agents.updateAgent({
+        agentId: keyed,
+        backupModels: { automatic: true, order: [{ provider: "claude", model: MODEL }] },
+      }),
+    );
+    await service.startHeldTurn(keyed, "HELD-BACKUP");
+    await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+    writeFileSync(servedFile, JSON.stringify({ acceptedKey: KEY }));
+    writeFileSync(refusalFile, KEY_REFUSED);
+    writeFileSync(heldTurnEnd, "");
+    await waitFor("the message to run again", () => turnsWith("HELD-BACKUP").length > 1);
+    const stays = await service.send(other, "KEY-AFTER-BACKUP");
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    pass(
+      "After a refusal of the old key, an agent with a backup model stays on the API key account",
+      keysOf(turnsWith("HELD-BACKUP")) === "other,saved" && keysOf(stays.turns) === "saved",
+      { again: turnsWith("HELD-BACKUP"), stays },
+    );
+    await runCauseEffect(service.agents.updateAgent({ agentId: keyed, backupModels: null }));
 
     endHeld = await service.startHeldTurn(keyed, "HELD-CANCELLED-REMOVAL");
     await service.keyRoute(apiKeyClear, { provider: "claude" });

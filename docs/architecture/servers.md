@@ -2180,9 +2180,10 @@ The host saves, replaces and removes the Claude key also while Claude agents run
 (`ProviderRuntime.#changeKeyDuringTurns`). It holds and stops no turn. A running turn finishes on the old
 key. `ClaudeAgentClient.#wakeForTurn` starts the process of a conversation again before its next turn when
 that process has a replaced key; a conversation with background work waits until the work ends. A refusal of
-a replaced key does not mark the account. A first key, and the removal of a key that the own sign-in uses,
-also restart Claude at the next moment with no Claude turn. The API key account goes after its own turns
-end, and a key that is saved before that keeps it. Other providers still refuse a key change during a turn.
+a replaced key does not mark the account or hold it (`credentialReplaced`). A first key connects the own
+sign-in at once. A first key, and the removal of a key that the own sign-in uses, also restart Claude at the
+next moment with no Claude turn. The API key account goes after its own turns end, and a key that is saved
+before that keeps it. Other providers still refuse a key change during a turn.
 A removed account with a saved key comes back at the next account check. An added account never gets
 the key. An older host saved the key but did not use it, so a client shows the Claude key only when
 the host advertises the capability.

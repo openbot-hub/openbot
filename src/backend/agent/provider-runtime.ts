@@ -3061,7 +3061,10 @@ export class ProviderRuntime implements ProviderPort {
     if (client) this.#clientCredentialSettings.set(client, this.#credentialSettings(provider));
     if (ownUsedKey) this.#forgetUsage(provider);
     if (ownUsedKey && !hasKey) this.#setOwnAccount(provider, null);
-    if (choosesFirstKey && hasKey) yield* this.#clearEndedSignIn(provider);
+    if (choosesFirstKey && hasKey) {
+      yield* this.#clearEndedSignIn(provider);
+      if (client && this.#clients.get(provider) === client) yield* this.#refreshAccount(provider, client);
+    }
     this.#setStatus({});
     if (hasKey ? choosesFirstKey : ownUsedKey) yield* this.#restartWhenIdle(provider, false);
     return this.status();
@@ -3963,7 +3966,9 @@ export class ProviderRuntime implements ProviderPort {
           .request("account/read", { refreshToken: false }, accountReadDecoder(provider), 5_000)
           .pipe(toProviderOperationFailed);
         if (this.#clients.get(provider) !== client) return;
-        const endsWhenIdle = this.#restartsWhenIdle.has(provider) && this.#ownSignedOut.has(provider);
+        const endsWhenIdle =
+          this.#ownSignedOut.has(provider) &&
+          (this.#restartsWhenIdle.has(provider) || this.#hooks.isProviderBusy(provider));
         if (account.account || this.#runsWithoutOwnSignIn(provider) || endsWhenIdle) {
           const value = account.account;
           if (value) yield* providerStep(() => requireProviderDriver(provider).validateAccount(value));

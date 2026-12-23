@@ -656,6 +656,7 @@ interface RunningTurn {
   failureReports: Set<string>;
   lastEventAt: number;
   ownFailureAt: number | null;
+  credentialReplaced?: true;
   unprompted: boolean;
   reports: Map<string, string>;
   continues: readonly string[];
@@ -2629,6 +2630,7 @@ export class TurnLifecycle {
     windowReset: number | null,
     turn: RunningTurn | undefined,
   ) {
+    if (turn?.credentialReplaced) return;
     if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run, false, true);
     else {
       const { resetDelayMs, spent, refused, notOffered, unlicensed, usageLimit } = this.#failureFlags(failover);
@@ -3485,6 +3487,9 @@ export class TurnLifecycle {
           if (causeCode === "stalled" || (isRecord(params) && params.stoppedBy === "openbot"))
             this.#openBotStops.set(errorTurnId, openBotStopOf(params, causeCode));
           if (isRecord(params) && params.freshSession === true) this.#freshSessionTurns.add(errorTurnId);
+          const failedTurn = this.#runningTurns.get(errorTurnId);
+          if (failedTurn && isRecord(params) && params.credentialReplaced === true)
+            failedTurn.credentialReplaced = true;
           if (
             isCodexContextOverflow(source.provider, message, getString(error, "codexErrorInfo")) &&
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))
