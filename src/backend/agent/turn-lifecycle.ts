@@ -2825,6 +2825,7 @@ export class TurnLifecycle {
         const sentAt = starting ? Date.parse(starting.createdAt) : Number.NaN;
         const start = starting ? (this.#deliveryStarts.get(starting.id) ?? null) : null;
         for (const [id, candidate] of this.#deliveryStarts) if (candidate === start) this.#deliveryStarts.delete(id);
+        this.#attention.takeUserDecline(agentId, threadId);
         this.#runningTurns.set(turnId, {
           client: source,
           agentId,
