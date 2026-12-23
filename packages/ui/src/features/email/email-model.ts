@@ -193,7 +193,7 @@ export const EMAIL_FILTER_NAMES = {
 
 export const EMAIL_ERROR_KEYS = {
   auth: "error.email.auth",
-  "app-password": "error.email.appPasswordRefused",
+  "app-password": "error.email.appPassword",
   "oauth-only": "error.email.oauthOnly",
   network: "error.email.network",
   tls: "error.email.tls",

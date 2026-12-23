@@ -153,8 +153,9 @@ Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes 
 (Outlook.com and Microsoft 365, which refuse basic sign-in; the form stops there).
 
 A refused sign-in at an `app-password` provider has the code `app-password`, also when the user name is
-wrong. Clients show `error.email.appPasswordRefused` for that code. The host sends the English of
-`error.email.appPassword` to released clients, so do not change that text.
+wrong. The connect form shows `error.email.appPasswordRefused` for that code, because it has the user
+name field. A saved mailbox shows `error.email.appPassword`. The host sends the English of that text to
+released clients, so do not change it.
 
 ## Connections
 
