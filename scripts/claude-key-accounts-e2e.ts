@@ -132,7 +132,6 @@ function host(credentials: ProviderCredentialStore): ProviderAccountsHost {
         return { client, account: read.account };
       }),
     stopClient: (client) => client.stop().pipe(Effect.ignore),
-    agentClient: () => null,
     agentClients: () => [],
     isAccountBusy: () => false,
     stopAgentClients: () => Effect.void,

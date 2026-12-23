@@ -714,10 +714,6 @@ export class ProviderRuntime implements ProviderPort {
               yield* client.stop().pipe(Effect.ignore);
               yield* this.#hooks.onClientStopped(client).pipe(Effect.ignore);
             }),
-          agentClient: (provider, accountId) =>
-            [...this.#confined.values()].find(
-              (confined) => confined.client.provider === provider && confined.accountId === accountId,
-            )?.client ?? null,
           agentClients: (provider, accountId) =>
             [...this.#confined.values()]
               .filter((confined) => confined.client.provider === provider && confined.accountId === accountId)
@@ -3482,7 +3478,7 @@ export class ProviderRuntime implements ProviderPort {
       confined: own.confinement !== undefined,
       account: own.account !== undefined,
     });
-    if (own.account && this.#providerAccounts) yield* this.#providerAccounts.agentStarted(own.account);
+    if (own.account && this.#providerAccounts) yield* this.#providerAccounts.agentStarted(own.account, client);
     return client;
   }, Effect.uninterruptible);
 

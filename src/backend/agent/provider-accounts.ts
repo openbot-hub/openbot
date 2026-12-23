@@ -157,7 +157,6 @@ export interface ProviderAccountsHost {
     cli: AgentCliInfo,
     accountEnvironment: Readonly<Record<string, string>>,
   ): AgentClient;
-  agentClient(provider: AgentProviderId, accountId: string): AgentClient | null;
   agentClients(provider: AgentProviderId, accountId: string): AgentClient[];
   isAccountBusy(provider: AgentProviderId, accountId: string): boolean;
   stopAgentClients(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
@@ -189,7 +188,6 @@ export class ProviderAccounts {
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
-  readonly #agentModelReads = new Set<string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -965,7 +963,7 @@ export class ProviderAccounts {
     accountId: string,
     model: string,
   ) {
-    const client = this.#host.agentClient(provider, accountId);
+    const client = this.#host.agentClients(provider, accountId)[0];
     if (client)
       return yield* this.#usageGate(accountId).unlessWaiting({
         read: this.#host.readUsage(client, model),
@@ -1014,7 +1012,7 @@ export class ProviderAccounts {
         );
         return { outcome, limit };
       });
-    const running = this.#host.agentClient(provider, accountId);
+    const running = this.#host.agentClients(provider, accountId)[0];
     if (running) return yield* reset(running);
     return yield* Effect.acquireUseRelease(
       this.#host.authenticate(provider, cli, this.environment(account)),
@@ -1162,25 +1160,22 @@ export class ProviderAccounts {
     });
   }
 
-  agentStarted(account: StoredProviderAccount): Effect.Effect<void> {
-    if (!relistsAgentModels(account.provider) || this.#agentModelReads.has(account.id)) return Effect.void;
-    return Effect.suspend(() => {
-      this.#agentModelReads.add(account.id);
-      return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
-        Effect.andThen(this.readAgentModels(account.provider, account.id)),
-        Effect.ensuring(Effect.sync(() => this.#agentModelReads.delete(account.id))),
-        Effect.forkIn(this.#host.scope(), { startImmediately: true }),
-        Effect.asVoid,
-      );
-    });
+  agentStarted(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
+    if (!relistsAgentModels(account.provider)) return Effect.void;
+    return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+      Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
+      Effect.forkIn(this.#host.scope(), { startImmediately: true }),
+      Effect.asVoid,
+    );
   }
 
-  readAgentModels(provider: AgentProviderId, accountId: string): Effect.Effect<void> {
+  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const newest = this.#host.agentClients(provider, accountId).at(-1);
-      if (!newest) return;
-      const models = yield* this.#host.readModels(newest);
-      if (!models?.length || !this.#host.agentClients(provider, accountId).includes(newest)) return;
+      const runs = (client: AgentClient) => this.#host.agentClients(provider, accountId).includes(client);
+      const client = started ?? this.#host.agentClients(provider, accountId).at(-1);
+      if (!client || !runs(client)) return;
+      const models = yield* this.#host.readModels(client);
+      if (!models?.length || !runs(client)) return;
       const known = this.#models.get(accountId) ?? [];
       if (!this.#states.has(accountId) || models.length < known.length || isDeepStrictEqual(known, models)) return;
       this.#modelsRevision += 1;
@@ -1194,7 +1189,7 @@ export class ProviderAccounts {
     account: StoredProviderAccount,
     model: string | undefined,
   ) {
-    const running = this.#host.agentClient(account.provider, account.id);
+    const running = this.#host.agentClients(account.provider, account.id)[0];
     if (running) return yield* this.#storeUsage(account, running, yield* this.#host.readUsage(running, model));
     if (homeSupport(account.provider)?.usageLeavesSession) {
       const kept = this.#usage.get(account.id);

@@ -80,7 +80,7 @@ log({
   tokenAtStart: token !== null && fs.existsSync(token),
 });
 let keyAuthenticated = false;
-const listsAllModels = () =>
+const listsAllModels =
   !fs.existsSync(process.env.FAKE_AGY_FULL_HOMES) ||
   JSON.parse(fs.readFileSync(process.env.FAKE_AGY_FULL_HOMES, "utf8")).includes(home);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
@@ -137,7 +137,7 @@ function handle(message) {
         models: {
           availableModels: [
             { modelId: "gemini-fake", name: "Gemini Fake" },
-            ...(home === process.env.FAKE_AGY_FREE_HOME || !listsAllModels() ? [] : [{ modelId: "gemini-fake-pro", name: "Gemini Fake Pro" }]),
+            ...(home === process.env.FAKE_AGY_FREE_HOME || !listsAllModels ? [] : [{ modelId: "gemini-fake-pro", name: "Gemini Fake Pro" }]),
           ],
           currentModelId: "gemini-fake",
         },
@@ -733,14 +733,18 @@ try {
   const afterShortCheck = ownModels(unread.id);
   await writeFile(fullHomes, JSON.stringify([store.home(unread)]));
   await rm(log, { force: true });
-  for (const stored of [unread, readAccount]) {
+  const startAgent = async (name: string, accountId: string) => {
     const worker = await runCauseEffect(
-      agents.createAgent({ name: stored.id, description: "", avatarSeed: stored.id, avatarHue: null }),
+      agents.createAgent({ name, description: "", avatarSeed: name, avatarHue: null }),
     );
     await runCauseEffect(
-      runtime.ensureAgentClient({ ...worker, provider: "antigravity" as const, providerAccountId: stored.id }),
+      accountsRuntime.ensureAgentClient({ ...worker, provider: "antigravity" as const, providerAccountId: accountId }),
     );
-  }
+  };
+  await startAgent("full-list", unread.id);
+  await writeFile(fullHomes, "[]");
+  await startAgent("newer-short-list", unread.id);
+  await startAgent("short-list", readAccount.id);
   const eventsIn = async (home: string, event: string) =>
     (await entries()).filter((entry) => entry.home === home && entry.event === event).length;
   const readsAtStart = await eventsIn(store.home(readAccount), "session/new");
@@ -755,7 +759,11 @@ try {
     afterShortAgentStart: ownModels(readAccount.id),
   };
   assert.deepEqual(report.agentModels.afterShortCheck, [], "the account check found no model of its own");
-  assert.deepEqual(report.agentModels.afterAgentStart, ["gemini-fake-pro"], "the agent process adds the model");
+  assert.deepEqual(
+    report.agentModels.afterAgentStart,
+    ["gemini-fake-pro"],
+    "the agent process adds the model, also when a newer one lists less",
+  );
   assert.deepEqual(report.agentModels.afterShortAgentStart, ["gemini-fake-pro"], "a short list removes no model");
 
   report.firstAccountTokens = {
