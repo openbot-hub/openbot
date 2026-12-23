@@ -4702,7 +4702,8 @@ export class TurnLifecycle {
           resumed.continuations,
         );
         releaseTaskQueue();
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
+        if (!running?.credentialReplaced)
+          yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -4724,7 +4725,8 @@ export class TurnLifecycle {
         const waiting = deliveries.filter((delivery) => !answered.has(delivery));
         const resume = continuing ? yield* continuedWork : undefined;
         yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, waiting, resume, running?.failureReports);
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
+        if (!running?.credentialReplaced)
+          yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -4784,9 +4786,10 @@ export class TurnLifecycle {
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
       else if (compactionFailure && status === "failed" && !failover)
         this.#showFailoverError(agentId, threadId, compactionFailure);
-      if (limited)
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
-      else if (status === "completed")
+      if (limited) {
+        if (!running?.credentialReplaced)
+          yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
+      } else if (status === "completed")
         yield* this.#usageLimits.completed(
           agentId,
           model,

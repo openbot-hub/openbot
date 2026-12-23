@@ -73,6 +73,7 @@ import {
   isMcpSignInDiagnostic,
   isPlanLimitDiagnostic,
   isSpentBalanceDiagnostic,
+  isUsageLimitDiagnostic,
 } from "./agent/provider-diagnostics";
 import { unlistedClaudeOpus } from "./agent/provider-models";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
@@ -4743,7 +4744,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           : null;
       const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
       const message = folderMessage ?? turnMessage;
-      credentialReplaced = (signInFailed || billing) && this.#holdsReplacedApiKey(runtime);
+      const accountRefused =
+        signInFailed ||
+        billing ||
+        turn.balanceSpent ||
+        turn.usageLimit !== null ||
+        turn.modelNotFound ||
+        CLAUDE_PAYMENT_REQUIRED.test(String(error)) ||
+        isUsageLimitDiagnostic(String(error));
+      credentialReplaced = accountRefused && this.#holdsReplacedApiKey(runtime);
       const credentialRefusal =
         signInFailed &&
         !turn.accessDenied &&

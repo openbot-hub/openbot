@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  type AgentBackupModels,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
@@ -142,9 +143,9 @@ process.stdin.on("data", (chunk) => {
       const answer = () => {
       const missing = served().refused === model ? "There's an issue with the selected model (" + model + "). It may not exist or you may not have access to it." : null;
       const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
-      const refusal = local || (key && key === served().acceptedKey) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      const refusal = local || (key && key === served().acceptedKey) || (served().refusedKey && key !== served().refusedKey) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
       if (refusal !== null) {
-        write({ type: "assistant", error: missing ? "model_not_found" : "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+        write({ type: "assistant", error: missing ? "model_not_found" : served().refusalError ?? "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
           message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: refusal }],
             stop_reason: "stop_sequence", stop_sequence: "", usage: { input_tokens: 0, output_tokens: 0 } } });
         write({ type: "result", subtype: "success", is_error: true, result: refusal, session_id: sessionId, uuid: randomUUID(),
@@ -1359,6 +1360,46 @@ async function keyAccountChangesDuringTurns() {
       { again: turnsWith("HELD-BACKUP"), notes: turnsWith(LOST_WORK_NOTE).slice(lostNotes), stays },
     );
     await runCauseEffect(service.agents.updateAgent({ agentId: keyed, backupModels: null }));
+
+    const backupModels: AgentBackupModels = { automatic: true, order: [{ provider: "claude", model: MODEL }] };
+    for (const agentId of [keyed, other]) await runCauseEffect(service.agents.updateAgent({ agentId, backupModels }));
+    const cases = [
+      ["PAYMENT", "unknown", "API Error: 402 This key cannot pay for the request."],
+      [
+        "SPEND-CAP",
+        "rate_limit",
+        "API Error: 429 You have reached your specified API usage limits. Contact your admin.",
+      ],
+      ["LOW-CREDIT", "billing_error", "Credit balance is too low"],
+      ["TIMED-LIMIT", "rate_limit", "You've hit your session limit · resets 5pm (UTC)"],
+      [
+        "MODEL",
+        "model_not_found",
+        `There's an issue with the selected model (${MODEL}). It may not exist or you may not have access to it.`,
+      ],
+    ] as const;
+    for (const [name, refusalError, text] of cases) {
+      const oldKey = await service.keyRoute(apiKeySet, { provider: "claude", key: NEW_KEY });
+      endHeld = await service.startHeldTurn(keyed, `HELD-${name}`);
+      const newKey = await service.keyRoute(apiKeySet, { provider: "claude", key: KEY });
+      writeFileSync(servedFile, JSON.stringify({ refusedKey: NEW_KEY, refusalError }));
+      writeFileSync(refusalFile, text);
+      const ended = await endHeld();
+      const after = await service.send(other, `KEY-AFTER-${name}`);
+      await rm(refusalFile, { force: true });
+      await rm(servedFile, { force: true });
+      pass(
+        `An old key that fails with ${name} does not move another agent off the new key`,
+        oldKey.status === 200 &&
+          newKey.status === 200 &&
+          turnsWith(`HELD-${name}`)[0]?.key === "other" &&
+          after.status === "completed" &&
+          keysOf(after.turns) === "saved",
+        { ended, held: turnsWith(`HELD-${name}`), after },
+      );
+    }
+    for (const agentId of [keyed, other])
+      await runCauseEffect(service.agents.updateAgent({ agentId, backupModels: null }));
 
     endHeld = await service.startHeldTurn(keyed, "HELD-CANCELLED-REMOVAL");
     await service.keyRoute(apiKeyClear, { provider: "claude" });
