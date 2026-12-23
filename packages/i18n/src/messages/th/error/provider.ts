@@ -324,8 +324,7 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} หยุดโดยไม่มีคำตอบ ส่งข้อความอีกครั้ง",
   "error.provider.channelNoAnswer":
     "{provider} จบรอบโดยไม่มีคำตอบ ในช่อง ให้คลิก “ทำต่อ” เพื่อรันงานอีกครั้ง หรือ “มอบหมายใหม่” เพื่อส่งให้สมาชิกคนอื่น",
-  "error.provider.channelStepsWithoutAnswer":
-    "{provider} ทำไปบางขั้นตอนแต่ไม่ได้ตอบ ในช่อง ให้คลิก “ดำเนินการต่อ” เพื่อรันงานอีกครั้ง ซึ่งอาจทำขั้นตอนเหล่านี้ซ้ำ หรือ “มอบหมายใหม่” เพื่อส่งให้สมาชิกคนอื่น",
+  "error.provider.channelStepsWithoutAnswer": "{provider} ทำไปบางขั้นตอนแต่ไม่ได้ตอบ การคลิก “ดำเนินการต่อ” อาจทำขั้นตอนเหล่านี้ซ้ำ",
   "error.provider.acpProcessStopped": "{provider} หยุดก่อนที่จะตอบ ส่งข้อความอีกครั้ง",
   "error.provider.acpProcessStoppedWithOutput": "{provider} หยุดก่อนที่จะตอบ ส่งข้อความอีกครั้ง เขียนว่า: {detail}",
   "error.provider.lowMemoryStopped":

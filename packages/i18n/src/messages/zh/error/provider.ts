@@ -319,7 +319,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} 结束本轮对话时没有给出回答。请在频道中点击“继续”再次运行任务，或点击“重新分配”将它交给其他成员。",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} 执行了一些步骤，但没有给出回答。请在频道中点击“继续”再次运行任务（可能会重复这些步骤），或点击“重新分配”将它交给其他成员。",
+    "{provider} 执行了一些步骤，但没有给出回答。点击“继续”可能会重复这些步骤。",
   "error.provider.acpProcessStopped": "{provider} 在回答前停止了。请重新发送消息。",
   "error.provider.acpProcessStoppedWithOutput": "{provider} 在回答前停止了。请重新发送消息。它输出了：{detail}",
   "error.provider.lowMemoryStopped":

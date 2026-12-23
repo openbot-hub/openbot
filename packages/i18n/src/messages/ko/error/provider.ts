@@ -363,7 +363,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나(이 단계들이 반복될 수 있어요), '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
+    "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. '계속'을 누르면 이 단계들이 반복될 수 있어요.",
   "error.provider.acpProcessStopped": "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요. 출력: {detail}",

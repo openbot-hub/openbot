@@ -370,7 +370,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} encerrou o turno sem resposta. No canal, clique em Continuar para executar a tarefa novamente, ou em Reatribuir para passá-la a outro membro.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} executou alguns passos, mas não respondeu. No canal, clique em Continuar para executar a tarefa novamente, o que pode repetir esses passos, ou em Atribuir de novo para passá-la a outro membro.",
+    "{provider} executou alguns passos, mas não respondeu. Com Continuar, esses passos podem se repetir.",
   "error.provider.acpProcessStopped": "{provider} parou antes de responder. Envie a mensagem novamente.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} parou antes de responder. Envie a mensagem novamente. Escreveu: {detail}",

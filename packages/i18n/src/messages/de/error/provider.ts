@@ -376,7 +376,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} hat den Durchlauf ohne Antwort beendet. Klicke im Kanal auf „Weiter“, um die Aufgabe erneut auszuführen, oder auf „Neu zuweisen“, um sie einem anderen Mitglied zu geben.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} hat einige Schritte ausgeführt, aber nicht geantwortet. Klicke im Kanal auf „Weiter“, um die Aufgabe erneut auszuführen (dabei können sich diese Schritte wiederholen), oder auf „Neu zuweisen“, um sie einem anderen Mitglied zu geben.",
+    "{provider} hat einige Schritte ausgeführt, aber nicht geantwortet. „Weiter“ kann diese Schritte wiederholen.",
   "error.provider.acpProcessStopped": "{provider} wurde vor der Antwort beendet. Sende die Nachricht erneut.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} wurde vor der Antwort beendet. Sende die Nachricht erneut. Ausgabe: {detail}",

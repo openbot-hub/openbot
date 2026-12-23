@@ -366,7 +366,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} mengakhiri giliran tanpa jawaban. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi atau Alihkan untuk memberikannya kepada anggota lain.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi, yang dapat mengulangi langkah-langkah ini, atau Alihkan untuk memberikannya kepada anggota lain.",
+    "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Lanjutkan dapat mengulangi langkah-langkah ini.",
   "error.provider.acpProcessStopped": "{provider} berhenti sebelum menjawab. Kirim ulang pesan.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} berhenti sebelum menjawab. Kirim ulang pesan. Pesan penyedia: {detail}",

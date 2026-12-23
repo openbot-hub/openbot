@@ -382,7 +382,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} a terminé le tour sans réponse. Dans le canal, cliquez sur Continuer pour relancer la tâche, ou sur Réattribuer pour la confier à un autre membre.",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} a effectué quelques étapes, mais n'a pas répondu. Dans le canal, cliquez sur Continuer pour relancer la tâche, ce qui peut répéter ces étapes, ou sur Réattribuer pour la confier à un autre membre.",
+    "{provider} a effectué quelques étapes, mais n'a pas répondu. Avec Continuer, ces étapes peuvent se répéter.",
   "error.provider.acpProcessStopped": "{provider} s’est arrêté avant de répondre. Renvoyez le message.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} s’est arrêté avant de répondre. Renvoyez le message. Il a écrit : {detail}",

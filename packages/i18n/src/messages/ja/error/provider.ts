@@ -375,7 +375,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} が回答なしでターンを終了しました。チャンネルで「続行」をクリックするとタスクをもう一度実行し、「再割り当て」をクリックすると別のメンバーに渡します。",
   "error.provider.channelStepsWithoutAnswer":
-    "{provider} はいくつかのステップを実行しましたが、回答しませんでした。チャンネルで「続行」をクリックするとタスクをもう一度実行し（これらのステップが繰り返されることがあります）、「再割り当て」をクリックすると別のメンバーに渡します。",
+    "{provider} はいくつかのステップを実行しましたが、回答しませんでした。「続行」をクリックすると、これらのステップが繰り返されることがあります。",
   "error.provider.acpProcessStopped": "{provider} が回答する前に停止しました。メッセージをもう一度送信してください。",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} が回答する前に停止しました。メッセージをもう一度送信してください。出力: {detail}",
