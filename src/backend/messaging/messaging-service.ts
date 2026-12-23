@@ -3154,6 +3154,8 @@ const TELEGRAM_KNOWN_REFUSALS: Record<TelegramKnownRefusal, string> = {
     "Telegram refused this call: the group became a supergroup and got a new id, so this connection does not reach it. Call openbot.messaging_list_places without connection. When the list has another connection for this group, post there. When it has none, tell the user to open Marketplace > Apps > Telegram, and to link the group again with Link a chat.",
   no_topic:
     "Telegram refused this call: this chat has no forum topic with the id in replyTo. The connection and place ids are not the cause. Use the id of a topic that exists, or leave replyTo out to post outside a topic.",
+  not_linked:
+    "This Telegram chat is not linked to this OpenBot server now. Another OpenBot server of the user may answer there. The connection and place ids are not the cause. Tell the user to open Marketplace, then Apps, then Telegram, and to select Reconnect for this chat if this server must post there.",
 };
 
 function uploadSkipText(skip: MessagingUploadSkip): string {
@@ -3172,6 +3174,7 @@ function uploadSkipText(skip: MessagingUploadSkip): string {
       return "WhatsApp did not answer when OpenBot asked where to deliver this file, so the file was not sent. You can post the file again in a few minutes.";
     case "chat_moved":
     case "no_topic":
+    case "not_linked":
       return TELEGRAM_KNOWN_REFUSALS[skip.reason];
     case "refused":
       return `The platform refused it: ${skip.code}.`;
