@@ -98,6 +98,7 @@ interface DriverSession {
 interface UsedSession extends DriverSession {
   lastCallAt: number | null;
   action: ObservedAction | null;
+  pointer: ObservedPointer | null;
 }
 
 interface AgentTap {
@@ -134,7 +135,7 @@ function revivalKey({ connectionId, label }: DriverSession): string {
 
 function useSession(agent: AgentTap, session: DriverSession): UsedSession {
   const key = driverSessionKey(session);
-  const used = agent.sessions.get(key) ?? { ...session, lastCallAt: null, action: null };
+  const used = agent.sessions.get(key) ?? { ...session, lastCallAt: null, action: null, pointer: null };
   agent.sessions.set(key, used);
   return used;
 }
@@ -811,7 +812,12 @@ export class CuaDriverActionTap {
   readonly #typingWaiters: TypingWaiter[] = [];
   readonly #snapshots = new Map<string, ElementSnapshot>();
   readonly #elementReads = new CuaDriverDaemonClient(() => this.#upstream, ELEMENT_READ_SESSION_ID);
-  #elementWanted: { agent: AgentTap | null; element: ElementTarget; snapshot: ElementSnapshot } | null = null;
+  #elementWanted: {
+    agent: AgentTap | null;
+    session: DriverSession | null;
+    element: ElementTarget;
+    snapshot: ElementSnapshot;
+  } | null = null;
   #elementReading = false;
   readonly #appReads = new CuaDriverDaemonClient(() => this.#upstream, APP_READ_SESSION_ID);
   readonly #checksLaunches: boolean;
@@ -963,6 +969,7 @@ export class CuaDriverActionTap {
     for (const session of agent.sessions.values()) {
       session.lastCallAt = null;
       session.action = null;
+      session.pointer = null;
     }
     agent.lastCallAt = null;
     agent.action = null;
@@ -1091,6 +1098,7 @@ export class CuaDriverActionTap {
       const used = useSession(agent, request.session);
       used.lastCallAt = at;
       used.action = request.action ?? used.action;
+      if (request.pointer) used.pointer = request.pointer === "unplaced" ? null : request.pointer;
     }
     if (request.action) {
       agent.action = request.action;
@@ -1108,7 +1116,7 @@ export class CuaDriverActionTap {
     if (other) {
       agent.lastCallAt = other.lastCallAt;
       agent.action = other.action;
-      agent.pointer = null;
+      agent.pointer = other.pointer;
     } else this.#forgetActivity(agent);
     this.#announceSessions();
   }
@@ -1249,7 +1257,7 @@ export class CuaDriverActionTap {
       answers.expect(list ? "list" : call);
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
-      if (element) this.#placeOnElement(agent, element);
+      if (element) this.#placeOnElement(agent, session, element);
       if (tool !== null && agent) {
         if (!SESSION_TOOLS.has(tool)) this.#noteAgentCall(agent, { ...request, action }, at);
       } else if (action || pointer) {
@@ -1406,10 +1414,10 @@ export class CuaDriverActionTap {
     return { tool: element.tool, pid: snapshot.pid, windowId: snapshot.windowId, at: element.at };
   }
 
-  #placeOnElement(agent: AgentTap | null, element: ElementTarget): void {
+  #placeOnElement(agent: AgentTap | null, session: DriverSession | null, element: ElementTarget): void {
     const snapshot = this.#snapshots.get(snapshotKey(element.sessionId, element.snapshotId));
     if (!snapshot) return;
-    this.#elementWanted = { agent, element, snapshot };
+    this.#elementWanted = { agent, session, element, snapshot };
     if (!this.#elementReading) this.#readNextElement();
   }
 
@@ -1418,7 +1426,7 @@ export class CuaDriverActionTap {
     this.#elementWanted = null;
     if (!wanted || !this.#upstream) return;
     this.#elementReading = true;
-    const { agent, element, snapshot } = wanted;
+    const { agent, session, element, snapshot } = wanted;
     Effect.runFork(
       this.#elementReads.elementFrame(snapshot, element.row).pipe(
         Effect.match({
@@ -1426,7 +1434,7 @@ export class CuaDriverActionTap {
             this.#logger.debug("Computer Use tap did not read an element frame", { error: toLogValue(failure.cause) }),
           onSuccess: (found) => {
             if (found && roleMatches(snapshot, element.row, found))
-              this.#pointAtElement(agent, element, snapshot, found);
+              this.#pointAtElement(agent, session, element, snapshot, found);
           },
         }),
         Effect.ensuring(
@@ -1441,6 +1449,7 @@ export class CuaDriverActionTap {
 
   #pointAtElement(
     agent: AgentTap | null,
+    session: DriverSession | null,
     element: ElementTarget,
     snapshot: ElementSnapshot,
     found: ElementFrame,
@@ -1456,6 +1465,9 @@ export class CuaDriverActionTap {
       at: element.at,
     };
     if (agent) {
+      const used = session ? agent.sessions.get(driverSessionKey(session)) : undefined;
+      if (session && !used) return;
+      if (used && !(used.pointer && used.pointer.at > element.at)) used.pointer = pointer;
       if (agent.lastCallAt === null || (agent.pointer && agent.pointer.at > element.at)) return;
       agent.pointer = pointer;
     }
