@@ -2370,7 +2370,10 @@ async function run() {
             ),
           );
           assert.equal(oversize.success, false, oversize.contentItems[0]?.text);
-          assert.match(oversize.contentItems[0]?.text ?? "", /archive\.zip is larger than 64 MB, the WhatsApp limit/);
+          assert.match(
+            oversize.contentItems[0]?.text ?? "",
+            /archive\.zip: It is larger than 64 MB, the limit for one file/,
+          );
           assert.equal(toGroup(from).length, 0, "A part of a post with a file over the limit was sent.");
 
           phone.refused.set(GROUP, "463");

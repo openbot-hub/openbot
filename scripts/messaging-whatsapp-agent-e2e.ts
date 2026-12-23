@@ -558,7 +558,7 @@ try {
         { name: "archive.zip", path, mimeType: "application/zip" },
       ]);
       assert.equal(result.success, false, result.text);
-      assert.match(result.text, /archive\.zip is larger than 16 MB, the WhatsApp limit/);
+      assert.match(result.text, /archive\.zip: It is larger than 16 MB, the limit for one file/);
       assert.equal(platform.sent.length, sent, "A part of the post was sent.");
       return { error: result.text };
     });

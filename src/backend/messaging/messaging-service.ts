@@ -73,7 +73,6 @@ import {
   type MessagingStopReason,
   type MessagingTelegramSend,
   type MessagingThreads,
-  PLATFORM_NAMES,
   TELEGRAM_LINKED_CHATS,
 } from "./messaging-threads";
 import {
@@ -2050,16 +2049,11 @@ export class MessagingService {
         failure: "refused" as const,
       };
     const oversize = yield* filesOverLimit(live.adapter, files);
-    if (oversize.length) {
-      const platform = PLATFORM_NAMES[live.record.platform];
-      const named = oversize.map(
-        ({ name, limit }) => `${name} is larger than ${limit / 1024 / 1024} MB, the ${platform} limit for this file`,
-      );
+    if (oversize.length)
       return {
-        error: `Nothing was posted: ${named.join("; ")}. Make the file smaller or split it, or post a link to it.`,
+        error: `Nothing was posted. ${oversize.map(({ name, skip }) => `${name}: ${uploadSkipText(skip)}`).join(" ")} Make the file smaller or split it, or post a link to it.`,
         failure: "refused" as const,
       };
-    }
     const guildId = live.record.platform === "discord" ? live.identity.workspaceId : null;
     const text = redactPostText(markdown);
     const botUserId = live.identity.botUserId;
@@ -3029,7 +3023,7 @@ interface PostFileUpload {
 }
 
 const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
-  const oversize: { name: string; limit: number }[] = [];
+  const oversize: SkippedUpload[] = [];
   for (const file of files) {
     const limit = adapter.fileBytesLimit?.(file) ?? ATTACHMENT_LIMITS.fileBytes;
     const size = yield* Effect.promise(() =>
@@ -3038,7 +3032,7 @@ const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, f
         () => 0,
       ),
     );
-    if (size > limit) oversize.push({ name: file.name, limit });
+    if (size > limit) oversize.push({ name: file.name, skip: { reason: "too_large", limitBytes: limit } });
   }
   return oversize;
 });
