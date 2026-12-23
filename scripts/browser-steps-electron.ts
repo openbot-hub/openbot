@@ -727,6 +727,14 @@ async function main(): Promise<void> {
       ),
       "The script on a loading page did not say that the page still loads.",
     );
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/pending-script`, timeoutMs: 1_000 });
+    const moving = await call("evaluate", {
+      tabId: settleTab.id,
+      expression: '(setTimeout(() => (location.href = "/slow-instances"), 1500), document.title)',
+    });
+    assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${text(moving)}`);
+    const moved = JSON.parse(text(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })));
+    assert.equal(moved, "/slow-instances", "The wait for a loading page stopped the navigation that the page started.");
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
     const leaving = await call("evaluate", {
       tabId: settleTab.id,
@@ -745,6 +753,7 @@ async function main(): Promise<void> {
       "evaluate-returns-value-while-page-loads",
       "evaluate-keeps-page-loading",
       "evaluate-waits-once-per-loading-document",
+      "evaluate-keeps-navigation-started-while-loading",
       "evaluate-stops-uncommitted-navigation",
       "script-evaluate-while-page-loads",
     );

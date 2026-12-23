@@ -3721,17 +3721,21 @@ export class BrowserCdpEngine {
   ): Effect.Effect<void, BrowserOperationError> {
     return Effect.gen({ self: this }, function* () {
       if (this.#documentReady() || this.#readyWaitTimedOutDocument === this.#documentGeneration) return;
-      const documentGeneration = this.#documentGeneration;
-      yield* waitForDocumentSignal(
-        this.#contents,
-        Math.max(1, deadline - Date.now()),
-        () => this.#committedDocument === this.#documentGeneration || this.#documentReady(),
-      );
-      const limit = Math.min(deadline - Date.now(), committedDocumentLimitMs);
-      const ready = yield* waitForDocumentSignal(this.#contents, Math.max(1, limit), () => this.#documentReady());
-      if (ready) return;
-      this.#readyWaitTimedOutDocument = documentGeneration;
-      yield* this.#waitForLoadingKeepingCommittedDocument(1);
+      while (true) {
+        yield* waitForDocumentSignal(
+          this.#contents,
+          Math.max(1, deadline - Date.now()),
+          () => this.#committedDocument === this.#documentGeneration || this.#documentReady(),
+        );
+        const documentGeneration = this.#documentGeneration;
+        const limit = Math.min(deadline - Date.now(), committedDocumentLimitMs);
+        const ready = yield* waitForDocumentSignal(this.#contents, Math.max(1, limit), () => this.#documentReady());
+        if (ready) return;
+        if (documentGeneration !== this.#documentGeneration && Date.now() < deadline) continue;
+        this.#readyWaitTimedOutDocument = documentGeneration;
+        yield* this.#waitForLoadingKeepingCommittedDocument(1);
+        return;
+      }
     });
   }
 
