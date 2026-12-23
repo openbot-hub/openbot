@@ -1,13 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Effect, Semaphore } from "effect";
+import { isDamagedDatabaseCode } from "./database-check-worker";
 import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 
 export type FindDamagedIndexes = (databasePath: string) => Effect.Effect<readonly string[] | null>;
 
+const SQLITE_CONSTRAINT = 19;
+
 export interface IndexRepairResult {
   repaired: boolean;
+  final: boolean;
   earlier: boolean;
   indexes: readonly string[];
   durationMs: number;
@@ -39,25 +43,39 @@ export class IndexRepair {
   #findAndRebuild(): Effect.Effect<IndexRepairResult> {
     return (this.#findDamagedIndexes?.(this.#core.path) ?? Effect.succeed(null)).pipe(
       Effect.map((indexes) => {
-        const result = this.#rebuild(indexes ?? []);
-        if (indexes !== null) this.#result = { ...result, earlier: true };
+        const result: IndexRepairResult = indexes
+          ? this.#rebuild(indexes)
+          : { repaired: false, final: false, earlier: false, indexes: [], durationMs: 0 };
+        if (result.final) this.#result = { ...result, earlier: true };
         return result;
       }),
     );
   }
 
   #rebuild(indexes: readonly string[]): IndexRepairResult {
-    if (indexes.length === 0) return { repaired: false, earlier: false, indexes, durationMs: 0 };
+    if (indexes.length === 0) return { repaired: false, final: true, earlier: false, indexes, durationMs: 0 };
     const startedAt = performance.now();
     const elapsed = () => Math.round(performance.now() - startedAt);
     try {
       const db = this.#core.connection;
       withTransaction(db, () => rebuildIndexes(db, indexes));
-      return { repaired: true, earlier: false, indexes, durationMs: elapsed() };
+      return { repaired: true, final: true, earlier: false, indexes, durationMs: elapsed() };
     } catch (failure) {
-      return { repaired: false, earlier: false, indexes, durationMs: elapsed(), failure };
+      return {
+        repaired: false,
+        final: !isTemporaryFailure(failure),
+        earlier: false,
+        indexes,
+        durationMs: elapsed(),
+        failure,
+      };
     }
   }
+}
+
+function isTemporaryFailure(failure: unknown): boolean {
+  if (!(failure instanceof Error) || !("errcode" in failure) || typeof failure.errcode !== "number") return false;
+  return !isDamagedDatabaseCode(failure.errcode) && (failure.errcode & 0xff) !== SQLITE_CONSTRAINT;
 }
 
 function rebuildIndexes(db: DatabaseSync, indexes: readonly string[]): void {

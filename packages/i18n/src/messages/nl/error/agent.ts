@@ -170,6 +170,8 @@ export const messages = {
     "De gegevens van de agent konden niet volledig worden verwijderd. Probeer de agent opnieuw te verwijderen.",
   "error.agent.deleteDataDamaged":
     "De OpenBot-gegevens op de computer waarop deze agent draait zijn beschadigd, dus de agent kon niet worden verwijderd. Opnieuw proberen helpt niet. Sommige bestanden van deze agent zijn misschien al verwijderd. Bewaar een kopie van de OpenBot-gegevensmap op die computer.",
+  "error.agent.deleteRepairLater":
+    "De OpenBot-gegevens op de computer waarop deze agent draait zijn beschadigd en OpenBot kon ze nu niet repareren. De agent is niet verwijderd, maar sommige bestanden ervan zijn misschien al weg. Zorg dat de computer vrije schijfruimte heeft en verwijder de agent later opnieuw.",
   "error.agent.deleteFolderInUse":
     "Werk van een andere agent gebruikt de map van deze agent nog. Verwijder deze agent opnieuw als dat werk klaar is, of nadat je OpenBot opnieuw start.",
   "error.agent.deleteFolderLocked":

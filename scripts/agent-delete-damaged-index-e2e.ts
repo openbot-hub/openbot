@@ -44,6 +44,8 @@ const FILLER_ROWS = 400;
 const PAGE_BYTES = 4_096;
 const SHORT_CHECK_DEADLINE_MS = 700;
 const DAMAGED_TEXT = sourceText("error.agent.deleteDataDamaged");
+const LATER_TEXT = sourceText("error.agent.deleteRepairLater");
+const LOCK_HOLD_MS = 6_500;
 
 let hostEntry = DATABASE_HOST;
 const databaseHosts: ChildProcess[] = [];
@@ -454,7 +456,7 @@ await check(
     hostEntry = silentHost;
     Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs: SHORT_CHECK_DEADLINE_MS });
     try {
-      assert.equal(await deleteAgent(work.host, work.one.id), DAMAGED_TEXT);
+      assert.equal(await deleteAgent(work.host, work.one.id), LATER_TEXT);
       const child = databaseHosts.at(-1);
       assert.ok(child);
       if (child.signalCode === null) await new Promise((done) => child.once("exit", done));
@@ -469,11 +471,47 @@ await check(
   },
 );
 
-await check("The new text shows in each language", async () => {
+await check("Another process locks the database during the repair: a later delete repairs", async () => {
+  const work = await damagedWorkspace("locked-database", [DAMAGE_RECORD_INDEX]);
+  const from = logLines.length;
+  const lockingHost = join(root, "locking-host.cjs");
+  const released = join(root, "lock-released");
+  const holdLock = `const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.argv[1], { timeout: 5000 });
+    db.exec("BEGIN IMMEDIATE");
+    console.log("locked");
+    setTimeout(() => { db.exec("ROLLBACK"); db.close(); require("node:fs").writeFileSync(process.argv[2], ""); }, ${LOCK_HOLD_MS});`;
+  writeFileSync(
+    lockingHost,
+    `const { spawn } = require("node:child_process");
+    console.log(JSON.stringify({ kind: "ready" }));
+    process.stdin.once("data", (line) => {
+      const { id, databasePath } = JSON.parse(line);
+      const lock = spawn(process.execPath, ["-e", ${JSON.stringify(holdLock)}, databasePath, ${JSON.stringify(released)}], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+      lock.stdout.once("data", () => console.log(JSON.stringify({ id, ok: true, result: { rows: [["${DAMAGE_RECORD_INDEX.damage}"]] } })));
+    });`,
+  );
+  hostEntry = lockingHost;
+  try {
+    assert.equal(await deleteAgent(work.host, work.one.id), LATER_TEXT);
+  } finally {
+    hostEntry = DATABASE_HOST;
+  }
+  assert.ok(logLines.slice(from).some((line) => line.includes("Could not repair") && line.includes('"errcode":5')));
+  assert.ok(listed(work.host, work.one.id));
+  while (!existsSync(released)) await new Promise((done) => setTimeout(done, 50));
+  assert.equal(await deleteAgent(work.host, work.one.id), "deleted");
+  await work.host.stop();
+  assert.deepEqual(sqlite(work.databasePath, [{ check: true }]).problems, ["ok"]);
+});
+
+await check("The new texts show in each language", async () => {
   const { TRANSLATED_LOCALES } = await import("@openbot/i18n/locale");
-  const shown = TRANSLATED_LOCALES.map((locale) => userErrorMessage(new Error(DAMAGED_TEXT), "fallback", locale));
+  const shown = [DAMAGED_TEXT, LATER_TEXT].flatMap((text) =>
+    TRANSLATED_LOCALES.map((locale) => userErrorMessage(new Error(text), "fallback", locale)),
+  );
   assert.equal(shown.includes("fallback"), false);
-  assert.equal(new Set(shown).size, TRANSLATED_LOCALES.length);
+  assert.equal(new Set(shown).size, TRANSLATED_LOCALES.length * 2);
   return shown;
 });
 

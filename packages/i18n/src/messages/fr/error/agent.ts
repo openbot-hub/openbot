@@ -171,6 +171,8 @@ export const messages = {
     "Les données de l’agent n’ont pas pu être entièrement supprimées. Relancez la suppression de l’agent.",
   "error.agent.deleteDataDamaged":
     "Les données d’OpenBot sur l’ordinateur sur lequel cet agent fonctionne sont endommagées, donc l’agent n’a pas pu être supprimé. Réessayer ne servira à rien. Certains fichiers de cet agent ont peut-être déjà été supprimés. Conservez une copie du dossier des données d’OpenBot de cet ordinateur.",
+  "error.agent.deleteRepairLater":
+    "Les données d’OpenBot sur l’ordinateur sur lequel cet agent fonctionne sont endommagées, et OpenBot n’a pas pu les réparer pour le moment. L’agent n’a pas été supprimé, mais certains de ses fichiers ont peut-être déjà été supprimés. Vérifiez que l’ordinateur a de l’espace disque libre, puis supprimez à nouveau l’agent plus tard.",
   "error.agent.deleteFolderInUse":
     "Le travail d'un autre agent utilise encore le dossier de cet agent. Supprimez à nouveau cet agent quand ce travail se termine, ou après avoir redémarré OpenBot.",
   "error.agent.deleteFolderLocked":

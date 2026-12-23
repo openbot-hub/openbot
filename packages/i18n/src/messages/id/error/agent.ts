@@ -162,6 +162,8 @@ export const messages = {
   "error.agent.deleteIncomplete": "Sebagian data agen gagal dihapus. Coba hapus agen lagi.",
   "error.agent.deleteDataDamaged":
     "Data OpenBot di komputer yang menjalankan agen ini rusak, sehingga agen tidak dapat dihapus. Mencoba lagi tidak akan membantu. Beberapa file agen ini mungkin sudah terhapus. Simpan salinan folder data OpenBot di komputer tersebut.",
+  "error.agent.deleteRepairLater":
+    "Data OpenBot di komputer yang menjalankan agen ini rusak dan OpenBot tidak dapat memperbaikinya sekarang. Agen tidak dihapus, tetapi beberapa filenya mungkin sudah terhapus. Pastikan komputer tersebut memiliki ruang disk kosong, lalu hapus agen lagi nanti.",
   "error.agent.deleteFolderInUse":
     "Agen lain masih menggunakan folder agen ini untuk tugasnya. Hapus lagi agen ini setelah tugas itu selesai atau setelah Anda memulai ulang OpenBot.",
   "error.agent.deleteFolderLocked":

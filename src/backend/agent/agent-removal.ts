@@ -7,6 +7,7 @@ import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { isDamagedDatabaseCode } from "../database/database-check-worker";
+import type { IndexRepairResult } from "../database/index-repair";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -301,7 +302,18 @@ export class AgentRemoval {
     yield* this.#deleteWithRevokedApproval(agent.id, () =>
       remove().pipe(
         Effect.catchIf(isDamagedIndex, (failure) =>
-          this.#repairIndexes().pipe(Effect.flatMap((repaired) => (repaired ? remove() : Effect.fail(failure)))),
+          this.#repairIndexes().pipe(
+            Effect.flatMap(({ repaired, final }) => {
+              if (repaired) return remove();
+              return Effect.fail(
+                final
+                  ? failure
+                  : new AgentRemovalFailed({
+                      cause: new AgentRepairPostponed(sourceText("error.agent.deleteRepairLater")),
+                    }),
+              );
+            }),
+          ),
         ),
       ),
     ).pipe(
@@ -310,22 +322,24 @@ export class AgentRemoval {
           return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteDataDamaged")) });
         return failure.cause instanceof AgentFolderInUse ||
           failure.cause instanceof AgentFolderLocked ||
-          failure.cause instanceof AgentFolderNotPermitted
+          failure.cause instanceof AgentFolderNotPermitted ||
+          failure.cause instanceof AgentRepairPostponed
           ? failure
           : new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
       }),
     );
   }, Effect.uninterruptible);
 
-  #repairIndexes(): Effect.Effect<boolean> {
+  #repairIndexes(): Effect.Effect<IndexRepairResult> {
     return this.#store.database.repairIndexesOnce().pipe(
-      Effect.map(({ repaired, earlier, indexes, durationMs, failure }) => {
-        if (earlier) return repaired;
-        const details = { indexes: indexes.join(", "), durationMs, ...removalErrorCode(failure) };
-        if (repaired) this.#logger.info("Built the damaged database indexes again.", details);
-        else this.#logger.warn("Could not repair the damaged database.", details);
-        return repaired;
-      }),
+      Effect.tap(({ repaired, earlier, indexes, durationMs, failure }) =>
+        Effect.sync(() => {
+          if (earlier) return;
+          const details = { indexes: indexes.join(", "), durationMs, ...removalErrorCode(failure) };
+          if (repaired) this.#logger.info("Built the damaged database indexes again.", details);
+          else this.#logger.warn("Could not repair the damaged database.", details);
+        }),
+      ),
     );
   }
 
@@ -519,6 +533,8 @@ export const isAgentDeleteScheduled = (cause: unknown): boolean => cause instanc
 class AgentFolderLocked extends Error {}
 
 class AgentFolderNotPermitted extends Error {}
+
+class AgentRepairPostponed extends Error {}
 
 const SQLITE_CORRUPT_INDEX = 779;
 
