@@ -798,6 +798,7 @@ export function TasksView(props: TasksViewProps) {
       props.onOpenInChat?.(current);
     };
     const readOnly = () => state.snapshots[task()?.agentId ?? ""]?.readOnly;
+    const takesFiles = () => filesAccepted() && !readOnly() && hosted() !== null;
     const chatAction = () => (props.onOpenInChat ? () => void openInChat() : undefined);
     const answerCard = (agentName: string) => {
       if (wait() !== "answer") return undefined;
@@ -839,9 +840,7 @@ export function TasksView(props: TasksViewProps) {
             }}
             onOpenInChat={chatAction()}
             onClose={() => select(null)}
-            onDropFiles={
-              filesAccepted() && !readOnly() ? (transfer) => attachFiles(taskId, droppedFiles(transfer)) : undefined
-            }
+            onDropFiles={takesFiles() ? (transfer) => attachFiles(taskId, droppedFiles(transfer)) : undefined}
           >
             <AgentThreadView
               task={hosted()}
@@ -861,7 +860,7 @@ export function TasksView(props: TasksViewProps) {
               onPasteFiles={
                 filesAccepted() ? (files, selection, text) => pasteFiles(taskId, files, selection, text) : undefined
               }
-              onAttachFiles={filesAccepted() ? () => openFilePicker(taskId) : undefined}
+              onAttachFiles={takesFiles() ? () => openFilePicker(taskId) : undefined}
               onDraftChange={(text) =>
                 setState((draft) => {
                   draft.drafts[taskId] = text;
