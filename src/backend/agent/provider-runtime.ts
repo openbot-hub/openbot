@@ -238,6 +238,7 @@ function filesVersion(paths: readonly string[]): string {
 interface WatchedModelFiles {
   readonly paths: readonly string[];
   seen: string;
+  readWhileRunning?: string;
   pending?: string;
 }
 
@@ -1905,6 +1906,7 @@ export class ProviderRuntime implements ProviderPort {
     const stable = files.pending === version;
     files.pending = version;
     if (!stable || version === files.seen || version.split("|").includes("unreadable")) return;
+    if (this.#clients.has(provider) && version === files.readWhileRunning) return;
     if (files !== this.#modelFiles.get(provider) || cli !== this.#cli.get(provider)) return;
     if (this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider)) return;
     this.#relisting.add(provider);
@@ -2003,7 +2005,8 @@ export class ProviderRuntime implements ProviderPort {
       result = yield* Effect.result(discovery());
       if (!(yield* isCurrent())) return;
     }
-    files.seen = version;
+    if (live && provider !== "pi") files.readWhileRunning = version;
+    else files.seen = version;
     if (Result.isFailure(result) || !result.success.listed) return;
     const previous = this.#modelCatalog.list().filter((model) => model.provider === provider);
     if (isDeepStrictEqual(previous, result.success.models)) return;
