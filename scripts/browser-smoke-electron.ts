@@ -2699,6 +2699,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
     <textarea id="terminal" class="helper"></textarea>
     <div id="suggesting" contenteditable></div>
     <div id="suggestingSheet" class="offscreen" contenteditable></div>
+    <div id="late" contenteditable></div>
     <script>
       const words = ${JSON.stringify(suggestedWords)};
       let composed = false;
@@ -2715,7 +2716,12 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
       });
       document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML = '<textarea id="shadow"></textarea>';
       const find = (id) => document.getElementById(id) ?? document.querySelector('#host').shadowRoot.getElementById(id);
-      const read = (field) => 'value' in field ? field.value : field.innerText;
+      let applied = '';
+      const late = document.querySelector('#late');
+      const apply = () => { applied = late.innerText; };
+      late.addEventListener('input', (event) => { if (!event.isComposing) apply(); });
+      late.addEventListener('compositionend', () => setTimeout(apply, 20));
+      const read = (field) => field === late ? applied : 'value' in field ? field.value : field.innerText;
       let sent = [];
       let field;
       window.addEventListener('keydown', (event) => {
@@ -2723,6 +2729,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
         event.preventDefault();
         sent.push(read(field));
         if ('value' in field) field.value = ''; else field.textContent = '';
+        applied = '';
       }, true);
       document.querySelector('#editor').addEventListener('paste', (event) => {
         event.preventDefault();
@@ -2736,6 +2743,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
         sent = [];
         composed = false;
         enterWhileComposing = false;
+        applied = text;
         field = find(id);
         if ('value' in field) field.value = text; else field.textContent = text;
         field.focus();
@@ -2808,6 +2816,15 @@ const typingAtFocusTrials: ReadonlyArray<{
   {
     name: "submit after a composition",
     field: "editable",
+    text: "สวัสดี ok ครับ",
+    submit: true,
+    composed: true,
+    sent: ["สวัสดี ok ครับ"],
+    left: "",
+  },
+  {
+    name: "submit in an editor that applies a composition late",
+    field: "late",
     text: "สวัสดี ok ครับ",
     submit: true,
     composed: true,

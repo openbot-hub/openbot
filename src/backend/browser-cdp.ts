@@ -294,6 +294,7 @@ const SAVE_TYPED_TEXT_FUNCTION = `function() {
 }`;
 const PASTE_APPLY_WAIT_MS = 1000;
 const PASTE_HANDLER_WAIT_MS = 50;
+const COMPOSITION_APPLY_WAIT_MS = 50;
 const PASTE_TEXT_FUNCTION = `function(text) {
   if ('value' in this || !this.isContentEditable) return false;
   let host = this;
@@ -1598,11 +1599,13 @@ export class BrowserCdpEngine {
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
-        for (const piece of focusedTextPieces(typed)) {
+        const pieces = focusedTextPieces(typed);
+        for (const [index, piece] of pieces.entries()) {
           const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
           if (richText) {
             yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
             yield* dispatchComposition(send, piece.text, richText.sessionId);
+            if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
             sent += [...piece.text].length;
             continue;
           }
@@ -1632,7 +1635,23 @@ export class BrowserCdpEngine {
       { expression: FOCUS_IS_RICH_TEXT_SCRIPT, contextId, returnByValue: true },
       sessionId,
     );
-    return recordValue(probe.result)?.value === true ? { sessionId } : undefined;
+    return recordValue(probe.result)?.value === true ? { contextId, sessionId } : undefined;
+  });
+
+  readonly #compositionApplied = Effect.fn("BrowserCdp.compositionApplied")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    { contextId, sessionId }: { contextId: number; sessionId: string | undefined },
+  ) {
+    yield* send(
+      "Runtime.evaluate",
+      {
+        expression: `new Promise((resolve) => setTimeout(resolve, ${COMPOSITION_APPLY_WAIT_MS}))`,
+        contextId,
+        awaitPromise: true,
+      },
+      sessionId,
+    ).pipe(Effect.ignore);
   });
 
   readonly #visibleFocusedField = Effect.fn("BrowserCdp.visibleFocusedField")(function* (
