@@ -194,18 +194,15 @@ export class AgentDockWindowController {
     const matches = this.#displayMatches;
     const index = matches.findIndex(({ id }) => connected(id));
     const current = matches[index];
-    const candidates = current
+    const arrived = current
       ? displays.filter(({ id }) => !current.seenIds.has(id) && !matches.some((match) => match.id === id))
       : displays;
-    const found = findAgentDockDisplay({ ...choice, bounds: current?.bounds ?? choice.bounds }, candidates);
-    const ids = displays.map((display) => display.id);
-    if (!found) {
-      for (const id of ids) current?.seenIds.add(id);
-      return current && connected(current.id);
-    }
-    const match = { id: found.id, bounds: { ...found.bounds }, seenIds: new Set(ids) };
-    if (current) matches[index] = match;
-    else matches.push(match);
+    const found =
+      findAgentDockDisplay({ ...choice, bounds: current?.bounds ?? choice.bounds }, arrived) ??
+      (current && connected(current.id));
+    if (!found) return undefined;
+    const seenIds = new Set([...(current?.seenIds ?? []), ...displays.map(({ id }) => id)]);
+    matches[current ? index : matches.length] = { id: found.id, bounds: { ...found.bounds }, seenIds };
     return found;
   }
 
