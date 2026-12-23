@@ -177,13 +177,13 @@ function outerSample(element: OpenElement, streaming: boolean): OpenElement | un
 }
 
 function sampleRange(body: string, sample: OpenElement, end: number): TextRange[] {
-  const start = body.lastIndexOf("\n", sample.tag.start - 1) + 1;
-  if (!/^ {0,3}$/u.test(body.slice(start, sample.tag.start))) return [];
+  const start = sample.tag.start;
+  if (start > 0 && body[start - 1] !== "\n") return [];
   if (sample.end !== undefined && !body.slice(start, sample.end).includes("\n")) return [];
   const interrupts = !TEXT_LEVEL_ELEMENTS.has(sample.tag.name);
   if (!interrupts && start > 0 && !/\n[ \t]*\n$/u.test(body.slice(0, start))) return [];
-  const blank = sample.end === undefined ? -1 : body.slice(sample.end).search(/\n[ \t]*\n/u);
-  return [{ start, end: sample.end === undefined || blank === -1 ? end : sample.end + blank }];
+  const lineEnd = sample.end === undefined ? -1 : body.indexOf("\n", sample.end);
+  return [{ start, end: lineEnd === -1 ? end : lineEnd }];
 }
 
 function wrapperTags(
@@ -250,9 +250,9 @@ function wrapperTags(
     const sample = element.tag.wrapper && element.tag.attributed ? outerSample(element, streaming) : undefined;
     if (sample) outer.add(sample);
   }
-  const samples: TextRange[] = [];
-  for (const range of [...outer].flatMap((sample) => sampleRange(body, sample, end)))
-    if (range.start >= (samples.at(-1)?.end ?? 0)) samples.push(range);
+  const samples = [...outer].flatMap((sample) => sampleRange(body, sample, end));
+  const starts = [...ranges, ...samples].map(({ start }) => start);
+  for (const range of samples) range.end = Math.min(range.end, ...starts.filter((start) => start > range.start));
   return { hidden: ranges, samples };
 }
 
