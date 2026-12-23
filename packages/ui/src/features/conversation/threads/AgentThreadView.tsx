@@ -62,12 +62,11 @@ import { ComposerSendControl } from "@openbot/ui/features/conversation/ComposerS
 import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
 import { ContextUsageMeter, type ContextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
 import {
-  CHAT_TIME_GAP_MS,
   continuesSenderRun,
   groupedMessageIds,
   groupRoutineCards,
+  timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import {
   CHAT_ROOM_RELEASE_DELAY_MS,
@@ -909,15 +908,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   });
   const timeMarkers = createMemo(() => {
     const labels = new Map<string, string>();
-    const gap = props.compactMessageActions === false ? {} : { gapMs: CHAT_TIME_GAP_MS };
+    const showGaps = props.compactMessageActions !== false;
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
-      const label =
-        message.createdAt === undefined
-          ? previous === undefined
-            ? (message.time ?? t("chat.day.now"))
-            : null
-          : dayMarkerLabel(previous?.createdAt, message.createdAt, { t, format, ...gap });
+      const label = timeMarkerLabel(previous, message, { t, format, showGaps });
       if (label !== null) labels.set(message.id, label);
       previous = message;
     }

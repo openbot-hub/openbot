@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "계정 아바타 URL이 올바르지 않아요.",
   "error.team.serverNameLength": "서버 이름은 {min}자에서 {max}자 사이여야 해요.",
   "error.team.serverNameHostname": "서버 이름으로 올바른 공개 호스트 이름을 만들 수 있어야 해요.",
+  "error.team.serverNameControlCharacters": "서버 이름에서 줄바꿈과 제어 문자를 제거해 주세요.",
   "error.team.usernameInvalid": "사용자 이름은 영문자, 숫자, 점, 대시, 밑줄로 이루어진 3~32자여야 해요.",
   "error.team.passwordLength": "비밀번호는 12~256자여야 해요.",
   "error.team.bindFailed": "팀 API를 바인딩할 수 없어요.",

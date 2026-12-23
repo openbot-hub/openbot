@@ -698,6 +698,7 @@ export class BrowserHost {
   #backgroundWindow: BaseWindow | null = null;
   #mainViewsInBackground = false;
   #attachedViewShown = false;
+  #fittedTab: BrowserHostTab | null = null;
   readonly #takeoverTabIds = new Set<string>();
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
@@ -2026,13 +2027,24 @@ export class BrowserHost {
     tabId: string,
     holder: BrowserUserControlHolder,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    yield* this.#holdTab(tabId, holder, null);
+  }).bind(this);
+
+  readonly #holdTab = Effect.fn("BrowserHost.holdTab")(function* (
+    this: BrowserHost,
+    tabId: string,
+    holder: BrowserUserControlHolder,
+    pressedDuring: ReadonlyMap<string, string> | null,
+  ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
     this.#pressHolds.delete(tabId);
-    if (this.#userControlTabIds.has(tabId)) return;
+    if (this.#userControlTabIds.has(tabId)) return this.#fitHeldPage();
     tab.engine.invalidateReferences();
     this.#userControlTabIds.set(tabId, holder);
+    if (pressedDuring) this.#pressHolds.set(tabId, new Map(pressedDuring));
+    this.#fitHeldPage();
     stopCookieBanners(tab.contents);
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
@@ -2044,7 +2056,7 @@ export class BrowserHost {
         }),
       ),
     );
-  }).bind(this);
+  });
 
   releaseUserControl(tabId: string): void {
     if (!this.#userControlTabIds.has(tabId)) return;
@@ -2204,8 +2216,7 @@ export class BrowserHost {
       this.#userControlTabIds.has(tab.id)
     )
       return;
-    void runCauseEffect(this.takeUserControl(tab.id, { kind: "local" })).catch(() => undefined);
-    if (this.#userControlTabIds.has(tab.id)) this.#pressHolds.set(tab.id, new Map(turns));
+    void runCauseEffect(this.#holdTab(tab.id, { kind: "local" }, turns)).catch(() => undefined);
   }
 
   #releasePressHoldsOutOfView(): void {
@@ -2221,6 +2232,7 @@ export class BrowserHost {
     this.#pressHolds.delete(tabId);
     const tab = this.#tabs.get(tabId);
     if (tab) tab.personPressedAt = undefined;
+    this.#fitHeldPage();
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
     this.#emitChanged();
@@ -5350,6 +5362,7 @@ export class BrowserHost {
     this.#unthrottle(tab);
     tab.view.setVisible(true);
     this.#attachedViewShown = true;
+    this.#fitHeldPage();
     tab.contents.invalidate();
     this.#raisePictureInPictureOverlay();
     this.#mainPageListener?.(this.#target === "main" ? { tabId: tab.id, bounds, zoomFactor } : null);
@@ -5362,7 +5375,38 @@ export class BrowserHost {
 
   #hideAttachedView(): void {
     this.#attachedViewShown = false;
+    this.#fitHeldPage();
     if (this.#attachedView) this.#hideView(this.#attachedView);
+  }
+
+  #fitHeldPage(): void {
+    const tab = this.#shownHeldTab();
+    const previous = this.#fittedTab;
+    this.#fittedTab = tab;
+    if (previous && previous !== tab) this.#fitPageTo(previous, null);
+    if (tab) this.#fitPageTo(tab, tab.view.getBounds());
+  }
+
+  #fitPageTo(tab: BrowserHostTab, panel: Rectangle | null): void {
+    if (tab.closing || !tab.engine.setUserPanel(panel)) return;
+    void runCauseEffect(tab.engine.refreshEnvironment()).catch((error) => {
+      if (!tab.closing) logger.warn("Unable to fit the browser page to its panel", { error: toLogValue(error) });
+    });
+  }
+
+  #shownHeldTab(): BrowserHostTab | null {
+    const tab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+    if (!tab || tab.closing || tab.contents.isDestroyed()) return null;
+    if (!this.#attachedViewShown || this.#attachedView !== tab.view) return null;
+    return this.#personHolds(tab.id) || this.#popupOfHeldPage(tab) ? tab : null;
+  }
+
+  #popupOfHeldPage(tab: BrowserHostTab): boolean {
+    return tab.openerTabId !== undefined && this.#personHolds(tab.openerTabId) && !tab.activeToolTurns?.size;
+  }
+
+  #personHolds(tabId: string): boolean {
+    return this.#takeoverTabIds.has(tabId) || (this.#userControlTabIds.has(tabId) && !this.#pressHolds.has(tabId));
   }
 
   #hideView(view: WebContentsView): void {
@@ -5644,6 +5688,7 @@ export class BrowserHost {
   #noteToolTurn(tab: BrowserHostTab, params: DynamicToolCallParams): void {
     tab.activeToolTurns ??= new Map();
     tab.activeToolTurns.set(params.threadId, params.turnId);
+    if (this.#fittedTab === tab) this.#fitHeldPage();
   }
 
   toolCanUseTab(params: DynamicToolCallParams, tabId: string, access?: "use"): boolean {
@@ -5860,7 +5905,7 @@ export class BrowserHost {
       }
       const place = stepPlace(tab.engine.scrubText(contents.getURL()));
       if (!place) return;
-      const zoom = contents.getZoomFactor() || 1;
+      const zoom = (contents.getZoomFactor() || 1) * tab.engine.pageScale;
       const viewed = tab.engine.viewPress();
       const current = viewed ? { ...viewed, inPage: true } : { x: input.x / zoom, y: input.y / zoom, inPage: false };
       press = current;

@@ -45,6 +45,27 @@ and does not fix it. Add each `<pkg>-<platform>` package to the exclusions too, 
 `git checkout HEAD -- bun.lock` and `bun install` again. Do not delete a top-level entry from
 `bun.lock` by hand: Bun then resolves the whole lockfile again.
 
+On a developer computer, `scripts/type-checker.ts` keeps the CPU use low. CI (`CI` is set) runs the
+plain check with four checkers, because a CI checkout has no cache.
+
+- One checker thread. Four threads repeat work: a check with no cache took 11 CPU-seconds and 2.7 GB
+  with four, and 4.4 CPU-seconds and 1.7 GB with one.
+- `--checkerAssignment go`. The default order of tsrs 0.16 checks all files again after each edit.
+- The check writes declarations, so the cache `<tsconfig>.signatures.tsbuildinfo` has the signature
+  of each file. After an edit that does not change a signature, tsrs checks only the changed file.
+  With `--noEmit`, tsrs keeps no signatures, and the first edit of a file checks all files that
+  import it. The script deletes the declarations after each run.
+- Declaration output can report errors that `--noEmit` does not have, such as TS4023. When the run
+  reports only the codes in `DECLARATION_ONLY_ERRORS`, the check passes. For all other errors, a
+  `--noEmit` run on a copy of the cache (`<tsconfig>.errors.tsbuildinfo`) gives the result.
+- A file with a declaration error gets a new signature when its lines move, because the signature
+  includes the error position. Then each edit checks all files that import it. If a file that many
+  files import becomes slow, run tsrs with `--declaration`, and export or write the type that the
+  error names.
+- All worktrees of a user share one check slot for each four CPU cores. Each slot is a lock on a
+  SQLite file in `~/.cache/openbot/typecheck-slots`. The operating system releases the lock when
+  the process stops, also after a crash.
+
 `tsconfig.base.json` sets `incremental: true`, so each project keeps a git-ignored `*.tsbuildinfo`.
 A typecheck that runs before `bun install` adds a new package keeps the missing-module types in that
 cache. After the install, values from the package stay `unknown` in files that did not change, and

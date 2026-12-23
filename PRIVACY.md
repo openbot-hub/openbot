@@ -432,7 +432,10 @@ contact sales, provider usage limit, agent template, phone connection, connector
 permission, help link, channel, server export and import, Usage view, and confirmed
 application-version-change actions. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. The app records when it shows the license
+not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
+tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
+suggested agents you added. They never send the text that you typed, your name, or anything from your
+coding history. The app records when it shows the license
 reminder, how you close it, and whether you open or close the purchase dialog, select checkout
 or contact sales from the reminder. These events contain no message counts, message dates or email
 domains. Connector events name only the connector type,

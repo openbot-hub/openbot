@@ -174,6 +174,19 @@ sign-in opens its connect page; each page has its own `SheetSaveAction`. The arr
 (a skill keeps its `@[name](skill:id)` marker) in an agent's message field and the chat replaces the
 sheet, as Agent info > Skills does for a new skill. Several agents that can use it are a native menu.
 
+## Files in a chat message
+
+Two or more images in a message show as one card stack (`ChatImageGallery`), and two or more videos
+and documents as another (`ChatFileStack`). Both use `ChatCardStack`, so the size, the swipe and the
+motion are the same. One file keeps its own card. An audio file always keeps its player.
+
+- A video cover shows its first frame, a play button, the name, the length and the size. A document
+  cover shows a page in the color of its type (`FILE_TONE_COLORS`), the name and the size.
+- A cover has one control: download, a progress ring with a stop button, or retry. A file over
+  10 MB waits for a tap, unless automatic download is on. Its cover has no picture until then.
+- The count under the stack opens the gallery page (`image-gallery-screen.tsx`). It has the
+  same covers in a grid, and a native menu with Download all, Save all to Files and Share all.
+
 ## Wide windows and foldables
 
 The app supports iPad, Android tablets, iPhone Duo and Android foldables. Apple, Google and Expo ask

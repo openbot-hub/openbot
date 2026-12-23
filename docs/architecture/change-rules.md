@@ -150,8 +150,8 @@ CDP commands still need to finish, and that cleanup is outside the next operatio
 Each TypeScript project writes its own ignored `.tsbuildinfo` cache beside its configuration.
 Each worktree starts with no cache. The first check creates these files; later checks reuse them
 and check changed inputs. Delete the cache files to force fresh checks. A new CI checkout also
-starts with no cache unless the CI job restores one. The aggregate commands keep all projects in
-parallel. Project scopes and compiler worker settings stay the same.
+starts with no cache unless the CI job restores one. The aggregate commands start all projects in
+parallel, and the [check slots](../development-checks.md#check-coverage) limit how many run at the same time.
 
 Changes to packaging, native modules, or Electron security also require the applicable macOS and
 Windows package verification commands. Live provider and team smoke tests use isolated temporary

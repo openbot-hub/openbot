@@ -937,9 +937,9 @@ export function mergeImportedMessage(
   };
 }
 
-function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMessage): ConversationMessage {
+export function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMessage): ConversationMessage {
   const turnId = updated.turnId ?? existing.turnId;
-  return {
+  const merged: ConversationMessage = {
     ...existing,
     ...updated,
     id: existing.id,
@@ -947,6 +947,8 @@ function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMe
     createdAt: updated.delivery ? updated.createdAt : existing.createdAt,
     ...(turnId === undefined ? {} : { turnId }),
   };
+  if (updated.delivery && !updated.steered) delete merged.steered;
+  return merged;
 }
 
 function mergeValues<T>(

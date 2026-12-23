@@ -14,7 +14,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } fr
 import { BROWSER_VIEW_MAX_CLIPBOARD_TEXT } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
@@ -69,6 +69,7 @@ import {
   pageContainsText,
   type SemanticMatch,
   SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE,
+  SNAPSHOT_EMPTY_PAGE_NOTE,
   type SnapshotTarget,
   semanticAxMatches,
   type TargetCandidateText,
@@ -126,6 +127,7 @@ import {
   probeSettle,
   SETTLE_BUSY_WAIT_MS,
   SETTLE_RESERVE_MS,
+  waitForFirstDraw,
   waitForSettle,
 } from "./browser-settle";
 import { elementBody } from "./browser-snapshot-delivery";
@@ -163,9 +165,14 @@ const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
 const REQUEST_POLL_MS = 25;
+const SNAPSHOT_REDIRECTS = 2;
+const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
+const NEXT_FRAME_SCRIPT =
+  "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))";
+const NEXT_FRAME_WAIT_MS = 500;
 const DROP_FRAME_SCRIPT = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))";
 const NEW_PAGE_MS = 1_500;
 const NEW_PAGE_FRAME_SCRIPT = `performance.now() - (performance.getEntriesByType("navigation")[0]?.responseStart ?? 0) < ${NEW_PAGE_MS} && ${DROP_FRAME_SCRIPT}`;
@@ -565,6 +572,10 @@ export class BrowserCdpEngine {
   #location: BrowserLocation | null = null;
   #locationApplied = false;
   readonly #viewViewports: Array<{ width: number; height: number }> = [];
+  #userPanel: { width: number; height: number } | null = null;
+  #liveViews = 0;
+  #sentScale = 1;
+  #sentScaleDrawn = true;
   #navigationGeneration = 0;
   #documentGeneration = 0;
   #readyDocument = -1;
@@ -1275,6 +1286,25 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     context: SnapshotContext,
   ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
+    for (let redirect = 0; redirect < SNAPSHOT_REDIRECTS; redirect += 1) {
+      const started = this.#documentGeneration;
+      const committed = this.#committedDocument;
+      const read = yield* Effect.result(this.#readSnapshot(context, true));
+      if (Result.isSuccess(read)) return read.success;
+      if (started === this.#documentGeneration && committed === this.#committedDocument)
+        return yield* Effect.fail(read.failure);
+      const waitMs = Math.min(SNAPSHOT_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
+      const arrived = waitMs > 0 && (yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady()));
+      if (!arrived) return yield* Effect.fail(read.failure);
+    }
+    return yield* this.#readSnapshot(context, false);
+  });
+
+  readonly #readSnapshot = Effect.fn("BrowserCdp.readSnapshot")(function* (
+    this: BrowserCdpEngine,
+    context: SnapshotContext,
+    waitsForDraw: boolean,
+  ): Effect.fn.Return<SnapshotReadResult, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         let navigationGeneration = this.#navigationGeneration;
@@ -1306,8 +1336,41 @@ export class BrowserCdpEngine {
           ],
           { concurrency: "unbounded" },
         );
+        const isBlank = (page: typeof parsed) =>
+          page.pageElementCount === 0 &&
+          !page.text &&
+          page.hasRoot &&
+          !page.hasVisualSurface &&
+          !page.controlsIncomplete &&
+          /^https?:/u.test(this.#contents.getURL());
+        const blank = waitsForDraw && isBlank(parsed);
+        const loadsContent = () =>
+          settle !== null && this.#pageRequests.loadsContent(this.#contents.id, settle.document);
+        const drawWait =
+          blank &&
+          challenge === null &&
+          settle !== null &&
+          !settle.busy &&
+          settle.document !== this.#emptyWaitedDocument &&
+          (settle.emptyWaitMs > 0 || loadsContent());
+        const drawBudget = context.deadline - Date.now() - SETTLE_RESERVE_MS;
+        if (drawWait && drawBudget > 0 && navigationGeneration === this.#navigationGeneration) {
+          this.#emptyWaitedDocument = settle.document;
+          const drawn = yield* waitForFirstDraw(send, settle, drawBudget, {
+            read: collect,
+            isBlank: ([page]) => isBlank(page),
+            loadsContent,
+            wasReplaced: () => documentGeneration !== this.#documentGeneration,
+          });
+          if (documentGeneration !== this.#documentGeneration)
+            return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
+          navigationGeneration = this.#navigationGeneration;
+          if (drawn) [parsed, focus] = drawn;
+          challenge = yield* detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]);
+        }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
+          !blank &&
           settle !== null &&
           !settle.busy &&
           (parsed.pageElementCount === 0 || parsed.fallback) &&
@@ -1337,17 +1400,20 @@ export class BrowserCdpEngine {
           return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
         }
         const viewport = readViewport(metrics, context.environment);
+        const loading = this.#contents.isLoading();
+        const emptyPage = !loading && isBlank(parsed);
         const snapshot: BrowserSnapshot = {
           tabId: context.tabId,
           revision: context.revision,
           title: this.#contents.getTitle().slice(0, 500),
           url: this.#contents.getURL(),
-          loading: this.#contents.isLoading(),
+          loading,
           viewport,
           text: parsed.text,
           elements: parsed.elements,
           truncated: parsed.truncated,
           ...(parsed.controlsIncomplete ? { elementsNote: SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } : {}),
+          ...(emptyPage && challenge === null ? { emptyPageNote: SNAPSHOT_EMPTY_PAGE_NOTE } : {}),
           focus,
           diagnostics: context.diagnostics,
           actions: context.actions,
@@ -1369,12 +1435,6 @@ export class BrowserCdpEngine {
         );
         if (!this.#lastSnapshot) this.#referenceFloor = context.revision;
         this.#lastSnapshot = snapshot;
-        const emptyPage =
-          parsed.pageElementCount === 0 &&
-          !parsed.text &&
-          parsed.hasRoot &&
-          !snapshot.loading &&
-          /^https?:/u.test(snapshot.url);
         const lowCoverage =
           !parsed.controlsIncomplete && ((parsed.pageElementCount < 3 && parsed.text.length > 200) || emptyPage);
         const recommendImage = parsed.hasVisualSurface || parsed.hasFrame || lowCoverage;
@@ -2989,9 +3049,10 @@ export class BrowserCdpEngine {
       cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
     }
     return yield* Effect.gen({ self: this }, function* () {
+      yield* this.#waitForPageScale(send);
       let image = this.#tabRecording
         ? yield* this.#recordingCaptureEffect(send, clip)
-        : yield* browserCall(() => this.#contents.capturePage(clip));
+        : yield* browserCall(() => this.#contents.capturePage(clip ?? this.#fittedArea()));
       if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
       const viewport = cssSize;
       if (environment && !fill && !clip && !this.#tabRecording && !sameShape(image.getSize(), viewport)) {
@@ -3077,6 +3138,14 @@ export class BrowserCdpEngine {
       this.#viewViewports.splice(this.#viewViewports.indexOf(viewport), 1);
       return true;
     };
+    this.#liveViews += 1;
+    let countsAsLiveView = true;
+    const releaseLiveView = () => {
+      if (!countsAsLiveView) return false;
+      countsAsLiveView = false;
+      this.#liveViews -= 1;
+      return this.pageScale !== 1;
+    };
     let watchesDialogs = options.watchDialogs === true;
     if (watchesDialogs) this.#viewDialogWatches += 1;
     const releaseDialogWatch = () => {
@@ -3137,7 +3206,8 @@ export class BrowserCdpEngine {
                         this.#contents.debugger.off("detach", onDetach);
                         if (!stopRequested) return;
                         yield* send("Page.stopScreencast").pipe(Effect.ignore);
-                        if (!releaseViewport()) return;
+                        const viewportReleased = releaseViewport();
+                        if (!releaseLiveView() && !viewportReleased) return;
                         const environment = this.#appliedEnvironment(this.#environment);
                         yield* (
                           environment
@@ -3156,6 +3226,7 @@ export class BrowserCdpEngine {
             Effect.sync(() => {
               pacer.stop();
               releaseViewport();
+              releaseLiveView();
               releaseDialogWatch();
             }),
           ),
@@ -4670,6 +4741,11 @@ export class BrowserCdpEngine {
     send: SendCommand,
     environment: BrowserEnvironment,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    const scale = this.#panelScale(environment);
+    if (scale !== this.#sentScale) {
+      this.#sentScale = scale;
+      this.#sentScaleDrawn = false;
+    }
     if (environment.viewport.mode === "fill") {
       yield* send("Emulation.clearDeviceMetricsOverride");
     } else {
@@ -4680,6 +4756,7 @@ export class BrowserCdpEngine {
         mobile: false,
         screenWidth: environment.viewport.width,
         screenHeight: environment.viewport.height,
+        scale,
       });
     }
     const features: Array<{ name: string; value: string }> = [];
@@ -4697,6 +4774,49 @@ export class BrowserCdpEngine {
     yield* send("Emulation.clearDeviceMetricsOverride");
     yield* send("Emulation.setEmulatedMedia", { features: [] });
   });
+
+  setUserPanel(panel: { width: number; height: number } | null): boolean {
+    const before = this.pageScale;
+    this.#userPanel = panel;
+    return this.pageScale !== before;
+  }
+
+  readonly refreshEnvironment = Effect.fn("BrowserCdp.refreshEnvironment")(function* (this: BrowserCdpEngine) {
+    yield* this.#leaseEffect(() => Effect.void, false);
+  });
+
+  readonly #waitForPageScale = Effect.fn("BrowserCdp.waitForPageScale")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    if (this.#sentScaleDrawn) return;
+    yield* automationContextId(send).pipe(
+      Effect.flatMap((contextId) =>
+        send("Runtime.evaluate", { expression: NEXT_FRAME_SCRIPT, contextId, awaitPromise: true }),
+      ),
+      Effect.timeoutOption(NEXT_FRAME_WAIT_MS),
+      Effect.ignore,
+    );
+    this.#sentScaleDrawn = true;
+  });
+
+  #fittedArea(): Electron.Rectangle | undefined {
+    const scale = this.pageScale;
+    const viewport = this.#appliedEnvironment(this.#environment)?.viewport;
+    if (scale === 1 || !viewport) return undefined;
+    return { x: 0, y: 0, width: Math.floor(viewport.width * scale), height: Math.floor(viewport.height * scale) };
+  }
+
+  get pageScale(): number {
+    const environment = this.#appliedEnvironment(this.#environment);
+    return environment ? this.#panelScale(environment) : 1;
+  }
+
+  #panelScale({ viewport }: BrowserEnvironment): number {
+    const panel = this.#userPanel;
+    if (!panel || this.#liveViews > 0 || viewport.mode === "fill") return 1;
+    return Math.min(1, panel.width / viewport.width, panel.height / viewport.height);
+  }
 
   #appliedEnvironment(environment: BrowserEnvironment | null): BrowserEnvironment | null {
     const viewport = this.#viewViewports.at(-1);

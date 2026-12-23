@@ -35,11 +35,10 @@ import { ChatRunDock, createChatRunDock } from "@openbot/ui/features/conversatio
 import { ChatScrollRail, createChatScrollRail } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { ChatSearch } from "@openbot/ui/features/conversation/ChatSearch";
 import { ContextCompactionMarker, type ContextCompactionView } from "@openbot/ui/features/conversation/ContextUsage";
-import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
 import {
-  CHAT_TIME_GAP_MS,
   continuesSenderRun,
   groupedMessageIds,
+  timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import {
   type MessageImageFile,
@@ -883,20 +882,8 @@ export function ConversationTimeline() {
     return { chat, kept };
   });
   const compactActions = useCompactMessageActions();
-  const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) => {
-    if (current.createdAt) {
-      const previousAt =
-        previous?.actionMarker?.kind === "activity-group" && !previous.actionMarker.expanded
-          ? previous.actionMarker.timestamp
-          : previous?.createdAt;
-      return dayMarkerLabel(previousAt, current.createdAt, {
-        t,
-        format,
-        ...(channel || !compactActions() ? {} : { gapMs: CHAT_TIME_GAP_MS }),
-      });
-    }
-    return previous === undefined ? (current.time ?? t("chat.day.now")) : null;
-  };
+  const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) =>
+    timeMarkerLabel(previous, current, { t, format, showGaps: compactActions() });
   const rowContinuesRun = (current: AgentMessage, previous: AgentMessage | undefined, startsDay: boolean) => {
     if (current.id === unreadBoundaryMessageId() || current.actionMarker) return false;
     if (channel && (current.replyToMessageId || current.channelHandoff)) return false;

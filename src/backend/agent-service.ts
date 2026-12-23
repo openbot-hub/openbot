@@ -396,6 +396,7 @@ import {
   toProviderOperationFailed,
 } from "./agent/provider-runtime";
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
+import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import {
@@ -509,6 +510,7 @@ import {
   readMemberMessageStatsInWorker,
   readServerRecapInWorker,
   readUsageReportInWorker,
+  type UsageReportWorkerFailed,
 } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
@@ -2609,7 +2611,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
-        requeueChannelDelivery: (deliveryId, continueWork) => this.channels.requeueForLimit(deliveryId, continueWork),
+        requeueChannelDelivery: (deliveryId, continueWork, backupWait) =>
+          this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
+        blockedBackups: (agentId) => this.#blockedBackups(agentId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         turnEndState: (turnId) =>
           this.#turn.isCompleting(turnId) ? "completing" : this.#turn.hasEnded(turnId) ? "ended" : null,
@@ -3242,7 +3246,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly getMemberMessageStats = Effect.fn("AgentService.getMemberMessageStats")(function* (
     this: AgentService,
     senderIds: readonly string[],
-  ) {
+  ): Effect.fn.Return<SentMessageStats, AgentLifecycleFailed | UsageReportWorkerFailed> {
     const service = this;
     return yield* this.#messageReads.withPermits(1)(
       Effect.gen(function* () {
@@ -3264,7 +3268,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     person: ServerRecapPerson,
     hiddenAgentIds: readonly string[] = [],
     people: readonly ServerRecapPerson[] = [],
-  ) {
+  ): Effect.fn.Return<ServerRecap, AgentLifecycleFailed | UsageReportWorkerFailed> {
     const service = this;
     return yield* this.#serverRecapReads.withPermits(1)(
       Effect.gen(function* () {
@@ -9591,7 +9595,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: SendMessageInput,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
     if (this.#meet && meetCommand(input)) return yield* this.#meetCommandError();
-    return yield* this.#sendMessageOnce(input, undefined, undefined, true);
+    return yield* this.#sendMessageOnce(input, undefined, undefined, true).pipe(
+      Effect.mapError((failure) =>
+        failure.operation === ENSURE_MESSAGE_PROVIDER
+          ? new AgentLifecycleFailed({
+              operation: failure.operation,
+              cause: new ProviderUnavailableError(
+                this.#mcp.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+                { cause: failure.cause },
+              ),
+            })
+          : failure,
+      ),
+    );
   }).bind(this);
 
   #noteClosedQuestions(deliveryId: string, threadId: string, titles: readonly string[]): void {
@@ -9693,7 +9709,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#providers.ensureProvider(provider).pipe(
         Effect.catchIf(
           (failure) =>
-            (lateAnswer || this.#providers.signInRecheckPending(provider)) &&
+            (lateAnswer || fromScript || this.#providers.signInRecheckPending(provider)) &&
             this.#providers.signInRequired(provider) &&
             failure.cause instanceof Error &&
             failure.cause.message ===

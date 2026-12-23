@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "帳戶頭像的 URL 無效。",
   "error.team.serverNameLength": "伺服器名稱必須包含 {min} 到 {max} 個字元。",
   "error.team.serverNameHostname": "伺服器名稱必須能生成有效的公開主機名。",
+  "error.team.serverNameControlCharacters": "請從伺服器名稱中刪除換行符和控制字元。",
   "error.team.usernameInvalid": "使用者名稱必須包含 3 到 32 個字母、數字、點、短橫線或下劃線。",
   "error.team.passwordLength": "密碼必須包含 12 到 256 個字元。",
   "error.team.bindFailed": "團隊 API 繫結失敗。",

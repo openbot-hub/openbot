@@ -412,6 +412,21 @@ Without this wait, the agent read the placeholders and took a second snapshot. C
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.
 
+A web page with no controls and no text (and no canvas or video, and not a picture file) waits
+longer while it still works (`waitForFirstDraw`): a document, frame, fetch or script request is
+open, or the DOM still changes. A change that draws nothing, such as a new `<style>`, does not end
+this wait. It ends when the page shows text or a control, when the page is idle, or 2 seconds after
+its load event. A page that loaded earlier gets 1 second. An idle empty page waits no longer than
+before. When a page is replaced while the snapshot waits or reads, the snapshot reads the next page,
+for up to 2 redirects. When the next page does not arrive in 5 seconds, the read fails and the page
+keeps loading. `BrowserPageRequests` keeps script requests apart, so they do not make the settle
+wait after an action longer. This wait also counts a second request to an address that already
+answered. When the loaded page is still empty, the snapshot has `emptyPageNote`, which tells the
+agent to take a screenshot or to use `wait_for` before it decides that the page failed or that a
+sign-in is missing (#36878). A bot check, also one that the page draws during the wait, and an HTTP
+sign-in have their own `challenge` field and get no note. `bun run test:browser
+--scenario=late-draw` covers these rules.
+
 `bun run bench:browser-tools --tasks=spa-skeleton` opens a page that shows a skeleton for 1.5 seconds.
 Before, `navigate` returned only the heading, and the agent took a second snapshot in all 5 runs:
 3 calls and 101k input tokens. After, `navigate` returned the prices: 2 calls and 75k tokens in all
@@ -854,6 +869,16 @@ takeover: while the user holds a tab, no agent tool touches it. That is enforced
 holds for callers that never reach `AgentService` -- the view gateway and remote hosts. The agent-wide
 refusal in `AgentService` stays beside it rather than being folded in: it also covers `open` and
 `list_tabs`, which name no tab, and it answers with a refusal instead of an error.
+
+An agent can give a tab a page size that is larger than the panel (`set_environment`). While the user
+holds the shown tab, in a takeover or after "Take over", the host draws the page smaller, so the whole
+page is in the panel (`BrowserHost.#fitHeldPage`, `BrowserCdpEngine.setUserPanel`). A popup that the
+held page opens gets the same until an agent step uses it. The page keeps its layout, the scale is never more than 1, and nothing
+is saved. The scale goes back to 1 before the next agent step. A press on the page that holds it does
+not change the scale, because the page would move under the pointer. While a live view is open, the
+page keeps its full size: a live view frame of a scaled page shows it small in a corner. The first
+capture after a scale change waits for the new frame. `bun scripts/browser-takeover-fit-e2e.ts` covers
+it.
 
 | Event | Tabs |
 | --- | --- |
