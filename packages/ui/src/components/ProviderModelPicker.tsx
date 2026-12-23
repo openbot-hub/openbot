@@ -1571,7 +1571,7 @@ interface FixedModelSettings {
   fast: boolean;
 }
 
-function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
+export function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
   if (model?.provider !== "cursor") return null;
   const params = /\[([^\]]*)\]$/u.exec(model.id)?.[1];
   if (!params) return null;

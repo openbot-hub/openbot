@@ -218,6 +218,13 @@ export const messages = {
     other: "Изменить {count} агента",
   },
   "settings.agentModels.newModel": "Новая модель",
+  "settings.agentModels.keepEffort": "Оставить текущий",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} агент получит уровень «{effort}», потому что у {model} нет его текущего уровня усилий.",
+    few: "{count} агента получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+    many: "{count} агентов получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+    other: "{count} агента получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} агент уже использует её.",
     few: "{count} агента уже используют её.",

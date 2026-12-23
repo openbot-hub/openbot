@@ -211,6 +211,12 @@ export const messages = {
     other: "שינוי {count} סוכנים",
   },
   "settings.agentModels.newModel": "מודל חדש",
+  "settings.agentModels.keepEffort": "שמירה על הנוכחי",
+  "settings.agentModels.effortReplaced": {
+    one: "סוכן {count} יעבור ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלו.",
+    two: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+    other: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "סוכן {count} כבר משתמש בו.",
     two: "{count} סוכנים כבר משתמשים בו.",
