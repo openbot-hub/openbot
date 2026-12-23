@@ -3694,7 +3694,7 @@ export class MailboxStore {
                 : outcome === "failed"
                   ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
                   : stoppedByUser
-                    ? "Result: OpenBot note, not written by this teammate: the user stopped this thread before the teammate finished. Part of the work can be done."
+                    ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
                     : steered
                       ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
                       : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",

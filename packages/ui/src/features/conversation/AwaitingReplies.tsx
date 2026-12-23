@@ -136,7 +136,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   const failed = () => props.items.filter((item) => item.state === "failed").length;
   const ended = () => failed() > 0 && done() + failed() === total();
   const title = () => {
-    if (ended()) return t("chat.awaiting.ended");
+    if (ended() || (settled() && done() < total())) return t("chat.awaiting.ended");
     if (props.title !== undefined) return props.title;
     return done() === total() ? t("chat.awaiting.allIn") : t("chat.awaiting.title");
   };

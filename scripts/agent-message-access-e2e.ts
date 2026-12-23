@@ -564,7 +564,7 @@ async function checkTeammateThreads() {
     threads().find((task) => task.title === "Stopped" && task.activeTurnId),
   );
   await runCauseEffect(agents.stopTask({ agentId: worker.id, taskId: stoppedThread.id }));
-  await resultOf("the user stopped this thread");
+  await resultOf("the user selected Stop for this work");
   pass("The agent that sent the work learns that the user stopped its thread", true);
   await runCauseEffect(agents.closeTask({ agentId: worker.id, taskId: stoppedThread.id }));
 
