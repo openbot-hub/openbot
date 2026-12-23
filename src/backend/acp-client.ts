@@ -2313,7 +2313,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #workspaceRootsChanged(thread: AcpThread, params: unknown): boolean {
-    if (!this.#acceptsAdditionalDirectories || !isRecord(params) || !Array.isArray(params.runtimeWorkspaceRoots))
+    if (
+      (!this.#acceptsAdditionalDirectories && !(this.#flavor.relayWorkspaceRoots && thread.relayed.byName.size > 0)) ||
+      !isRecord(params) ||
+      !Array.isArray(params.runtimeWorkspaceRoots)
+    )
       return false;
     const roots = params.runtimeWorkspaceRoots.filter(isString);
     return roots.join("\n") !== thread.workspaceRoots.join("\n");
@@ -2546,7 +2550,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             this.options.reportMcpDrops?.(this.provider, handoff.dropped);
             let given = handoff.servers;
             if (relaysStdio) {
-              const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd)));
+              const workspaceRoots = this.#flavor.relayWorkspaceRoots
+                ? [...new Set([cwd, ...additionalDirectories])]
+                : undefined;
+              const relayed = providerResult(
+                yield* Effect.result(this.#relayStdioMcpServers(given, cwd, workspaceRoots)),
+              );
               given = relayed.servers;
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
@@ -2818,6 +2827,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     servers: readonly AcpMcpServer[],
     cwd: string,
+    workspaceRoots: readonly string[] | undefined,
   ) {
     const used: Array<{ key: string | null; entry: SharedStdioRelay }> = [];
     const release = ({ key, entry }: { key: string | null; entry: SharedStdioRelay }) =>
@@ -2848,7 +2858,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       Effect.gen({ self: this }, function* () {
         if ("type" in server) return server;
         const key = this.#flavor.mcpServersPerDirectory ? JSON.stringify([cwd, server.name]) : null;
-        const launch = JSON.stringify([server.command, server.args, server.env, server.cwd]);
+        const launch = JSON.stringify([server.command, server.args, server.env, server.cwd, workspaceRoots]);
         const shared = key === null ? undefined : this.#sharedRelays.get(key);
         const entry: SharedStdioRelay = shared ?? { launch, relay: Deferred.makeUnsafe(), replaced: [], users: 0 };
         entry.users += 1;
@@ -2867,6 +2877,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               args: server.args,
               env: { ...environment(), ...Object.fromEntries(server.env.map(({ name, value }) => [name, value])) },
               cwd: server.cwd ? resolve(cwd, server.cwd) : cwd,
+              workspaceRoots,
               launchProcess: this.options.launchProcess,
               onStartAbandoned: () =>
                 this.#reportFailedMcpServer(

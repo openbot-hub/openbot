@@ -234,6 +234,7 @@ export interface AcpFlavor {
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined";
+  relayWorkspaceRoots?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
   mcpStartupWait?: { ms: number; ready(method: string, params: DynamicRecord): string | null };
   mcpServerName?(name: string): string;

@@ -558,6 +558,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   sessionFiles: antigravitySessionFiles,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
+  relayWorkspaceRoots: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
   mcpListLimit: { ms: 5_000, since: "1.5.11" },
