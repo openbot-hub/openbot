@@ -468,7 +468,7 @@ interface ActiveTurn {
       bash?: "moveOnStart" | "foreground" | "background";
     }
   >;
-  usageLimit: { resetsAt: number | null; text: string | null } | null;
+  usageLimit: { resetsAt: number | null; text: string | null; creditsRefused?: true } | null;
   ranTools: boolean;
   authenticationFailed: boolean;
   accessDenied: boolean;
@@ -557,7 +557,7 @@ interface ThreadRuntime {
   taskTurns: Map<string, string | typeof SUBAGENT_OWNED_TASK>;
   endedTaskTurns: (string | null)[];
   endedTaskReports: { origin: string; text: string }[];
-  subagentLimit: { resetsAt: number | null; text: string } | null;
+  subagentLimit: { resetsAt: number | null; text: string; creditsRefused?: true } | null;
   lastOutputAt: number;
   answered: boolean;
   promptIds: Set<string>;
@@ -3398,6 +3398,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.subagentLimit = {
       resetsAt: refusal?.resetsAt ?? null,
       text: text || sourceText("error.provider.usageLimitReached"),
+      ...(refusal?.creditsRefused ? { creditsRefused: true as const } : {}),
     };
   }
 
@@ -3814,8 +3815,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const info = message.rate_limit_info;
       if (!isDynamicRecord(info)) return;
       const turn = runtime.activeTurn;
-      if (turn && info.status === "rejected") {
-        turn.usageLimit = { resetsAt: claudeResetSeconds(info.resetsAt), text: turn.usageLimit?.text ?? null };
+      if (turn && info.status === "rejected" && !claudeOverageAllowed(info)) {
+        turn.usageLimit = {
+          resetsAt: claudeResetSeconds(info.resetsAt),
+          text: turn.usageLimit?.text ?? null,
+          ...(turn.usageLimit?.creditsRefused || claudeOverageRefused(info) ? { creditsRefused: true as const } : {}),
+        };
       }
       const windows = claudePushedWindows(info);
       if (windows)
@@ -3937,7 +3942,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             turn.usageLimit = null;
             turn.balanceSpent = true;
           } else if (turn.usageLimit || refusal || isPlanLimitDiagnostic(text)) {
-            turn.usageLimit = { resetsAt: refusal?.resetsAt ?? turn.usageLimit?.resetsAt ?? null, text: text || null };
+            turn.usageLimit = {
+              resetsAt: refusal?.resetsAt ?? turn.usageLimit?.resetsAt ?? null,
+              text: text || null,
+              ...(turn.usageLimit?.creditsRefused || refusal?.creditsRefused ? { creditsRefused: true as const } : {}),
+            };
           }
           return;
         }
@@ -4159,8 +4168,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         (completed || limitError)
           ? held
           : null;
-      const limit = subagentLimit
-        ? { resetsAt: subagentLimit.resetsAt ?? turn.usageLimit?.resetsAt ?? null, text: subagentLimit.text }
+      const limit: ActiveTurn["usageLimit"] = subagentLimit
+        ? {
+            resetsAt: subagentLimit.resetsAt ?? turn.usageLimit?.resetsAt ?? null,
+            text: subagentLimit.text,
+            ...(subagentLimit.creditsRefused || turn.usageLimit?.creditsRefused
+              ? { creditsRefused: true as const }
+              : {}),
+          }
         : turn.usageLimit;
       const limitText = limit?.text ?? `${errors.join("\n")}\n${fallback}`;
       if (
@@ -4171,7 +4186,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ) {
         this.emit("notification", {
           method: USAGE_LIMIT_METHOD,
-          params: { threadId: runtime.id, turnId: turn.id, resetsAt: limit.resetsAt },
+          params: {
+            threadId: runtime.id,
+            turnId: turn.id,
+            resetsAt: limit.resetsAt,
+            ...(limit.creditsRefused || isSpentBalanceDiagnostic(limitText) ? { creditsRefused: true } : {}),
+          },
         });
         this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
         yield* this.#completeTurn(
@@ -5419,8 +5439,9 @@ function claudeRateLimits(value: unknown, model: string | null): AccountRateLimi
     ...claudeModelScopedWindows(modelScoped, model),
   ]);
   if (!primary && !secondary) return { rateLimits: null, rateLimitsByLimitId: null };
+  const credits = claudeExtraUsageCredits(rateLimits.extra_usage);
   return {
-    rateLimits: { limitId: "claude", primary, secondary },
+    rateLimits: { limitId: "claude", primary, secondary, ...(credits ? { credits } : {}) },
     rateLimitsByLimitId: null,
     ...(modelScoped === undefined && claudeHasOwnWeeklyLimit(model) ? { modelWindowUnknown: true } : {}),
   };
@@ -5516,11 +5537,44 @@ function claudeUsageWindow(value: unknown, windowDurationMins: number): ClaudeUs
   };
 }
 
-function claudeUsageLimitRefusal(message: ClaudeStreamMessage): { resetsAt: number | null } | null {
+function claudeUsageLimitRefusal(
+  message: ClaudeStreamMessage,
+): { resetsAt: number | null; creditsRefused?: true } | null {
   const params = isDynamicRecord(message.api_error_params) ? message.api_error_params : null;
   const info = params && isDynamicRecord(params.rate_limit_info) ? params.rate_limit_info : null;
-  if (message.api_error !== "usage_limit_reached" && info?.status !== "rejected") return null;
-  return { resetsAt: claudeResetSeconds(info?.resetsAt) };
+  if (message.api_error !== "usage_limit_reached" && (info?.status !== "rejected" || claudeOverageAllowed(info)))
+    return null;
+  return {
+    resetsAt: claudeResetSeconds(info?.resetsAt),
+    ...(info && claudeOverageRefused(info) ? { creditsRefused: true as const } : {}),
+  };
+}
+
+function claudeOverageAllowed(info: DynamicRecord): boolean {
+  if (claudeOverageRefused(info) || info.rateLimitType === "overage") return false;
+  return (
+    info.overageStatus === "allowed" ||
+    info.overageStatus === "allowed_warning" ||
+    info.isUsingOverage === true ||
+    info.overageInUse === true
+  );
+}
+
+function claudeOverageRefused(info: DynamicRecord): boolean {
+  return info.overageStatus === "rejected" || isString(info.overageDisabledReason);
+}
+
+function claudeExtraUsageCredits(value: unknown): { available: boolean } | undefined {
+  if (value === undefined) return undefined;
+  return { available: isDynamicRecord(value) && value.is_enabled === true && claudeExtraUsageLeft(value) };
+}
+
+function claudeExtraUsageLeft(usage: DynamicRecord): boolean {
+  const monthlyLimit = numberValue(usage.monthly_limit);
+  const usedCredits = numberValue(usage.used_credits);
+  const utilization = numberValue(usage.utilization);
+  if (monthlyLimit !== null && usedCredits !== null && usedCredits >= monthlyLimit) return false;
+  return utilization === null || utilization < 100;
 }
 
 const CLAUDE_CREDITS_OUT = /\b(?:out of (?:usage|credits)|usage credit limit)\b/iu;

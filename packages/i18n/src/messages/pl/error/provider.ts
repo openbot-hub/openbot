@@ -496,6 +496,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Konto osiągnęło limit użycia.",
   "error.provider.claudeContextFull":
     "Ten czat stał się za długi dla Claude. OpenBot rozpoczął nową sesję Claude Code z historią czatu. Spróbuj ponownie.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kompaktował ten czat wielokrotnie, ale nadal był on zbyt pełny. Twoja następna wiadomość rozpocznie nową sesję Claude. Agent może zapomnieć szczegóły, więc powtórz to, co ważne. Jeśli to się powtórzy, a model na to pozwala, zwiększ „Kompaktuj czaty przy” w: Ustawienia serwera → Dostawcy.",
   "error.provider.codexContextFull":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
   "error.provider.codexContextRestarted":
