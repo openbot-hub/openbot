@@ -184,7 +184,8 @@ function attachFullDrive(): void {
 function runDiskpart(commands: string[]): void {
   const script = resolve(".openbot-build/full-temp-drive.txt");
   writeFileSync(script, `${commands.join("\r\n")}\r\n`);
-  execFileSync("diskpart.exe", ["/s", script], { encoding: "utf8" });
+  powershell(`diskpart.exe /s '${script}'
+    exit $LASTEXITCODE`);
 }
 
 async function detachFullDrive(): Promise<void> {
