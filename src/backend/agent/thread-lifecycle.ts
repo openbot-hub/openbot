@@ -130,6 +130,10 @@ const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, re
 
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
+function hasComputerUse(mcpServers: readonly McpServerConfig[]): boolean {
+  return mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID);
+}
+
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
 interface PendingRuntimeRefresh {
@@ -339,6 +343,7 @@ export class ThreadLifecycle {
   readonly #pendingRuntimeRefreshes = new Map<string, PendingRuntimeRefresh>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
+  readonly #sessionsWithoutComputerUse = new Set<string>();
   readonly #toolRepairs = new Map<string, { at: number; delay: number }>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
@@ -405,6 +410,19 @@ export class ThreadLifecycle {
 
   runtimeRefreshWaitsForBackground(agentId: string, threadId: string): Effect.Effect<boolean> {
     return this.#mcpRuntimeRefreshes.has(agentId) ? Effect.succeed(false) : this.runsBackgroundWorkIn([threadId]);
+  }
+
+  computerUseAwaitsRefresh(agentId: string, threadId: string, externalThreadId: string): boolean {
+    return (
+      !this.#mcpTaskThread(threadId) &&
+      this.#sessionsWithoutComputerUse.has(externalThreadId) &&
+      this.runtimeRefreshPendingSince(agentId, threadId) !== null
+    );
+  }
+
+  #recordSessionComputerUse(externalThreadId: string, mcpServers: readonly McpServerConfig[]): void {
+    if (hasComputerUse(mcpServers)) this.#sessionsWithoutComputerUse.delete(externalThreadId);
+    else this.#sessionsWithoutComputerUse.add(externalThreadId);
   }
 
   #requestRuntimeRefresh(agent: AgentSummary): void {
@@ -970,7 +988,7 @@ export class ThreadLifecycle {
     client: AgentClient,
   ) {
     const publicThreadId = yield* this.#store.ensureThreadId(owner.id).pipe(toThreadOperationFailed);
-    const { params } = yield* this.#startParams(owner, client, publicThreadId);
+    const { mcpServers, params } = yield* this.#startParams(owner, client, publicThreadId);
     const response = yield* client
       .request(
         "thread/start",
@@ -986,6 +1004,7 @@ export class ThreadLifecycle {
     this.#conversation.bindThread(externalThreadId, owner.id, publicThreadId);
     this.#conversation.markThreadLoaded(externalThreadId, client);
     this.#conversation.registerRoutineSession(owner.id, externalThreadId);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, "routine-session");
     return externalThreadId;
   }, Effect.uninterruptible).bind(this);
@@ -1142,6 +1161,7 @@ export class ThreadLifecycle {
     logger.info("Started a provider session.", { provider: client.provider, reason: startReason, count });
     const externalThreadId = response.thread.id;
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, startReason);
     const prepared = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -1684,8 +1704,7 @@ export class ThreadLifecycle {
     const mcpToolsByToolCall = mcpToolCallFallback(client, agent.model);
     const options = {
       ...(folders ? { folders } : {}),
-      computerUseNotReady:
-        agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
+      computerUseNotReady: agentComputerUseEnabled(agent) && !hasComputerUse(mcpServers),
       mcpTask,
       sideThread,
       passwordVault: this.#passwordVaultConnected(),
@@ -1812,7 +1831,16 @@ export class ThreadLifecycle {
     agent: AgentSummary,
     client: AgentClient,
     externalThreadId: string,
-  ): Effect.fn.Return<DynamicRecord, ThreadOperationFailed> {
+  ) {
+    return (yield* this.#resumeParams(agent, client, externalThreadId)).params;
+  }).bind(this);
+
+  readonly #resumeParams = Effect.fn("ThreadLifecycle.resumeParams")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    externalThreadId: string,
+  ): Effect.fn.Return<{ mcpServers: readonly McpServerConfig[]; params: DynamicRecord }, ThreadOperationFailed> {
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     yield* checkAgentFolders(agent);
     const configs = this.#agentMcpServers(agent, publicThreadId);
@@ -1824,7 +1852,7 @@ export class ThreadLifecycle {
       this.#store.sharedRoot,
       this.writeAreas(),
     ).pipe(toThreadOperationFailed);
-    return {
+    const params: DynamicRecord = {
       threadId: externalThreadId,
       model: agent.model,
       effort: agent.reasoningEffort,
@@ -1861,6 +1889,7 @@ export class ThreadLifecycle {
         workspace.runtimeWorkspaceRoots,
       )),
     };
+    return { mcpServers: configs, params };
   }).bind(this);
 
   readonly resumeThread = Effect.fn("ThreadLifecycle.resumeThread")(function* (
@@ -1874,7 +1903,7 @@ export class ThreadLifecycle {
     if (client.provider === "codex") yield* this.#archiveRetries.forget(externalThreadId);
     this.#conversation.bindThread(externalThreadId, agent.id);
     const givenContext = yield* this.#turnContextKey(agent, client);
-    const threadParams = yield* this.threadParams(agent, client, externalThreadId);
+    const { mcpServers, params: threadParams } = yield* this.#resumeParams(agent, client, externalThreadId);
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
@@ -1892,6 +1921,7 @@ export class ThreadLifecycle {
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
+    this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, "resumed");
     yield* this.#nameSession(client, externalThreadId, agent, getString(getRecord(response, "thread"), "name"));
     yield* this.#archiveRetries.retry(client);
@@ -2031,6 +2061,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
+    this.#sessionsWithoutComputerUse.delete(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
     this.#routineSources.delete(externalThreadId);
@@ -2193,6 +2224,7 @@ export class ThreadLifecycle {
     resumes = false,
   ) {
     this.#givenTurnContext.delete(externalThreadId);
+    this.#sessionsWithoutComputerUse.delete(externalThreadId);
     if (!resumes) yield* this.#releaseMcpToolSessions(externalThreadId);
     if (!client?.releaseThread) return;
     yield* client

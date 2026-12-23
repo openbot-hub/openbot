@@ -703,10 +703,12 @@ async function heyGenCase(
     documentSupported = true,
     stored = null,
     renew = false,
+    asksOffer = false,
   }: {
     mcpUrl?: string;
     issuer?: string;
     offeredRedirect?: string;
+    asksOffer?: boolean;
     document?: "current" | "loopback-only" | "unreachable";
     documentSupported?: boolean;
     stored?: "shared" | "document" | "app" | null;
@@ -804,6 +806,7 @@ async function heyGenCase(
     lookup: () => Effect.succeed(["162.247.241.14"]),
   });
   try {
+    if (asksOffer) steps.push(`offer ${await runCauseEffect(oauth.signInOffer(mcpUrl))}`);
     const signIn = oauth.signIn(
       mcpUrl,
       async (page) => {
@@ -1752,6 +1755,32 @@ async function main(): Promise<void> {
         entry.registrationScopes.join() === (expected ?? ""),
         `the registration asked for ${entry.registrationScopes.join()}`,
       );
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
+
+    const goDaddy = { mcpUrl: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com", asksOffer: true };
+    for (const stored of [null, "document"] as const) {
+      const entry = await heyGenCase(`godaddy-${stored ?? "new"}-client-opens-no-page`, { ...goDaddy, stored });
+      check(entry, entry.redirects.join() === "offer known-apps-only", `the steps were ${entry.redirects.join()}`);
+      check(
+        entry,
+        entry.attempts[0]?.error === sourceText("error.backend.mcpRegistrationRefused"),
+        `the sign-in ended with ${entry.attempts[0]?.error}`,
+      );
+      check(entry, !entry.signedIn, "a token is stored");
+      report.cases.push(entry);
+    }
+    for (const { name, options } of [
+      { name: "godaddy-sign-in-app-signs-in", options: { ...goDaddy, stored: "app" as const } },
+      {
+        name: "godaddy-address-with-another-sign-in-server-signs-in",
+        options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },
+      },
+    ]) {
+      const entry = await heyGenCase(name, options);
+      check(entry, entry.redirects[0] === "offer offered", `the offer was ${entry.redirects[0]}`);
+      check(entry, entry.attempts[0]?.error === null, `the sign-in failed: ${entry.attempts[0]?.error}`);
       check(entry, entry.signedIn, "no token is stored after the sign-in");
       report.cases.push(entry);
     }

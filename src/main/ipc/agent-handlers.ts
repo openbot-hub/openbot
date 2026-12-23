@@ -1497,11 +1497,12 @@ export function agentIpcHandlers({
           ),
       }),
       openMessageLink: scopedHandler(parseOpenMessageLink, {
-        local: async ({ url }) => {
-          await openMessageLink(url, openExternal);
+        local: async ({ url, showSource }) => {
+          await openMessageLink(url, showSource, openExternal);
           return null;
         },
-        remote: ({ agentId, url }, serverId) => runCauseEffect(messageLinks.open(serverId, agentId, url)),
+        remote: ({ agentId, url, showSource }, serverId) =>
+          runCauseEffect(messageLinks.open(serverId, agentId, url, showSource)),
       }),
       pasteMessageLink: scopedHandler(parsePasteMessageLink, {
         local: () => Promise.reject(new Error(sourceText("error.mcp.relayEnded"))),

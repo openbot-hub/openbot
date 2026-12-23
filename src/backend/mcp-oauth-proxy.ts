@@ -111,6 +111,7 @@ export interface McpOAuthProxyOptions {
   ) => Effect.Effect<McpScopeRefusal, McpOperationError>;
   signInEnded: (url: string) => boolean;
   signInNeeded: (url: string) => boolean;
+  signInAsked?: (route: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
@@ -382,7 +383,12 @@ export class McpOAuthProxy {
     start: { answered: boolean },
   ): Effect.fn.Return<void, McpOperationError> {
     const target = yield* this.#options.target(route);
-    if (!target) return refuseRequests(response, method, held.body, sourceText("error.backend.mcpOAuthSignInNeeded"));
+    if (!target) {
+      const message = this.#options.signInAsked?.(route)
+        ? sourceText("error.backend.mcpSignInRequired")
+        : sourceText("error.backend.mcpOAuthSignInNeeded");
+      return refuseRequests(response, method, held.body, message);
+    }
     const client = this.#options.client;
     if (client)
       yield* mcpSync(() => {

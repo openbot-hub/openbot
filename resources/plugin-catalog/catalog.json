@@ -814,9 +814,9 @@
     },
     {
       "slug": "godaddy",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "featured": false,
-      "detailSha256": "47c2cf0ed0ce9e1c85ce4ba6b8966601cdd4bf8c6e6dbac932f30f83677b5a30"
+      "detailSha256": "b979729d599f60ca698e7617a1c5deda0fe63c27ffdcafeffb414c01034bed17"
     },
     {
       "slug": "gojiberry",

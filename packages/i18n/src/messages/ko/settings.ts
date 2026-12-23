@@ -155,6 +155,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "사용",
   "settings.externalLinks.fallback.title": "{name}을(를) 열 수 없어요",
   "settings.externalLinks.fallback.description": "링크를 기본 브라우저에서 열었어요.",
+  "settings.linkSource.title": "OpenBot에서 방문했음을 사이트에 알리기",
+  "settings.linkSource.description": "채팅에서 여는 웹 링크에 utm_source=openbot을 추가해요.",
   "settings.sendShortcut.title": "전송 단축키",
   "settings.sendShortcut.description": "이 기기와 브라우저에서 메시지를 보낼 키를 선택해요.",
   "settings.chatOrder.description":

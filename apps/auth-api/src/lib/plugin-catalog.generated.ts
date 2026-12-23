@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "057d30364a842eb9c8197f171eec1f6e4c65a05c894e56797e38e863c96fc4ed",
+  catalogSha256: "46600b6d7d1da847cc27425fb2b4ddeb65c0eed410f8287dc91e7fa392853141",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -832,9 +832,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "godaddy",
-      version: "1.0.0",
+      version: "1.0.1",
       featured: false,
-      detailSha256: "47c2cf0ed0ce9e1c85ce4ba6b8966601cdd4bf8c6e6dbac932f30f83677b5a30",
+      detailSha256: "b979729d599f60ca698e7617a1c5deda0fe63c27ffdcafeffb414c01034bed17",
     },
     {
       slug: "gojiberry",
@@ -6611,12 +6611,12 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "GoDaddy",
     tagline: "Domain name search",
     description:
-      "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It reads public domain data only and cannot buy domains or change DNS. It needs no account and no key.",
+      "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It needs no account and no key. This app cannot open your own GoDaddy domains, mailboxes or stores: GoDaddy lets only some apps sign in, and OpenBot is not one of them yet.",
     category: "other",
     creatorName: "GoDaddy",
     iconUrl:
       "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/71/70/4f/71704f77-7c26-d166-ec77-ebcf5235e269/GoDaddy-App-Icon-0-0-1x_U007epad-0-1-0-0-85-220.png/512x512bb.jpg",
-    version: "1.0.0",
+    version: "1.0.1",
     prompts: [
       {
         id: "prompt-availability",
@@ -6632,7 +6632,8 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
       {
         id: "app-godaddy-mcp",
         name: "GoDaddy",
-        description: "Domain availability checks and name suggestions, over the GoDaddy MCP server with no sign-in.",
+        description:
+          "Domain availability checks and name suggestions, with no sign-in. It cannot open your own GoDaddy account.",
         iconUrl:
           "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/71/70/4f/71704f77-7c26-d166-ec77-ebcf5235e269/GoDaddy-App-Icon-0-0-1x_U007epad-0-1-0-0-85-220.png/512x512bb.jpg",
         server: { name: "godaddy", transport: "http", url: "https://mcp.godaddy.com" },

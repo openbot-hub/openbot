@@ -281,6 +281,7 @@ export const idleTeamBrowser: TeamApiBrowser = {
   navigate: unusedInCheck,
   reload: unusedInCheck,
   stop: unusedInCheck,
+  clearSiteData: unusedInCheck,
   answerPermission: unusedInCheck,
   takeUserControl: unusedInCheck,
   startTeach: unusedInCheck,

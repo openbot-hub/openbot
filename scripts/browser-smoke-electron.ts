@@ -28,6 +28,7 @@ import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from ".
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
+import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
@@ -57,6 +58,7 @@ const stalledResponses: ServerResponse[] = [];
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (answerLateDraw(url.pathname, response)) return;
+  if (answerSiteData(url.pathname, response)) return;
   if (url.pathname === "/slow-script-page") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<main></main><script src="/slow-script.js${url.search}"></script>`);
@@ -717,6 +719,7 @@ const SCENARIOS = [
   "no-scripts",
   "late-draw",
   "upload-quota",
+  "site-data",
 ];
 
 void main().catch((error) => {
@@ -832,6 +835,9 @@ async function main(): Promise<void> {
           await runHiddenCodeFieldScenario(browser, origin);
         } else if (scenario === "late-draw") {
           await runLateDrawScenario(browser, origin);
+        } else if (scenario === "site-data") {
+          await runSiteDataScenario(browser, origin);
+          await runSiteDataRestartScenario(origin, temporaryRoot);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
         } else if (scenario === "upload-quota") {
@@ -869,6 +875,7 @@ async function main(): Promise<void> {
     await runStuckPageTakeoverScenario(browser, origin);
     await runNoScriptsScenario(browser, origin);
     await runLateDrawScenario(browser, origin);
+    await runSiteDataScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -2456,6 +2463,7 @@ async function main(): Promise<void> {
     }
     await runCauseEffect(legacyBrowser.destroy());
     legacyWindow.destroy();
+    await runSiteDataRestartScenario(origin, temporaryRoot);
     restoredWindow.destroy();
     process.stdout.write("BrowserHost smoke test passed.\n");
   } finally {

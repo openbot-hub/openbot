@@ -152,6 +152,7 @@ import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
+import { leaveUnusableWorkingDirectory, pinUserDataDirectory } from "./launch-working-directory";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { installLinuxDesktopEntry } from "./linux-desktop-entry";
@@ -378,6 +379,13 @@ if (commandLineUserDataDirectory) {
     ),
   );
 }
+const launchWorkingDirectory = leaveUnusableWorkingDirectory();
+if (launchWorkingDirectory === "moved") {
+  if (commandLineUserDataDirectory) pinUserDataDirectory(app.commandLine, app.getPath("userData"));
+  logger.warn("OpenBot could not open its start folder, so it runs in the home folder or the temporary folder.");
+}
+if (launchWorkingDirectory === "unusable")
+  logger.warn("OpenBot could not open its start folder, the home folder or the temporary folder.");
 app.setName("OpenBot");
 const systemTimezone =
   serverMode || hostedServer || localServerChild
@@ -1350,7 +1358,7 @@ function registerIpcHandlers({
       messageLinks: new MessageLinkRelay({
         remoteServers,
         relay: signInRelayClient,
-        openUrl: (url) => openMessageLink(url, openLink),
+        openUrl: (url, showSource) => openMessageLink(url, showSource, openLink),
       }),
       openExternal: openLink,
       modelVisibility,

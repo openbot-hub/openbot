@@ -18,6 +18,7 @@ import type { PlanUpdateStep } from "./agent/plan-updates";
 import { enableCursorMcpServers, trustCursorFolder } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import { hermesFailureMessage, hermesFailureReport, hermesReplyFailure } from "./hermes-turn-failure";
+import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
 import { grokMcpServerName } from "./mcp-provider-shapes";
 import { isRecord, type ThreadItem } from "./protocol";
 
@@ -266,6 +267,7 @@ export interface AcpFlavor {
   toolCallRunsHiddenMcpTools?: true;
   quietAnswerMarker?: true;
   trailingAnswerMarkers?: readonly string[];
+  inventedPrompt?(text: string): InventedPromptMatch;
   openCodeExecute?: true;
   contextCompaction?: "handoff" | "events";
   compactsItself?: true;
@@ -937,6 +939,7 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   promptUsage: antigravityUsageWithCachedInput,
   elicitationQuestionInTitle: true,
   trailingAnswerMarkers: ANTIGRAVITY_GOAL_MARKERS,
+  inventedPrompt: matchAntigravityPrompt,
 };
 
 function startsKiroSubagent(update: SessionUpdate): boolean {

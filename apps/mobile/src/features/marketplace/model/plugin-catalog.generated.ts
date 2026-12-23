@@ -4716,10 +4716,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "GoDaddy",
     tagline: "Domain name search",
     description:
-      "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It reads public domain data only and cannot buy domains or change DNS. It needs no account and no key.",
+      "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It needs no account and no key. This app cannot open your own GoDaddy domains, mailboxes or stores: GoDaddy lets only some apps sign in, and OpenBot is not one of them yet.",
     category: "other",
     creatorName: "GoDaddy",
-    version: "1.0.0",
+    version: "1.0.1",
     prompts: [
       {
         id: "prompt-availability",
@@ -4739,7 +4739,8 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
       {
         id: "app-godaddy-mcp",
         name: "GoDaddy",
-        description: "Domain availability checks and name suggestions, over the GoDaddy MCP server with no sign-in.",
+        description:
+          "Domain availability checks and name suggestions, with no sign-in. It cannot open your own GoDaddy account.",
         server: { name: "godaddy", transport: "http", url: "https://mcp.godaddy.com" },
       },
     ],
