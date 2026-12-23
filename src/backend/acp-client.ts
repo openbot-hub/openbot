@@ -446,6 +446,7 @@ interface AcpTurn {
   lastPrompt: Deferred.Deferred<void> | null;
   readonly steerLock: Semaphore.Semaphore;
   readonly unreadSteers: Map<string, boolean>;
+  readonly subagentSteps: Set<string>;
   lastActivityAt: number;
   modelRetries: number;
   answered: boolean;
@@ -3553,6 +3554,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       toolKinds: new Map(),
       mediaKinds: new Map(),
       toolItems: new Map(),
+      subagentSteps: new Set(),
       toolLocations: new Map(),
       unshownTools: new Set(),
       heldToolFailures: new Map(),
@@ -5132,6 +5134,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
         turn.toolStartedAt.set(update.toolCallId, Date.now());
       turn.toolItems.set(update.toolCallId, item);
+      if (this.#flavor.startsSubagent?.(update)) turn.subagentSteps.add(update.toolCallId);
       if (update.locations?.length) turn.toolLocations.set(update.toolCallId, update.locations);
       if (this.#holdsUnshownTool(turn, update, reported)) return;
       if (reported === "in_progress" || reported === "completed" || reported === "failed") turn.attemptText = false;
@@ -5703,6 +5706,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
+    if ([...turn.toolItems.keys()].some((id) => turn.subagentSteps.has(id))) return Number.POSITIVE_INFINITY;
     return Math.max(limit, this.#flavor.openToolStallMs);
   }
 

@@ -101,6 +101,8 @@ const OTHER_GROUP = "120363000000000002@g.us";
 const HANDOFF_GROUP = "120363000000029430@g.us";
 const PAIRING_CODE: string = "ABCD1234";
 const lidDirectId = "IN-LID-DIRECT";
+const NOTE_ONLY_RULE = "say only that you left a note";
+const HANDOFF_CLAIM_RULE = "unless you post it to them with openbot.messaging_post";
 const DAY_MS = 24 * 60 * 60_000;
 let clockOffset = 0;
 let hostLocale: TranslatedLocale = "en";
@@ -1520,6 +1522,11 @@ async function run() {
         const dedicated = await prompt();
         assert.ok(dedicated.includes("Place: a direct message to you."), "A dedicated number lost its own framing.");
         assert.ok(!dedicated.includes("message from the OpenBot user"), "A dedicated number answers as the owner.");
+        assert.ok(
+          dedicated.includes(NOTE_ONLY_RULE) && !dedicated.includes(HANDOFF_CLAIM_RULE),
+          "A note from a dedicated number still permits a hand-off claim (#21535).",
+        );
+        assert.ok(!dedicated.includes("asks for a human"), "A dedicated number stays quiet for a human request.");
         await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
         try {
           const personal = await prompt();
@@ -1532,6 +1539,14 @@ async function run() {
             "The agent does not know that its answer shows as the owner.",
           );
           assert.ok(!personal.includes("Place: a direct message to you."), "The personal number kept the bot framing.");
+          assert.ok(
+            personal.includes("asks for a human in place of an assistant"),
+            "The agent does not stay quiet when a contact asks for a human (#21535).",
+          );
+          assert.ok(
+            personal.includes(NOTE_ONLY_RULE) && !personal.includes(HANDOFF_CLAIM_RULE),
+            "A note in the owner's own chat still permits a hand-off claim (#21535).",
+          );
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
         }
@@ -1597,6 +1612,17 @@ async function run() {
         );
         const link = agents.messaging.store.linkByKey(connectionId(agents), GROUP, mention.key.id ?? "");
         assert.ok(link, "The mention did not start a conversation keyed by its message.");
+        const request = mailbox.unresolvedMessagingDeliveries(link.linkId)[0];
+        assert.ok(request, "No request waits in the group conversation.");
+        const prepared = await runCauseEffect(
+          agents.messaging.prepare({ delivery: request.delivery, managedAttachments: [] }),
+        );
+        const groupPrompt = prepared?.text ?? "";
+        assert.ok(
+          groupPrompt.includes(NOTE_ONLY_RULE) && !groupPrompt.includes(HANDOFF_CLAIM_RULE),
+          "A note from a group still permits a hand-off claim (#21535).",
+        );
+        assert.ok(!groupPrompt.includes("asks for a human"), "A group stays quiet for a human request.");
         const reply = message({
           chat: GROUP,
           participant: author,

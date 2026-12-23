@@ -57,6 +57,7 @@ import {
   type MailboxStore,
   MESSAGING_LANE,
   type ReminderReference,
+  type ReportBriefs,
   type UsageLimitContinuation,
 } from "../mailbox-store";
 import type { McpCallOrigin } from "../mcp-approval-relay";
@@ -176,6 +177,7 @@ import {
 } from "./subagent-updates";
 import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
+  cancelledImageRequestFailure,
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
@@ -449,6 +451,7 @@ export interface TurnHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
+  releaseTaskQueue(agentId: string, taskId: string, turnDeliveryIds: readonly string[]): void;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<void>;
   dropRefusedSession(
     agentId: string,
@@ -501,6 +504,7 @@ export interface TurnHooks {
   taskOpen(taskId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
+  reportBriefs(agentId: string): ReportBriefs;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -1355,12 +1359,18 @@ export class TurnLifecycle {
     );
   }
 
-  #userRequestOfReplies(agentId: string, deliveries: readonly DeliveryContext[]): DeliveryContext | null {
-    const origins = deliveries.map(({ delivery }) =>
-      delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
-        ? this.#mailbox.userRequestOfReply(agentId, delivery.messageId)
-        : null,
-    );
+  #userRequestOfReplies(
+    agentId: string,
+    deliveries: readonly DeliveryContext[],
+    briefs?: ReportBriefs,
+  ): DeliveryContext | null {
+    const origins = deliveries.map(({ delivery, senderTaskId }) => {
+      if (delivery.sender.kind !== "agent") return null;
+      const own = delivery.sender.agentId === agentId;
+      const request = own ? null : this.#mailbox.userRequestOfReply(agentId, delivery.messageId);
+      if (request || !briefs || (own && senderTaskId === undefined)) return request;
+      return this.#mailbox.userRequestThroughReport(agentId, delivery.messageId, briefs);
+    });
     const first = origins[0] ?? null;
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
   }
@@ -1467,7 +1477,10 @@ export class TurnLifecycle {
       message.delivery && this.#mailbox.getDelivery(message.delivery.id)?.delivery.sender.kind === "routine"
         ? ROUTINE_RUN_AUTHOR
         : message.author;
-    const replies = linked ? texts(deliveries) : [];
+    const isOwnReport = ({ delivery }: DeliveryContext) =>
+      delivery.sender.kind === "agent" && delivery.sender.agentId === agentId;
+    const replies = linked ? texts(deliveries.filter((context) => !isOwnReport(context))) : [];
+    const reports = linked ? texts(deliveries.filter(isOwnReport)) : [];
     const indexOf = (contexts: readonly DeliveryContext[]) => {
       const ids = new Set(contexts.map(({ delivery }) => delivery.id));
       return snapshot.messages.findIndex((message) => message.delivery !== undefined && ids.has(message.delivery.id));
@@ -1527,6 +1540,7 @@ export class TurnLifecycle {
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
       ...(requestFromUser ? { requestFromUser } : {}),
       ...(replies.length > 0 ? { replies } : {}),
+      ...(reports.length > 0 ? { reports } : {}),
       ...(later.length > 0 ? { later } : {}),
       context,
       steps: steps.map((step) => {
@@ -3425,7 +3439,13 @@ export class TurnLifecycle {
             this.#contextFullTurns.add(errorTurnId);
             return;
           }
-          if (refusedSessionFailure(source.provider, message) !== null) return;
+          if (
+            refusedSessionFailure(source.provider, message) !== null ||
+            (agentId !== undefined &&
+              threadId !== null &&
+              this.#endsOnStoppedImage(agentId, threadId, errorTurnId, message, causeCode))
+          )
+            return;
           if (
             isCodexSafetyBlock(source.provider, error) ||
             (source.provider === "claude" && isRecord(params) && params.contentBlocked === true)
@@ -4224,7 +4244,7 @@ export class TurnLifecycle {
       const imageLimitRepeated =
         imageLimitChat !== null && this.#imageLimitedChats.get(imageLimitChat.key) === imageLimitChat.model;
       const contextFull = this.#contextFullTurns.delete(turnId) && running !== undefined && status === "failed";
-      const refusedFailure = contextFull
+      const knownRefusal = contextFull
         ? sourceText("error.provider.codexContextFull", { provider: agentProviderName("codex") })
         : running !== undefined &&
             status === "failed" &&
@@ -4240,6 +4260,22 @@ export class TurnLifecycle {
               imageLimitRepeated,
             )
           : null;
+      const cancelledImageFailure =
+        knownRefusal === null &&
+        running !== undefined &&
+        status === "failed" &&
+        reportedError !== undefined &&
+        reportedError !== running.promptBlock
+          ? this.#cancelledImageRequest(agentId, turnId, running.client.provider, reportedError)
+          : null;
+      const earlierImageFailure =
+        knownRefusal === null &&
+        status === "failed" &&
+        reportedError !== undefined &&
+        this.#stopsOnEarlierImage(agentId, threadId, turnId, running, reportedError)
+          ? sourceText("error.provider.opencodeInputRefused")
+          : null;
+      const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure;
       const refused = running !== undefined && refusedFailure !== null;
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
@@ -4319,10 +4355,21 @@ export class TurnLifecycle {
         snapshot.activeTurnId = null;
       const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
       const taskTurn = this.#conversation.isTaskThread(snapshot.threadId);
+      const laneTaskId = taskTurn ? this.#taskForThread(agentId, threadId) : null;
+      const releaseTaskQueue = () => {
+        if (laneTaskId === null || !running?.unprompted || status === "interrupted") return;
+        this.#hooks.releaseTaskQueue(
+          agentId,
+          laneTaskId,
+          deliveries.map(({ delivery }) => delivery.id),
+        );
+      };
+      releaseTaskQueue();
       const routineRun =
         transientRoutine || (taskTurn && routineRunTurn(deliveries) && this.#hooks.isRoutineThread(publicThreadId));
       const runsAgainAfterRefusal =
         refused &&
+        cancelledImageFailure === null &&
         deliveries.length > 0 &&
         (taskTurn || !this.#conversation.isExecutionThread(snapshot.threadId)) &&
         deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id));
@@ -4360,7 +4407,6 @@ export class TurnLifecycle {
           : refusedFailure === sourceText("error.provider.antigravitySessionRejected"));
       this.#noteImageLimit(imageLimitChat, status, reportedError);
       const channelTurn = !taskTurn && this.#conversation.isExecutionThread(snapshot.threadId);
-      const laneTaskId = taskTurn ? this.#taskForThread(agentId, threadId) : null;
       const compactionContinuation =
         compactionFailure !== undefined &&
         !compactionFailure.loop &&
@@ -4519,6 +4565,7 @@ export class TurnLifecycle {
           undefined,
           resumed.continuations,
         );
+        releaseTaskQueue();
         yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
         this.#hooks.scheduleDrain(agentId);
         return;
@@ -4573,6 +4620,7 @@ export class TurnLifecycle {
         );
         if (marksFailure) yield* this.#markFailed(agentId, model, run, failover, windowReset, running);
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
+        if (earlierImageFailure !== null) yield* this.#hooks.dropRefusedSession(agentId, threadId);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
         this.#hooks.scheduleDrain(agentId);
         return;
@@ -4594,7 +4642,7 @@ export class TurnLifecycle {
           running,
         );
       if (movedUp && status === "failed" && !limited) this.#usageLimits.moveUpFailed(agentId, model, run);
-      if (failover && channelRetry !== "scheduled")
+      if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null && earlierImageFailure === null)
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
@@ -4753,7 +4801,10 @@ export class TurnLifecycle {
         planMark,
       );
       const toolSteps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
-      const origin = continueMode === "no" ? null : this.#userRequestOfReplies(agentId, deliveries);
+      const origin =
+        continueMode === "no"
+          ? null
+          : this.#userRequestOfReplies(agentId, deliveries, this.#hooks.reportBriefs(agentId));
       const requestTurnIds = [turnId, ...deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])];
       const turnShowsResult =
         latestAssistant !== undefined ||
@@ -5158,6 +5209,7 @@ export class TurnLifecycle {
         const sideThreadId = taskTurn ? snapshot.threadId : null;
         yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);
       }
+      releaseTaskQueue();
       if (shouldCompact) yield* this.#compaction.request(agentId, threadId);
       else this.#hooks.scheduleDrain(agentId);
     },
@@ -5321,6 +5373,55 @@ export class TurnLifecycle {
       if (oldest !== undefined) this.#sessionFailures.delete(oldest);
     }
     return false;
+  }
+
+  #cancelledImageRequest(
+    agentId: string,
+    turnId: string,
+    provider: AgentClient["provider"],
+    message: string,
+  ): string | null {
+    const failure = cancelledImageRequestFailure(provider, message);
+    if (failure === null) return null;
+    return failedTurnImages(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
+  }
+
+  #endsOnStoppedImage(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    message: string,
+    causeCode: CauseCode,
+  ): boolean {
+    const running = this.#runningTurns.get(turnId);
+    if (!running) return false;
+    const backupTakes = FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId);
+    if (this.#cancelledImageRequest(agentId, turnId, running.client.provider, message) !== null) return !backupTakes;
+    if (!this.#stopsOnEarlierImage(agentId, threadId, turnId, running, message)) return false;
+    const inChannel =
+      this.#conversation.channelForThread(this.#conversation.publicThreadId(agentId, threadId)) !== null;
+    return !inChannel || !backupTakes;
+  }
+
+  #stopsOnEarlierImage(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    running: RunningTurn | undefined,
+    message: string,
+  ): boolean {
+    if (!running || running.produced || running.acted) return false;
+    if (cancelledImageRequestFailure(running.client.provider, message) === null) return false;
+    const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      failedTurnImages(deliveries).length === 0 &&
+      deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) &&
+      this.#conversation
+        .ensureSnapshot(agentId, publicThreadId)
+        .messages.some((item) => item.attachments?.some((attachment) => attachment.kind === "image"))
+    );
   }
 
   forgetImageLimit(agentId: string, threadId: string): void {

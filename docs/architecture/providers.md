@@ -354,11 +354,20 @@ Two deferred tools recover omitted text without model calls for search or summar
   `matchedTools` gives up to three matching steps, completed steps first. Message offsets still
   refer to the chat text. Search reads the trace on the message and does not open provider files.
   Each excerpt is at most 400 characters. Its serialized tool result is at most 8,000 characters.
+  A query can also match a progress note: text that the agent wrote to the user inside a turn, before
+  its answer. The entry has a `progress` hint. Thinking, a streaming or empty note, and the notes of
+  the turn that runs now stay out (`AgentHistoryQueries`, with the ID rules of
+  `conversation-narration.ts`). One call scans 200 messages and at most 1,000 progress notes between
+  them; `nextCursor` continues after either limit.
 - `history_read` returns recent messages, a named message, or a page before a returned cursor or
   a returned `messageId` of the same conversation.
   A read of one visual reply by its `messageId` gives the page title and then the text of the page
   (`visual-page-text.ts`); a page with no text outside its scripts gives its source. In a list, a
   visual reply has only its title and a `page` hint.
+  A list leaves out progress notes, so a turn with many notes does not hide the user's messages. A
+  read by `messageId` opens one. `includeWorkSteps` gives the notes of the turn as `note:` lines, in
+  order with the tool steps. A saved capture can have cut or dropped a note; the full text then comes
+  from the database, and a dropped note goes first.
   It returns ten messages by default and twenty maximum, within a 16,000-character serialized result.
   `nextOffset` continues a large message. With `includeWorkSteps`, `nextWorkStepsOffset` can be passed
   as `workStepsOffset` to continue a large or heavily escaped capture. Captures contain selected work
