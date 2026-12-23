@@ -515,6 +515,8 @@ export const messages = {
   "error.provider.usageLimitReached": "L'account ha raggiunto il suo limite di utilizzo.",
   "error.provider.claudeContextFull":
     "Questa chat è diventata troppo lunga per Claude. OpenBot ha avviato una nuova sessione di Claude Code con la cronologia della chat. Riprova.",
+  "error.provider.claudeCompactionStopped":
+    "Claude ha compattato questa chat più volte, ma è rimasta troppo piena. Il prossimo messaggio avvia una nuova sessione di Claude. L'agente può dimenticare dettagli: ripeti le cose importanti. Se succede ancora e il modello lo consente, aumenta “Compatta le chat a” in Impostazioni server → Provider.",
   "error.provider.codexContextFull":
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. Invia di nuovo il messaggio. Se questo avviso ricompare, apri le impostazioni dell'agente e avvia una nuova chat.",
   "error.provider.codexContextRestarted":
