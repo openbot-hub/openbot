@@ -883,6 +883,8 @@ The drawing has the positions and sizes of the panels, text lines and icons, the
 and small copies of the agent and server pictures. It has no text of your chats and no names. It stays
 on that computer or in that browser. A new drawing replaces it when you use OpenBot. It is deleted when
 you sign out, when its server leaves your list, and, in the web client, when that server ends your access.
+The app also keeps the name of the last start style (`openbot:startup-look`) in the same local storage, so
+that the next start shows a different one. It has no user data and stays after you sign out.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
 the avatar without an account session.
