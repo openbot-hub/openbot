@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "server.connection.planEnded": "{name} のプランが終了しました",
   "server.connection.wakeFailed": "{name} を起動できませんでした",
   "server.connection.startTimeout": "{name} が時間内に起動しませんでした",
@@ -31,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "一部のワークスペースパネルを読み込めませんでした。もう一度お試しください。",
   "server.connection.retry": "再試行",
   "server.connection.manage": "設定を開く",
+  "server.connection.switchAccount": "アカウントを切替",
   "server.connection.restored": "{name} への接続が回復しました",
   "server.connection.details": "詳細",
 
@@ -514,9 +516,11 @@ export const messages = {
     "すべてのメンバーについて、このサーバーをアカウントサービスから削除します。サーバーのコンピューターが使えなくなったときに使います。",
   "server.settings.removeConfirmTitle": "{name} を削除しますか？",
   "server.settings.removeConfirmDescription":
-    "すべてのメンバーについてサーバーをアカウントサービスから削除し、リモートアクセスを終了します。そのコンピューター上のファイルとチャットはそのまま残ります。再び使うには、そのコンピューターから登録してください。",
+    "サーバーがあなたのアカウントから削除され、すべてのデバイスとすべてのメンバーで使えなくなり、リモートアクセスも終了します。そのコンピューター上のファイルとチャットはそのまま残ります。再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。ほかのメンバーには新しい招待が必要です。",
   "server.settings.removing": "削除中…",
   "server.settings.removedTitle": "{name} を削除しました",
+  "server.settings.removedDescription":
+    "再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。",
   "server.settings.leaveTitle": "サーバーから退出",
   "server.settings.leaveDescription":
     "サーバーリストからこのサーバーを削除します。サーバーと他のメンバーはそのまま残ります。",

@@ -44,6 +44,27 @@ and does not fix it. Add each `<pkg>-<platform>` package to the exclusions too, 
 `git checkout HEAD -- bun.lock` and `bun install` again. Do not delete a top-level entry from
 `bun.lock` by hand: Bun then resolves the whole lockfile again.
 
+On a developer computer, `scripts/type-checker.ts` keeps the CPU use low. CI (`CI` is set) runs the
+plain check with four checkers, because a CI checkout has no cache.
+
+- One checker thread. Four threads repeat work: a check with no cache took 11 CPU-seconds and 2.7 GB
+  with four, and 4.4 CPU-seconds and 1.7 GB with one.
+- `--checkerAssignment go`. The default order of tsrs 0.16 checks all files again after each edit.
+- The check writes declarations, so the cache `<tsconfig>.signatures.tsbuildinfo` has the signature
+  of each file. After an edit that does not change a signature, tsrs checks only the changed file.
+  With `--noEmit`, tsrs keeps no signatures, and the first edit of a file checks all files that
+  import it. The script deletes the declarations after each run.
+- Declaration output can report errors that `--noEmit` does not have, such as TS4023. When the run
+  reports only the codes in `DECLARATION_ONLY_ERRORS`, the check passes. For all other errors, a
+  `--noEmit` run on a copy of the cache (`<tsconfig>.errors.tsbuildinfo`) gives the result.
+- A file with a declaration error gets a new signature when its lines move, because the signature
+  includes the error position. Then each edit checks all files that import it. If a file that many
+  files import becomes slow, run tsrs with `--declaration`, and export or write the type that the
+  error names.
+- All worktrees of a user share one check slot for each four CPU cores. Each slot is a lock on a
+  SQLite file in `~/.cache/openbot/typecheck-slots`. The operating system releases the lock when
+  the process stops, also after a crash.
+
 `tsconfig.base.json` sets `incremental: true`, so each project keeps a git-ignored `*.tsbuildinfo`.
 A typecheck that runs before `bun install` adds a new package keeps the missing-module types in that
 cache. After the install, values from the package stay `unknown` in files that did not change, and
@@ -109,8 +130,9 @@ the codegen inputs and of the route file names differs from `.expo/codegen-input
 an output is missing. File times do not decide: a checkout changes them, and Uniwind does not write a
 file whose content is the same.
 
-In CI, `check:desktop:static` (the UI check, lint, desktop typecheck, build and preload check) takes
-about a minute, and each other typecheck takes a few seconds. When `openbot-database-schema.ts`, a file in `src/backend/migrations/`, the parity test or
+In CI, the parts of `check:desktop:static` run as separate steps: the desktop typecheck, build,
+preload check and UI check in `Check`, and the lint, which takes about 100 seconds, in `Lint`. Each
+other typecheck takes a few seconds. When `openbot-database-schema.ts`, a file in `src/backend/migrations/`, the parity test or
 `openbot-database-schema-history.json` is staged, the hook also runs `src/backend/openbot-database-schema-parity.test.ts`.
 
 `check:staged` lets Biome fix the working-tree copy of each staged file, and the hook then stages
@@ -129,15 +151,18 @@ Its main jobs are:
 
 | Job | Runner | Commands |
 | --- | --- | --- |
-| Check | `ubuntu-latest` | `bun run knip:check`, `bun run check:assets`, `bun run check:doc-links`, `bun run check:desktop:static`, then `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context`, `bun run check:migrations` and `bun scripts/whats-new-translations.ts` in parallel |
-| Browser smoke | `ubuntu-latest` | `xvfb-run -a bun run test:browser` |
-| Tests (desktop) | `ubuntu-latest` | `bun run test:desktop` |
-| Signal E2E | `ubuntu-latest` | `bun run test:signal`, when `remote/` or `scripts/` changes |
+| Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
+| Lint | `ubuntu-latest` | `bun run lint` |
+| Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. It does not gate the Cloudflare deployment |
+| Browser smoke | `ubuntu-latest` | `xvfb-run -a bun run test:browser --skip-slow-script-page --skip-secret-handoff` in shard 1 and `xvfb-run -a bun run test:browser --scenario=secret-handoff` in shard 2, when the `browser` lane runs. The release check runs it with the slow script page, which waits 40 seconds |
+| Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
+| Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
 | Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, when desktop code changes |
 | Team API and reverse actions E2E | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-protocol-decoders`, `test:team-webrtc-wire-parity` and `test:team-session-revoke`, each with `bun run` in its own step, when the `desktop` lane runs |
-| Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `desktop` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
-| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender`, `test:mobile-stream-reconcile`, `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` |
-| API | `ubuntu-latest` | `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke`, `test:session-ticket-replica` and `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
+| Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `provider` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
+| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
+| API | `ubuntu-latest` | With the `api_tests` lane: `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke` and `test:session-ticket-replica`. Always: `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
+| Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook` |
 
 CI runs only the crucial paths: the static checks, the migration, trust boundary and secret
@@ -149,11 +174,14 @@ and the core account service tests. The other E2E scripts under `scripts/` and
 CI uses native GitHub Actions `parallel` groups. Each group waits for all its steps and fails
 if a step fails. The steps have separate logs. The groups run in this order:
 
-- `Check` completes `check:desktop:static` before it starts translation checks and the TypeScript
-  ratchet together. Both retain the `CODE` condition, so Markdown-only changes run only the link
-  check after setup. The desktop build still completes before `verify:preload`.
+- `Check` completes `desktop:typecheck`, the desktop build and `verify:preload`, then starts the UI
+  check, knip, the translation checks and the TypeScript ratchet together. All have the `CODE`
+  condition, so Markdown-only changes run only the link check after setup. Lint is in its own job,
+  because it uses all the CPUs of the runner for longer than all the other checks together.
 - `Browser smoke` completes checkout, then runs `Set up Bun` and virtual-display installation
   together. The smoke test starts only after both succeed.
+- `API` runs `test:access-token-revoke`, which mostly waits, next to its other checks. The Worker build
+  starts after both, because it needs most of the runner's memory.
 - `Surfaces` completes setup, then runs three groups: `mobile:typecheck` with
   `typecheck:team-client`; `typecheck:sites`, `typecheck:remote` and `typecheck:status`; and `typecheck:logging`,
   `typecheck:telemetry`, `typecheck:user-errors`, and `typecheck:i18n`. Each command uses `bun run`
@@ -199,7 +227,7 @@ the pull request's generated `wrangler.json` differs from it in anything but the
 compatibility settings. Thus a pull request that changes the preview Worker name, bindings, vars, or
 routes gets no preview. A change to `cloudflare-preview.yml` takes effect only after it merges.
 
-All of these jobs gate Cloudflare production deployment on `main`. Surfaces was previously missing from
+All of these jobs except Released database schemas gate Cloudflare production deployment on `main`. Surfaces was previously missing from
 that dependency list, which allowed deployment despite a failed mobile or remote check.
 These long suites belong in CI; local desktop runs can reach their time limits under load.
 
@@ -211,16 +239,30 @@ renderer bundles it. Then it selects the lanes:
 
 | Lane | Jobs | Runs when a changed path is |
 | --- | --- | --- |
-| `code` | Check, Tests (desktop) | anything that is left |
+| `code` | Check, Lint, Tests (desktop) | anything that is left |
 | `docs` | Check, with only `check:doc-links` when `code` is off | any Markdown file, before the removal above, or `scripts/check-doc-links.ts` |
-| `desktop` | Browser smoke, Team API routes E2E, Team API and reverse actions E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
-| `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md` |
-| `remote` | Signal E2E | in `remote` or `scripts` |
-| `storybook` | Storybook build | in `src`, `apps/auth-api`, `apps/status`, `.storybook`, `resources`, `marketplace` or `build` |
-| `surfaces` | Surfaces (with the share extension page and mobile update server E2E tests), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `browser` | Browser smoke | browser code in `src/backend` or `src/main`, a helper that it uses, `packages/contracts`, `packages/logging`, the code of `packages/i18n`, or a browser smoke script |
+| `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
+| `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, or `scripts/released-schema-fixtures.ts` |
+| `desktop` | Team API routes E2E, Team API and reverse actions E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
+| `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md`. Alone, it runs only the preview build |
+| `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
+| `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
+| `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
+| `surfaces` | Surfaces (with the share extension page E2E test), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
+| `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
-`biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane. `code` runs for a
+`biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
+`provider`, `remote`, `schema`, `api_tests`, `storybook`, `mobile_charts` and `mobile_ota`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
+`bunfig.toml`, `ci.yml` and `setup-bun`. `bun run check:ci-lanes` (CI job Check) bundles the tests of `browser`,
+`provider`, `remote`, `api_tests`, `mobile_charts` and `mobile_ota`, and names each file that they load and the pattern of the lane does not have. Add these
+files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
+check fail on a pull request that did not change it, and on `main` it would stop the Cloudflare deployment.
+Until the pattern has the file, a pull request that changes only that file skips the test, and the push to
+`main` runs it. The check does not see files that a test reads by path, so add those by hand. It ignores
+translation files. `code` runs for a
 mobile-only pull request: the desktop test run holds a mobile test, and lint and knip cover every
 workspace. The API Worker bundles the
 renderer preview and web client and imports `apps/site-router/src`, so `api` reads them. A push to
@@ -230,7 +272,7 @@ renderer preview and web client and imports `apps/site-router/src`, so `api` rea
 
 `All required checks pass` needs every other check job and fails when one of them failed or was
 cancelled; a skipped lane counts as a pass. Add a new lane to its `needs` list. Branch protection on
-`main` requires only `Check`, not this job. A skipped required check counts as passed, so `Check`
+`main` requires `Check` and this job. A skipped required check counts as passed, so `Check`
 runs when `detect` did not succeed, and skips only when `detect` found no code change and no Markdown
 change. A Markdown-only change runs only its link check. The list of
 changed paths uses `git diff --no-renames`: a moved file then lists its old path as well, so a move
@@ -292,7 +334,12 @@ first if it is old: an old base selects tests for changes that are already on `m
 `bun run test:related -- <source>...` is `vitest related --run --maxWorkers=1`. It runs the test
 files that import the named source files, with no Git query.
 
-A change to `vitest.config.ts`, a setup file or `package.json` selects no test. The root config
+On a pull request, CI job Tests (desktop) runs `vitest run --changed HEAD^1`, where `HEAD^1` is the base
+branch. Then it runs four test files that read the repository by path, because the import graph does not
+show what they read: add a new test of that type to the list in `ci.yml`. In CI, a change to a file of
+`FULL_RUN_INPUTS` in `vitest.config.ts` runs every test file. A push to `main` always runs every test file.
+
+Locally, a change to `vitest.config.ts`, a setup file or `package.json` selects no test. The root config
 sets `forceRerunTriggers: []`. The Vitest default (`**/package.json/**`,
 `**/{vitest,vite}.config.*/**`) selects every test for such a change, but only when the checkout
 path has no dot directory: `**` does not match a dot directory such as `.t3` or `.claude`. A full
@@ -312,35 +359,6 @@ on the broken code proves nothing. For example, Chrome's `--disable-smooth-scrol
 Run `bun run test:dashboard-number-forms` to check saved data and updates from agents and refresh commands.
 Run `bun scripts/chart-generation-e2e.ts` to check the chart instructions and the Team API responses for
 current and earlier clients. These two checks use local fixtures.
-
-To check the interactive cards, start `bun run storybook --no-open --ci` with no other stack in this worktree.
-Run `bun scripts/dashboard-sparkline-e2e.ts --storybook=<url>` with the address that Storybook reports.
-The test checks 14 dates, keyboard and touch input, the three chart variants, card controls, and a grid
-of 200 charts. It writes the results to `.openbot-build/dashboard-sparkline-e2e/`. Stop that stack
-before you start a desktop benchmark.
-
-Use a new development profile with an empty Dashboard. Keep the profile, window size and
-number of runs the same for each comparison. Run these commands in one shell.
-
-```sh
-export OPENBOT_DEV_INSTANCE_ID="wt-$(openssl rand -hex 32)"
-printf '%s\n' "$OPENBOT_DEV_INSTANCE_ID"
-env -u ELECTRON_RUN_AS_NODE bun run dev:seed --if-missing
-bun scripts/dashboard-chart-perf-e2e.ts --seed --instance="$OPENBOT_DEV_INSTANCE_ID" --allow-mutations
-env -u ELECTRON_RUN_AS_NODE bun run dev:test-client
-```
-
-The seed adds a report and 32 cards, including five charts with 600 rows each. Use English and select Cards in
-the Dashboard. In another shell, set `OPENBOT_DEV_INSTANCE_ID` to the same ID. Run
-`bun scripts/dashboard-chart-perf-e2e.ts --instance="$OPENBOT_DEV_INSTANCE_ID" --allow-mutations --runs=7 --label=first --fixture`.
-Add `--service=test-client` for the joined client. The script opens the Dashboard once before it
-measures first display and the jump to the last chart. It checks that Cards opens at the top
-and that the timeline does not move the page when it comes into view. At a window width of
-380 pixels it checks the chart title, all five waterfall labels and all 600 rows.
-It opens the report, switches to the table and back, restores the full
-chart range and returns to Cards. It restores the window width. The reports go to
-`.openbot-build/dashboard-chart-perf/`.
-Use a different label for each run. Stop the test stack with `env -u ELECTRON_RUN_AS_NODE bun run dev:stop`.
 
 To test chart generation with the signed-in ChatGPT account, run
 `bun scripts/chat-chart-agent-bench.ts --skill --provider=codex --concurrency=1`.

@@ -48,6 +48,9 @@ export const messages = {
   "error.team.agentNotFound": "ไม่พบเอเจนต์",
   "error.team.routeNotFound": "ไม่พบเส้นทาง",
   "error.team.requestFailed": "คำขอล้มเหลว",
+  "error.team.browserPageNotOpened": "เบราว์เซอร์บนเซิร์ฟเวอร์เปิดหน้านี้ไม่ได้ ตรวจสอบว่าที่อยู่นี้ใช้งานได้บนเซิร์ฟเวอร์",
+  "error.team.browserProfileProxyFailed":
+    "เปิดหน้าไม่ได้เพราะพร็อกซีของโปรไฟล์เบราว์เซอร์นี้ไม่ตอบหรือปฏิเสธการลงชื่อเข้าใช้ เจ้าของหรือผู้ดูแลตรวจสอบพร็อกซีได้",
   "error.team.tooManySignInAttempts": "พยายามลงชื่อเข้าใช้หลายครั้งเกินไป ลองอีกครั้งภายหลัง",
   "error.team.newAddressSignInLimit": "อีเมลนี้ยังไม่มีบัญชี OpenBot จึงได้รับรหัสลงชื่อเข้าใช้เพียงไม่กี่ครั้ง ลองอีกครั้งภายหลัง",
   "error.team.clientUpdateRequired": "อัปเดตไคลเอนต์ OpenBot นี้ก่อนเชื่อมต่อกับโฮสต์นี้",
@@ -148,6 +151,7 @@ export const messages = {
   "error.team.localServersUnsupported": "การเชื่อมต่อนี้ไม่รองรับเซิร์ฟเวอร์บนคอมพิวเตอร์นี้",
   "error.team.routineResultsUnsupported": "การเชื่อมต่อนี้ไม่รองรับปลายทางของงานประจำ",
   "error.team.agentMemoryLimitUnsupported": "การเชื่อมต่อนี้ไม่รองรับขีดจำกัดความจำของเอเจนต์",
+  "error.team.retentionUnsupported": "การเชื่อมต่อนี้ไม่รองรับการตั้งค่าการเก็บรักษาข้อมูล",
   "error.team.agentMemoryArchiveUnsupported": "เซิร์ฟเวอร์นี้เก็บความจำถาวรไม่ได้ อัปเดตเซิร์ฟเวอร์",
   "error.team.agentFoldersUnsupported": "การเชื่อมต่อนี้ไม่รองรับโฟลเดอร์เอเจนต์",
   "error.team.channelFoldersUnsupported": "การเชื่อมต่อนี้ไม่รองรับโฟลเดอร์ช่อง",

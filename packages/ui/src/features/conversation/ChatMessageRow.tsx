@@ -20,7 +20,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import type { AttachmentDownloads, AttachmentMediaSource } from "./AttachmentCards";
 import { chatBubbleColor, useBackdropBubbles } from "./BackdropBubbles";
 import type { ImageCopies } from "./ImageLightbox";
-import type { MessageImageFile } from "./MarkdownMessageText";
+import type { MessageImageFile, MessagePages } from "./MarkdownMessageText";
 import { conversationBubbleVariant, MessageBody } from "./MessageRendering";
 import { solidBubbleTakesDarkText } from "./own-bubble";
 
@@ -65,7 +65,7 @@ export interface ChatMessageRowProps {
   onOpenLink: (url: string) => void;
   onPreview: (attachment: AttachmentSummary) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
-  onOpenSharedFile?: ((path: string, asWritten?: string) => void) | undefined;
+  onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
@@ -77,6 +77,7 @@ export interface ChatMessageRowProps {
   onDownloadImageFile?: ((file: MessageImageFile) => void) | undefined;
   macWindowControls?: boolean | undefined;
   remoteContent?: boolean | undefined;
+  pages?: MessagePages | undefined;
 }
 
 function reactionKey({ actor, emoji }: ConversationReaction): string {
@@ -224,6 +225,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       onDownloadImageFile={props.onDownloadImageFile}
       macWindowControls={props.macWindowControls}
       remoteContent={props.remoteContent}
+      pages={props.pages}
     />
   );
   const bubble = (content: JSX.Element): JSX.Element => (
