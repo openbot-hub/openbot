@@ -321,6 +321,38 @@ try {
       notices: [SERVER_ERROR],
       causes: ["provider_unavailable"],
     },
+    ...[
+      "The server had an error while processing your request. Sorry about that!",
+      "An error occurred while processing your request. You can retry your request, or contact us through our help center at help.openai.com if the error persists.",
+      "response.failed event received",
+    ].map((text) => ({
+      name: `server error in the stream: ${text.slice(0, 24)}`,
+      retries: thrice(failed(`stream disconnected before completion: ${text}`)),
+      notices: [SERVER_ERROR],
+      causes: ["provider_unavailable" as const],
+    })),
+    ...[
+      "stream closed before response.completed",
+      "Transport error: network error: error decoding response body",
+      "websocket closed by server before response.completed",
+    ].map((text) => ({
+      name: `lost connection: ${text.slice(0, 24)}`,
+      retries: thrice(failed(`stream disconnected before completion: ${text}`)),
+      notices: [NETWORK],
+      causes: ["network" as const],
+    })),
+    {
+      name: "connection refused",
+      retries: thrice(failed("Connection failed: error sending request")),
+      notices: [NETWORK],
+      causes: ["network"],
+    },
+    {
+      name: "unknown server text in the stream",
+      retries: thrice(failed("stream disconnected before completion: The answer had an odd shape.")),
+      notices: [RETRYING],
+      causes: ["unknown"],
+    },
     {
       name: "401 with a key in the text",
       retries: thrice(failed(`unexpected status 401 Unauthorized: key ${SECRET}`)),
