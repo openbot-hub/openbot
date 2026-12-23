@@ -10,6 +10,7 @@ import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narratio
 import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
+  type AttachmentImportEvent,
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
   isCustomProviderHarness,
@@ -1304,6 +1305,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const threadComposer = createThreadComposerActions({
     props,
     imports: resources.threadImports,
+    viewIsMounted,
     threadDrafts: controller.threadDrafts,
     setThreadDrafts: controller.setThreadDrafts,
     pastePreviews,
@@ -2143,7 +2145,8 @@ export function createConversationViewScope(props: ConversationProps) {
 
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
-    const unsubscribeImport = conversationRuntime(props).agent.onAttachmentImport((event) => {
+    const { agent: importAgent } = conversationRuntime(props);
+    const settleImport = (event: AttachmentImportEvent) => {
       if (event.type === "progress") {
         attachmentUploads.progress(event.requestId, event.sent);
         return;
@@ -2177,7 +2180,7 @@ export function createConversationViewScope(props: ConversationProps) {
         if (event.type === "error") {
           const { t, errorMessage } = currentText();
           const message = errorMessage(event.message, t("composer.upload.failed"));
-          if (attachmentUploads.get(event.requestId)) {
+          if (attachmentUploads.has(event.requestId)) {
             importSounds.finished(event.requestId, "error");
             attachmentUploads.fail(event.requestId, message);
           } else {
@@ -2226,7 +2229,9 @@ export function createConversationViewScope(props: ConversationProps) {
           }
         }
       }
-    });
+    };
+    const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
+    for (const event of resources.threadImportHold.take()) settleImport(event);
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
       setOpenReactionMessageId(null);
@@ -2289,6 +2294,7 @@ export function createConversationViewScope(props: ConversationProps) {
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
+      resources.threadImportHold.start((listener) => importAgent.onAttachmentImport(listener));
       importSounds.dispose();
       window.removeEventListener("pointerdown", closeMessageMenus);
       readerInput?.removeEventListener("wheel", readerWheel);

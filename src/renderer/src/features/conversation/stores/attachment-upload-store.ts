@@ -31,11 +31,13 @@ export function composerUploadFiles(uploads: readonly AttachmentUpload[]): Compo
 
 export function createAttachmentUploadStore() {
   const [state, setState] = createStore<{ uploads: AttachmentUpload[] }>({ uploads: [] });
+  const started = new Set<string>();
   const find = (requestId: string) => state.uploads.find((upload) => upload.requestId === requestId);
 
   return {
     list: (key: string) => state.uploads.filter((upload) => upload.draftKey === key),
     get: find,
+    has: (requestId: string) => started.has(requestId),
     hasFailed: (key: string) => state.uploads.some((upload) => upload.error !== null && upload.draftKey === key),
     start(
       requestId: string,
@@ -43,6 +45,7 @@ export function createAttachmentUploadStore() {
       files: AttachmentImportFile[],
       draftKey = composerDraftKey(target),
     ) {
+      started.add(requestId);
       setState((draft) => {
         const upload = draft.uploads.find((candidate) => candidate.requestId === requestId);
         if (upload) {
@@ -65,6 +68,7 @@ export function createAttachmentUploadStore() {
       });
     },
     remove(requestId: string) {
+      started.delete(requestId);
       setState((draft) => {
         draft.uploads = draft.uploads.filter((upload) => upload.requestId !== requestId);
       });

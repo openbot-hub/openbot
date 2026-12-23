@@ -53,6 +53,7 @@ import type { SidePanelsState } from "./stores/panels-store";
 import { createPendingSendStore } from "./stores/pending-send-store";
 import type { SideQuestionState } from "./stores/side-question-store";
 import type { ThreadImport } from "./stores/thread-composer-actions";
+import { createThreadImportHold } from "./stores/thread-import-hold";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { KeptVoiceRecordings, VoiceCloudStream } from "./stores/voice-store";
 import type { VoiceStopNotice } from "./voice-status";
@@ -84,6 +85,7 @@ interface ConversationResources {
   >;
   importTargetAgents: Map<string, { agentId: string; serverId: string }>;
   threadImports: Map<string, ThreadImport>;
+  threadImportHold: ReturnType<typeof createThreadImportHold>;
   seenMessageIds: Set<string>;
   typingIdleTimer: ReturnType<typeof setTimeout> | undefined;
   typingAgentId: string | null;
@@ -312,12 +314,14 @@ export function createStableConversationState(
     keptVoiceRecordings.entries.clear();
     keptVoiceRecordings.changed();
   }
+  const threadImports = new Map<string, ThreadImport>();
   const resources: ConversationResources = {
     agentActivityLabels: new Map(),
     turnRuntimes: new Map(),
     browserOpenRequests: new Map(),
     importTargetAgents: new Map<string, { agentId: string; serverId: string }>(),
-    threadImports: new Map<string, ThreadImport>(),
+    threadImports,
+    threadImportHold: createThreadImportHold(threadImports),
     seenMessageIds: new Set<string>(),
     typingIdleTimer: undefined,
     typingAgentId: null,
