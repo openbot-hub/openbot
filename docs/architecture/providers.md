@@ -2563,6 +2563,26 @@ the `usageLimitReturn` effort, else the agent's effort, and then the effort that
 settings page shows each backup model in the model picker with its effort when the host advertises
 `agent-backup-model-effort-v1`, and the usage-limit card uses the same effort.
 
+An agent can also leave its own model before the limit. `AgentBackupModels.switchAtPercentLeft` (1 to 50,
+"Switch at" on the settings page) applies only when the list is automatic. `LowUsageSwitch`
+(`src/backend/agent/low-usage-switch.ts`) reads the kept usage reading (`ProviderRuntime.keptUsageWindows`).
+When one window of the agent's own model has that percentage or less left, the next message runs on
+the first ready backup:
+
+- The check runs between turns, so one long turn can still reach the limit. The reading is refreshed
+  at most every 4 minutes and by the usage that Claude and Codex push during a turn.
+- The percentage applies only to the agent's own model, not to its backups. A backup can use the
+  same quota.
+- The return has the cause `low-usage`. The agent goes back when a reading has more left or when the
+  low windows reset. When no backup is ready, it goes back early and uses what is left (`reserve-return`).
+- With an account pool, the agent leaves only when each ready account of the pool is low.
+- A model that a person or an agent selects while its usage is low stays, until its usage is above the
+  percentage again. This choice is in memory: a restart forgets it.
+- One Claude reading keeps the own weekly window of each model in `AccountUsageLimit.modelWindows`, so
+  no model needs a second request. Codex models with their own limit use the general reading.
+- A joined server offers the setting with `agent-backup-switch-percent-v1`. The host keeps the saved
+  percentage when a client without the capability saves the list.
+
 Two holds move an agent:
 
 - A plan usage limit holds the queue of every agent on that provider account and model until the

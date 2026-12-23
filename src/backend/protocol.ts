@@ -160,6 +160,7 @@ export interface AccountRateLimitGroupResult {
 export interface AccountRateLimitsReadResult {
   rateLimits?: AccountRateLimitResult | null | undefined;
   groups?: AccountRateLimitGroupResult[] | undefined;
+  modelWindows?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
@@ -342,6 +343,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
   const rateLimitsByLimitId = decodeRateLimitsById(record.rateLimitsByLimitId);
   const rateLimitResetCredits = decodeRateLimitResetCredits(record.rateLimitResetCredits);
   const groups = decodeRateLimitGroups(record.groups);
+  const modelWindows = decodeRateLimitGroups(record.modelWindows);
   const signedInEmail = optionalString(record, "signedInEmail");
   const { sharedQuotaWith } = record;
   if (sharedQuotaWith !== undefined && !isAgentProvider(sharedQuotaWith))
@@ -351,6 +353,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
     ...(tertiary ? { tertiary } : {}),
     ...(rateLimitsByLimitId === undefined ? {} : { rateLimitsByLimitId }),
     ...(groups === undefined ? {} : { groups }),
+    ...(modelWindows === undefined ? {} : { modelWindows }),
     ...(sharedQuotaWith === undefined ? {} : { sharedQuotaWith }),
     ...(rateLimitResetCredits === undefined ? {} : { rateLimitResetCredits }),
     ...(signedInEmail ? { signedInEmail } : {}),

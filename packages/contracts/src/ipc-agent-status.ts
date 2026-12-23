@@ -254,6 +254,7 @@ export interface AccountUsageLimit {
   secondary: AccountUsageWindow | null;
   tertiary?: AccountUsageWindow;
   groups?: AccountUsageGroup[];
+  modelWindows?: AccountUsageGroup[];
   sharedQuotaWith?: AgentProviderId;
   creditsAvailable?: boolean;
   readFailed?: true;

@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_ACCESS_MODES,
   AGENT_BACKUP_MODEL_LIMIT,
+  AGENT_BACKUP_SWITCH_PERCENT_MAX,
   AGENT_PROVIDERS,
   AGENT_REASONING_EFFORTS,
   type AgentAccess,
@@ -100,7 +101,7 @@ const backupModelToolSchema = z
     provider: z.enum(AGENT_PROVIDERS),
     model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models."),
     providerAccountId: providerAccountId
-      .describe("Account id from list_models. Omit it for the provider's own sign-in.")
+      .describe("Account id from list_models. Omit for the provider's own sign-in.")
       .optional(),
     reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("Omit for the agent's effort.").optional(),
   })
@@ -111,12 +112,16 @@ const backupModelsToolSchema = z
     automatic: z
       .boolean()
       .describe(
-        "true: on a usage limit or an early provider error, move at once to the first ready model. false: ask in the chat first.",
+        "true: on a usage limit or early provider error, move to the first ready model. false: ask in the chat.",
       ),
-    order: z
-      .array(backupModelToolSchema)
-      .max(AGENT_BACKUP_MODEL_LIMIT)
-      .describe("The backup models to try, first to last."),
+    order: z.array(backupModelToolSchema).max(AGENT_BACKUP_MODEL_LIMIT),
+    switchAtPercentLeft: z
+      .number()
+      .int()
+      .min(0)
+      .max(AGENT_BACKUP_SWITCH_PERCENT_MAX)
+      .describe("0: at the limit. Omit to keep.")
+      .optional(),
   })
   .strict();
 
@@ -154,7 +159,7 @@ export const updateProfileToolSchema = z
       .optional(),
     backupModels: backupModelsToolSchema
       .nullable()
-      .describe("Replaces the backup models. null removes them: the agent asks in the chat.")
+      .describe("Replaces them. null removes them: the agent asks in the chat.")
       .optional(),
     access: z
       .enum(AGENT_ACCESS_MODES)
