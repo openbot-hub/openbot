@@ -77,6 +77,7 @@ interface FakeRateLimits {
   five_hour: FakeWindow;
   seven_day: FakeWindow;
   model_scoped?: FakeBucket[];
+  extra_usage?: { is_enabled: boolean; monthly_limit: number | null; used_credits: number; utilization: number | null };
 }
 
 const iso = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
@@ -228,6 +229,31 @@ try {
   await waitFor("the untimed hold check", () => reads > before);
   await waitFor("the untimed hold to end", () => !held());
   check("a hold with no reset time still ends on an unknown reading", held(), false);
+
+  const heldAfterCheckOnFullWeek = async (usedCredits: number, creditsRefused: boolean) => {
+    await runCauseEffect(gate.accountReset("claude", null));
+    answer = {
+      rate_limits_available: true,
+      rate_limits: {
+        ...shared(),
+        seven_day: { utilization: 100, resets_at: iso(72) },
+        model_scoped: [],
+        extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: usedCredits, utilization: usedCredits * 2 },
+      },
+    };
+    await runCauseEffect(
+      gate.reached(agent.id, Math.floor(Date.now() / 1_000) + 72 * 3_600, null, undefined, false, creditsRefused),
+    );
+    assert.ok(held(), "Claude's refusal did not hold the model.");
+    before = reads;
+    advanceClock(16 * MINUTE);
+    await waitFor("the usage check of a full week", () => reads > before);
+    await waitFor("the check of a full week to settle", () => longWakes.size > 0 || !held());
+    return held();
+  };
+  check("extra usage with credit left ends the hold of a full week", await heldAfterCheckOnFullWeek(12, false), false);
+  check("extra usage at its monthly limit keeps the hold", await heldAfterCheckOnFullWeek(50, false), true);
+  check("a refusal of extra usage keeps the hold", await heldAfterCheckOnFullWeek(12, true), true);
 } finally {
   await runCauseEffect(gate.dispose());
   await runCauseEffect(client.stop());
@@ -240,5 +266,5 @@ try {
 
 assert.ok(
   checks.every((result) => result.passed),
-  "A Claude per-model usage hold did not follow its per-model reading.",
+  "A Claude usage hold did not follow its usage reading.",
 );
