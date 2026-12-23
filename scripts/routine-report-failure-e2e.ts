@@ -1629,7 +1629,7 @@ try {
       last: found.find((step) => step.agentId === finisher.id),
     };
   };
-  const passOn = (forNextAgent: FakeCall["arguments"]["forNextAgent"]): FakeCall => ({
+  const passOn = (forNextAgent: string | { text: string } | null): FakeCall => ({
     tool: "routine_no_update",
     arguments: { forNextAgent },
   });
