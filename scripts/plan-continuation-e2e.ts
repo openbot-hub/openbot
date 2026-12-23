@@ -15,6 +15,7 @@ import {
   PLAN_CONTINUATION_ITEM_TYPE,
   routineReportMessageId,
 } from "@openbot/contracts/ipc";
+import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n";
 import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -90,7 +91,7 @@ interface FakeTurn {
   calls?: {
     namespace?: string;
     tool: string;
-    arguments: Record<string, string | string[] | boolean | AskedQuestion[]>;
+    arguments: Record<string, string | string[] | boolean | AskedQuestion[] | UiBlockSpec>;
   }[];
 }
 
@@ -4671,6 +4672,46 @@ try {
       assert.ok(!entry.text.includes(secret), `Check ${index + 1} does not hold the code.`);
     }
     assert.ok(!ran[1]?.text.includes(typed), "The later check does not hold the typed answer.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { checks: ran.length, form };
+  });
+
+  await check("the option that the user picked in a long card menu shows to each later check", async () => {
+    const agent = await createAgent("CardMenu");
+    const checks = loggedChecks().length;
+    const block: UiBlockSpec = {
+      type: "confirm",
+      title: "Start the contract?",
+      fields: [{ select: "month", label: "Month", options: ["January", "March", "April", "May", "June", "July"] }],
+      actions: [{ id: "start", label: "Start" }],
+    };
+    const id = await send(
+      agent.id,
+      `Prepare the menu contract. ${verdicts({ verdict: "continue", missing: "Number the menu clauses." })} ${plan(
+        {
+          steps: [],
+          calls: [{ tool: "ask_ui", arguments: { block } }],
+          commands: ["fill contract"],
+          answer: "The contract is filled in.",
+        },
+        { steps: [], commands: ["number clauses"], answer: "The clauses are numbered." },
+      )}`,
+    );
+    const prompt = await waitFor("the card", () =>
+      current.service.pendingPrompts().find((pending) => pending.agentId === agent.id),
+    );
+    await runCauseEffect(
+      current.service.respondToPrompt({
+        requestId: prompt.requestId,
+        answers: { action: ["Start"], month: ["June"] },
+      }),
+    );
+    assert.equal(await settled(id), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 2);
+    const form = 'answered: form "Start the contract?" (Start the contract?: "Start", Month: "June")';
+    for (const entry of ran)
+      assert.ok(entry.text.includes(`<completed-forms>\n- ${form}\n</completed-forms>`), entry.text);
     await runCauseEffect(current.service.deleteAgent(agent.id));
     return { checks: ran.length, form };
   });

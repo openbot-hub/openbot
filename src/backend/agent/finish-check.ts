@@ -6,6 +6,7 @@ import {
   type ConversationTraceStep,
   isRoutineFields,
 } from "@openbot/contracts/ipc";
+import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
 import { tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
@@ -216,9 +217,19 @@ function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): 
   ];
 }
 
-function chosenOptions(question: AgentPromptQuestion, answers: readonly string[]): string {
+function optionLabels(question: AgentPromptQuestion, spec: UiBlockSpec | undefined): readonly string[] {
+  const fields = spec?.type === "confirm" ? (spec.fields ?? []) : [];
+  const menu = fields.flatMap((field) => ("select" in field && field.select === question.id ? field.options : []));
+  return menu.length > 0 ? menu : (question.options?.map((option) => option.label) ?? []);
+}
+
+function chosenOptions(
+  question: AgentPromptQuestion,
+  spec: UiBlockSpec | undefined,
+  answers: readonly string[],
+): string {
   if (question.isSecret) return "";
-  const labels = new Set(question.options?.map((option) => option.label.trim()));
+  const labels = new Set(optionLabels(question, spec).map((label) => label.trim()));
   const chosen = answers
     .flatMap((answer) => answer.split("\n"))
     .map((answer) => answer.trim())
@@ -265,7 +276,7 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
     .map((question) => {
       const response = resolution.responses[question.id];
       const answers = response?.status === "answered" && !hidesAnswers ? (response.answers ?? []) : [];
-      return `${oneLine(question.header)}${chosenOptions(question, answers)}`;
+      return `${oneLine(question.header)}${chosenOptions(question, block?.spec, answers)}`;
     })
     .join(", ");
   return `${status}: ${kind}${title} (${fields})`;
