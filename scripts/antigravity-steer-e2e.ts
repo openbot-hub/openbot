@@ -105,6 +105,22 @@ interface RunningTurn {
   done: Promise<Finished>;
 }
 
+function collectCompletedItems(client: AgentClient, thread: string): { items: CompletedItem[]; stop: () => void } {
+  const items: CompletedItem[] = [];
+  const collect = (notification: AppServerNotification) => {
+    if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
+    const item = getRecord(notification.params, "item");
+    items.push({
+      id: getString(item, "id"),
+      type: getString(item, "type"),
+      phase: getString(item, "phase"),
+      text: getString(item, "text"),
+    });
+  };
+  client.on("notification", collect);
+  return { items, stop: () => client.off("notification", collect) };
+}
+
 async function startTurn(
   client: AgentClient,
   thread: string,
@@ -346,23 +362,12 @@ try {
   );
   report.twice = { ...twice, prompts: twicePrompts };
 
-  const completedItems: CompletedItem[] = [];
-  const collectItems = (notification: AppServerNotification) => {
-    if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
-    const item = getRecord(notification.params, "item");
-    completedItems.push({
-      id: getString(item, "id"),
-      type: getString(item, "type"),
-      phase: getString(item, "phase"),
-      text: getString(item, "text"),
-    });
-  };
-  client.on("notification", collectItems);
+  const { items: completedItems, stop: stopCollecting } = collectCompletedItems(client, thread);
   const explainTurn = await startTurn(client, thread, log, "explain");
   assert.equal(await steer(client, thread, explainTurn.id, "use the other branch"), explainTurn.id);
   await writeFile(afterSteerRelease, "");
   const explained = await explainTurn.done;
-  client.off("notification", collectItems);
+  stopCollecting();
   report.answerBeforeSteer = { status: explained.status, items: completedItems };
   assert.equal(explained.status, "completed");
   const answers = completedItems.filter((item) => item.type === "agentMessage" && item.phase !== "commentary");
@@ -383,27 +388,15 @@ try {
   report.codeBeforeSteer = {};
   for (const prompt of ["code", "code with ids", "code during a command"]) {
     const duringCommand = prompt === "code during a command";
-    const items: CompletedItem[] = [];
-    const collect = (notification: AppServerNotification) => {
-      if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
-      const item = getRecord(notification.params, "item");
-      if (getString(item, "type") !== "agentMessage") return;
-      items.push({
-        id: getString(item, "id"),
-        type: getString(item, "type"),
-        phase: getString(item, "phase"),
-        text: getString(item, "text"),
-      });
-    };
-    client.on("notification", collect);
+    const { items, stop } = collectCompletedItems(client, thread);
     const codeTurn = await startTurn(client, thread, log, prompt);
     assert.equal(await steer(client, thread, codeTurn.id, "explain it", duringCommand), codeTurn.id);
     const coded = await codeTurn.done;
-    client.off("notification", collect);
+    stop();
     report.codeBeforeSteer[prompt] = { status: coded.status, items };
     assert.equal(coded.status, "completed");
     assert.deepEqual(
-      items.map(({ phase, text }) => ({ phase, text })),
+      items.filter((item) => item.type === "agentMessage").map(({ phase, text }) => ({ phase, text })),
       [
         {
           phase: "final_answer",
