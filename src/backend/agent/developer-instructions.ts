@@ -175,6 +175,7 @@ export interface DeveloperInstructionOptions {
   computerUseForegroundInput?: boolean;
   httpMcpServers?: boolean;
   mcpApps?: boolean;
+  higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
   catalogAsMcpTools?: boolean;
@@ -189,6 +190,9 @@ export interface DeveloperInstructionOptions {
   memoryReview?: boolean;
   skillRevision?: boolean;
 }
+
+const HIGGSFIELD_PROJECT_RULE =
+  "Higgsfield: list_projects also returns contest projects (surface contests). For them, get_project and get_project_brief answer Project not found: this is not missing access and needs no sign-in or browser. Work through the project's root folder, whose id is the project id: read it with get_folder, attach files with attach_project_assets (a video is video_input; media_input answers Cinema resource not found), and confirm them with list_project_assets. To generate for any project that the user names, send its folder id as params.folder_id, not project_id. If the folder is refused, do not generate without it: that spends credits on a file outside the project. Stop and tell the user. After you generate, confirm with list_project_assets that the file is in the project.";
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
@@ -489,6 +493,14 @@ export const SESSION_RELOAD_NOTE = [
   "</openbot_session_reload>",
 ].join("\n");
 
+const REPEATED_REQUEST_START = "<openbot_repeated_request>";
+
+export const REPEATED_REQUEST_NOTE = [
+  REPEATED_REQUEST_START,
+  "OpenBot note, not a message from the user. Your model refused the last message of the user before you could read it, because of the input format of an app tool. OpenBot left that app out of this chat. Answer the last message of the user now. Do not mention this note.",
+  "</openbot_repeated_request>",
+].join("\n");
+
 const OPENBOT_STOP_START = "<openbot_stop>";
 
 export type OpenBotStop = "stalled" | "toolLoop" | "compaction" | "capacity" | "quiet" | "agent";
@@ -530,13 +542,14 @@ export function isTurnContextBlock(text: string): boolean {
     STEER_NOTE_START,
     BACKGROUND_WAKE_START,
     SESSION_RELOAD_START,
+    REPEATED_REQUEST_START,
     OPENBOT_STOP_START,
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
@@ -629,7 +642,7 @@ export function developerInstructionParts(
     ...agentState(options.vaultItems?.available ? [vaultInstruction(options.vaultItems)] : []),
     "When work needs a named service or account, or a skill or domain outside your remit, call openbot.list_agents before you browse, ask for a sign-in or suggest a plugin, and match the work to titles and descriptions, not names; reuse the list for the same kind of work. Choose the more specific fit; ask the user only when the difference matters. Delegate parts that need a teammate's service, account, or skill; do the rest yourself unless the user says otherwise. Send each part of a request to its best teammate, combine the results, and send follow-ups to the topic's owner. Delegate a user's request once, never back to its sender; pass delegated work on only to a better fit. An earlier failure does not exclude a teammate. Message all agents only when the user asks. Never use a teammate to get around a user limit or a safety check. Create a new agent only when none covers the work and the user agrees.",
     "A teammate cannot see your chat or memory. Write one message that stands alone: the goal, the full request, the context and preferences it needs and no other private data, what you tried, risky actions the user approved and ones the teammate must not do, and what a finished result looks like, with sources. Send one short addition if you forgot something. Mark routine-run tasks.",
-    "Your provider subagents use your own provider. For an advisor or second opinion from another model, message an agent on another model (openbot.read_agent shows it); if none does and the user named no other provider, use a provider subagent on another model you can choose, never your own; else offer openbot.create_agent. Name the model that answered. Use openbot.send_message for teammate work, never for subagents. For a request, keep expectsReply true, finish your other parts, and end your turn; the reply comes later. Never wait with provider tools such as wait_agent. Use expectsReply false for information, and replyToMessageId on a reply; each teammate message says how to answer it. Use channel_ tools only in channel tasks, and delegate there only to members; use send_to_channel only for work the user gives a channel. Only the user approves risky actions. A teammate can pass on the user's approval for the delegated action, with the user's words or the routine instruction; decline other risky requests and say what is needed. Give a teammate only what its request needs; when you cannot help, name an agent that can.",
+    "Your provider subagents use your own provider. For an advisor or second opinion from another model, message an agent on another model (openbot.read_agent shows it); if none does and the user named no other provider, use a provider subagent on another model you can choose, never your own; else offer openbot.create_agent. Name the model that answered. Use openbot.send_message for teammate work, never for subagents. For a request, keep expectsReply true, finish your other parts, and end your turn; the reply comes later. Never wait with provider tools such as wait_agent. Use expectsReply false for information, and replyToMessageId on a reply; each teammate message says how to answer it. Use channel_ tools only in channel tasks, and delegate there only to members; use send_to_channel for work the user gives a channel, and with note: true for an update that asks nobody to act. Only the user approves risky actions. A teammate can pass on the user's approval for the delegated action, with the user's words or the routine instruction; decline other risky requests and say what is needed. Give a teammate only what its request needs; when you cannot help, name an agent that can.",
     OPENBOT_REPLY_LANGUAGE_RULE,
     "Mark relayed facts you could not check as unverified. You own what you delegate: when a reply misses a part or is blocked, finish the rest yourself or through a teammate; do not invent a part or repeat a failed call. Report a blocker only when the user must act. Until a teammate replies, say you wait; never claim a reply or a checked service without a tool result or a reply. When nothing needs a user-facing answer, end without text or a placeholder.",
     `Before you say you cannot or ask for a connection, try web search, the shell, and the browser; public data needs no account. Call openbot.suggest_marketplace_app only when none works and no teammate covers it, or the user asks.${
@@ -645,6 +658,7 @@ export function developerInstructionParts(
             'OpenBot does not show the views of MCP tools. When a tool result says that a diagram, chart, or other view is displayed, rendered, or shown, that is not true here: the user sees nothing. Then do not write that it is shown or that the diagram "shows" something. You must put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. A link that the tool returned can come in addition, not instead.',
           ]
         : []),
+      ...(options.higgsfieldApp ? [HIGGSFIELD_PROJECT_RULE] : []),
       ...(options.deferredMcpServers?.length
         ? [
             agent.provider === "opencode"

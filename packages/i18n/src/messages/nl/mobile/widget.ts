@@ -33,6 +33,18 @@ export const messages = {
   "mobile.widget.actions.photos": "Voeg foto's toe",
   "mobile.widget.actions.dictate": "Dicteer",
   "mobile.widget.actions.voice": "Start een spraakgesprek",
+  "mobile.widget.gallery.needsYou": "Bekijk de agents die op je goedkeuring of antwoord wachten.",
+  "mobile.widget.gallery.agents": "Open de chat van een vastgezette agent en bekijk de status.",
+  "mobile.widget.gallery.agentChoice": "Kies de agent die de kleine widget toont.",
+  "mobile.widget.gallery.chats": "Lees de nieuwste antwoorden van je agents.",
+  "mobile.widget.gallery.routines": "Bekijk de volgende uitvoeringen van je routines en de laatste die is mislukt.",
+  "mobile.widget.gallery.custom": "Aangepaste widget",
+  "mobile.widget.gallery.customDetail":
+    "Toon een widget die een agent voor je heeft gemaakt. Vraag er een aan een agent in een chat.",
+  "mobile.widget.gallery.customChoice": "Kies de widget die je wilt tonen.",
+  "mobile.widget.gallery.ask": "Vraag je agent",
+  "mobile.widget.gallery.askDetail":
+    "Vraag iets aan de agent die je koos bij Instellingen > Opdrachten, voeg een foto toe, dicteer of start een spraakgesprek.",
   "mobile.widget.custom.unsupported":
     "Deze server heeft geen widgets voor het beginscherm. Werk de server bij om ze te gebruiken.",
   "mobile.widget.custom.trend": "Trend: {values}",
@@ -79,7 +91,7 @@ export const messages = {
     "De eigen widget op je beginscherm toont deze widget. Kies je er geen, dan toont hij de nieuwste widget.",
   "mobile.widget.custom.settings.howTitle": "Zo voeg je hem toe",
   "mobile.widget.custom.settings.howIos":
-    "Houd het beginscherm ingedrukt, tik op Wijzig en daarna op Voeg widget toe. Zoek OpenBot en voeg Custom widget toe. Houd daarna de widget ingedrukt, tik op Wijzig widget en kies deze widget.",
+    "Houd het beginscherm ingedrukt, tik op Wijzig en daarna op Voeg widget toe. Zoek OpenBot en voeg ‘{widget}’ toe. Houd daarna de widget ingedrukt, tik op Wijzig widget en kies deze widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Houd het startscherm ingedrukt en tik op Widgets. Zoek OpenBot en sleep Custom widget naar het startscherm. Kies hierboven Tonen in de Android-widget om deze widget te tonen.",
   "mobile.widget.custom.refresh.title": "Updates",

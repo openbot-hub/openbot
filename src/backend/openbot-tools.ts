@@ -374,6 +374,7 @@ export const sendToChannelToolSchema = z.strictObject({
   historyScope: channelHistoryScopeSchema
     .describe("Limit the earlier channel messages that members get to a time window and to runs.")
     .optional(),
+  note: z.boolean().optional(),
 });
 
 export const MARKETPLACE_APP_IDS: readonly string[] = [
@@ -469,7 +470,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "html_render",
-    description: `Show HTML in chat before your final reply. Only members who can see you see it. Add only new information in the reply. Frame fits content unless height caps it for scrolling. ${VISUAL_PAGE_RULES} ${VISUAL_PAGE_ACTIONS}`,
+    description: `Show HTML above your reply, or in it where its link is alone on a line. Only members who can see you see it. Do not repeat it. Frame fits content unless height caps it. ${VISUAL_PAGE_RULES} ${VISUAL_PAGE_ACTIONS}`,
     shape: htmlRenderToolSchema.shape,
   },
   {
@@ -566,7 +567,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_to_channel",
     description:
-      "Post a request into a channel when the user gives it work. Members do not see this conversation: write the whole brief. paths attaches local files. recipientAgentIds names members; without it, the lead chooses. Results come back here. In a channel task, use channel_assign or channel_transfer.",
+      "Post a request into a channel when the user gives it work. Members do not see this conversation: write the whole brief. paths attaches local files. recipientAgentIds names members; without it, the lead chooses. Results come back here. In a channel task, use channel_assign or channel_transfer. For a progress update or notice that asks nobody to act, set note: true: it posts your text as you, starts no work and returns nothing.",
     shape: sendToChannelToolSchema.shape,
   },
   {

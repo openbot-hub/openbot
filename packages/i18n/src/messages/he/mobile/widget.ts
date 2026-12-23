@@ -33,6 +33,17 @@ export const messages = {
   "mobile.widget.actions.photos": "הוספת תמונות",
   "mobile.widget.actions.dictate": "הכתבה",
   "mobile.widget.actions.voice": "התחלת שיחה קולית",
+  "mobile.widget.gallery.needsYou": "הצגת הסוכנים שממתינים לאישור או לתשובה שלך.",
+  "mobile.widget.gallery.agents": "פתיחת הצ׳אט של סוכן מוצמד והצגת המצב שלו.",
+  "mobile.widget.gallery.agentChoice": "יש לבחור את הסוכן שיוצג בווידג׳ט הקטן.",
+  "mobile.widget.gallery.chats": "קריאת התשובות האחרונות של הסוכנים שלך.",
+  "mobile.widget.gallery.routines": "הצגת ההרצות הבאות של השגרות וההרצה האחרונה שנכשלה.",
+  "mobile.widget.gallery.custom": "וידג׳ט מותאם אישית",
+  "mobile.widget.gallery.customDetail": "הצגת וידג׳ט שסוכן יצר בשבילך. אפשר לבקש מסוכן בצ׳אט ליצור וידג׳ט.",
+  "mobile.widget.gallery.customChoice": "יש לבחור את הווידג׳ט שיוצג.",
+  "mobile.widget.gallery.ask": "שאלה לסוכן שלך",
+  "mobile.widget.gallery.askDetail":
+    "אפשר לשאול את הסוכן שבחרת בהגדרות > קיצורים, להוסיף תמונה, להכתיב או להתחיל שיחה קולית.",
   "mobile.widget.custom.unsupported": "לשרת הזה אין ווידג׳טים למסך הבית. יש לעדכן את השרת כדי להשתמש בהם.",
   "mobile.widget.custom.trend": "מגמה: {values}",
   "mobile.widget.custom.progress": "{value} מתוך {max}",
@@ -75,7 +86,7 @@ export const messages = {
     "הווידג׳ט המותאם במסך הבית מציג את הווידג׳ט הזה. אם לא בוחרים, מוצג הווידג׳ט החדש ביותר.",
   "mobile.widget.custom.settings.howTitle": "איך להוסיף",
   "mobile.widget.custom.settings.howIos":
-    "יש ללחוץ לחיצה ארוכה על מסך הבית, להקיש על ״עריכה״ ואז על ״הוספת וידג׳ט״. יש למצוא את OpenBot ולהוסיף ״Custom widget״. אחר כך יש ללחוץ לחיצה ארוכה על הווידג׳ט, להקיש על ״עריכת וידג׳ט״ ולבחור את הווידג׳ט הזה.",
+    "יש ללחוץ לחיצה ארוכה על מסך הבית, להקיש על ״עריכה״ ואז על ״הוספת וידג׳ט״. יש למצוא את OpenBot ולהוסיף ״{widget}״. אחר כך יש ללחוץ לחיצה ארוכה על הווידג׳ט, להקיש על ״עריכת וידג׳ט״ ולבחור את הווידג׳ט הזה.",
   "mobile.widget.custom.settings.howAndroid":
     "יש ללחוץ לחיצה ארוכה על מסך הבית ולהקיש על ״ווידג׳טים״. יש למצוא את OpenBot ולגרור את ״Custom widget״ למסך הבית. כדי להציג את הווידג׳ט הזה, יש לבחור למעלה ״הצגה בווידג׳ט Android״.",
   "mobile.widget.custom.refresh.title": "עדכונים",

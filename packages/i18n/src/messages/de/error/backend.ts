@@ -96,6 +96,16 @@ export const messages = {
     "Das Modell ist ausgelastet. Der Anbieter versucht es in einigen Minuten erneut. Um sofort weiterzumachen, stoppe den Durchlauf und wähle ein anderes Modell.",
   "error.backend.providerRetrying":
     "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingNetwork":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal ist die Verbindung zum Anbieter fehlgeschlagen. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingTimeout":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal hat der Anbieter nicht rechtzeitig geantwortet. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingRateLimited":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Der Anbieter begrenzt gerade die Anzahl der Anfragen, daher kann das einige Minuten dauern. Um sofort weiterzumachen, stoppe den Durchlauf und wähle ein anderes Modell.",
+  "error.backend.providerRetryingServerError":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal war der Server des Anbieters ausgelastet oder hatte einen Fehler. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingSignIn":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal hat der Anbieter die Anmeldung nicht akzeptiert. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
   "error.backend.providerRetryingLargeContext":
     "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Dieser Chat nutzt {percent}% des Kontextfensters des Modells. Wenn der Agent nicht weitermacht, stoppe den Durchlauf: OpenBot komprimiert den Chat dann vor der nächsten Nachricht.",
   "error.backend.sharedDataUnavailable": "Geteilte Daten sind nicht verfügbar.",
@@ -436,6 +446,8 @@ export const messages = {
     "Der MCP-Server hat angehalten, bevor er auf diesen Aufruf geantwortet hat.",
   "error.backend.mcpToolSchemaRefused":
     "Sein Tool {tool} hat ein Eingabeformat, das dieser Anbieter nicht lesen kann. Agenten mit anderen Anbietern erhalten den Server weiterhin.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Das Modell eines OpenCode-Agenten kann das Eingabeformat des Tools {tool} von {name} nicht lesen, daher arbeitet der Agent in diesem Chat ohne {name}. Um {name} zu verwenden, wähle ein anderes Modell und starte einen neuen Chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} konnte den MCP-Server {name} nicht verwenden, weil der Server eine Anmeldung verlangt. Öffne {name} unter Marketplace, Apps und wähle Anmelden.",
   "error.backend.mcpServerKeyForProvider":

@@ -33,6 +33,18 @@ export const messages = {
   "mobile.widget.actions.photos": "Tambahkan foto",
   "mobile.widget.actions.dictate": "Dikte",
   "mobile.widget.actions.voice": "Mulai percakapan suara",
+  "mobile.widget.gallery.needsYou": "Lihat agen yang menunggu persetujuan atau jawaban Anda.",
+  "mobile.widget.gallery.agents": "Buka obrolan agen yang disematkan dan lihat statusnya.",
+  "mobile.widget.gallery.agentChoice": "Pilih agen yang ditampilkan widget kecil.",
+  "mobile.widget.gallery.chats": "Baca balasan terbaru dari agen Anda.",
+  "mobile.widget.gallery.routines": "Lihat jadwal rutinitas berikutnya dan proses terakhir yang gagal.",
+  "mobile.widget.gallery.custom": "Widget khusus",
+  "mobile.widget.gallery.customDetail":
+    "Tampilkan widget yang dibuat agen untuk Anda. Minta agen di obrolan untuk membuatnya.",
+  "mobile.widget.gallery.customChoice": "Pilih widget yang akan ditampilkan.",
+  "mobile.widget.gallery.ask": "Tanya agen Anda",
+  "mobile.widget.gallery.askDetail":
+    "Tanya agen yang Anda pilih di Pengaturan > Pintasan, tambahkan foto, dikte, atau mulai percakapan suara.",
   "mobile.widget.custom.unsupported":
     "Server ini tidak memiliki widget Layar Utama. Perbarui server untuk menggunakannya.",
   "mobile.widget.custom.trend": "Tren: {values}",
@@ -78,7 +90,7 @@ export const messages = {
     "Widget khusus di Layar Utama menampilkan widget ini. Jika Anda tidak memilih, widget terbaru akan ditampilkan.",
   "mobile.widget.custom.settings.howTitle": "Cara menambahkan",
   "mobile.widget.custom.settings.howIos":
-    "Sentuh dan tahan Layar Utama, ketuk Edit, lalu Tambah Widget. Cari OpenBot dan tambahkan Widget khusus. Lalu sentuh dan tahan widget, ketuk Edit Widget, dan pilih widget ini.",
+    "Sentuh dan tahan Layar Utama, ketuk Edit, lalu Tambah Widget. Cari OpenBot dan tambahkan “{widget}”. Lalu sentuh dan tahan widget, ketuk Edit Widget, dan pilih widget ini.",
   "mobile.widget.custom.settings.howAndroid":
     "Sentuh dan tahan Layar Utama, lalu ketuk Widget. Cari OpenBot dan seret Widget khusus ke Layar Utama. Untuk menampilkan widget ini, pilih Tampilkan di widget Android di atas.",
   "mobile.widget.custom.refresh.title": "Pembaruan",

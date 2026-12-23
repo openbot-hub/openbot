@@ -729,6 +729,11 @@ a read receipt or a new run does not count as a visit. Closing the tab keeps the
 that member's list. Other members have their own lists. When a local user joins the server,
 the host copies their visits with their read positions.
 
+A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
+thread that a member of the source opened, or that was never hidden, is in the list of every member
+after the import. Other routine threads stay hidden. A file from an older version has no `listed`
+field: the import then lists the routine threads that are not archived.
+
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
 turns, background work, queued messages and open requests to end. This includes requests to other agents.
@@ -748,8 +753,10 @@ The two-minute indication of recent use also applies. Stopping a run releases it
 without clearing other turns on the same tab.
 
 A card can show the history of an archived thread. A preview leaves the thread archived.
-Opening the thread restores it if the member has chat access. A member with view access
-can read it without restoring it. A visit by any member keeps the thread open after later
+Opening the thread from a card or in the chat restores it if the member has chat access. On the
+Threads page and from a phone notification, the archived thread opens with its message box, and the
+first message restores it. A member with view access can read it without restoring it and gets no
+message box. A visit by any member keeps the thread open after later
 runs. If the thread is older than the first page of results, the client loads older pages
 when the member selects the card. Opening an older card selects the request for that run
 in the shared routine thread.
@@ -1859,6 +1866,13 @@ Before, the task stopped until the person clicked Continue (#11425). The turn di
 repeats nothing. A second empty run, or an empty turn from the person outside a channel, shows the
 error. A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
 on its card.
+A channel turn that did steps and then ends with no answer does not run again, because its steps can
+repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it
+keeps waiting (#29607). `ChannelService.answerMissing` decides it: a turn that posted a result, gave
+work to a member, changed the channel or belongs to a routine run still completes. A progress note
+after the last step also completes the task, also when only a memory, a plan update, a history read or
+a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
+the memories that the agent saved in it.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
@@ -1900,6 +1914,20 @@ import adds no answer. For the report of a failed or stopped task, or of a task 
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
 way gets the hint in its prompt.
 
+A full workflow run that an agent starts with `run_workflow` reports back in the same way (#28894).
+`Workflows` keeps the agent, the chat, the turn and the requesters in the idempotency key of the run
+(`agentRunKey`, prefix `agent:`), so the run needs no new column and the record stays after a restart. A client
+cannot make such a key: its request ID always gets the prefix `manual:`. While the run is open,
+`TurnLifecycle` starts no plan continuation for the request that started it, and the finish check of a later
+request in that chat can answer "waiting". A run that waits for an approval does not count for a later request.
+When the run ends, `AgentService.reportWorkflowRun` queues a message from the agent to itself with
+`workflowRunReport`. It is queued before the run is saved as ended, with the key
+`workflow-run-report:<runId>:<number of steps>`, so a crash between the two loses no report and sends none two
+times. The message has the title and the status but no output: the agent reads the output with
+`read_workflow_runs`, which checks the access of the requesters. A run that ends inside the tool call sends no
+report, because the tool result has the status. The report of a done run can end with `routine_no_update`, and
+a report turn starts no plan continuation. A run of only one step (`only`) sends no report.
+
 The short answer of a single task shows in the main chat at once, and its report also wakes the agent
 (#32278), because only the agent knows whether its work waited for that answer. The key
 `shown-task-report:<turnId>` marks this report. Its prompt says that the user already saw the answer.
@@ -1926,6 +1954,18 @@ Gemini (Antigravity) can write its reply and then run one more tool step before 
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
 the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
+
+A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
+as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report
+card showed only the short line. The routine prompt says that text before a tool call is hidden, but some
+models still do this. So when such a run completes with an answer, is not quiet, and has a note that is
+longer than the answer, OpenBot runs one background check (`routine-report-check.ts`). The length only
+decides whether to check. The check gets the task, the answer and the longer notes, and says if the answer
+holds the result, and which notes are the finished report. OpenBot then puts those notes, word for word,
+above the last answer in the same message (`#addHiddenRoutineReport`) and saves it before the run ends, so
+the card, the digest, a workflow step and the recovery after a restart use the same text. The last answer
+always stays, so a wrong choice only adds text. A doubt, a failure, a stop, or no answer in 30 seconds
+leaves the run as it was. `scripts/routine-hidden-report-e2e.ts` checks it.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
@@ -2421,6 +2461,14 @@ them with `chatBackdropBubbles` while that page shows and sets them in
 `BackdropBubbles` context of `@openbot/ui`. They replace the chat color of the reader's own bubbles
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
+
+The result of `html_render` has a `link`, such as `[Title](chat-page:<id>)`. When the final answer of
+the same turn has this link alone on a line, the desktop app, the web client and the phone draw the
+page there, and the page has no row of its own (`@openbot/contracts/chat-page-links`). The position
+comes only from the reply text, so the stored messages and the Team API do not change. A client that
+does not know the link, a link in a list or a quote, and a link in an agent note show the title, and
+the page stays above the reply. The report of a task in the main chat gets the IDs of the copied
+pages. A turn that answers an external chat app gets no link.
 
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
 and in the web client, a button on the page opens it as a file tab of the side panel too. The router

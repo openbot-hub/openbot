@@ -17,6 +17,7 @@ import {
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
@@ -895,6 +896,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         if (this.#sendsWireExtensions(hostId)) {
           addSkillSuggestionNames(body, wire.body);
           addPromptQuestionDetails(body, wire.body);
+          addPromptCloseReasons(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addReplySteps(body, wire.body);
         }
@@ -2085,6 +2087,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         if (this.#sendsWireExtensions(hostId)) {
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
+          addPromptCloseReasons(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
         }

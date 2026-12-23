@@ -115,7 +115,7 @@ function localTime(iso: string, timeZone: string): string | null {
 
 function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
   const results = [
-    ...(input.awaitsTeammate ? ["the results of these teammates, threads or subagents"] : []),
+    ...(input.awaitsTeammate ? ["the results of these teammates, threads, subagents or workflow runs"] : []),
     ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
   ];
   return results.join(" and ");
@@ -156,7 +156,7 @@ const clipEnd = (text: string, limit: number) => (text.length <= limit ? text : 
 const MIDDLE_LEFT_OUT = "\n[… the middle of this answer is left out …]\n";
 const REQUEST_MIDDLE_LEFT_OUT = "\n[… the middle of this request message is left out …]\n";
 
-function startAndEnd(text: string, limit: number, marker: string): string {
+export function startAndEnd(text: string, limit: number, marker: string): string {
   if (text.length <= limit) return text;
   const room = limit - marker.length;
   const end = Math.floor((room * 2) / 5);
@@ -502,7 +502,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.awaitsTeammate
       ? [
           "",
-          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
+          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, or it started a workflow run, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
     ...(input.awaitsEvent
@@ -530,6 +530,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
+    'An approval in the request to commit, push, merge, send, post, publish, or delete covers only the work that the request names or describes for that action. Words such as "then start the next step" do not name the work that the agent chooses for that step. When the answer waits for the user\'s go-ahead before such an action on work that the request does not name for that action, choose "user", also when the rule for a part or a batch says "continue". In "missing", do not tell the agent to do such an action on work that the request does not name for it.',
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",

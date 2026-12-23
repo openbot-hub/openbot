@@ -33,6 +33,17 @@ export const messages = {
   "mobile.widget.actions.photos": "أضف صورًا",
   "mobile.widget.actions.dictate": "إملاء",
   "mobile.widget.actions.voice": "ابدأ محادثة صوتية",
+  "mobile.widget.gallery.needsYou": "شاهد الوكلاء الذين ينتظرون موافقتك أو إجابتك.",
+  "mobile.widget.gallery.agents": "افتح محادثة وكيل مثبّت وشاهد حالته.",
+  "mobile.widget.gallery.agentChoice": "اختر الوكيل الذي تعرضه الأداة الصغيرة.",
+  "mobile.widget.gallery.chats": "اقرأ أحدث ردود وكلائك.",
+  "mobile.widget.gallery.routines": "شاهد عمليات التشغيل التالية للمهام الدورية وآخر عملية فشلت.",
+  "mobile.widget.gallery.custom": "أداة مخصصة",
+  "mobile.widget.gallery.customDetail": "اعرض أداة صنعها لك وكيل. اطلب من وكيل في محادثة أن يصنع واحدة.",
+  "mobile.widget.gallery.customChoice": "اختر الأداة التي تريد عرضها.",
+  "mobile.widget.gallery.ask": "اسأل وكيلك",
+  "mobile.widget.gallery.askDetail":
+    "اسأل الوكيل الذي اخترته في الإعدادات > الاختصارات، أو أضف صورة، أو استخدم الإملاء، أو ابدأ محادثة صوتية.",
   "mobile.widget.custom.unsupported": "لا يحتوي هذا الخادم على أدوات للشاشة الرئيسية. حدّث الخادم لاستخدامها.",
   "mobile.widget.custom.trend": "الاتجاه: {values}",
   "mobile.widget.custom.progress": "{value} من {max}",
@@ -74,7 +85,7 @@ export const messages = {
     "تعرض الأداة المخصصة على شاشتك الرئيسية هذه الأداة. إن لم تختر أداة، فإنها تعرض الأحدث.",
   "mobile.widget.custom.settings.howTitle": "طريقة الإضافة",
   "mobile.widget.custom.settings.howIos":
-    "المس الشاشة الرئيسية مطولًا، واضغط تعديل، ثم إضافة أداة. ابحث عن OpenBot وأضف «Custom widget». ثم المس الأداة مطولًا، واضغط تعديل الأداة، واختر هذه الأداة.",
+    "المس الشاشة الرئيسية مطولًا، واضغط تعديل، ثم إضافة أداة. ابحث عن OpenBot وأضف «{widget}». ثم المس الأداة مطولًا، واضغط تعديل الأداة، واختر هذه الأداة.",
   "mobile.widget.custom.settings.howAndroid":
     "المس الشاشة الرئيسية مطولًا واضغط الأدوات. ابحث عن OpenBot واسحب «Custom widget» إلى الشاشة الرئيسية. لعرض هذه الأداة، اختر «عرض في أداة Android» في الأعلى.",
   "mobile.widget.custom.refresh.title": "التحديثات",

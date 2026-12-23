@@ -87,6 +87,15 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
     const tree =
       design.families[widthDp < 250 ? "small" : heightDp < 250 ? "medium" : heightDp < 450 ? "large" : "extraLarge"];
     type Modifier = ReturnType<typeof width>;
+    type Slot = {
+      w: number;
+      h: number;
+      fillsWidth: boolean;
+      fillsHeight: boolean;
+      parentHeightIsSet: boolean;
+      narrowed: boolean;
+    };
+    type Placed = { node: DesignNode; slot: Slot };
     const colorsOf = (paint: DesignPaint) => (dark ? paint.dark : paint.light);
     const colorOf = (paint: DesignPaint) => {
       const colors = colorsOf(paint);
@@ -96,12 +105,79 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
     const artOf = (art: DesignArt) => props.dir + (dark ? art.dark : art.light);
     const weightOf = (weight: string) => (weight === "regular" ? "400" : weight === "medium" ? "500" : "700");
     const alignOf = (align: string) => (align === "center" ? "center" : align === "end" ? "end" : "start");
-    const flex = (node: DesignNode, parent: DesignAxis): Modifier[] => {
-      if (parent === "v")
-        return [...(node.flexH ? [fillMaxWidth()] : []), ...(node.flexV ? [height(Math.max(1, node.h))] : [])];
-      if (parent === "h")
-        return [...(node.flexV ? [fillMaxHeight()] : []), ...(node.flexH ? [width(Math.max(1, node.w))] : [])];
-      return [...(node.flexH ? [fillMaxWidth()] : []), ...(node.flexV ? [fillMaxHeight()] : [])];
+    const share = (total: number, taken: number, count: number) =>
+      count > 0 ? Math.max(0, Math.floor((total - taken) / count)) : 0;
+    const gapsOf = (node: DesignStack) => node.spacing * Math.max(0, node.children.length - 1);
+    const narrowest = (node: DesignNode): number => {
+      if (node.type === "text" || node.type === "date") return 0;
+      if (node.type !== "stack") return node.flexH ? 0 : node.w;
+      const widths = node.children.map(narrowest);
+      const content =
+        node.axis === "h" ? widths.reduce((sum, value) => sum + value, gapsOf(node)) : Math.max(0, ...widths);
+      return content + node.padding * 2;
+    };
+    const widthsOf = (node: DesignStack, w: number): number[] => {
+      const innerW = Math.max(0, w - node.padding * 2);
+      if (node.axis !== "h") return node.children.map((child) => (child.flexH ? innerW : Math.min(child.w, innerW)));
+      const fixedW = node.children.reduce((sum, child) => sum + (child.flexH ? 0 : child.w), gapsOf(node));
+      const shareW = share(innerW, fixedW, node.children.filter((child) => child.flexH).length);
+      const least = node.children.map((child) => (child.flexH ? 0 : narrowest(child)));
+      const widthsUpTo = (limit: number) =>
+        node.children.map((child, index) =>
+          child.flexH ? shareW : Math.max(least[index] ?? 0, Math.min(child.w, limit)),
+        );
+      if (fixedW <= innerW) return widthsUpTo(innerW);
+      let limit = 0;
+      for (let step = innerW / 2; step >= 0.5; step /= 2) {
+        const total = widthsUpTo(limit + step).reduce((sum, value) => sum + value, gapsOf(node));
+        if (total <= innerW) limit += step;
+      }
+      return widthsUpTo(Math.floor(limit));
+    };
+    const naturalHeight = (node: DesignNode, w: number): number => {
+      if (node.type === "spacer") return node.axis === "v" ? node.size : 0;
+      if (node.type === "text") {
+        const needed = Math.max(1, Math.ceil(node.w / Math.max(1, w)));
+        return node.line * (node.lines > 0 ? Math.min(needed, node.lines) : needed);
+      }
+      if (node.type !== "stack") return node.flexV ? 0 : node.h;
+      const widths = widthsOf(node, w);
+      const heights = node.children.map((child, index) => naturalHeight(child, widths[index] ?? 0));
+      const content =
+        node.axis === "v" ? heights.reduce((sum, value) => sum + value, gapsOf(node)) : Math.max(0, ...heights);
+      return content + node.padding * 2;
+    };
+    const stretches = (node: DesignNode, slot: Slot) =>
+      node.type !== "stack" ||
+      (naturalHeight(node, slot.w) < slot.h &&
+        node.axis === "v" &&
+        node.children.some((child) => child.type === "spacer"));
+    const heightIsSet = (node: DesignNode, slot: Slot) =>
+      node.flexV && (slot.fillsHeight || slot.parentHeightIsSet || stretches(node, slot));
+    const flex = (node: DesignNode, slot: Slot): Modifier[] => [
+      ...(node.flexH || slot.narrowed ? [slot.fillsWidth ? fillMaxWidth() : width(Math.max(1, slot.w))] : []),
+      ...(heightIsSet(node, slot) ? [slot.fillsHeight ? fillMaxHeight() : height(Math.max(1, slot.h))] : []),
+    ];
+    const slotsOf = (node: DesignStack, slot: Slot, split: boolean): Slot[] => {
+      const innerH = Math.max(0, slot.h - node.padding * 2);
+      const widths = widthsOf(node, slot.w);
+      const heights = node.children.map((child, index) => (child.flexV ? 0 : naturalHeight(child, widths[index] ?? 0)));
+      const fixedH = heights.reduce((sum, value) => sum + value, gapsOf(node));
+      const shareH =
+        node.axis === "v" ? share(innerH, fixedH, node.children.filter((child) => child.flexV).length) : innerH;
+      const parentHeightIsSet = heightIsSet(node, slot);
+      return node.children.map((child, index) => {
+        const takesRest = !split && index === node.children.length - 1;
+        const w = widths[index] ?? 0;
+        return {
+          w,
+          h: child.flexV ? shareH : Math.min(heights[index] ?? 0, innerH),
+          fillsWidth: node.axis === "h" ? takesRest : node.flexH,
+          fillsHeight: parentHeightIsSet && (node.axis !== "v" || takesRest),
+          parentHeightIsSet,
+          narrowed: node.axis === "h" && !child.flexH && w < child.w,
+        };
+      });
     };
     const fixed = (widthValue: number | null, heightValue: number | null): Modifier[] => [
       ...(typeof widthValue === "number" ? [width(widthValue)] : []),
@@ -121,7 +197,16 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
                   item,
                 ],
           );
-    const stackBody = (node: DesignStack, outer: Modifier[]): ReactElement => {
+    const stackBody = (node: DesignStack, slot: Slot, outer: Modifier[]): ReactElement => {
+      const split =
+        node.fill &&
+        (node.axis === "h" || heightIsSet(node, slot)) &&
+        node.children.some((child) => child.type === "spacer");
+      const slots = slotsOf(node, slot, split);
+      const placed = node.children.flatMap((child, index): Placed[] => {
+        const childSlot = slots[index];
+        return childSlot ? [{ node: child, slot: childSlot }] : [];
+      });
       if (node.axis === "z")
         return (
           <Box
@@ -129,17 +214,17 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
             contentAlignment={node.align === "start" ? "topStart" : node.align === "end" ? "bottomEnd" : "center"}
             modifiers={outer}
           >
-            {node.children.map((child) => draw(child, "z"))}
+            {placed.map((child) => draw(child.node, child.slot))}
           </Box>
         );
-      const segments: DesignNode[][] = [[]];
-      for (const child of node.children) {
-        if (child.type === "spacer" && node.fill) segments.push([]);
+      const segments: Placed[][] = [[]];
+      for (const child of placed) {
+        if (child.node.type === "spacer" && split) segments.push([]);
         else segments[segments.length - 1]?.push(child);
       }
-      const drawn = (items: DesignNode[], key: string) =>
+      const drawn = (items: Placed[], key: string) =>
         gapped(
-          items.map((item) => draw(item, node.axis)),
+          items.map((item) => draw(item.node, item.slot)),
           node.spacing,
           node.axis,
           key,
@@ -147,7 +232,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
       if (segments.length === 1) {
         return node.axis === "v" ? (
           <Column key={node.key} horizontalAlignment={alignOf(node.align)} verticalAlignment="top" modifiers={outer}>
-            {drawn(node.children, node.key)}
+            {drawn(placed, node.key)}
           </Column>
         ) : (
           <Row
@@ -156,7 +241,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
             horizontalAlignment="start"
             modifiers={outer}
           >
-            {drawn(node.children, node.key)}
+            {drawn(placed, node.key)}
           </Row>
         );
       }
@@ -210,31 +295,48 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
         </Box>
       );
     };
-    const draw = (node: DesignNode, parent: DesignAxis): ReactElement => {
+    const draw = (node: DesignNode, slot: Slot): ReactElement => {
       switch (node.type) {
         case "stack": {
-          const sizing = flex(node, parent);
+          const sizing = flex(node, slot);
           const inset = node.padding > 0 ? [paddingAll(node.padding)] : [];
           const round = node.radius > 0 ? [cornerRadius(node.radius)] : [];
-          if (!node.art)
-            return stackBody(node, [
+          const growsWithContent = node.background !== null && node.flexV && !heightIsSet(node, slot);
+          if (!node.art && !growsWithContent)
+            return stackBody(node, slot, [
               ...sizing,
               ...(node.background ? [background(colorOf(node.background))] : []),
               ...round,
               ...inset,
             ]);
+          const across = node.flexH || slot.narrowed ? [fillMaxWidth()] : [];
+          const down = heightIsSet(node, slot) ? [fillMaxHeight()] : [];
           return (
             <Box
               key={node.key}
+              contentAlignment={
+                node.axis === "v" || node.align === "start"
+                  ? "topStart"
+                  : node.align === "end"
+                    ? "bottomStart"
+                    : "centerStart"
+              }
               modifiers={[...sizing, ...(node.background ? [background(colorOf(node.background))] : []), ...round]}
             >
-              <Image
-                key="art"
-                source={{ uri: artOf(node.art) }}
-                contentScale="fillBounds"
-                modifiers={[fillMaxSize()]}
-              />
-              {stackBody(node, [...flex(node, "z"), ...inset])}
+              {node.art ? (
+                <Image
+                  key="art"
+                  source={{ uri: artOf(node.art) }}
+                  contentScale="fillBounds"
+                  modifiers={[
+                    ...(across.length > 0 ? across : [width(Math.max(1, slot.w))]),
+                    ...(down.length > 0 ? down : [height(Math.max(1, slot.h))]),
+                  ]}
+                />
+              ) : (
+                <Spacer key="art" modifiers={[height(Math.max(1, slot.h))]} />
+              )}
+              {stackBody(node, slot, [...across, ...down, ...inset])}
             </Box>
           );
         }
@@ -250,7 +352,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
                 fontWeight: weightOf(node.weight),
                 textAlign: node.type === "text" && node.align ? alignOf(node.align) : undefined,
               }}
-              modifiers={flex(node, parent)}
+              modifiers={flex(node, slot)}
             >
               {node.type === "date" ? node.still : node.text}
             </Text>
@@ -269,7 +371,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
         case "picture": {
           const modifiers = [
             ...fixed(node.width, node.height),
-            ...flex(node, parent),
+            ...flex(node, slot),
             ...(node.radius > 0 ? [cornerRadius(node.radius)] : []),
           ];
           return node.file ? (
@@ -286,7 +388,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
           );
         }
         case "shape": {
-          const modifiers = [...fixed(node.width, node.height), ...flex(node, parent)];
+          const modifiers = [...fixed(node.width, node.height), ...flex(node, slot)];
           return node.art ? (
             <Image key={node.key} source={{ uri: artOf(node.art) }} contentScale="fillBounds" modifiers={modifiers} />
           ) : (
@@ -304,11 +406,11 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
         }
         case "chart": {
           const count = Math.max(1, node.labels.length);
-          const cell = Math.max(1, Math.floor(node.w / count));
+          const cell = Math.max(1, Math.floor(slot.w / count));
           const labelAlign = (index: number) =>
             node.kind === "bar" || (index > 0 && index < count - 1) ? "center" : index === 0 ? "start" : "end";
           return (
-            <Column key={node.key} modifiers={flex(node, parent)}>
+            <Column key={node.key} modifiers={flex(node, slot)}>
               {node.art ? (
                 <Image
                   key="plot"
@@ -350,7 +452,7 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
           ) : null;
           if (node.shape === "bar")
             return (
-              <Column key={node.key} modifiers={flex(node, parent)}>
+              <Column key={node.key} modifiers={flex(node, slot)}>
                 {caption}
                 {caption ? <Spacer key="gap" modifiers={[height(4)]} /> : null}
                 <LinearProgressIndicator
@@ -381,16 +483,29 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
       }
     };
     const backdrop = tree.art ? artOf(tree.art) : design.picture && design.dim <= 0 ? props.dir + design.picture : "";
+    const seeThrough = dark ? design.seeThrough?.dark : design.seeThrough?.light;
     return (
       <Box
         contentAlignment="topStart"
-        modifiers={[fillMaxSize(), background(colorOf(design.background)), cornerRadius(24), open(card.url)]}
+        modifiers={[
+          fillMaxSize(),
+          background(seeThrough ?? colorOf(design.background)),
+          cornerRadius(24),
+          open(card.url),
+        ]}
       >
         {backdrop ? (
           <Image key="backdrop" source={{ uri: backdrop }} contentScale="crop" modifiers={[fillMaxSize()]} />
         ) : null}
         <Box key="content" modifiers={[fillMaxSize(), paddingAll(edge)]}>
-          {draw(tree.root, "z")}
+          {draw(tree.root, {
+            w: innerWidth,
+            h: Math.max(1, heightDp - edge * 2),
+            fillsWidth: true,
+            fillsHeight: true,
+            parentHeightIsSet: true,
+            narrowed: false,
+          })}
         </Box>
       </Box>
     );

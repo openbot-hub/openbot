@@ -155,6 +155,18 @@ line break goes in as one paste or one insert, as with a target. Otherwise a cha
 line as its own message. Google Sheets and xterm.js keep the focus in an editable field that is
 outside the page or has no size, so they still get Enter. Text with a tab also stays key by key,
 because Tab moves between fields and columns.
+
+Thai, Hindi, Arabic and other scripts with combining marks go to a rich-text field as one
+input-method composition for each run (`dispatchComposition`), not key by key. Google Sheets
+completes a cell from its column after each key. Its selection cannot start inside a visible
+character, so the mark of the suggestion stayed and the next key doubled it: `ติดขัด` became
+`ติิดขัด`. This applies to a visible field too, because an open cell has the same fault. Such a page
+gets composition events and no key press events for this text. Some editors, such as Draft.js, apply
+a composition a moment after it ends. The next Enter or Tab, or the end of the call, thus waits 50
+ms in the page. Without the wait, `submit` sent a message with no last word. Inputs, text areas and
+all other scripts keep one key for each character: xterm.js mixes up a composition with the keys
+that follow it. Sheets can still complete a short word to a longer one from the column, in all
+languages, as it does for a person.
 `bun run test:browser --scenario=typing-at-focus` covers it and writes
 `.openbot-build/browser-typing-at-focus.json`.
 
@@ -252,8 +264,14 @@ An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the 
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label
 refuses optional cookies ("Reject all", "Only necessary", and the same in some other languages)
-inside a dialog, a fixed or sticky box, or a consent container that shows the word "cookie". Text
-such as "consent" alone does not count, because sign-in and terms dialogs show it too. It also
+inside a dialog, a fixed or sticky box, or a consent container. That box must also prove that it is a
+cookie banner, in one of three ways: the button itself names cookies; the id, class or label of the
+box names cookies, consent or GDPR and its text has the word "cookie"; or the box has an accept
+button and one of its first three sentences is the cookie notice of the site ("we", "this site" or
+"your", and the word "cookie"). Links that stand alone and page footers do not count as text, so
+"Terms of use · Cookies" is not a notice. A box of about the size of the window counts only when it
+is an overlay around one card, and a box taller than the window never counts. So a "Reject" button in
+an action bar, a page shell or a candidate drawer is not clicked. It also
 looks in open shadow roots, because some platforms build the banner from web components. It clicks
 that button once and stops. It never accepts, so a banner with no reject button stays. A tab that a
 person opened keeps its banner, and so does a secret tab. A takeover, user control or secret entry

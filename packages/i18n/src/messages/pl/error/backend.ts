@@ -93,6 +93,16 @@ export const messages = {
     "Model jest przeciążony. Dostawca spróbuje ponownie za kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
   "error.backend.providerRetrying":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingNetwork":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem połączenie z dostawcą się nie udało. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingTimeout":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem dostawca nie odpowiedział na czas. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingRateLimited":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Dostawca ogranicza teraz liczbę żądań, więc może to potrwać kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
+  "error.backend.providerRetryingServerError":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem serwer dostawcy był zajęty lub zwrócił błąd. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingSignIn":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem dostawca nie przyjął logowania. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
   "error.backend.providerRetryingLargeContext":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ten czat zajmuje {percent}% okna kontekstu modelu. Jeśli agent nie będzie kontynuować, zatrzymaj turę: OpenBot skompaktuje czat przed następną wiadomością.",
   "error.backend.sharedDataUnavailable": "Dane współdzielone są niedostępne.",
@@ -404,6 +414,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Serwer MCP zatrzymał się, zanim odpowiedział na to wywołanie.",
   "error.backend.mcpToolSchemaRefused":
     "Jego narzędzie {tool} ma format danych wejściowych, którego ten dostawca nie umie odczytać. Agenci u innych dostawców nadal dostają serwer.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Model agenta OpenCode nie może odczytać formatu danych wejściowych narzędzia {tool} z {name}, więc agent działa w tym czacie bez {name}. Aby użyć {name}, wybierz inny model i rozpocznij nowy czat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} nie może użyć serwera MCP {name}, ponieważ serwer wymaga zalogowania. Otwórz {name} w Marketplace, Aplikacje i wybierz Zaloguj się.",
   "error.backend.mcpServerKeyForProvider":

@@ -88,6 +88,16 @@ export const messages = {
     "النموذج بلغ أقصى سعته. سيحاول المزوّد مرة أخرى خلال بضع دقائق. للمتابعة الآن، أوقف الدور واختر نموذجًا آخر.",
   "error.backend.providerRetrying":
     "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. إذا لم يتابع الوكيل، فأوقف الدور.",
+  "error.backend.providerRetryingNetwork":
+    "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. في المرة الأخيرة، فشل الاتصال بالمزوّد. إذا لم يتابع الوكيل، فأوقف الدور.",
+  "error.backend.providerRetryingTimeout":
+    "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. في المرة الأخيرة، لم يستجب المزوّد في الوقت المناسب. إذا لم يتابع الوكيل، فأوقف الدور.",
+  "error.backend.providerRetryingRateLimited":
+    "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. يحدّ المزوّد من عدد الطلبات حاليًا، لذلك قد يستغرق هذا بضع دقائق. للمتابعة الآن، أوقف الدور واختر نموذجًا آخر.",
+  "error.backend.providerRetryingServerError":
+    "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. في المرة الأخيرة، كان خادم المزوّد مشغولًا أو حدث فيه خطأ. إذا لم يتابع الوكيل، فأوقف الدور.",
+  "error.backend.providerRetryingSignIn":
+    "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. في المرة الأخيرة، لم يقبل المزوّد تسجيل الدخول. إذا لم يتابع الوكيل، فأوقف الدور.",
   "error.backend.providerRetryingLargeContext":
     "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. تستخدم هذه الدردشة {percent}% من نافذة سياق النموذج. إذا لم يتابع الوكيل، فأوقف الدور: سيضغط OpenBot الدردشة قبل الرسالة التالية.",
   "error.backend.sharedDataUnavailable": "البيانات المشتركة غير متاحة.",
@@ -377,6 +387,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "توقف خادم MCP قبل أن يرد على هذا الاستدعاء.",
   "error.backend.mcpToolSchemaRefused":
     "أداته {tool} لها صيغة إدخال لا يستطيع هذا المزوّد قراءتها. الوكلاء على مزوّدين آخرين ما زالوا يحصلون على الخادم.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "لا يستطيع نموذج أحد وكلاء OpenCode قراءة تنسيق الإدخال للأداة {tool} من {name}، لذلك يعمل الوكيل بدون {name} في تلك الدردشة. لاستخدام {name}، اختر نموذجًا آخر وابدأ دردشة جديدة.",
   "error.backend.mcpServerSignInForProvider":
     "تعذّر على {provider} استخدام خادم MCP {name}، لأن الخادم يطلب تسجيل الدخول. افتح {name} في المتجر، التطبيقات، واختر تسجيل الدخول.",
   "error.backend.mcpServerKeyForProvider":

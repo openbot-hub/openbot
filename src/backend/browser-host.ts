@@ -79,7 +79,13 @@ import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
 import { BrowserControlSessions } from "./browser-control-sessions";
 import { browserViewCursor } from "./browser-cursor";
 import { BrowserDiagnostics } from "./browser-diagnostics";
-import { type BrowserOperationError, browserCall, browserFailure, browserSync } from "./browser-effects";
+import {
+  type BrowserOperationError,
+  browserCall,
+  browserFailure,
+  browserSync,
+  pageLoadFailure,
+} from "./browser-effects";
 import { BrowserElementNotePicker } from "./browser-element-notes";
 import {
   type BrowserHostTab,
@@ -101,6 +107,8 @@ import {
 import {
   describeBrowserTarget,
   isCommittedNavigationTimeout,
+  isSlowShownPage,
+  isTabClosedDuringNavigation,
   type NavigationEnd,
   navigateAndWait,
   waitForLoading,
@@ -373,6 +381,10 @@ function proxyErrorInText(text: string): BrowserProxyFailure | undefined {
   if (name !== undefined) return PROXY_ERRORS.get(`net::${name}`);
   const code = chromiumErrorCode(text);
   return code === undefined ? undefined : PROXY_ERROR_CODES.get(code);
+}
+
+function navigationLoadFailure(failure: BrowserOperationError): BrowserOperationError {
+  return isTabClosedDuringNavigation(failure) || isSlowShownPage(failure) ? failure : pageLoadFailure(failure);
 }
 
 function certificateLoadFailure(failure: BrowserOperationError): BrowserOperationError {
@@ -1498,12 +1510,13 @@ export class BrowserHost {
             this.#emitChanged();
             yield* this.#persistState();
             const proxyFailure = yield* this.#loadFailure(tab, operationFailure, normalizedUrl);
-            if (proxyFailure !== operationFailure) return yield* proxyFailure;
+            if (proxyFailure !== operationFailure) return yield* pageLoadFailure(proxyFailure);
             const certificateFailure = closeOnFailure ? operationFailure : certificateLoadFailure(operationFailure);
-            if (certificateFailure !== operationFailure) return yield* certificateFailure;
-            return yield* browserFailure(
+            if (certificateFailure !== operationFailure) return yield* pageLoadFailure(certificateFailure);
+            const openFailure = browserFailure(
               new Error(sourceText("error.backend.browserOpenFailed", { url: normalizedUrl, reason: String(error) })),
             );
+            return yield* isTabClosedDuringNavigation(operationFailure) ? openFailure : pageLoadFailure(openFailure);
           }),
         ),
       );
@@ -1548,7 +1561,7 @@ export class BrowserHost {
         yield* untilStopped(
           tab,
           navigateAndWait(tab.contents, () => navigateHistory(tab.contents, direction)),
-        );
+        ).pipe(Effect.mapError(navigationLoadFailure));
       }),
     );
   }).bind(this);
@@ -1573,13 +1586,19 @@ export class BrowserHost {
               tab.contents,
               () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()),
               end === "ready" ? AGENT_OPEN_LOAD_TIMEOUT_MS : undefined,
-              "stop",
+              end === "ready" ? "stop" : "keep",
               end,
             ),
           ).pipe(
+            Effect.catchIf(
+              (failure) => end === "load" && isSlowShownPage(failure),
+              () => Effect.void,
+            ),
             Effect.catch((failure) =>
               this.#loadFailure(tab, failure, normalizedUrl).pipe(
-                Effect.flatMap((loadFailure) => Effect.fail(certificateLoadFailure(loadFailure))),
+                Effect.flatMap((loadFailure) =>
+                  Effect.fail(navigationLoadFailure(certificateLoadFailure(loadFailure))),
+                ),
               ),
             ),
             Effect.ensuring(
@@ -1616,7 +1635,7 @@ export class BrowserHost {
               tab.contents.reloadIgnoringCache();
               return true;
             }),
-          );
+          ).pipe(Effect.mapError(navigationLoadFailure));
         }),
       true,
     );
@@ -2216,7 +2235,8 @@ export class BrowserHost {
         if (fieldOrigin !== url.origin) this.#requireIsolatedFromConnectedTabs(tab, fieldOrigin);
       };
       yield* browserSync(requireIsolated);
-      const confirmation = args.method === "password" && args.targets.length === 2 && entry.kinds[1]?.password === true;
+      const second = args.targets.length === 2 ? entry.kinds[1] : undefined;
+      const confirmation = args.method === "password" && second?.password === true && !second.oneTimeCode;
       const withCode = args.method === "password" && args.targets.length > 1 && !confirmation;
       if (confirmation && !entry.kinds[0]?.password)
         return yield* browserFailure(new Error("A password and its confirmation must both be password fields."));
@@ -2694,7 +2714,7 @@ export class BrowserHost {
             if (current.contents.isLoadingMainFrame())
               yield* waitForLoading(current.contents, 10_000).pipe(Effect.ignore);
             if (current.secret !== protection) return;
-            yield* untilStopped(current, reloadWithGet(current));
+            yield* untilStopped(current, reloadWithGet(current)).pipe(Effect.mapError(navigationLoadFailure));
           }),
         true,
       );

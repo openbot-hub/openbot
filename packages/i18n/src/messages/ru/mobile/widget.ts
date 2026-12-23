@@ -33,6 +33,18 @@ export const messages = {
   "mobile.widget.actions.photos": "Добавить фото",
   "mobile.widget.actions.dictate": "Диктовать",
   "mobile.widget.actions.voice": "Начать голосовой разговор",
+  "mobile.widget.gallery.needsYou": "Смотрите, какие агенты ждут вашего одобрения или ответа.",
+  "mobile.widget.gallery.agents": "Откройте чат закреплённого агента и посмотрите его состояние.",
+  "mobile.widget.gallery.agentChoice": "Выберите агента, которого показывает маленький виджет.",
+  "mobile.widget.gallery.chats": "Читайте новые ответы ваших агентов.",
+  "mobile.widget.gallery.routines": "Смотрите следующие запуски регламентов и последний неудачный запуск.",
+  "mobile.widget.gallery.custom": "Свой виджет",
+  "mobile.widget.gallery.customDetail":
+    "Показывает виджет, который создал для вас агент. Попросите об этом агента в чате.",
+  "mobile.widget.gallery.customChoice": "Выберите виджет для показа.",
+  "mobile.widget.gallery.ask": "Спросить агента",
+  "mobile.widget.gallery.askDetail":
+    "Спросите агента, выбранного в разделе «Настройки > Быстрые команды», добавьте фото, диктуйте или начните голосовой разговор.",
   "mobile.widget.custom.unsupported":
     "На этом сервере нет виджетов для экрана «Домой». Обновите сервер, чтобы ими пользоваться.",
   "mobile.widget.custom.trend": "Динамика: {values}",
@@ -78,7 +90,7 @@ export const messages = {
     "Свой виджет на экране «Домой» показывает этот виджет. Если ничего не выбрать, он показывает самый новый.",
   "mobile.widget.custom.settings.howTitle": "Как добавить",
   "mobile.widget.custom.settings.howIos":
-    "Нажмите и удерживайте экран «Домой», коснитесь «Править», затем «Добавить виджет». Найдите OpenBot и добавьте «Custom widget». Затем нажмите и удерживайте виджет, коснитесь «Изменить виджет» и выберите этот виджет.",
+    "Нажмите и удерживайте экран «Домой», коснитесь «Править», затем «Добавить виджет». Найдите OpenBot и добавьте «{widget}». Затем нажмите и удерживайте виджет, коснитесь «Изменить виджет» и выберите этот виджет.",
   "mobile.widget.custom.settings.howAndroid":
     "Нажмите и удерживайте главный экран и коснитесь «Виджеты». Найдите OpenBot и перетащите «Custom widget» на главный экран. Чтобы показать этот виджет, выберите выше «Показывать в виджете Android».",
   "mobile.widget.custom.refresh.title": "Обновления",

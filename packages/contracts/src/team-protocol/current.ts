@@ -67,6 +67,7 @@ import { AGENT_TURN_RETRY_CAPABILITY } from "./agent-turn-retry-v1";
 import { AGENT_UPDATE_CAPABILITY } from "./agent-update-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "./agent-usage-limit-v1";
 import { AGENT_VOICES_CAPABILITY } from "./agent-voices-v1";
+import { AGENT_WAITS_EVENTS_CAPABILITY } from "./agent-waits-events-v1";
 import { AGENT_WAITS_CAPABILITY } from "./agent-waits-v1";
 import { AGENT_WELCOME_CAPABILITY } from "./agent-welcome-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "./antigravity-account-code-sign-in-v1";
@@ -247,6 +248,7 @@ import { PHONE_FEEDBACK_CAPABILITY } from "./phone-feedback-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "./plugin-catalog-v1";
 import { ASSISTANCE_CAPABILITY } from "./proactive-assistance-v1";
 import { PROMPT_CACHE_TTL_CAPABILITY, PROMPT_CACHE_TTL_PI_CAPABILITY } from "./prompt-cache-ttl-v1";
+import { TEAM_PROMPT_CLOSE_REASON_CAPABILITY } from "./prompt-close-reason-v1";
 import { TEAM_PROMPT_DETAIL_CAPABILITY } from "./prompt-detail-v1";
 import { TEAM_PROMPT_MULTI_SELECT_CAPABILITY } from "./prompt-multi-select-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "./prompt-suggestion-v1";
@@ -503,6 +505,7 @@ export {
   AGENT_UPDATE_CAPABILITY,
   AGENT_VOICES_CAPABILITY,
   AGENT_WAITS_CAPABILITY,
+  AGENT_WAITS_EVENTS_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
@@ -689,6 +692,7 @@ export {
   TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
   TEAM_NEAR_PAYMENT_CAPABILITY,
   TEAM_PERSISTENT_REASONING_CAPABILITY,
+  TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   TEAM_PROMPT_DETAIL_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
   TEAM_REASONING_EFFORTS_CAPABILITY,
@@ -1220,6 +1224,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [VAULT_V5_CAPABILITY, V10],
   [AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY, V10],
   [CUSTOM_PROVIDER_UNREADABLE_CAPABILITY, V10],
+  [AGENT_WAITS_EVENTS_CAPABILITY, V10],
+  [TEAM_PROMPT_CLOSE_REASON_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

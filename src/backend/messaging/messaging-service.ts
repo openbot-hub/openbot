@@ -3245,7 +3245,7 @@ function finalPost(
   )
     return { answer: false, text: "", reaction };
   if (activity.answer) return { answer: true, text: redactPostText(activity.answer), reaction };
-  if (answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
+  if (quiet || answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
   const delegatedText = activity.followUp ? null : delegated(false);
   if (delegatedText) return { answer: false, text: delegatedText, status: "delegated", reaction };
   if (sendsFiles && activity.files.length) return { answer: false, text: "", reaction };

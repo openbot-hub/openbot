@@ -82,6 +82,16 @@ export const messages = {
     "該模型已滿載。提供方會在幾分鐘後重試。要立即繼續，請停止本輪並選擇其他模型。",
   "error.backend.providerRetrying":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。如果智慧體沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingNetwork":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，與供應商的連線失敗。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingTimeout":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商沒有及時響應。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingRateLimited":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。供應商目前限制請求次數，因此可能需要幾分鐘。要立即繼續，請停止本輪並選擇其他模型。",
+  "error.backend.providerRetryingServerError":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商的伺服器繁忙或出錯。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingSignIn":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商沒有接受登入。如果助手沒有繼續，請停止本輪。",
   "error.backend.providerRetryingLargeContext":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。這個聊天佔用模型上下文視窗的 {percent}%。如果智慧體沒有繼續，請停止本輪：OpenBot 會在下一條訊息前壓縮聊天。",
   "error.backend.sharedDataUnavailable": "暫時無法使用共享資料。",
@@ -348,6 +358,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 伺服器在響應此次呼叫前停止了。",
   "error.backend.mcpToolSchemaRefused":
     "它的工具 {tool} 使用了這個提供方無法讀取的輸入格式。其他提供方的智慧體仍會獲得這個伺服器。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "某個 OpenCode 智慧體的模型無法讀取 {name} 中工具 {tool} 的輸入格式，因此該智慧體在那個聊天中不使用 {name}。要使用 {name}，請選擇其他模型並開始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器要求登入。請在 市場、應用 中開啟 {name} 並選擇「登入」。",
   "error.backend.mcpServerKeyForProvider":

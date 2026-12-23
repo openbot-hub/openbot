@@ -47,7 +47,16 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     (provider) => error === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
   );
   if (signInExpired) return error;
+  const poolProvider = poolSignInProvider(error);
+  if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
   return stallReason(error);
+}
+
+function poolSignInProvider(error: string): string | null {
+  const values =
+    sourceTextValues(error, "error.provider.poolSignedOut") ??
+    sourceTextValues(error, "error.provider.poolSignedOutNamed");
+  return values?.provider ?? null;
 }
 
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;

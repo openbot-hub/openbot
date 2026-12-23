@@ -90,6 +90,16 @@ export const messages = {
     "모델 용량이 가득 찼습니다. 제공업체가 몇 분 후에 다시 시도합니다. 지금 계속하려면 턴을 중지하고 다른 모델을 선택하세요.",
   "error.backend.providerRetrying":
     "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingNetwork":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자에 연결하지 못했어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingTimeout":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자가 제시간에 응답하지 않았어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingRateLimited":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 지금은 제공자가 요청 수를 제한하고 있어서 몇 분 정도 걸릴 수 있어요. 지금 계속하려면 턴을 중지하고 다른 모델을 선택하세요.",
+  "error.backend.providerRetryingServerError":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자의 서버가 혼잡했거나 오류가 있었어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingSignIn":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자가 로그인을 받아들이지 않았어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
   "error.backend.providerRetryingLargeContext":
     "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 이 채팅은 모델 컨텍스트 창의 {percent}%를 사용해요. 에이전트가 계속하지 않으면 턴을 중지하세요. 그러면 OpenBot이 다음 메시지 전에 채팅을 압축해요.",
   "error.backend.sharedDataUnavailable": "공유 데이터를 사용할 수 없어요.",
@@ -389,6 +399,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 서버가 이 호출에 응답하기 전에 멈췄어요.",
   "error.backend.mcpToolSchemaRefused":
     "이 서버의 도구 {tool}의 입력 형식을 이 제공자가 읽을 수 없어요. 다른 제공자의 에이전트는 계속 이 서버를 받아요.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "OpenCode 에이전트의 모델이 {name}의 도구 {tool} 입력 형식을 읽을 수 없어, 에이전트가 그 채팅에서 {name} 없이 작동해요. {name}을(를) 사용하려면 다른 모델을 선택하고 새 채팅을 시작해 주세요.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버가 로그인을 요청해요. 마켓플레이스, 앱에서 {name}을(를) 열고 로그인을 선택해 주세요.",
   "error.backend.mcpServerKeyForProvider":

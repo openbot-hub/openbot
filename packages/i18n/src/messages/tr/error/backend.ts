@@ -92,6 +92,16 @@ export const messages = {
     "Model kapasitesinin sınırında. Sağlayıcı birkaç dakika içinde yeniden deneyecek. Hemen devam etmek için turu durdurun ve başka bir model seçin.",
   "error.backend.providerRetrying":
     "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Ajan devam etmezse turu durdurun.",
+  "error.backend.providerRetryingNetwork":
+    "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Son denemede sağlayıcıyla bağlantı kurulamadı. Ajan devam etmezse turu durdurun.",
+  "error.backend.providerRetryingTimeout":
+    "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Son denemede sağlayıcı zamanında yanıt vermedi. Ajan devam etmezse turu durdurun.",
+  "error.backend.providerRetryingRateLimited":
+    "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Sağlayıcı şu anda istekleri sınırlıyor, bu yüzden bu işlem birkaç dakika sürebilir. Hemen devam etmek için turu durdurun ve başka bir model seçin.",
+  "error.backend.providerRetryingServerError":
+    "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Son denemede sağlayıcının sunucusu meşguldü veya bir hata verdi. Ajan devam etmezse turu durdurun.",
+  "error.backend.providerRetryingSignIn":
+    "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Son denemede sağlayıcı oturum açmayı kabul etmedi. Ajan devam etmezse turu durdurun.",
   "error.backend.providerRetryingLargeContext":
     "Sağlayıcı bu isteği {attempts} kez tamamlayamadı ve yeniden deniyor. Bu sohbet modelin bağlam penceresinin %{percent} kadarını kullanıyor. Ajan devam etmezse turu durdurun: OpenBot sohbeti sonraki mesajdan önce sıkıştırır.",
   "error.backend.sharedDataUnavailable": "Paylaşılan verilere ulaşılamıyor.",
@@ -396,6 +406,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP sunucusu bu çağrıya yanıt vermeden durdu.",
   "error.backend.mcpToolSchemaRefused":
     "Sunucunun {tool} aracının giriş biçimini bu sağlayıcı okuyamıyor. Diğer sağlayıcılardaki ajanlar sunucuyu almaya devam ediyor.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Bir OpenCode ajanının modeli, {name} içindeki {tool} aracının giriş biçimini okuyamıyor, bu yüzden ajan o sohbette {name} olmadan çalışır. {name} kullanmak için başka bir model seçin ve yeni bir sohbet başlatın.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}, {name} MCP sunucusunu kullanamadı, çünkü sunucu oturum açmanızı istiyor. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve Oturum aç'ı seçin.",
   "error.backend.mcpServerKeyForProvider":

@@ -97,6 +97,16 @@ export const messages = {
     "O modelo está no limite da capacidade. O provedor vai tentar de novo em alguns minutos. Para continuar agora, pare o turno e escolha outro modelo.",
   "error.backend.providerRetrying":
     "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingNetwork":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, a conexão com o provedor falhou. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingTimeout":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o provedor não respondeu a tempo. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingRateLimited":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. O provedor está limitando as solicitações no momento, então isso pode levar alguns minutos. Para continuar agora, pare o turno e escolha outro modelo.",
+  "error.backend.providerRetryingServerError":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o servidor do provedor estava ocupado ou teve um erro. Se o agente não continuar, pare o turno.",
+  "error.backend.providerRetryingSignIn":
+    "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Na última vez, o provedor não aceitou o login. Se o agente não continuar, pare o turno.",
   "error.backend.providerRetryingLargeContext":
     "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Este chat usa {percent}% da janela de contexto do modelo. Se o agente não continuar, pare o turno: o OpenBot compacta o chat antes da próxima mensagem.",
   "error.backend.sharedDataUnavailable": "Os dados compartilhados não estão acessíveis.",
@@ -417,6 +427,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "O servidor MCP parou antes de responder a esta chamada.",
   "error.backend.mcpToolSchemaRefused":
     "A ferramenta {tool} dele tem um formato de entrada que este provedor não consegue ler. Agentes de outros provedores continuam recebendo o servidor.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "O modelo de um agente do OpenCode não consegue ler o formato de entrada da ferramenta {tool} de {name}, então o agente funciona sem {name} nesse chat. Para usar {name}, escolha outro modelo e inicie um novo chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} não conseguiu usar o servidor MCP {name} porque o servidor pede que você entre. Abra {name} na Loja, Apps, e escolha Entrar.",
   "error.backend.mcpServerKeyForProvider":

@@ -180,6 +180,15 @@ session at its next turn. A computer with no proxied row keeps its manifest.
 Run `bun run test:mcp-oauth` to check these paths against a local authorization server and a local
 MCP server.
 
+### Rules for one service
+
+An agent with an MCP server at `mcp.higgsfield.ai` gets one more rule in its instructions
+(`HIGGSFIELD_PROJECT_RULE` in `src/backend/agent/developer-instructions.ts`). It says how to put files
+and generations into a Higgsfield project, because Higgsfield answers "Project not found" for a contest
+project that exists. Other agents do not get this text. The rule is an instruction to the model;
+OpenBot does not change the calls. `scripts/higgsfield-contest-project-e2e.ts` runs a real Claude agent
+with and without the rule against a fake Higgsfield that spends nothing.
+
 ## Remote sign-in: the callback relay
 
 The user is connected to a joined server, for example a cloud server. The host starts the sign-in,
@@ -234,6 +243,7 @@ POST complete {flowId, query} ----------------> check state, give code to McpOAu
 | Host route (`requireAdmin` on every route) | [`src/main/team-api/route-sign-in-relay.ts`](../../src/main/team-api/route-sign-in-relay.ts) |
 | Host sign-in with no tab (`"relay"` mode) | [`src/main/host-sign-in-pages.ts`](../../src/main/host-sign-in-pages.ts), [`src/main/mcp-host-sign-ins.ts`](../../src/main/mcp-host-sign-ins.ts) |
 | Client flow (listen, open, complete, paste) | [`src/main/sign-in-relay-client.ts`](../../src/main/sign-in-relay-client.ts) |
+| Phone listener for a loopback return | [`apps/mobile/modules/sign-in-return`](../../apps/mobile/modules/sign-in-return), [`loopback-sign-in-return.ts`](../../apps/mobile/src/features/servers/model/loopback-sign-in-return.ts) |
 | Loopback listener checks (Host, method, path) | [`src/main/loopback-callback-server.ts`](../../src/main/loopback-callback-server.ts) |
 | Desktop IPC (`servers:mcp:sign-in-relay`, `servers:mcp:open-sign-in-relay`, `servers:mcp:complete-sign-in-relay`) | [`src/main/ipc/mcp-server-handlers.ts`](../../src/main/ipc/mcp-server-handlers.ts) |
 | Hosted return pages (`/mcp-sign-in/web`, `/mcp-sign-in/app`) | [`apps/auth-api/src/routes/mcp-sign-in/`](../../apps/auth-api/src/routes/mcp-sign-in/) |
@@ -259,6 +269,17 @@ The client tries these, in this order:
    return page found no tab, or the client is the browser client or the phone app on a host with no
    `sign-in-relay-return-v1`. The dialog asks the user to paste the address that the browser shows at the
    end. The client takes only the query and sends it with `complete`.
+
+The phone app listens too, when the page's `redirect_uri` is a loopback address with a `state` (Google
+and Outlook apps, and hosts with no `sign-in-relay-return-v1`). `modules/sign-in-return` binds
+`127.0.0.1:<port>` for the time of the sign-in, and the page opens in an auth session. The listener
+answers one GET with that exact path and `state` with a 303 to `openbot://mcp-sign-in?<query>`, which
+the auth session takes as it does for the hosted return. It refuses all other requests and logs
+nothing. The app starts it again when it comes back to the foreground, because iOS can close the
+socket of a suspended app. The phone uses the external browser and the paste field when the binary has
+no such module, the port is in use, or the user closes the session. Meta Ads returns through
+`openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
+drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
 A page with no callback, such as the Muse device page, has nothing to take. The client opens it and
 reads `status` until the CLI on the host ends the sign-in.
@@ -1188,6 +1209,10 @@ The extension is a remote client, so no new data channel is necessary:
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
   person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
   message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
+  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
+  that another person corrected, or a task that has a message from another person, counts as a turn of
+  two people, so it reaches no Chrome.
   On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`,
   `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
   `evaluate`) gets a refusal, and so do a role target and `nth`.
@@ -1279,8 +1304,14 @@ window.
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
-  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. A download
+  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. Chrome
+  waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
+  download. So the worker reads the state of the download after the cancel. When the file is already
+  saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a
+  download that the person started, and the agent is told that the file is there. A download
   link asks before the click. A download that the person starts on such a site in those 30 s asks too.
+  `scripts/browser-extension-download-e2e.ts` checks each answer before and after the 15 s.
   The worker adds the listener only while such a 30 s window is open or a download waits for an
   answer, and removes it after: Chrome counts each answer of a listener, also an empty `suggest()`, as
   a filename choice, so a listener that stays on replaces the name and folder that other extensions
@@ -1311,7 +1342,7 @@ Chrome Web Store permission notes (for the store listing):
 | `tabs` | Lists the address and title of the user's open tabs for the user's agents, and opens or closes a tab when an agent asks. |
 | `tabGroups` | Puts the tabs that an agent works in into the "OpenBot" tab group, so the user sees them. |
 | `scripting` | After an install or update, loads the X reply script into the x.com and twitter.com tabs that are already open, so a mention works there without a page reload. Chrome shows no warning for it, and x.com and twitter.com in `host_permissions` are the hosts of the content script, so Chrome shows no new host warning. |
-| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. The extension does not read, open or list the user's files. |
+| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. When Chrome saved the file before the user denied it, the extension deletes that file. It reads only the state of that download, and does not read, open or list the user's files. |
 
 The Team API E2E (`scripts/team-api-routes-e2e.ts`, "A member's shared Chrome tabs") checks the
 capability, presence, delivery to one session, foreign and late answers, denial, timeout, refusals,

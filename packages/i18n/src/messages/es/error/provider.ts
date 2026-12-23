@@ -328,6 +328,8 @@ export const messages = {
     "OpenCode no pudo leer el razonamiento de este modelo con este esfuerzo. Selecciona un esfuerzo menor u otro modelo y vuelve a enviar tu mensaje.",
   "error.provider.opencodeModelNotServed":
     "El proveedor del modelo no ofrece este modelo a tu cuenta ahora. Elige otro modelo y envía tu mensaje de nuevo.",
+  "error.provider.opencodeToolFormatRefused":
+    "Este modelo no puede leer el formato de entrada de una herramienta de una de tus apps, así que este agente no respondió. Elige otro modelo, o desactiva una app cada vez en Marketplace, Apps, y vuelve a enviar tu mensaje. La herramienta también puede venir de un servidor MCP de tu propia configuración de OpenCode.",
   "error.provider.opencodeSafetyBlocked":
     "El proveedor del modelo bloqueó este mensaje por sus reglas de seguridad. Envía tu solicitud de nuevo con otras palabras. Si también bloquea tus próximos mensajes, inicia un chat nuevo o elige otro modelo.",
   "error.provider.opencodeNetwork":
@@ -370,6 +372,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} se detuvo sin respuesta. Envía el mensaje de nuevo.",
   "error.provider.channelNoAnswer":
     "{provider} terminó el turno sin respuesta. En el canal, haz clic en Continuar para ejecutar la tarea de nuevo, o en Reasignar para dársela a otro miembro.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} hizo algunos pasos, pero no respondió. Con Continuar, estos pasos pueden repetirse.",
   "error.provider.acpProcessStopped": "{provider} se detuvo antes de responder. Envía el mensaje de nuevo.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} se detuvo antes de responder. Envía el mensaje de nuevo. Escribió: {detail}",
@@ -450,6 +454,10 @@ export const messages = {
     "Cursor no envió su lista de modelos. Elige «Conectar» para volver a iniciar sesión en Cursor. Si este mensaje sigue apareciendo, comprueba que tu plan de Cursor incluye modelos.",
   "error.provider.geminiNoModels":
     "Gemini no envió su lista de modelos. Elige «Conectar» para volver a iniciar sesión con Google. Si este mensaje sigue apareciendo, comprueba que tu cuenta de Google puede usar Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google debe verificar esta cuenta de Google antes de que Gemini pueda usarla. Inicia sesión en la aplicación Google Antigravity con esta cuenta y completa los pasos para verificarla. Después, elige «Conectar».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google no permite que esta cuenta de Google use Gemini. Volver a iniciar sesión con esta cuenta no sirve. Elige «Conectar» e inicia sesión con otra cuenta de Google.",
   "error.provider.clineArchivePath": "El archivo de Cline tiene una ruta inesperada.",
   "error.provider.clinePackageMismatch": "El paquete de Cline no coincide con el catálogo de entornos de ejecución.",
   "error.provider.clineChecksum": "La suma de comprobación del entorno de ejecución de Cline no coincide.",
@@ -500,6 +508,8 @@ export const messages = {
   "error.provider.usageLimitReached": "La cuenta alcanzó su límite de uso.",
   "error.provider.claudeContextFull":
     "Este chat se volvió demasiado largo para Claude. OpenBot inició una nueva sesión de Claude Code con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.claudeCompactionStopped":
+    "Claude compactó este chat varias veces, pero siguió demasiado lleno. Tu próximo mensaje inicia aquí una nueva sesión de Claude. El agente puede olvidar detalles: repite lo importante. Si se repite y el modelo lo permite, aumenta «Compactar chats en» en Ajustes del servidor → Proveedores.",
   "error.provider.codexContextFull":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
   "error.provider.codexContextRestarted":
@@ -704,6 +714,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Esta cuenta de {provider} ya está conectada.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google inició sesión con una cuenta de {provider} que ya está conectada. Google usa la cuenta con la que iniciaste sesión en tu navegador. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
+  "error.provider.accountNeedsSignIn":
+    "Esta cuenta de {provider} ya está en la lista ({account}), pero necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta, en Ajustes del servidor → Proveedores.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google inició sesión con una cuenta de {provider} que ya está en la lista ({account}), pero que necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
   "error.provider.accountDefault": "No se puede eliminar la primera cuenta de {provider}.",
   "error.provider.accountUsesKey":
     "Esta cuenta de {provider} usa la clave de API guardada y no tiene inicio de sesión. Cambia la clave en Ajustes del servidor → Proveedores.",
@@ -719,6 +733,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "No se pueden leer las cuentas guardadas del proveedor. Actualiza OpenBot antes de cambiarlas.",
   "error.provider.accountSignedOut": "Se cerró la sesión de esta cuenta de {provider}. Inicia sesión de nuevo.",
+  "error.provider.poolSignedOut": "La cuenta 1 de {provider} no tiene la sesión iniciada. {reason}",
+  "error.provider.poolSignedOutNamed": "La cuenta de {provider} «{account}» no tiene la sesión iniciada. {reason}",
+  "error.provider.poolLeftOut":
+    "Todas las demás cuentas están fuera del grupo. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolLimited":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo cuando se restablezca un límite.",
+  "error.provider.poolLimitedUntil":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo después de esta hora: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Las demás cuentas están fuera del grupo o alcanzaron su límite de uso. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolNoneReady":
+    "No hay otra cuenta lista en el grupo. Vuelve a iniciar sesión o revisa las cuentas en Ajustes del servidor > Proveedores.",
   "error.provider.sessionSettingUnavailable": "Este ajuste no está disponible en la sesión actual del proveedor.",
   "error.provider.sessionSettingInvalid": "Este valor no está disponible para el ajuste.",
   "error.provider.sessionSettingsBusy": "Espera a que termine el turno actual antes de cambiar un ajuste de la sesión.",

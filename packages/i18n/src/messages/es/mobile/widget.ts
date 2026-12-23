@@ -33,6 +33,18 @@ export const messages = {
   "mobile.widget.actions.photos": "Añadir fotos",
   "mobile.widget.actions.dictate": "Dictar",
   "mobile.widget.actions.voice": "Iniciar una conversación de voz",
+  "mobile.widget.gallery.needsYou": "Mira los agentes que esperan tu aprobación o respuesta.",
+  "mobile.widget.gallery.agents": "Abre el chat de un agente fijado y mira su estado.",
+  "mobile.widget.gallery.agentChoice": "Elige el agente que muestra el widget pequeño.",
+  "mobile.widget.gallery.chats": "Lee las respuestas más recientes de tus agentes.",
+  "mobile.widget.gallery.routines": "Mira las próximas ejecuciones de tus rutinas y la última que falló.",
+  "mobile.widget.gallery.custom": "Widget personalizado",
+  "mobile.widget.gallery.customDetail":
+    "Muestra un widget que un agente creó para ti. Pídele uno a un agente en un chat.",
+  "mobile.widget.gallery.customChoice": "Elige el widget que quieres mostrar.",
+  "mobile.widget.gallery.ask": "Pregunta a tu agente",
+  "mobile.widget.gallery.askDetail":
+    "Pregunta al agente que elegiste en Ajustes > Atajos, añade una foto, dicta o inicia una conversación de voz.",
   "mobile.widget.custom.unsupported":
     "Este servidor no tiene widgets de pantalla de inicio. Actualiza el servidor para usarlos.",
   "mobile.widget.custom.trend": "Tendencia: {values}",
@@ -78,7 +90,7 @@ export const messages = {
     "El widget personalizado de tu pantalla de inicio muestra este widget. Si no eliges ninguno, muestra el más reciente.",
   "mobile.widget.custom.settings.howTitle": "Cómo añadirlo",
   "mobile.widget.custom.settings.howIos":
-    "Mantén pulsada la pantalla de inicio, toca Editar y luego Añadir widget. Busca OpenBot y añade Custom widget. Después mantén pulsado el widget, toca Editar widget y elige este widget.",
+    "Mantén pulsada la pantalla de inicio, toca Editar y luego Añadir widget. Busca OpenBot y añade “{widget}”. Después mantén pulsado el widget, toca Editar widget y elige este widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Mantén pulsada la pantalla de inicio y toca Widgets. Busca OpenBot y arrastra Custom widget a la pantalla de inicio. Para mostrar este widget, elige arriba Mostrar en el widget de Android.",
   "mobile.widget.custom.refresh.title": "Actualizaciones",

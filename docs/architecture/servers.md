@@ -1249,6 +1249,16 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+### Prompt close reason
+
+`prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an
+agent question (see `team-protocol/prompt-close-reason-v1.ts`). The host saves it when a new chat message
+closes the card (`#closeForUserMessage` in `attention-registry.ts`). Without it, the resolution is the
+same as after the user's own X. The frozen codecs leave it out. The host adds it back, and each client
+copies it, in the same places as `prompt-detail-v1`, for the message with the same id. A client shows
+"Closed by a new message" for it. It ignores any other value, and without the capability it shows the
+text of a cancelled card as before.
+
 ### Reasoning efforts
 
 `reasoning-efforts-v1` lets an agent `reasoningEffort`, a model `defaultReasoningEffort` and each of
@@ -2760,6 +2770,13 @@ Limits:
   Computer Use, voice and the local browser dock, work only as far as the Team API carries them.
 - While the desktop app is signed out or closed, only this computer can connect: members reach the
   server only while the desktop app runs and is signed in.
+- The desktop app's own server runs only while its owner account is signed in on this computer. A
+  sign-in with another account stops it, and that account sees it as a joined server. For a server in
+  the team file of another account (`TeamStore.isInactiveHost`), `RemoteServerManager` shows
+  `error.remote.ownerSignedOutHere` in the connection issue and in the Retry error, not
+  `error.remote.hostOffline`, and the connection notice offers Switch account (#28691). Only
+  `signal/host_unavailable` gets this text: each other failure keeps its own cause.
+  `bun run test:remote-connect-timeout-text` checks both.
 - The child has no account session, so an owner that ends a device's session from the child's Server
   settings does not end it on the account service. The account has the name of the child's last start,
   and no logo of the child.

@@ -323,6 +323,8 @@ export const messages = {
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeModelNotServed":
     "Penyedia model saat ini tidak menawarkan model ini untuk akun Anda. Pilih model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeToolFormatRefused":
+    "Model ini tidak dapat membaca format masukan alat dari salah satu aplikasi Anda sehingga agen ini tidak menjawab. Pilih model lain, atau nonaktifkan aplikasi satu per satu di Marketplace > Aplikasi, lalu kirim ulang pesan Anda. Alat itu juga dapat berasal dari server MCP di pengaturan OpenCode Anda sendiri.",
   "error.provider.opencodeSafetyBlocked":
     "Penyedia model memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika pesan berikutnya juga diblokir, mulai obrolan baru atau pilih model lain.",
   "error.provider.opencodeNetwork":
@@ -365,6 +367,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} berhenti tanpa jawaban. Kirim ulang pesan.",
   "error.provider.channelNoAnswer":
     "{provider} mengakhiri giliran tanpa jawaban. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi atau Alihkan untuk memberikannya kepada anggota lain.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Lanjutkan dapat mengulangi langkah-langkah ini.",
   "error.provider.acpProcessStopped": "{provider} berhenti sebelum menjawab. Kirim ulang pesan.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} berhenti sebelum menjawab. Kirim ulang pesan. Pesan penyedia: {detail}",
@@ -444,6 +448,10 @@ export const messages = {
     "Cursor tidak mengirim daftar modelnya. Pilih Hubungkan untuk masuk lagi ke Cursor. Jika pesan ini tetap muncul, pastikan paket Cursor Anda mencakup model.",
   "error.provider.geminiNoModels":
     "Gemini tidak mengirim daftar modelnya. Pilih Hubungkan untuk masuk lagi dengan Google. Jika pesan ini tetap muncul, pastikan akun Google Anda dapat menggunakan Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google harus memverifikasi akun Google ini sebelum Gemini dapat menggunakannya. Masuk ke aplikasi Google Antigravity dengan akun ini dan selesaikan langkah verifikasinya. Lalu pilih Hubungkan.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google tidak mengizinkan akun Google ini menggunakan Gemini. Masuk lagi dengan akun ini tidak membantu. Pilih Hubungkan dan masuk dengan akun Google lain.",
   "error.provider.clineArchivePath": "Arsip Cline memiliki jalur yang tidak sesuai.",
   "error.provider.clinePackageMismatch": "Paket Cline tidak sesuai dengan katalog runtime.",
   "error.provider.clineChecksum": "Checksum runtime Cline tidak cocok.",
@@ -497,6 +505,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Akun mencapai batas penggunaan.",
   "error.provider.claudeContextFull":
     "Obrolan ini terlalu panjang untuk Claude. OpenBot memulai sesi Claude Code baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.claudeCompactionStopped":
+    "Claude berulang kali memadatkan obrolan ini, tetapi tetap terlalu penuh. Pesan berikutnya memulai sesi Claude baru. Agen mungkin melupakan detail, jadi ulangi hal penting. Jika terjadi lagi dan model mendukung, perbesar “Padatkan obrolan saat mencapai” di Pengaturan server → Penyedia.",
   "error.provider.codexContextFull":
     "Obrolan ini terlalu panjang untuk {provider}. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru. Kirim ulang pesan Anda. Jika pesan ini muncul lagi, buka pengaturan agen dan mulai obrolan baru.",
   "error.provider.codexContextRestarted":
@@ -700,6 +710,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Akun {provider} ini sudah terhubung.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google masuk dengan akun {provider} yang sudah terhubung. Google menggunakan akun yang aktif di browser web Anda. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
+  "error.provider.accountNeedsSignIn":
+    "Akun {provider} ini sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu di Pengaturan server → Penyedia.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google masuk dengan akun {provider} yang sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
   "error.provider.accountDefault": "Akun {provider} pertama tidak dapat dihapus.",
   "error.provider.accountUsesKey":
     "Akun {provider} ini menggunakan kunci API yang tersimpan dan tidak memiliki sesi masuk. Ubah kunci di Pengaturan server → Penyedia.",
@@ -714,6 +728,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Akun penyedia yang tersimpan tidak dapat dibaca. Perbarui OpenBot sebelum mengubahnya.",
   "error.provider.accountSignedOut": "Anda sudah keluar dari akun {provider} ini. Masuk lagi.",
+  "error.provider.poolSignedOut": "Akun 1 {provider} sudah keluar. {reason}",
+  "error.provider.poolSignedOutNamed": "Akun {provider} “{account}” sudah keluar. {reason}",
+  "error.provider.poolLeftOut":
+    "Semua akun lain berada di luar kumpulan. Masuk lagi atau kembalikan akun ke kumpulan di Pengaturan server > Penyedia.",
+  "error.provider.poolLimited":
+    "Semua akun lain mencapai batas penggunaan. Masuk lagi di Pengaturan server > Penyedia, atau kirim ulang pesan setelah batas direset.",
+  "error.provider.poolLimitedUntil":
+    "Semua akun lain mencapai batas penggunaan. Masuk lagi di Pengaturan server > Penyedia, atau kirim ulang pesan setelah {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Akun lain berada di luar kumpulan atau mencapai batas penggunaan. Masuk lagi atau kembalikan akun ke kumpulan di Pengaturan server > Penyedia.",
+  "error.provider.poolNoneReady":
+    "Tidak ada akun lain yang siap di kumpulan. Masuk lagi atau periksa akun di Pengaturan server > Penyedia.",
   "error.provider.sessionSettingUnavailable": "Pengaturan ini tidak tersedia dalam sesi penyedia saat ini.",
   "error.provider.sessionSettingInvalid": "Nilai ini tidak tersedia untuk pengaturan tersebut.",
   "error.provider.sessionSettingsBusy": "Tunggu hingga giliran saat ini selesai sebelum mengubah pengaturan sesi.",

@@ -320,6 +320,8 @@ export const messages = {
     "OpenCode bu efor düzeyinde bu modelin akıl yürütmesini okuyamadı. Daha düşük bir efor ya da başka bir model seçin, sonra mesajınızı yeniden gönderin.",
   "error.provider.opencodeModelNotServed":
     "Model sağlayıcısı bu modeli şu anda hesabınıza sunmuyor. Başka bir model seçin, ardından mesajınızı yeniden gönderin.",
+  "error.provider.opencodeToolFormatRefused":
+    "Bu model, uygulamalarınızdan birindeki bir aracın giriş biçimini okuyamıyor, bu yüzden bu ajan yanıt vermedi. Başka bir model seçin veya Pazar yeri, Uygulamalar bölümünde uygulamaları birer birer kapatıp mesajınızı yeniden gönderin. Araç, kendi OpenCode ayarlarınızdaki bir MCP sunucusundan da gelebilir.",
   "error.provider.opencodeSafetyBlocked":
     "Model sağlayıcısı, güvenlik kuralları nedeniyle bu mesajı engelledi. İsteğinizi farklı kelimelerle yeniden gönderin. Sonraki mesajlarınızı da engellerse yeni bir sohbet başlatın veya başka bir model seçin.",
   "error.provider.opencodeNetwork":
@@ -363,6 +365,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} yanıt vermeden durdu. Mesajı yeniden gönderin.",
   "error.provider.channelNoAnswer":
     "{provider} turu yanıt vermeden bitirdi. Kanalda görevi yeniden çalıştırmak için Devam et'e, başka bir üyeye vermek için Yeniden ata'ya tıklayın.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} bazı adımları uyguladı ama yanıt vermedi. Devam bu adımları tekrarlayabilir.",
   "error.provider.acpProcessStopped": "{provider} yanıt vermeden önce durdu. Mesajı yeniden gönderin.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} yanıt vermeden önce durdu. Mesajı yeniden gönderin. Yazdığı: {detail}",
@@ -442,6 +446,10 @@ export const messages = {
     'Cursor model listesini göndermedi. Cursor’a yeniden giriş yapmak için "Bağlan"ı seçin. Bu mesaj kalırsa Cursor planınızın modelleri içerdiğini kontrol edin.',
   "error.provider.geminiNoModels":
     'Gemini model listesini göndermedi. Google ile yeniden giriş yapmak için "Bağlan"ı seçin. Bu mesaj kalırsa Google hesabınızın Gemini kullanabildiğini kontrol edin.',
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini'nin bu Google hesabını kullanabilmesi için Google'ın hesabı doğrulaması gerekiyor. Google Antigravity uygulamasına bu hesapla giriş yapın ve doğrulama adımlarını tamamlayın. Ardından \"Bağlan\"ı seçin.",
+  "error.provider.geminiModelsAccountRefused":
+    'Google, bu Google hesabının Gemini\'yi kullanmasına izin vermiyor. Bu hesapla yeniden giriş yapmak işe yaramaz. "Bağlan"ı seçin ve başka bir Google hesabıyla giriş yapın.',
   "error.provider.clineArchivePath": "Cline arşivinde beklenmeyen bir yol var.",
   "error.provider.clinePackageMismatch": "Cline paketi, çalışma zamanı kataloğuyla uyuşmuyor.",
   "error.provider.clineChecksum": "Cline çalışma zamanı sağlama toplamı uyuşmuyor.",
@@ -496,6 +504,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Hesap kullanım sınırına ulaştı.",
   "error.provider.claudeContextFull":
     "Bu sohbet Claude için çok uzun hale geldi. OpenBot sohbet geçmişiyle yeni bir Claude Code oturumu başlattı. Tekrar deneyin.",
+  "error.provider.claudeCompactionStopped":
+    "Claude bu sohbeti defalarca sıkıştırdı ama sohbet çok dolu kaldı. Bir sonraki mesajınız yeni bir Claude oturumu başlatır. Ajan ayrıntıları unutabilir, önemli olanı tekrarlayın. Yeniden olursa ve model izin veriyorsa Sunucu ayarları → Sağlayıcılar bölümünde “Sohbetleri sıkıştırma boyutu”nu artırın.",
   "error.provider.codexContextFull":
     "Bu sohbet {provider} için fazla uzun hâle geldi. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı. Mesajınızı yeniden gönderin. Bu mesaj yeniden görünürse temsilcinin ayarlarını açın ve yeni bir sohbet başlatın.",
   "error.provider.codexContextRestarted":
@@ -697,6 +707,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Bu {provider} hesabı zaten bağlı.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google, zaten bağlı olan bir {provider} hesabıyla oturum açtı. Google, web tarayıcısında oturum açık olan hesabı kullanır. Başka bir hesap eklemek için Kodla hesap ekle'yi seçin, ardından Google sayfasında hesabı seçin.",
+  "error.provider.accountNeedsSignIn":
+    "Bu {provider} hesabı zaten listede ({account}), ancak yeniden oturum açılması gerekiyor. Sunucu ayarları → Sağlayıcılar bölümünde bu hesap için Tekrar oturum aç'ı seçin.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google, zaten listede olan ({account}) ancak yeniden oturum açılması gereken bir {provider} hesabıyla oturum açtı. Bu hesap için Tekrar oturum aç'ı seçin. Başka bir hesap eklemek için Kodla hesap ekle'yi seçin, ardından Google sayfasında hesabı seçin.",
   "error.provider.accountDefault": "İlk {provider} hesabı kaldırılamaz.",
   "error.provider.accountUsesKey":
     "Bu {provider} hesabı kayıtlı API anahtarını kullanır ve oturum açma içermez. Anahtarı Sunucu ayarları → Sağlayıcılar bölümünde değiştirin.",
@@ -712,6 +726,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Kayıtlı sağlayıcı hesapları okunamıyor. Bunları değiştirmeden önce OpenBot'u güncelleyin.",
   "error.provider.accountSignedOut": "Bu {provider} hesabının oturumu kapalı. Tekrar oturum açın.",
+  "error.provider.poolSignedOut": "{provider} Hesap 1 oturumu kapalı. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} hesabı "{account}" için oturum kapalı. {reason}',
+  "error.provider.poolLeftOut":
+    "Diğer tüm hesaplar havuz dışında. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir hesabı havuza geri koy.",
+  "error.provider.poolLimited":
+    "Diğer tüm hesaplar kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir sınır sıfırlandıktan sonra mesajı yeniden gönder.",
+  "error.provider.poolLimitedUntil":
+    "Diğer tüm hesaplar kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya şu saatten sonra mesajı yeniden gönder: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Diğer hesaplar havuz dışında veya kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir hesabı havuza geri koy.",
+  "error.provider.poolNoneReady":
+    "Havuzda hazır başka hesap yok. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya hesapları kontrol et.",
   "error.provider.sessionSettingUnavailable": "Bu ayar mevcut sağlayıcı oturumunda kullanılamıyor.",
   "error.provider.sessionSettingInvalid": "Bu değer bu ayar için kullanılamıyor.",
   "error.provider.sessionSettingsBusy": "Bir oturum ayarını değiştirmeden önce mevcut turun bitmesini bekleyin.",

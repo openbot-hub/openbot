@@ -94,6 +94,16 @@ export const messages = {
     "Le modèle est saturé. Le fournisseur réessaiera dans quelques minutes. Pour continuer maintenant, arrête le tour et choisis un autre modèle.",
   "error.backend.providerRetrying":
     "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Si l'agent ne continue pas, arrête le tour.",
+  "error.backend.providerRetryingNetwork":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, la connexion au fournisseur a échoué. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingTimeout":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le fournisseur n'a pas répondu à temps. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingRateLimited":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Le fournisseur limite les requêtes pour le moment, cela peut donc prendre quelques minutes. Pour continuer maintenant, arrêtez le tour et choisissez un autre modèle.",
+  "error.backend.providerRetryingServerError":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le serveur du fournisseur était occupé ou en erreur. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingSignIn":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le fournisseur n'a pas accepté la connexion au compte. Si l'agent ne continue pas, arrêtez le tour.",
   "error.backend.providerRetryingLargeContext":
     "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Ce chat utilise {percent} % de la fenêtre de contexte du modèle. Si l'agent ne continue pas, arrête le tour : OpenBot compactera alors le chat avant le prochain message.",
   "error.backend.sharedDataUnavailable": "Les données partagées sont indisponibles.",
@@ -423,6 +433,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Le serveur MCP s’est arrêté avant de répondre à cet appel.",
   "error.backend.mcpToolSchemaRefused":
     "Son outil {tool} a un format d’entrée que ce fournisseur ne peut pas lire. Les agents des autres fournisseurs reçoivent toujours le serveur.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Le modèle d’un agent OpenCode ne peut pas lire le format d’entrée de l’outil {tool} de {name}, donc l’agent fonctionne sans {name} dans ce chat. Pour utiliser {name}, choisissez un autre modèle et démarrez un nouveau chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} n’a pas pu utiliser le serveur MCP {name}, car ce serveur demande une connexion. Ouvrez {name} dans Marketplace, Apps, et choisissez Se connecter.",
   "error.backend.mcpServerKeyForProvider":
