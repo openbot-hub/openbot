@@ -12,6 +12,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
@@ -657,6 +658,19 @@ try {
   assert.equal(testedLater.result.next, undefined);
   const listedLater = await call("list after the agent has the sign-in", "list_mcp_servers", {}, true, otherAgent);
   assert.equal(listedLater.result.next, undefined);
+
+  const knownAppsOnly = await call(
+    "a server that lets only known apps sign in keeps its public tools and shows no card",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    { ...tools, signInOffer: () => Effect.succeed("known-apps-only" as const) },
+  );
+  assert.equal(knownAppsOnly.result.status, "ready");
+  assert.equal(knownAppsOnly.result.toolCount, 3);
+  assert.equal(knownAppsOnly.signInCards.length, 0);
+  assert.equal(knownAppsOnly.result.error, sourceText("error.backend.mcpRegistrationRefused"));
+  assert.match(knownAppsOnly.result.next ?? "", /lets only some apps sign in.*open the service's website/u);
 
   const accounts = await accountServer();
   const records = new Map<string, McpOAuthRecord>();

@@ -483,6 +483,13 @@ registers. If the document cannot be read or does not list the hosted address, t
 Do not use the document first for all servers: Canva and others list support for it and refuse the
 hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
 
+GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
+answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
+servers in `KNOWN_APPS_ONLY_MCP_SERVERS`, OpenBot offers no Sign in card, a sign-in ends with
+`error.backend.mcpRegistrationRefused` before a page opens, and `test_mcp_server` tells the agent to
+offer the service's website. The public tools and a saved sign-in app still work. Remove the entry
+when the sign-in page of GoDaddy accepts `https://openbot.run/oauth/mcp-client.json`.
+
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
 [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts)), chosen by the MCP server

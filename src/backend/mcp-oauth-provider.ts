@@ -138,6 +138,10 @@ const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.octoparse.com", issuer: "https://identity.octoparse.com" },
 ];
 
+const KNOWN_APPS_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
+];
+
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
   if (!issuer) return false;
   const key = builtInResourceKey(resource);
@@ -222,7 +226,7 @@ const MCP_REVOCATION_TIMEOUT_MS = 5_000;
 
 const MAX_NEEDED_SCOPE_LENGTH = 1_024;
 
-export type McpSignInOffer = "none" | "offered" | "refused";
+export type McpSignInOffer = "none" | "offered" | "refused" | "known-apps-only";
 
 export interface McpSignIn {
   readonly provider: OAuthClientProvider;
@@ -765,6 +769,8 @@ export class McpOAuth implements McpOAuthAuthority {
         Effect.catch(() => Effect.succeed(null)),
       );
       if (!issuer) return "none";
+      if (!record?.app && listsSignInServer(KNOWN_APPS_ONLY_MCP_SERVERS, mcpOAuthServerUrl(key), issuer))
+        return "known-apps-only";
       const client = record?.client;
       if (record?.app || (client && (typeof client.issuer !== "string" || issuersMatch(client.issuer, issuer))))
         return "offered";
@@ -1172,6 +1178,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         token_endpoint_auth_method: "none",
         issuer: builtIn.issuer,
       };
+    if (listsSignInServer(KNOWN_APPS_ONLY_MCP_SERVERS, this.#options.resource, this.#activeIssuer))
+      throw new Error(sourceText("error.backend.mcpRegistrationRefused"));
     const authorized = this.#exchangingCode ? this.#authorizedClient : undefined;
     const client = this.#registeredClient ?? authorized ?? this.#credential(record.client);
     this.recordSecret(record.client?.client_secret);
