@@ -317,6 +317,7 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}
+            assignmentLimit={channels.assignmentLimitSettings(current().channel)}
           />
         </>
       )}

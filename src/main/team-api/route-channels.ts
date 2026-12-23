@@ -3,6 +3,7 @@ import { isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   agentAccessRank,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
@@ -155,6 +156,8 @@ export async function routeChannels(
   )
     throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
   if (input.type === "set-parallel-limit" && !capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY))
+    throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
+  if (input.type === "set-assignment-limit" && !capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
   if (input.type === "cancel" && !capabilities.has(CHANNEL_TASK_CANCEL_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.channelTaskCancelUnsupported"));
@@ -506,7 +509,7 @@ function requireChatForTaskAgents(
     agentIds.push(input.recipientAgentId);
   if (input.type === "send" || input.type === "request")
     agentIds.push(...channels.namedAgents(input.channelId, input.text));
-  if (input.type === "set-retry" || input.type === "set-parallel-limit")
+  if (input.type === "set-retry" || input.type === "set-parallel-limit" || input.type === "set-assignment-limit")
     agentIds.push(...channels.store.get(input.channelId).members.map((member) => member.agentId));
   if (input.type === "retry-now" || input.type === "pause-retry")
     agentIds.push(channels.store.task(input.channelId, input.taskId)?.ownerAgentId ?? null);

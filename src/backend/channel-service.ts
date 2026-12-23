@@ -11,7 +11,6 @@ import {
   type AgentSummary,
   type AvatarImageInput,
   agentAccessRank,
-  CHANNEL_ASSIGNMENT_LIMIT,
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   CHANNEL_CHANGE_ITEM_TYPE,
   CHANNEL_WAIT_FOLDER_NAME_LIMIT,
@@ -29,6 +28,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   type CreateChannelMemoryInput,
+  channelAssignmentLimit,
   channelParallelLimit,
   channelRoutingConversationEventItemType,
   type DeleteChannelMemoryInput,
@@ -906,6 +906,13 @@ export class ChannelService {
       );
       this.publish(channel.id);
       yield* this.wake(channel.id);
+      return result;
+    }
+    if (command.type === "set-assignment-limit") {
+      const result = yield* channelSync(() =>
+        this.store.update({ ...channel, assignmentLimit: command.limit }, {}, operationId),
+      );
+      this.publish(channel.id);
       return result;
     }
     if (command.type === "send") {
@@ -4062,7 +4069,7 @@ export class ChannelService {
         "The recipient already answered this request.",
       );
     }
-    if (root.assignmentCount >= CHANNEL_ASSIGNMENT_LIMIT) {
+    if (root.assignmentCount >= channelAssignmentLimit(channel)) {
       yield* channelSync(() =>
         this.store.update(
           channel,
