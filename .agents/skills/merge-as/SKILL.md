@@ -88,20 +88,22 @@ another person as its author, keep it and name it in the report.
    address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
 4. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
-   Step 3.
+   Step 3. The developer can have more than one address in this list: write down
+   each one. When you are not sure that an address is theirs, ask.
 5. Write down `<old-sha>`: `git rev-parse HEAD`.
 6. Rewrite the author. The files, the messages and the committer do not change,
    and merge commits stay:
 
 ```
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
-  if [ "$GIT_AUTHOR_EMAIL" = "<developer email>" ]; then
-    export GIT_AUTHOR_NAME="<account>" GIT_AUTHOR_EMAIL="<email>"
-  fi' origin/main..HEAD
+  case "$GIT_AUTHOR_EMAIL" in
+    "<developer email 1>" | "<developer email 2>")
+      export GIT_AUTHOR_NAME="<account>" GIT_AUTHOR_EMAIL="<email>" ;;
+  esac' origin/main..HEAD
 ```
 
-7. Compare the two histories. `git rev-parse HEAD` must not be `<old-sha>`, and
-   this command must print nothing:
+7. List the commits again: no address of the developer remains. Then compare the
+   two histories. This command must print nothing:
 
 ```
 diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %B' origin/main..HEAD)
