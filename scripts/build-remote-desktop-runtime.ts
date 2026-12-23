@@ -351,7 +351,7 @@ async function bundleMoonlightViewerEntry(dist: string, entry: string): Promise<
         name: "openbot-moonlight-viewer",
         setup(build) {
           build.onResolve({ filter: /^\.{1,2}\/(\.\.\/)*config\.js$/ }, ({ path, importer }) =>
-            resolve(dirname(importer), path) === join(dist, "config.js")
+            realpathSync.native(resolve(dirname(importer), dirname(path))) === realpathSync.native(dist)
               ? { path: fromOutput("config.js"), external: true }
               : undefined,
           );
@@ -374,12 +374,7 @@ async function bundleMoonlightViewerEntry(dist: string, entry: string): Promise<
   const [output] = result.outputs;
   if (result.outputs.length !== 1 || !output)
     throw new Error(`The Moonlight viewer bundle for ${entry} is not one file.`);
-  const buildDirectory = relative(process.cwd(), dist);
-  let code = await output.text();
-  for (const prefix of new Set([`${buildDirectory}${sep}`, `${buildDirectory.split(sep).join("/")}/`])) {
-    code = code.replaceAll(`// ${prefix}`, "// ");
-  }
-  return code;
+  return (await output.text()).replace(/^\/\/ .*[\\/]dist[\\/]/gm, "// ");
 }
 
 function moonlightCargoEnvironment(): NodeJS.ProcessEnv {

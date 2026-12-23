@@ -66,14 +66,16 @@ if (embeddedStreamSource.includes("WebSocketTransport") || embeddedStreamSource.
 if (!embeddedStreamSource.includes('new URL("./stream/pipeline/worker.js", import.meta.url)')) {
   throw new Error("The embedded viewer does not start its pipeline worker from stream/pipeline/worker.js.");
 }
-for (const [bundle, hostConfig] of [
+for (const [bundle, expectedImports] of [
   ["static/stream.js", "./config.js"],
-  ["static/styles/index.js", "../config.js"],
-  ["static/stream/pipeline/worker.js", "../../config.js"],
+  ["static/styles/index.js", ""],
+  ["static/stream/pipeline/worker.js", ""],
 ] as const) {
-  const source = await readFile(join(root, bundle), "utf8");
-  if (localModuleImports(source).some((path) => path !== hostConfig)) {
-    throw new Error(`The embedded viewer file ${bundle} is not bundled.`);
+  const imports = localModuleImports(await readFile(join(root, bundle), "utf8")).join(", ");
+  if (imports !== expectedImports) {
+    throw new Error(
+      `The embedded viewer file ${bundle} is not bundled as expected. Its imports: ${imports || "none"}.`,
+    );
   }
 }
 
