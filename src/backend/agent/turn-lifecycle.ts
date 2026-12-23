@@ -2023,7 +2023,8 @@ export class TurnLifecycle {
       dropEmptyAttempts(messages, turnId);
       return false;
     }
-    if (!NO_ANSWER_CHECKED_PROVIDERS.has(source.provider)) return false;
+    const notesSteps = NO_ANSWER_CHECKED_PROVIDERS.has(source.provider);
+    if (!notesSteps && source.provider !== "cursor") return false;
     if (deliveries.every(({ delivery }) => this.#mailbox.answersHandledRequest(delivery.id))) {
       logger.info("A turn for another teammate result to a handled request ended quietly.", {
         agentId,
@@ -2042,15 +2043,16 @@ export class TurnLifecycle {
       return false;
     }
     if (running.acted) {
-      this.#noteNoAnswerAfterSteps(
-        agentId,
-        threadId,
-        turnId,
-        source,
-        deliveries,
-        messages,
-        running.workedBesidesReaction,
-      );
+      if (notesSteps)
+        this.#noteNoAnswerAfterSteps(
+          agentId,
+          threadId,
+          turnId,
+          source,
+          deliveries,
+          messages,
+          running.workedBesidesReaction,
+        );
       return false;
     }
     if (deliveries.every((delivery) => this.#endsWithoutReply(agentId, delivery))) {

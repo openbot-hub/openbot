@@ -218,6 +218,7 @@ interface RelayPlanContinuation {
   errors: string[];
   notes: string[];
   unansweredErrors: string[];
+  teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
 }
 
 interface Report {
@@ -268,8 +269,13 @@ async function runRelayPlanContinuation(
   const root = join(parent, `${provider}-relay`);
   const executable = join(root, "bin", "relay");
   const log = join(root, "relay.jsonl");
+  const release = join(root, "release");
   const userData = join(root, "user-data");
-  await installFakeAgent(executable, "acp-plan-relay", { FAKE_LOG: log, FAKE_VERSION: CURSOR_VERSION });
+  await installFakeAgent(executable, "acp-plan-relay", {
+    FAKE_LOG: log,
+    FAKE_RELEASE: release,
+    FAKE_VERSION: CURSOR_VERSION,
+  });
   process.env.OPENBOT_CURSOR_PATH = executable;
   process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
   const customAgents = new CustomAgentStore({ path: join(root, "agents.json"), cipher: xorCipher });
@@ -305,21 +311,25 @@ async function runRelayPlanContinuation(
     (await readJsonl<{ method: string; text?: string }>(log)).filter((entry) => entry.method === "session/prompt");
   try {
     await runCauseEffect(agents.initialize());
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name: "Relay",
-        description: "Sends work to a webhook.",
-        avatarSeed: "relay",
-        avatarHue: null,
-        initialMessage: "ANSWER the first message",
-        provider,
-        model,
-      }),
-    );
-    await waitForProvider(
-      "the first relay turn to end",
-      () => idle(agent.id) && agents.listQueue(agent.id).deliveries.length,
-    );
+    const createAgent = async (name: string) => {
+      const created = await runCauseEffect(
+        agents.createAgent({
+          name,
+          description: "Sends work to a webhook.",
+          avatarSeed: "relay",
+          avatarHue: null,
+          initialMessage: "ANSWER the first message",
+          provider,
+          model,
+        }),
+      );
+      await waitForProvider(
+        `the first turn of ${name} to end`,
+        () => idle(created.id) && agents.listQueue(created.id).deliveries.length,
+      );
+      return created;
+    };
+    const agent = await createAgent("Relay");
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
     if (!threadId) throw new Error("The relay agent has no chat thread.");
     const promptsBefore = (await prompts()).length;
@@ -337,11 +347,31 @@ async function runRelayPlanContinuation(
     const errorsAfterPlan = errors.length;
     await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: UNANSWERED_REQUEST }));
     await settle(UNANSWERED_REQUEST);
+    const unansweredErrors = errors.slice(errorsAfterPlan);
+    const readTeammateResult = async () => {
+      const [quick, slow] = [await createAgent("Quick"), await createAgent("Slow")];
+      const errorsBeforeTeam = errors.length;
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `TEAM ${quick.id} ${slow.id}` }));
+      const result = await waitForProvider("the turn for the first teammate result to settle", () => {
+        const found = agents.listQueue(agent.id).deliveries.find((item) => item.sender.kind === "agent");
+        return found && SETTLED.includes(found.status) && idle(agent.id) ? found : null;
+      });
+      const teammate = {
+        status: result.status,
+        teammateWorks: !idle(slow.id),
+        errors: errors.slice(errorsBeforeTeam),
+      };
+      await writeFile(release, "");
+      await waitForProvider("the slow teammate to end", () => idle(slow.id) && idle(agent.id));
+      return teammate;
+    };
+    const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
     return {
       status: delivery.status,
       prompts: promptCount,
       errors: errors.slice(errorsBefore, errorsAfterPlan),
-      unansweredErrors: errors.slice(errorsAfterPlan),
+      unansweredErrors,
+      teammateResult,
       notes: shown
         .slice(turnStart + 1)
         .filter(
@@ -617,6 +647,11 @@ try {
       `${provider}: a user message with no answer shows the no-answer error.`,
     );
   }
+  assert.deepEqual(
+    report.cursorPlanContinuation.teammateResult,
+    { status: "completed", teammateWorks: true, errors: [] },
+    "Cursor: an empty turn for a teammate result ends quietly while another teammate still works.",
+  );
 
   report.passed = true;
 } finally {
