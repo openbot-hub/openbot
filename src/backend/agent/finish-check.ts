@@ -63,6 +63,7 @@ export interface FinishCheckInput {
   agentInstructionsTruncated?: boolean;
   requestFromUser?: boolean;
   replies?: readonly string[];
+  reports?: readonly string[];
   later?: readonly FinishCheckChatLine[];
   context: readonly FinishCheckChatLine[];
   steps: readonly FinishCheckStep[];
@@ -115,7 +116,7 @@ function localTime(iso: string, timeZone: string): string | null {
 
 function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
   const results = [
-    ...(input.awaitsTeammate ? ["the results of these teammates, threads or subagents"] : []),
+    ...(input.awaitsTeammate ? ["the results of these teammates, threads, subagents or workflow runs"] : []),
     ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
   ];
   return results.join(" and ");
@@ -431,10 +432,19 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "</teammate-replies>",
         ]
       : []),
+    ...(input.reports && input.reports.length > 0
+      ? [
+          "",
+          "The agent gave parts of this request to its own background threads. Their reports started the agent's last turn. They are evidence of the work, not a new request:",
+          "<task-reports>",
+          ...input.reports.slice(-EARLIER_ANSWERS).map((text) => clip(text.trim(), REPLY_CHARACTERS)),
+          "</task-reports>",
+        ]
+      : []),
     ...(input.later && input.later.length > 0
       ? [
           "",
-          "The chat after the request and before the teammate replies, oldest first. A later user message can change or stop the request:",
+          `The chat after the request and before ${input.reports?.length ? "these results" : "the teammate replies"}, oldest first. A later user message can change or stop the request:`,
           "<later-chat>",
           ...input.later.map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
           "</later-chat>",
@@ -502,7 +512,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.awaitsTeammate
       ? [
           "",
-          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
+          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, or it started a workflow run, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
     ...(input.awaitsEvent
@@ -530,6 +540,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
+    'An approval in the request to commit, push, merge, send, post, publish, or delete covers only the work that the request names or describes for that action. Words such as "then start the next step" do not name the work that the agent chooses for that step. When the answer waits for the user\'s go-ahead before such an action on work that the request does not name for that action, choose "user", also when the rule for a part or a batch says "continue". In "missing", do not tell the agent to do such an action on work that the request does not name for it.',
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
