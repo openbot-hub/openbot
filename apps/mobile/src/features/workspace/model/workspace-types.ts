@@ -1074,6 +1074,7 @@ export interface MobileWorkspaceContextValue {
     wanted?: () => boolean,
   ) => Promise<RemoteFileUpload | null>;
   prioritizeAttachmentDownload: (serverId: string, attachmentId: string) => void;
+  cancelAttachmentDownload: (serverId: string, attachmentId: string) => void;
   whenServerBack: (serverId: string, stop: Error) => Promise<void>;
   downloadMessageFile: (serverId: string, file: MessageFileTarget) => Promise<RemoteFileUpload>;
   findWorkspacePath: (serverId: string, agentId: string, path: string) => Promise<string | null>;

@@ -34,6 +34,18 @@ export function requestLargeFile(serverId: string, attachmentId: string) {
   useRequestedFiles.setState(({ keys }) => ({ keys: new Set(keys).add(key) }));
 }
 
+export function withdrawLargeFile(serverId: string, attachmentId: string) {
+  const key = fileKey(serverId, attachmentId);
+  if (!useRequestedFiles.getState().keys.has(key)) return;
+  useRequestedFiles.setState(({ keys }) => ({ keys: new Set([...keys].filter((other) => other !== key)) }));
+}
+
+export function useUnrequestedLargeFiles(serverId: string, attachments: readonly AttachmentSummary[]) {
+  const automatic = useLargeFilePreference((state) => state.automatic);
+  const keys = useRequestedFiles((state) => state.keys);
+  return attachments.filter(({ id, size }) => downloadOf(size, automatic, keys.has(fileKey(serverId, id))) === "ask");
+}
+
 export function largeDownloadOf(attachment: AttachmentSummary): RemoteLargeDownload | undefined {
   return attachment.size > MOBILE_ATTACHMENT_BYTES
     ? { maxBytes: attachment.size, mimeType: attachment.mimeType || "application/octet-stream" }

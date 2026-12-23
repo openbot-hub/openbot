@@ -147,6 +147,7 @@ import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { CirclePause, CircleX, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
+import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
 import { preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
@@ -171,9 +172,10 @@ import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
 import { DashboardPageLinkContext, useDashboardPageOpener } from "./chat-dashboard-links";
 import { ChatDashboardPageCard } from "./chat-dashboard-page-card";
 import { ChatFileActionsContext, type OpenMessageFile, useMessageFileOpener } from "./chat-file-actions";
+import { ChatFileStack } from "./chat-file-stack";
 import { ChatImageGallery } from "./chat-image-gallery";
 import { ChatImageGeneration, imageGenerationStatus } from "./chat-image-generation";
-import { ChatImageViewerProvider, isStackImage, isViewableImage } from "./chat-image-viewer";
+import { ChatImageViewerProvider, isViewableImage } from "./chat-image-viewer";
 import { ChatMessageActionsButton, ChatMessageReactions, useMessageActions } from "./chat-message-actions";
 import { ChatMessageGesture } from "./chat-message-gesture";
 import { ChatOutboxStatus, OutboxMessageMenu, type OutboxRowStatus } from "./chat-outbox-status";
@@ -913,7 +915,11 @@ const MessageRow = memo(function MessageRow({
           []
         ).filter((attachment) => !chipFiles?.has(attachment.name))
       : [];
-  const gallery = message.kind === "message" ? files.filter(isStackImage) : [];
+  const {
+    images: gallery,
+    documents: fileStack,
+    single: singleFiles,
+  } = attachmentGroups(files, message.kind === "message" && message.visual !== undefined);
   const fileUpload = (attachment: AttachmentSummary) =>
     upload ? uploadProgressAt(files.indexOf(attachment), upload.completed, upload.current) : undefined;
   const markdownProps = {
@@ -1130,7 +1136,15 @@ const MessageRow = memo(function MessageRow({
             alignment={message.author === "user" ? "right" : "left"}
           />
         ) : null}
-        {(gallery.length > 1 ? files.filter((attachment) => !isStackImage(attachment)) : files).map((attachment) => (
+        {fileStack.length > 1 ? (
+          <ChatFileStack
+            attachments={fileStack}
+            uploads={upload ? fileStack.map(fileUpload) : undefined}
+            serverId={serverId}
+            alignment={message.author === "user" ? "right" : "left"}
+          />
+        ) : null}
+        {singleFiles.map((attachment) => (
           <ChatAttachmentView
             key={attachment.id}
             attachment={attachment}
@@ -2315,8 +2329,10 @@ export const ChatMessageList = memo(function ChatMessageList({
   const header = topInset + 84;
   const screen = useWindowDimensions();
   const tailRow = rows[tailIndex];
-  const tailHasImages = tailRow?.kind === "message" && Boolean(tailRow.attachments?.some(isStackImage));
-  const anchorMaxSize = tailHasImages ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
+  const tailAttachments = tailRow?.kind === "message" ? (tailRow.attachments ?? []) : [];
+  const tailHasStack =
+    tailAttachments.some(isStackImage) || attachmentGroups(tailAttachments, false).documents.length > 0;
+  const anchorMaxSize = tailHasStack ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
   const { onAnchorReady, onEndSpaceChange } = motion;
   const anchored = tailIndex >= 0;
   const anchoredEndSpace = useMemo<AnchoredEndSpaceConfig | undefined>(

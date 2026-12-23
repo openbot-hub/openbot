@@ -18,6 +18,13 @@ same as on the web view path, so hosts need no change.
 bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
 counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
 when more than 16 MB waits. Check it when you update `react-native-webrtc`.
+`react-native-webrtc` gives each received packet to JavaScript as base64 text and decodes it there, which
+blocks the JavaScript thread for about 2.4 ms for each 60 KB of a download. `keepFilePacketsAsText`
+(`apps/mobile/src/features/workspace/model/file-packets.ts`) keeps the packets of the `files` channel as
+text, and `readFileChunkText` (`packages/team-client/src/webrtc-packet-text.ts`) reads only their
+header. The text of the file part goes to the native file writer, because the 63 header bytes and the
+60 KB parts of the host end on a base64 boundary. A packet with another shape uses the usual decode.
+Run `bun scripts/mobile-native-team-transport-e2e.ts --files` when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
