@@ -417,8 +417,8 @@ submenu. "Stop all Computer Use" shows when 2 or more agents work. The tray stay
 active, also when the app does not keep running in the background.
 
 A stop (`stopAgentComputerUse`) does not stop the turn and does not reset the agent or its thread.
-The tap calls the driver's `end_session` tool for each driver session that the agent used, also the one
-that the tap named, on a separate connection. This runs the driver's cleanup: it releases a
+The tap calls the driver's `end_session` tool for each driver session that the agent used, the unnamed
+one and each `session` name, on a separate connection. This runs the driver's cleanup: it releases a
 held mouse button and ends the agent's own recording, but not the recording of another agent. The tap
 does not send `session_end`: the driver reads it as "the proxy has closed" and then refuses each name
 from that proxy, also in `start_session` (#25276). The tap keeps the proxy's sockets open: when it
@@ -439,13 +439,17 @@ agent's own live proxies use: it forgets a name when the driver refuses it, beca
 hold it, and when the proxy that used it closes, because another agent can take it over.
 A `session_begin` from another connection does not revive a session.
 
-The tap adds a `session` name to each agent call that has none: `openbot-` and a hash of the connection
-ID, so two connections never share it. It does not change a name that the agent gave. Without a name,
-drivers before 0.83.0 use the connection ID as the session. When that session is idle for 5 minutes, the
-driver also ends each Chrome permission of the connection, also one that a named session just got while
-Chrome showed its Allow prompt (#37115, upstream trycua/cua#9913). `browser_prepare` then answers `ok`,
-and the next `get_browser_state` asks for consent again. Remove `withSessionLabel` when the pinned driver
-is 0.83.0 or newer. A request longer than 1 MB passes through with no added name.
+A call with no `session` name uses the connection ID as its session. When that session is idle for 5
+minutes, drivers before 0.83.0 also end each Chrome permission of the connection, also one that a named
+session just got while Chrome showed its Allow prompt (#37115, upstream trycua/cua#9913).
+`browser_prepare` then answers `ok`, and the next `get_browser_state` asks for consent again. So, after a
+call with no name, the tap keeps the session of that connection in use: it calls `get_config` with no
+name on a separate connection when a named call starts, each 20 s while it runs, and when it ends. The
+session thus never ends before a named session of the same connection. `get_session` and
+`list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
+the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
+connection, and with a name it keeps only its own. Remove `#keepConnectionSession` when the pinned
+driver is 0.83.0 or newer.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without
