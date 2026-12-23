@@ -820,7 +820,7 @@ function memoryInstructions(
 
 function longJobStart(platform: NodeJS.Platform, longJobsThroughWmi: boolean) {
   if (longJobsThroughWmi)
-    return `detach your own long job from your process tree and job, because Start-Process and background jobs stop with your session: write it to a .ps1 file as & { ... } *> <log path>, then run Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "<.ps1 path>"'; CurrentDirectory='<folder>'}; when its ReturnValue is not 0, tell the user that the job cannot continue after your turn`;
+    return `detach your own long job from your process tree and job, because Start-Process and background jobs stop with your session: put it in a .ps1 file as & { ... } *> '<log path>', saved as UTF-8 with a BOM: [IO.File]::WriteAllText('<.ps1 path>', $text, [Text.UTF8Encoding]::new($true)). It does not get your session's environment, so first set in the file what it needs, such as $env:PATH, $env:CODEX_HOME or $env:CLAUDE_CONFIG_DIR, but never a secret. Then run Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "<.ps1 path>"'; CurrentDirectory='<folder>'}; when its ReturnValue is not 0, tell the user that the job cannot continue after your turn`;
   if (platform === "win32") return "run your own long job detached (nohup) to outlive the call";
   if (platform === "darwin")
     return "detach your own long job: perl -MPOSIX -e 'fork and wait,exit;setsid;fork and exit;exec @ARGV' nohup ... >log 2>&1 </dev/null";
