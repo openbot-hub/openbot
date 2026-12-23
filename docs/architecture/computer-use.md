@@ -316,6 +316,14 @@ driver also does not turn it off at the end, so the hint says how the person can
 computer that has the browser, so an agent on a joined server gets the same hint. Check it with
 `bun run test:computer-use-browser-setup`.
 
+Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
+uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
+Windows looks for the prompt only in the window of the agent. When nobody answers in 2 minutes, the
+driver always says that it closed the prompt, also when `abandoned_consent_prompt.closed` in the detail
+is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes the automatic retry: the
+agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
+The detail can be inside `cause` when the driver also turned remote debugging on.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
