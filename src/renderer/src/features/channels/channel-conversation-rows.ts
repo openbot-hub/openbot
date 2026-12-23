@@ -180,6 +180,14 @@ export function channelWorkers(
   });
 }
 
+export function withRootHandoffs(page: ChannelPage, tasks: readonly ChannelTask[]): ChannelTask[] {
+  const roots = new Map(page.tasks.map((task) => [task.id, task]));
+  return tasks.map((task) => ({
+    ...task,
+    assignmentCount: roots.get(task.rootTaskId)?.assignmentCount ?? task.assignmentCount,
+  }));
+}
+
 export function stoppedChannelTasks(page: ChannelPage): ChannelTask[] {
   if (page.channel.archived) return [];
   const roots = new Map<string, ChannelTask>();
@@ -188,7 +196,7 @@ export function stoppedChannelTasks(page: ChannelPage): ChannelTask[] {
     const known = roots.get(task.rootTaskId);
     if (!known || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }
-  return [...roots.values()];
+  return withRootHandoffs(page, [...roots.values()]);
 }
 
 export function channelWaitMessageId(page: ChannelPage, wait: ChannelTaskWait): string | null {

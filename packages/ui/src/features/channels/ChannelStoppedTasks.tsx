@@ -1,6 +1,5 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
 import {
-  CHANNEL_ASSIGNMENT_LIMIT,
   CHANNEL_ASSIGNMENT_LIMIT_CHOICES,
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   type ChannelMember,
@@ -188,7 +187,7 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
     markdownPreviewText(withCurrentAgentNames(task.instruction, currentName)) || props.name(task.ownerAgentId);
   const reason = (task: Task) => {
     if (task.error !== CHANNEL_ASSIGNMENT_LIMIT_ERROR) return task.error ? sourceText(task.error) : null;
-    return t("channel.stoppedTask.handoffs", { count: task.assignmentCount || CHANNEL_ASSIGNMENT_LIMIT });
+    return task.assignmentCount ? t("channel.stoppedTask.handoffs", { count: task.assignmentCount }) : null;
   };
   function announce(
     done: Task[],
