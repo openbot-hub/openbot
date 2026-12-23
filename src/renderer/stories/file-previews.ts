@@ -241,6 +241,13 @@ export const TEXT_PREVIEW = filePreview("provider-session.log", "text/plain", "t
 
 export const SOURCE_PREVIEW = filePreview("current-agent-keys.ts", "text/typescript", "text", SOURCE);
 
+export const LONG_LINE_PREVIEW = filePreview(
+  "table-rows.json",
+  "application/json",
+  "text",
+  `[${'{"甲":1,"乙":2,"丙":3,"丁":4},'.repeat(38_000)}{}]`,
+);
+
 const JSON_PREVIEW = filePreview("evidence-map.json", "application/json", "text", JSON_DATA);
 
 export const IMAGE_PREVIEW = filePreview("trust-boundary.svg", "image/svg+xml", "image", SVG);

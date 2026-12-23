@@ -23,6 +23,7 @@ export type CodeLine = CodeToken[];
 
 const HIGHLIGHT_LIMIT = 200_000;
 const HIGHLIGHT_LINE_LIMIT = 5_000;
+const TEXT_PIECE_LIMIT = 10_000;
 
 interface HighlightedCode {
   code: string;
@@ -226,14 +227,16 @@ export function CodeBlock(props: {
             each={lines()}
             fallback={
               <span class="message-code-line">
-                <span class="message-code-line-source">{props.block.code}</span>
+                <span class="message-code-line-source">{codeTextPieces(props.block.code)}</span>
               </span>
             }
           >
             {(line, lineIndex) => (
               <span class="message-code-line">
                 <span class="message-code-line-source">
-                  <For each={line}>{(token) => <span data-code-token={token.type}>{token.text}</span>}</For>
+                  <For each={line}>
+                    {(token) => <span data-code-token={token.type}>{codeTextPieces(token.text)}</span>}
+                  </For>
                   <Show when={streaming() && lineIndex() === lines().length - 1}>
                     <span class="message-code-caret" aria-hidden="true" />
                   </Show>
@@ -353,6 +356,18 @@ export function codeLanguageLabel(language: string, t: AppTranslate): string {
   const original = language.trim();
   if (MERMAID_LANGUAGES.has(original.toLowerCase())) return "Mermaid";
   return original ? original.toUpperCase() : t(LANGUAGE_TEXT_KEYS.plain);
+}
+
+export function codeTextPieces(text: string): string[] {
+  const pieces: string[] = [];
+  for (let start = 0; start < text.length; ) {
+    let end = start + TEXT_PIECE_LIMIT;
+    const last = text.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+    pieces.push(text.slice(start, end));
+    start = end;
+  }
+  return pieces;
 }
 
 function plainCodeLines(code: string): CodeLine[] {

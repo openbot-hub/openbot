@@ -7,6 +7,7 @@ import {
   createSignupsPage,
   DOCX_PREVIEW,
   IMAGE_PREVIEW,
+  LONG_LINE_PREVIEW,
   MARKDOWN_PREVIEW,
   MARKDOWN_REVIEW_PREVIEW,
   MARKDOWN_SHORT_PREVIEW,
@@ -80,6 +81,11 @@ export const Text: Story = {
 export const TextSource: Story = {
   name: "Text (source)",
   args: { preview: SOURCE_PREVIEW },
+};
+
+export const TextLongLine: Story = {
+  name: "Text (one long line)",
+  args: { preview: LONG_LINE_PREVIEW },
 };
 
 export const Image: Story = {
