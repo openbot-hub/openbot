@@ -1792,7 +1792,7 @@ async function run() {
     );
 
     await reactionStep(
-      "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430)",
+      "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430), and no notice goes out as the owner (#36771)",
       async () => {
         const direct = `${MENU_CONTACT}@s.whatsapp.net`;
         const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
@@ -1818,7 +1818,7 @@ async function run() {
         };
         const openAsks: string[] = [];
         let count = 0;
-        const quietTurn = async (chat: string, during: (request: Request) => Promise<void>) => {
+        const quietTurn = async (chat: string, during: (request: Request) => Promise<void>, answer: string | null) => {
           count += 1;
           const group = chat === HANDOFF_GROUP;
           const input = message({
@@ -1845,20 +1845,22 @@ async function run() {
           const statusKey = `${link.linkId}:${id}`;
           await until(() => openStatus(statusKey), "the saved status of the quiet turn");
           await during({ link, turn, origin });
-          const snapshot = database.readConversation(link.agentId, link.threadId);
-          snapshot.messages.push({
-            id: `${turn.turnId}:answer`,
-            turnId: turn.turnId,
-            author: "assistant",
-            text: "NO_REPLY",
-            createdAt: new Date().toISOString(),
-            status: "completed",
-          });
-          database.persistStreamingMessage({
-            snapshot,
-            messageId: `${turn.turnId}:answer`,
-            eventType: "item.completed",
-          });
+          if (answer !== null) {
+            const snapshot = database.readConversation(link.agentId, link.threadId);
+            snapshot.messages.push({
+              id: `${turn.turnId}:answer`,
+              turnId: turn.turnId,
+              author: "assistant",
+              text: answer,
+              createdAt: new Date().toISOString(),
+              status: "completed",
+            });
+            database.persistStreamingMessage({
+              snapshot,
+              messageId: `${turn.turnId}:answer`,
+              eventType: "item.completed",
+            });
+          }
           await runCauseEffect(mailbox.markTerminal(request.delivery.id, "completed", null));
           agents.messaging.event({ type: "turn-completed", ...turn, status: "completed" }, scope);
           await until(() => !openStatus(statusKey), "the end of the quiet turn");
@@ -1910,9 +1912,10 @@ async function run() {
           chat: string,
           during: (request: Request) => Promise<void>,
           expected: { done: boolean; texts: number },
+          answer: string | null = "NO_REPLY",
         ) => {
           const textsBefore = phone.textsTo(chat).length;
-          const reactions = await quietTurn(chat, during);
+          const reactions = await quietTurn(chat, during, answer);
           results[name] = reactions.map((reaction) => reaction || "removed").join(" ");
           assert.deepEqual(reactions, expected.done ? ["👀", "", "✅"] : ["👀", ""], `Wrong reactions: ${name}.`);
           assert.equal(phone.textsTo(chat).length - textsBefore, expected.texts, `Wrong number of texts: ${name}.`);
@@ -1931,11 +1934,20 @@ async function run() {
           await check("group message, post to another chat", HANDOFF_GROUP, post(direct), { done: false, texts: 0 });
           await check("group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
           await check("direct reply posted by number", direct, post(`+${MENU_CONTACT}`), { done: true, texts: 1 });
+          await check("direct turn with no answer keeps its notice", direct, ignore, { done: true, texts: 1 }, null);
           await check("direct handoff keeps its status text", direct, handOff("open"), { done: true, texts: 1 });
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
           await check("personal number, group handoff", HANDOFF_GROUP, handOff("open"), { done: true, texts: 0 });
           await check("personal number, direct handoff", direct, handOff("open"), { done: true, texts: 0 });
           await check("personal number, group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
+          await check("personal number, no answer", direct, ignore, { done: true, texts: 0 }, null);
+          await check(
+            "personal number, handoff with no answer",
+            direct,
+            handOff("open"),
+            { done: true, texts: 0 },
+            null,
+          );
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, personal));
           await runCauseEffect(messaging.removeWhatsAppSender(OWNER, HANDOFF_GROUP));
