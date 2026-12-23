@@ -626,6 +626,8 @@ export const messages = {
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
   "error.backend.browserScreenshotViewportCut":
     "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot 停止繪製視窗，因此瀏覽器無法截圖。電腦解鎖並正在使用時，OpenBot 會嘗試修復此問題。請一分鐘後重試。如果 OpenBot 視窗仍然卡住，請退出 OpenBot，然後重新開啟。",
   "error.backend.browserTypingValueRefused": "該欄位未接受此文字，其值保持不變。請使用格式 {format}。",
   "error.backend.browserTypingReadOnly": "該欄位為只讀，其值保持不變。",
   "error.backend.browserTypingValueChanged": "輸入後，頁面更改了該值。繼續之前，請讀取該欄位的值。",

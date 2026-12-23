@@ -732,6 +732,8 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot がウィンドウを描画しなくなったため、ブラウザーでスクリーンショットを撮れません。コンピューターのロックが解除され、使用中のときに、OpenBot が修復を試みます。1 分後にもう一度試してください。それでも OpenBot のウィンドウが固まったままの場合は、OpenBot を終了して開き直してください。",
   "error.backend.browserTypingValueRefused":
     "フィールドはテキストを受け付けず、値は変わっていません。{format} の形式を使ってください。",
   "error.backend.browserTypingReadOnly": "フィールドは読み取り専用で、値は変わっていません。",

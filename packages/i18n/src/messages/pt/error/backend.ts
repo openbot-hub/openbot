@@ -735,6 +735,8 @@ export const messages = {
   "error.backend.browserInputProtected": "A entrada do navegador fica protegida durante a autenticação.",
   "error.backend.browserScreenshotViewportCut":
     "A captura de tela não pôde mostrar toda a área de visualização emulada, porque a visualização do navegador mudou de tamanho durante a captura. Faça a captura de tela de novo.",
+  "error.backend.browserAppNotDrawing":
+    "O OpenBot parou de desenhar as janelas, por isso o navegador não consegue fazer uma captura de tela. O OpenBot tenta corrigir isso quando o computador está desbloqueado e em uso. Tente novamente em um minuto. Se a janela do OpenBot ainda estiver congelada, saia do OpenBot e abra-o de novo.",
   "error.backend.browserTypingValueRefused": "O campo não aceitou o texto e manteve o valor. Use o formato {format}.",
   "error.backend.browserTypingReadOnly": "O campo é somente leitura e manteve o valor.",
   "error.backend.browserTypingValueChanged":

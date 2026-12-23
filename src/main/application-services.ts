@@ -503,6 +503,7 @@ import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
+import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
@@ -861,6 +862,7 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  macWindowRepair: 8.4,
   mainStallStack: 8.5,
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -2713,6 +2715,9 @@ export async function createApplicationServices({
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
   const activeMemory = hostMemory ?? computerMemory;
+  const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
+  macWindowRepair.start();
+  teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2739,6 +2744,7 @@ export async function createApplicationServices({
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
+    appStoppedDrawing: macWindowRepair.stoppedDrawing,
     pagePreload: join(__dirname, "../preload/browserPage.cjs"),
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>

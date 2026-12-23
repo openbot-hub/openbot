@@ -701,6 +701,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",
   "error.backend.browserScreenshotViewportCut":
     "Yakalama sırasında tarayıcı görünümünün boyutu değiştiği için ekran görüntüsü öykünülen görünüm alanının tamamını gösteremedi. Ekran görüntüsünü yeniden al.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot pencerelerini çizmeyi durdurdu, bu yüzden tarayıcı ekran görüntüsü alamıyor. OpenBot, bilgisayarın kilidi açıkken ve bilgisayar kullanılırken bunu düzeltmeye çalışır. Bir dakika sonra tekrar deneyin. OpenBot penceresi hâlâ donuksa OpenBot'tan çıkıp yeniden açın.",
   "error.backend.browserTypingValueRefused": "Alan metni kabul etmedi ve değerini korudu. {format} biçimini kullanın.",
   "error.backend.browserTypingReadOnly": "Alan salt okunur ve değerini korudu.",
   "error.backend.browserTypingValueChanged":
