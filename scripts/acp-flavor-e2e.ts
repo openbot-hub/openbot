@@ -100,8 +100,6 @@ interface CaseResult {
 const HERMES_FLAVORS: readonly { name: string; provider: "hermes" | "acp"; flavor: AcpFlavor }[] = [
   { name: "built-in", provider: "hermes", flavor: HERMES_ACP_FLAVOR },
   { name: "custom", provider: "acp", flavor: customAgentFlavor("hermes") },
-  { name: "custom hermes-acp", provider: "acp", flavor: customAgentFlavor("/opt/hermes/bin/hermes-acp") },
-  { name: "custom hermes-acp.cmd", provider: "acp", flavor: customAgentFlavor("C:\\hermes\\bin\\hermes-acp.cmd") },
 ];
 const HERMES_LABEL = "Hermes";
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: HERMES_LABEL });
@@ -501,6 +499,8 @@ try {
 
   const hermes = join(root, "hermes", "bin", "hermes");
   await installFakeAgent(hermes, "hermes-empty-reply", { FAKE_LOG: join(root, "hermes.jsonl") });
+  for (const command of ["/opt/hermes/bin/hermes-acp", "C:\\hermes\\bin\\hermes-acp.cmd"])
+    assert.equal(customAgentFlavor(command), customAgentFlavor("hermes"), `${command} gets the custom Hermes rules.`);
   for (const entry of HERMES_FLAVORS) {
     const hermesClient = new AcpAgentClient({ executable: hermes, version: "0.23.3", source: "managed" }, 20_000, {
       provider: entry.provider,
