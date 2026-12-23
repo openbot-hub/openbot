@@ -1268,7 +1268,8 @@ export class BrowserCdpEngine {
       if (started === this.#documentGeneration && committed === this.#committedDocument)
         return yield* Effect.fail(read.failure);
       const waitMs = Math.min(SNAPSHOT_REDIRECT_WAIT_MS, context.deadline - Date.now() - 2 * SETTLE_RESERVE_MS);
-      if (waitMs > 0) yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady());
+      const arrived = waitMs > 0 && (yield* waitForDocumentSignal(this.#contents, waitMs, () => this.#documentReady()));
+      if (!arrived) return yield* Effect.fail(read.failure);
     }
     return yield* this.#readSnapshot(context, false);
   });

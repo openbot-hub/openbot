@@ -39,7 +39,7 @@ const HIDDEN_SECRET_FIELD_STATE = "hidden:submit_secret only";
 export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
   "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
 export const SNAPSHOT_EMPTY_PAGE_NOTE =
-  "The page shows no text and no controls. It can still be drawing its content, or it can be empty on purpose. Before you decide that it failed or that a sign-in is missing, wait for its text or a control with wait_for.";
+  "The page shows no text and no controls. It can still be drawing its content, show only pictures, or be empty on purpose. Before you decide that it failed or that a sign-in is missing, take a screenshot to see it, or wait for its text or a control with wait_for.";
 type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
 type SnapshotPassKind = "strict" | "drawn" | "hidden-overlays";
 export type HiddenInputUse = "upload" | "secret";
@@ -438,7 +438,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         const outside = { parts: [], chars: 0 };
         let truncated = false;
         let scanned = 0;
-        let hasVisualSurface = false;
+        let hasVisualSurface = document.contentType.startsWith('image/');
         let hasFrame = false;
         const visibleRects = node => {
           const range = node.ownerDocument.createRange();

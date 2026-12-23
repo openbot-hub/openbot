@@ -11,6 +11,11 @@ const ROOT = "/late-draw/";
 const DRAW_ORDERS = `document.querySelector("main").innerHTML = "<button type='button'>Orders</button>"`;
 const HTML = "text/html; charset=utf-8";
 
+const PICTURE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 const page = (main: string, script: string) =>
   `<!doctype html><meta charset="utf-8"><title>Admin</title><main>${main}</main><script>${script}</script>`;
 const afterFetch = (ms: number, script: string) => page("", `fetch("${ROOT}data-${ms}").then(() => { ${script}; });`);
@@ -35,6 +40,7 @@ const PAGES: Record<string, string> = {
   ),
   "after-limit": afterFetch(6_000, DRAW_ORDERS),
   redirect: afterFetch(1_100, `location.replace("${ROOT}slow-start")`),
+  "slow-next-page": afterFetch(1_000, `location.href = "${ROOT}slowest-start"`),
   "redirect-twice": afterFetch(1_000, `location.replace("${ROOT}redirect-next")`),
   "redirect-next": afterFetch(1_000, `location.replace("${ROOT}start")`),
   "late-check": afterFetch(
@@ -43,6 +49,7 @@ const PAGES: Record<string, string> = {
   ),
   "hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
   empty: page("", ""),
+  logo: page(`<img src="${ROOT}picture" width="200" height="100">`, ""),
   "text-only": page("Only text", `fetch("${ROOT}data-20000").catch(() => undefined);`),
 };
 
@@ -67,21 +74,22 @@ const snapshotSchema = z.object({
 export function answerLateDraw(pathname: string, response: ServerResponse): boolean {
   if (!pathname.startsWith(ROOT)) return false;
   const name = pathname.slice(ROOT.length);
-  const answer = (type: string, body: string, delayMs: number) => {
+  const answer = (type: string, body: string | Buffer, delayMs: number) => {
     response.setHeader("content-type", type);
     setTimeout(() => response.end(body), delayMs).unref();
   };
   if (name.startsWith("data-")) answer("text/plain", "ready", Number(name.slice("data-".length)));
   else if (name === "orders.js") answer("text/javascript; charset=utf-8", DRAW_ORDERS, 1_000);
   else if (name === "slow-start") answer(HTML, START, 700);
+  else if (name === "slowest-start") answer(HTML, START, 8_000);
+  else if (name === "picture") answer("image/png", PICTURE, 0);
   else answer(HTML, PAGES[name] ?? "", 0);
   return true;
 }
 
 export async function runLateDrawScenario(browser: BrowserHost, origin: string): Promise<void> {
   const milliseconds: Record<string, number> = {};
-  const read = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
-    const started = Date.now();
+  const call = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
     const callId = `late-draw-${crypto.randomUUID()}`;
     const result = await runCauseEffect(
       browser.handleDynamicTool({
@@ -96,8 +104,13 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
     );
     const item = result.contentItems.find((content) => content.type === "inputText");
     assert(item?.type === "inputText", `${tool} returned no text.`);
-    assert(result.success, item.text);
-    const snapshot = snapshotSchema.parse(parseBrowserToolText(item.text));
+    return { success: result.success, text: item.text };
+  };
+  const read = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
+    const started = Date.now();
+    const result = await call(tool, args);
+    assert(result.success, result.text);
+    const snapshot = snapshotSchema.parse(parseBrowserToolText(result.text));
     return { ...snapshot, names: snapshot.elements.map((element) => element.name), ms: Date.now() - started };
   };
   const withTab = async (
@@ -115,6 +128,12 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
     }
   };
 
+  const slowNextPage = withTab(async (_navigate, tabId) => {
+    const moved = await call("navigate", { tabId, url: `${origin}${ROOT}slow-next-page` });
+    assert(!moved.success && moved.text.includes("Page navigated"), `A slow next page gave: ${moved.text}`);
+    const arrived = await read("wait_for", { tabId, text: "Start", timeoutMs: 15_000 });
+    assert.deepEqual(arrived.names, ["Start"], "The browser stopped a slow next page.");
+  });
   await Promise.all(
     Object.entries(DRAWN).map(([name, button]) =>
       withTab(async (navigate) => {
@@ -144,11 +163,16 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
     const idle = await navigate("empty");
     assert(idle.emptyPageNote, "An idle empty page has no note.");
     assert(idle.ms < 1_800, `An idle empty page waited: ${idle.ms} ms.`);
+    const picture = await navigate("picture");
+    assert.equal(picture.emptyPageNote, undefined, "A picture has the empty page note.");
+    const logo = await navigate("logo");
+    assert(logo.emptyPageNote?.includes("screenshot"), "A page with only a picture has no screenshot step.");
     const textOnly = await navigate("text-only");
     assert.deepEqual([textOnly.text, textOnly.emptyPageNote], ["Only text", undefined]);
     assert(textOnly.ms < 2_000, `A page with text waited for its open request: ${textOnly.ms} ms.`);
   });
 
+  await slowNextPage;
   await mkdir(".openbot-build", { recursive: true });
   await writeFile(".openbot-build/browser-late-draw.json", JSON.stringify({ milliseconds }, null, 2));
 }
