@@ -61,6 +61,7 @@ function withReplies(
 }
 
 type ReadPage = (cursor?: string) => Promise<ConversationPage>;
+type ReadLivePage = () => Promise<ConversationPage | null>;
 interface LatestRead {
   promise: Promise<ConversationPage>;
   dirty: boolean;
@@ -149,6 +150,10 @@ export class MobileConversationStore {
     const pending = this.#loads.get(agentId);
     if (pending) pending.stale = true;
     return false;
+  }
+
+  acceptsLiveChange(agentId: string) {
+    return Boolean(this.get(agentId) || this.isObserved(agentId)) && this.invalidate(agentId);
   }
 
   subscribe(agentId: string, listener: () => void) {
@@ -443,6 +448,7 @@ export class MobileConversationStore {
     isCurrent: () => boolean,
     refresh = false,
     attach = false,
+    readLive?: ReadLivePage,
   ): Promise<ConversationPage> {
     const pending = this.#loads.get(agentId);
     if (pending) {
@@ -460,10 +466,17 @@ export class MobileConversationStore {
       promise: Promise.resolve()
         .then(async () => {
           let page: ConversationPage;
+          let readNext = read;
           do {
             load.dirty = false;
             load.stale = false;
-            page = await read();
+            page = await readNext().catch(async (error: unknown) => {
+              load.dirty = false;
+              const live = isCurrent() && this.#loads.get(agentId) === load ? await readLive?.() : null;
+              if (!live) throw error;
+              readNext = async () => (await readLive?.()) ?? read();
+              return live;
+            });
             if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
             if (!isCurrent() || this.#loads.get(agentId) !== load) {
               this.#markMissedLatest(agentId, serial);
@@ -520,7 +533,10 @@ export class MobileConversationStore {
 
   enqueue(delta: Delta) {
     const { agentId } = delta;
-    if (!this.#entries.has(agentId)) return;
+    if (!this.#entries.has(agentId)) {
+      this.#loads.get(agentId)?.deltas.push(delta);
+      return;
+    }
     if (!this.#loads.has(agentId) && !this.#upToDate.has(agentId) && !this.isObserved(agentId)) return;
     const batch = this.#deltas.get(agentId);
     if (batch) batch.push(delta);

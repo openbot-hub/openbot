@@ -16,6 +16,7 @@ export const messages = {
   "error.provider.acpServerLost": "{provider} ขาดการเชื่อมต่อ ส่งข้อความอีกครั้ง",
   "error.provider.acpServerLostEnded": "{provider} ขาดการเชื่อมต่อ OpenBot จึงปิดโปรเซส",
   "error.provider.acpModelLimited": "{provider} ใช้โมเดลนี้ไม่ได้ในตอนนี้ ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
+  "error.provider.acpStopUnfinished": "{provider} ไม่จบรอบที่หยุดไว้ OpenBot จึงปิดโปรเซส",
   "error.provider.acpSettingsTimedOut": "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด ลองอีกครั้งในอีกสักครู่",
   "error.provider.acpPlanUsedUp": "{provider} แจ้งว่าแพ็กเกจของคุณใช้หมดแล้ว เลือกโมเดลอื่น หรืออัปเกรดแพ็กเกจ {provider}",
   "error.provider.acpMcpNotLoaded":
