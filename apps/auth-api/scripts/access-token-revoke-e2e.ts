@@ -161,6 +161,8 @@ async function startWorker(): Promise<Unstable_DevWorker> {
   const seed = join(work, "seed.sql");
   await writeFile(seed, seedSql());
   await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
+  const foldersThatReloadTheWorkerWhenCreated = [join(APP, "node_modules")];
+  for (const folder of foldersThatReloadTheWorkerWhenCreated) await mkdir(folder, { recursive: true });
   return unstable_dev(PROBE_WORKER, {
     config,
     persistTo: state,
