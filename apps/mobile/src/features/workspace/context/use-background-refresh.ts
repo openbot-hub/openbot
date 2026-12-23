@@ -30,12 +30,7 @@ function settlesServer(refresh: RefreshWindow, hostId: string, status: RemoteRec
   return status.phase === "cooldown" && refresh.attempted.has(hostId);
 }
 
-type SkipReason =
-  | "ended by the system"
-  | "app in foreground"
-  | "a refresh is running"
-  | "no servers"
-  | "low power mode";
+type SkipReason = "ended by the system" | "app in foreground" | "a refresh is running" | "no servers";
 
 function skipReason(ended: AbortSignal, foreground: boolean, running: boolean, servers: number): SkipReason | null {
   if (ended.aborted) return "ended by the system";

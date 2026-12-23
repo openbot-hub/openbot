@@ -6,7 +6,6 @@ import { BackHandler, Linking, Pressable, useWindowDimensions, View } from "reac
 import Animated, {
   Easing,
   type SharedValue,
-  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -27,7 +26,8 @@ import {
   useOtaUpdateNotes,
 } from "@/features/app-update/model/app-update";
 import { BloubBlockEyes } from "@/shared/components/bloub-stage/bloub-block-eyes";
-import { BLOUB_MOVE, BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { HomeBlockSpacer, useHomeBlockSlide } from "@/shared/components/bloub-stage/home-block-slide";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { currentAppVersion } from "@/shared/lib/mobile-features";
@@ -39,7 +39,6 @@ export type ReadyAppUpdate = Extract<AppUpdate, { kind: "ready" }>;
 
 const ACTION_STYLE = { height: 40, borderRadius: 999, paddingHorizontal: 18 };
 const BLOCK_RADIUS = 28;
-const LIST_GAP = 12;
 const TOP_GAP = 2;
 const BOTTOM_PADDING = 20;
 const NOTES_GAP = 12;
@@ -86,10 +85,7 @@ export function useOtaUpdateBanner(update: ReadyAppUpdate | null): OtaUpdateBann
 }
 
 export function OtaUpdateSpacer({ banner }: { banner: OtaUpdateBanner }) {
-  const { pushDown } = banner;
-  const style = useAnimatedStyle(() => ({ height: pushDown.get() }));
-  if (!banner.update) return null;
-  return <Animated.View style={style} />;
+  return banner.update ? <HomeBlockSpacer pushDown={banner.pushDown} /> : null;
 }
 
 function mergedGroups(releases: readonly MobileReleaseNotes[] | undefined) {
@@ -227,8 +223,6 @@ export function OtaUpdateBlock({
   const [toggleHeight, setToggleHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
   const [placed, setPlaced] = useState(false);
-  const [underStatusBar, setUnderStatusBar] = useState(false);
-  const drop = useSharedValue(0);
   const reveal = useSharedValue(0);
   const contentHeight = useSharedValue(0);
   const scrollY = useSharedValue(0);
@@ -246,8 +240,6 @@ export function OtaUpdateBlock({
   if (measured && !placed) setPlaced(true);
   const top = scroll.headerHeight + TOP_GAP;
   const fixed = top + headerHeight + (canExpand ? toggleHeight || TOGGLE_ESTIMATE : 0) + footerHeight + BOTTOM_PADDING;
-  const barHeight = scroll.headerHeight;
-  const { scrolled, barTop } = scroll;
   const newestNotes = notes.data ? newestReleaseVersion(notes.data) : null;
 
   const clipHeight = useDerivedValue(() => {
@@ -258,38 +250,19 @@ export function OtaUpdateBlock({
   const below = useDerivedValue(() => contentHeight.get() - clipHeight.get() - scrollY.get());
   const rows: RowScroll = { scrollY, viewport: clipHeight, below, reduced };
 
-  useAnimatedReaction(
-    () => {
-      const total = fixed + clipHeight.get();
-      const bottom = total - (1 - drop.get()) * (total + 20) - Math.max(0, scrolled.get());
-      return measured && bottom > barTop;
-    },
-    (next, previous) => {
-      if (next !== previous) scheduleOnRN(setUnderStatusBar, next);
-    },
-  );
-  useAnimatedReaction(
-    () => (measured ? drop.get() * Math.max(0, fixed + clipHeight.get() - barHeight + LIST_GAP) : 0),
-    (next) => pushDown.set(next),
-  );
-  useEffect(() => () => pushDown.set(0), [pushDown]);
-
-  useEffect(() => {
-    if (!update || !measured) return;
-    if (reduced) {
-      drop.set(shown ? 1 : 0);
-      if (!shown) clear();
-      return;
-    }
-    setMoving("drop", true);
-    drop.set(
-      withTiming(shown ? 1 : 0, BLOUB_MOVE, (finished) => {
-        if (!finished) return;
-        if (shown) scheduleOnRN(setMoving, "drop", false);
-        else scheduleOnRN(clear);
-      }),
-    );
-  }, [clear, drop, measured, reduced, setMoving, shown, update]);
+  const height = useDerivedValue(() => fixed + clipHeight.get());
+  const setSliding = useCallback((moving: boolean) => setMoving("drop", moving), [setMoving]);
+  const { style: blockStyle, underStatusBar } = useHomeBlockSlide({
+    contentId: update?.id ?? null,
+    shown,
+    hidden,
+    measured,
+    height,
+    scroll,
+    pushDown,
+    setMoving: setSliding,
+    clear,
+  });
 
   useEffect(() => {
     const updateId = update?.updateId;
@@ -322,10 +295,6 @@ export function OtaUpdateBlock({
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.set(event.contentOffset.y);
   });
-  const blockStyle = useAnimatedStyle(() => ({
-    opacity: measured && !hidden ? 1 : 0,
-    transform: [{ translateY: -(1 - drop.get()) * (fixed + clipHeight.get() + 20) - Math.max(0, scrolled.get()) }],
-  }));
   const clipStyle = useAnimatedStyle(() => ({ height: clipHeight.get() }));
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${reveal.get() * 180}deg` }] }));
 
@@ -385,7 +354,7 @@ export function OtaUpdateBlock({
         blockStyle,
       ]}
     >
-      {underStatusBar && !hidden ? <StatusBar style="dark" /> : null}
+      {underStatusBar ? <StatusBar style="dark" /> : null}
       <View
         className="flex-row items-center gap-3 px-5"
         onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}

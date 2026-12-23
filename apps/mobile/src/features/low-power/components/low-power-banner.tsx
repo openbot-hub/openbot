@@ -2,14 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { Button, Typography } from "heroui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import Animated, {
-  type SharedValue,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import Animated, { type SharedValue, useSharedValue } from "react-native-reanimated";
 import {
   closeLowPowerNotice,
   keepFullPower,
@@ -18,7 +11,8 @@ import {
   useLowPowerMode,
 } from "@/features/low-power/model/low-power-mode";
 import { BloubBlockEyes } from "@/shared/components/bloub-stage/bloub-block-eyes";
-import { BLOUB_MOVE, BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { HomeBlockSpacer, useHomeBlockSlide } from "@/shared/components/bloub-stage/home-block-slide";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -27,9 +21,7 @@ import { useAppActive } from "@/shared/lib/use-app-active";
 
 const FULL_POWER_NOTICE_MS = 4_000;
 const TOP_GAP = 2;
-const LIST_GAP = 12;
 const BLOCK_RADIUS = 28;
-const HIDDEN_MARGIN = 20;
 const ACTION_STYLE = { height: 40, borderRadius: 999, paddingHorizontal: 18 };
 
 export interface LowPowerBanner {
@@ -55,10 +47,7 @@ export function useLowPowerBanner(fits: boolean): LowPowerBanner {
 }
 
 export function LowPowerSpacer({ banner }: { banner: LowPowerBanner }) {
-  const { pushDown } = banner;
-  const style = useAnimatedStyle(() => ({ height: pushDown.get() }));
-  if (!banner.notice) return null;
-  return <Animated.View style={style} />;
+  return banner.notice ? <HomeBlockSpacer pushDown={banner.pushDown} /> : null;
 }
 
 function useNoticeReason(): string {
@@ -88,43 +77,23 @@ export function LowPowerBlock({
   const appActive = useAppActive();
   const reason = useNoticeReason();
   const { notice, shown, pushDown, clear, setMoving } = banner;
-  const [height, setHeight] = useState(0);
-  const [underStatusBar, setUnderStatusBar] = useState(false);
-  const drop = useSharedValue(0);
-  const { scrolled, barTop, headerHeight } = scroll;
-  const measured = height > 0;
+  const height = useSharedValue(0);
+  const [measured, setMeasured] = useState(false);
   const seen = shown && measured && !hidden && onScreen && appActive;
   const on = notice === "on";
   const title = on ? t("mobile.settings.lowPower.notice.on") : t("mobile.settings.lowPower.notice.off");
 
-  useAnimatedReaction(
-    () => measured && height - (1 - drop.get()) * (height + HIDDEN_MARGIN) - Math.max(0, scrolled.get()) > barTop,
-    (next, previous) => {
-      if (next !== previous) scheduleOnRN(setUnderStatusBar, next);
-    },
-  );
-  useAnimatedReaction(
-    () => (measured ? drop.get() * Math.max(0, height - headerHeight + LIST_GAP) : 0),
-    (next) => pushDown.set(next),
-  );
-  useEffect(() => () => pushDown.set(0), [pushDown]);
-
-  useEffect(() => {
-    if (!notice || !measured) return;
-    if (reduced) {
-      drop.set(shown ? 1 : 0);
-      if (!shown) clear();
-      return;
-    }
-    setMoving(true);
-    drop.set(
-      withTiming(shown ? 1 : 0, BLOUB_MOVE, (finished) => {
-        if (!finished) return;
-        if (shown) scheduleOnRN(setMoving, false);
-        else scheduleOnRN(clear);
-      }),
-    );
-  }, [clear, drop, measured, notice, reduced, setMoving, shown]);
+  const { style: blockStyle, underStatusBar } = useHomeBlockSlide({
+    contentId: notice,
+    shown,
+    hidden,
+    measured,
+    height,
+    scroll,
+    pushDown,
+    setMoving,
+    clear,
+  });
 
   useEffect(() => {
     if (!seen) return;
@@ -143,11 +112,6 @@ export function LowPowerBlock({
     AccessibilityInfo.announceForAccessibility(title);
   }, [notice, seen, title]);
 
-  const blockStyle = useAnimatedStyle(() => ({
-    opacity: measured && !hidden ? 1 : 0,
-    transform: [{ translateY: -(1 - drop.get()) * (height + HIDDEN_MARGIN) - Math.max(0, scrolled.get()) }],
-  }));
-
   if (!notice) return null;
 
   const close = () => {
@@ -162,14 +126,17 @@ export function LowPowerBlock({
   return (
     <Animated.View
       pointerEvents={hidden || !shown ? "none" : "box-none"}
-      onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}
+      onLayout={(event) => {
+        height.set(Math.round(event.nativeEvent.layout.height));
+        setMeasured(true);
+      }}
       style={[
         {
           position: "absolute",
           top: 0,
           left: 0,
           right: 0,
-          paddingTop: headerHeight + TOP_GAP,
+          paddingTop: scroll.headerHeight + TOP_GAP,
           paddingBottom: 20,
           borderBottomLeftRadius: BLOCK_RADIUS,
           borderBottomRightRadius: BLOCK_RADIUS,
@@ -181,7 +148,7 @@ export function LowPowerBlock({
         blockStyle,
       ]}
     >
-      {underStatusBar && !hidden ? <StatusBar style="dark" /> : null}
+      {underStatusBar ? <StatusBar style="dark" /> : null}
       <View className="flex-row items-center gap-3 px-5">
         <BloubBlockEyes mood={on ? "meh" : "happy"} color={colors.eye} active={!hidden} reduced={reduced} />
         <View className="flex-1">
