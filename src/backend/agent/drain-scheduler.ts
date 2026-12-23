@@ -1330,7 +1330,9 @@ export class DrainScheduler {
           if (!text) throw new ReminderCancelled();
           return [{ type: "text" as const, text }];
         }
-        const pending = this.#threads.consumePendingHandoff(providerThreadId);
+        const pending = client.unsentPrompt?.(providerThreadId)
+          ? undefined
+          : this.#threads.consumePendingHandoff(providerThreadId);
         const update = ownSession
           ? this.#threads.routineHandoff(
               agent,
@@ -1524,13 +1526,16 @@ export class DrainScheduler {
       }
       if (reminder) return;
       this.#threads.forgetFailedTurnImages(agent.id, threadId);
-      yield* this.#threads.deletePendingHandoff(threadId, sentHandoffs.get(threadId)).pipe(
+      const deleteHandoff = this.#threads.deletePendingHandoff(threadId, sentHandoffs.get(threadId)).pipe(
         Effect.catch((failure) =>
           Effect.sync(() => {
             this.#hooks.emitError("history_handoff_cleanup_failed", failure.cause, agent.id);
           }),
         ),
       );
+      const promptSent = client.unsentPrompt?.(threadId);
+      if (promptSent) Effect.runFork(promptSent.pipe(Effect.andThen(deleteHandoff)));
+      else yield* deleteHandoff;
     }).pipe(
       Effect.catchDefect((cause) => Effect.fail(new DeliveryStartFailed({ cause }))),
       Effect.catch((failure) =>

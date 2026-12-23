@@ -312,8 +312,6 @@ const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
 const idleStoppedSessions = new Set<string>();
 
-const unsentPrompts = new Map<string, ContentBlock[]>();
-
 type StoppedSessionPrompts = Pick<AcpThread, "instructionsSent" | "contextUsed" | "promptsSinceInstructions">;
 
 const STOPPED_SESSION_PROMPTS_LIMIT = 200;
@@ -794,6 +792,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #startedMcpSessions = new Map<string, number>();
+  readonly #unsentPrompts = new Map<string, { blocks: ContentBlock[]; sent: Deferred.Deferred<void> }>();
   readonly #closedSessions = new Map<string, number>();
   readonly #closingSessions = new Map<string, Deferred.Deferred<void>>();
   readonly #answeredModels = new Map<string, string>();
@@ -1347,7 +1346,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
     if (!resumes) {
       this.#answeredModels.delete(sessionId);
-      unsentPrompts.delete(sessionId);
+      this.#unsentPrompts.delete(sessionId);
     }
     const thread = this.#threads.get(sessionId);
     if (thread) {
@@ -1386,7 +1385,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #forgetMissingSession(sessionId: string): void {
     this.#threads.forget(sessionId);
     this.#turnContext.forget(sessionId);
-    unsentPrompts.delete(sessionId);
+    this.#unsentPrompts.delete(sessionId);
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
     this.#answeredModels.delete(sessionId);
     idleStoppedSessions.delete(sessionId);
@@ -1491,6 +1490,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #closedRecently(sessionId: string): boolean {
     const at = this.#closedSessions.get(sessionId);
     return at !== undefined && Date.now() - at < UNCLAIMED_MCP_FAILURE_MS;
+  }
+
+  unsentPrompt(sessionId: string): Effect.Effect<void> | null {
+    const unsent = this.#unsentPrompts.get(sessionId);
+    return unsent ? Deferred.await(unsent.sent) : null;
   }
 
   #noteMcpStarted(sessionId: string): void {
@@ -3297,9 +3301,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       thread.instructionsSent = thread.developerInstructions;
       thread.promptsSinceInstructions = 1;
     }
-    if (!command) {
-      blocks.unshift(...(unsentPrompts.get(thread.id) ?? []));
-      unsentPrompts.delete(thread.id);
+    const unsent = this.#unsentPrompts.get(thread.id);
+    if (!command && (unsent || thread.mcpStartup)) {
+      blocks.unshift(...(unsent?.blocks ?? []));
+      this.#unsentPrompts.set(thread.id, { blocks, sent: unsent?.sent ?? Deferred.makeUnsafe<void>() });
     }
     thread.wakesAfterCommands = isRecord(params) && params.wakeAfterCommands === true;
     const turn = this.#beginTurn(thread, turnId, {
@@ -3510,11 +3515,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     try {
       if (yield* this.#awaitMcpStartup(thread, turn)) {
         if (thread.activeTurn !== turn || turn.completing) return;
-        if (turn.stopped) {
-          const first = prompt[0];
-          if (first?.type !== "text" || !isSlashCommand(first.text)) unsentPrompts.set(thread.id, prompt);
-          return yield* this.#completeTurn(thread, turn, "interrupted", null);
-        }
+        if (turn.stopped) return yield* this.#completeTurn(thread, turn, "interrupted", null);
+      }
+      const unsent = this.#unsentPrompts.get(thread.id);
+      if (unsent?.blocks === prompt) {
+        this.#unsentPrompts.delete(thread.id);
+        Deferred.doneUnsafe(unsent.sent, Exit.void);
       }
       let promptedAgain = false;
       const send = () =>

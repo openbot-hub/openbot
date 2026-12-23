@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { type AgentCliInfo, resolveGrokCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { idleAgentBrowser, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-mcp-startup-wait-e2e");
 const NL = String.fromCharCode(10);
@@ -36,14 +38,22 @@ interface CaseReport {
   };
 }
 
+interface HandoffReport {
+  name: string;
+  keptAfterStop: boolean | null;
+  timesSent: number;
+  deletedAfterSend: boolean;
+}
+
 interface Report {
   passed: boolean;
   grokVersion?: string;
   cases: CaseReport[];
+  handoffs: HandoffReport[];
   error?: string;
 }
 
-const report: Report = { passed: false, cases: [] };
+const report: Report = { passed: false, cases: [], handoffs: [] };
 const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-grok-mcp-startup-wait-e2e-")));
 const clients: AgentClient[] = [];
 const servers: Server[] = [];
@@ -188,8 +198,7 @@ async function runCase(
   mcpReadyAt = null;
   modelRequests.length = 0;
   const client = requireProviderDriver("grok").createClient(cli, 60_000, {
-    apiKey: () => null,
-    customProviders: () => [],
+    ...NO_PROVIDER_CREDENTIALS,
     mcpServers: () => servers,
   });
   clients.push(client);
@@ -231,6 +240,119 @@ async function runCase(
   report.cases.push(result);
   await stopClients([client]);
   return result;
+}
+
+const chatRequests = () => modelRequests.filter(({ body }) => body.includes("run_terminal_command"));
+
+async function runHandoffCases(home: string, server: McpServerConfig): Promise<void> {
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const userData = join(root, "user-data");
+  const open = async () => {
+    const database = new OpenBotDatabase(userData);
+    const store = new AgentStore(userData, home, database);
+    const service = new AgentService({
+      store,
+      mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
+      browser: idleAgentBrowser,
+      preferredProvider: "grok",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok"),
+      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpServers: () => [server] },
+    });
+    await runCauseEffect(service.initialize());
+    return { service, store, database };
+  };
+  type App = Awaited<ReturnType<typeof open>>;
+  const close = async ({ service, database }: App) => {
+    await runCauseEffect(service.stop());
+    database.close();
+  };
+  const settled = (app: App, id: string) =>
+    waitForProvider("the message to end", () =>
+      app.service
+        .listQueue(id)
+        .deliveries.every(({ status }) => status !== "queued" && status !== "starting" && status !== "running"),
+    );
+
+  mcpDelayMs = 0;
+  let app = await open();
+  try {
+    const { id } = await runCauseEffect(
+      app.service.createAgent({
+        name: "Notion helper",
+        description: "Checks the Notion pages.",
+        avatarSeed: "notion",
+        avatarHue: null,
+        provider: "grok",
+        model: "fake",
+        initialMessage: "Hello.",
+      }),
+    );
+    await settled(app, id);
+    for (const [name, stops, restarts] of [
+      ["no Stop", false, false],
+      ["Stop during the wait", true, false],
+      ["Stop during the wait, then a restart", true, true],
+    ] as const) {
+      const session = app.store.activeProviderSession(id)?.externalSessionId;
+      assert.ok(session, "The agent has a Grok session.");
+      await close(app);
+      const handoff = `Earlier conversation: ${randomUUID()}`;
+      const file = join(userData, "provider-handoffs", createHash("sha256").update(session).digest("hex"));
+      await mkdir(join(userData, "provider-handoffs"), { recursive: true });
+      await writeFile(file, handoff);
+      mcpDelayMs = stops ? 8_000 : 3_000;
+      app = await open();
+      await runCauseEffect(app.service.restartProvider("grok"));
+      await waitForProvider("Grok to restart", () =>
+        app.service
+          .getStatus()
+          .providers?.some(
+            (provider) => provider.id === "grok" && provider.state === "available" && !provider.restartPending,
+          ),
+      );
+      modelRequests.length = 0;
+      mcpReadyAt = null;
+      const sentAt = Date.now();
+      await runCauseEffect(app.service.sendMessage({ agentId: id, text: "Does Notion work?" }));
+      let keptAfterStop: boolean | null = null;
+      if (stops) {
+        const turn = await waitForProvider(
+          "the turn to start",
+          async () => (await runCauseEffect(app.service.readConversation(id))).activeTurnId,
+        );
+        await waitForProvider("the message to run", () =>
+          app.service.listQueue(id).deliveries.some(({ status }) => status === "running"),
+        );
+        assert.ok(mcpReadyAt === null && Date.now() - sentAt < 7_000, "Stop comes while the app connects.");
+        await runCauseEffect(app.service.interrupt(id, turn));
+        await settled(app, id);
+        assert.equal(chatRequests().length, 0, "A stopped message is not sent to the model.");
+        keptAfterStop = existsSync(file);
+        if (restarts) {
+          await close(app);
+          app = await open();
+        }
+        await runCauseEffect(app.service.sendMessage({ agentId: id, text: "Try again." }));
+      }
+      await settled(app, id);
+      const request = chatRequests()[0];
+      const result: HandoffReport = {
+        name,
+        keptAfterStop,
+        timesSent: (request?.body.split(handoff).length ?? 1) - 1,
+        deletedAfterSend: await waitForProvider("the handoff file to go", () => !existsSync(file), 5_000).catch(
+          () => false,
+        ),
+      };
+      report.handoffs.push(result);
+      assert.deepEqual(result, { name, keptAfterStop: stops ? true : null, timesSent: 1, deletedAfterSend: true });
+    }
+  } finally {
+    await close(app).catch(() => undefined);
+  }
 }
 
 try {
@@ -326,6 +448,9 @@ try {
     "A steer waits in the queue until the first prompt is sent.",
   );
   assert.equal(steered.connectingNoteSent, false, "The first prompt still waits for the server.");
+
+  process.env.OPENBOT_GROK_PATH = cli.executable;
+  await runHandoffCases(root, server);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
