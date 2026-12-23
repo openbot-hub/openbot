@@ -1,4 +1,12 @@
-import type { Lexer, Marked, MarkedExtension, Token, Tokens, TokensList } from "marked";
+import {
+  type Lexer,
+  type Marked,
+  type MarkedExtension,
+  type Token,
+  type Tokens,
+  type TokensList,
+  walkTokens,
+} from "marked";
 
 export interface InlineWrapperToken extends Tokens.Generic {
   type: "inlineWrapper";
@@ -149,7 +157,17 @@ function hidden(element: OpenElement, streaming: boolean): boolean {
   return element.kind === "block";
 }
 
-function blockWrapperTags(body: string, tags: readonly HtmlTag[], streaming: boolean): TextRange[] {
+function inHtmlSample(element: OpenElement): boolean {
+  for (let open: OpenElement | undefined = element; open; open = open.parent)
+    if (open.kind === "other" || open.sample) return true;
+  return false;
+}
+
+function wrapperTags(
+  body: string,
+  tags: readonly HtmlTag[],
+  streaming: boolean,
+): { ranges: TextRange[]; inSample: boolean } {
   const elements: OpenElement[] = [];
   const partials: TextRange[] = [];
   let open: OpenElement | undefined;
@@ -197,11 +215,13 @@ function blockWrapperTags(body: string, tags: readonly HtmlTag[], streaming: boo
   }
   const unclosed = new Set<OpenElement>();
   for (let element = open; element; element = element.parent) unclosed.add(element);
-  return elements
+  const ranges = elements
     .filter((element) => (element.close || unclosed.has(element)) && hidden(element, streaming))
     .flatMap((element): TextRange[] => (element.close ? [element.tag, element.close] : [element.tag]))
     .concat(partials)
     .sort((first, second) => first.start - second.start);
+  const inSample = elements.some((element) => element.tag.wrapper && element.tag.attributed && inHtmlSample(element));
+  return { ranges, inSample };
 }
 
 function inlineWrapperEnd(source: string, streaming: boolean): { open: HtmlTag; close?: HtmlTag } | undefined {
@@ -210,6 +230,7 @@ function inlineWrapperEnd(source: string, streaming: boolean): { open: HtmlTag; 
   if (!streaming && !source.toLowerCase().includes(`</${open.name}`, open.end)) return undefined;
   let depth = 0;
   for (const tag of htmlTags(source, false)) {
+    if (tag.name === "br") continue;
     if (!tag.wrapper) return undefined;
     if (tag.name === open.name) depth += tag.closing ? -1 : 1;
     if (depth === 0) return { open, close: tag };
@@ -218,10 +239,12 @@ function inlineWrapperEnd(source: string, streaming: boolean): { open: HtmlTag; 
 }
 
 const streamingLexers = new WeakSet<Lexer>();
+const sampleLexers = new WeakSet<Lexer>();
 
 export const replyWrapperTags: MarkedExtension = {
   tokenizer: {
     html(source) {
+      if (sampleLexers.has(this.lexer)) return false;
       const line = /^ {0,3}(<(?:div|p)\s[^\n]*)/iu.exec(source)?.[1];
       return line && inlineWrapperEnd(line, streamingLexers.has(this.lexer)) ? undefined : false;
     },
@@ -233,6 +256,7 @@ export const replyWrapperTags: MarkedExtension = {
       start: (source) => WRAPPER_START.exec(source)?.index,
       tokenizer(source): InlineWrapperToken | undefined {
         if (!WRAPPER_START.test(source.slice(0, 6)) || this.lexer.state.inRawBlock) return;
+        if (sampleLexers.has(this.lexer)) return;
         const wrapper = inlineWrapperEnd(source, streamingLexers.has(this.lexer));
         if (!wrapper) return;
         const inner = source.slice(wrapper.open.end, wrapper.close?.start);
@@ -256,11 +280,12 @@ export function lexWrappedReply(
   if (!source.includes("<")) return undefined;
   const body = source.replace(/\r\n?/gu, "\n");
   const tags = [...htmlTags(body, streaming !== undefined)];
-  const ranges = blockWrapperTags(body, tags, streaming !== undefined);
+  const { ranges, inSample } = wrapperTags(body, tags, streaming !== undefined);
   const inline = streaming && tags.some((tag) => tag.wrapper && tag.attributed);
-  if (ranges.length === 0 && !inline && !streaming?.previous?.some(hidesWrapperTag)) return undefined;
+  if (ranges.length === 0 && !inSample && !inline && !streaming?.previous?.some(hidesWrapperTag)) return undefined;
   const lexer = new parser.Lexer(parser.defaults);
   if (streaming) streamingLexers.add(lexer);
+  if (inSample) sampleLexers.add(lexer);
   let from = 0;
   for (const range of ranges) {
     lexer.blockTokens(body.slice(from, range.start), lexer.tokens);
@@ -270,6 +295,15 @@ export function lexWrappedReply(
   lexer.blockTokens(body.slice(from), lexer.tokens);
   for (const { src, tokens } of lexer.inlineQueue.splice(0)) lexer.inlineTokens(src, tokens);
   return lexer.tokens;
+}
+
+export function inlineWrapperCount(token: Token): number {
+  if (!WRAPPER_START.test(token.raw)) return 0;
+  let count = 0;
+  void walkTokens([token], (child) => {
+    if (child.type === "inlineWrapper") count += 1;
+  });
+  return count;
 }
 
 export function withoutWrapperTags(source: string): string {

@@ -11,7 +11,12 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
-import { type InlineWrapperToken, lexWrappedReply, replyWrapperTags } from "@openbot/contracts/markdown-wrapper-tags";
+import {
+  type InlineWrapperToken,
+  inlineWrapperCount,
+  lexWrappedReply,
+  replyWrapperTags,
+} from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
@@ -430,7 +435,8 @@ function MarkdownBlocks(props: {
         earlier?.index === index &&
           earlier.token.raw === token.raw &&
           earlier.token.type === token.type &&
-          earlier.streaming === streaming
+          earlier.streaming === streaming &&
+          inlineWrapperCount(earlier.token) === inlineWrapperCount(token)
           ? earlier
           : { index, token, streaming },
       );

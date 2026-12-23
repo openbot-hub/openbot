@@ -178,7 +178,18 @@ async function checkWrapperTags(page: Page) {
   }
   report.checks.push("A wrapper tag around a reply is hidden. Its text keeps the formatting and reads right to left.");
 
+  const unclosed = 'Use <span dir="rtl"> here.\n\n- Item <span dir="rtl"> one\n- Item two\n\nMore';
+  await reply(page, unclosed, true);
+  await text.getByText("More").waitFor();
+  assert.ok(!(await text.textContent())?.includes("<span"));
+  await reply(page, unclosed);
+  await text.getByText('Use <span dir="rtl"> here.').waitFor();
+  await text.getByText('Item <span dir="rtl"> one').waitFor();
+  report.checks.push("A tag with no closing tag shows when the reply ends.");
+
   const literal = [
+    '<html>\n<body>\n\n<div dir="rtl">Page</div>\n\n</body>\n</html>',
+    '<div style="color: red">\n\n<p align="center">One</p>\n\n<h1>Two</h1>\n\n</div>',
     "Use the <div> tag and close with </div>.",
     '<div class="card">\nCard\n</div>',
     '<div style="color: red"><h1>Title</h1></div>',
@@ -208,8 +219,7 @@ async function checkWrapperTags(page: Page) {
     assert.ok(kinds(finished).includes("list") && !kinds(finished).includes("html"));
     assert.ok(kinds(parseFinishedChatMarkdown(body, true)).includes("html"));
   }
-  const unclosed = `${open}\nText`;
-  assert.deepEqual(kinds(parseFinishedChatMarkdown(unclosed, true, true)), ["html"]);
+  assert.deepEqual(kinds(parseFinishedChatMarkdown(`${open}\nText`, true, true)), ["html"]);
   report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
 }
 
