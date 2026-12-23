@@ -1,5 +1,6 @@
 import { type FileReferenceTone, fileReferenceTone } from "@openbot/brand/file-reference";
 import { memo } from "react";
+import { View } from "react-native";
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 import { APP_FONT } from "@/shared/lib/app-font";
@@ -64,14 +65,17 @@ export const FilePage = memo(function FilePage({
 
 export function CaptionScrim() {
   return (
-    <Svg width="100%" height="100%" style={FILL} accessible={false}>
-      <Defs>
-        <LinearGradient id="file-cover-caption" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="black" stopOpacity={0} />
-          <Stop offset="1" stopColor="black" stopOpacity={0.72} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#file-cover-caption)" />
-    </Svg>
+    <View pointerEvents="none" style={FILL}>
+      <Svg width="100%" height="100%" accessible={false}>
+        <Defs>
+          <LinearGradient id="file-cover-caption" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="black" stopOpacity={0} />
+            <Stop offset="0.45" stopColor="black" stopOpacity={0.5} />
+            <Stop offset="1" stopColor="black" stopOpacity={0.78} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#file-cover-caption)" />
+      </Svg>
+    </View>
   );
 }

@@ -55,7 +55,7 @@ export function ChatFileTile({
         cover={cover}
         radius={radius}
         pageHeight={Math.round(tile.height * PAGE_SHARE)}
-        cancelButton
+        tile
       />
     </Animated.View>
   );

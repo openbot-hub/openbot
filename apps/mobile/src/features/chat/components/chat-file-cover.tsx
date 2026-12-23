@@ -29,7 +29,8 @@ export interface PlayedVideo {
 }
 
 const BIG_CONTROL = 56;
-const BIG_RING = 48;
+const TILE_CONTROL = 44;
+const RING_INSET = 4;
 const CHIP = 32;
 const CHIP_RING = 28;
 const CHIP_INSET = 10;
@@ -63,23 +64,25 @@ export function useFileCover(
   };
 }
 
-function ControlIcon({ transfer, size, color }: { transfer: FileTransfer; size: "big" | "chip"; color: string }) {
-  const big = size === "big";
-  const icon = big ? 24 : 18;
+function ControlIcon({ transfer, size, color }: { transfer: FileTransfer; size: number; color: string }) {
+  const big = size > CHIP;
+  const icon = big ? Math.round(size * 0.43) : 18;
   const { state, progress, upload, video } = transfer;
   if (state === "loading" || state === "uploading")
     return (
       <TransferRing
         progress={state === "uploading" ? upload : progress}
-        size={big ? BIG_RING : CHIP_RING}
+        size={big ? size - RING_INSET * 2 : CHIP_RING}
         color={color}
       >
-        {state === "loading" ? <X size={big ? 18 : 13} color={color} /> : null}
+        {state === "loading" ? <X size={big ? Math.round(size / 3) : 13} color={color} /> : null}
       </TransferRing>
     );
   if (state === "stopped") return <RotateCw size={icon} color={color} />;
   if (state === "remote") return <Download size={icon} color={color} />;
-  return video && state === "ready" ? <Play size={26} color={color} fill={color} style={PLAY_OFFSET} /> : null;
+  return video && state === "ready" ? (
+    <Play size={Math.round(size * 0.46)} color={color} fill={color} style={PLAY_OFFSET} />
+  ) : null;
 }
 
 const showsControl = ({ state, video }: FileTransfer) =>
@@ -91,24 +94,25 @@ export function FileCover({
   cover,
   radius,
   pageHeight,
-  cancelButton = false,
+  tile = false,
 }: {
   serverId: string;
   attachment: AttachmentSummary;
   cover: ReturnType<typeof useFileCover>;
   radius: number;
   pageHeight: number;
-  cancelButton?: boolean;
+  tile?: boolean;
 }) {
   const text = useText();
   const { t, format } = text;
   const foreground = String(useThemeColor("foreground"));
   const { transfer, poster, setPoster, origin } = cover;
   const pictured = poster !== null;
+  const controlSize = tile ? TILE_CONTROL : BIG_CONTROL;
   const time = poster?.duration ? playbackTime(poster.duration, format) : null;
   const detail = fileTransferDetail(attachment, transfer, time, text);
   const control = (children: ReactNode) =>
-    cancelButton && transfer.state === "loading" ? (
+    tile && transfer.state === "loading" ? (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("mobile.chat.fileGallery.cancelDownload", { name: attachment.name })}
@@ -124,7 +128,7 @@ export function FileCover({
     <>
       <Typography.Paragraph
         type="body-sm"
-        numberOfLines={2}
+        numberOfLines={tile && transfer.video ? 1 : 2}
         className={`font-semibold ${pictured ? "text-white" : "text-foreground"}`}
       >
         {attachment.name}
@@ -166,9 +170,9 @@ export function FileCover({
               ? control(
                   <View
                     className="items-center justify-center rounded-full bg-black/50"
-                    style={{ width: BIG_CONTROL, height: BIG_CONTROL }}
+                    style={{ width: controlSize, height: controlSize }}
                   >
-                    <ControlIcon transfer={transfer} size="big" color="white" />
+                    <ControlIcon transfer={transfer} size={controlSize} color="white" />
                   </View>,
                 )
               : null}
@@ -193,7 +197,7 @@ export function FileCover({
                   className="items-center justify-center rounded-full bg-control-active"
                   style={{ width: CHIP, height: CHIP }}
                 >
-                  <ControlIcon transfer={transfer} size="chip" color={foreground} />
+                  <ControlIcon transfer={transfer} size={CHIP} color={foreground} />
                 </View>,
               )}
             </View>
