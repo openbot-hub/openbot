@@ -158,6 +158,7 @@ export interface ProviderAccountsHost {
     accountEnvironment: Readonly<Record<string, string>>,
   ): AgentClient;
   agentClient(provider: AgentProviderId, accountId: string): AgentClient | null;
+  agentClients(provider: AgentProviderId, accountId: string): AgentClient[];
   isAccountBusy(provider: AgentProviderId, accountId: string): boolean;
   stopAgentClients(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   readUsage(client: AgentClient, model?: string): Effect.Effect<ModelAccountUsage, ProviderAccountFailed>;
@@ -188,6 +189,7 @@ export class ProviderAccounts {
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
+  readonly #agentModelReads = new Set<string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -1150,12 +1152,40 @@ export class ProviderAccounts {
             ),
           ),
         ),
+        Effect.andThen(this.readAgentModels(account.provider, account.id)),
       );
       const fiber: Fiber.Fiber<void> = yield* recheck.pipe(
         Effect.forkIn(this.#host.scope(), { startImmediately: true }),
       );
       if (!ownsClient) return yield* this.#host.stopClient(client);
       if (fiber.pollUnsafe() === undefined) this.#modelRechecks.set(account.id, fiber);
+    });
+  }
+
+  agentStarted(account: StoredProviderAccount): Effect.Effect<void> {
+    if (!relistsAgentModels(account.provider) || this.#agentModelReads.has(account.id)) return Effect.void;
+    return Effect.suspend(() => {
+      this.#agentModelReads.add(account.id);
+      return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+        Effect.andThen(this.readAgentModels(account.provider, account.id)),
+        Effect.ensuring(Effect.sync(() => this.#agentModelReads.delete(account.id))),
+        Effect.forkIn(this.#host.scope(), { startImmediately: true }),
+        Effect.asVoid,
+      );
+    });
+  }
+
+  readAgentModels(provider: AgentProviderId, accountId: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const newest = this.#host.agentClients(provider, accountId).at(-1);
+      if (!newest) return;
+      const models = yield* this.#host.readModels(newest);
+      if (!models?.length || !this.#host.agentClients(provider, accountId).includes(newest)) return;
+      const known = this.#models.get(accountId) ?? [];
+      if (!this.#states.has(accountId) || models.length < known.length || isDeepStrictEqual(known, models)) return;
+      this.#modelsRevision += 1;
+      this.#models.set(accountId, models);
+      this.#host.changed();
     });
   }
 
@@ -1494,6 +1524,10 @@ function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["rea
 function relistsAfterStart(provider: AgentProviderId): boolean {
   const catalog = requireProviderDriver(provider).catalog;
   return catalog?.partialListAtStart === true && catalog.relistAfterStart === true;
+}
+
+function relistsAgentModels(provider: AgentProviderId): boolean {
+  return relistsAfterStart(provider) || requireProviderDriver(provider).catalog?.relistWhileRunning === true;
 }
 
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {

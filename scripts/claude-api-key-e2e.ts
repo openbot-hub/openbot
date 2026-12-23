@@ -122,6 +122,7 @@ function accountsHost(key: Pick<ProviderAccountsHost, "apiKey" | "defaultUsesApi
     authenticate: unused("authenticate"),
     stopClient: unused("stopClient"),
     agentClient: () => null,
+    agentClients: () => [],
     isAccountBusy: () => false,
     stopAgentClients: unused("stopAgentClients"),
     readUsage: unused("readUsage"),

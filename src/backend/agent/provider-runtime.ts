@@ -718,6 +718,10 @@ export class ProviderRuntime implements ProviderPort {
             [...this.#confined.values()].find(
               (confined) => confined.client.provider === provider && confined.accountId === accountId,
             )?.client ?? null,
+          agentClients: (provider, accountId) =>
+            [...this.#confined.values()]
+              .filter((confined) => confined.client.provider === provider && confined.accountId === accountId)
+              .map((confined) => confined.client),
           isAccountBusy: (provider, accountId) =>
             [...this.#confined].some(
               ([agentId, confined]) =>
@@ -3478,6 +3482,7 @@ export class ProviderRuntime implements ProviderPort {
       confined: own.confinement !== undefined,
       account: own.account !== undefined,
     });
+    if (own.account && this.#providerAccounts) yield* this.#providerAccounts.agentStarted(own.account);
     return client;
   }, Effect.uninterruptible);
 
@@ -5439,6 +5444,7 @@ export class ProviderRuntime implements ProviderPort {
     const now = Date.now();
     if (now - this.#modelsReadAt < MODEL_LIST_REREAD_MS) return;
     this.#modelsReadAt = now;
+    yield* this.#rereadAccountModels().pipe(Effect.forkIn(this.#scope));
     const providers = [...this.#clients.keys()].filter(
       (provider) =>
         BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning &&
@@ -5476,6 +5482,19 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (changed) this.#setStatus({});
   });
+
+  #rereadAccountModels(): Effect.Effect<void> {
+    const accounts = new Map<string, AgentProvider>();
+    for (const { client, accountId } of this.#confined.values()) {
+      if (accountId === null || this.#off.has(client.provider)) continue;
+      if (requireProviderDriver(client.provider).catalog?.relistWhileRunning) accounts.set(accountId, client.provider);
+    }
+    return Effect.forEach(
+      accounts,
+      ([id, provider]) => this.#providerAccounts?.readAgentModels(provider, id) ?? Effect.void,
+      { concurrency: "unbounded", discard: true },
+    );
+  }
 
   #relistLateModels(client: AgentClient): void {
     const provider = client.provider;
