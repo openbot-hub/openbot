@@ -5,13 +5,17 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentContextState } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  waitForProvider,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-compaction-no-op-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-compaction-no-op-"));
@@ -107,40 +111,6 @@ class PiStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-type Reading<T> = T | null | undefined | false;
-
-async function waitFor<T>(label: string, read: () => Reading<T> | Promise<Reading<T>>, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface AgentError {
   agentId: string | null;
   code: string;
@@ -166,7 +136,7 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "pi",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "pi"),
   clientFactory: (_provider, cli) => new PiStandIn(cli),
@@ -197,14 +167,17 @@ async function createAgent(name: string) {
       model: MODEL,
     }),
   );
-  await waitFor(`the first turn of ${name} to end`, async () => (await logged("prompt")) > prompts);
-  await waitFor(`${name} to be idle`, () => idle(agent.id) && contextState(agent.id)?.compaction?.status !== "running");
+  await waitForProvider(`the first turn of ${name} to end`, async () => (await logged("prompt")) > prompts);
+  await waitForProvider(
+    `${name} to be idle`,
+    () => idle(agent.id) && contextState(agent.id)?.compaction?.status !== "running",
+  );
   return agent;
 }
 
 async function compactByHand(agentId: string, previous: string | null): Promise<string> {
   await runCauseEffect(agents.compactAgentContext(agentId));
-  const compaction = await waitFor("the compaction to end", () => {
+  const compaction = await waitForProvider("the compaction to end", () => {
     const current = contextState(agentId)?.compaction;
     return current && current.id !== previous && current.status !== "running" ? current : null;
   });
@@ -218,8 +191,8 @@ try {
   const gateway = await createAgent("Gateway");
   const secondPrompts = await logged("prompt");
   await runCauseEffect(agents.sendMessage({ agentId: gateway.id, text: "Second message." }));
-  await waitFor("the second turn to start", async () => (await logged("prompt")) > secondPrompts);
-  await waitFor("the second turn to end", () => idle(gateway.id));
+  await waitForProvider("the second turn to start", async () => (await logged("prompt")) > secondPrompts);
+  await waitForProvider("the second turn to end", () => idle(gateway.id));
   const automaticCompactions = await logged("compact");
   const manualCompactions: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -245,7 +218,7 @@ try {
   const compactsBefore = await logged("compact");
   const local = await createAgent("Local");
   const windowMessage = sourceText("error.provider.opencodeContextTooSmall");
-  await waitFor("the context window message", () =>
+  await waitForProvider("the context window message", () =>
     errors.some((error) => error.agentId === local.id && error.message === windowMessage),
   );
   report.fullUsage = {
@@ -261,9 +234,7 @@ try {
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(await writeProviderReport(OUT, report));
   if (!report.passed) process.exitCode = 1;
 }
