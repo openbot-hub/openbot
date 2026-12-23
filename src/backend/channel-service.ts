@@ -2469,9 +2469,7 @@ export class ChannelService {
     if (task?.state !== "running" || task.revision !== assignment.taskRevision) return false;
     if (task.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id))) return false;
     if (this.store.message(channelId, channelResultId(assignment))) return false;
-    const root = this.store.task(channelId, task.rootTaskId);
-    const request = root ? this.store.message(channelId, root.requestMessageId) : null;
-    if (request && isRoutineRequest(request)) return false;
+    if (this.runsRoutine(deliveryId)) return false;
     return assignment.turnId === null || !this.#changedTurns.has(assignment.turnId);
   }
 
