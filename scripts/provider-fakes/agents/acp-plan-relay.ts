@@ -77,10 +77,11 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   if (!reader || !(asked || text.includes("Automatic continuation"))) return null;
   reader.part = asked ? 1 : reader.part + 1;
   readers.set(sessionId, reader);
-  if (reader.kind === "STEPS" || reader.kind === "OPENSTEPS") {
+  if (reader.kind.endsWith("STEPS")) {
     updateSteps(peer, sessionId, "in_progress");
     if (reader.kind === "OPENSTEPS" && asked) return "The user wants the notes. Now I will check part 2 of the file.";
-    peer.say(sessionId, "The notes say hello.");
+    if (reader.kind === "ANSWEREDSTEPS" && asked) return "The notes say hello.";
+    peer.say(sessionId, reader.kind === "ANSWEREDSTEPS" ? "I will update the last step." : "The notes say hello.");
     updateSteps(peer, sessionId, "done");
     return "";
   }

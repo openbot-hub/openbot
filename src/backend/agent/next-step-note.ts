@@ -26,6 +26,20 @@ export function moveAnnouncementsToSteps(
   }
 }
 
+export function announcesAfterAnswer(
+  messages: readonly ConversationMessage[],
+  noteId: string | null,
+  earlierTurnIds: readonly string[],
+  provider: AgentProviderRef | undefined,
+): boolean {
+  const note = messages.find((message) => message.id === noteId);
+  if (!note || !isAnnouncement(note, provider)) return false;
+  return earlierTurnIds.some((turnId) => {
+    const answer = latestTurnAnswer(messages, turnId);
+    return answer !== undefined && !isAnnouncement(answer, provider);
+  });
+}
+
 export function turnAnswerOrAnnouncement(
   messages: readonly ConversationMessage[],
   turnId: string,
