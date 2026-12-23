@@ -43,6 +43,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "A URL do avatar da conta não é válida.",
   "error.team.serverNameLength": "O nome do servidor deve ter de {min} a {max} caracteres.",
   "error.team.serverNameHostname": "O nome do servidor deve resultar em um nome de host público válido.",
+  "error.team.serverNameControlCharacters": "Tire as quebras de linha e os caracteres de controle do nome do servidor.",
   "error.team.usernameInvalid": "O nome de usuário deve ter de 3 a 32 letras, números, pontos, hifens ou sublinhados.",
   "error.team.passwordLength": "A senha deve ter de 12 a 256 caracteres.",
   "error.team.bindFailed": "Falha ao associar a API da equipe.",
