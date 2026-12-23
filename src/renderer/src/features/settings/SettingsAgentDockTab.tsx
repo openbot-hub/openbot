@@ -114,7 +114,10 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             keys={{
               title: "settings.agentDock.xwayland.title",
               description: "settings.agentDock.xwayland.description",
-              unsupported: "settings.agentDock.xwayland.unsupported",
+              unsupported: {
+                title: "settings.agentDock.noCompositor.title",
+                description: "settings.agentDock.xwayland.unsupported",
+              },
               restart: "settings.agentDock.xwayland.restart",
               noCompositor: {
                 title: "settings.agentDock.noCompositor.title",

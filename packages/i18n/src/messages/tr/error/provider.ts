@@ -151,6 +151,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Bir başlığın adı fazla uzun.",
   "error.provider.headerNameDuplicate": "İki üstbilginin adı aynı.",
   "error.provider.headerValueInvalid": "Bir başlığın değeri yok ya da fazla uzun.",
+  "error.provider.headerValueCharacter": "Bir üstbilgi değerinde HTTP'nin izin vermediği bir karakter var.",
   "error.provider.headerValueMissing": "{name} başlığı için bir değer girin.",
   "error.provider.apiKeyTooLong": "API anahtarı fazla uzun.",
   "error.provider.localOnly": "Sağlayıcıları yalnızca ajanları çalıştıran bilgisayardan değiştirebilirsiniz.",
@@ -356,6 +357,8 @@ export const messages = {
     "Grok başlamadı, çünkü yapılandırmasındaki allowed_models ayarı varsayılan modelini içermiyor. Varsayılan modeli allowed_models listesine ekleyin veya allowed_models ayarını kaldırın, sonra yeniden deneyin.",
   "error.provider.opencodeNoAnswer":
     "OpenCode modeli turu yanıt vermeden bitirdi. Tekrar deneyin veya başka bir model seçin.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "Alt ajan yanıt vermeden bitti. Ajandan onu yeniden çalıştırmasını isteyin.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode modeli turu akıl yürütmesinden sonra yanıt vermeden bitirdi. Tekrar deneyin veya başka bir model seçin.",
   "error.provider.opencodeToolCallsAsText":
@@ -594,6 +597,8 @@ export const messages = {
     "Bu sohbet, modele gönderilemeyecek kadar büyüdü. Bunun nedeni çoğu zaman sohbetteki görsellerdir. OpenBot, sohbet geçmişiyle yeni bir {provider} oturumu başlattı. Tekrar deneyin.",
   "error.provider.opencodeSessionRejected":
     "OpenCode isteği reddetti ve nedenini belirtmedi. Bu, uzun bir sohbette veya model değişikliğinden sonra olabilir. OpenBot, sohbet geçmişiyle yeni bir OpenCode oturumu başlattı. Yeniden deneyin. Hata sürerse başka bir model veya daha düşük bir efor seçin.",
+  "error.provider.opencodeRequestRefused":
+    "Model sağlayıcısı bu sohbeti reddetti. OpenBot, sohbet geçmişiyle yeni bir OpenCode oturumu başlattı. Bu hata yeniden görünürse mesajınızı yeni bir mesaj dizisinde gönderin veya başka bir model seçin.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Model bu sohbetin içeriğini reddetti ve nedenini belirtmedi. Buna sohbetteki bir dosya, örneğin bir PDF veya görsel neden olabilir. OpenBot, sohbet geçmişiyle yeni bir OpenCode oturumu başlattı. Mesajınızı dosya olmadan yeniden gönderin veya başka bir model seçin.",
   "error.provider.opencodeImageRequestCancelled":

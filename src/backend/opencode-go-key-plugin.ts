@@ -8,6 +8,8 @@ const logger = createOpenBotLogger("opencode-go-key-plugin");
 
 const PLUGIN_ID = "openbot-go-key";
 
+const ACCOUNT_WORKSPACE_HEADER = "x-org-id";
+
 const PLUGIN_MANIFEST = `${JSON.stringify(
   {
     name: PLUGIN_ID,
@@ -25,10 +27,14 @@ const PLUGIN_SOURCE = `export default {
   id: ${JSON.stringify(PLUGIN_ID)},
   async setup(context) {
     await context.provider.transform((providers) => {
-      if (!providers.get(${JSON.stringify(OPENCODE_GO_PROVIDER)})) return;
-      providers.update(${JSON.stringify(OPENCODE_GO_PROVIDER)}, (provider) => {
-        provider.integrationID = ${JSON.stringify(PLUGIN_ID)};
-      });
+      const current = providers.get(${JSON.stringify(OPENCODE_GO_PROVIDER)});
+      if (!current) return;
+      const info = { ...current.provider, integrationID: ${JSON.stringify(PLUGIN_ID)} };
+      if (current.sourceConnection && info.headers) {
+        const { ${JSON.stringify(ACCOUNT_WORKSPACE_HEADER)}: accountWorkspace, ...headers } = info.headers;
+        info.headers = headers;
+      }
+      providers.add({ info, models: [...current.models.values()] });
     });
   },
 };

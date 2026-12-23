@@ -458,6 +458,8 @@ export const messages = defineMessages("error.backend", {
     "The approval for this action closed before the user answered, so the app did not do it. Ask the user before you try it again.",
   "error.backend.mcpApprovalNobodyAnswers":
     "This app asks for the user's approval for this action, but nobody can answer an approval in this conversation, for example in a chat-app conversation, or when OpenBot cannot tell which chat made the call. The app did not do it. Ask the user to do it in an OpenBot chat, or in the app itself.",
+  "error.backend.googleItemsWithheld":
+    "Google withheld one or more items from this result because of a data protection rule, and no approval released them. This does not mean that nothing matched. Tell the user that items are missing. Do not try again unless the user asks. In an OpenBot chat, Google can ask the user for approval, but it can still withhold items because of a rule of their organization. The user can open the items in the Google app.",
   "error.backend.mcpOAuthScopeUnavailable":
     "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpApprovalUnavailable":

@@ -300,7 +300,7 @@ async function checkDesktop(): Promise<SwitchReport[]> {
 }
 
 async function checkWeb(): Promise<SwitchReport[]> {
-  assert.ok(storybook, "Pass --storybook=<url> from `bun run storybook`, or --surfaces=desktop.");
+  assert.ok(storybook, "Pass --storybook=<url> from `bun run storybook:static`, or --surfaces=desktop.");
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });

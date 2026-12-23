@@ -421,6 +421,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Hay que reiniciar",
   "settings.notch.xwayland.description":
     "En Wayland, OpenBot debe usar XWayland para mostrar la Dynamic Island sobre otras apps. Hasta entonces, la isla no aparece.",
+  "settings.notch.xwayland.unsupportedTitle": "No se muestra en este escritorio",
   "settings.notch.xwayland.unsupported":
     "En este escritorio Wayland, la Dynamic Island no puede aparecer sobre otras apps.",
   "settings.notch.xwayland.restart": "Reiniciar",

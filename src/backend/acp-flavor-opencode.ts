@@ -1,6 +1,6 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
+import { type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -286,6 +286,9 @@ function isToolLoopRefusal(error: unknown): boolean {
   return error instanceof RequestError && error.code === -32603 && TOOL_LOOP_REFUSED.test(error.message);
 }
 
+const OPENCODE_PROVIDER_OUTAGE =
+  /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b/iu;
+
 const OPENCODE_REQUEST_FAILURES = [
   [
     "error.provider.opencodeBilling",
@@ -296,7 +299,7 @@ const OPENCODE_REQUEST_FAILURES = [
   ["error.provider.opencodeModelUnavailable", /\bmodel[_ ]not[_ ]found\b|\bmodel_not_supported\b|不支持模型/iu],
   [
     "error.provider.opencodeProviderFailed",
-    /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b|\bupstream request failed\b/iu,
+    new RegExp(`${OPENCODE_PROVIDER_OUTAGE.source}|\\bupstream request failed\\b`, "iu"),
   ],
   [
     "error.provider.opencodeNetwork",
@@ -419,6 +422,19 @@ function openCodeRequestFailure(
   return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
 }
 
+function isGenericOpenCodeRefusal(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    error.code === -32603 &&
+    isRecord(error.data) &&
+    error.data.errorName === "provider.invalid-request" &&
+    (message === detail ||
+      (sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null &&
+        !OPENCODE_PROVIDER_OUTAGE.test(error.message) &&
+        !NVIDIA_MODEL_DEGRADED.test(error.message)))
+  );
+}
+
 const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   "provider.auth": "authentication",
   "provider.rate-limit": "rate_limit",
@@ -524,6 +540,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   planLimit: isOpenCodePlanLimit,
   continuesAfterWork: (error) =>
     error instanceof RequestError && isRecord(error.data) && error.data.errorName === "output-limit",
+  refusedRequest: isGenericOpenCodeRefusal,
   serverLost: isOpenCodeServerLost,
   startUnreachable: (error) =>
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
@@ -553,6 +570,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   partialModelsAtStart: true,
   loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
+  unlistedModelReloadsListSince: "2.0.0",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,
   thoughtPartIds: /:reasoning:\d+$/u,

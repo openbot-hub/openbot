@@ -127,6 +127,7 @@ export interface AcpFlavor {
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
   continuesAfterWork?(error: unknown): boolean;
+  refusedRequest?(error: unknown, message: string, detail: string): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,
@@ -163,6 +164,7 @@ export interface AcpFlavor {
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
   modelNotOffered?(error: RequestError): boolean;
+  unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
   modelConfigId?: string;
@@ -937,54 +939,57 @@ function startsKiroSubagent(update: SessionUpdate): boolean {
   return isRecord(mark) && (mark.toolName === "subagent" || mark.kind === "agent-subtask");
 }
 
+const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  turnStallMs: HERMES_TURN_STALL_MS,
+  reopenKeepsPrompts: true,
+  sessionNotFound: (error, sessionId) => hermesSessionNotFound(error) ?? ompSessionNotFound(error, sessionId),
+  lostTurns: HERMES_LOST_TURNS,
+  refusesUntilRestart: hermesRefusal,
+  lostServerUntilRestart: hermesGatewayLost,
+  sessionBusy: hermesSessionBusy,
+  restartsWhenStopStaysBusy: true,
+  configConflict: hermesRevisionConflict,
+  listedModelRefused: hermesModelUnresolved,
+  mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
+  mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
+  sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
+  mcpListedBeforeOpenReply: true,
+  openWaitEnded: hermesOpenWaitEnded,
+  setsConfigOnlyOnChange: true,
+  resendsAnswer: true,
+  turnFailure: (
+    error,
+    detail,
+    redact,
+    _log,
+    _model,
+    _endpoint,
+    _savedKey,
+    _providerKeyStored,
+    label,
+    _refusal,
+    _savedKeyShadowed,
+    answer,
+  ) => customRefusal(error, hermesTurnFailure(error, detail, redact, answer), label),
+  failureCause: (error, answer) => customFailureCause(error) ?? hermesFailureCause(error, answer),
+  failureReport: HERMES_FAILURE_SUMMARY,
+  failureFromReply: (answer, response, redact) =>
+    customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
+  emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
+  replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
+  catalogAsMcpTools: true,
+  quietAnswerMarker: true,
+};
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
   agy: CUSTOM_ANTIGRAVITY_FLAVOR,
   antigravity: CUSTOM_ANTIGRAVITY_FLAVOR,
   "antigravity-acp": CUSTOM_ANTIGRAVITY_FLAVOR,
   "agy-acp-server": CUSTOM_ANTIGRAVITY_FLAVOR,
-  hermes: {
-    ...CUSTOM_ACP_FLAVOR,
-    turnStallMs: HERMES_TURN_STALL_MS,
-    reopenKeepsPrompts: true,
-    sessionNotFound: (error, sessionId) => hermesSessionNotFound(error) ?? ompSessionNotFound(error, sessionId),
-    lostTurns: HERMES_LOST_TURNS,
-    refusesUntilRestart: hermesRefusal,
-    lostServerUntilRestart: hermesGatewayLost,
-    sessionBusy: hermesSessionBusy,
-    restartsWhenStopStaysBusy: true,
-    configConflict: hermesRevisionConflict,
-    listedModelRefused: hermesModelUnresolved,
-    mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
-    mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
-    sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
-    mcpListedBeforeOpenReply: true,
-    openWaitEnded: hermesOpenWaitEnded,
-    setsConfigOnlyOnChange: true,
-    resendsAnswer: true,
-    turnFailure: (
-      error,
-      detail,
-      redact,
-      _log,
-      _model,
-      _endpoint,
-      _savedKey,
-      _providerKeyStored,
-      label,
-      _refusal,
-      _savedKeyShadowed,
-      answer,
-    ) => customRefusal(error, hermesTurnFailure(error, detail, redact, answer), label),
-    failureCause: (error, answer) => customFailureCause(error) ?? hermesFailureCause(error, answer),
-    failureReport: HERMES_FAILURE_SUMMARY,
-    failureFromReply: (answer, response, redact) =>
-      customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
-    emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
-    replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
-    catalogAsMcpTools: true,
-    quietAnswerMarker: true,
-  },
+  hermes: CUSTOM_HERMES_FLAVOR,
+  "hermes-acp": CUSTOM_HERMES_FLAVOR,
   kimi: {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCheck: "kimi",

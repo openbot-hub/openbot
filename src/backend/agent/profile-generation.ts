@@ -44,6 +44,15 @@ export class ProfileGenerationFailed extends Schema.TaggedError<ProfileGeneratio
 
 const { io: profileIo, rewrap: toProfileGenerationFailed } = causeHelpers(ProfileGenerationFailed);
 
+export const parseGeneratedObject = (answer: string) =>
+  Effect.try({
+    try: () => extractJsonObject(answer),
+    catch: (cause) =>
+      new ProfileGenerationFailed({
+        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
+      }),
+  });
+
 export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   client: AgentClient,
   model: AgentModelOption,
@@ -52,13 +61,7 @@ export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   cancelled?: () => boolean,
 ) {
   const result = yield* generateTextWithoutTools(client, model, profilePrompt(input, sections), cancelled);
-  const parsed = yield* Effect.try({
-    try: () => extractJsonObject(result),
-    catch: (cause) =>
-      new ProfileGenerationFailed({
-        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
-      }),
-  });
+  const parsed = yield* parseGeneratedObject(result);
   const draft = yield* Effect.try({
     try: () => decodeAgentProfileDraft(parsed),
     catch: (cause) => new ProfileGenerationFailed({ cause }),

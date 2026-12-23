@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "비공개 답변",
   "prompt.question.copyUnsent": "보내지 않은 답변 복사",
   "prompt.question.next": "다음",
-  "prompt.question.cancel": "질문 취소",
   "prompt.question.privatePlaceholder": "비공개 답변을 입력하세요",
   "prompt.question.customAnswerFor": "직접 입력한 답변: {question}",
   "prompt.question.skip": "건너뛰기",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "에이전트가 다른 결정이 필요하면 이어서 진행해요.",
   "prompt.approval.answerFailed": "이 승인에 응답할 수 없어요. 다시 시도해 주세요.",
   "prompt.approval.grantFailed": "상시 승인을 저장할 수 없어요. 다시 시도해 주세요.",
-  "prompt.approval.label": "에이전트 승인",
   "prompt.approval.files": "파일",
   "prompt.approval.agentWorkspace": "에이전트 워크스페이스",
   "prompt.approval.allow": "허용",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "네트워크 접근",
   "prompt.approval.read": "{path} 읽기",
   "prompt.approval.write": "{path} 쓰기",
-  "prompt.browser.title.complete": "{host}에서 단계를 완료했어요",
-  "prompt.browser.title.cancelled": "{host}에서 단계가 취소되었어요",
   "prompt.browser.title.pending": "{host}에서 단계를 완료해 주세요",
   "prompt.browser.cancelled": "취소됨",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host}은(는) 서버에서의 로그인을 받지 않아요. 내 컴퓨터의 OpenBot 데스크톱 앱에서 이 채팅을 열고 그곳에서 로그인해 주세요. 그러면 {name}이(가) 이어서 진행해요.",
   "prompt.browser.signInBlocked.cancelledBody": "로그인이 취소되었어요.",
-  "prompt.browser.signInBlocked.waiting": "로그인을 기다리는 중",
   "prompt.browser.signInBlocked.waitingButton": "로그인을 기다리는 중…",
   "prompt.browser.signInBlocked.page": "{server}의 {host}",
   "prompt.inputRequiredAnnouncement": "입력 필요. {question}",

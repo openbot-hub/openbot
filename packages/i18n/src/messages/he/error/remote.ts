@@ -218,6 +218,8 @@ export const messages = {
   "error.remote.hostRefused": "המארח דחה את הבקשה ({status}).",
   "error.remote.formUnavailable": "הטופס הזה כבר לא זמין.",
   "error.remote.hostedServerRemoval": "יש להשתמש בחיוב כדי למחוק שרת מתארח.",
+  "error.remote.hostInUseElsewhere":
+    "עותק אחר של OpenBot משתמש כעת בשרת הזה. סגור את OpenBot במחשב השני, או נסה שוב בעוד 10 דקות.",
   "error.remote.hostRemoved": "הבעלים הסיר את השרת הזה מהחשבון.",
   "error.remote.ownerTransferSelf": "השרת הזה כבר בבעלותך. הזן את כתובת האימייל של הבעלים החדש.",
   "error.remote.ownerTransferHosted": "שרת ש-OpenBot מארחת לא יכול להחליף בעלים.",

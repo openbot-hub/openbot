@@ -16,6 +16,7 @@ import type {
   AgentVoiceChanges,
   AgentVoices,
   AgentWaitsSnapshot,
+  AttachmentDataInput,
   AttachmentSummary,
   AvatarImageInput,
   BrowserElementNote,
@@ -194,6 +195,7 @@ import {
   decodeBrowserViewInputValue,
   TEAM_BROWSER_VIEW_CLIPBOARD_CAPABILITY,
   TEAM_BROWSER_VIEW_DIALOG_CAPABILITY,
+  TEAM_BROWSER_VIEW_FILE_CHOOSER_CAPABILITY,
   TEAM_BROWSER_VIEW_FRAME_POINT_CAPABILITY,
   TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY,
   TEAM_BROWSER_VIEW_PAGE_COPY_CAPABILITY,
@@ -267,7 +269,6 @@ import {
   PENDING_PROMPTS_CAPABILITY,
   PENDING_PROMPTS_ROUTES,
 } from "@openbot/contracts/team-protocol/pending-prompts-v1";
-import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import {
   PROVIDER_MODEL_SOURCE_CAPABILITY,
@@ -324,6 +325,7 @@ import {
   createClientSync,
 } from "@openbot/team-client/client-sync";
 import { verifyEd25519Base64Url } from "@openbot/team-client/ed25519";
+import type { FollowUpCapability } from "@openbot/team-client/follow-ups";
 import { meetActionSupported, meetCommand } from "@openbot/team-client/meet-transcript";
 import {
   RemoteDirectoryError,
@@ -564,7 +566,7 @@ export interface WebWorkspaceRuntime {
   };
   listAgentNotificationLevels?: (hostId: string) => Promise<AgentNotificationLevelsSnapshot>;
   setAgentNotificationLevel?: (input: SetAgentNotificationLevelInput) => Promise<AgentNotificationLevelsSnapshot>;
-  followUpRequest?: (hostId: string, assistance?: boolean) => TeamApiRequest | undefined;
+  followUpRequest?: (hostId: string, capability?: FollowUpCapability) => TeamApiRequest | undefined;
   notificationSettings?: (hostId: string) => Promise<WebHostNotificationSettings>;
   setHostAgentNotificationLevel?: (
     hostId: string,
@@ -1278,11 +1280,34 @@ export function createWebWorkspaceRuntime(
       viewport: null,
       pageCopy: capabilities.includes(TEAM_BROWSER_VIEW_PAGE_COPY_CAPABILITY),
       dialog: capabilities.includes(TEAM_BROWSER_VIEW_DIALOG_CAPABILITY),
+      fileChooser: capabilities.includes(TEAM_BROWSER_VIEW_FILE_CHOOSER_CAPABILITY),
       frameSize: capabilities.includes(TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY)
         ? { width: window.innerWidth * window.devicePixelRatio, height: window.innerHeight * window.devicePixelRatio }
         : null,
     }),
   );
+  function assertWebUpload(name: string, size: number): void {
+    const support = {
+      eml: capabilities.includes("eml-attachments"),
+      media: capabilities.includes("media-attachments"),
+      zip: capabilities.includes("zip-attachments"),
+      mp4: capabilities.includes("mp4-attachments"),
+      svg: capabilities.includes("svg-attachments"),
+      anyFile: capabilities.includes("any-file-attachments"),
+    };
+    if (!support.anyFile) assertSupportedAttachmentName(name);
+    if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
+    if (size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
+  }
+  const uploadWebFile = (file: AttachmentDataInput) =>
+    Effect.runPromise(
+      uploadAttachmentDraft(teamApi, {
+        ...file,
+        bytes: new Uint8Array(file.bytes),
+        base64: "",
+        maxBytes: WEB_FILE_BYTES,
+      }).pipe(Effect.mapError((error) => error.cause)),
+    );
   let liveView: RemoteBrowserView | null = null;
   let liveViewGeneration = 0;
   async function releaseLiveView(): Promise<void> {
@@ -1468,6 +1493,8 @@ export function createWebWorkspaceRuntime(
             (message) => {
               if (message.type === "pageCopied") writePageCopy(message.text);
               else if (message.type === "dialog") emitView({ type: "dialog", tabId, dialog: message.dialog });
+              else if (message.type === "fileChooser")
+                emitView({ type: "fileChooser", tabId, chooser: message.chooser, failed: message.failed });
             },
           ),
         );
@@ -1482,6 +1509,22 @@ export function createWebWorkspaceRuntime(
       },
       async sendLiveViewInput(input) {
         if (liveView) await runTeamEffect(liveView.input(decodeBrowserViewInputValue(input)));
+      },
+      async sendLiveViewFiles({ id, files }) {
+        const view = liveView;
+        const drafts: string[] = [];
+        try {
+          for (const file of files) {
+            assertWebUpload(file.name, file.bytes.byteLength);
+            drafts.push((await uploadWebFile(file)).id);
+          }
+          if (!view || liveView !== view) throw new Error(currentText().t("webClient.error.viewEnded"));
+          await runTeamEffect(view.input({ type: "files", id, attachmentIds: drafts }));
+        } catch (error) {
+          for (const draft of drafts)
+            await Effect.runPromise(discardAttachmentDraft(teamApi, draft)).catch(() => undefined);
+          throw error;
+        }
       },
       onLiveViewEvent(listener) {
         viewListeners.add(listener);
@@ -1994,31 +2037,15 @@ export function createWebWorkspaceRuntime(
     async upload(file) {
       const uploadHostGeneration = generation;
       const currentUpload = ++uploadGeneration;
-      const support = {
-        eml: capabilities.includes("eml-attachments"),
-        media: capabilities.includes("media-attachments"),
-        zip: capabilities.includes("zip-attachments"),
-        mp4: capabilities.includes("mp4-attachments"),
-        svg: capabilities.includes("svg-attachments"),
-        anyFile: capabilities.includes("any-file-attachments"),
-      };
-      if (!support.anyFile) assertSupportedAttachmentName(file.name);
-      if (!isSupportedAttachmentNameFor(file.name, support))
-        throw new Error(currentText().t("webClient.error.fileType"));
-      if (file.size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
+      assertWebUpload(file.name, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (currentUpload !== uploadGeneration || uploadHostGeneration !== generation)
         throw new Error(currentText().t("webClient.error.uploadCancelled"));
-      const mimeType = file.type || "application/octet-stream";
-      const value = await Effect.runPromise(
-        uploadAttachmentDraft(teamApi, {
-          name: file.name,
-          mimeType,
-          base64: "",
-          bytes,
-          maxBytes: WEB_FILE_BYTES,
-        }).pipe(Effect.mapError((error) => error.cause)),
-      );
+      const value = await uploadWebFile({
+        name: file.name,
+        mimeType: file.type || "application/octet-stream",
+        bytes,
+      });
       if (currentUpload !== uploadGeneration) {
         if (uploadHostGeneration === generation)
           await Effect.runPromise(
@@ -2144,11 +2171,9 @@ export function createWebWorkspaceRuntime(
         throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
       return runTeamEffect(setAgentNotificationLevel(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
-    followUpRequest(hostId, assistance) {
-      if (hostId !== lockedHostId) return hosts?.followUpRequest(hostId, assistance);
-      return supportsTeamCapability(capabilities, assistance ? ASSISTANCE_CAPABILITY : FOLLOW_UPS_CAPABILITY)
-        ? teamApi
-        : undefined;
+    followUpRequest(hostId, capability = FOLLOW_UPS_CAPABILITY) {
+      if (hostId !== lockedHostId) return hosts?.followUpRequest(hostId, capability);
+      return supportsTeamCapability(capabilities, capability) ? teamApi : undefined;
     },
     async notificationSettings(hostId) {
       if (hostId !== lockedHostId) {

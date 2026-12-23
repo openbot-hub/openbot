@@ -150,6 +150,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Een headernaam is te lang.",
   "error.provider.headerNameDuplicate": "Twee headers hebben dezelfde naam.",
   "error.provider.headerValueInvalid": "Een headerwaarde ontbreekt of is te lang.",
+  "error.provider.headerValueCharacter": "Een headerwaarde bevat een teken dat HTTP niet toestaat.",
   "error.provider.headerValueMissing": "De header {name} heeft een waarde nodig.",
   "error.provider.apiKeyTooLong": "De API-sleutel is te lang.",
   "error.provider.localOnly": "Aanbieders kun je alleen wijzigen op de computer waarop de agents draaien.",
@@ -358,6 +359,8 @@ export const messages = {
     "Grok is niet gestart, omdat de instelling allowed_models in de configuratie het standaardmodel niet bevat. Voeg het standaardmodel toe aan allowed_models, of verwijder allowed_models, en probeer het daarna opnieuw.",
   "error.provider.opencodeNoAnswer":
     "Het OpenCode-model beëindigde de beurt zonder antwoord. Probeer het opnieuw, of kies een ander model.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "De subagent is gestopt zonder antwoord. Vraag de agent om hem opnieuw uit te voeren.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Het OpenCode-model beëindigde de beurt na het redeneren, zonder antwoord. Probeer het opnieuw, of kies een ander model.",
   "error.provider.opencodeToolCallsAsText":
@@ -592,6 +595,8 @@ export const messages = {
     "Deze chat is te groot geworden om naar het model te sturen. Afbeeldingen in de chat zijn vaak de oorzaak. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.opencodeSessionRejected":
     "OpenCode heeft het verzoek geweigerd zonder de oorzaak te geven. Dit kan gebeuren in een lange chat of na een modelwijziging. OpenBot heeft een nieuwe OpenCode-sessie gestart met de chatgeschiedenis. Probeer het opnieuw. Blijft de fout, kies dan een ander model of een lager niveau.",
+  "error.provider.opencodeRequestRefused":
+    "De modelprovider heeft deze chat geweigerd. OpenBot heeft een nieuwe OpenCode-sessie gestart met de chatgeschiedenis. Verschijnt deze fout opnieuw, stuur je bericht dan in een nieuwe thread of kies een ander model.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Het model heeft de inhoud van deze chat geweigerd zonder de oorzaak te geven. Een bestand in de chat, zoals een pdf of een afbeelding, kan de oorzaak zijn. OpenBot heeft een nieuwe OpenCode-sessie gestart met de chatgeschiedenis. Stuur je bericht opnieuw zonder het bestand, of kies een ander model.",
   "error.provider.opencodeImageRequestCancelled":

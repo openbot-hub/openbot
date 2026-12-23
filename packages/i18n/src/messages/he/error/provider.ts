@@ -144,6 +144,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "שם של כותרת ארוך מדי.",
   "error.provider.headerNameDuplicate": "לשתי כותרות יש אותו שם.",
   "error.provider.headerValueInvalid": "ערך של כותרת חסר או ארוך מדי.",
+  "error.provider.headerValueCharacter": "בערך של כותרת יש תו ש-HTTP לא מאפשר.",
   "error.provider.headerValueMissing": "הכותרת {name} דורשת ערך.",
   "error.provider.apiKeyTooLong": "מפתח ה-API ארוך מדי.",
   "error.provider.localOnly": "אפשר לשנות ספקים רק במחשב שמריץ את הסוכנים.",
@@ -335,6 +336,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok לא הופעל כי ההגדרה allowed_models בקובץ התצורה שלו לא כוללת את מודל ברירת המחדל שלו. הוסיפו את מודל ברירת המחדל ל-allowed_models, או הסירו את allowed_models, ואז נסו שוב.",
   "error.provider.opencodeNoAnswer": "מודל OpenCode סיים את הפעולה בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
+  "error.provider.opencodeSubagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. יש לבקש מהסוכן להריץ אותו שוב.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "מודל OpenCode סיים את הפעולה אחרי החשיבה שלו, בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
   "error.provider.opencodeToolCallsAsText":
@@ -563,6 +565,8 @@ export const messages = {
     "הצ'אט הזה נעשה גדול מדי לשליחה למודל. תמונות בצ'אט גורמות לכך לעיתים קרובות. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. נסה שוב.",
   "error.provider.opencodeSessionRejected":
     "OpenCode דחה את הבקשה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך או אחרי החלפת מודל. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר או רמת מאמץ נמוכה יותר.",
+  "error.provider.opencodeRequestRefused":
+    "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeInputRefused":
     "המודל דחה את התוכן של הצ'אט הזה ולא מסר את הסיבה. קובץ בצ'אט, כמו PDF או תמונה, יכול לגרום לזה. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב בלי הקובץ, או לבחור מודל אחר.",
   "error.provider.opencodeImageRequestCancelled":

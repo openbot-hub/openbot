@@ -134,12 +134,13 @@ export const messages = {
   "error.provider.headerNameTooLong": "请求头名称太长。",
   "error.provider.headerNameDuplicate": "有两个请求头使用了相同的名称。",
   "error.provider.headerValueInvalid": "请求头的值缺失或太长。",
+  "error.provider.headerValueCharacter": "请求头的值含有 HTTP 不允许的字符。",
   "error.provider.headerValueMissing": "请填写请求头 {name} 的值。",
   "error.provider.apiKeyTooLong": "API 密钥太长。",
   "error.provider.localOnly": "服务商只能在运行这些助手的电脑上更改。",
-  "error.provider.keyRequired": "需要服务商标识。",
-  "error.provider.keyTooLong": "服务商标识太长。",
-  "error.provider.keyInvalidCharacters": "服务商标识包含空格或标识中不能出现的字符。",
+  "error.provider.keyRequired": "需要服务商密钥。",
+  "error.provider.keyTooLong": "服务商密钥太长。",
+  "error.provider.keyInvalidCharacters": "服务商密钥包含空格或密钥中不能出现的字符。",
   "error.provider.noModel": "所选服务商没有可用的模型。",
   "error.provider.noModelNamed": "{provider} 没有可用的模型。",
   "error.provider.acpModelsNotLoaded": "{provider} 无法加载其模型。请重新发送消息。",
@@ -313,6 +314,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 未能启动，因为其配置中的 allowed_models 设置不包含它的默认模型。请将默认模型添加到 allowed_models，或删除 allowed_models，然后重试。",
   "error.provider.opencodeNoAnswer": "OpenCode 模型结束了这一轮，但没有给出回答。请重试，或选择其他模型。",
+  "error.provider.opencodeSubagentNoAnswer": "子助手结束时没有给出回答。请让智能体重新运行它。",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode 模型在推理之后就结束了这一轮，没有给出回答。请重试，或选择其他模型。",
   "error.provider.opencodeToolCallsAsText": "OpenCode 模型把操作写成了文字，没有实际执行。请重试或改用其他模型。",
@@ -530,6 +532,8 @@ export const messages = {
     "此聊天太大，无法发送给模型。这通常是聊天中的图片导致的。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
   "error.provider.opencodeSessionRejected":
     "OpenCode 拒绝了该请求，但没有说明原因。长对话中或更换模型后可能出现这种情况。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请重试。如果错误仍然出现，请选择其他模型或降低强度。",
+  "error.provider.opencodeRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 OpenCode 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
   "error.provider.opencodeInputRefused":
     "模型拒绝了这个聊天的内容，但没有给出原因。聊天中的文件（例如 PDF 或图片）可能导致这种情况。OpenBot 已带着聊天记录开启新的 OpenCode 会话。请去掉该文件后重新发送消息，或换一个模型。",
   "error.provider.opencodeImageRequestCancelled":

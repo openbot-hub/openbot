@@ -1004,11 +1004,14 @@ export class ChannelService {
                         open.every((task) => roots.some((root) => root.id === task.rootTaskId))
                       ? openRoots
                       : [];
-        const continued = candidates.some((item) =>
+        const addressedWork = candidates.flatMap((item) =>
+          this.#waitsForRetry(item) ? [item] : workForRecipient(allTasks, item, recipients[0]),
+        );
+        const continued = addressedWork.some((item) =>
           [item, ...descendants(allTasks, item.id)].some((task) => unusableBy(actor, task.ownerAgentId)),
         )
           ? []
-          : candidates;
+          : addressedWork;
         const previous = continued[0];
         const author = previous || referenced?.taskId ? undefined : referenced?.author;
         const repliedMember = author?.kind === "agent" && eligible.includes(author.id) ? author.id : null;
@@ -1018,7 +1021,7 @@ export class ChannelService {
           (item, index): ChannelTask => ({
             ...item,
             retry: undefined,
-            dependencies: [],
+            dependencies: candidates.includes(item) ? [] : dependenciesOutside(allTasks, item),
             requestMessageId: heldReply(item) ? item.requestMessageId : id,
             expectedResult: isReplyTask(item) && !heldReply(item) ? TASK_EXPECTED_RESULT : item.expectedResult,
             sourceMessageIds: [...item.sourceMessageIds.slice(-30), id],
@@ -2162,6 +2165,13 @@ export class ChannelService {
         );
         return tasks.some((task) => task.state === "queued" && progresses(task));
       });
+  }
+
+  #waitsForRetry(task: ChannelTask): boolean {
+    if (task.state === "waiting") return task.retry?.at != null;
+    return (
+      task.state === "queued" && task.ownerAgentId !== null && this.hooks.usageLimited?.(task.ownerAgentId) === true
+    );
   }
 
   #startWaitsForLimit(task: ChannelTask, waitsForLimitReset: (agentId: string) => boolean): boolean {
@@ -4814,6 +4824,28 @@ function activeAssignment(assignment: ChannelAssignment): boolean {
 }
 function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
   return agentId !== null && actor.unusableAgentIds?.has(agentId) === true;
+}
+
+function workForRecipient(
+  tasks: readonly ChannelTask[],
+  item: ChannelTask,
+  recipientAgentId: string | undefined,
+): ChannelTask[] {
+  const otherAgentWorks =
+    recipientAgentId !== undefined &&
+    item.ownerAgentId !== null &&
+    item.ownerAgentId !== recipientAgentId &&
+    !terminal(item) &&
+    !STOPPED_TASK_STATES.includes(item.state);
+  if (!otherAgentWorks) return [item];
+  const own = descendants(tasks, item.id).filter((task) => task.ownerAgentId === recipientAgentId);
+  const addressed = own.find((task) => task.state === "running") ?? own.at(-1);
+  return addressed ? [addressed] : [];
+}
+
+function dependenciesOutside(tasks: readonly ChannelTask[], item: ChannelTask): string[] {
+  const own = new Set(descendants(tasks, item.id).map((task) => task.id));
+  return item.dependencies.filter((id) => !own.has(id));
 }
 
 export function descendants(tasks: readonly ChannelTask[], id: string): ChannelTask[] {

@@ -52,6 +52,7 @@ import { clearStoredComposerDrafts } from "../conversation/composer-draft-storag
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
+import { SignInScene } from "../onboarding/SignInScene";
 import { keepLoadedSchedules } from "../schedule/schedule-cache";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
 import { keepUsageReports } from "../usage/usage-report-cache";
@@ -694,7 +695,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     when={!languageWheelOpen()}
                     fallback={
                       <WebLanguageStep
-                        variant={variant}
                         language={languagePreference.language()}
                         onChangeLanguage={languagePreference.setLanguage}
                         onDone={() => setLanguageWheelOpen(false)}
@@ -703,6 +703,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   >
                     <AccountLogin
                       variant={variant}
+                      scene={() => <SignInScene />}
                       language={resolveLocale(languagePreference.language(), navigator.language)}
                       onChangeLanguage={() => setLanguageWheelOpen(true)}
                       state={state.login}

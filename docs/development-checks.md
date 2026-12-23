@@ -62,9 +62,7 @@ plain check with four checkers, because a CI checkout has no cache.
   includes the error position. Then each edit checks all files that import it. If a file that many
   files import becomes slow, run tsrs with `--declaration`, and export or write the type that the
   error names.
-- All worktrees of a user share one check slot for each four CPU cores. Each slot is a lock on a
-  SQLite file in `~/.cache/openbot/typecheck-slots`. The operating system releases the lock when
-  the process stops, also after a crash.
+- All worktrees of a user share one check slot for each four CPU cores. See [Work slots](#work-slots).
 
 `tsconfig.base.json` sets `incremental: true`, so each project keeps a git-ignored `*.tsbuildinfo`.
 A typecheck that runs before `bun install` adds a new package keeps the missing-module types in that
@@ -273,7 +271,9 @@ renderer preview and web client and imports `apps/site-router/src`, so `api` rea
 
 `All required checks pass` needs every other check job and fails when one of them failed or was
 cancelled; a skipped lane counts as a pass. Add a new lane to its `needs` list. Branch protection on
-`main` requires `Check` and this job. A skipped required check counts as passed, so `Check`
+`main` requires `Check` and this job. The ruleset of `main` also requires `Main history` and the
+`NorbiAI review` commit status, so a pull request with no completed review cannot merge.
+A skipped required check counts as passed, so `Check`
 runs when `detect` did not succeed, and skips only when `detect` found no code change and no Markdown
 change. A Markdown-only change runs only its link check. The list of
 changed paths uses `git diff --no-renames`: a moved file then lists its old path as well, so a move
@@ -322,34 +322,62 @@ two times at most, only when the download fails with HTTP 429 or 5xx or a lost c
 
 ## Focused tests
 
-`bun run test:changed` is `vitest run --changed origin/main --maxWorkers=1`. First it runs
-`git merge-base origin/main HEAD`, and stops with an error when `origin/main` or a common commit is
-missing. Without this guard, Vitest ignores the failed `git diff`, finds no test files and exits
-with code 0, so a broken test would pass. Vitest takes the files
-in `git diff origin/main...HEAD`, the staged files, and the unstaged and untracked files. Then it
-runs each test file whose import graph contains one of them. It uses the root `vitest.config.ts`,
-so each file goes to its usual project (`node` or `renderer`) and environment. When
-no test imports a changed file, it finds no test files and exits with code 0. Fetch `origin/main`
-first if it is old: an old base selects tests for changes that are already on `main`.
+`bun run test:changed` and `bun run test:related -- <source>...` run `scripts/run-focused-tests.ts`.
+The script finds the test files whose import graph contains a changed or named file, and then starts
+Vitest with only these files, on one worker. It uses the root `vitest.config.ts`, so each file goes to
+its usual project (`node` or `renderer`) and environment. When no test imports a changed file, the
+script does not start Vitest and exits with code 0.
 
-`bun run test:related -- <source>...` is `vitest related --run --maxWorkers=1`. It runs the test
-files that import the named source files, with no Git query.
+`vitest --changed` and `vitest related` give the same set, but they transform the import graph of every
+test file first: 30 to 45 seconds and more than 30 CPU-seconds, also when no test matches.
+`scripts/import-graph.ts` reads only the import statements. It keeps them in a cache with the Git blob
+hash of each file as the key, so the next run reads only the files that changed. A selection with no
+match takes about 1 second.
+
+- `test:changed` takes the files that differ between the merge base with `origin/main` and `HEAD`, and
+  the staged, unstaged, untracked and deleted files. It stops with an error when `origin/main` or a
+  common commit is missing. Fetch `origin/main` first if it is old: an old base selects tests for
+  changes that are already on `main`. A path argument keeps only the test files with that text in
+  their path.
+- `test:related` takes files or folders, with no Git comparison.
+- Vitest options go through, such as `-t <name>`. When an option has a separate value and is not in
+  `FLAGS_WITH_VALUE`, write it as `--option=value`.
+- Some tests and test helpers read the repository by path, which the import graph does not show.
+  `PATHS_READ_BY_FILE` in `run-focused-tests.ts` lists what they read. An entry for a helper applies to
+  each test that imports it. Add a new file of that type there.
 
 On a pull request, CI job Tests (desktop) runs `vitest run --changed HEAD^1`, where `HEAD^1` is the base
 branch. Then it runs four test files that read the repository by path, because the import graph does not
 show what they read: add a new test of that type to the list in `ci.yml`. In CI, a change to a file of
 `FULL_RUN_INPUTS` in `vitest.config.ts` runs every test file. A push to `main` always runs every test file.
 
-Locally, a change to `vitest.config.ts`, a setup file or `package.json` selects no test. The root config
-sets `forceRerunTriggers: []`. The Vitest default (`**/package.json/**`,
-`**/{vitest,vite}.config.*/**`) selects every test for such a change, but only when the checkout
-path has no dot directory: `**` does not match a dot directory such as `.t3` or `.claude`. A full
-run on one worker is not a focused check. A setup file is not in a test's import graph. After such
-a change, run the test files that it can affect with
-`bun run test:desktop -- <path>`.
+Locally, a change to a `package.json` or to a file of `INPUTS_OF_EVERY_TEST` in
+`tools/vitest/test-files.ts`, such as `bun.lock`, a `tsconfig*.json` or a patch, can change every test. A
+full run on one worker is not a focused check, so the script names these files and does not select every
+test. After such a change, run the test files that it can affect with
+`bun run test:desktop -- <path>`. The root config also sets `forceRerunTriggers: []`, so that Vitest
+does not select every test by itself.
 
-A shared module can have many dependents. Do a list first to see the set without a run:
-`bun x vitest list --filesOnly --changed origin/main`.
+## Work slots
+
+Many worktrees on one computer can start heavy work at the same time. `scripts/work-slots.ts` limits how
+many runs of each kind use the computer. All worktrees of a user share the slots:
+
+| Kind | Slots | What takes a slot |
+| --- | --- | --- |
+| `typecheck` | One for each 4 CPU cores | Each `typecheck:*` project |
+| `test` | One for each 4 CPU cores | Each Vitest run |
+| `e2e` | One for each 3 CPU cores | Each `bun scripts/*-e2e.ts`, `*-smoke.ts` and `*-bench.ts` |
+| `build` | One for each 6 CPU cores | `build`, `build-storybook` and the build of `storybook:static` |
+
+- Each slot is a lock on a SQLite file in `~/.cache/openbot/<kind>-slots`. The operating system releases
+  the lock when the process stops, also after a crash.
+- A run that waits writes `[work-slots] Waiting for a free slot` to stderr. After 5 minutes it starts
+  without a slot, so a run that hangs cannot block the others.
+- The child processes of a run with a slot do not take a second one.
+- `OPENBOT_WORK_SLOT=none` starts a run without a slot. CI does not use slots.
+- `bunfig.toml` preloads `scripts/e2e-work-slot.ts`, so an E2E script needs no code for its slot. The
+  file name decides: end it in `-e2e.ts`, `-smoke.ts` or `-bench.ts`.
 
 Run a new test or E2E check once on the code before the fix, and see it fail. A check that passes
 on the broken code proves nothing. For example, Chrome's `--disable-smooth-scrolling` also makes

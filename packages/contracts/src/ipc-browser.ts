@@ -1,4 +1,5 @@
 import type { AvatarColor, AvatarHue } from "./ipc-agent-identity";
+import type { AttachmentDataInput } from "./ipc-attachments";
 import type { BrowserTabProfile } from "./ipc-browser-profiles";
 import { isDynamicRecord, isString } from "./runtime-values";
 
@@ -447,7 +448,8 @@ export type BrowserLiveViewInput =
   | { type: "paste"; text: string }
   | { type: "copy" }
   | { type: "cut"; text: string }
-  | { type: "dialog"; id: string; accept: boolean };
+  | { type: "dialog"; id: string; accept: boolean }
+  | { type: "files"; id: string; attachmentIds: string[] };
 
 export const BROWSER_LIVE_VIEW_MAX_PASTE_TEXT = 100_000;
 
@@ -456,7 +458,19 @@ export type BrowserLiveViewEvent =
   | { type: "stopped"; tabId: string; reason: string }
   | { type: "copied"; tabId: string; text: string }
   | { type: "copyTooLarge"; tabId: string }
-  | { type: "dialog"; tabId: string; dialog: BrowserLiveViewDialog | null };
+  | { type: "dialog"; tabId: string; dialog: BrowserLiveViewDialog | null }
+  | { type: "fileChooser"; tabId: string; chooser: BrowserLiveViewFileChooser | null; failed: boolean };
+
+export interface BrowserLiveViewFileChooser {
+  id: string;
+  multiple: boolean;
+  accept: string;
+}
+
+export interface BrowserLiveViewFilesInput {
+  id: string;
+  files: AttachmentDataInput[];
+}
 
 export interface BrowserLiveViewDialog {
   id: string;

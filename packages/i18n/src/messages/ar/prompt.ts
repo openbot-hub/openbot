@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "إجابة خاصة",
   "prompt.question.copyUnsent": "نسخ الإجابة غير المرسلة",
   "prompt.question.next": "التالي",
-  "prompt.question.cancel": "إلغاء الأسئلة",
   "prompt.question.privatePlaceholder": "أدخل إجابة خاصة",
   "prompt.question.customAnswerFor": "إجابة مخصصة لـ: {question}",
   "prompt.question.skip": "تخطٍّ",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "سيتابع الوكيل عندما يحتاج إلى قرار آخر.",
   "prompt.approval.answerFailed": "تعذّرت الإجابة عن طلب الموافقة هذا. حاول مرة أخرى.",
   "prompt.approval.grantFailed": "تعذّر حفظ الموافقة الدائمة. حاول مرة أخرى.",
-  "prompt.approval.label": "موافقة الوكيل",
   "prompt.approval.files": "الملفات",
   "prompt.approval.agentWorkspace": "مساحة عمل الوكيل",
   "prompt.approval.allow": "سماح",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "الوصول إلى الشبكة",
   "prompt.approval.read": "قراءة {path}",
   "prompt.approval.write": "كتابة {path}",
-  "prompt.browser.title.complete": "اكتملت الخطوة على {host}",
-  "prompt.browser.title.cancelled": "أُلغيت الخطوة على {host}",
   "prompt.browser.title.pending": "أكمل الخطوة على {host}",
   "prompt.browser.cancelled": "أُلغي",
   "prompt.browser.reload":
@@ -68,7 +64,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "لا يقبل {host} تسجيل الدخول من الخادم. افتح هذه المحادثة في تطبيق OpenBot لسطح المكتب على حاسوبك، وسجّل الدخول هناك. بعد ذلك يتابع {name}.",
   "prompt.browser.signInBlocked.cancelledBody": "أُلغي تسجيل الدخول.",
-  "prompt.browser.signInBlocked.waiting": "جارٍ انتظار تسجيل الدخول",
   "prompt.browser.signInBlocked.waitingButton": "جارٍ انتظار تسجيل الدخول…",
   "prompt.browser.signInBlocked.page": "{host} على {server}",
   "prompt.inputRequiredAnnouncement": "مطلوب إدخال. {question}",

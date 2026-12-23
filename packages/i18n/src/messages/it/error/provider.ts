@@ -156,6 +156,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Il nome di un'intestazione è troppo lungo.",
   "error.provider.headerNameDuplicate": "Due intestazioni hanno lo stesso nome.",
   "error.provider.headerValueInvalid": "Il valore di un'intestazione manca o è troppo lungo.",
+  "error.provider.headerValueCharacter": "Il valore di un'intestazione contiene un carattere non consentito da HTTP.",
   "error.provider.headerValueMissing": "Inserisci un valore per l'header {name}.",
   "error.provider.apiKeyTooLong": "La chiave API ha una lunghezza eccessiva.",
   "error.provider.localOnly": "Puoi modificare i provider solo sul computer su cui girano gli agenti.",
@@ -369,6 +370,8 @@ export const messages = {
     "Grok non si è avviato perché l'impostazione allowed_models nella sua configurazione non include il suo modello predefinito. Aggiungi il modello predefinito ad allowed_models, oppure rimuovi allowed_models, poi riprova.",
   "error.provider.opencodeNoAnswer":
     "Il modello OpenCode ha terminato il turno senza risposta. Riprova o scegli un altro modello.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "Il subagente è terminato senza risposta. Chiedi all'agente di eseguirlo di nuovo.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Il modello OpenCode ha terminato il turno dopo il ragionamento, senza risposta. Riprova o scegli un altro modello.",
   "error.provider.opencodeToolCallsAsText":
@@ -605,6 +608,8 @@ export const messages = {
     "Questa chat è diventata troppo grande da inviare al modello. Spesso la causa sono le immagini nella chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova.",
   "error.provider.opencodeSessionRejected":
     "OpenCode ha rifiutato la richiesta senza indicarne la causa. Può succedere in una chat lunga o dopo un cambio di modello. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello o un impegno minore.",
+  "error.provider.opencodeRequestRefused":
+    "Il provider del modello ha rifiutato questa chat. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Se l’errore compare di nuovo, invia il messaggio in un nuovo thread oppure scegli un altro modello.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Il modello ha rifiutato il contenuto di questa chat senza indicarne la causa. Può dipendere da un file nella chat, come un PDF o un’immagine. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Invia di nuovo il messaggio senza il file, oppure scegli un altro modello.",
   "error.provider.opencodeImageRequestCancelled":

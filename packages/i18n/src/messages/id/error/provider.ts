@@ -152,6 +152,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Nama header terlalu panjang.",
   "error.provider.headerNameDuplicate": "Dua header memiliki nama yang sama.",
   "error.provider.headerValueInvalid": "Nilai header tidak ada atau terlalu panjang.",
+  "error.provider.headerValueCharacter": "Nilai header berisi karakter yang tidak diizinkan HTTP.",
   "error.provider.headerValueMissing": "Header {name} memerlukan nilai.",
   "error.provider.apiKeyTooLong": "Kunci API terlalu panjang.",
   "error.provider.localOnly": "Penyedia hanya dapat diubah di komputer yang menjalankan agen.",
@@ -358,6 +359,7 @@ export const messages = {
     "Grok gagal dimulai karena pengaturan allowed_models dalam konfigurasinya tidak mencakup model bawaan. Tambahkan model bawaan ke allowed_models atau hapus allowed_models, lalu coba lagi.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode mengakhiri giliran tanpa jawaban. Coba lagi atau pilih model lain.",
+  "error.provider.opencodeSubagentNoAnswer": "Subagen berakhir tanpa jawaban. Minta agen untuk menjalankannya lagi.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Model OpenCode mengakhiri giliran setelah menalar tanpa memberikan jawaban. Coba lagi atau pilih model lain.",
   "error.provider.opencodeToolCallsAsText":
@@ -595,6 +597,8 @@ export const messages = {
     "Ukuran obrolan ini terlalu besar untuk dikirim ke model. Penyebabnya sering kali gambar di obrolan. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.opencodeSessionRejected":
     "OpenCode menolak permintaan tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang atau setelah pergantian model. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain atau tingkat upaya lebih rendah.",
+  "error.provider.opencodeRequestRefused":
+    "Penyedia model menolak obrolan ini. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Jika kesalahan ini muncul lagi, kirim pesan di utas baru atau pilih model lain.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Model menolak isi obrolan ini tanpa memberikan alasan. Penyebabnya mungkin file dalam obrolan, seperti PDF atau gambar. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model lain.",
   "error.provider.opencodeImageRequestCancelled":

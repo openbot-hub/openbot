@@ -237,6 +237,7 @@ function filesVersion(paths: readonly string[]): string {
 
 interface WatchedModelFiles {
   readonly paths: readonly string[];
+  readonly signIns: () => string;
   seen: string;
   readWhileRunning?: string | undefined;
   pending?: string;
@@ -258,6 +259,9 @@ const readFilesVersion = (paths: readonly string[]) =>
       Effect.catch((cause) => Effect.succeed(missingEntry(cause) ? "missing" : "unreadable")),
     ),
   ).pipe(Effect.map((versions) => versions.join("|")));
+
+const readModelFilesVersion = (files: WatchedModelFiles) =>
+  readFilesVersion(files.paths).pipe(Effect.map((version) => `${version}|${files.signIns()}`));
 
 function fromAnotherDevice(provider: AgentProvider, atHost: boolean): boolean {
   return !(atHost && provider === "antigravity" && process.platform === "win32");
@@ -1270,6 +1274,14 @@ export class ProviderRuntime implements ProviderPort {
     return yield* this.#refreshModelCatalog().pipe(Effect.tap(() => Effect.sync(() => this.#setStatus({}))));
   }).bind(this);
 
+  readonly listModelsBeforeFirstRefresh = Effect.fn("ProviderRuntime.listModelsBeforeFirstRefresh")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.listModels().some((model) => model.provider === provider)) return;
+    if (yield* this.#modelCatalog.relist(provider, { quiet: true })) this.#setStatus({});
+  }).bind(this);
+
   createProfileClient(provider: AgentProvider, accountId?: string): AgentClient {
     return this.#sideClient(provider, accountId, "profile");
   }
@@ -1901,8 +1913,9 @@ export class ProviderRuntime implements ProviderPort {
     files: WatchedModelFiles,
   ) {
     const cli = this.#cli.get(provider);
-    if (!cli || this.#relisting.has(provider) || !this.#canReadModelFiles(provider)) return;
-    const version = yield* readFilesVersion(files.paths);
+    if (!cli || this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider))
+      return;
+    const version = yield* readModelFilesVersion(files);
     const stable = files.pending === version;
     files.pending = version;
     if (!stable || version === files.seen || version.split("|").includes("unreadable")) return;
@@ -1922,11 +1935,12 @@ export class ProviderRuntime implements ProviderPort {
   });
 
   #watchModelFiles(provider: AgentProvider): void {
-    const paths = requireProviderDriver(provider).modelFiles?.({
-      ...process.env,
-      ...this.#credentials.agentEnvironment?.(),
-    });
-    if (paths) this.#modelFiles.set(provider, { paths, seen: filesVersion(paths) });
+    const driver = requireProviderDriver(provider);
+    const environment = { ...process.env, ...this.#credentials.agentEnvironment?.() };
+    const paths = driver.modelFiles?.(environment);
+    if (!paths) return;
+    const signIns = driver.storedSignIns?.(environment) ?? (() => "");
+    this.#modelFiles.set(provider, { paths, signIns, seen: `${filesVersion(paths)}|${signIns()}` });
   }
 
   #canReadModelFiles(provider: AgentProvider): boolean {
@@ -1985,7 +1999,7 @@ export class ProviderRuntime implements ProviderPort {
     const isCurrent = () =>
       Effect.gen({ self: this }, function* () {
         return (
-          (yield* readFilesVersion(files.paths)) === version &&
+          (yield* readModelFilesVersion(files)) === version &&
           this.#modelFiles.get(provider) === files &&
           this.#clients.get(provider) === live &&
           this.#cli.get(provider) === cli &&

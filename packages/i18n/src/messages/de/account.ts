@@ -74,6 +74,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot kann den Kontodienst gerade nicht erreichen.",
   "account.login.signInDescription":
     "Melde dich mit deiner E-Mail an oder erstelle ein Konto. Wir senden dir einen Einmalcode.",
+  "account.login.emailStepDescription": "Melde dich mit deiner E-Mail an oder erstelle ein Konto.",
   "account.login.keyringChangedDescription":
     "Der Schlüsselbund des Systems hat deine letzte Anmeldung verloren. OpenBot speichert Anmeldungen jetzt in einer eigenen Datei auf diesem Computer. Melde dich noch einmal an.",
   "account.login.codeAccepted": "Dein Code wurde akzeptiert.",
@@ -110,7 +111,6 @@ export const messages = {
   "account.login.resendFailed": "Beim Senden eines neuen Codes ist ein Fehler aufgetreten. Versuche es erneut.",
   "account.login.stillUnreachable": "OpenBot kann den Kontodienst weiterhin nicht erreichen.",
   "account.login.resetFailed": "OpenBot konnte die Anmeldung nicht neu starten. Versuche es erneut.",
-  "account.login.codeHint": "Gib alle 8 Zeichen ein, um fortzufahren.",
   "account.login.verified": "Bestätigt. OpenBot wird geöffnet…",
   "account.login.developmentCode": "Entwicklungscode: {code}",
   "account.login.sendNewCode": "Neuen Code senden",

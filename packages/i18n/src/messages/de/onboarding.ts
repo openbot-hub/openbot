@@ -134,8 +134,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Name (optional)",
   "onboarding.chat.greet": "Schön, dich kennenzulernen, {name}!",
   "onboarding.history.privacy":
-    "Ich kann dein Abo nutzen. Ich sehe mir auch deine letzten Chats auf diesem Computer an, um KI-Helfer vorzuschlagen. Sie bleiben hier.",
+    "Ich kann dein Abo nutzen. Seine KI liest auch deine letzten Chats von diesem Computer, um KI-Helfer für dich zu erstellen. Sonst bekommt sie niemand.",
   "onboarding.history.question": "Wen soll ich in dein Team aufnehmen?",
+  "onboarding.history.preparing": "Ich stelle dein Team zusammen …",
   "onboarding.history.found":
     "Ich habe sie anhand deiner letzten Chats in {provider} ausgewählt. Jeder Agent ist ein KI-Helfer für eine Art von Aufgabe.",
   "onboarding.history.mixed": "Ich habe sie anhand deiner letzten Chats in {provider} und deines Ziels ausgewählt.",

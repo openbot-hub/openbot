@@ -393,6 +393,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Perlu dimulai ulang",
   "settings.notch.xwayland.description":
     "Di Wayland, OpenBot harus menggunakan XWayland agar Dynamic Island tampil di atas aplikasi lain. Sebelum itu, Dynamic Island tidak muncul.",
+  "settings.notch.xwayland.unsupportedTitle": "Tidak tampil di desktop ini",
   "settings.notch.xwayland.unsupported":
     "Di desktop Wayland ini, Dynamic Island tidak dapat tampil di atas aplikasi lain.",
   "settings.notch.xwayland.restart": "Mulai ulang",

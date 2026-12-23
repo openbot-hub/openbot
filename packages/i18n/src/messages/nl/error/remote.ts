@@ -233,6 +233,8 @@ export const messages = {
   "error.remote.hostRefused": "De host heeft het verzoek geweigerd ({status}).",
   "error.remote.formUnavailable": "Dit formulier is niet meer beschikbaar.",
   "error.remote.hostedServerRemoval": "Gebruik Facturering om een gehoste server te verwijderen.",
+  "error.remote.hostInUseElsewhere":
+    "Een andere kopie van OpenBot gebruikt deze server nu. Sluit OpenBot op de andere computer of probeer het over 10 minuten opnieuw.",
   "error.remote.hostRemoved": "De eigenaar heeft deze server uit het account verwijderd.",
   "error.remote.ownerTransferSelf": "Deze server is al van jou. Voer het e-mailadres van de nieuwe eigenaar in.",
   "error.remote.ownerTransferHosted": "Een server die OpenBot host, kan niet van eigenaar wisselen.",

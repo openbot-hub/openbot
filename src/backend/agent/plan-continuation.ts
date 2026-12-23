@@ -187,6 +187,49 @@ function nextStepTiming(answer: string | undefined): "now" | "unclear" | null {
   return STATES_WORK.test(plain) || DOES_WORK_NOW.test(plain) ? "now" : null;
 }
 
+const STARTS_WITH_ANNOUNCEMENT = new RegExp(
+  String.raw`^(?:(?:ok(?:ay)?|now|next|first|then|so|and|agora|então|primeiro|em\s+seguida)[,:]?\s+)*(?:let\s+me|i['’]ll|i\s+will|i['’]m|i\s+am|(?:eu\s+)?(?:vou|irei|estou|tô)|deix[ae](?:-me|\s+eu)|${WORK_GERUND}|${PT_WORK_GERUND})(?!\p{L})`,
+  "iu",
+);
+const RESTATES_REQUEST =
+  /^(?:(?:so|ok(?:ay)?|now)[,:]?\s+)*(?:the\s+user|[oa]\s+usuári[oa])\s+(?:(?:now|also|just|only|agora|também|só)\s+)?(?:says?|said|asks?|asked|wants?|wanted|would\s+like|requests?|requested|diz|disse|pede|pediu|quer|queria)(?!\p{L})/iu;
+const QUOTED_REQUEST = /(\s(?:says?|said|asks?|asked|diz|disse|pede|pediu))[,:]?\s*["“][^"“”\n]*["”]/giu;
+const ACKNOWLEDGES =
+  /^(?:ok(?:ay)?|sure|got it|great|good|alright|perfect|understood|now|next|first|then|so|certo|beleza|entendi|agora|então|primeiro)$/iu;
+const CLAUSE_BREAK = /[,:;()–—]|\s-\s|\s(?:but|because|since|although|however|while|mas|porque|pois|embora)\s/iu;
+const SECOND_FACT = new RegExp(
+  String.raw`\s(?:and|or|which|who|that|e|ou|que)\s|(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão|foi|foram|tem|têm)(?![\p{L}'’])`,
+  "iu",
+);
+const JOINED_FACT = new RegExp(
+  String.raw`\s(?:and|e)\s.*(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão)(?![\p{L}'’])`,
+  "iu",
+);
+
+function announcesStep(clause: string): boolean {
+  return STARTS_WITH_ANNOUNCEMENT.test(clause) && !JOINED_FACT.test(clause) && nextStepTiming(clause) === "now";
+}
+
+export function onlyAnnouncesNextStep(answer: string): boolean {
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
+  const clauses = answer
+    .replace(QUOTED_REQUEST, "$1")
+    .replace(/[*_`>#]/g, "")
+    .split(/(?<=[.!?…])\s+|\n+/u)
+    .flatMap((sentence) => sentence.replace(/[.!…:]+\s*$/u, "").split(CLAUSE_BREAK))
+    .map((clause) => clause.trim())
+    .filter((clause) => clause.length > 0);
+  return (
+    clauses.some(announcesStep) &&
+    clauses.every(
+      (clause) =>
+        ACKNOWLEDGES.test(clause) ||
+        (RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""))) ||
+        announcesStep(clause),
+    )
+  );
+}
+
 const PROMISES_WORK =
   /(?:^|[^\p{L}'’])(?<!(?:^|[^\p{L}])(?:não|nao|nunca)\s+)(?:i['’]ll|i\s+will|let\s+me|i['’]m\s+going\s+to|i\s+am\s+going\s+to|(?:eu\s+)?vou|(?:eu\s+)?irei|deix[ae](?:-me|\s+eu))\s+(?!(?:not|never|know|wait|hold|pause|stop|be\s+here|aguardar|esperar|ficar\s+(?:aguardando|esperando|no\s+aguardo))(?!\p{L}))\p{L}/iu;
 
@@ -319,6 +362,7 @@ interface Chain {
   origin?: string | undefined;
   briefedThread?: true;
   replaces?: StepContinuationKind;
+  answerHidden?: true;
 }
 
 function laneKey(agentId: string, taskId: string | null): string {
@@ -665,13 +709,19 @@ export class PlanContinuation {
       return null;
     }
     const briefed = chain.briefedThread === true;
+    const answerShown = chain.answerHidden !== true;
     if (chain.kind === "compaction") return compactionContinuationPrompt(briefed);
     if (chain.kind === "providerExit") return providerExitContinuationPrompt();
     if (chain.kind === "finishCheck" && chain.gap !== null)
-      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, chain.answer.length > 0);
+      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, answerShown && chain.answer.length > 0);
     return chain.kind === "plan" && chain.plan
-      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed)
-      : nextStepContinuationPrompt(chain.shown, briefed);
+      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed, answerShown)
+      : nextStepContinuationPrompt(chain.shown, briefed, answerShown);
+  }
+
+  hideAnswer(agentId: string, taskId: string | null): void {
+    const chain = this.#chains.get(laneKey(agentId, taskId));
+    if (chain) chain.answerHidden = true;
   }
 
   mayEndEmpty(agentId: string, taskId: string | null): boolean {

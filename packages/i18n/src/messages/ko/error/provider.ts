@@ -148,6 +148,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "헤더 이름이 너무 길어요.",
   "error.provider.headerNameDuplicate": "헤더 두 개의 이름이 같아요.",
   "error.provider.headerValueInvalid": "헤더 값이 없거나 너무 길어요.",
+  "error.provider.headerValueCharacter": "헤더 값에 HTTP에서 허용하지 않는 문자가 있어요.",
   "error.provider.headerValueMissing": "헤더 {name}의 값을 입력하세요.",
   "error.provider.apiKeyTooLong": "API 키가 너무 길어요.",
   "error.provider.localOnly": "제공자는 에이전트를 실행하는 컴퓨터에서만 변경할 수 있어요.",
@@ -354,6 +355,8 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 설정의 allowed_models에 기본 모델이 없어서 Grok이 시작되지 않았습니다. 기본 모델을 allowed_models에 추가하거나 allowed_models를 삭제한 다음 다시 시도하세요.",
   "error.provider.opencodeNoAnswer": "OpenCode 모델이 답변 없이 턴을 끝냈어요. 다시 시도하거나 다른 모델을 선택하세요.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "하위 에이전트가 답변 없이 끝났어요. 에이전트에게 다시 실행해 달라고 요청하세요.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode 모델이 추론만 하고 답변 없이 턴을 끝냈어요. 다시 시도하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeToolCallsAsText":
@@ -588,6 +591,8 @@ export const messages = {
     "이 채팅이 너무 커져서 모델에 보낼 수 없습니다. 채팅의 이미지가 원인인 경우가 많습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.opencodeSessionRejected":
     "OpenCode가 원인을 알리지 않고 요청을 거부했어요. 긴 채팅이나 모델 변경 후에 발생할 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델이나 낮은 강도를 선택하세요.",
+  "error.provider.opencodeRequestRefused":
+    "모델 제공자가 이 채팅을 거부했어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 이 오류가 다시 표시되면 새 스레드에서 메시지를 보내거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.opencodeInputRefused":
     "모델이 원인을 알리지 않고 이 채팅의 내용을 거부했어요. PDF나 이미지 같은 채팅 속 파일 때문일 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 파일 없이 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.provider.opencodeImageRequestCancelled":

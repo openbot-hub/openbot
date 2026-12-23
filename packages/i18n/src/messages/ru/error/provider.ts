@@ -148,6 +148,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Имя заголовка чрезмерно длинное.",
   "error.provider.headerNameDuplicate": "У двух заголовков одинаковые имена.",
   "error.provider.headerValueInvalid": "Значение заголовка не задано или чрезмерно длинное.",
+  "error.provider.headerValueCharacter": "Значение заголовка содержит символ, который HTTP не допускает.",
   "error.provider.headerValueMissing": "Введите значение заголовка {name}.",
   "error.provider.apiKeyTooLong": "Ключ API слишком длинный.",
   "error.provider.localOnly": "Провайдеров можно менять только на компьютере, на котором работают агенты.",
@@ -351,6 +352,8 @@ export const messages = {
     "Grok не запустился, потому что параметр allowed_models в его настройках не включает его модель по умолчанию. Добавьте модель по умолчанию в allowed_models или удалите allowed_models, затем повторите попытку.",
   "error.provider.opencodeNoAnswer":
     "Модель OpenCode завершила ход без ответа. Повторите попытку или выберите другую модель.",
+  "error.provider.opencodeSubagentNoAnswer":
+    "Субагент завершил работу без ответа. Попросите агента запустить его снова.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "Модель OpenCode завершила ход после рассуждения, без ответа. Повторите попытку или выберите другую модель.",
   "error.provider.opencodeToolCallsAsText":
@@ -585,6 +588,8 @@ export const messages = {
     "Этот чат стал слишком большим, чтобы отправить его модели. Часто причина — изображения в чате. OpenBot начал новый сеанс {provider} с историей чата. Попробуйте снова.",
   "error.provider.opencodeSessionRejected":
     "OpenCode отклонил запрос и не указал причину. Это может произойти в длинном чате или после смены модели. OpenBot начал новый сеанс OpenCode с историей чата. Повторите попытку. Если ошибка не исчезнет, выберите другую модель или меньший уровень усилий.",
+  "error.provider.opencodeRequestRefused":
+    "Поставщик модели отклонил этот чат. OpenBot начал новый сеанс OpenCode с историей чата. Если эта ошибка появится снова, отправьте сообщение в новой ветке или выберите другую модель.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Модель отклонила содержимое этого чата и не указала причину. Причиной может быть файл в чате, например PDF или изображение. OpenBot начал новый сеанс OpenCode с историей чата. Отправьте сообщение ещё раз без файла или выберите другую модель.",
   "error.provider.opencodeImageRequestCancelled":

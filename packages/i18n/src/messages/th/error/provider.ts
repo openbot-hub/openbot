@@ -135,6 +135,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "ชื่อเฮดเดอร์ยาวเกินไป",
   "error.provider.headerNameDuplicate": "มีสองเฮดเดอร์ที่ใช้ชื่อเดียวกัน",
   "error.provider.headerValueInvalid": "ค่าเฮดเดอร์หายไปหรือยาวเกินไป",
+  "error.provider.headerValueCharacter": "ค่าเฮดเดอร์มีอักขระที่ HTTP ไม่อนุญาต",
   "error.provider.headerValueMissing": "เฮดเดอร์ {name} ต้องมีค่า",
   "error.provider.apiKeyTooLong": "API key ยาวเกินไป",
   "error.provider.localOnly": "เปลี่ยนผู้ให้บริการได้เฉพาะบนคอมพิวเตอร์ที่รันเอเจนต์เท่านั้น",
@@ -320,6 +321,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok ไม่เริ่มทำงานเพราะการตั้งค่า allowed_models ในการกำหนดค่าไม่มีโมเดลเริ่มต้น เพิ่มโมเดลเริ่มต้นใน allowed_models หรือนำ allowed_models ออก แล้วลองอีกครั้ง",
   "error.provider.opencodeNoAnswer": "โมเดล OpenCode จบรอบโดยไม่มีคำตอบ ลองอีกครั้ง หรือเลือกโมเดลอื่น",
+  "error.provider.opencodeSubagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ ขอให้เอเจนต์เรียกใช้อีกครั้ง",
   "error.provider.opencodeReasoningWithoutAnswer":
     "โมเดล OpenCode จบรอบหลังจากใช้เหตุผลโดยไม่มีคำตอบ ลองอีกครั้ง หรือเลือกโมเดลอื่น",
   "error.provider.opencodeToolCallsAsText": "โมเดล OpenCode เขียนการกระทำเป็นข้อความและไม่ได้ทำจริง ลองอีกครั้ง หรือเลือกโมเดลอื่น",
@@ -533,6 +535,8 @@ export const messages = {
     "แชทนี้ใหญ่เกินกว่าจะส่งไปยังโมเดล รูปภาพในแชทมักเป็นสาเหตุ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.opencodeSessionRejected":
     "OpenCode ปฏิเสธคำขอโดยไม่บอกสาเหตุ อาจเกิดขึ้นในแชทยาวหรือหลังเปลี่ยนโมเดล OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่นหรือระดับที่ต่ำลง",
+  "error.provider.opencodeRequestRefused":
+    "ผู้ให้บริการโมเดลปฏิเสธแชทนี้ OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชทแล้ว หากข้อผิดพลาดนี้แสดงอีก ให้ส่งข้อความในเธรดใหม่ หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeInputRefused":
     "โมเดลปฏิเสธเนื้อหาของแชทนี้โดยไม่บอกสาเหตุ ไฟล์ในแชท เช่น PDF หรือรูปภาพ อาจเป็นสาเหตุ OpenBot เริ่มเซสชัน OpenCode ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้งโดยไม่มีไฟล์ หรือเลือกโมเดลอื่น",
   "error.provider.opencodeImageRequestCancelled":

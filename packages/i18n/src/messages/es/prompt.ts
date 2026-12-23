@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Respuesta privada",
   "prompt.question.copyUnsent": "Copiar respuesta no enviada",
   "prompt.question.next": "Siguiente",
-  "prompt.question.cancel": "Cancelar preguntas",
   "prompt.question.privatePlaceholder": "Introduce una respuesta privada",
   "prompt.question.customAnswerFor": "Respuesta personalizada para: {question}",
   "prompt.question.skip": "Omitir",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "El agente continuará cuando necesite otra decisión.",
   "prompt.approval.answerFailed": "No se pudo responder a esta solicitud de aprobación. Vuelve a intentarlo.",
   "prompt.approval.grantFailed": "No se pudo guardar la aprobación permanente. Vuelve a intentarlo.",
-  "prompt.approval.label": "Aprobación del agente",
   "prompt.approval.files": "Archivos",
   "prompt.approval.agentWorkspace": "Espacio de trabajo del agente",
   "prompt.approval.allow": "Permitir",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Acceso a la red",
   "prompt.approval.read": "Leer {path}",
   "prompt.approval.write": "Escribir en {path}",
-  "prompt.browser.title.complete": "Paso completado en {host}",
-  "prompt.browser.title.cancelled": "Paso cancelado en {host}",
   "prompt.browser.title.pending": "Completa el paso en {host}",
   "prompt.browser.cancelled": "Cancelado",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} no acepta un inicio de sesión desde el servidor. Abre este chat en la aplicación de escritorio de OpenBot en tu ordenador e inicia sesión allí. Después, {name} continúa.",
   "prompt.browser.signInBlocked.cancelledBody": "El inicio de sesión se canceló.",
-  "prompt.browser.signInBlocked.waiting": "Esperando el inicio de sesión",
   "prompt.browser.signInBlocked.waitingButton": "Esperando el inicio de sesión…",
   "prompt.browser.signInBlocked.page": "{host} en {server}",
   "prompt.inputRequiredAnnouncement": "Se necesita tu respuesta. {question}",

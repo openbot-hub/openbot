@@ -325,6 +325,7 @@ export const queryKeys = {
   ],
   serverTasks: (scope: QueryScope, serverId: string) => ["server-tasks", ...scope, serverId],
   assistance: (scope: QueryScope, serverId: string) => ["proactive-assistance", ...scope, serverId],
+  followUpControls: (scope: QueryScope, serverId: string) => ["follow-up-controls", ...scope, serverId],
   followUps: (scope: QueryScope, serverId: string) => ["follow-ups", ...scope, serverId],
   followUpServer: (scope: QueryScope, serverId: string) => ["follow-ups-server", ...scope, serverId],
   followUpsReady: (scope: QueryScope, serverId: string) => ["follow-ups-ready", ...scope, serverId],
