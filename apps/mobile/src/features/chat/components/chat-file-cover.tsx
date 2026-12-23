@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { type AnimatedRef, useAnimatedRef } from "react-native-reanimated";
 import { useText } from "@/shared/lib/text";
+import { END_X } from "@/shared/lib/text-direction";
 import { Download, Play, RotateCw, X } from "@/shared/ui/icons";
 import { FILL } from "../model/attachment-frame";
 import { playbackTime } from "../model/playback-time";
@@ -44,7 +45,8 @@ export function touchesFileControl(attachment: AttachmentSummary, point: CardPoi
     return Math.abs(point.x - point.width / 2) <= reach && Math.abs(point.y - height / 2) <= reach;
   }
   const reach = CHIP_INSET + CHIP + TOUCH_SLOP;
-  return point.x >= point.width - reach && point.y <= reach;
+  const fromEnd = END_X === 1 ? point.width - point.x : point.x;
+  return fromEnd <= reach && point.y <= reach;
 }
 
 export function useFileCover(
@@ -135,7 +137,7 @@ export function FileCover({
       </Typography.Paragraph>
       <Typography.Paragraph
         type="body-xs"
-        numberOfLines={1}
+        numberOfLines={transfer.state === "stopped" ? 2 : 1}
         className={pictured ? "text-white/85" : "text-muted"}
         style={TABULAR}
       >

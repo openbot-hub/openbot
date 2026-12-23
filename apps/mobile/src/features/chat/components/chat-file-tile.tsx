@@ -5,6 +5,7 @@ import { useText } from "@/shared/lib/text";
 import { FILL } from "../model/attachment-frame";
 import type { GalleryTile } from "../model/image-gallery-layout";
 import { FileCover, type PlayedVideo, useFileCover } from "./chat-file-cover";
+import { fileTransferLabel } from "./use-file-transfer";
 
 const PAGE_SHARE = 0.5;
 
@@ -25,12 +26,11 @@ export function ChatFileTile({
   hiddenSource: SharedValue<boolean>;
   onPlay: (video: PlayedVideo) => void;
 }) {
-  const { t } = useText();
+  const text = useText();
   const cover = useFileCover(serverId, attachment, { automatic: true, onPlay });
-  const { state, video, progress } = cover.transfer;
+  const { state, progress } = cover.transfer;
   const played = playedId === attachment.id;
   const hiddenStyle = useAnimatedStyle(() => ({ opacity: played && hiddenSource.get() ? 0 : 1 }), [played]);
-  const { name } = attachment;
   return (
     <Animated.View
       style={[
@@ -41,7 +41,9 @@ export function ChatFileTile({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          video ? t("mobile.chat.video.play", { name }) : t("mobile.chat.attachment.preview", { name })
+          state === "loading"
+            ? text.t("mobile.chat.video.loading", { name: attachment.name })
+            : fileTransferLabel(attachment, cover.transfer, text)
         }
         accessibilityState={{ disabled: state === "desktop", busy: state === "loading" }}
         accessibilityValue={state === "loading" ? { min: 0, max: 100, now: Math.round(progress * 100) } : undefined}

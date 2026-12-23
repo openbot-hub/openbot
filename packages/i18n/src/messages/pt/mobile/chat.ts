@@ -459,6 +459,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { one: "{count} arquivo", other: "{count} arquivos" },
   "mobile.chat.fileGallery.options": "Opções de arquivos",
   "mobile.chat.fileGallery.downloadAll": "Baixar tudo",
+  "mobile.chat.fileGallery.download": "Baixar {name}",
   "mobile.chat.fileGallery.stopped": "Parado · Toque para tentar de novo",
   "mobile.chat.fileGallery.cancelDownload": "Cancelar o download de {name}",
   "mobile.chat.video.play": "Reproduzir {name}",

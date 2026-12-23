@@ -462,6 +462,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { other: "{count}件のファイル" },
   "mobile.chat.fileGallery.options": "ファイルのオプション",
   "mobile.chat.fileGallery.downloadAll": "すべてダウンロード",
+  "mobile.chat.fileGallery.download": "{name}をダウンロード",
   "mobile.chat.fileGallery.stopped": "停止しました · タップして再試行",
   "mobile.chat.fileGallery.cancelDownload": "{name}のダウンロードをキャンセル",
   "mobile.chat.video.play": "{name} を再生",

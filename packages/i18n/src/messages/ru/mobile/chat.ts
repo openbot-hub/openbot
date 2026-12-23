@@ -538,6 +538,7 @@ export const messages = {
   },
   "mobile.chat.fileGallery.options": "Параметры файлов",
   "mobile.chat.fileGallery.downloadAll": "Скачать все",
+  "mobile.chat.fileGallery.download": "Скачать {name}",
   "mobile.chat.fileGallery.stopped": "Остановлено · Нажмите, чтобы повторить",
   "mobile.chat.fileGallery.cancelDownload": "Отменить загрузку {name}",
   "mobile.chat.video.play": "Воспроизвести: {name}",

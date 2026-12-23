@@ -487,6 +487,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { other: "{count} file" },
   "mobile.chat.fileGallery.options": "Opsi file",
   "mobile.chat.fileGallery.downloadAll": "Unduh semua",
+  "mobile.chat.fileGallery.download": "Unduh {name}",
   "mobile.chat.fileGallery.stopped": "Berhenti · Ketuk untuk coba lagi",
   "mobile.chat.fileGallery.cancelDownload": "Batalkan unduhan {name}",
   "mobile.chat.video.play": "Putar {name}",

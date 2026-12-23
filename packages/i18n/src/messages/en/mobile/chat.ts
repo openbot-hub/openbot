@@ -483,6 +483,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.fileGallery.count": { one: "{count} file", other: "{count} files" },
   "mobile.chat.fileGallery.options": "File options",
   "mobile.chat.fileGallery.downloadAll": "Download all",
+  "mobile.chat.fileGallery.download": "Download {name}",
   "mobile.chat.fileGallery.stopped": "Stopped · Tap to retry",
   "mobile.chat.fileGallery.cancelDownload": "Cancel download of {name}",
   "mobile.chat.video.play": "Play {name}",

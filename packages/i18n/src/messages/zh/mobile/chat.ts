@@ -444,6 +444,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { other: "{count} 个文件" },
   "mobile.chat.fileGallery.options": "文件选项",
   "mobile.chat.fileGallery.downloadAll": "全部下载",
+  "mobile.chat.fileGallery.download": "下载 {name}",
   "mobile.chat.fileGallery.stopped": "已停止 · 点按重试",
   "mobile.chat.fileGallery.cancelDownload": "取消下载 {name}",
   "mobile.chat.video.play": "播放视频 {name}",

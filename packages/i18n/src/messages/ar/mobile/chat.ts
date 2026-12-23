@@ -559,6 +559,7 @@ export const messages = {
   },
   "mobile.chat.fileGallery.options": "خيارات الملفات",
   "mobile.chat.fileGallery.downloadAll": "تنزيل الكل",
+  "mobile.chat.fileGallery.download": "تنزيل {name}",
   "mobile.chat.fileGallery.stopped": "توقّف · اضغط لإعادة المحاولة",
   "mobile.chat.fileGallery.cancelDownload": "إلغاء تنزيل {name}",
   "mobile.chat.video.play": "تشغيل {name}",

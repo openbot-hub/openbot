@@ -222,14 +222,22 @@ export function createRemoteFileReceiver<E, R>(
     stop: (requestId: string, error: Error) => void,
   ) {
     const stopped = new Error(sourceText("error.remote.downloadStopped"));
-    for (const [id, entry] of downloads) {
-      if (entry.complete || entry.target?.ref !== ref) continue;
+    const requested = [...allowances].filter((allowance) => allowance.target?.ref === ref);
+    const untargeted = [...downloads].filter(
+      ([, entry]) =>
+        !entry.complete &&
+        !entry.target &&
+        entry.requestId === undefined &&
+        requested.some(({ maxBytes, mimeType }) => entry.size === maxBytes && entry.mimeType === mimeType),
+    );
+    const running = [...downloads].filter(([, entry]) => !entry.complete && entry.target?.ref === ref);
+    const matches = running.length === 0 && untargeted.length === 1 ? untargeted : running;
+    for (const [id] of matches) {
       rememberCancelled(id);
       fail(id, stopped.message);
-      yield* cancelInactive(id).pipe(Effect.catch(() => Effect.void));
+      yield* cancelInactive(id).pipe(Effect.catch(() => Effect.sync(() => cancelled.delete(id))));
     }
-    for (const allowance of allowances)
-      if (allowance.target?.ref === ref && allowance.requestId !== undefined) stop(allowance.requestId, stopped);
+    for (const { requestId } of requested) if (requestId !== undefined) stop(requestId, stopped);
   });
   const nativeFileDigest = (entry: Download): Effect.Effect<string | null, FileTransferError> => {
     if (!entry.native) return Effect.succeed(null);

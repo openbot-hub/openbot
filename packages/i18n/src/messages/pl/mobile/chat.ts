@@ -543,6 +543,7 @@ export const messages = {
   },
   "mobile.chat.fileGallery.options": "Opcje plików",
   "mobile.chat.fileGallery.downloadAll": "Pobierz wszystko",
+  "mobile.chat.fileGallery.download": "Pobierz {name}",
   "mobile.chat.fileGallery.stopped": "Zatrzymano · Dotknij, aby ponowić",
   "mobile.chat.fileGallery.cancelDownload": "Anuluj pobieranie {name}",
   "mobile.chat.video.play": "Odtwórz: {name}",

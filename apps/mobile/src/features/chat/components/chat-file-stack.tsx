@@ -10,7 +10,7 @@ import { storeImageGallery } from "../model/image-gallery-store";
 import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT } from "./chat-card-stack";
 import { chatVideo, FileCover, type PlayedVideo, touchesFileControl, useFileCover } from "./chat-file-cover";
 import { ChatStackCount } from "./chat-stack-count";
-import { isStackVideo, isUnsent } from "./use-file-transfer";
+import { type FileTransferState, fileTransferLabel, isStackVideo, isUnsent } from "./use-file-transfer";
 import { useListSettled } from "./use-list-settled";
 
 const PAGE_HEIGHT = 116;
@@ -43,7 +43,9 @@ export function ChatFileStack({
   serverId: string;
   alignment: "left" | "right";
 }) {
-  const { t, format } = useText();
+  const text = useText();
+  const { t, format } = text;
+  const [states, setStates] = useState<Readonly<Record<string, FileTransferState>>>({});
   const settled = useListSettled();
   const { played, play, hiddenSource, viewer } = useVideoPlayback(FRAME_RADIUS);
   const hiddenCard = useSharedValue<string | null>(null);
@@ -64,10 +66,9 @@ export function ChatFileStack({
         busy={uploads !== undefined}
         label={(slot) => {
           const attachment = attachments[slot];
-          const name = attachment?.name ?? "";
-          return attachment && isStackVideo(attachment)
-            ? t("mobile.chat.video.play", { name })
-            : t("mobile.chat.attachment.preview", { name });
+          if (!attachment) return "";
+          const state = states[attachment.id] ?? "ready";
+          return fileTransferLabel(attachment, { state, video: isStackVideo(attachment) }, text);
         }}
         hiddenSource={hiddenCard}
         onTap={(slot, point) => taps.current.get(slot)?.(point)}
@@ -84,6 +85,7 @@ export function ChatFileStack({
               upload={uploads?.[slot]}
               taps={taps.current}
               onPlay={play}
+              onState={(state) => setStates((current) => ({ ...current, [attachment.id]: state }))}
             />
           ) : null;
         }}
@@ -112,6 +114,7 @@ function FileCard({
   upload,
   taps,
   onPlay,
+  onState,
 }: {
   attachment: AttachmentSummary;
   serverId: string;
@@ -121,12 +124,17 @@ function FileCard({
   upload?: number;
   taps: Map<number, TapCard>;
   onPlay: (video: PlayedVideo) => void;
+  onState: (state: FileTransferState) => void;
 }) {
   const cover = useFileCover(serverId, attachment, { automatic: held && settled, upload, onPlay });
+  const { state } = cover.transfer;
+  const latestOnState = useRef(onState);
+  latestOnState.current = onState;
+  useEffect(() => latestOnState.current(state), [state]);
   useEffect(() => {
     taps.set(slot, (point) => {
       if (cover.transfer.state !== "loading") cover.open();
-      else if (point && touchesFileControl(attachment, point, STACK_CARD_HEIGHT)) cover.transfer.cancel();
+      else if (!point || touchesFileControl(attachment, point, STACK_CARD_HEIGHT)) cover.transfer.cancel();
     });
     return () => {
       taps.delete(slot);

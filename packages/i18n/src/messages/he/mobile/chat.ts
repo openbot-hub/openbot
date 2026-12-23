@@ -461,6 +461,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { one: "קובץ אחד", two: "שני קבצים", other: "{count} קבצים" },
   "mobile.chat.fileGallery.options": "אפשרויות קבצים",
   "mobile.chat.fileGallery.downloadAll": "הורדת הכול",
+  "mobile.chat.fileGallery.download": "הורדת {name}",
   "mobile.chat.fileGallery.stopped": "נעצר · יש להקיש כדי לנסות שוב",
   "mobile.chat.fileGallery.cancelDownload": "ביטול ההורדה של {name}",
   "mobile.chat.video.play": "הפעלת {name}",

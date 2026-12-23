@@ -5,14 +5,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { requireOptionalNativeModule } from "expo";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentPreviewKind } from "../model/attachment-file-preview";
-import { requestLargeFile, useAttachmentDownload, withdrawLargeFile } from "../model/large-files";
+import { requestLargeFile, stopRequestedFile, useAttachmentDownload, useStoppedFile } from "../model/large-files";
 import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./attachment-preview";
 import { openFilePreview } from "./use-attachment-preview";
-import { mediaFileQuery, requestFile, useMediaDownloadedBytes, useMediaFile } from "./use-media-file";
+import {
+  mediaFileErrorText,
+  mediaFileQuery,
+  requestFile,
+  useMediaDownloadedBytes,
+  useMediaFile,
+} from "./use-media-file";
 
 const playsVideo = requireOptionalNativeModule("ExpoVideo") !== null;
 
@@ -36,9 +43,14 @@ export function useFileTransfer(
   const { prioritizeAttachmentDownload, cancelAttachmentDownload } = useMobileWorkspaceActions();
   const remoteContent = useRemoteChatContent(serverId);
   const { download } = useAttachmentDownload(serverId, attachment);
+  const stopped = useStoppedFile(serverId, attachment.id);
   const video = isStackVideo(attachment);
   const sending = upload !== undefined || isUnsent(attachment);
-  const file = useMediaFile(serverId, attachment, video && automatic && !sending && download === "download");
+  const file = useMediaFile(
+    serverId,
+    attachment,
+    video && automatic && !stopped && !sending && download === "download",
+  );
   const received = useMediaDownloadedBytes(serverId, attachment.id);
   const uri = file.data ?? null;
   const state = transferState();
@@ -49,7 +61,7 @@ export function useFileTransfer(
     if (uri) return "ready";
     if (file.isFetching) return "loading";
     if (download === "ask") return "remote";
-    if (file.error) return "stopped";
+    if (file.error || (video && stopped)) return "stopped";
     return video ? "loading" : "ready";
   }
 
@@ -82,7 +94,7 @@ export function useFileTransfer(
   function cancel() {
     if (state !== "loading") return;
     void haptics.selection();
-    withdrawLargeFile(serverId, attachment.id);
+    stopRequestedFile(serverId, attachment.id);
     cancelAttachmentDownload(serverId, attachment.id);
   }
 
@@ -91,6 +103,7 @@ export function useFileTransfer(
     uri,
     state,
     received,
+    error: file.error,
     upload: upload ?? 0,
     progress: received !== null && attachment.size > 0 ? Math.min(1, received / attachment.size) : 0,
     open,
@@ -102,15 +115,19 @@ export type FileTransfer = ReturnType<typeof useFileTransfer>;
 
 export function fileTransferDetail(
   attachment: AttachmentSummary,
-  { state, received, upload }: Pick<FileTransfer, "state" | "received" | "upload">,
+  { state, received, upload, error }: Pick<FileTransfer, "state" | "received" | "upload" | "error">,
   time: string | null,
-  { t, format }: MobileText,
+  text: MobileText,
 ): string {
+  const { t, format } = text;
   const size = format.fileSize(attachment.size);
   if (state === "uploading") return t("mobile.chat.attachment.uploadingPercent", { percent: format.percent(upload) });
   if (state === "desktop") return t("mobile.chat.attachment.openOnDesktopDetail", { size });
   if (state === "remote") return t("mobile.chat.attachment.downloadLargeDetail", { size });
-  if (state === "stopped") return t("mobile.chat.fileGallery.stopped");
+  if (state === "stopped")
+    return error && !downloadStopped(error) && !isConnectionStop(error)
+      ? mediaFileErrorText(error, text)
+      : t("mobile.chat.fileGallery.stopped");
   if (state === "loading")
     return received === null
       ? t("mobile.chat.attachment.downloading")
@@ -119,6 +136,16 @@ export function fileTransferDetail(
           total: size,
         });
   return `${time ?? attachmentTypeLabel(attachment.name, attachment.mimeType, t)} · ${size}`;
+}
+
+export function fileTransferLabel(
+  { name }: AttachmentSummary,
+  { state, video }: Pick<FileTransfer, "state" | "video">,
+  { t }: Pick<MobileText, "t">,
+): string {
+  if (state === "loading") return t("mobile.chat.fileGallery.cancelDownload", { name });
+  if (state === "remote" || state === "stopped") return t("mobile.chat.fileGallery.download", { name });
+  return video ? t("mobile.chat.video.play", { name }) : t("mobile.chat.attachment.preview", { name });
 }
 
 export function useDownloadFiles(serverId: string) {

@@ -9,9 +9,15 @@ export const MOBILE_LARGE_FILE_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 
 export type AttachmentDownload = "download" | "ask" | "desktop";
 
-const useRequestedFiles = create<{ keys: ReadonlySet<string> }>(() => ({ keys: new Set() }));
+const useRequestedFiles = create<{ keys: ReadonlySet<string>; stopped: ReadonlySet<string> }>(() => ({
+  keys: new Set(),
+  stopped: new Set(),
+}));
 
 const fileKey = (serverId: string, attachmentId: string) => `${serverId}\n${attachmentId}`;
+
+const without = (keys: ReadonlySet<string>, key: string): ReadonlySet<string> =>
+  new Set([...keys].filter((other) => other !== key));
 
 function downloadOf(size: number, automatic: boolean, requested: boolean): AttachmentDownload {
   if (size <= MOBILE_ATTACHMENT_BYTES) return "download";
@@ -30,14 +36,18 @@ export function useAttachmentDownload(serverId: string, attachment: AttachmentSu
 
 export function requestLargeFile(serverId: string, attachmentId: string) {
   const key = fileKey(serverId, attachmentId);
-  if (useRequestedFiles.getState().keys.has(key)) return;
-  useRequestedFiles.setState(({ keys }) => ({ keys: new Set(keys).add(key) }));
+  const current = useRequestedFiles.getState();
+  if (current.keys.has(key) && !current.stopped.has(key)) return;
+  useRequestedFiles.setState(({ keys, stopped }) => ({ keys: new Set(keys).add(key), stopped: without(stopped, key) }));
 }
 
-export function withdrawLargeFile(serverId: string, attachmentId: string) {
+export function stopRequestedFile(serverId: string, attachmentId: string) {
   const key = fileKey(serverId, attachmentId);
-  if (!useRequestedFiles.getState().keys.has(key)) return;
-  useRequestedFiles.setState(({ keys }) => ({ keys: new Set([...keys].filter((other) => other !== key)) }));
+  useRequestedFiles.setState(({ keys, stopped }) => ({ keys: without(keys, key), stopped: new Set(stopped).add(key) }));
+}
+
+export function useStoppedFile(serverId: string, attachmentId: string): boolean {
+  return useRequestedFiles((state) => state.stopped.has(fileKey(serverId, attachmentId)));
 }
 
 export function useUnrequestedLargeFiles(serverId: string, attachments: readonly AttachmentSummary[]) {

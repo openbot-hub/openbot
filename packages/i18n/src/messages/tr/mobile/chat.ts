@@ -460,6 +460,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { one: "{count} dosya", other: "{count} dosya" },
   "mobile.chat.fileGallery.options": "Dosya seçenekleri",
   "mobile.chat.fileGallery.downloadAll": "Tümünü indir",
+  "mobile.chat.fileGallery.download": "{name} indir",
   "mobile.chat.fileGallery.stopped": "Durdu · Yeniden denemek için dokunun",
   "mobile.chat.fileGallery.cancelDownload": "{name} indirmesini iptal et",
   "mobile.chat.video.play": "{name} adlı videoyu oynat",

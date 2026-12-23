@@ -443,6 +443,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { other: "{count} ไฟล์" },
   "mobile.chat.fileGallery.options": "ตัวเลือกไฟล์",
   "mobile.chat.fileGallery.downloadAll": "ดาวน์โหลดทั้งหมด",
+  "mobile.chat.fileGallery.download": "ดาวน์โหลด {name}",
   "mobile.chat.fileGallery.stopped": "หยุดแล้ว · แตะเพื่อลองอีกครั้ง",
   "mobile.chat.fileGallery.cancelDownload": "ยกเลิกการดาวน์โหลด {name}",
   "mobile.chat.video.play": "เล่น {name}",

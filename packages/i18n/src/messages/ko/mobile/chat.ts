@@ -454,6 +454,7 @@ export const messages = {
   "mobile.chat.fileGallery.count": { other: "파일 {count}개" },
   "mobile.chat.fileGallery.options": "파일 옵션",
   "mobile.chat.fileGallery.downloadAll": "모두 다운로드",
+  "mobile.chat.fileGallery.download": "{name} 다운로드",
   "mobile.chat.fileGallery.stopped": "중지됨 · 탭하여 다시 시도",
   "mobile.chat.fileGallery.cancelDownload": "{name} 다운로드 취소",
   "mobile.chat.video.play": "{name} 재생",
