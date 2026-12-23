@@ -299,8 +299,8 @@ function displayKey(display: AgentDockDisplay, displays: readonly AgentDockDispl
 function keyDisplay(key: string, displays: readonly AgentDockDisplayInfo[]): AgentDockDisplay {
   if (key === "window" || key === "primary" || key === "all") return { kind: key };
   const id = Number(key.slice("display:".length));
-  const bounds = displays.find((display) => display.id === id)?.bounds;
-  return { kind: "display", id, ...(bounds && { bounds: { ...bounds } }) };
+  const chosen = displays.find((display) => display.id === id);
+  return { kind: "display", id, ...(chosen && { bounds: { ...chosen.bounds }, internal: chosen.internal }) };
 }
 
 function sameKeys(before: string[], after: string[]): boolean {

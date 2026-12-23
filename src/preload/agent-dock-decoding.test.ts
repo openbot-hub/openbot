@@ -188,6 +188,14 @@ describe("agent dock decoding", () => {
     const bounds = { x: 1920, y: 0, width: 2560, height: 1440 };
     const chosen: AgentDockPresentation = { ...PRESENTATION, display: { kind: "display", id: 7, bounds } };
     expect(decodeAgentDockPresentation(chosen)).toEqual(chosen);
+    const internal: AgentDockPresentation = {
+      ...PRESENTATION,
+      display: { kind: "display", id: 7, bounds, internal: true },
+    };
+    expect(decodeAgentDockPresentation(internal)).toEqual(internal);
+    expect(() =>
+      decodeAgentDockPresentation({ ...PRESENTATION, display: { kind: "display", id: 7, bounds, internal: 1 } }),
+    ).toThrow("Invalid agent dock presentation.");
     for (const wrong of [{ ...bounds, width: 0 }, { ...bounds, x: 0.5 }, { x: 0, y: 0, width: 1 }, null]) {
       expect(() =>
         decodeAgentDockPresentation({ ...PRESENTATION, display: { kind: "display", id: 7, bounds: wrong } }),

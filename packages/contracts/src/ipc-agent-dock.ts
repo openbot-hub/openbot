@@ -202,7 +202,13 @@ export type AgentDockDisplay =
   | { kind: "window" }
   | { kind: "primary" }
   | { kind: "all" }
-  | { kind: "display"; id: number; bounds?: AgentDockDisplayBounds | undefined };
+  | ({ kind: "display" } & AgentDockDisplayChoice);
+
+export interface AgentDockDisplayChoice {
+  id: number;
+  bounds?: AgentDockDisplayBounds | undefined;
+  internal?: boolean | undefined;
+}
 
 export interface AgentDockDisplayInfo {
   id: number;
@@ -247,11 +253,15 @@ export function findKnownAgentDockDisplay<T extends { id: number; savedId?: numb
 }
 
 export function findAgentDockDisplay<
-  T extends { id: number; bounds: AgentDockDisplayBounds; savedId?: number | undefined },
->(choice: { id: number; bounds?: AgentDockDisplayBounds | undefined }, displays: readonly T[]): T | undefined {
+  T extends { id: number; bounds: AgentDockDisplayBounds; internal: boolean; savedId?: number | undefined },
+>(choice: AgentDockDisplayChoice, displays: readonly T[]): T | undefined {
   const known = findKnownAgentDockDisplay(choice, displays);
   if (known) return known;
-  const byBounds = displays.filter((display) => sameAgentDockDisplayBounds(display.bounds, choice.bounds));
+  const byBounds = displays.filter(
+    (display) =>
+      sameAgentDockDisplayBounds(display.bounds, choice.bounds) &&
+      (choice.internal === undefined || choice.internal === display.internal),
+  );
   return byBounds.length === 1 ? byBounds[0] : undefined;
 }
 
@@ -526,7 +536,8 @@ export function isAgentDockDisplay(value: unknown): value is AgentDockDisplay {
   return (
     value.kind === "display" &&
     isDisplayId(value.id) &&
-    (value.bounds === undefined || isAgentDockDisplayBounds(value.bounds))
+    (value.bounds === undefined || isAgentDockDisplayBounds(value.bounds)) &&
+    (value.internal === undefined || isBoolean(value.internal))
   );
 }
 

@@ -64,6 +64,7 @@ const preferenceSchema = z
           kind: z.literal("display"),
           id: z.number().int().nonnegative(),
           bounds: boundsSchema.optional().catch(undefined),
+          internal: z.boolean().optional().catch(undefined),
         }),
       ])
       .catch(DEFAULT_PREFERENCE.display),
@@ -191,8 +192,10 @@ export function saveAgentDockDisplayBounds(displays: readonly AgentDockDisplayIn
   const current = preference().display;
   if (current !== checked || current.kind !== "display") return;
   const known = findKnownAgentDockDisplay(current, displays);
-  if (!known || sameAgentDockDisplayBounds(known.bounds, current.bounds)) return;
-  setAgentDockPreference({ display: { kind: "display", id: current.id, bounds: { ...known.bounds } } });
+  if (!known) return;
+  const { bounds, internal } = known;
+  if (sameAgentDockDisplayBounds(bounds, current.bounds) && internal === current.internal) return;
+  setAgentDockPreference({ display: { kind: "display", id: current.id, bounds: { ...bounds }, internal } });
 }
 
 const AGENT_DOCK_DEFAULT_SEATS = 3;

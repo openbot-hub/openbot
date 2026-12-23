@@ -75,21 +75,6 @@ interface DockWindow {
 
 type DisplayChoice = Extract<AgentDockDisplay, { kind: "display" }>;
 
-interface DisplayMatch {
-  id: number;
-  bounds: Rectangle;
-  connectedIds: ReadonlySet<number>;
-}
-
-function arrivedAtMatch(match: DisplayMatch, choice: DisplayChoice, displays: readonly Display[]): Display | undefined {
-  const arrived = displays.filter(
-    ({ id, bounds }) =>
-      !match.connectedIds.has(id) &&
-      (sameAgentDockDisplayBounds(bounds, choice.bounds) || sameAgentDockDisplayBounds(bounds, match.bounds)),
-  );
-  return arrived.length === 1 ? arrived[0] : undefined;
-}
-
 export class AgentDockWindowController {
   readonly #options: AgentDockWindowControllerOptions;
   #presentation: AgentDockPresentation | null = null;
@@ -99,7 +84,7 @@ export class AgentDockWindowController {
   readonly #reconciliation = Semaphore.makeUnsafe(1);
   #offsets = new Map<number, number>();
   #displayChoice: DisplayChoice | null = null;
-  #displayMatch: DisplayMatch | null = null;
+  #matchedDisplayIds: number[] = [];
   #drag: { rendererId: number; pointerY: number; windowY: number } | null = null;
   readonly #followedWindows = new WeakSet<BrowserWindow>();
   #reopens: number[] = [];
@@ -185,7 +170,7 @@ export class AgentDockWindowController {
   }
 
   #chooseDisplay(choice: DisplayChoice): Display | undefined {
-    if (this.#displayChoice?.id !== choice.id) this.#displayMatch = null;
+    if (this.#displayChoice?.id !== choice.id) this.#matchedDisplayIds = [];
     this.#displayChoice = choice;
     return this.#chosenDisplay();
   }
@@ -194,20 +179,16 @@ export class AgentDockWindowController {
     const choice = this.#displayChoice;
     if (!choice) return undefined;
     const displays = this.#options.screen.getAllDisplays();
-    const saved = displays.find((display) => display.id === choice.id);
+    const connected = (id: number) => displays.find((display) => display.id === id);
+    const saved = connected(choice.id);
     if (saved) {
-      this.#displayMatch = null;
+      this.#matchedDisplayIds = [];
       return saved;
     }
-    const match = this.#displayMatch;
-    const matched = displays.find((display) => display.id === match?.id);
-    const found = match && matched ? arrivedAtMatch(match, choice, displays) : findAgentDockDisplay(choice, displays);
-    if (!found) return matched;
-    this.#displayMatch = {
-      id: found.id,
-      bounds: { ...found.bounds },
-      connectedIds: new Set(displays.map((display) => display.id)),
-    };
+    const matchedId = this.#matchedDisplayIds.find(connected);
+    if (matchedId !== undefined) return connected(matchedId);
+    const found = findAgentDockDisplay(choice, displays);
+    if (found) this.#matchedDisplayIds.push(found.id);
     return found;
   }
 
