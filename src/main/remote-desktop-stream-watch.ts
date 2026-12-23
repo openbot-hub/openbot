@@ -10,6 +10,7 @@ const PICTURE_FRAMES = 30;
 const LOWER_QUALITY_MS = 24 * 60 * 60 * 1000;
 const LOWER_QUALITY = { bitrate: 3_000, fps: 30 };
 const NO_KEY_FRAME_ERROR = "ConnectionTerminated with code -101";
+const NOT_CONNECTED_ERRORS = ["Failed to establish the required WebRTC connection.", "Changing Peer State to failed"];
 
 interface StreamWatchOptions {
   switchesEncoder: boolean;
@@ -28,9 +29,9 @@ const QUALITY_KEY = ${JSON.stringify(`openbot-remote-quality:${serverId}`)};
 const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight(?:\\/|$)/.exec(location.pathname)?.[1];
 const phone = "__openbotRemote" in window;
 const TCP_RELAY_KEY = "openbot-remote-tcp-relay:" + sessionId;
-let udpAttemptMs = 0;
+let tcpRelayOnly = false;
 try {
-  udpAttemptMs = Number(sessionStorage.getItem(TCP_RELAY_KEY)) || 0;
+  tcpRelayOnly = sessionStorage.getItem(TCP_RELAY_KEY) !== null;
 } catch {}
 const tcpRelayServers = (config) =>
   (config?.iceServers ?? []).flatMap((server) => {
@@ -56,6 +57,7 @@ const nativeFetch = window.fetch.bind(window);
 let moonlightFailed = false;
 let noPictureReported = false;
 let awaitsPicture = false;
+let connectingSaved = Promise.resolve();
 let transport;
 window.fetch = (input, init) => {
   let followUp;
@@ -63,17 +65,20 @@ window.fetch = (input, init) => {
     const update = typeof input === "string" && input.endsWith("/viewer-state") ? JSON.parse(init?.body ?? "{}") : null;
     if (update?.state === "error") {
       moonlightFailed = true;
+      awaitsPicture = false;
       const noPicture = !started && ${switchesEncoder} && (noPictureReported || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
       if (noPicture) {
         for (const peer of peers) peer.close();
         followUp = () => report("error", ${JSON.stringify(noPictureText)}, true);
-      } else if (udpAttemptMs && peers.size && !wasConnected) followUp = () => report("error", tooSlowText());
+      } else if (tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message)) followUp = () => report("error", tooSlowText());
     }
     if (update?.state === "connected" && !started) {
       awaitsPicture = true;
       transport = update.transport;
       tellParent(viewerState("connecting"));
-      followUp = () => awaitsPicture && save(viewerState("connecting"));
+      followUp = () => {
+        if (awaitsPicture) connectingSaved = save(viewerState("connecting"));
+      };
     }
   } catch {}
   const sent = nativeFetch(input, init);
@@ -86,7 +91,7 @@ const save = (payload) => nativeFetch("../viewer-state", { method: "POST", heade
 const report = (state, message, noPicture) => {
   awaitsPicture = false;
   const payload = viewerState(state, { ...(state === "connected" && transport ? { transport } : {}), ...(message ? { message } : {}), ...(noPicture ? { noPicture: true } : {}) });
-  const saved = save(payload);
+  const saved = connectingSaved.then(() => save(payload));
   if (noPicture) {
     noPictureReported = true;
     void saved.then(() => tellParent(payload));
@@ -112,9 +117,9 @@ let checking = false;
 let wasConnected = false;
 let connectedSince = 0;
 let offersTcpRelay = false;
-const connectOverTcpRelay = (spentMs) => {
+const connectOverTcpRelay = () => {
   try {
-    sessionStorage.setItem(TCP_RELAY_KEY, String(spentMs));
+    sessionStorage.setItem(TCP_RELAY_KEY, "1");
   } catch {
     return false;
   }
@@ -170,10 +175,9 @@ const check = async () => {
     }
     return;
   }
-  const connectedMs = now - connectedSince;
   const losesVideo = !received || lost > received;
-  if (${changesRoute} && !moonlightFailed && offersTcpRelay && !udpAttemptMs && decoded < ${PICTURE_FRAMES} && losesVideo && connectedMs >= ${TCP_RELAY_AFTER_MS} && connectOverTcpRelay(connectedMs)) return;
-  if (moonlightFailed || now - progress < (started ? ${STALL_MS} : (video ? ${FIRST_FRAME_MS} : ${NO_VIDEO_MS}) - udpAttemptMs)) return;
+  if (${changesRoute} && !moonlightFailed && offersTcpRelay && !tcpRelayOnly && decoded < ${PICTURE_FRAMES} && losesVideo && now - connectedSince >= ${TCP_RELAY_AFTER_MS} && connectOverTcpRelay()) return;
+  if (moonlightFailed || now - progress < (started ? ${STALL_MS} : (video ? ${FIRST_FRAME_MS} : ${NO_VIDEO_MS}) - (tcpRelayOnly ? ${TCP_RELAY_AFTER_MS} : 0))) return;
   stalled = true;
   stalledAt = decoded;
   const noPicture = !started && ${switchesEncoder};
@@ -185,7 +189,7 @@ if (sessionId && window.RTCPeerConnection) {
   window.RTCPeerConnection = class extends Native {
     constructor(config, ...rest) {
       const tcpRelays = tcpRelayServers(config);
-      super(udpAttemptMs && tcpRelays.length ? { ...config, iceServers: tcpRelays, iceTransportPolicy: "relay" } : config, ...rest);
+      super(tcpRelayOnly && tcpRelays.length ? { ...config, iceServers: tcpRelays, iceTransportPolicy: "relay" } : config, ...rest);
       if (tcpRelays.length) offersTcpRelay = true;
       peers.add(this);
       progress = connectedSince = Date.now();

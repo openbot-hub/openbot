@@ -685,7 +685,7 @@ the page shows, a peer connection is up, and the browser reports video. Chromium
 `inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
 that can switch to the software encoder (see below), or a connection with a TCP relay, does not need
 video to stall. That stall comes
-after 40 s, not 60 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
+after 40 s, not 50 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
 before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
 When Moonlight already reported its own error, such as for a host that stopped, the script stays
@@ -700,7 +700,7 @@ it (#36326). When a session has fewer than 30 frames 12 s after it connected, an
 more packets were lost than received, the script loads the viewer page again. The new peer gets only
 the TCP relay URLs (`transport=tcp`, also over TLS) with `iceTransportPolicy: "relay"`. Only the
 viewer changes its route: the host keeps its own ICE servers. This happens one time for each session:
-the time of the first attempt is in `sessionStorage`, and the later waits are shorter by that time.
+a mark in `sessionStorage` tells the new page, and its waits before the first frame are 12 s shorter.
 Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
 a private network route, and a live connection test do not change the route: the host closes a test
 session when its viewer reloads. When the TCP relay does not connect, the script shows the text about

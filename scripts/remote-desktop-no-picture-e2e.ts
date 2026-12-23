@@ -63,10 +63,18 @@ const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage("[]", `reportMoonlightError(${
 
 const TCP_RELAYS = ["turn:relay.test:3478?transport=tcp", "turns:relay.test:443?transport=tcp"];
 const UDP_RELAYS = ["turn:relay.test:3478?transport=udp"];
-const relayPage = (relays: string[], udpVideo: string, tcpVideo: string) => `<!doctype html><html><head><script>
+const relayPage = (
+  relays: string[],
+  udpVideo: string,
+  tcpVideo: string,
+  tcpError = "",
+) => `<!doctype html><html><head><script>
 window.RTCPeerConnection = class {
   connectionState = "connected";
-  constructor(config) { window.openbotE2ePeerConfig = config; }
+  constructor(config) {
+    window.openbotE2ePeerConfig = config;
+    if (${JSON.stringify(tcpError)} && config.iceTransportPolicy === "relay") this.connectionState = "new";
+  }
   async getStats() {
     const video = window.openbotE2ePeerConfig.iceTransportPolicy === "relay" ? ${tcpVideo} : ${udpVideo};
     return new Map(video ? [["video", { type: "inbound-rtp", kind: "video", ...video }]] : []);
@@ -76,11 +84,14 @@ window.RTCPeerConnection = class {
 </script></head><body><script>addEventListener("load", () => {
   new RTCPeerConnection({ iceServers: [{ urls: "stun:relay.test:3478" }, { urls: ${JSON.stringify(relays)}, username: "u", credential: "c" }], iceTransportPolicy: "all" });
   const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
-  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, state: "connected", transport: "p2p" };
+  const failed = ${JSON.stringify(tcpError)} && window.openbotE2ePeerConfig.iceTransportPolicy === "relay";
+  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, ...(failed ? { state: "error", message: ${JSON.stringify(tcpError)} } : { state: "connected", transport: "p2p" }) };
   window.parent.postMessage(payload, "*");
   void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 });</script></body></html>`;
 const ALL_RELAYS = [...UDP_RELAYS, ...TCP_RELAYS];
+const NOT_CONNECTED_TEXT = "Failed to establish the required WebRTC connection.";
+const NOT_PAIRED_TEXT = "Host is not paired";
 const PICTURE = "{ framesDecoded: 40, packetsReceived: 400, packetsLost: 0 }";
 const LOST_VIDEO = "{ framesDecoded: 3, packetsReceived: 210, packetsLost: 3600 }";
 const SLOW_VIDEO = "{ framesDecoded: 0, packetsReceived: 500, packetsLost: 5 }";
@@ -319,24 +330,38 @@ async function watchRelay(
 const states = (run: RelayRun) => run.reports.map((report) => report.state);
 
 async function checkRelayRoutes() {
-  const [switched, noVideo, tcpFails, slow, noTcpRelay, windows] = await Promise.all([
-    watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
-    watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
-    watchRelay(relayPage(ALL_RELAYS, "null", "null"), [
-      { forwardMs: 13_000, reportCount: 4 },
-      { forwardMs: 45_000, reportCount: 5 },
-    ]),
-    watchRelay(relayPage(ALL_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
-    watchRelay(relayPage(UDP_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
-    watchRelay(
-      relayPage(ALL_RELAYS, "null", "null"),
-      [
+  const [switched, noVideo, tcpFails, slow, noTcpRelay, windows, lateSwitch, tcpUnreachable, notPaired] =
+    await Promise.all([
+      watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
+      watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
+      watchRelay(relayPage(ALL_RELAYS, "null", "null"), [
         { forwardMs: 13_000, reportCount: 4 },
-        { forwardMs: 28_000, reportCount: 5 },
-      ],
-      "win32",
-    ),
-  ]);
+        { forwardMs: 45_000, reportCount: 5 },
+      ]),
+      watchRelay(relayPage(ALL_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
+      watchRelay(relayPage(UDP_RELAYS, SLOW_VIDEO, PICTURE), [{ forwardMs: 51_000, reportCount: 3 }]),
+      watchRelay(
+        relayPage(ALL_RELAYS, "null", "null"),
+        [
+          { forwardMs: 13_000, reportCount: 4 },
+          { forwardMs: 29_000, reportCount: 5 },
+        ],
+        "win32",
+      ),
+      watchRelay(
+        relayPage(ALL_RELAYS, "null", "null"),
+        [
+          { forwardMs: 60_000, reportCount: 4 },
+          { forwardMs: 20_000, reportCount: 4 },
+        ],
+        "win32",
+      ),
+      watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_CONNECTED_TEXT), [{ forwardMs: 13_000, reportCount: 4 }]),
+      watchRelay(relayPage(ALL_RELAYS, "null", "null", NOT_PAIRED_TEXT), [
+        { forwardMs: 13_000, reportCount: 3 },
+        { forwardMs: 5_000, reportCount: 3 },
+      ]),
+    ]);
   for (const run of [switched, noVideo]) {
     assert.equal(run.loads, 2, "The viewer connects again one time.");
     assert.equal(run.config?.iceTransportPolicy, "relay");
@@ -357,7 +382,11 @@ async function checkRelayRoutes() {
   assert.equal(windows.loads, 2);
   assert.equal(windows.reports.at(-1)?.noPicture, true);
   assert.equal(windows.reports.at(-1)?.message, NO_PICTURE_TEXT);
-  return { switched, noVideo, tcpFails, slow, noTcpRelay, windows };
+  assert.equal(lateSwitch.loads, 2);
+  assert.equal(lateSwitch.reports.at(-1)?.state, "connecting", "A late change gives the TCP relay time to connect.");
+  assert.equal(tcpUnreachable.reports.at(-1)?.message, TOO_SLOW_TEXT);
+  assert.equal(notPaired.reports.at(-1)?.message, NOT_PAIRED_TEXT, "Another error keeps its own text.");
+  return { switched, noVideo, tcpFails, slow, noTcpRelay, windows, lateSwitch, tcpUnreachable, notPaired };
 }
 
 await mkdir(OUT, { recursive: true });
