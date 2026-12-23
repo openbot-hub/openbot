@@ -2367,6 +2367,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Dodaj kredyty",
   "mobile.server.googleApps.addCreditsHint": "Przenieś kredyty ze swojego konta na ten serwer.",
+  "mobile.server.googleApps.noBuyInApp": "W aplikacji nie można kupić kredytów.",
   "mobile.server.googleApps.limitSection": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limit": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limitAmount": "Limit",

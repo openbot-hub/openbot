@@ -381,7 +381,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} wurde gestoppt: Dieser Server hat sein monatliches Credit-Limit für Google-Apps erreicht. Ein Owner oder Admin kann das Limit unter Servereinstellungen > Google-Apps ändern.",
   "error.backend.googleAppsNoCredits":
-    "{service} wurde gestoppt: Dieser Server hat seine kostenlosen Aufrufe von Google-Apps für diesen Monat verbraucht und hat nicht genug Credits für weitere. Neue kostenlose Aufrufe gibt es nächsten Monat. Ein Owner oder Admin kann unter Servereinstellungen > Google-Apps Credits kaufen.",
+    "{service} wurde gestoppt: Dieser Server hat nicht genug Credits für weitere Aufrufe von Google-Apps. Ein Owner oder Admin kann unter Servereinstellungen > Google-Apps Credits kaufen.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} wurde gestoppt: Dieser Server hat seine kostenlosen Aufrufe von Google-Apps für diesen Monat verbraucht und hat nicht genug Credits für weitere. Neue kostenlose Aufrufe gibt es nächsten Monat. Auf einem Computer kann ein Owner oder Admin unter Servereinstellungen > Google-Apps Credits kaufen.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot kann gerade keine Credits für Aufrufe von {service} bekommen. Versuche es später erneut.",
   "error.backend.googleAppsMonthlyLimit":

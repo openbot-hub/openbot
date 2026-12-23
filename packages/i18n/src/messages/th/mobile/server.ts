@@ -2247,6 +2247,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "ยอดคงเหลือ",
   "mobile.server.googleApps.addCredits": "เพิ่มเครดิต",
   "mobile.server.googleApps.addCreditsHint": "ย้ายเครดิตจากบัญชีของคุณไปยังเซิร์ฟเวอร์นี้",
+  "mobile.server.googleApps.noBuyInApp": "คุณซื้อเครดิตในแอปไม่ได้",
   "mobile.server.googleApps.limitSection": "ขีดจำกัดเครดิตรายเดือน",
   "mobile.server.googleApps.limit": "ขีดจำกัดเครดิตรายเดือน",
   "mobile.server.googleApps.limitAmount": "ขีดจำกัด",

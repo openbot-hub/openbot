@@ -1982,6 +1982,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "余额",
   "mobile.server.googleApps.addCredits": "添加积分",
   "mobile.server.googleApps.addCreditsHint": "将你账户中的积分转到此服务器。",
+  "mobile.server.googleApps.noBuyInApp": "你无法在应用内购买积分。",
   "mobile.server.googleApps.limitSection": "每月积分上限",
   "mobile.server.googleApps.limit": "每月积分上限",
   "mobile.server.googleApps.limitAmount": "上限",

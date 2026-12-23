@@ -4659,7 +4659,7 @@ export class OpenBotToolRouter {
     this.#postSystemCard(agentId, threadId, turnId, {
       itemType: googleAppsStopItemType(stop),
       text: sourceText(
-        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsNoCredits",
+        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsBuyOnComputer",
         { service: GOOGLE_APP_NAMES[stop.app] },
       ),
       eventType: "google-apps.stopped",

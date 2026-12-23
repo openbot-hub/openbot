@@ -2528,6 +2528,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Tambahkan kredit",
   "mobile.server.googleApps.addCreditsHint": "Pindahkan kredit dari akun Anda ke server ini.",
+  "mobile.server.googleApps.noBuyInApp": "Anda tidak dapat membeli kredit di aplikasi.",
   "mobile.server.googleApps.limitSection": "Batas kredit bulanan",
   "mobile.server.googleApps.limit": "Batas kredit bulanan",
   "mobile.server.googleApps.limitAmount": "Batas",
