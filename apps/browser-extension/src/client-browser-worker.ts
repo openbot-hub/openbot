@@ -28,7 +28,6 @@ import {
   BROWSER_RUN_MESSAGE,
   type BrowserAsk,
   decodeAnswer,
-  decodeAsks,
   decodeRunRequest,
   decodeSharingEnabled,
   decodeSharingGroupId,
@@ -156,18 +155,20 @@ async function approvedSites(): Promise<string[]> {
   return decodeSites((await chrome.storage.local.get(SITES_KEY))[SITES_KEY]);
 }
 
-async function readAsks(): Promise<BrowserAsk[]> {
-  return decodeAsks((await chrome.storage.local.get(ASKS_KEY))[ASKS_KEY]);
+interface WaitingAsk {
+  entry: BrowserAsk;
+  finish: (choice: AskChoice | "timeout") => void;
 }
 
-async function writeAsks(asks: BrowserAsk[]): Promise<void> {
+async function writeAsks(asks: readonly BrowserAsk[]): Promise<void> {
   if (asks.length) await chrome.storage.local.set({ [ASKS_KEY]: asks.map((ask) => ({ ...ask })) });
   else await chrome.storage.local.remove(ASKS_KEY);
 }
 
 export function startClientBrowser(options: Options): ClientBrowserWorker {
   installExecutor();
-  const waiting = new Map<string, (choice: AskChoice | "timeout") => void>();
+  const waiting = new Map<string, WaitingAsk>();
+  let asksWrite: Promise<void> = Promise.resolve();
   let queue: Promise<unknown> = Promise.resolve();
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   const downloadGuards = new Map<string, DownloadGuard>();
@@ -266,6 +267,12 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     return focused.focused && focused.id !== undefined && windows.includes(focused.id);
   }
 
+  function saveAsks(): Promise<void> {
+    const write = asksWrite.then(() => writeAsks([...waiting.values()].map((item) => item.entry)));
+    asksWrite = write.catch(() => undefined);
+    return write;
+  }
+
   function ask(entry: BrowserAsk, labels: AskLabels, waitMs: number): Promise<AskChoice | "timeout"> {
     return new Promise((resolve) => {
       const keepAlive = setInterval(
@@ -279,15 +286,13 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
         clearTimeout(timer);
         showWaitingBadge();
         void chrome.notifications.clear(`${ASK_NOTIFICATION}${entry.id}`).catch(() => undefined);
-        void readAsks()
-          .then((asks) => writeAsks(asks.filter((item) => item.id !== entry.id)))
+        void saveAsks()
           .catch(() => undefined)
           .finally(() => resolve(choice));
       }
-      waiting.set(entry.id, finish);
+      waiting.set(entry.id, { entry, finish });
       showWaitingBadge();
-      void readAsks()
-        .then((asks) => writeAsks([...asks, entry]))
+      void saveAsks()
         .then(() => panelInView().catch(() => false))
         .then((inView) => (inView ? undefined : notify(entry, labels)))
         .catch(() => finish("timeout"));
@@ -431,7 +436,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       return true;
     }
     const answer = message.kind === BROWSER_ANSWER_MESSAGE ? decodeAnswer(message) : null;
-    if (answer) waiting.get(answer.id)?.(answer.choice);
+    if (answer) waiting.get(answer.id)?.finish(answer.choice);
     return undefined;
   });
 
