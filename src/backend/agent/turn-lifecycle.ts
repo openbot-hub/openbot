@@ -1005,6 +1005,13 @@ export class TurnLifecycle {
     return { provider: running.client.provider, threadId: running.threadId, turnId };
   }
 
+  mcpToolCallLimitMs(agentId: string): number | null {
+    const limits = [...this.#runningTurns.values()].flatMap(({ agentId: owner, client }) =>
+      owner === agentId && client.mcpToolCallLimitMs !== undefined ? [client.mcpToolCallLimitMs] : [],
+    );
+    return limits.length === 0 ? null : Math.min(...limits);
+  }
+
   startedTask(turnId: string): void {
     if (this.#runningTurns.has(turnId)) this.#taskStartTurns.add(turnId);
   }

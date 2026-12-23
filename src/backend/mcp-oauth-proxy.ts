@@ -25,6 +25,7 @@ import {
 } from "./mcp-approval-filter";
 import {
   answerFor,
+  answersCall,
   approvalNeed,
   callOrigin,
   eventPayload,
@@ -40,6 +41,7 @@ import {
   STATELESS_PROTOCOL_VERSION,
   singleToolCall,
   statelessToolCall,
+  withWithheldNote,
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
@@ -112,6 +114,7 @@ export interface McpOAuthProxyOptions {
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
+  toolCallLimitMs?: (agentKey: string) => number | null;
   client?: McpOAuthProxyClient;
 }
 
@@ -129,6 +132,14 @@ type McpApprovalHandler = (
   prompt: McpApprovalPrompt,
   signal: AbortSignal,
 ) => Effect.Effect<McpFormAnswer | null>;
+
+export interface McpChatCall {
+  agentKey: string;
+  threadId: string;
+  tool: string;
+  arguments: DynamicRecord;
+  startedAt: number;
+}
 
 interface McpOAuthProxyClient {
   version: string;
@@ -386,6 +397,7 @@ export class McpOAuthProxy {
       });
     const call = approves ? yield* mcpSync(() => singleToolCall(held.body, request.headers["content-type"])) : null;
     const explainsRefusals = hidesForms && call === null && toolCallNames(held.body).length > 0;
+    const startedAt = Date.now();
     const tools = target.meter ? toolCallNames(held.body) : [];
     const overLimit = target.meter && tools.length > 0 ? yield* target.meter.take(tools) : null;
     if (overLimit) {
@@ -455,7 +467,8 @@ export class McpOAuthProxy {
     if (call) held.body = null;
     else this.#sent(held);
     if (refusedCallId !== null) {
-      const approval = call && agentKey ? { call, agentKey, target, token, controller } : null;
+      const approval =
+        call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
       const rewriter = explainsRefusals
         ? approvalRefusalRewriter(
             upstream.headers.get("content-type"),
@@ -474,7 +487,15 @@ export class McpOAuthProxy {
     }
     const stream = upstream.body;
     if (call && agentKey && upstream.ok) {
-      const approval: ApprovalContext = { call, agentKey, target, token, controller };
+      const approval: ApprovalContext = {
+        call,
+        origin: callOrigin(call),
+        agentKey,
+        target,
+        token,
+        controller,
+        startedAt,
+      };
       return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval);
     }
     const rewriter =
@@ -533,8 +554,7 @@ export class McpOAuthProxy {
     logger.warn("The MCP server refused a tool call. The sign-in proxy gives its answer to the provider.", {
       status: upstream.status,
     });
-    const need = approval ? approvalNeed(answer, true) : null;
-    const resolved = approval && need ? yield* this.#approve(approval, need) : null;
+    const resolved = approval ? yield* this.#approved(approval, answer) : null;
     response.writeHead(200, { ...headers, "content-type": "application/json" });
     response.end(JSON.stringify(resolved ?? answer));
   });
@@ -570,7 +590,6 @@ export class McpOAuthProxy {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     const events = contentType?.toLowerCase().includes("text/event-stream") === true;
-    const readsText = googleServer(approval.target.url);
     const write = (value: Uint8Array | string) => mcpCall(() => writeOut(response, value, approval.controller.signal));
     let pending = "";
     const chunks: Uint8Array[] = [];
@@ -592,8 +611,7 @@ export class McpOAuthProxy {
           if (!done) continue;
           const body = Buffer.concat(chunks);
           const answer = answerFor(body.toString("utf8"), contentType, approval.call.id);
-          const need = answer ? approvalNeed(answer, readsText) : null;
-          const resolved = need ? yield* this.#approve(approval, need) : null;
+          const resolved = answer ? yield* this.#approved(approval, answer) : null;
           yield* write(resolved ? JSON.stringify(resolved) : body);
           response.end();
           return;
@@ -605,8 +623,7 @@ export class McpOAuthProxy {
           pending = pending.slice(match.index + separator.length);
           const payload = eventPayload(event);
           const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
-          const need = answer ? approvalNeed(answer, readsText) : null;
-          const resolved = need ? yield* this.#approve(approval, need) : null;
+          const resolved = answer ? yield* this.#approved(approval, answer) : null;
           if (resolved) {
             yield* write(`event: message\ndata: ${JSON.stringify(resolved)}\n\n`);
             response.end();
@@ -624,10 +641,56 @@ export class McpOAuthProxy {
     yield* relay.pipe(Effect.ensuring(cancel));
   });
 
+  readonly approveChatCall = Effect.fn("McpOAuthProxy.approveChatCall")(function* (
+    this: McpOAuthProxy,
+    route: string,
+    chat: McpChatCall,
+    result: DynamicRecord,
+  ): Effect.fn.Return<DynamicRecord | null, McpOperationError> {
+    const call: McpToolCall = { id: 1, name: chat.tool, arguments: chat.arguments, meta: {}, stateless: false };
+    if (!this.#options.approve || !approvalNeed({ result }, call.name, true)) return null;
+    const target = yield* this.#options.target(route);
+    if (!target || !googleServer(target.url)) return null;
+    const controller = new AbortController();
+    const approval: ApprovalContext = {
+      call,
+      origin: { itemId: null, threadId: chat.threadId },
+      agentKey: chat.agentKey,
+      target,
+      token: target.token,
+      controller,
+      startedAt: chat.startedAt,
+    };
+    return yield* this.#approved(approval, { result }).pipe(Effect.ensuring(Effect.sync(() => controller.abort())));
+  });
+
+  readonly #approved = Effect.fn("McpOAuthProxy.approved")(function* (
+    this: McpOAuthProxy,
+    approval: ApprovalContext,
+    answer: DynamicRecord,
+  ): Effect.fn.Return<DynamicRecord | null, McpOperationError> {
+    const { call, agentKey, target, controller, startedAt } = approval;
+    const need = approvalNeed(answer, call.name, googleServer(target.url));
+    if (!need) return null;
+    if (need.kind !== "withheld") return yield* this.#approve(approval, need);
+    const limit = this.#options.toolCallLimitMs?.(agentKey) ?? null;
+    const answerWithin = Math.min(WITHHELD_ANSWER_MS, limit === null ? WITHHELD_ANSWER_MS : limit - LIMIT_MARGIN_MS);
+    const left = startedAt + answerWithin - Date.now();
+    const approved =
+      left <= 0
+        ? null
+        : yield* this.#approve(approval, { kind: "refused" }).pipe(
+            Effect.timeoutOrElse({ duration: left, orElse: () => Effect.succeed(null) }),
+            Effect.catch((error) => (controller.signal.aborted ? Effect.fail(error) : Effect.succeed(null))),
+          );
+    const kept = approved && answersCall(approved) ? approved : providerAnswer(call, answer);
+    return withWithheldNote(kept, sourceText("error.backend.googleItemsWithheld"));
+  });
+
   readonly #approve = Effect.fn("McpOAuthProxy.approve")(function* (
     this: McpOAuthProxy,
     approval: ApprovalContext,
-    need: McpApprovalNeed,
+    need: Exclude<McpApprovalNeed, { kind: "withheld" }>,
   ): Effect.fn.Return<DynamicRecord | null, McpOperationError> {
     const approve = this.#options.approve;
     if (!approve) return null;
@@ -646,7 +709,7 @@ export class McpOAuthProxy {
         const answer = yield* approve(
           agentKey,
           {
-            origin: callOrigin(call),
+            origin: approval.origin,
             serverName: target.name?.trim() || new URL(target.url).hostname,
             serverUrl: target.url,
             tool: call.name,
@@ -716,11 +779,16 @@ export class McpOAuthProxy {
 
 interface ApprovalContext {
   call: McpToolCall;
+  origin: McpCallOrigin;
   agentKey: string;
   target: McpOAuthProxyTarget;
   token: string;
   controller: AbortController;
+  startedAt: number;
 }
+
+const WITHHELD_ANSWER_MS = 165_000;
+const LIMIT_MARGIN_MS = 15_000;
 
 function withheldAnswer(answer: Response, message: string | null): Response {
   if (message === null || !answer.body) return answer;

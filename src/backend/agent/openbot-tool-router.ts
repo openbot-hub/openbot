@@ -1547,6 +1547,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
+    const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
@@ -1583,7 +1584,7 @@ export class OpenBotToolRouter {
             ? Effect.succeed(answer)
             : computerUse
               ? Effect.succeed({ error: sourceText("error.backend.mcpServerStoppedDuringCall") })
-              : servers.callTool(found.config, found.tool, call.arguments, agentId, params.threadId),
+              : servers.callTool(found.config, found.tool, call.arguments, agentId, params.threadId, startedAt),
         ),
       ),
     ).pipe(Effect.raceFirst(requestAborted(request.signal)));

@@ -41,6 +41,15 @@ const GOOGLE_POLICY_REFUSAL = {
   ],
 };
 
+const WITHHELD_THREADS = {
+  threads: [{ id: "visible" }],
+  omittedContent: { omittedReasonCounts: [{ reason: "DATA_PROTECTION_POLICY", omittedCount: 2 }] },
+};
+const SPAM_THREADS = {
+  threads: [{ id: "visible" }],
+  omittedContent: { omittedReasonCounts: [{ reason: "SPAM", omittedCount: 1 }] },
+};
+
 interface Step {
   name: string;
   evidence: string;
@@ -112,9 +121,32 @@ function inputRequired(state: string): DynamicRecord {
   };
 }
 
+function threadsResult(threads: DynamicRecord): DynamicRecord {
+  return { content: [{ type: "text", text: JSON.stringify(threads) }], structuredContent: threads };
+}
+
+function searchAnswer(message: DynamicRecord, query: string): DynamicRecord {
+  if (query === "spam") return { result: threadsResult(SPAM_THREADS) };
+  if (meta(message)[PROTOCOL_META] !== STATELESS || !offersForms(message)) {
+    const { content, structuredContent } = threadsResult(WITHHELD_THREADS);
+    if (query === "text") return { result: { content } };
+    return { result: { content: query === "structured" ? [] : content, structuredContent } };
+  }
+  const responses = params(message).inputResponses;
+  if (!isDynamicRecord(responses)) return { result: inputRequired(`search:${query}`) };
+  const choice = isDynamicRecord(responses.approval_choice) ? responses.approval_choice : {};
+  const picked = isDynamicRecord(choice.content) ? choice.content.approval_choice : undefined;
+  if (picked !== "ALLOW_ONCE")
+    return { result: { resultType: "complete", isError: true, content: [{ type: "text", text: "UserDeniedAction" }] } };
+  const released = query === "partly" ? WITHHELD_THREADS : { threads: [{ id: "visible" }, { id: "released" }] };
+  return { result: { resultType: "complete", ...threadsResult(released) } };
+}
+
 function toolAnswer(message: DynamicRecord): DynamicRecord {
   const call = params(message);
   const args = isDynamicRecord(call.arguments) ? call.arguments : {};
+  if (call.name === "search_threads") return searchAnswer(message, String(args.query));
+  if (call.name === "create_draft") return { result: threadsResult(WITHHELD_THREADS) };
   const needsApproval = [
     "delete_event",
     "delete_twice",
@@ -161,6 +193,11 @@ function toolAnswer(message: DynamicRecord): DynamicRecord {
 function startServer(): Promise<Server> {
   const server = createServer(async (request, response) => {
     const text = await readBody(request);
+    if (request.method !== "POST") {
+      response.writeHead(405);
+      response.end();
+      return;
+    }
     const message = JSON.parse(text);
     assert.ok(isDynamicRecord(message), "the fake server gets one message at a time");
     seen.push({ body: message, headers: request.headers });
@@ -184,6 +221,11 @@ function startServer(): Promise<Server> {
     };
     const args = isDynamicRecord(message.params) ? message.params.arguments : undefined;
     const name = isDynamicRecord(message.params) ? message.params.name : undefined;
+    if (isDynamicRecord(args) && args.query === "broken" && meta(message)[PROTOCOL_META] === STATELESS) {
+      response.writeHead(500);
+      response.end();
+      return;
+    }
     if (meta(message)[PROTOCOL_META] === STATELESS && (name === "broken_event" || name === "limited_event")) {
       response.writeHead(name === "broken_event" ? 500 : 429, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: "refused" }));
@@ -306,6 +348,7 @@ const agents: Array<{ id: string; name: string; provider: AgentProviderId }> = [
   { id: "agent-antigravity", name: "Gemini agent", provider: "antigravity" },
 ];
 let gateway: McpGateway | null = null;
+let toolCallLimitMs: number | null = null;
 
 async function step(name: string, run: () => Promise<string>) {
   try {
@@ -331,6 +374,7 @@ try {
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () => Effect.void,
+      mcpToolCallLimitMs: () => toolCallLimitMs,
       mcpApproval: (agentId, prompt, signal) =>
         Effect.promise(() => {
           const entry = { agentId, prompt, signal };
@@ -407,6 +451,186 @@ try {
     assert.equal(retried?.headers["mcp-session-id"], undefined);
     assert.equal(retried?.headers.authorization, "Bearer e2e-access");
     return `${sent.length} upstream calls, card for ${card[0]?.agentId}: ${text(answer)}`;
+  });
+
+  const note = sourceText("error.backend.googleItemsWithheld");
+  const search = (
+    agentId: string,
+    query: string,
+    extra: DynamicRecord = {},
+    call: typeof legacyCall | typeof statelessCall = legacyCall,
+  ) => exchange(agentId, call(301, "search_threads", { query, ...extra })).then((messages) => messages.at(-1));
+  const assertKeptWithNote = (answer: DynamicRecord | undefined, label: string) => {
+    assert.notEqual(result(answer).isError, true, label);
+    assert.equal(text(answer), JSON.stringify(WITHHELD_THREADS), `${label}: the visible items stay`);
+    assert.deepEqual(result(answer).structuredContent, { ...WITHHELD_THREADS, openbotNote: note }, label);
+    const { content } = result(answer);
+    assert.ok(Array.isArray(content));
+    assert.deepEqual(content.at(-1), { type: "text", text: note }, label);
+  };
+
+  await step("Gmail withholds search results: every provider gets one card, and Allow once releases them", async () => {
+    for (const { id } of agents)
+      for (const [call, extra] of [
+        [legacyCall, {}],
+        [legacyCall, { stream: true }],
+        [statelessCall, {}],
+      ] as const) {
+        const before = seen.length;
+        const askedBefore = asked.length;
+        const answer = await search(id, "mail", extra, call);
+        assert.equal(sentSince(before).length, 3, id);
+        assert.equal(asked.length - askedBefore, 1, id);
+        assert.equal(asked.at(-1)?.agentId, id);
+        assert.deepEqual(result(answer).structuredContent, { threads: [{ id: "visible" }, { id: "released" }] });
+        assert.equal(JSON.stringify(answer).includes(note), false, "no note after a full release");
+      }
+    return `${agents.length} providers, 3 call shapes each: one card and the released item`;
+  });
+
+  await step("a result with the marker only in its text also gets the card", async () => {
+    const askedBefore = asked.length;
+    assert.ok(text(await search("agent-claude", "text")).includes("released"));
+    assert.equal(asked.length - askedBefore, 1);
+    return "one card";
+  });
+
+  await step("without an approval, the agent keeps the visible results and gets a plain note", async () => {
+    const outcomes: Array<[string, () => Promise<McpFormAnswer | null>]> = [
+      ["Deny", async () => ({ action: "decline", content: null })],
+      ["Google's own Deny", async () => ({ action: "accept", content: { approval_choice: "DENY_ONCE" } })],
+      ["closed card", async () => ({ action: "cancel", content: null })],
+      ["nobody can answer", async () => null],
+    ];
+    for (const [label, outcome] of outcomes) {
+      answers.push(outcome);
+      assertKeptWithNote(await search("agent-codex", "mail"), label);
+    }
+    assertKeptWithNote(await search("agent-codex", "broken"), "the second call fails");
+    const askedBefore = asked.length;
+    assertKeptWithNote(await search("agent-codex", "partly"), "Google still withholds");
+    assert.equal(asked.length - askedBefore, 1, "no second card for the same call");
+    return `${outcomes.map(([label]) => label).join(", ")}, failed second call, still withheld`;
+  });
+
+  await step("a card that waits too long gives the visible results before the provider's own limit", async () => {
+    toolCallLimitMs = 15_300;
+    answers.push(() => new Promise(() => undefined));
+    const started = Date.now();
+    assertKeptWithNote(await search("agent-antigravity", "mail"), "no answer in time");
+    toolCallLimitMs = null;
+    const waited = Date.now() - started;
+    assert.ok(waited < 5_000, `the answer came after ${waited} ms`);
+    return `answered after ${waited} ms with a limit of 300 ms`;
+  });
+
+  await step("other omissions, write tools and other servers are not sent again", async () => {
+    const before = seen.length;
+    const askedBefore = asked.length;
+    const spam = await search("agent-codex", "spam");
+    assert.deepEqual(result(spam), threadsResult(SPAM_THREADS));
+    const [draft] = await exchange("agent-codex", legacyCall(302, "create_draft"));
+    assert.deepEqual(result(draft), threadsResult(WITHHELD_THREADS));
+    const [other] = await exchange(
+      "agent-codex",
+      legacyCall(303, "search_threads", { query: "mail" }),
+      undefined,
+      localRow,
+    );
+    assert.deepEqual(result(other), threadsResult(WITHHELD_THREADS));
+    assert.equal(sentSince(before).length, 3);
+    assert.equal(asked.length, askedBefore);
+    return "3 calls, 3 upstream calls, no card";
+  });
+
+  const toolCall = (name: string, args: DynamicRecord, owner?: string, startedAt?: number) => {
+    assert.ok(gateway);
+    return gateway.callTool(row, name, args, "agent-antigravity", owner, startedAt);
+  };
+
+  await step("openbot.tool_call gets the card in the chat that made the call", async () => {
+    const evidence: string[] = [];
+    for (const [name, args] of [
+      ["search_threads", { query: "mail" }],
+      ["delete_event", { eventId: "e-1" }],
+      ["refused_event", { eventId: "e-1" }],
+    ] as const) {
+      const before = seen.length;
+      const askedBefore = asked.length;
+      const outcome = await runCauseEffect(toolCall(name, args, "thread-gemini"));
+      assert.ok("result" in outcome, JSON.stringify(outcome));
+      assert.notEqual(outcome.result.isError, true);
+      assert.equal(asked.length - askedBefore, 1);
+      assert.equal(asked.at(-1)?.agentId, "agent-antigravity");
+      assert.equal(asked.at(-1)?.prompt.origin.threadId, "thread-gemini");
+      assert.equal(JSON.stringify(sentSince(before)).includes("thread-gemini"), false, "Google gets no thread ID");
+      evidence.push(`${name}: ${JSON.stringify(outcome.result.content)}`);
+    }
+    assert.ok(evidence[0]?.includes("released"));
+    assert.ok(evidence[1]?.includes("deleted e-1"));
+    assert.ok(evidence[2]?.includes("deleted e-1"), "a refusal with HTTP 400 also gets the card");
+    return evidence.join(" | ");
+  });
+
+  await step("openbot.tool_call without an approval keeps the visible items and gets the note", async () => {
+    const outcomes: DynamicRecord[] = [];
+    const search = async (query: string, startedAt?: number) => {
+      const outcome = await runCauseEffect(toolCall("search_threads", { query }, "thread-gemini", startedAt));
+      assert.ok("result" in outcome, JSON.stringify(outcome));
+      outcomes.push(outcome.result);
+    };
+    answers.push(async () => ({ action: "decline", content: null }));
+    await search("mail");
+    answers.push(async () => null);
+    await search("structured");
+    const askedBefore = asked.length;
+    await search("mail", Date.now() - 170_000);
+    assert.equal(asked.length, askedBefore, "no card when the provider's limit is almost over");
+    for (const outcome of outcomes) {
+      assert.notEqual(outcome.isError, true);
+      assert.deepEqual(outcome.structuredContent, { ...WITHHELD_THREADS, openbotNote: note });
+      assert.deepEqual(outcome.content, [
+        { type: "text", text: JSON.stringify(WITHHELD_THREADS) },
+        { type: "text", text: note },
+      ]);
+    }
+    return "Deny, nobody can answer with an empty text part, and a call that started 170 s ago";
+  });
+
+  await step("openbot.tool_call that stops closes its card", async () => {
+    const abortedBefore = aborted.length;
+    const card = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<null>();
+    answers.push((entry) => {
+      entry.signal.addEventListener("abort", () => closed.resolve(null), { once: true });
+      card.resolve();
+      return closed.promise;
+    });
+    const stop = new AbortController();
+    const running = Effect.runPromise(toolCall("delete_event", { eventId: "e-2" }, "thread-gemini"), {
+      signal: stop.signal,
+    }).catch(() => "stopped");
+    await card.promise;
+    const before = seen.length;
+    stop.abort();
+    await closed.promise;
+    assert.equal(await running, "stopped");
+    assert.equal(aborted.length - abortedBefore, 1);
+    assert.equal(
+      sentSince(before).some((message) => message.method === "tools/call"),
+      false,
+      "the action does not run",
+    );
+    return "the card closed, and no approved call reached the server";
+  });
+
+  await step("a tool call with no chat keeps the direct path", async () => {
+    const askedBefore = asked.length;
+    const outcome = await runCauseEffect(toolCall("search_threads", { query: "mail" }));
+    assert.ok("result" in outcome);
+    assert.deepEqual(outcome.result.structuredContent, WITHHELD_THREADS);
+    assert.equal(asked.length, askedBefore);
+    return "no card";
   });
 
   await step("a stateless provider does not get the form itself, and gets resultType complete", async () => {
