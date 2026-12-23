@@ -147,7 +147,7 @@ Skip this step, and give the reason in the report, when:
 
 The approval is a mark that the account accepts the pull request. It is not a
 code review: do not call it one in the report. Do not wait for CI or the NorbiAI
-review. The merge waits for them.
+review: "Use the account", item 5, checks them before the merge.
 
 Read the changed files first. Do not approve a change to a database migration,
 `AGENTS.md`, secret redaction, or the renderer-to-main trust boundary. A person
@@ -179,11 +179,15 @@ account to its commands.
    `gh pr create`, because this push sets no upstream branch.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Before a merge that the user asked for, read the changes on the head SHA. When
-   they touch a protected area of Step 4, stop, unless a person approved this
-   head SHA. If not, do Step 4 when the pull request has no approval from
-   `<account>`: a later push does not remove an approval. When Step 4 skips the
-   approval, continue with the merge.
+5. Before a merge that the user asked for, do these checks on the head SHA:
+   - `Check` and `NorbiAI review` are success, and no `blocker` finding or review
+     conversation is open. If not, do not merge. GitHub does not require the
+     NorbiAI review, so it does not stop the merge.
+   - The changes touch no protected area of Step 4, or a person approved this
+     head SHA. If not, do not merge.
+   - The pull request has an approval from `<account>`. If not, do Step 4. A
+     later push does not remove an approval. When Step 4 skips the approval,
+     continue with the merge.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
