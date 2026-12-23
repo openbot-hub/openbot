@@ -1004,11 +1004,12 @@ export class ChannelService {
                         open.every((task) => roots.some((root) => root.id === task.rootTaskId))
                       ? openRoots
                       : [];
-        const continued = candidates.some((item) =>
+        const addressedWork = candidates.flatMap((item) => workForRecipient(allTasks, item, recipients[0]));
+        const continued = addressedWork.some((item) =>
           [item, ...descendants(allTasks, item.id)].some((task) => unusableBy(actor, task.ownerAgentId)),
         )
           ? []
-          : candidates;
+          : addressedWork;
         const previous = continued[0];
         const author = previous || referenced?.taskId ? undefined : referenced?.author;
         const repliedMember = author?.kind === "agent" && eligible.includes(author.id) ? author.id : null;
@@ -4816,6 +4817,22 @@ function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
   return agentId !== null && actor.unusableAgentIds?.has(agentId) === true;
 }
 
+function workForRecipient(
+  tasks: readonly ChannelTask[],
+  item: ChannelTask,
+  recipientAgentId: string | undefined,
+): ChannelTask[] {
+  const otherAgentWorks =
+    recipientAgentId !== undefined &&
+    item.ownerAgentId !== null &&
+    item.ownerAgentId !== recipientAgentId &&
+    !terminal(item) &&
+    !STOPPED_TASK_STATES.includes(item.state);
+  if (!otherAgentWorks) return [item];
+  return descendants(tasks, item.id)
+    .filter((task) => task.ownerAgentId === recipientAgentId)
+    .slice(-1);
+}
 export function descendants(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const selected = new Set([id]);
   for (let changed = true; changed; ) {
