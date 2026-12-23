@@ -91,6 +91,8 @@ export const messages = {
     "Het comprimeren van deze chat is mislukt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.contextCompactionRefused":
     "{provider} heeft geweigerd deze chat te comprimeren. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} heeft geweigerd deze chat te comprimeren. Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Elke poging stuurt de hele chat naar het model en gebruikt je abonnementslimiet. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionTimedOut":
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":

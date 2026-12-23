@@ -679,7 +679,7 @@ the person asks for another member or for help, or when a part clearly needs ano
 | Instruction of a task this task waits for | 500 characters (`DEPENDENCY_INSTRUCTION_CHARACTERS`) | `channel-history.ts` |
 | Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again | `ContextCompaction` |
 | Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again | `ContextCompaction` |
-| New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403) the compaction that Codex runs in the turn of that message. The session stays when it refuses a compaction that OpenBot started |
+| New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403) the compaction that Codex runs in the turn of that message. The session stays when it refuses a compaction that OpenBot started | `TurnLifecycle` |
 | Retry notice | at the 3rd provider retry; at 50% or more, a compaction before the next turn | `TurnLifecycle` |
 
 - The packet starts with the current assignment. A short assignment comes again at the end, because

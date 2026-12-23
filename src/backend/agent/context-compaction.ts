@@ -608,13 +608,19 @@ export class ContextCompaction {
       );
   }
 
-  #countFailure(threadId: string, agentId: string): void {
+  #countFailure(threadId: string, agentId: string, refusedBy: string | null = null): void {
     const budget = this.#budgets.get(threadId);
     if (!budget) return;
     budget.failedCompactions += 1;
     logger.warn("A compaction failed.", { failedCompactions: budget.failedCompactions });
     if (budget.failedCompactions === FAILED_COMPACTION_LIMIT)
-      this.#emitError("context_compaction_stopped", sourceText("error.backend.contextCompactionStopped"), agentId);
+      this.#emitError(
+        "context_compaction_stopped",
+        refusedBy === null
+          ? sourceText("error.backend.contextCompactionStopped")
+          : sourceText("error.backend.contextCompactionRefusedStopped", { provider: refusedBy }),
+        agentId,
+      );
   }
 
   contextInputCharacters(threadId: string): number {
@@ -878,16 +884,16 @@ export class ContextCompaction {
       budget.lastCompactedTokens = budget.usedTokens;
       if (budget.phase !== "stopping") {
         logger.warn("A compaction turn did not complete.", { status });
-        const stopNoticeFollows = budget.failedCompactions + 1 === FAILED_COMPACTION_LIMIT;
+        const stops = budget.failedCompactions + 1 === FAILED_COMPACTION_LIMIT;
         if (refusedBy === null)
           this.#emitError("context_compaction_failed", sourceText("error.backend.contextCompactionFailed"), agentId);
-        else if (!stopNoticeFollows)
+        else if (!stops)
           this.#emitError(
             "context_compaction_failed",
             sourceText("error.backend.contextCompactionRefused", { provider: refusedBy }),
             agentId,
           );
-        this.#countFailure(threadId, agentId);
+        this.#countFailure(threadId, agentId, refusedBy);
       }
     }
     this.observeCompaction(threadId, status === "completed" ? "completed" : "failed");

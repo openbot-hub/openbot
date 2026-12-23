@@ -635,6 +635,7 @@ interface RunningTurn {
   start: DeliveryStart | null;
   firstOutputAt: number | null;
   produced: boolean;
+  wroteOutput: boolean;
   acted: boolean;
   ranStep?: boolean;
   promptBlock?: string;
@@ -2866,6 +2867,7 @@ export class TurnLifecycle {
           start,
           firstOutputAt: null,
           produced: false,
+          wroteOutput: false,
           acted: false,
           carriedHistory: false,
           workedBesidesReaction: false,
@@ -2978,7 +2980,13 @@ export class TurnLifecycle {
         if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
           const acted = isRepeatedWork(item);
           if (running && acted && item.type !== "agentMessage") running.ranStep = true;
-          this.#markProduced(turnId, acted, acted, acted && isUserReactionCall(item));
+          this.#markProduced(
+            turnId,
+            acted,
+            acted,
+            acted && isUserReactionCall(item),
+            item.type !== "contextCompaction",
+          );
         }
         if (
           running?.narration &&
@@ -4426,7 +4434,7 @@ export class TurnLifecycle {
         deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id));
       const compactionRefused =
         refused && reportedError !== undefined && isCodexRefusedCompaction(running.client.provider, reportedError);
-      if (runsAgainAfterRefusal && !(compactionRefused ? running.acted : running.produced)) {
+      if (runsAgainAfterRefusal && !(compactionRefused ? running.wroteOutput : running.produced)) {
         if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(
             "agent_warning",
@@ -5685,10 +5693,11 @@ export class TurnLifecycle {
     });
   }, Effect.uninterruptible);
 
-  #markProduced(turnId: string, acted: boolean, streamed = acted, reaction = false): void {
+  #markProduced(turnId: string, acted: boolean, streamed = acted, reaction = false, wroteOutput = true): void {
     const running = this.#runningTurns.get(turnId);
     if (!running) return;
     running.produced = true;
+    if (wroteOutput) running.wroteOutput = true;
     if (acted) running.acted = true;
     if (acted && !reaction) running.workedBesidesReaction = true;
     if (streamed) running.firstOutputAt ??= Date.now();

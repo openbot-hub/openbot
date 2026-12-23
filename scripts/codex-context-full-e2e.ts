@@ -86,7 +86,7 @@ const answer = (message) => {
     }
     case "turn/start": {
       const turnId = "turn-" + (++turns);
-      const { fullThreads = [], everyThreadFull = false, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, usedTokens = 0 } = control();
+      const { fullThreads = [], everyThreadFull = false, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0 } = control();
       const overflow = everyThreadFull || fullThreads.includes(params.threadId);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -94,6 +94,10 @@ const answer = (message) => {
       setTimeout(() => {
         const refusal = everyThreadRefused || refusedThreads.includes(params.threadId) ? refusedCompaction : requestRefused ? refusedRequest : null;
         if (refusal) {
+          if (noteFirst) {
+            const item = { type: "agentMessage", id: "note-" + turnId, text: "I will look.", phase: "commentary" };
+            write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+          }
           if (workFirst) {
             const item = { type: "commandExecution", id: "command-" + turnId, command: "echo ok", cwd: "/", status: "completed", aggregatedOutput: "ok", exitCode: 0, commandActions: [] };
             write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { ...item, status: "inProgress" } } });
@@ -236,6 +240,7 @@ interface SecondMessageControl {
   refusedThreads?: string[];
   everyThreadRefused?: boolean;
   workFirst?: boolean;
+  noteFirst?: boolean;
   requestRefused?: boolean;
   everyThreadFull?: boolean;
   fullThreads?: string[];
@@ -251,6 +256,8 @@ function secondMessageControl(control: string, firstSession: string): SecondMess
       return { everyThreadRefused: true };
     case "refused after work":
       return { refusedThreads: [firstSession], workFirst: true };
+    case "refused after a note":
+      return { refusedThreads: [firstSession], noteFirst: true };
     case "request refused":
       return { requestRefused: true };
     default:
@@ -273,6 +280,13 @@ try {
     { name: "a refused compaction", control: "refused", status: "completed", retried: true, text: refused },
     { name: "a second refusal", control: "refused every", status: "failed", retried: true, text: refused },
     { name: "a refusal after work", control: "refused after work", status: "failed", retried: false, text: refused },
+    {
+      name: "a refusal after a note",
+      control: "refused after a note",
+      status: "failed",
+      retried: false,
+      text: refused,
+    },
     { name: "a refused request", control: "request refused", status: "failed", retried: false, text: refused },
   ] as const;
 
@@ -344,7 +358,7 @@ try {
       assert.equal(result.turnStarts.length, 1, `${entry.name}: OpenBot sent the message again`);
       assert.deepEqual(result.warnings, [], `${entry.name}: a restart notice showed`);
       assert.ok(!JSON.stringify(result).includes(fullText), `${entry.name}: the chat-full text showed`);
-      const showsRefusal = entry.control === "refused after work";
+      const showsRefusal = entry.control.startsWith("refused after");
       assert.equal(result.deliveryError === refusedText, showsRefusal, `${entry.name}: the refusal text`);
       const session = store.activeProviderSession(agent.id)?.externalSessionId ?? null;
       assert.equal(session !== firstSession, showsRefusal, `${entry.name}: the session after the failure`);
@@ -387,7 +401,7 @@ try {
     await snapshot(2);
   }
   const compactionRefusedText = sourceText("error.backend.contextCompactionRefused", { provider: "ChatGPT" });
-  const stoppedText = sourceText("error.backend.contextCompactionStopped");
+  const stoppedText = sourceText("error.backend.contextCompactionRefusedStopped", { provider: "ChatGPT" });
   assert.deepEqual(refusedCompaction.shownErrors[0], [compactionRefusedText], "the first refusal shows one notice");
   assert.deepEqual(
     refusedCompaction.shownErrors.at(-1),

@@ -91,6 +91,8 @@ export const messages = {
     "La compactación de este chat falló. El chat no cambió. Los mensajes en espera se envían ahora al agente.",
   "error.backend.contextCompactionRefused":
     "{provider} ha rechazado compactar este chat. El chat no cambió. Los mensajes en espera se envían ahora al agente. Selecciona «Compactar ahora» para intentarlo de nuevo o inicia un chat nuevo.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} ha rechazado compactar este chat. Dos compactaciones seguidas de este chat fallaron, así que OpenBot deja de compactarlo automáticamente. Cada intento envía todo el chat al modelo y consume el límite de tu plan. Selecciona «Compactar ahora» para intentarlo de nuevo o inicia un chat nuevo.",
   "error.backend.contextCompactionTimedOut":
     "La compactación de este chat tardó demasiado, así que OpenBot la detuvo. El chat no cambió. Los mensajes en espera se envían ahora al agente.",
   "error.backend.providerModelAtCapacity":
