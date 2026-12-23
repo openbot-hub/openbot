@@ -2239,7 +2239,9 @@ try {
     await waitFor("the first report turn to settle", leadSettled, 30_000);
     const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Migrate both parts."))?.threadId;
     const leadNotes = () => turnsSince(mark).filter((turn) => turn.threadId === leadThread && turn.note).length;
-    const firstChecks = loggedChecks().slice(checks);
+    const firstChecks = loggedChecks()
+      .slice(checks)
+      .filter((entry) => entry.text.includes("Migrate both parts."));
     assert.equal(firstChecks.length, 1, "One finish check runs.");
     assert.ok(firstChecks[0]?.text.includes("<task-reports>"), "The check sees the task report.");
     assert.ok(
@@ -3113,7 +3115,7 @@ try {
     assert.equal(notes.length, 1, "Only one finish check continuation runs.");
     const ran = loggedChecks()
       .slice(checks)
-      .filter((entry) => entry.text.includes("Check the prices."));
+      .filter((entry) => entry.text.includes("Check the prices.") && !entry.text.includes("<task-reports>"));
     assert.equal(ran.length, 1, "The continuation turn gets no second check.");
     assert.ok(ran[0]?.text.includes("one of its own background threads"), "The check knows the brief.");
     assert.ok(ran[0]?.text.includes('In a background thread, choose "continue" only when'));

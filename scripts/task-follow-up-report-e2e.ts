@@ -143,6 +143,14 @@ async function endTurn(agentId: string, threadId: string, turnId: string, status
   return started.length > 0;
 }
 
+function reportMessageId(turnId: string): string {
+  const queued = [`${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`, `task-report:${turnId}`]
+    .map((key) => mailbox.deliveryForKey(key))
+    .find((entry) => entry !== null);
+  assert.ok(queued, "The report waits for the agent.");
+  return queued.delivery.messageId;
+}
+
 function reportFor(turnId: string): { shown: string | null; queued: boolean } {
   return {
     shown: shown.find((entry) => entry.turnId === turnId)?.text ?? null,
@@ -195,6 +203,11 @@ try {
     assert.equal(reported, true, "The first task turn reports.");
     assert.equal(result.shown, "FIRST ANSWER: the build passed.", "The main chat shows the first answer.");
     assert.equal(result.queued, true, "The report also wakes the agent.");
+    assert.equal(
+      tasks.reportBriefTurn(reportMessageId("task-turn-1")),
+      null,
+      "A report that comes before a waiting follow-up does not link to the turn of the follow-up.",
+    );
     const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [started.taskId], "The report says that the task still has the follow-up.");
     return { ...result, stillRunning };
@@ -220,6 +233,11 @@ try {
     assert.equal(reported, true, "The follow-up turn reports.");
     assert.equal(result.shown, "SECOND ANSWER: the release notes are ready.");
     assert.equal(result.queued, true, "The follow-up report also wakes the agent.");
+    assert.equal(
+      tasks.reportBriefTurn(reportMessageId("task-turn-3")),
+      "main-turn-2",
+      "The report links to the turn that sent the follow-up.",
+    );
     assert.deepEqual(
       shown.map((entry) => entry.text),
       ["FIRST ANSWER: the build passed.", "SECOND ANSWER: the release notes are ready."],
@@ -291,6 +309,25 @@ try {
     };
     assert.deepEqual(result, { requesters: ["member-1"], skippable: true });
     return result;
+  });
+
+  await step("The report of a task that the user stopped links to no turn", async () => {
+    const value = await callTaskTool(agent.id, mainThread, "start_task", {
+      title: "Stopped task",
+      brief: "Do the work that the user stops.",
+    });
+    const taskId = String(value.taskId);
+    const task = threads.task(taskId);
+    const brief = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(task && brief);
+    await runTurn(brief.deliveryId, "stopped-turn");
+    tasks.markStopped(taskId, "stopped-turn", true);
+    await runCauseEffect(mailbox.markTerminal(brief.deliveryId, "interrupted"));
+    const reported = await endTurn(agent.id, task.threadId, "stopped-turn", "interrupted");
+    assert.equal(reported, true, "The stopped task reports.");
+    const briefTurn = tasks.reportBriefTurn(reportMessageId("stopped-turn"));
+    assert.equal(briefTurn, null);
+    return { briefTurn };
   });
 
   report.passed = true;
