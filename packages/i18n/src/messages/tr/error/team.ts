@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Bu OpenBot yapılandırılmadı.",
   "error.team.keyRotationMissing": "Bekleyen bir sunucu anahtarı değişikliği yok.",
   "error.team.serverNotActive": "Bu sunucu artık oturum açılan hesap için etkin sunucu değil.",
+  "error.team.newServerHasWallet":
+    "Burada bağlı olan kripto cüzdanı yalnızca eski sunucu kullanabilir. İhtiyacınız olan parayı taşıyın, Vault’ta Cüzdanın bağlantısını kes’i seçin ve yeniden deneyin.",
   "error.team.logoInvalid": "En fazla 512 KB boyutunda geçerli bir PNG, JPEG veya WebP görseli seçin.",
   "error.team.ownerMembershipConflict": "Kontrol düzlemindeki sahip üyeliği bu ana makineyle çelişiyor.",
   "error.team.ownerIdentityMismatch": "Kontrol düzlemindeki sahip kimliği bu ana makineyle eşleşmiyor.",
@@ -41,6 +43,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "Hesap avatarı URL'si geçersiz.",
   "error.team.serverNameLength": "Sunucu adı {min} ile {max} karakter arasında olmalıdır.",
   "error.team.serverNameHostname": "Sunucu adından geçerli bir genel ana makine adı oluşturulabilmelidir.",
+  "error.team.serverNameControlCharacters": "Sunucu adından satır sonlarını ve denetim karakterlerini kaldırın.",
   "error.team.usernameInvalid": "Kullanıcı adı 3 ile 32 arasında harf, rakam, nokta, tire veya alt çizgi içermelidir.",
   "error.team.passwordLength": "Parola 12 ile 256 karakter arasında olmalıdır.",
   "error.team.bindFailed": "Ekip API'sine bağlanılamadı.",
@@ -49,6 +52,10 @@ export const messages = {
   "error.team.agentNotFound": "Böyle bir ajan yok.",
   "error.team.routeNotFound": "Böyle bir rota yok.",
   "error.team.requestFailed": "İstek tamamlanamadı.",
+  "error.team.browserPageNotOpened":
+    "Sunucudaki tarayıcı bu sayfayı açamadı. Adresin sunucuda çalıştığından emin olun.",
+  "error.team.browserProfileProxyFailed":
+    "Bu tarayıcı profilinin proxy'si yanıt vermediği veya oturum açmayı reddettiği için sayfa açılmadı. Bir sahip veya yönetici proxy'yi kontrol edebilir.",
   "error.team.tooManySignInAttempts": "Çok fazla oturum açma denemesi yapıldı. Daha sonra tekrar deneyin.",
   "error.team.newAddressSignInLimit":
     "Bu e-posta adresinin henüz bir OpenBot hesabı yok, bu yüzden yalnızca birkaç oturum açma kodu alır. Daha sonra tekrar deneyin.",
@@ -154,6 +161,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Bu bağlantı bu bilgisayardaki sunucuları desteklemiyor.",
   "error.team.routineResultsUnsupported": "Bu bağlantı rutin hedeflerini desteklemiyor.",
   "error.team.agentMemoryLimitUnsupported": "Bu bağlantı ajanların bellek sınırını desteklemiyor.",
+  "error.team.retentionUnsupported": "Bu bağlantı veri saklama ayarlarını desteklemiyor.",
   "error.team.agentMemoryArchiveUnsupported": "Bu sunucu bellekleri arşivleyemiyor. Sunucuyu güncelleyin.",
   "error.team.agentFoldersUnsupported": "Bu bağlantı ajanların klasörlerini desteklemiyor.",
   "error.team.channelFoldersUnsupported": "Bu bağlantı kanalların klasörlerini desteklemiyor.",

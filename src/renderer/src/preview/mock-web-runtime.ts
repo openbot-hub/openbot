@@ -27,6 +27,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     navigateBrowserTab: (input) => mock.api.browser.navigate(input),
     reloadBrowserTab: (tabId) => mock.api.browser.reload(tabId),
     stopBrowserTab: (tabId) => mock.api.browser.stop(tabId),
+    clearBrowserSiteData: (input) => mock.api.browser.clearSiteData(input),
     answerBrowserHttpSignIn: (input) => mock.api.browser.answerHttpSignIn(input),
     changeBrowserElementNotes: (change) => mock.api.browser.changeElementNotes(change),
     takeBrowserElementNotes: (tabId) => mock.api.browser.takeElementNotes(tabId),
@@ -98,6 +99,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
       return receipt.deliveries[0]?.id ?? receipt.messageId;
     },
     stop: (agentId, turnId) => agent.interrupt({ agentId, turnId }),
+    stopBackgroundWork: (agentId) => agent.stopBackgroundWork(agentId),
     setTyping: () => {},
     setWorkflowSpot: () => {},
     queue: (agentId) => agent.listQueue(agentId),
@@ -123,6 +125,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     sharedFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),
+    findWorkspacePath: (agentId, path) => agent.findWorkspacePath({ agentId, path }),
     readSpreadsheetCell: (input) => agent.readSpreadsheetCell(input),
     editSpreadsheetCell: (input) => agent.editSpreadsheetCell(input),
     react: (input) => agent.setMessageReaction(input),

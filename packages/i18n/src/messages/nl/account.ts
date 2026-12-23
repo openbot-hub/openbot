@@ -57,6 +57,9 @@ export const messages = {
   "account.update.downloadLabel": "Update downloaden. Nieuwe update beschikbaar.",
   "account.update.available": "Nieuwe update beschikbaar",
   "account.update.ready": "Update klaar",
+  "account.update.waiting": "Update wacht",
+  "account.update.details": "Details",
+  "account.update.detailsLabel": "Details. De update wacht tot de agents niets doen.",
   "account.update.notInstalled": "Installatie mislukt",
   "account.update.progress": "Downloadvoortgang van update",
   "account.login.connectingTitle": "Verbinden met OpenBot",
@@ -68,6 +71,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot kan de accountdienst nu niet bereiken.",
   "account.login.signInDescription":
     "Gebruik je e-mailadres om in te loggen of een account te maken. We sturen je een eenmalige code.",
+  "account.login.emailStepDescription": "Gebruik je e-mailadres om in te loggen of een account te maken.",
   "account.login.keyringChangedDescription":
     "De sleutelhanger van het systeem is je laatste aanmelding kwijt. OpenBot bewaart aanmeldingen nu in een eigen bestand op deze computer. Log nog één keer in.",
   "account.login.codeAccepted": "Je code is geaccepteerd.",
@@ -104,7 +108,6 @@ export const messages = {
   "account.login.resendFailed": "Er ging iets mis bij het versturen van een nieuwe code. Probeer het opnieuw.",
   "account.login.stillUnreachable": "OpenBot kan de accountdienst nog steeds niet bereiken.",
   "account.login.resetFailed": "OpenBot kan het inloggen niet opnieuw starten. Probeer het opnieuw.",
-  "account.login.codeHint": "Vul alle 8 tekens in om door te gaan.",
   "account.login.verified": "Gecontroleerd. OpenBot openen…",
   "account.login.developmentCode": "Ontwikkelcode: {code}",
   "account.login.sendNewCode": "Nieuwe code sturen",
