@@ -181,6 +181,7 @@ import {
   isSearchTool,
   isTextBeforeWake,
   isToolItem,
+  isToolLoading,
   openBotTool,
   refusedSessionFailure,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
@@ -627,6 +628,7 @@ interface RunningTurn {
   startedBackgroundWork: boolean;
   narration: string | null;
   lastNote: string | null;
+  workedAfterNote: boolean;
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
   openTools: Set<string>;
@@ -2132,7 +2134,8 @@ export class TurnLifecycle {
           message.turnId === turnId &&
           message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
           message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
-          (showsOutput(message) || (message.id === running.narration && message.text.trim() !== "")),
+          (showsOutput(message) ||
+            (message.id === running.lastNote && !running.workedAfterNote && message.text.trim() !== "")),
       ) ||
       !deliveries.every(
         ({ delivery, channelId }) => channelId !== undefined && this.#hooks.channelAnswerMissing(delivery.id),
@@ -2743,6 +2746,7 @@ export class TurnLifecycle {
           startedBackgroundWork: false,
           narration: null,
           lastNote: null,
+          workedAfterNote: false,
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
           openTools: new Set(),
@@ -2866,11 +2870,16 @@ export class TurnLifecycle {
           ) {
             running.narration = itemId;
             running.lastNote = itemId;
+            running.workedAfterNote = false;
             running.narrationStepKnown = false;
             running.narrationOpenTools = new Set(running.openTools);
           }
-        } else if (running && isRepeatedWork(item) && !keepsNarration(item, notification.method === "item/completed"))
-          running.narration = null;
+        } else if (running && isRepeatedWork(item)) {
+          const completed = notification.method === "item/completed";
+          if (!keepsNarration(item, completed)) running.narration = null;
+          if (!(itemId !== null && running.narrationOpenTools.has(itemId)) && !keepsChannelNote(item, completed))
+            running.workedAfterNote = true;
+        }
         if (running && notification.method === "item/completed" && isTextAnswerItem(item)) running.lastNote = null;
         if (item.type === "contextCompaction") {
           if (running) running.compacted = true;
@@ -6345,15 +6354,38 @@ const NARRATION_KEEPING_TOOLS = new Set([
   "react_to_user_message",
 ]);
 
-function keepsNarration(item: DynamicRecord, completed: boolean): boolean {
+const CHANNEL_NOTE_KEEPING_TOOLS = new Set([
+  ...NARRATION_KEEPING_TOOLS,
+  "channel_history",
+  "channel_remember",
+  "channel_forget_memory",
+  "send_message",
+]);
+
+const PLAN_TOOL_NAMES = new Set(["todowrite", "todoread", "taskcreate", "taskupdate", "tasklist", "taskget"]);
+
+function keepsChannelNote(item: DynamicRecord, completed: boolean): boolean {
+  const threadItem = toThreadItem(item);
+  if (threadItem === null) return false;
+  if (isToolLoading(threadItem, openBotTool(threadItem))) return true;
+  if (threadItem.type === "toolCall" && PLAN_TOOL_NAMES.has((getString(threadItem, "name") ?? "").toLowerCase()))
+    return true;
+  return keepsNarration(item, completed, CHANNEL_NOTE_KEEPING_TOOLS);
+}
+
+function keepsNarration(
+  item: DynamicRecord,
+  completed: boolean,
+  tools: ReadonlySet<string> = NARRATION_KEEPING_TOOLS,
+): boolean {
   const threadItem = toThreadItem(item);
   if (threadItem === null) return false;
   const tool = openBotTool(threadItem);
-  if (tool !== null) return NARRATION_KEEPING_TOOLS.has(tool);
+  if (tool !== null) return tools.has(tool);
   if (threadItem.type !== "toolCall" || getString(threadItem, "name") !== "execute") return false;
   if (!completed) return true;
   const calls = getArray(getRecord(getRecord(threadItem, "result"), "metadata"), "toolCalls");
-  return calls.length > 0 && calls.every((call) => NARRATION_KEEPING_TOOLS.has(codeModeOpenBotTool(call) ?? ""));
+  return calls.length > 0 && calls.every((call) => tools.has(codeModeOpenBotTool(call) ?? ""));
 }
 
 const CHANNEL_RESULT_NAME = /(?:^|[._])channel_result$/u;

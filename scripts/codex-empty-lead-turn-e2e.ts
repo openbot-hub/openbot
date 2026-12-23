@@ -172,7 +172,19 @@ const startOwnTurn = (threadId, mode) => {
   if (mode === "narration") finish({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
   else finish({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
+const toolItem = (turn, item) => {
+  for (const [method, status] of [["item/started", "inProgress"], ["item/completed", "completed"]])
+    write({ method, params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...item, status } } });
+};
+const noteThenStep = (turn) => {
+  const { note, after } = turn;
+  turn.note = null;
+  toolItem(turn, { type: "commandExecution", id: "command-" + turn.turnId, command: "ls", cwd: "/" });
+  narrate(turn.threadId, turn.turnId, "msg_" + Buffer.from(turn.turnId).toString("hex") + "01", note);
+  toolItem(turn, { id: "after-" + turn.turnId, ...after });
+};
 const callNext = (turn) => {
+  if (turn.note) noteThenStep(turn);
   const call = turn.calls.shift();
   if (!call) return setTimeout(() => finish(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
@@ -235,6 +247,10 @@ const decide = (text, model) => {
         case "channel-step-posted": return { ...base, calls: [{ tool: "channel_result", arguments: { text: "Posted." } }] };
         case "channel-step-change": return { ...base, calls: [{ tool: "channel_set_instructions", arguments: { instructions: "Answer in one line." } }] };
         case "channel-step-lead": return run > 1 ? { ...base, empty: false } : { ...base, calls: [{ tool: "channel_assign", arguments: { recipientAgentId: helperId, task: "TEAM-RESULT mode:channel-step-helper", expectedResult: "A result", sourceMessageIds: [requestId] } }] };
+        case "channel-step-note-memory": return { ...base, step: false, note: "You have 12 open invoices.", after: { type: "dynamicToolCall", namespace: "openbot", tool: "channel_remember", arguments: { text: "There are 12 open invoices." } } };
+        case "channel-step-note-plan": return { ...base, step: false, note: "You have 12 open invoices.", after: { type: "toolCall", name: "TodoWrite", arguments: {} } };
+        case "channel-step-note-message": return { ...base, step: false, note: "You have 12 open invoices.", after: { type: "dynamicToolCall", namespace: "openbot", tool: "send_message", arguments: { text: "Tell the user." } } };
+        case "channel-step-note-command": return { ...base, step: false, note: "Let me count the invoices.", after: { type: "commandExecution", command: "ls invoices", cwd: "/" } };
         case "channel-step-plan": return { ...base, plan: true };
         case "channel-step-subagent": return { ...base, subagent: true };
         case "channel-step-remember": return { ...base, calls: [{ tool: "remember", arguments: { text: "The team deploys on Fridays." } }] };
@@ -1837,6 +1853,20 @@ try {
       const cards = channel.cards();
       assert.equal(cards.length, 1, `The turn shows ${card} card.`);
       return { error: stopped.error, cards };
+    });
+  }
+
+  for (const [step, mode, state] of [
+    ["saves a channel memory", "channel-step-note-memory", "completed"],
+    ["updates its plan", "channel-step-note-plan", "completed"],
+    ["writes to its own chat", "channel-step-note-message", "completed"],
+    ["runs a command", "channel-step-note-command", "failed"],
+  ] as const) {
+    await check(`in a channel, a task whose agent writes a note and then ${step} is ${state}`, async () => {
+      const channel = await stepsInChannel(lead.id, mode, "person");
+      const task = await channel.task(lead.id, state);
+      assert.equal(task.error, state === "failed" ? CHANNEL_STEPS_NO_ANSWER : null);
+      return { state: task.state, error: task.error };
     });
   }
 
