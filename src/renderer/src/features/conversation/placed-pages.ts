@@ -8,7 +8,7 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { replyTokens } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { createMemo } from "solid-js";
-import { shownVisualReply } from "./ChatVisualReply";
+import { shownVisualReply } from "./chat-visual-url";
 import { isTurnAnswer } from "./turn-steps";
 
 export function createPlacedPages(
