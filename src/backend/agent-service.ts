@@ -5510,7 +5510,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       failingOver &&
       (spentBalance ||
         unlicensed ||
-        !(previousChoice !== undefined && this.#usageLimits.isUsageLimitFailure(usageLimitOf(previousChoice))));
+        !(
+          previousChoice !== undefined &&
+          this.#usageLimits.isUsageLimitFailure(usageLimitOf(previousChoice), input.agentId)
+        ));
     const keptReturn =
       previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE &&
       !this.#modelChoiceReady(previous.usageLimitReturn)
@@ -5792,7 +5795,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (
       pick !== null &&
       this.#providers.poolStrategy(choice.provider) === "fillFirst" &&
-      !this.#usageLimits.hasOwnFailure(usageLimitOf(choice), agent.id)
+      this.#readyPoolMembers(choice.provider, choice.model, agent.id).length ===
+        this.#readyPoolMembers(choice.provider, choice.model, null).length
     )
       this.#providers.setPoolInUse(choice.provider, pick);
     if (pick === null || pick === current) return null;

@@ -34,6 +34,7 @@ const TURN_FAILURE_CAUSES: ReadonlySet<CauseCode> = new Set([
   "timeout",
   "invalid_request",
   "empty_answer",
+  "provider_exited",
 ]);
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -326,7 +327,8 @@ export class UsageLimitGate {
     return this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model))?.unlicensed === true;
   }
 
-  isUsageLimitFailure(limit: UsageLimitKey): boolean {
+  isUsageLimitFailure(limit: UsageLimitKey, agentId: string): boolean {
+    if (this.hasOwnFailure(limit, agentId)) return false;
     return this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model))?.usageLimit === true;
   }
 
@@ -378,6 +380,7 @@ export class UsageLimitGate {
     const ownFailure = this.#failures.get(holdKey);
     if (ownFailure) clearTimeout(ownFailure.timer);
     this.#failures.delete(holdKey);
+    this.#turnFailedAt.delete(holdKey);
     const previous = this.#failures.get(key);
     const trialAgent = this.#trials.get(key);
     this.#trials.delete(key);
@@ -583,6 +586,7 @@ export class UsageLimitGate {
     const { provider, accountId } = run ?? runAccountOf(agent);
     const turnModel = model ?? agent.model;
     const key = limitKey(provider, accountId, turnModel);
+    this.#turnFailedAt.delete(agentHoldKey(key, agentId));
     const trialFailed = this.#trials.get(key) === agentId && this.#limits.has(key);
     this.#trials.delete(key);
     this.#lastAttempts.set(key, Date.now());
@@ -665,11 +669,13 @@ export class UsageLimitGate {
     const holdKey = agentHoldKey(key, agentId);
     if (turnStartedAt === null || turnStartedAt >= (this.#failures.get(holdKey)?.failedAt ?? 0))
       yield* this.#releaseFailure(holdKey);
-    for (const [failedKey, failedAt] of [...this.#turnFailedAt])
-      if (failedKey.startsWith(agentHoldKey(key, "")) && (turnStartedAt === null || turnStartedAt >= failedAt)) {
-        this.#turnFailedAt.delete(failedKey);
-        if (this.#moveUpHolds.get(failedKey)?.endsAt !== Number.POSITIVE_INFINITY) this.#moveUpHolds.delete(failedKey);
-      }
+    const provesAfter = (agentKey: string, failedAt: number) =>
+      agentKey.startsWith(agentHoldKey(key, "")) && (turnStartedAt === null || turnStartedAt >= failedAt);
+    for (const [agentKey, failedAt] of [...this.#turnFailedAt])
+      if (provesAfter(agentKey, failedAt)) this.#turnFailedAt.delete(agentKey);
+    for (const [agentKey, wait] of [...this.#moveUpHolds])
+      if (wait.endsAt !== Number.POSITIVE_INFINITY && provesAfter(agentKey, wait.startedAt))
+        this.#moveUpHolds.delete(agentKey);
     if (!this.#recovery.startedBefore(key, turnStartedAt)) {
       this.#readReleased.delete(key);
       this.#blindRechecks.delete(key);

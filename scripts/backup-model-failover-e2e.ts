@@ -3498,34 +3498,45 @@ try {
     });
   }
 
-  await higherBackupCheck("one failed try by three agents makes the next wait 20 minutes", async () => {
-    const agents: { id: string; name: string }[] = [];
-    for (const name of ["Outage one", "Outage two", "Outage three"])
-      agents.push(await createCodex(name, automaticBackups));
-    for (const agent of agents) await reachOwnLimit(agent);
-    const all = async (text: string) => {
-      const before = turns().length;
-      const outcomes = await Promise.all(agents.map((agent) => send(agent.id, text)));
-      assert.ok(
-        outcomes.every((outcome) => outcome.status === "completed"),
-        `Each message completes: ${text}`,
-      );
-      return turns()
-        .slice(before)
-        .filter((turn) => turn.model === PRIMARY).length;
-    };
-    failing([PRIMARY]);
-    await all("fail on the first backup");
-    await passTime(12);
-    const tries = await all("try the first backup");
-    assert.ok(tries >= 1, "The agents try the first backup after the first wait.");
-    failing([]);
-    await passTime(12);
-    assert.equal(await all("during the second wait"), 0, "The second wait keeps the lower backup.");
-    await passTime(9);
-    assert.equal(await all("after the second wait"), 3, "Each agent goes back up after 20 minutes.");
-    return { tries };
-  });
+  for (const failure of ["overload", "rate limit"] as const)
+    await higherBackupCheck(`one failed try by three agents makes the next wait 20 minutes (${failure})`, async () => {
+      const agents: { id: string; name: string }[] = [];
+      for (const name of ["Outage one", "Outage two", "Outage three"])
+        agents.push(await createCodex(`${name} ${failure}`, automaticBackups));
+      for (const agent of agents) await reachOwnLimit(agent);
+      const all = async (text: string) => {
+        const before = turns().length;
+        const outcomes = await Promise.all(agents.map((agent) => send(agent.id, text)));
+        assert.ok(
+          outcomes.every((outcome) => outcome.status === "completed"),
+          `Each message completes: ${text}`,
+        );
+        return turns()
+          .slice(before)
+          .filter((turn) => turn.model === PRIMARY).length;
+      };
+      failing([PRIMARY]);
+      await all("fail on the first backup");
+      if (failure === "rate limit") {
+        failing([]);
+        refuseModelSwitch([PRIMARY]);
+      }
+      try {
+        await passTime(12);
+        const tries = await all("try the first backup");
+        if (failure === "overload") assert.ok(tries >= 1, "The agents try the first backup after the first wait.");
+        else assert.equal(tries, 0, "The first backup refuses each agent before its turn.");
+        failing([]);
+        refuseModelSwitch([]);
+        await passTime(12);
+        assert.equal(await all("during the second wait"), 0, "The second wait keeps the lower backup.");
+        await passTime(9);
+        assert.equal(await all("after the second wait"), 3, "Each agent goes back up after 20 minutes.");
+        return { tries };
+      } finally {
+        refuseModelSwitch([]);
+      }
+    });
 
   await higherBackupCheck("a refused request of one agent does not move another agent down", async () => {
     const refusedAgent = await createCodex("Refused one", automaticBackups);
@@ -3826,6 +3837,8 @@ try {
         assert.deepEqual(moved, ["first", "second"], "The failed agent moves to the other account.");
         const stayed = await accountsOf(other.id, "after");
         assert.deepEqual(stayed, ["first"], "The other agent stays on its account.");
+        const pool = service.getStatus().providers?.find((row) => row.id === "claude")?.accountPool;
+        assert.equal(pool?.inUse, DEFAULT_PROVIDER_ACCOUNT_ID, "The account in use does not change for one agent.");
         return { moved, stayed };
       },
       "fillFirst",
