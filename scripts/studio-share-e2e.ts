@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GAME_STUDIO_PROFILE, type StudioShareResult } from "@openbot/contracts/game-studio";
-import { HOSTED_SITE_UPLOAD_LIMITS } from "@openbot/contracts/hosted-sites";
+import { HOSTED_SITE_UNLINKED_LIMIT, HOSTED_SITE_UPLOAD_LIMITS } from "@openbot/contracts/hosted-sites";
 import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
@@ -178,10 +178,19 @@ try {
   assert.ok(latest.text.includes("Second game"));
   pass("friends keep the old version until an update, and the update keeps the same link");
 
+  const fillers: Game[] = [];
+  while (fillers.length < HOSTED_SITE_UNLINKED_LIMIT - 1) {
+    const filler = await createGame(`Filler ${fillers.length + 1}`);
+    await page(filler, "<!doctype html><title>Filler</title><p>Filler game</p>");
+    sharedLink(await ask("share", filler));
+    fillers.push(filler);
+  }
+
   const other = await createGame("Second project");
   await page(other, "<!doctype html><title>Other</title><p>Other game</p>");
   assert.deepEqual(await ask("share", other), { kind: "refused", problem: "limit" });
   assert.deepEqual(await ask("status", other), { kind: "private" });
+  for (const filler of fillers) assert.deepEqual(await ask("stop", filler), { kind: "private" });
   pass("the free limit gives a clear answer and changes nothing");
 
   await runCauseEffect(sharing.stop());

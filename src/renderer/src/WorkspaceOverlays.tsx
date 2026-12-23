@@ -1,3 +1,4 @@
+import { withoutStudioProjects } from "@openbot/contracts/game-studio";
 import { INSTALL_SERVER_SCRIPT_URL } from "@openbot/contracts/hosted-servers";
 import {
   type CentralAuthUser,
@@ -671,10 +672,12 @@ function ServerSettings() {
     customAgentsServerId,
     hostCustomAgents,
   } = useProviders();
+  const listAgentsWithoutGames = async (serverId: string) =>
+    withoutStudioProjects(await appPort().agent.listAgents(serverId));
   const listModelAgents = (serverId: string) =>
     listAgentsWithAccounts(
       servers().find((candidate) => candidate.id === serverId),
-      () => appPort().agent.listAgents(serverId),
+      () => listAgentsWithoutGames(serverId),
       appPort().providerAdmin.accounts,
     );
   const localEndpoints = useCustomProviders();
@@ -790,7 +793,7 @@ function ServerSettings() {
           ? createNearWalletStore(() => serverNearWalletApi(serverId))
           : undefined,
       nearAgents,
-      listAgents: () => appPort().agent.listAgents(serverId),
+      listAgents: () => listAgentsWithoutGames(serverId),
     };
   });
   const copyOptions = (): ServerCopyOptions | undefined => {
@@ -1137,7 +1140,7 @@ function ServerSettings() {
           hostModelVisibility={{}}
           hostDefaultProvider={{}}
           agentAccess={{
-            listAgents: () => appPort().agent.listAgents(server().id),
+            listAgents: () => listAgentsWithoutGames(server().id),
             folders: () => (server().id === activeServer()?.id ? sidebarLayout() : undefined),
           }}
           openbotMcp={appPort().agent}

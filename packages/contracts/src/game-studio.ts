@@ -15,6 +15,10 @@ export function isStudioProject(profile: { description: string }): boolean {
   return isGameStudioProfile(profile.description);
 }
 
+export function withoutStudioProjects<Agent extends { description: string }>(agents: readonly Agent[]): Agent[] {
+  return agents.filter((agent) => !isStudioProject(agent));
+}
+
 export function hasStudioGame(files: readonly string[]): boolean {
   return files.includes(WEB_GAME_FILE) || files.includes(GODOT_PROJECT_FILE);
 }
