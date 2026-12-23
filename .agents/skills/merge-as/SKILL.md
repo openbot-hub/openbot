@@ -181,7 +181,7 @@ account to its commands.
    `git commit` and `git merge`.
 5. Before a merge that the user asked for, do these checks on the head SHA. To
    turn on auto-merge is to merge, so do them before that too. After a later
-   push, do them again: when one fails, run
+   push, do them again. When the last two checks do not permit the merge, run
    `GH_CONFIG_DIR=<folder> gh pr merge <pr> --disable-auto`.
    - `Check` and `NorbiAI review` are success, and no `blocker` finding or review
      conversation is open. If not, do not merge directly. Auto-merge can be on

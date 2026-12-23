@@ -105,6 +105,8 @@ Do not turn on auto-merge when:
 - Before you push work that must not merge yet, or when you must stop and ask
   the user, run `gh pr merge <pr> --disable-auto` first. Turn it on again
   after that, while the checks of the new head run.
+- Also turn it off before a push that adds a change to a file in the
+  `OSV-Scanner` item above. Turn it on again after `OSV-Scanner` passes.
 - GitHub can merge before you read the `advisory` findings of the last review.
   Read them after the merge, and give each valid one in the report.
 
