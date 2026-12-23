@@ -1,18 +1,12 @@
 import solidPlugin from "@solidjs/vite-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 import { TEST_TIMEOUT_MS } from "./src/backend/test-deadlines";
-import { DOM_TESTS, EXCLUDED_TESTS, NODE_TESTS, RENDERER_TESTS } from "./tools/vitest/test-files";
+import { DOM_TESTS, EXCLUDED_TESTS, INPUTS_OF_EVERY_TEST, NODE_TESTS, RENDERER_TESTS } from "./tools/vitest/test-files";
 
 const FULL_RUN_INPUTS = [
-  "**/bun.lock",
-  "**/bunfig.toml",
-  "**/.nvmrc",
-  "**/patches/**",
-  "**/tsconfig*.json",
-  "**/vitest.config.ts",
+  ...INPUTS_OF_EVERY_TEST,
   "**/tools/**",
   "**/src/backend/released-schemas/**",
-  "**/src/renderer/src/setupTests.ts",
   "**/.github/workflows/ci.yml",
 ];
 

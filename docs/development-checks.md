@@ -340,17 +340,19 @@ match takes about 1 second.
 - `test:related` takes files or folders, with no Git comparison.
 - Vitest options go through, such as `-t <name>`. When an option has a separate value and is not in
   `FLAGS_WITH_VALUE`, write it as `--option=value`.
-- Some tests read the repository by path, which the import graph does not show. `PATHS_READ_BY_TEST` in
-  `run-focused-tests.ts` lists what they read: add a new test of that type there.
+- Some tests and test helpers read the repository by path, which the import graph does not show.
+  `PATHS_READ_BY_FILE` in `run-focused-tests.ts` lists what they read. An entry for a helper applies to
+  each test that imports it. Add a new file of that type there.
 
 On a pull request, CI job Tests (desktop) runs `vitest run --changed HEAD^1`, where `HEAD^1` is the base
 branch. Then it runs four test files that read the repository by path, because the import graph does not
 show what they read: add a new test of that type to the list in `ci.yml`. In CI, a change to a file of
 `FULL_RUN_INPUTS` in `vitest.config.ts` runs every test file. A push to `main` always runs every test file.
 
-Locally, a change to `bun.lock`, `vitest.config.ts`, `tools/vitest/` or the renderer setup file can
-change every test. A full run on one worker is not a focused check, so the script names these files and
-does not select every test. After such a change, run the test files that it can affect with
+Locally, a change to a `package.json` or to a file of `INPUTS_OF_EVERY_TEST` in
+`tools/vitest/test-files.ts`, such as `bun.lock`, a `tsconfig*.json` or a patch, can change every test. A
+full run on one worker is not a focused check, so the script names these files and does not select every
+test. After such a change, run the test files that it can affect with
 `bun run test:desktop -- <path>`. The root config also sets `forceRerunTriggers: []`, so that Vitest
 does not select every test by itself.
 

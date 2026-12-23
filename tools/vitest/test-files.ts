@@ -12,6 +12,17 @@ export const RENDERER_TESTS = ["src/renderer/**/*.test.tsx"];
 
 export const DOM_TESTS = ["**/*.dom.test.ts"];
 
+export const INPUTS_OF_EVERY_TEST = [
+  "**/bun.lock",
+  "**/bunfig.toml",
+  "**/.nvmrc",
+  "**/patches/**",
+  "**/tsconfig*.json",
+  "**/vitest.config.ts",
+  "**/tools/vitest/**",
+  "**/src/renderer/src/setupTests.ts",
+];
+
 export const EXCLUDED_TESTS = [
   "apps/auth-api/**",
   "tests/visual/**",

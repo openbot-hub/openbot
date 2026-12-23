@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import type { UsedDevApp } from "./dev-automation/dev-activity-file";
 
 const DEFAULT_IDLE_MINUTES = 240;
+const SHORTEST_IDLE_MINUTES = 5;
 const LONGEST_CHECK_INTERVAL_MS = 60_000;
 const CHECKS_PER_IDLE_PERIOD = 5;
 const LSOF_FOUND_NOTHING = 1;
@@ -10,7 +11,9 @@ const LSOF_FOUND_NOTHING = 1;
 export function readDevIdleMinutes(value = process.env.OPENBOT_DEV_IDLE_MINUTES): number {
   if (value === undefined || value.trim() === "") return DEFAULT_IDLE_MINUTES;
   const minutes = Number(value);
-  if (!Number.isFinite(minutes) || minutes < 0) throw new Error("OPENBOT_DEV_IDLE_MINUTES must be 0 or more.");
+  if (!Number.isFinite(minutes) || (minutes !== 0 && minutes < SHORTEST_IDLE_MINUTES)) {
+    throw new Error(`OPENBOT_DEV_IDLE_MINUTES must be 0 (never stop), or ${SHORTEST_IDLE_MINUTES} or more.`);
+  }
   return minutes;
 }
 

@@ -34,10 +34,10 @@ export function staticStorybookBuildCommand(root: string): DevServerCommand {
   });
 }
 
-export function keepStaticStorybook(root: string, key: string): void {
+export function keepStaticStorybook(root: string, key: string | null): void {
   const kept = join(root, STATIC_STORYBOOK_FOLDER);
   const built = join(root, NEW_BUILD_FOLDER);
-  writeFileSync(join(built, SOURCE_KEY_FILE), key);
+  if (key !== null) writeFileSync(join(built, SOURCE_KEY_FILE), key);
   rmSync(kept, { recursive: true, force: true });
   renameSync(built, kept);
 }

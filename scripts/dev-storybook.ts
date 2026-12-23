@@ -154,13 +154,13 @@ async function main(): Promise<void> {
 async function prepareStaticStorybook(
   run: (command: DevServerCommand, environment: NodeJS.ProcessEnv) => Promise<number>,
 ): Promise<void> {
-  const key = staticStorybookSourceKey(projectRoot);
-  if (staticStorybookIsCurrent(projectRoot, key)) {
+  if (staticStorybookIsCurrent(projectRoot, staticStorybookSourceKey(projectRoot))) {
     logger.info(`No source file changed. Using the build in ${STATIC_STORYBOOK_FOLDER}.`);
     return;
   }
   const slot = await takeWorkSlot("build");
   try {
+    const key = staticStorybookSourceKey(projectRoot);
     logger.info("Building all stories. The server starts after the build.");
     const exitCode = await run(staticStorybookBuildCommand(projectRoot), {
       ...process.env,
@@ -168,7 +168,9 @@ async function prepareStaticStorybook(
       STORYBOOK_DISABLE_TELEMETRY: "1",
     });
     if (exitCode !== 0) throw new Error(`The Storybook build stopped with code ${exitCode}.`);
-    keepStaticStorybook(projectRoot, key);
+    const changedDuringBuild = staticStorybookSourceKey(projectRoot) !== key;
+    if (changedDuringBuild) logger.warn("A source file changed during the build. The next start builds again.");
+    keepStaticStorybook(projectRoot, changedDuringBuild ? null : key);
   } finally {
     slot.release();
   }

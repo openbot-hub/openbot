@@ -33,7 +33,7 @@ function stopUnusedServer(
     if (hasOpenPage()) lastUsedAt = performance.now();
     if (performance.now() - lastUsedAt < idleMs) return;
     server.config.logger.info(
-      `Storybook stopped: no page used it for ${idleMs / 60_000} minutes. Start it again with ${startCommand}. ` +
+      `Storybook stopped: no use for ${idleMs / 60_000} minutes. Start it again with ${startCommand}. ` +
         "OPENBOT_STORYBOOK_IDLE_MINUTES=0 keeps it running.",
     );
     process.exit(0);

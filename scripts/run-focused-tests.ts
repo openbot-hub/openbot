@@ -1,7 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { join, matchesGlob, relative, resolve, sep } from "node:path";
-import { DOM_TESTS, EXCLUDED_TESTS, NODE_TESTS, RENDERER_TESTS } from "../tools/vitest/test-files";
+import {
+  DOM_TESTS,
+  EXCLUDED_TESTS,
+  INPUTS_OF_EVERY_TEST,
+  NODE_TESTS,
+  RENDERER_TESTS,
+} from "../tools/vitest/test-files";
 import { ImportGraph } from "./import-graph";
 import { gitPaths, readSourceFiles, type SourceFiles } from "./source-files";
 import { runCommand } from "./with-work-slot";
@@ -22,16 +28,17 @@ const FLAGS_WITH_VALUE = new Set([
   "--maxWorkers",
 ]);
 
-const PATHS_READ_BY_TEST: Readonly<Record<string, readonly string[]>> = {
+const PATHS_READ_BY_FILE: Readonly<Record<string, readonly string[]>> = {
   "scripts/anti-slop-rules.test.ts": ["biome.json", "tools/biome/anti-slop/", ".agents/skills/biome-anti-slop/"],
   "scripts/ui-foundation-check.test.ts": ["tools/ui-foundation/"],
   "src/main/ipc-channel-coverage.test.ts": ["src/main/", "src/preload/"],
   "src/backend/agent-data/agent-database-version.test.ts": ["src/backend/agent-data/"],
+  "src/backend/migration-harness.ts": ["src/backend/released-schemas/"],
   "src/backend/browser-profile-migration.test.ts": ["src/backend/released-schemas/"],
   "src/backend/pre-registry-schema-migration.test.ts": ["src/backend/released-schemas/"],
 };
 
-const READ_BY_EVERY_TEST = ["bun.lock", "vitest.config.ts", "tools/vitest/", "src/renderer/src/setupTests.ts"];
+const NOTICE_FOR_EVERY_TEST = [...INPUTS_OF_EVERY_TEST, "**/package.json"];
 
 function testFilesOf(sources: SourceFiles): string[] {
   const included = [...NODE_TESTS, ...RENDERER_TESTS, ...DOM_TESTS];
@@ -49,7 +56,7 @@ function selectTests(sources: SourceFiles, changed: ReadonlySet<string>): string
   const graph = new ImportGraph({ ...sources, deleted });
   const selected = testFilesOf(sources).filter((test) => {
     const reached = graph.reachableFrom(test);
-    const readFromDisk = PATHS_READ_BY_TEST[test] ?? [];
+    const readFromDisk = [...reached].flatMap((path) => PATHS_READ_BY_FILE[path] ?? []);
     return [...changed].some((path) => reached.has(path) || readFromDisk.some((prefix) => path.startsWith(prefix)));
   });
   graph.saveCache();
@@ -104,7 +111,7 @@ async function main(): Promise<number> {
   const { paths, options } = splitArguments(rest);
   const sources = readSourceFiles(ROOT);
   const changed = mode === "changed" ? changedSinceBase(sources) : namedSources(paths, sources);
-  const shared = [...changed].filter((path) => READ_BY_EVERY_TEST.some((prefix) => path.startsWith(prefix)));
+  const shared = [...changed].filter((path) => matchesAny(path, NOTICE_FOR_EVERY_TEST));
   if (shared.length > 0) {
     process.stderr.write(
       `Every test can depend on ${shared.join(", ")}. ` +
