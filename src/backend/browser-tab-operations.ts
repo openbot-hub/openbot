@@ -641,10 +641,6 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
     ),
 );
 
-export function pageStillLoading(tab: BrowserHostTab): boolean {
-  return tab.engine.documentLoading;
-}
-
 const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(function* (
   tab: BrowserHostTab,
   timeoutMs: number,
@@ -698,7 +694,7 @@ export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
         tab.diagnostics.action({
           action: "evaluate",
           outcome: "success",
-          ...(pageStillLoading(tab) ? { detail: "Evaluation completed; the page still loads." } : {}),
+          ...(tab.engine.documentLoading ? { detail: "Evaluation completed; the page still loads." } : {}),
         });
         return value;
       }).pipe(

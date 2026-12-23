@@ -187,7 +187,6 @@ import {
   isTimeoutError,
   markImageTaken,
   OwnerApprovalWait,
-  pageStillLoading,
   passImageOn,
   readActionSnapshot,
   readActionStatus,
@@ -5721,8 +5720,7 @@ export class BrowserHost {
   });
 
   #tabStillLoading(tabId: string): boolean {
-    const tab = this.#tabs.get(tabId);
-    return tab !== undefined && pageStillLoading(tab);
+    return this.#tabs.get(tabId)?.engine.documentLoading ?? false;
   }
 
   #tabHasFocus(): boolean {
