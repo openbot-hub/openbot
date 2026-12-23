@@ -28,6 +28,8 @@ interface CaseOptions {
   noRestart?: boolean;
   before?: readonly string[];
   otherProvider?: boolean;
+  refresh?: boolean;
+  quit?: boolean;
   queued?: boolean;
   staysAlive?: boolean;
 }
@@ -74,6 +76,8 @@ const CASES: Record<string, CaseOptions> = {
     otherProvider: true,
     env: { FAKE_RESTART: "refuse" },
   },
+  "refresh-in-restart": { message: "CUT-PARTIAL please", refresh: true },
+  "quit-in-restart": { message: "CUT-PARTIAL please", quit: true, env: { FAKE_RESTART: "hang" } },
   "no-restart-tools": { message: "CUT-TOOLS please", noRestart: true, env: { FAKE_RESTART: "refuse" } },
   "gives-up": {
     message: "CUT-PARTIAL please",
@@ -142,8 +146,11 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     credentials: { ...NO_PROVIDER_CREDENTIALS, customAgents: () => customAgents.configs() },
   });
   const errors: string[] = [];
+  const errorCodes: string[] = [];
   agents.on("event", (event) => {
-    if (event.type === "error" && event.agentId) errors.push(event.message);
+    if (event.type !== "error") return;
+    errorCodes.push(event.code);
+    if (event.agentId) errors.push(event.message);
   });
   const waitFor = async <T>(label: string, read: () => T | null | undefined | false | Promise<T | false>) => {
     const deadline = Date.now() + 40_000;
@@ -261,6 +268,30 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       assert.ok(turnId, "The cut turn waits for the exit.");
       await runCauseEffect(agents.interrupt(first, turnId));
     }
+    if (options.refresh) {
+      await waitFor("the exit report", () => errorCodes.includes("opencode_exited"));
+      await runCauseEffect(agents.refreshProvider("opencode"));
+    }
+    if (options.quit) {
+      await new Promise((done) => setTimeout(done, 2_500));
+      await runCauseEffect(agents.stop());
+      const { deliveries } = mailbox.listQueue(first);
+      const cut = deliveries.filter((delivery) => delivery.text.includes("CUT-"));
+      return {
+        statuses: cut.map((delivery) => delivery.status),
+        deliveryErrors: cut.map((delivery) => delivery.error ?? null),
+        errors: [...errors],
+        prompts: (await records()).filter((record) => record.event === "prompt").length - before,
+        continuations: 0,
+        continuationKnowsQuestion: true,
+        notices: 0,
+        partialShown: 1,
+        streaming: 0,
+        secondPrompts: 0,
+        secondStatus: null,
+        next: "",
+      };
+    }
     const settled = () => {
       if (channelId)
         return agents.channels.store
@@ -367,6 +398,8 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
     notices: 0,
     partialShown: 1,
   },
+  "refresh-in-restart": { ...continued, next: "completed" },
+  "quit-in-restart": { statuses: ["running"], errors: [], prompts: 1, continuations: 0, notices: 0 },
   "no-restart-tools": { ...refused, partialShown: 0 },
   "gives-up": {
     statuses: ["failed", "failed", "failed", "failed"],

@@ -908,6 +908,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#exitRecovery.delete(provider);
       this.#lastErrors.delete(provider);
       yield* this.#stopProviderClient(provider);
+      this.#reportNotBack(provider);
       this.#cli.delete(provider);
       this.#accounts.delete(provider);
       this.#forgetUsage(provider);
@@ -2107,6 +2108,7 @@ export class ProviderRuntime implements ProviderPort {
     const exit = yield* Effect.exit(this.#connect(phase, [provider], options));
     yield* Deferred.done(completion, exit);
     if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
+    this.#reportNotBack(provider);
     return yield* exit;
   }, Effect.uninterruptible);
 
@@ -3247,7 +3249,12 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   restartPending(provider: AgentProvider): boolean {
-    return this.#restartTimers.has(provider) || this.#restarting.has(provider);
+    return this.#restartTimers.has(provider) || this.#restarting.has(provider) || this.#providerStarts.has(provider);
+  }
+
+  #reportNotBack(provider: AgentProvider): void {
+    if (this.#hooks.isStopping() || this.#clients.has(provider) || this.restartPending(provider)) return;
+    this.#hooks.onProviderNotBack?.(provider);
   }
 
   ownProcessGone(agent: AgentSummary): boolean {
@@ -3824,6 +3831,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* Deferred.done(completion, exit);
     for (const provider of starting)
       if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
+    for (const provider of starting) this.#reportNotBack(provider);
     yield* exit;
   }, Effect.uninterruptible);
 
@@ -4246,6 +4254,7 @@ export class ProviderRuntime implements ProviderPort {
         preferInstalled: false,
         quietWindowsBlock: keepsWorkingCopy,
       });
+      this.#reportNotBack(provider);
       const timedOut = this.#slowStarts.has(provider);
       if (!timedOut && learnedWaitMs !== undefined) this.#slowStarts.set(provider, learnedWaitMs);
       if (firstInstall && timedOut) return;
@@ -5050,7 +5059,7 @@ export class ProviderRuntime implements ProviderPort {
                 : `${providerLabel(client.provider)} stopped repeatedly. Restart OpenBot after checking the CLI.`,
             },
       );
-      this.#hooks.onProviderNotBack?.(client.provider);
+      this.#reportNotBack(client.provider);
       return;
     }
 
@@ -5086,8 +5095,7 @@ export class ProviderRuntime implements ProviderPort {
             Effect.ensuring(
               Effect.sync(() => {
                 this.#restarting.delete(provider);
-                if (!this.#clients.has(provider) && !this.#restartTimers.has(provider))
-                  this.#hooks.onProviderNotBack?.(provider);
+                this.#reportNotBack(provider);
               }),
             ),
             Effect.forkIn(this.#scope),
@@ -5187,12 +5195,10 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #resetRestarts(provider: AgentProvider): void {
-    const cancelled = this.#restartTimers.has(provider);
     this.#restartAttempts.delete(provider);
     this.#endSignInRecheck(provider);
     clearTimeout(this.#restartTimers.get(provider));
     this.#restartTimers.delete(provider);
-    if (cancelled) this.#hooks.onProviderNotBack?.(provider);
   }
 
   readonly #restart = Effect.fn("ProviderRuntime.restart")(function* (
