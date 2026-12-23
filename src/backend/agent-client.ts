@@ -106,6 +106,7 @@ export interface AgentClient {
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
+  connectionLost?(externalThreadId: string): Effect.Effect<boolean>;
   waitForCommands?(
     threadId: string,
     turnId: string,

@@ -679,6 +679,7 @@ export class ThreadLifecycle {
         });
         return replacement;
       }
+      yield* this.#closeLostSession(agent.id, publicThreadId, session.externalSessionId, client);
       const turnContext = yield* this.#turnContextKey(currentAgent, client);
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
@@ -752,14 +753,40 @@ export class ThreadLifecycle {
     if (Result.isFailure(background) || background.success) return "held";
     const after = this.#idleSessionState(externalThreadId, client, held);
     if (after !== "idle") return after;
+    yield* this.#closeIdleSession(externalThreadId, client);
+    return "released";
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #closeIdleSession = Effect.fn("ThreadLifecycle.closeIdleSession")(function* (
+    this: ThreadLifecycle,
+    externalThreadId: string,
+    client: AgentClient,
+  ) {
     const released = Deferred.makeUnsafe<void>();
     this.#idleReleases.set(externalThreadId, released);
     this.#conversation.unloadThread(externalThreadId);
     yield* this.#releaseProviderSession(externalThreadId, client, true);
     this.#idleReleases.delete(externalThreadId);
     yield* Deferred.succeed(released, undefined);
-    return "released";
-  }, Effect.uninterruptible).bind(this);
+  }, Effect.uninterruptible);
+
+  readonly #closeLostSession = Effect.fn("ThreadLifecycle.closeLostSession")(function* (
+    this: ThreadLifecycle,
+    agentId: string,
+    publicThreadId: string,
+    externalThreadId: string,
+    client: AgentClient,
+  ) {
+    const idle = () =>
+      this.#conversation.loadedClientFor(externalThreadId) === client &&
+      this.#activeTurnOf(agentId, publicThreadId) === null;
+    if (!idle() || !client.connectionLost || !client.holdsBackgroundWork || !client.releaseThread) return;
+    if (!(yield* client.connectionLost(externalThreadId))) return;
+    const background = yield* Effect.result(client.holdsBackgroundWork(externalThreadId));
+    if (Result.isFailure(background) || background.success || !idle()) return;
+    logger.info("Closed an idle provider session after a network change.", { provider: client.provider });
+    yield* this.#closeIdleSession(externalThreadId, client);
+  }, Effect.uninterruptible);
 
   #idleSessionState(
     externalThreadId: string,

@@ -219,6 +219,7 @@ import {
 } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
+import { SessionConnection } from "./session-connection";
 import { isCompactCommand, slashCommandName } from "./slash-command";
 
 const execFileAsync = promisify(execFile);
@@ -566,6 +567,7 @@ interface ThreadRuntime {
   endedTaskReports: { origin: string; text: string }[];
   subagentLimit: { resetsAt: number | null; text: string; creditsRefused?: true } | null;
   lastOutputAt: number;
+  connection: SessionConnection;
   answered: boolean;
   promptIds: Set<string>;
   nextTurnId: string | null;
@@ -2532,6 +2534,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       endedTaskReports: [],
       subagentLimit: null,
       lastOutputAt: Date.now(),
+      connection: new SessionConnection(),
       answered: false,
       promptIds: (resume && this.#takenPrompts.get(threadId)) || new Set<string>(),
       nextTurnId: null,
@@ -2566,6 +2569,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         this.#scope,
       );
     this.#threads.add(runtime);
+    runtime.connection.opened();
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
     const starting = runtime.starting;
@@ -2838,6 +2842,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       Effect.timeoutOrElse({ duration: CLAUDE_MCP_RECOVERY_WAIT, orElse: () => Effect.void }),
       Effect.asVoid,
     );
+  });
+
+  readonly connectionLost = Effect.fn("ClaudeAgentClient.connectionLost")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime?.config.persistSession || runtime.starting || claudeThreadBusy(runtime)) return false;
+    return (yield* runtime.connection.lost()) && this.#threads.get(threadId) === runtime && !claudeThreadBusy(runtime);
   });
 
   readonly #openTurn = Effect.fn("ClaudeAgentClient.openTurn")(function* (
@@ -4708,6 +4721,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
     runtime.activeTurn = null;
     runtime.lastCompletedTurnId = status === "completed" ? turn.id : null;
+    if (status === "completed") runtime.connection.answered();
     if (runtime.unreadSteers.size > 0) this.#threads.awaitOwnTurn(runtime);
     else yield* this.#threads.markIdle(runtime);
   });

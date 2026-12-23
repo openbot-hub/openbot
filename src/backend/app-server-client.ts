@@ -49,6 +49,7 @@ import {
 } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
+import { SessionConnection } from "./session-connection";
 import { createDiagnosticStream } from "./stderr-diagnostics";
 import { endProcessTree } from "./windows-process-tree";
 
@@ -233,6 +234,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #userInputs = new Map<string, Set<string>>();
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
+  readonly #connections = new Map<string, SessionConnection>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
   readonly #primedMcpThreads = new Set<string>();
@@ -367,6 +369,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ) {
     if (!resumes) this.#turnContext.forget(threadId);
     this.#forgetThreadMcpFailures(threadId);
+    this.#connections.delete(threadId);
     if (!this.running) return;
     const pending = this.#threadClosings.get(threadId);
     const closing = pending ?? Deferred.makeUnsafe<void>();
@@ -516,6 +519,31 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     );
     return terminals.data.length > 0;
   });
+
+  readonly connectionLost = Effect.fn("CodexAppServer.connectionLost")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    const connection = this.#connections.get(threadId);
+    if (!connection || this.#threadRuns(threadId) || this.#abandonedThreads().has(threadId)) return false;
+    return (yield* connection.lost()) && !this.#threadRuns(threadId);
+  });
+
+  #threadRuns(threadId: string): boolean {
+    const threads = [threadId, ...this.#subagentParents.keys()].filter((id) => this.#isSubagentOf(id, threadId));
+    const prefixes = threads.map(threadKeyPrefix);
+    return [...this.#liveTurns].some((turnKey) => prefixes.some((prefix) => turnKey.startsWith(prefix)));
+  }
+
+  #observeConnection(method: string, params: unknown): void {
+    if (!isRecord(params) || !isString(params.threadId) || this.#subagentParents.has(params.threadId)) return;
+    if (method === "turn/started") {
+      const connection = this.#connections.get(params.threadId) ?? new SessionConnection();
+      this.#connections.set(params.threadId, connection);
+      connection.opened();
+    } else if (method === "turn/completed" && isRecord(params.turn) && params.turn.status === "completed")
+      this.#connections.get(params.threadId)?.answered();
+  }
 
   readonly stopTurnCommands = Effect.fn("CodexAppServer.stopTurnCommands")(function* (
     this: CodexAppServerClient,
@@ -1372,6 +1400,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#persistentThreads.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
       this.#sandboxFolders.delete(params.threadId);
+      this.#connections.delete(params.threadId);
     } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
 
@@ -1609,10 +1638,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           this.#interruptedTurns.delete(JSON.stringify([message.params.threadId, message.params.turn.id]));
         }
         this.#observeTurnContext(message.method, message.params);
+        this.#observeConnection(message.method, message.params);
         this.#observeMcpStartupStatus(message.method, message.params);
         if (message.method === "thread/closed" && isRecord(message.params) && isString(message.params.threadId)) {
           this.#forgetThreadMcpFailures(message.params.threadId);
           this.#forgetThreadCommands(message.params.threadId);
+          this.#connections.delete(message.params.threadId);
           this.#threadClosed(message.params.threadId);
         }
         this.emit("notification", { method: message.method, params });
@@ -1955,6 +1986,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#steers.clear();
     this.#userInputs.clear();
     this.#hostNotes.clear();
+    this.#connections.clear();
     this.#failedMcpServers.clear();
     this.#mcpReloadRetries.clear();
     this.#primedMcpThreads.clear();
