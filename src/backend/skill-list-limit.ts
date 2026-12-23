@@ -1,9 +1,26 @@
-import type { InstalledSkill } from "@openbot/contracts/ipc";
+import { type InstalledSkill, isHomeSkillId } from "@openbot/contracts/ipc";
 
 export function firstSkills<Skill extends InstalledSkill>(skills: readonly Skill[], rows: number): Skill[] {
   if (skills.length <= rows) return [...skills];
   const kept = new Set(mostUsefulFirst(skills).slice(0, rows));
   return skills.filter((skill) => kept.has(skill));
+}
+
+export function firstSkillsOfEachFolder<Skill extends InstalledSkill>(
+  skills: readonly Skill[],
+  perFolder: number,
+): Skill[] {
+  const counts = new Map<string, number>();
+  const kept = new Set<Skill>();
+  const inFolders = skills.filter((skill) => skill.origin === "workspace");
+  for (const skill of inFolders.toSorted((left, right) => (left.slug < right.slug ? -1 : 1))) {
+    const folder = skill.location?.slice(0, skill.location.lastIndexOf("/")) ?? "";
+    const count = counts.get(folder) ?? 0;
+    if (count >= perFolder) continue;
+    counts.set(folder, count + 1);
+    kept.add(skill);
+  }
+  return skills.filter((skill) => skill.origin !== "workspace" || kept.has(skill));
 }
 
 export function skillsWithinBytes(skills: readonly InstalledSkill[], bytes: number): InstalledSkill[] {
@@ -32,9 +49,11 @@ function listedBytes(value: InstalledSkill | readonly InstalledSkill[]): number 
 
 function mostUsefulFirst<Skill extends InstalledSkill>(skills: readonly Skill[]): Skill[] {
   const inFolders = skills.filter((skill) => skill.origin === "workspace");
+  const usable = inFolders.filter((skill) => skill.problem === undefined);
   return [
     ...skills.filter((skill) => skill.origin !== "workspace"),
-    ...inFolders.filter((skill) => skill.problem === undefined),
+    ...usable.filter((skill) => !isHomeSkillId(skill.skillId)),
+    ...usable.filter((skill) => isHomeSkillId(skill.skillId)),
     ...inFolders.filter((skill) => skill.problem !== undefined),
   ];
 }

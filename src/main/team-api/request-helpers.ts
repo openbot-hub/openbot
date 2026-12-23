@@ -55,8 +55,8 @@ import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protoc
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
-  SKILL_LIST_ROWS_WITHOUT_LONG_LISTS,
   SKILL_LONG_LISTS_CAPABILITY,
+  SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS,
 } from "@openbot/contracts/team-protocol/skill-long-lists-v1";
 import {
   TEAM_CAPABILITIES_HEADER,
@@ -72,7 +72,7 @@ import {
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
-import { firstSkills, skillsWithinBytes } from "../../backend/skill-list-limit";
+import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
@@ -86,9 +86,9 @@ export function skillListForPeer(
   rows = skills.length,
 ): InstalledSkill[] {
   const shown = capabilities.has(SKILL_LONG_LISTS_CAPABILITY)
-    ? rows
-    : Math.min(rows, SKILL_LIST_ROWS_WITHOUT_LONG_LISTS);
-  return skillsWithinBytes(firstSkills(skills, shown), WEBRTC_FRAME_BODY_BUDGET);
+    ? skills
+    : firstSkillsOfEachFolder(skills, SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS);
+  return skillsWithinBytes(firstSkills(shown, rows), WEBRTC_FRAME_BODY_BUDGET);
 }
 
 const CUT_TEXT_BYTES = 256 * 1024;

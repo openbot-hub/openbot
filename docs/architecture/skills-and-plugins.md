@@ -49,12 +49,14 @@ folders that the agent's provider reads come first. These readers get less:
 
 - A joined server sends one WebRTC frame. A list that is too large loses descriptions first, then
   rows (`src/backend/skill-list-limit.ts`). The Skills list (`skills-admin-v1`) also has a released
-  limit of 1,000 rows. Installed skills keep their place before the skills of a folder, so a user can
-  always turn them off or remove them. A skill with a `problem` is the first to go. The app does not say that this list is cut.
-- A client without `skill-long-lists-v1` gets at most 400 skills, because older apps draw every row and
-  stop responding with a longer list.
+  limit of 1,000 rows. Installed skills keep their place first, so a user can always turn them off or
+  remove them. Then come the skills of the workspace, the home folder, and the skills with a `problem`.
+  The app does not say that this list is cut.
+- A client without `skill-long-lists-v1` gets the first 200 skills of each folder, as before, because
+  older apps draw every row and stop responding with a longer list. The limit is for each folder, so
+  many home skills cannot push out the skills of the agent.
 - `read_agent` gives 500 skills, the first 200 with a description, and counts the rest in
-  `skillsNotShown`. The skill review reads 400. Both go into a model prompt.
+  `skillsNotShown`. The skill review reads the first 200 of each folder. Both go into a model prompt.
 
 The `$` menu and the Skills list draw 200 rows and add 200 when the user scrolls near the end. A search
 in the `$` menu looks in all skills.

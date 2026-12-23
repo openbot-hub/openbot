@@ -809,8 +809,8 @@ import {
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
 import {
-  SKILL_LIST_ROWS_WITHOUT_LONG_LISTS,
   SKILL_LONG_LISTS_CAPABILITY,
+  SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS,
 } from "@openbot/contracts/team-protocol/skill-long-lists-v1";
 import { SKILL_PROBLEMS_CAPABILITY } from "@openbot/contracts/team-protocol/skill-problems-v1";
 import {
@@ -13019,6 +13019,7 @@ try {
         `---\nname: ${name}\ndescription: ${"Does one job. ".repeat(65)}\n---\n`,
       );
     }
+    const homeNames = Array.from({ length: 450 }, (_, index) => `home-${String(index).padStart(3, "0")}`);
     longInstalledList = [
       {
         skillId: "workspace:broken",
@@ -13039,6 +13040,17 @@ try {
         state: "installed" as const,
         origin: "workspace" as const,
         description: "é".repeat(1_000),
+        location: `.claude/skills/${name}`,
+      })),
+      ...homeNames.map((name) => ({
+        skillId: `home:${name}`,
+        slug: name,
+        name,
+        installedVersion: 1,
+        availableVersion: 1,
+        state: "installed" as const,
+        origin: "workspace" as const,
+        location: `~/.agents/skills/${name}`,
       })),
       {
         skillId: "local-skill-zulu",
@@ -13089,12 +13101,25 @@ try {
         menu.skills.find((skill) => skill.slug === names.at(-1))?.description === undefined,
       counts,
     );
+    const perFolder = SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS;
+    const slugsWith = (list: typeof menu, prefix: string) =>
+      list.skills.filter((skill) => skill.skillId.startsWith(prefix)).map((skill) => skill.slug);
     check(
-      "an older client gets no more skills than it can draw",
+      "an older client gets the first 200 skills of each folder, as before, so many home skills do not push out the skills of the agent",
       olderMenu.status === 200 &&
-        olderMenu.skills.length === SKILL_LIST_ROWS_WITHOUT_LONG_LISTS &&
+        isDeepStrictEqual(slugsWith(olderMenu, "workspace:").toSorted(), [
+          "bom-skill",
+          "good-skill",
+          ...names.slice(0, perFolder - 2),
+        ]) &&
         olderAdmin.status === 200 &&
-        olderAdmin.skills.length === SKILL_LIST_ROWS_WITHOUT_LONG_LISTS,
+        isDeepStrictEqual(slugsWith(olderAdmin, "home:"), homeNames.slice(0, perFolder)) &&
+        names.slice(0, perFolder).every((name) => slugsWith(olderAdmin, "workspace:").includes(name)),
+      counts,
+    );
+    check(
+      "a cut Skills list keeps the skills of the agent before the skills of the home folder",
+      slugsWith(admin, "workspace:").length === SKILLS_ADMIN_LIST_ROWS - 1 && slugsWith(admin, "home:").length === 0,
       counts,
     );
     check(
