@@ -941,6 +941,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return binding;
   }
 
+  #stoppedByOwnerSignOut(serverId: string, issue: ServerConnectionIssue | null): boolean {
+    return issue?.reference === "signal/host_unavailable" && this.#isOwnerSignedOutHere(serverId);
+  }
+
   list(): ServerSummary[] {
     return remoteServerSummaries(
       this.#store.servers,
@@ -957,7 +961,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         const { issue } = server;
         return {
           ...server,
-          ...(issue && server.kind === "remote" && this.#isOwnerSignedOutHere(server.id)
+          ...(issue && this.#stoppedByOwnerSignOut(server.id, issue)
             ? { issue: { ...issue, message: sourceText("error.remote.ownerSignedOutHere") } }
             : {}),
           ...(server.active && this.mobileConnectHost() ? { mobileConnectAvailable: true as const } : {}),
@@ -1867,8 +1871,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (Result.isFailure(attempt1)) {
         const error = attempt1.failure.cause;
         this.#connections.reportError(serverId, error, blockedState);
+        const stoppedByOwnerSignOut = this.#stoppedByOwnerSignOut(serverId, this.#connections.issueFor(serverId));
         if (!this.#events.isReconnectSuspended(serverId)) yield* this.#events.restart(serverId);
-        if (this.#isOwnerSignedOutHere(serverId))
+        if (stoppedByOwnerSignOut)
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.ownerSignedOutHere")) });
         return yield* new RemoteWorkflowError({ cause: error });
       } else if (attempt1.success !== undefined) return attempt1.success;

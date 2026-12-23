@@ -2774,7 +2774,9 @@ Limits:
   sign-in with another account stops it, and that account sees it as a joined server. For a server in
   the team file of another account (`TeamStore.isInactiveHost`), `RemoteServerManager` shows
   `error.remote.ownerSignedOutHere` in the connection issue and in the Retry error, not
-  `error.remote.hostOffline`, and the connection notice offers Switch account (#28691).
+  `error.remote.hostOffline`, and the connection notice offers Switch account (#28691). Only
+  `signal/host_unavailable` gets this text: each other failure keeps its own cause.
+  `bun run test:remote-connect-timeout-text` checks both.
 - The child has no account session, so an owner that ends a device's session from the child's Server
   settings does not end it on the account service. The account has the name of the child's last start,
   and no logo of the child.
