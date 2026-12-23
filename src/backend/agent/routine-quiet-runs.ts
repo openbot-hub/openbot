@@ -109,8 +109,7 @@ export function isNoResponseRequestedAnswer(text: string): boolean {
 }
 
 export function mayBecomeNoResponseRequestedAnswer(text: string): boolean {
-  const phrase = fillerPhrase(text);
-  return phrase !== "" && NO_RESPONSE_REQUESTED.startsWith(phrase);
+  return NO_RESPONSE_REQUESTED.startsWith(fillerPhrase(text));
 }
 
 export function teammateUpdate(delivery: QueueDelivery): boolean {

@@ -567,7 +567,7 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
   const row = input.database.connection
     .prepare(
       `SELECT 1 AS found FROM projection_thread_messages
-       WHERE thread_id = ? AND turn_id = ? AND author = 'user'
+       WHERE thread_id = ? AND turn_id = ? AND author IN ('user', 'agent')
        LIMIT 1`,
     )
     .get(input.publicThreadId, fragment.liveTurnId);
