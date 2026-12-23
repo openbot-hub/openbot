@@ -1117,6 +1117,18 @@ A click outside it does not answer it, and OK has the focus. Escape answers Canc
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
 
+### Files that an agent uploads
+
+`upload_files` (`src/backend/agent/browser-uploads.ts`) makes a temporary copy of the files and gives the
+copy to the page, so a later change to the file does not break the upload. The copies count toward the
+limits of the tab (250 MB), the chat (500 MB) and the host (2000 MB), and stay until the tab closes.
+
+If a file is larger than 100 MB, or the files of one call are larger than 250 MB in total, the page gets
+the original files. OpenBot makes no copy, so these uploads have no size limit, use no disk space and do
+not count toward the limits. The tool result tells the agent to keep the files and the tab until the site
+finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
+original file. `bun run test:browser --scenario=upload-quota` covers both paths.
+
 ### File windows in the live view
 
 A click on an upload button opens the file window of the host's system. A member on a joined server
