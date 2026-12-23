@@ -167,6 +167,36 @@ const server = createServer((request, response) => {
     );
     return;
   }
+  if (url.pathname === "/select-options-change") {
+    const labels = (url.searchParams.get("labels") ?? "").split(",");
+    const multiple = url.searchParams.has("multiple");
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`<label>Color <select id="color"${multiple ? ' multiple size="6"' : ""}>${labels
+      .map((label, index) => `<option value="${index === 0 ? "" : label.toLowerCase()}">${label}</option>`)
+      .join("")}</select></label>
+      <script>
+        const select = document.querySelector('#color');
+        const removeFirst = () => { if (select.options[0].value === '') select.options[0].remove(); };
+        const reactions = {
+          keep: () => {},
+          remove: removeFirst,
+          rebuild: () => {
+            const value = select.value;
+            const rows = Array.from(select.options, option => [option.text, option.value]).filter(row => row[1] !== '');
+            select.replaceChildren(...rows.map(row => new Option(row[0], row[1], false, row[1] === value)));
+          },
+          'mark-text': () => { select.selectedOptions[0].text = 'Now ' + select.selectedOptions[0].text; },
+          'mark-value': () => { select.selectedOptions[0].value += '-now'; },
+          reset: () => { removeFirst(); select.selectedIndex = 2; },
+        };
+        window.changes = [];
+        select.addEventListener('change', event => {
+          window.changes.push(Array.from(select.selectedOptions, option => option.text).join('+') + ':' + event.isTrusted);
+          reactions[${JSON.stringify(url.searchParams.get("reaction") ?? "keep")}]();
+        });
+      </script>`);
+    return;
+  }
   if (url.pathname === "/select-postback") {
     let body = "";
     request.on("data", (chunk) => {
@@ -3158,7 +3188,61 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
     await writeFile(".openbot-build/browser-select-postback-report.json", JSON.stringify(steps, null, 2));
   }
   await runSelectNavigationKinds(browser, origin);
+  await runSelectOptionChanges(browser, origin);
   process.stdout.write("BrowserHost: postback selects followed the reload.\n");
+}
+
+async function runSelectOptionChanges(browser: BrowserHost, origin: string): Promise<void> {
+  const distinct = "Choose,Red,Green,Blue";
+  const shared = "Choose,Red,Rose,Blue";
+  const cases = [
+    { reaction: "keep", labels: shared, values: ["red"], selected: "Red", error: null },
+    { reaction: "remove", labels: distinct, values: ["red"], selected: "Red", error: null },
+    { reaction: "remove", labels: distinct, values: ["Blue"], selected: "Blue", error: null },
+    { reaction: "remove", labels: shared, values: ["red"], selected: "Red", error: null },
+    { reaction: "remove", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "rebuild", labels: shared, values: ["red"], selected: "Red", error: null },
+    { reaction: "mark-text", labels: shared, values: ["red"], selected: "Now Red", error: null },
+    { reaction: "mark-value", labels: shared, values: ["red"], selected: "Red", error: null },
+    { reaction: "reset", labels: distinct, values: ["red"], selected: "Blue", error: "expected 0, got 2" },
+    { reaction: "remove", labels: distinct, values: ["red", "blue"], selected: "Red,Blue", error: null },
+  ];
+  const outcomes: DynamicRecord[] = [];
+  let failed = false;
+  try {
+    for (const { reaction, labels, values, selected, error } of cases) {
+      const query = new URLSearchParams({ reaction, labels, ...(values.length > 1 ? { multiple: "" } : {}) });
+      const { tab, contents } = await openTabWithContents(
+        browser,
+        `${origin}/select-options-change?${query}`,
+        "smoke-thread",
+        "smoke-bot",
+      );
+      try {
+        await waitForPresentedFrame(contents);
+        const result = await callBrowserTool(browser, "select_option", {
+          tabId: tab.id,
+          target: { kind: "css", selector: "#color" },
+          values,
+        });
+        const page: DynamicRecord = await contents.executeJavaScript(
+          "({ selected: Array.from(document.querySelector('#color').selectedOptions, option => option.text).join(','), changes: window.changes })",
+          true,
+        );
+        const answer = result.success ? null : toolError(result);
+        const passed = page.selected === selected && (error === null ? answer === null : !!answer?.includes(error));
+        failed ||= !passed;
+        outcomes.push({ reaction, labels, values, passed, answer, ...page });
+      } finally {
+        await runCauseEffect(browser.close(tab.id));
+      }
+    }
+  } finally {
+    await writeFile(".openbot-build/browser-select-option-changes-report.json", JSON.stringify(outcomes, null, 2));
+  }
+  if (failed) {
+    throw new Error(`A select that changes its options got a wrong answer: ${JSON.stringify(outcomes)}`);
+  }
 }
 
 async function runSelectNavigationKinds(browser: BrowserHost, origin: string): Promise<void> {

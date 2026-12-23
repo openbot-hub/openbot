@@ -131,6 +131,14 @@ const SELECT_RELOAD_OUT_OF_REACH =
   "The page reloads after each change of this select, so select_option could not reach the requested selection. The select now shows another selection. Use evaluate to select the options and send one change event.";
 const SELECT_RELOAD_OTHER_OPTION =
   "The page reloaded after the select changed, and the select now shows another option. Call select_option again on the new page.";
+const FIND_REQUESTED_OPTION = `(select, requested) => {
+  const options = Array.from(select.options);
+  const samePlace = options.length === requested.optionCount ? options[requested.index] : undefined;
+  const matches = options.filter(option => option.value === requested.value &&
+    (requested.uniqueValue || (option.label || option.text) === requested.label));
+  if (matches.length === 0 || matches.includes(samePlace)) return samePlace;
+  return matches.find(option => option.selected) ?? matches[0];
+}`;
 const WAIT_TIMEOUT_MS = 30_000;
 const BROWSER_LOCATION_DEFAULT_ACCURACY = 50;
 const PAGE_ANSWER_WAIT_MS = 2_000;
@@ -507,6 +515,25 @@ function selectKeyPath(plan: DynamicRecord, enabledIndices: number[], desiredInd
   }
   const path = enabledIndices.slice(0, enabledIndices.indexOf(desiredIndex) + 1);
   return path.length > 1 && path[0] === startIndex ? path.slice(1) : path;
+}
+
+interface RequestedOption {
+  index: number;
+  value: string;
+  label: string;
+  uniqueValue: boolean;
+  optionCount: number;
+}
+
+function requestedOption(index: number, values: string[], labels: string[]): RequestedOption {
+  const value = values[index] ?? "";
+  return {
+    index,
+    value,
+    label: labels[index] ?? "",
+    uniqueValue: values.filter((candidate) => candidate === value).length === 1,
+    optionCount: values.length,
+  };
 }
 
 export class BrowserCdpEngine {
@@ -1832,6 +1859,8 @@ export class BrowserCdpEngine {
         const documentGeneration = this.#documentGeneration;
         const frameDocumentGeneration = this.#frameDocumentGeneration;
         const optionValues = Array.isArray(plan.values) ? plan.values.filter(isString) : [];
+        const labels = Array.isArray(plan.labels) ? plan.labels.filter(isString) : [];
+        const requestedOptions = desiredIndices.map((index) => requestedOption(index, optionValues, labels));
         const inTopFrame = plan.topFrame === true && resolved.sessionId === undefined;
         let selectNodeId = resolved.backendNodeId;
         const selectGone = Effect.suspend(() =>
@@ -1896,15 +1925,16 @@ export class BrowserCdpEngine {
               resolved.sessionId,
             );
             yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
-            const labels = Array.isArray(plan.labels) ? plan.labels.filter(isString) : [];
             const center = recordValue(plan.center);
             let presses = 0;
             for (let reads = 0; reads <= 2 * cycleIndices.length + 1; reads++) {
               const state = yield* this.#callOnNode(
                 send,
                 selectNodeId,
-                "function() { return { connected: this.isConnected, selectedIndex: this.selectedIndex }; }",
-                [],
+                `function(requested) {
+                  return { connected: this.isConnected, reached: (${FIND_REQUESTED_OPTION})(this, requested)?.selected === true };
+                }`,
+                [requestedOptions[0]],
                 resolved.sessionId,
               );
               if (recordValue(state)?.connected !== true) {
@@ -1920,7 +1950,7 @@ export class BrowserCdpEngine {
                 yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
                 continue;
               }
-              reachedRequested = recordValue(state)?.selectedIndex === firstDesiredIndex;
+              reachedRequested = recordValue(state)?.reached === true;
               if (reachedRequested || presses === cycleIndices.length) break;
               yield* browserSync(() => assertBeforeDeadline(deadline));
               yield* dispatchTextKey(send, initial, resolved.sessionId);
@@ -1935,11 +1965,11 @@ export class BrowserCdpEngine {
           }
         } else {
           const additiveModifiers = process.platform === "darwin" ? ["Meta"] : ["Control"];
-          for (const [index, desiredIndex] of desiredIndices.entries()) {
+          for (const [index, requested] of requestedOptions.entries()) {
             const optionNodeId = yield* this.#optionBackendNodeIdEffect(
               send,
               resolved.backendNodeId,
-              desiredIndex,
+              requested,
               resolved.sessionId,
             );
             const point = yield* this.#elementPointEffect(send, optionNodeId, false, resolved.sessionId);
@@ -1957,25 +1987,39 @@ export class BrowserCdpEngine {
             );
           }
         }
-        const selected = yield* this.#callOnNode(
-          send,
-          selectNodeId,
-          "function() { return Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0); }",
-          [],
-          resolved.sessionId,
+        const selection = recordValue(
+          yield* this.#callOnNode(
+            send,
+            selectNodeId,
+            `function(requestedOptions) {
+            const find = ${FIND_REQUESTED_OPTION};
+            return {
+              selected: Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0),
+              requested: requestedOptions.map(requested => find(this, requested)?.index ?? -1),
+            };
+          }`,
+            [requestedOptions],
+            resolved.sessionId,
+          ),
         );
-        const selectedIndices = Array.isArray(selected) ? selected.filter(isNumber) : [];
+        const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
+        const requestedIndices = Array.isArray(selection?.requested) ? selection.requested.filter(isNumber) : [];
         if (
           selectedIndices.length !== desiredIndices.length ||
-          selectedIndices.some((index, position) => index !== desiredIndices[position])
+          requestedIndices.length !== desiredIndices.length ||
+          requestedIndices.some((index) => !selectedIndices.includes(index))
         ) {
+          const expectedIndices = desiredIndices.map((index, position) => {
+            const current = requestedIndices[position];
+            return current === undefined || current < 0 ? index : current;
+          });
           const unreachable =
             !plan.multiple && plan.desiredLabel === ""
               ? " An option with no label can only be reached by keyboard where a closed select honours arrow keys, which macOS does not."
               : "";
           return yield* browserFailure(
             new Error(
-              `Native select interaction did not produce the requested selection (expected ${desiredIndices.join(",")}, got ${selectedIndices.join(",")}).${unreachable}`,
+              `Native select interaction did not produce the requested selection (expected ${expectedIndices.join(",")}, got ${selectedIndices.join(",")}).${unreachable}`,
             ),
           );
         }
@@ -4341,7 +4385,7 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     send: SendCommand,
     selectBackendNodeId: number,
-    optionIndex: number,
+    requested: RequestedOption,
     sessionId?: string,
   ): Effect.fn.Return<number, BrowserOperationError> {
     const executionContextId = yield* automationContextId(send, sessionId);
@@ -4359,8 +4403,8 @@ export class BrowserCdpEngine {
         "Runtime.callFunctionOn",
         {
           objectId: selectObjectId,
-          functionDeclaration: "function(index) { return this.options[index]; }",
-          arguments: [{ value: optionIndex }],
+          functionDeclaration: `function(requested) { return (${FIND_REQUESTED_OPTION})(this, requested); }`,
+          arguments: [{ value: requested }],
           returnByValue: false,
         },
         sessionId,
