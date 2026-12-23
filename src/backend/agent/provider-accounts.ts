@@ -1134,9 +1134,9 @@ export class ProviderAccounts {
     if (!models || !this.#states.has(account.id)) return Effect.void;
     this.#checkedModels.set(account.id, models);
     const known = this.#models.get(account.id);
-    if (known && models.length <= known.length && this.agentListedModels(account.id)) return Effect.void;
-    if (!isDeepStrictEqual(known, models)) this.#modelsRevision += 1;
-    this.#models.set(account.id, models);
+    const shown = this.agentListedModels(account.id) ? combinedModels([known, models]) : models;
+    if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
+    this.#models.set(account.id, shown);
     this.#host.changed();
     return this.#host.modelsListed?.(account.provider, account.id) ?? Effect.void;
   }
@@ -1207,14 +1207,14 @@ export class ProviderAccounts {
       if (!models?.length || !current().includes(client) || !this.#states.has(accountId)) return;
       this.#clientModels.set(client, models);
       this.#agentListedGenerations.set(accountId, this.agentGeneration(accountId));
-      const others = [this.#checkedModels.get(accountId), ...current().map((other) => this.#clientModels.get(other))];
-      const fullest = others.reduce<AgentModelOption[]>(
-        (longest, list) => (list && list.length > longest.length ? list : longest),
+      const shown = combinedModels([
         models,
-      );
-      if (isDeepStrictEqual(this.#models.get(accountId), fullest)) return;
+        this.#checkedModels.get(accountId),
+        ...current().map((other) => this.#clientModels.get(other)),
+      ]);
+      if (isDeepStrictEqual(this.#models.get(accountId), shown)) return;
       this.#modelsRevision += 1;
-      this.#models.set(accountId, fullest);
+      this.#models.set(accountId, shown);
       this.#host.changed();
     });
   }
@@ -1557,6 +1557,12 @@ function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["rea
 function relistsAfterStart(provider: AgentProviderId): boolean {
   const catalog = requireProviderDriver(provider).catalog;
   return catalog?.partialListAtStart === true && catalog.relistAfterStart === true;
+}
+
+function combinedModels(lists: readonly (AgentModelOption[] | undefined)[]): AgentModelOption[] {
+  const models = new Map<string, AgentModelOption>();
+  for (const model of lists.flatMap((list) => list ?? [])) if (!models.has(model.id)) models.set(model.id, model);
+  return [...models.values()];
 }
 
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {

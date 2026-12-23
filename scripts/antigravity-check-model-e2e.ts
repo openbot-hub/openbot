@@ -196,7 +196,7 @@ async function runAccountCase(): Promise<void> {
   const home = join(folder, "home");
   const accountModels = join(folder, "account-models");
   mkdirSync(home, { recursive: true });
-  const listShort = () => writeFileSync(accountModels, [HELIUM, HYDROGEN].join(","));
+  const listShort = (...added: string[]) => writeFileSync(accountModels, [HELIUM, HYDROGEN, ...added].join(","));
   const listAll = () => writeFileSync(accountModels, [NEON, HELIUM, HYDROGEN].join(","));
   listShort();
   await rm(logPath, { force: true });
@@ -275,12 +275,13 @@ async function runAccountCase(): Promise<void> {
         ...(providerAccountId ? { providerAccountId } : {}),
       }),
     );
-  const listsNeon = () =>
+  const lists = (modelId: string) =>
     app
       .getStatus()
       .providers?.find((row) => row.id === "antigravity")
       ?.accounts?.find((row) => row.id === account.id)
-      ?.models?.some((model) => model.id === NEON) === true;
+      ?.models?.some((model) => model.id === modelId) === true;
+  const listsNeon = () => lists(NEON);
   const modelOf = (agentId: string) => app.listAgents().find((agent) => agent.id === agentId)?.model;
   const stopIdle = async () => {
     skewMs += 11 * 60_000;
@@ -290,9 +291,9 @@ async function runAccountCase(): Promise<void> {
       30_000,
     );
   };
-  const wake = async (own: string) => {
+  const wake = async (own: string, ...added: string[]) => {
     const since = (await log()).length;
-    listShort();
+    listShort(...added);
     await say(own);
     await startCheckEnded(since);
     await say(own);
@@ -308,7 +309,8 @@ async function runAccountCase(): Promise<void> {
 
     for (let stop = 0; stop < 2; stop += 1) {
       await stopIdle();
-      await wake(own.id);
+      await wake(own.id, CARBON);
+      assert.ok(lists(CARBON), "the account lists a model that only the account check found");
       report.addedAccount = { afterIdleStops: modelOf(team.id) };
       assert.equal(modelOf(team.id), NEON, `the agent keeps its model after idle stop ${stop + 1}`);
       listAll();
