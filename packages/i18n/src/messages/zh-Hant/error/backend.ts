@@ -82,6 +82,16 @@ export const messages = {
     "該模型已滿載。提供方會在幾分鐘後重試。要立即繼續，請停止本輪並選擇其他模型。",
   "error.backend.providerRetrying":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。如果智慧體沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingNetwork":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，與供應商的連線失敗。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingTimeout":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商沒有及時響應。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingRateLimited":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。供應商目前限制請求次數，因此可能需要幾分鐘。要立即繼續，請停止本輪並選擇其他模型。",
+  "error.backend.providerRetryingServerError":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商的伺服器繁忙或出錯。如果助手沒有繼續，請停止本輪。",
+  "error.backend.providerRetryingSignIn":
+    "供應商已 {attempts} 次未能完成該請求，正在重試。上一次，供應商沒有接受登入。如果助手沒有繼續，請停止本輪。",
   "error.backend.providerRetryingLargeContext":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。這個聊天佔用模型上下文視窗的 {percent}%。如果智慧體沒有繼續，請停止本輪：OpenBot 會在下一條訊息前壓縮聊天。",
   "error.backend.sharedDataUnavailable": "暫時無法使用共享資料。",

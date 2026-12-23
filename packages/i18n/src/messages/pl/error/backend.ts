@@ -93,6 +93,16 @@ export const messages = {
     "Model jest przeciążony. Dostawca spróbuje ponownie za kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
   "error.backend.providerRetrying":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingNetwork":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem połączenie z dostawcą się nie udało. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingTimeout":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem dostawca nie odpowiedział na czas. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingRateLimited":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Dostawca ogranicza teraz liczbę żądań, więc może to potrwać kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
+  "error.backend.providerRetryingServerError":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem serwer dostawcy był zajęty lub zwrócił błąd. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
+  "error.backend.providerRetryingSignIn":
+    "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ostatnim razem dostawca nie przyjął logowania. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
   "error.backend.providerRetryingLargeContext":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ten czat zajmuje {percent}% okna kontekstu modelu. Jeśli agent nie będzie kontynuować, zatrzymaj turę: OpenBot skompaktuje czat przed następną wiadomością.",
   "error.backend.sharedDataUnavailable": "Dane współdzielone są niedostępne.",

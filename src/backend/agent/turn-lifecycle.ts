@@ -75,6 +75,7 @@ import {
   type ThreadItem,
 } from "../protocol";
 import { isCompactCommand } from "../slash-command";
+import { shortenDiagnostic } from "../stderr-diagnostics";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
@@ -204,6 +205,32 @@ const MODEL_AT_CAPACITY = /\bmodel is at capacity\b/iu;
 
 function modelAtCapacity(error: DynamicRecord | null, details: string | null): boolean {
   return error?.codexErrorInfo === "serverOverloaded" || (details !== null && MODEL_AT_CAPACITY.test(details));
+}
+
+const REQUEST_TIMEOUT = /\b(?:request|idle)[ _]time-?out\b/iu;
+
+function retryNotice(cause: CauseCode) {
+  switch (cause) {
+    case "network":
+      return "error.backend.providerRetryingNetwork";
+    case "timeout":
+      return "error.backend.providerRetryingTimeout";
+    case "rate_limit":
+      return "error.backend.providerRetryingRateLimited";
+    case "provider_unavailable":
+      return "error.backend.providerRetryingServerError";
+    case "authentication":
+      return "error.backend.providerRetryingSignIn";
+    default:
+      return "error.backend.providerRetrying";
+  }
+}
+
+function retryCause(error: DynamicRecord | null, text: string): CauseCode {
+  const textCause = REQUEST_TIMEOUT.test(text) ? "timeout" : classifyFailure(text);
+  if (textCause !== "unknown" && textCause !== "network") return textCause;
+  const structured = classifyFailure({ codexErrorInfo: error?.codexErrorInfo });
+  return structured === "unknown" ? textCause : structured;
 }
 const ENDED_TURN_LIMIT = 256;
 const LOOP_RESTART_WINDOW_MS = 60 * 60_000;
@@ -3051,7 +3078,9 @@ export class TurnLifecycle {
             threadId,
             getString(params, "turnId"),
             source.provider,
-            modelAtCapacity(error, details) ? (details ?? message) : null,
+            details ?? message,
+            modelAtCapacity(error, details) ? CAPACITY_CAUSE : retryCause(error, details ?? message),
+            modelAtCapacity(error, details),
           );
           return;
         }
@@ -3457,23 +3486,26 @@ export class TurnLifecycle {
     threadId: string | null | undefined,
     turnId: string | null,
     provider: AgentClient["provider"],
-    capacityMessage: string | null,
+    message: string,
+    causeCode: CauseCode,
+    atCapacity: boolean,
   ): void {
     if (!agentId || !threadId || !turnId || !this.#runningTurns.has(turnId)) return;
     if (this.#failoverTurns.get(turnId)?.movesToBackup) return;
-    const atCapacity = capacityMessage !== null;
     const attempts = (this.#turnRetries.get(turnId) ?? 0) + 1;
     this.#turnRetries.set(turnId, attempts);
     logger.info("A provider retries a request.", {
       provider,
       attempts,
       atCapacity,
+      causeCode,
+      message: shortenDiagnostic(this.#hooks.redactMcp(message)),
       usedPercent: this.#compaction.usedPercent(threadId),
     });
     if (atCapacity) {
       if (this.#capacityNotices.has(turnId)) return;
       this.#capacityNotices.add(turnId);
-      if (this.#movesToBackupAtCapacity(agentId, threadId, turnId, provider, capacityMessage)) return;
+      if (this.#movesToBackupAtCapacity(agentId, threadId, turnId, provider, message)) return;
     } else {
       if (attempts < RETRY_NOTICE_ATTEMPTS || this.#retryNotices.has(turnId)) return;
       this.#retryNotices.add(turnId);
@@ -3490,14 +3522,14 @@ export class TurnLifecycle {
               attempts: String(attempts),
               percent: String(percent),
             })
-          : sourceText("error.backend.providerRetrying", { attempts: String(attempts) }),
+          : sourceText(retryNotice(causeCode), { attempts: String(attempts) }),
       agentId,
       {
         provider,
         model: this.#hooks.turnModel(agentId, turnId),
         turnId,
         severity: "warning",
-        ...(atCapacity ? { causeCode: CAPACITY_CAUSE } : {}),
+        causeCode,
       },
     );
   }

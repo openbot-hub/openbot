@@ -87,6 +87,16 @@ export const messages = defineMessages("error.backend", {
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
   "error.backend.providerRetrying":
     "The provider failed this request {attempts} times and tries again. If the agent does not continue, stop the turn.",
+  "error.backend.providerRetryingNetwork":
+    "The provider failed this request {attempts} times and tries again. The last time, the connection to the provider failed. If the agent does not continue, stop the turn.",
+  "error.backend.providerRetryingTimeout":
+    "The provider failed this request {attempts} times and tries again. The last time, the provider did not answer in time. If the agent does not continue, stop the turn.",
+  "error.backend.providerRetryingRateLimited":
+    "The provider failed this request {attempts} times and tries again. The provider limits requests for now, so this can take a few minutes. To continue now, stop the turn and choose a different model.",
+  "error.backend.providerRetryingServerError":
+    "The provider failed this request {attempts} times and tries again. The last time, the provider's server was busy or had an error. If the agent does not continue, stop the turn.",
+  "error.backend.providerRetryingSignIn":
+    "The provider failed this request {attempts} times and tries again. The last time, the provider did not accept the sign-in. If the agent does not continue, stop the turn.",
   "error.backend.providerRetryingLargeContext":
     "The provider failed this request {attempts} times and tries again. This chat uses {percent}% of the model's context window. If the agent does not continue, stop the turn: OpenBot then compacts the chat before the next message.",
   "error.backend.sharedDataUnavailable": "Shared data is unavailable.",

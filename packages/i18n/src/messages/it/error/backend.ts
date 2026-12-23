@@ -92,6 +92,16 @@ export const messages = {
     "Il modello è al limite della capacità. Il provider riproverà tra qualche minuto. Per continuare ora, interrompi il turno e scegli un altro modello.",
   "error.backend.providerRetrying":
     "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingNetwork":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, la connessione al provider non è riuscita. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingTimeout":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il provider non ha risposto in tempo. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingRateLimited":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Al momento il provider limita le richieste, quindi potrebbero volerci alcuni minuti. Per continuare ora, interrompi il turno e scegli un altro modello.",
+  "error.backend.providerRetryingServerError":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il server del provider era occupato o ha avuto un errore. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingSignIn":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il provider non ha accettato l'accesso. Se l'agente non continua, interrompi il turno.",
   "error.backend.providerRetryingLargeContext":
     "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Questa chat usa il {percent}% della finestra di contesto del modello. Se l'agente non continua, interrompi il turno: OpenBot compatterà la chat prima del prossimo messaggio.",
   "error.backend.sharedDataUnavailable": "Dati condivisi non disponibili.",

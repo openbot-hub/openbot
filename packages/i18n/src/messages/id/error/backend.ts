@@ -93,6 +93,16 @@ export const messages = {
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingNetwork":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, koneksi ke penyedia gagal. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingTimeout":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menjawab tepat waktu. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingRateLimited":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Penyedia sedang membatasi permintaan, jadi ini bisa memakan waktu beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerRetryingServerError":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, server penyedia sedang sibuk atau mengalami kesalahan. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingSignIn":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menerima proses masuk. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingLargeContext":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Obrolan ini menggunakan {percent}% jendela konteks model. Jika agen tidak melanjutkan, hentikan giliran. OpenBot akan memadatkan obrolan sebelum pesan berikutnya.",
   "error.backend.sharedDataUnavailable": "Data bersama tidak tersedia.",

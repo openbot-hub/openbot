@@ -94,6 +94,16 @@ export const messages = {
     "Le modèle est saturé. Le fournisseur réessaiera dans quelques minutes. Pour continuer maintenant, arrête le tour et choisis un autre modèle.",
   "error.backend.providerRetrying":
     "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Si l'agent ne continue pas, arrête le tour.",
+  "error.backend.providerRetryingNetwork":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, la connexion au fournisseur a échoué. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingTimeout":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le fournisseur n'a pas répondu à temps. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingRateLimited":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Le fournisseur limite les requêtes pour le moment, cela peut donc prendre quelques minutes. Pour continuer maintenant, arrêtez le tour et choisissez un autre modèle.",
+  "error.backend.providerRetryingServerError":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le serveur du fournisseur était occupé ou en erreur. Si l'agent ne continue pas, arrêtez le tour.",
+  "error.backend.providerRetryingSignIn":
+    "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. La dernière fois, le fournisseur n'a pas accepté la connexion au compte. Si l'agent ne continue pas, arrêtez le tour.",
   "error.backend.providerRetryingLargeContext":
     "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Ce chat utilise {percent} % de la fenêtre de contexte du modèle. Si l'agent ne continue pas, arrête le tour : OpenBot compactera alors le chat avant le prochain message.",
   "error.backend.sharedDataUnavailable": "Les données partagées sont indisponibles.",

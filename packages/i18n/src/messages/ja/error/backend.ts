@@ -92,6 +92,16 @@ export const messages = {
     "モデルが混雑しています。プロバイダーは数分後に再試行します。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
   "error.backend.providerRetrying":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingNetwork":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーへの接続に失敗しました。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingTimeout":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーが時間内に応答しませんでした。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingRateLimited":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。プロバイダーが現在リクエスト数を制限しているため、数分かかることがあります。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
+  "error.backend.providerRetryingServerError":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーのサーバーが混雑していたか、エラーが発生しました。エージェントが続かない場合は、ターンを停止してください。",
+  "error.backend.providerRetryingSignIn":
+    "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。前回は、プロバイダーがサインインを受け付けませんでした。エージェントが続かない場合は、ターンを停止してください。",
   "error.backend.providerRetryingLargeContext":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。このチャットはモデルのコンテキストウィンドウの{percent}%を使っています。エージェントが続かない場合は、ターンを停止してください。OpenBotは次のメッセージの前にチャットを圧縮します。",
   "error.backend.sharedDataUnavailable": "共有データを使用できません。",

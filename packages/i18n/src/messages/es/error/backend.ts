@@ -95,6 +95,16 @@ export const messages = {
     "El modelo está al límite de su capacidad. El proveedor lo intentará de nuevo en unos minutos. Para continuar ahora, detén el turno y elige otro modelo.",
   "error.backend.providerRetrying":
     "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. Si el agente no continúa, detén el turno.",
+  "error.backend.providerRetryingNetwork":
+    "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. La última vez falló la conexión con el proveedor. Si el agente no continúa, detén el turno.",
+  "error.backend.providerRetryingTimeout":
+    "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. La última vez, el proveedor no respondió a tiempo. Si el agente no continúa, detén el turno.",
+  "error.backend.providerRetryingRateLimited":
+    "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. El proveedor limita las solicitudes por ahora, así que esto puede tardar unos minutos. Para continuar ahora, detén el turno y elige otro modelo.",
+  "error.backend.providerRetryingServerError":
+    "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. La última vez, el servidor del proveedor estaba ocupado o tuvo un error. Si el agente no continúa, detén el turno.",
+  "error.backend.providerRetryingSignIn":
+    "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. La última vez, el proveedor no aceptó el inicio de sesión. Si el agente no continúa, detén el turno.",
   "error.backend.providerRetryingLargeContext":
     "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. Este chat usa el {percent}% de la ventana de contexto del modelo. Si el agente no continúa, detén el turno: OpenBot compactará el chat antes del siguiente mensaje.",
   "error.backend.sharedDataUnavailable": "Los datos compartidos no están disponibles.",
