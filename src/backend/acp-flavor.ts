@@ -77,7 +77,7 @@ export interface AcpContextUse {
 
 export type AcpSessionMcpState = "loaded" | "empty" | "failed" | "pending";
 
-export interface AcpSessionMcpList {
+interface AcpSessionMcpList {
   readonly method: string;
   announcedReady(method: string, params: DynamicRecord): { sessionId: string; name: string } | null;
   state(answer: DynamicRecord, name: string): AcpSessionMcpState;
