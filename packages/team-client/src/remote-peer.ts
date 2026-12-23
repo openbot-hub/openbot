@@ -59,6 +59,7 @@ import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
@@ -2330,6 +2331,7 @@ export function createRemoteTeamPeer(
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
+          addPromptCloseReasons(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);
         addAttachmentDimensions(decoded.event, frame.payload);
@@ -3437,6 +3439,7 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
+    addPromptCloseReasons(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);
 }
@@ -3444,6 +3447,7 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
   if (sendsBlockExtensions(state)) {
     addPromptQuestionDetails(decoded, wire);
+    addPromptCloseReasons(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
     addReplySteps(decoded, wire);
   }

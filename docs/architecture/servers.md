@@ -1249,6 +1249,16 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+### Prompt close reason
+
+`prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an
+agent question (see `team-protocol/prompt-close-reason-v1.ts`). The host saves it when a new chat message
+closes the card (`#closeForUserMessage` in `attention-registry.ts`). Without it, the resolution is the
+same as after the user's own X. The frozen codecs leave it out. The host adds it back, and each client
+copies it, in the same places as `prompt-detail-v1`, for the message with the same id. A client shows
+"Closed by a new message" for it. It ignores any other value, and without the capability it shows the
+text of a cancelled card as before.
+
 ### Reasoning efforts
 
 `reasoning-efforts-v1` lets an agent `reasoningEffort`, a model `defaultReasoningEffort` and each of

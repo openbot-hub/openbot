@@ -30,6 +30,7 @@ import {
   type AgentEvent,
   type AgentModelId,
   type AgentModelOption,
+  type AgentPromptResolution,
   type AgentProviderId,
   type AgentStatus,
   type AgentSummary,
@@ -654,6 +655,10 @@ import {
   PROMPT_CACHE_TTL_PI_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
 import {
+  addPromptCloseReasons,
+  TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
+import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
   withPromptQuestionDetails,
@@ -1076,6 +1081,11 @@ import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-routes-e2e");
 const APP_VERSION = "0.43.0";
+const CLOSED_BY_MESSAGE_E2E = { status: "cancelled" as const, closedBy: "message" as const };
+const CLOSED_QUESTIONS_E2E: Record<string, AgentPromptResolution> = {
+  "closed-by-message": CLOSED_BY_MESSAGE_E2E,
+  "closed-by-person": { status: "cancelled" },
+};
 const PROMPT_DETAIL_E2E_TEXT = "Run:\n```sh\necho hello\n```";
 const MIB = 1024 * 1024;
 const SLOW_SEARCH_QUERY = "slow search words";
@@ -2544,6 +2554,17 @@ const fakeAgents: TeamApiAgents = {
                       },
                     }
                   : {}),
+                ...(CLOSED_QUESTIONS_E2E[anchor.messageId]
+                  ? {
+                      questionPrompt: {
+                        requestId: "request-closed",
+                        questions: [
+                          { id: "send", header: "Send", question: "Send it?", isSecret: false, options: null },
+                        ],
+                        resolution: CLOSED_QUESTIONS_E2E[anchor.messageId] ?? null,
+                      },
+                    }
+                  : {}),
               },
             ]
           : [],
@@ -2931,7 +2952,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
                 multiSelect: true,
               },
             ],
-            resolution: null,
+            resolution: CLOSED_BY_MESSAGE_E2E,
           },
         },
       ],
@@ -11950,6 +11971,49 @@ try {
   }
 
   {
+    check(
+      "prompt-close-reason-v1 is a protocol 10 capability only",
+      !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY) &&
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY),
+    );
+    const closedPagePath = (messageId: string) =>
+      `${TEAM_API_ROUTES.agent.conversationPage("agent-ada")}?around=${messageId}`;
+    const readClosed = (messageId: string, capabilities: string[]) =>
+      call("GET", closedPagePath(messageId), { token: bobToken, protocol: TEAM_PROTOCOL_V10, capabilities });
+    const closedResolution = (body: Json | undefined) =>
+      field(list(field(body, "messages"))[0], "questionPrompt", "resolution");
+    const byMessage = await readClosed("closed-by-message", [TEAM_PROMPT_CLOSE_REASON_CAPABILITY]);
+    const byPerson = await readClosed("closed-by-person", [TEAM_PROMPT_CLOSE_REASON_CAPABILITY]);
+    const olderClient = await readClosed("closed-by-message", []);
+    check(
+      "a conversation page says that a message closed a question only with prompt-close-reason-v1, and not for the X",
+      isDeepStrictEqual(closedResolution(byMessage.body), CLOSED_BY_MESSAGE_E2E) &&
+        isDeepStrictEqual(closedResolution(byPerson.body), { status: "cancelled" }) &&
+        isDeepStrictEqual(closedResolution(olderClient.body), { status: "cancelled" }),
+      [summary(byMessage), summary(byPerson), summary(olderClient)],
+    );
+    const readByClient = (wire: Json | undefined) => {
+      const path = closedPagePath("closed-by-message");
+      const decoded = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", path, 200, wire);
+      const frozen = closedResolution(parseJson(JSON.stringify(decoded)));
+      addPromptCloseReasons(decoded, wire);
+      return { frozen, restored: closedResolution(parseJson(JSON.stringify(decoded))) };
+    };
+    const unknownReason = parseJson(JSON.stringify(byMessage.body).replace('"closedBy":"message"', '"closedBy":"later"'));
+    const restoredPage = readByClient(byMessage.body);
+    const unknownPage = readByClient(unknownReason);
+    const olderHostPage = readByClient(olderClient.body);
+    check(
+      "a client copies the close reason back after the frozen codec, and shows the plain text for an unknown reason or an older host",
+      isDeepStrictEqual(restoredPage, { frozen: { status: "cancelled" }, restored: CLOSED_BY_MESSAGE_E2E }) &&
+        JSON.stringify(unknownReason).includes('"closedBy":"later"') &&
+        isDeepStrictEqual(unknownPage.restored, { status: "cancelled" }) &&
+        isDeepStrictEqual(olderHostPage.restored, { status: "cancelled" }),
+      { restoredPage, unknownPage, olderHostPage },
+    );
+  }
+
+  {
     const v10 = { protocol: TEAM_PROTOCOL_V10, capabilities: [CONNECTORS_CAPABILITY, GITHUB_ACCOUNTS_CAPABILITY] };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
@@ -17685,7 +17749,7 @@ try {
                   multiSelect: true,
                 },
               ],
-              resolution: null,
+              resolution: CLOSED_BY_MESSAGE_E2E,
             },
           },
         },
@@ -17718,6 +17782,16 @@ try {
         field(channelQuestion(withoutMultiSelect.body), "multiSelect") === undefined &&
         field(channelQuestion(parseJson(JSON.stringify(phonePage ?? null))), "multiSelect") === true,
       [summary(withMultiSelect), summary(withoutMultiSelect)],
+    );
+    const channelResolution = (reply: Reply) =>
+      field(list(field(reply.body, "messages"))[0], "message", "questionPrompt", "resolution");
+    const withCloseReason = await readMultiSelect([CHANNEL_CHATS_CAPABILITY, TEAM_PROMPT_CLOSE_REASON_CAPABILITY]);
+    check(
+      "a channel page says that a message closed a question only with prompt-close-reason-v1",
+      withCloseReason.status === 200 &&
+        isDeepStrictEqual(channelResolution(withCloseReason), CLOSED_BY_MESSAGE_E2E) &&
+        isDeepStrictEqual(channelResolution(withoutMultiSelect), { status: "cancelled" }),
+      [summary(withCloseReason), summary(withoutMultiSelect)],
     );
     pictures.store.update(
       pictures.store.create("channel-mixed", {
@@ -24955,6 +25029,16 @@ try {
         field(taskQuestion(taskWithoutMultiSelect.body), "multiSelect") === undefined &&
         field(taskQuestion(parseJson(JSON.stringify(taskClientPage ?? null))), "multiSelect") === true,
       [summary(taskWithMultiSelect), summary(taskWithoutMultiSelect)],
+    );
+    const taskWithCloseReason = await readTaskQuestion([AGENT_TASKS_CAPABILITY, TEAM_PROMPT_CLOSE_REASON_CAPABILITY]);
+    const taskResolution = (reply: Reply) =>
+      field(list(field(reply.body, "messages"))[0], "questionPrompt", "resolution");
+    check(
+      "a side thread page says that a message closed a question only with prompt-close-reason-v1",
+      taskWithCloseReason.status === 200 &&
+        isDeepStrictEqual(taskResolution(taskWithCloseReason), CLOSED_BY_MESSAGE_E2E) &&
+        isDeepStrictEqual(taskResolution(taskWithoutMultiSelect), { status: "cancelled" }),
+      [summary(taskWithCloseReason), summary(taskWithoutMultiSelect)],
     );
   }
 

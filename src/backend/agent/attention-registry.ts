@@ -3485,7 +3485,7 @@ export class AttentionRegistry {
         pending.uiBlock?.note,
         emailUnsent,
       ),
-      { status: "cancelled" },
+      { status: "cancelled", closedBy: "message" },
       uiBlockState,
     );
     return true;
