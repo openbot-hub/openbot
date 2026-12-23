@@ -178,6 +178,14 @@ async function checkWrapperTags(page: Page) {
   }
   report.checks.push("A wrapper tag around a reply is hidden. Its text keeps the formatting and reads right to left.");
 
+  const beside = 'Use <b> for bold. A <span dir="rtl">x</span> b.\n\n<div style="color: red"><h1>T</h1></div>';
+  for (const streaming of [true, false]) {
+    await reply(page, beside, streaming);
+    await text.getByText('<div style="color: red"><h1>T</h1></div>').waitFor();
+    assert.equal(await text.getByRole("paragraph").first().textContent(), "Use <b> for bold. A x b.");
+  }
+  report.checks.push("An HTML sample stays visible and does not change the text next to it.");
+
   const unclosed = 'Use <span dir="rtl"> here.\n\n- Item <span dir="rtl"> one\n- Item two\n\nMore';
   await reply(page, unclosed, true);
   await text.getByText("More").waitFor();
