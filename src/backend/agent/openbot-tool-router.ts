@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import {
   CHAT_BACKDROP_ITEM_TYPE,
   chatVisualItemType,
@@ -3801,9 +3802,12 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
-    const shown = this.#remoteChatContent()
-      ? { status: "shown", messageId }
-      : { status: "shown", messageId, static: true, note: STATIC_PAGE_NOTE };
+    const shown = {
+      status: "shown",
+      messageId,
+      ...(this.#messaging.store.linkForThread(executionThreadId) ? {} : { link: chatPageLink(args.title, messageId) }),
+      ...(this.#remoteChatContent() ? {} : { static: true, note: STATIC_PAGE_NOTE }),
+    };
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {

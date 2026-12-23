@@ -41,7 +41,11 @@ import {
   continuesSenderRun,
   groupedMessageIds,
 } from "@openbot/ui/features/conversation/chat-grouping";
-import { type MessageImageFile, markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
+import {
+  type MessageImageFile,
+  type MessagePages,
+  markdownPlainText,
+} from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { MeetTranscript } from "@openbot/ui/features/conversation/MeetTranscript";
 import { ReplyReturnButton, ScrollToLatestButton } from "@openbot/ui/features/conversation/MessageNavigation";
 import {
@@ -204,6 +208,7 @@ export function ConversationTimeline() {
     messageVirtualizer,
     newMessageCount,
     timelineMessages,
+    placedPages,
     openMeetTranscript,
     toggleRoutineRun,
     toggleActivityGroup,
@@ -319,6 +324,24 @@ export function ConversationTimeline() {
   const waitingProviderName = () => {
     const waiting = providerSilentMinutes() !== null || providerOffline();
     return waiting ? agentProviderName() : undefined;
+  };
+  const placedPage = (messageId: string, replyId: string) => {
+    const page = untrack(() => props.messages.find((message) => message.id === messageId));
+    const visual = page && shownVisualReply(page, runtime.visualPage);
+    if (!visual) return null;
+    const current = () => props.messages.find((message) => message.id === messageId) ?? page;
+    return (
+      <div data-chat-search-group={messageId}>
+        <ChatVisualReply
+          message={current()}
+          initial={visual}
+          onMessage={addPageText}
+          onContext={(text) => setPageContext(current(), text)}
+          onUse={() => keepPageDrawn(replyId)}
+          onQuote={quoteSelection}
+        />
+      </div>
+    );
   };
   const readAloudAction = (message: AgentMessage) => {
     const agentId = props.agent?.id;
@@ -845,6 +868,7 @@ export function ConversationTimeline() {
     lines: () => props.turnStepLines,
     activeTurnId: () => props.activeTurnId,
     answerShown: (messageId) => timelineIndexById().has(messageId),
+    pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
   });
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
@@ -1768,6 +1792,11 @@ export function ConversationTimeline() {
                     </div>
                   );
                 }
+                const pages = createMemo((): MessagePages | undefined => {
+                  const replyId = message()?.id;
+                  const ids = replyId === undefined ? undefined : placedPages().pagesByReply.get(replyId);
+                  return replyId !== undefined && ids ? { ids, render: (id) => placedPage(id, replyId) } : undefined;
+                });
                 const displayedReactions = createMemo(() => {
                   const currentMessage = message();
                   if (currentMessage?.reactions?.length) return currentMessage.reactions;
@@ -1944,6 +1973,7 @@ export function ConversationTimeline() {
                             downloads={attachmentDownloads}
                             macWindowControls={props.platform === "darwin"}
                             remoteContent={remoteContentShown()}
+                            pages={pages()}
                             loadImageFile={messageImageFiles && loadImageFile}
                             onDownloadImageFile={
                               messageImageFiles &&

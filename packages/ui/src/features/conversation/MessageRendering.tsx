@@ -65,7 +65,12 @@ import {
   isLightboxImage,
 } from "./ImageLightbox";
 import { IMAGE_LOAD_RETRY_DELAYS_MS } from "./image-load-retry";
-import { MarkdownMessageText, type MessageImageFile, messageImageFiles } from "./MarkdownMessageText";
+import {
+  MarkdownMessageText,
+  type MessageImageFile,
+  type MessagePages,
+  messageImageFiles,
+} from "./MarkdownMessageText";
 import { emptyEndedAnswerLabel } from "./new-message-tally";
 import { ReplyQuote } from "./ReplyQuote";
 import { ResultWave } from "./ResultWave";
@@ -290,6 +295,7 @@ export function MessageBody(props: {
   showFull?: boolean | undefined;
   open?: boolean | undefined;
   remoteContent?: boolean | undefined;
+  pages?: MessagePages | undefined;
 }) {
   const { t } = useText();
   const streamingBody = createStreamingBody(
@@ -734,6 +740,7 @@ export function MessageBody(props: {
                   onOpenWorkspaceFile={props.onOpenWorkspaceFile}
                   onOpenQuote={props.onOpenQuote}
                   onOpenTag={props.onOpenTag}
+                  pages={props.pages}
                   streaming={streamingBody.revealing()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}

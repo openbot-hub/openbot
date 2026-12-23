@@ -34,6 +34,7 @@ import {
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
+import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import {
@@ -46,6 +47,7 @@ import {
   questionContextRows,
   visualUpdate,
 } from "../narration-rows";
+import { createPlacedPages } from "../placed-pages";
 import {
   expandRoutineRunGroups,
   groupRoutineRunMarkers,
@@ -312,6 +314,10 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     ];
     return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
   });
+  const placedPages = createPlacedPages(
+    drawnMessages,
+    untrack(() => conversationRuntime(deps.props).visualPage),
+  );
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
     const key = routineRunToggleKey(marker);
     setOpenRoutineRuns((open) => new Map(open).set(key, marker.expanded !== true));
@@ -374,7 +380,11 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const messages = markOpenAgentMessages(drawnMessages(), openAgentMessages(), updateAnswers());
+    const { replyByPage } = placedPages();
+    const drawn = replyByPage.size
+      ? drawnMessages().filter((message) => !replyByPage.has(message.id))
+      : drawnMessages();
+    const messages = markOpenAgentMessages(drawn, openAgentMessages(), updateAnswers());
     const boundary =
       startedAt === undefined
         ? -1
@@ -397,6 +407,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     });
     timelineMessages().forEach((message, index) => {
       for (const id of groupedMessageIds(message)?.split(" ") ?? []) if (!indexes.has(id)) indexes.set(id, index);
+      for (const id of placedPages().pagesByReply.get(message.id) ?? []) indexes.set(id, index);
     });
     return indexes;
   });
@@ -683,6 +694,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     clearNewMessages,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
