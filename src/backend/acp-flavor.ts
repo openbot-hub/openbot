@@ -218,7 +218,7 @@ export interface AcpFlavor {
   restartNoticeOnReload?: true;
   selfWakeTools?: RegExp;
   messagePerId?: true;
-  resendsAnswer?: true;
+  resendsAnswer?: true | RegExp;
   childSessionUpdates?: true;
   toolPlan?: (
     name: string,
@@ -902,6 +902,8 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
   failureFromReply: customReportedFailure,
 };
 
+const HERMES_AGENT_NAME = /^hermes-agent$/u;
+
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: customSessionNotFound,
   unloadableOnBareRestoreError: true,
@@ -912,6 +914,7 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   failureCause: customFailureCause,
   failureFromReply: customReportedFailure,
   restoreRefusalReplaces: true,
+  resendsAnswer: HERMES_AGENT_NAME,
 };
 
 function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicRecord | null {

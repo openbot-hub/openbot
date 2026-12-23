@@ -171,6 +171,21 @@ const HERMES_REASONING_BLOCK_CASES = [
   ["BLOCK_INDENTED", "    bun install", []],
 ] as const;
 
+const RESENT_ANSWER = `${BLOCK_ANSWER}\n\n⚠️ File-mutation verifier: 1 file edit(s) FAILED this turn.`;
+const RESENT_CASES = [
+  ["CHUNKS", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["ONE_CHUNK", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["SHORT", "ha ha", "ha ha"],
+  ["HEADING", "Plan A\n\nPlan A is ready.", "Plan A\n\nPlan A is ready."],
+  ["MORE_TEXT", `${BLOCK_ANSWER}\n\nSend it on Monday.`, `${BLOCK_ANSWER}\n\nSend it on Monday.`],
+] as const;
+const RESENT_AGENTS = [
+  { command: "hermes", agentName: "hermes-agent", resends: true },
+  { command: "run-hermes", agentName: "hermes-agent", resends: true },
+  { command: "python3", agentName: "hermes-agent", resends: true },
+  { command: "other-agent", agentName: "other-agent", resends: false },
+] as const;
+
 interface HermesBlockCase {
   flavor: string;
   prompt: string;
@@ -228,6 +243,7 @@ interface Report {
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
   noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  resentAnswers: { command: string; prompt: string; answers: string[] }[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
 }
@@ -393,6 +409,7 @@ const report: Report = {
   hermesEmptyReply: [],
   hermesFailures: [],
   hermesReasoningBlocks: [],
+  resentAnswers: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
@@ -586,6 +603,29 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
+  }
+
+  for (const { command, agentName, resends } of RESENT_AGENTS) {
+    const executable = join(root, "resent", command);
+    await installFakeAgent(executable, "hermes-empty-reply", { FAKE_AGENT_NAME: agentName });
+    const client = new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: customAgentFlavor(executable),
+      argv: ["acp"],
+      env: {},
+      label: "Custom agent",
+      signInMessage: "Sign in to the fake agent.",
+    });
+    clients.push(client);
+    client.start();
+    const threadId = await startThread(client, { cwd: workspace });
+    for (const [prompt, answer, received] of RESENT_CASES)
+      for (const ids of ["ID", "NO_ID"]) {
+        const result = await runItemsTurn(client, threadId, `RESENT:${prompt}:${ids}`);
+        report.resentAnswers.push({ command, prompt: `${prompt}:${ids}`, answers: result.answers });
+        const name = `${command} (${agentName}), ${prompt}, ${ids}`;
+        assert.deepEqual(result.answers, [resends ? answer : received], `${name}: the saved answer.`);
+      }
   }
 
   for (const flavor of NO_WORK_FLAVORS) {

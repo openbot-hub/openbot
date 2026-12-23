@@ -5150,9 +5150,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           turn.textMessageStart = turn.text.length + text.length - chunk.length;
         }
       }
-      if (this.#flavor.resendsAnswer && text) {
-        turn.messageChunks = turn.text && messageId && messageId === turn.textMessageId ? turn.messageChunks + 1 : 1;
-        turn.lastChunkAt = turn.messageChunks > 2 || reasoningBlock ? turn.text.length : null;
+      if (text && this.#resendsAnswer()) {
+        turn.messageChunks = turn.text && messageId === turn.textMessageId ? turn.messageChunks + 1 : 1;
+        const resent = turn.messageChunks > 2 || (turn.messageChunks === 2 && repeatsWholeText(turn.text, text));
+        turn.lastChunkAt = resent || reasoningBlock ? turn.text.length : null;
       }
       if (messageId && (text || !turn.textMessageId)) turn.textMessageId = messageId;
       trackSdkFailure(turn, this.#flavor.sdkHarness, text);
@@ -5603,6 +5604,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         content: { type: "text", text },
       });
     turn.leadingThought = new LeadingThoughtSplitter();
+  }
+
+  #resendsAnswer(): boolean {
+    const resends = this.#flavor.resendsAnswer;
+    return resends instanceof RegExp ? resends.test(this.#initialization?.agentInfo?.name ?? "") : resends === true;
   }
 
   #dropStreamedCopy(turn: AcpTurn): void {
@@ -7495,6 +7501,12 @@ function answersSteer(turn: AcpTurn): boolean {
 
 function isEmptyToolInput(input: unknown): boolean {
   return input === undefined || input === null || (isRecord(input) && Object.keys(input).length === 0);
+}
+
+function repeatsWholeText(streamed: string, chunk: string): boolean {
+  const first = streamed.trim();
+  const again = chunk.trim();
+  return first !== "" && chunk.startsWith("\n\n") && (again === first || again.startsWith(`${first}\n`));
 }
 
 function contentMessageId(update: SessionNotification["update"]): string | null {
