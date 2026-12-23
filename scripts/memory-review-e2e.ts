@@ -1506,6 +1506,44 @@ try {
     return { reviews: reviews().length };
   });
 
+  await check("a review does not show the text of a routine as the user's words", async () => {
+    const count = reviews().length;
+    control({ operations: [] });
+    const agent = await createAgent("Planner");
+    const instruction = "Production check: all production is stopped until further notice.";
+    const routine = service.createRoutine(
+      {
+        agentId: agent.id,
+        name: "Production check",
+        instruction,
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        missedPolicy: "skip",
+        runIn: "chat",
+      },
+      { legacyChat: true },
+    );
+    const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor("the routine run to end", () =>
+      service
+        .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+        .some((entry) => entry.id === run.id && entry.status === "succeeded"),
+    );
+    await send(agent.id, "Please make four new voices.");
+    await runCauseEffect(service.clearAgentContext(agent.id));
+    await reviewed(count + 1);
+    const prompt = reviews().at(-1) ?? "";
+    const chatText = /<chat>\n([^\n]*)\n<\/chat>/u.exec(prompt)?.[1] ?? "";
+    assert.ok(chatText.includes(JSON.stringify({ from: "Routine", text: instruction })), "The routine has its label.");
+    assert.ok(
+      chatText.includes(JSON.stringify({ from: "User", text: "Please make four new voices." })),
+      "The user's message keeps its label.",
+    );
+    assert.ok(prompt.includes("shows what the user said, wants, decided or ordered"), "The review has the rule.");
+    return { routineLabel: "Routine", userLabel: "User" };
+  });
+
   await check("a review adds a site memory, keeps a fact whose site is bad or null, and shows each site", async () => {
     const browsing = await createAgent("Browsing");
     const count = reviews().length;
