@@ -25,7 +25,7 @@ const REFUSED_CREDENTIAL_HOLD_MAX_MS = 60 * 60_000;
 
 const MOVE_UP_HOLD_MAX_MS = 4 * 60 * 60_000;
 
-const LASTING_REFUSALS: ReadonlySet<CauseCode> = new Set(["authentication", "invalid_request", "model_not_found"]);
+const ACCOUNT_REFUSALS: ReadonlySet<CauseCode> = new Set(["authentication", "model_not_found"]);
 
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -79,11 +79,13 @@ interface ProviderFailure extends UsageLimitKey {
 
 interface MoveUp {
   key: string;
+  at: number;
   failed: boolean;
 }
 
 interface MoveUpHold {
   failures: number;
+  startedAt: number;
   endsAt: number;
 }
 
@@ -168,7 +170,10 @@ export class UsageLimitGate {
     const agent = this.#agent(agentId);
     if (!agent) return false;
     const limit = { provider: providerForAgent(agent), accountId: accountOf(agent), model: agent.model };
-    return this.isFailed(limit) && this.#tries.get(agentId) !== limitKey(limit.provider, limit.accountId, limit.model);
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const move = this.#movesUp.get(agentId);
+    const failedMoveUp = move?.key === key && move.failed;
+    return (failedMoveUp || this.isFailed(limit)) && this.#tries.get(agentId) !== key;
   }
 
   failedWithoutLimit(agentId: string): boolean {
@@ -233,15 +238,17 @@ export class UsageLimitGate {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
   }
 
-  higherBackupCheck(limit: UsageLimitKey): HigherBackupCheck {
+  higherBackupCheck(agentId: string, limit: UsageLimitKey): HigherBackupCheck {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    if ((this.#moveUpHolds.get(key)?.endsAt ?? 0) > Date.now()) return "wait";
+    const holds = [key, agentHoldKey(key, agentId)].map((holdKey) => this.#moveUpHolds.get(holdKey)?.endsAt ?? 0);
+    if (Math.max(...holds) > Date.now()) return "wait";
     const check = this.returnCheck(limit);
     return check === "confirmed" && this.#recovery.lastFailed(key) ? "unproven" : check;
   }
 
   movedUp(agentId: string, limit: UsageLimitKey): void {
-    this.#movesUp.set(agentId, { key: limitKey(limit.provider, limit.accountId, limit.model), failed: false });
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    this.#movesUp.set(agentId, { key, at: Date.now(), failed: false });
   }
 
   movedUpTo(agentId: string, model: string | null, run?: RunAccount): boolean {
@@ -249,13 +256,17 @@ export class UsageLimitGate {
     return key !== null && this.#movesUp.get(agentId)?.key === key;
   }
 
-  #noteFailedMoveUp(agentId: string, key: string): void {
+  moveUpFailed(agentId: string, model: string | null, run?: RunAccount): void {
+    const key = this.failureKey(agentId, model, run);
     const move = this.#movesUp.get(agentId);
-    if (move?.key !== key || move.failed) return;
+    if (key === null || move?.key !== key || move.failed) return;
     move.failed = true;
-    const failures = (this.#moveUpHolds.get(key)?.failures ?? 0) + 1;
+    const last = this.#moveUpHolds.get(key);
+    if (last && move.at <= last.startedAt) return;
+    const failures = (last?.failures ?? 0) + 1;
+    const startedAt = Date.now();
     const hold = Math.min(MOVE_UP_HOLD_MAX_MS, PROVIDER_FAILURE_HOLD_MS * 2 ** failures);
-    this.#moveUpHolds.set(key, { failures, endsAt: Date.now() + hold });
+    this.#moveUpHolds.set(key, { failures, startedAt, endsAt: startedAt + hold });
   }
 
   failureKey(agentId: string, model: string | null = null, run?: RunAccount): string | null {
@@ -349,7 +360,7 @@ export class UsageLimitGate {
         usageLimit || spent,
         resetDelayMs === null ? null : Date.now() + resetDelayMs + RESET_GRACE_MS,
       );
-    this.#noteFailedMoveUp(agentId, key);
+    this.moveUpFailed(agentId, model, run);
     if (usageLimit) this.#lastAttempts.set(key, Date.now());
     if (this.#tries.get(agentId) === key) this.#tries.delete(agentId);
     if (previous) clearTimeout(previous.timer);
@@ -400,8 +411,10 @@ export class UsageLimitGate {
   ): void {
     const key = this.failureKey(agentId, model, run);
     if (key === null) return;
-    if (balanceEmpty || (LASTING_REFUSALS.has(cause) && this.movedUpTo(agentId, model, run)))
-      this.#moveUpHolds.set(key, { failures: 0, endsAt: Number.POSITIVE_INFINITY });
+    const block = { failures: 0, startedAt: Date.now(), endsAt: Number.POSITIVE_INFINITY };
+    const movedUp = this.movedUpTo(agentId, model, run);
+    if (balanceEmpty || (movedUp && ACCOUNT_REFUSALS.has(cause))) this.#moveUpHolds.set(key, block);
+    else if (movedUp && cause === "invalid_request") this.#moveUpHolds.set(agentHoldKey(key, agentId), block);
   }
 
   notOffered(agentId: string, model: string | null = null, reason: string | null = null, run?: RunAccount): void {
@@ -573,6 +586,7 @@ export class UsageLimitGate {
       this.#refusals.delete(key);
       this.#notOfferedStreaks.delete(key);
       this.#moveUpHolds.delete(key);
+      this.#moveUpHolds.delete(agentHoldKey(key, agentId));
       if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
@@ -801,6 +815,10 @@ export class UsageLimitGate {
 
 function limitKey(provider: AgentProvider, accountId: string | null, model: string): string {
   return `${provider}\u0000${accountId ?? ""}\u0000${model}`;
+}
+
+function agentHoldKey(key: string, agentId: string): string {
+  return `${key}\u0000${agentId}`;
 }
 
 export class UsageReadFailed extends Schema.TaggedError<UsageReadFailed>()("UsageReadFailed", {

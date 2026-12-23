@@ -2419,11 +2419,13 @@ does not move an agent with "Ask before switching" on, an agent on a model outsi
 whose Claude session still runs background work. It does not go back to a backup that failed for a
 `billing` cause or a spent balance with no reset time until a turn on that backup completes, its usage
 is reset or its sign-in changes (`UsageLimitGate.refused`). The same applies when a move up fails for
-`authentication`, `invalid_request` or `model_not_found`. After another failed move up, the next one
-waits 20 minutes, then 40 and up to 4 hours, until a turn on that backup completes. These holds are not
-saved, so a restart allows one try. When a turn does not start right after a move up, also for a channel
-or a chat app, its messages go back to the queue and the agent goes back down (`#leavesMoveUp` in
-`DrainScheduler`). In an account pool, the position in the order is the provider and the model, not the account,
+`authentication` or `model_not_found`, and for that agent only when it fails for `invalid_request`. After
+another failed move up, the next one waits 20 minutes, then 40 and up to 4 hours, until a turn on that
+backup completes. All agents share this wait, and the agents that moved up before it started do not make
+it longer. These holds are not saved, so a restart allows one try. When a turn does not start or fails
+right after a move up, also for a channel or a chat app, its messages go back to the queue under the same
+rules as another failover, and the agent goes back down (`#leavesMoveUp` in `DrainScheduler`, `movedUp`
+in `TurnLifecycle`). When the message cannot run again, the next message goes back down. In an account pool, the position in the order is the provider and the model, not the account,
 and each ready account of a higher backup is a candidate. The chat note is `status.agent.modelReturnedWhenListed` when a turn or a
 usage reading showed that the backup works, `status.agent.modelReturnedAfterError` when only the hold of a
 provider error ended, or `status.agent.modelTriedAfterLimit` when the provider did not show that the limit

@@ -5692,7 +5692,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const reasoningEffort = backupEffort(agent, choice);
       for (const target of this.#higherBackupTargets({ ...choice, reasoningEffort })) {
         if (!this.#usageLimitReady(target)) continue;
-        const check = this.#usageLimits.higherBackupCheck(usageLimitOf(target));
+        const check = this.#usageLimits.higherBackupCheck(agent.id, usageLimitOf(target));
         if (check === "wait") continue;
         return {
           input: this.#moveInput(agent.id, target, reasoningEffort),
