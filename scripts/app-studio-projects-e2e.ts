@@ -1152,7 +1152,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     const serverMenu = (name: string) => rail(t("server.menu.open", { name }));
     async function chooseServer(from: string, to: string) {
       await serverMenu(from).click();
-      await page.getByRole("menuitem", { name: to, exact: true }).click();
+      await page.getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
       await serverMenu(to).waitFor();
     }
     async function switchServer(from: string, to: string) {
