@@ -99,6 +99,7 @@ import {
   type PostChange,
   PostTagsRefused,
   type RecentMessages,
+  type SkippedUpload,
   type StatusReaction,
   TelegramCallError,
   WhatsAppAnswerPartlySent,
@@ -2075,7 +2076,7 @@ export class MessagingService {
       const uploaded = result.success;
       logUploadSkips(uploaded.skipReasons);
       const reasons = skippedReasons(uploaded.skipReasons);
-      const sentFiles = files.map((file) => file.name).filter((name) => !uploaded.skipped.includes(name));
+      const sentFiles = sentFileNames(files, uploaded.skipped);
       if (!sentFiles.length)
         return {
           error: reasons.skippedReasons
@@ -2165,7 +2166,7 @@ export class MessagingService {
     if (!("posted" in posted)) return posted;
     const upload = yield* uploadFiles;
     const skippedFiles = upload.skipped;
-    const sentFiles = files.map((file) => file.name).filter((name) => !skippedFiles.includes(name));
+    const sentFiles = sentFileNames(files, skippedFiles);
     live.adapter.rememberPost?.(
       target,
       posted.messageId,
@@ -2410,7 +2411,7 @@ export class MessagingService {
       const { skipped, firstId, skipReasons } = yield* adapter
         .upload(target, activity.files)
         .pipe(toMessagingOperationFailed);
-      const sentFiles = activity.files.map((file) => file.name).filter((name) => !skipped.includes(name));
+      const sentFiles = sentFileNames(activity.files, skipped);
       if (firstId && sentFiles.length) adapter.rememberPost?.(target, firstId, `Files: ${sentFiles.join(", ")}`);
       logUploadSkips(skipReasons);
       if (skipped.length)
@@ -3099,17 +3100,30 @@ function uploadSkipText(skip: MessagingUploadSkip): string {
   }
 }
 
-function logUploadSkips(reasons: ReadonlyMap<string, MessagingUploadSkip> | undefined): void {
-  for (const skip of reasons?.values() ?? [])
+function sentFileNames(files: readonly MessagingAnswerFile[], skipped: readonly string[]): string[] {
+  const left = [...skipped];
+  return files
+    .map((file) => file.name)
+    .filter((name) => {
+      const index = left.indexOf(name);
+      if (index !== -1) left.splice(index, 1);
+      return index === -1;
+    });
+}
+
+function logUploadSkips(uploads: readonly SkippedUpload[] = []): void {
+  for (const { skip } of uploads)
     logger.warn("A messaging file was not sent.", {
       reason: skip.reason,
       ...(skip.reason === "refused" ? { code: skip.code } : {}),
     });
 }
 
-function skippedReasons(reasons: ReadonlyMap<string, MessagingUploadSkip> | undefined): SkippedReasons {
-  if (!reasons?.size) return {};
-  return { skippedReasons: Object.fromEntries([...reasons].map(([name, skip]) => [name, uploadSkipText(skip)])) };
+function skippedReasons(uploads: readonly SkippedUpload[] = []): SkippedReasons {
+  if (!uploads.length) return {};
+  const texts = new Map<string, Set<string>>();
+  for (const { name, skip } of uploads) texts.set(name, (texts.get(name) ?? new Set()).add(uploadSkipText(skip)));
+  return { skippedReasons: Object.fromEntries([...texts].map(([name, reasons]) => [name, [...reasons].join(" ")])) };
 }
 
 function telegramNotReady(state: IngressState, failure: IngressFailure | null): MessagingOperationFailed {

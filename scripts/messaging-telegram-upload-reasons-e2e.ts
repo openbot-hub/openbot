@@ -221,6 +221,8 @@ try {
   for (const name of Object.keys(UPLOAD_ANSWERS)) await writeFile(join(files, name), "video bytes");
   await writeFile(join(files, "empty.mp4"), "");
   await writeFile(join(files, "big.mp4"), "");
+  mkdirSync(join(files, "copy"));
+  for (const name of ["lost.mp4", "sent.mp4"]) await writeFile(join(files, "copy", name), "");
   await truncate(join(files, "big.mp4"), TELEGRAM_FILE_BYTES_LIMIT + 1);
 
   await boot(async (threads) => {
@@ -268,6 +270,23 @@ try {
       assert.ok(sent.result.messageId, "The sent file has no message id.");
       assert.deepEqual(sent.result.skippedFiles, ["refused.mp4"]);
       assert.deepEqual(sent.result.skippedReasons, { "refused.mp4": "The platform refused it: telegram_400." });
+      return sent.result;
+    });
+
+    await step("two files with the same name keep both reasons and the do-not-repost warning", async () => {
+      const sent = await post(threads, connection, ["lost.mp4", "copy/lost.mp4"]);
+      assert.equal(sent.success, false, JSON.stringify(sent.result));
+      const error = String(sent.result.error);
+      assert.match(error, /do not post it again only because of this/u);
+      assert.match(error, /The file is empty\./u);
+      return { error };
+    });
+
+    await step("a sent file with the same name as a skipped file counts as sent", async () => {
+      const sent = await post(threads, connection, ["sent.mp4", "copy/sent.mp4"]);
+      assert.ok(sent.success, JSON.stringify(sent.result));
+      assert.deepEqual(sent.result.skippedFiles, ["sent.mp4"]);
+      assert.deepEqual(sent.result.skippedReasons, { "sent.mp4": "The file is empty." });
       return sent.result;
     });
 

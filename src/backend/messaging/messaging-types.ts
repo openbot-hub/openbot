@@ -200,7 +200,7 @@ export interface MessagingAdapter {
     target: MessageTarget,
     files: MessagingAnswerFile[],
   ): Effect.Effect<
-    { skipped: string[]; firstId: string | null; skipReasons?: ReadonlyMap<string, MessagingUploadSkip> },
+    { skipped: string[]; firstId: string | null; skipReasons?: readonly SkippedUpload[] },
     MessagingAdapterError
   >;
   postFileWithText?(
@@ -318,6 +318,11 @@ export type MessagingUploadSkip =
   | { reason: "empty" | "unreadable" | "offline" | "no_answer" }
   | { reason: "too_large"; limitBytes: number }
   | { reason: "refused"; code: string };
+
+export interface SkippedUpload {
+  name: string;
+  skip: MessagingUploadSkip;
+}
 
 export class WhatsAppRefusedError extends Error {
   readonly code: string;

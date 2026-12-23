@@ -27,6 +27,7 @@ import {
   type MessagingPlaces,
   type MessagingUploadSkip,
   type RecentMessages,
+  type SkippedUpload,
   type StatusReaction,
   TelegramCallError,
   type TelegramGateway,
@@ -192,7 +193,7 @@ class TelegramAdapter implements MessagingAdapter {
     files: MessagingAnswerFile[],
   ) {
     const skipped: string[] = [];
-    const skipReasons = new Map<string, MessagingUploadSkip>();
+    const skipReasons: SkippedUpload[] = [];
     let firstId: string | null = null;
     for (const file of files) {
       const sent = yield* Effect.result(
@@ -218,7 +219,7 @@ class TelegramAdapter implements MessagingAdapter {
       const skip = Result.isFailure(sent) ? uploadSkip(sent.failure.cause) : sent.success;
       if (!skip) continue;
       skipped.push(file.name);
-      skipReasons.set(file.name, skip);
+      skipReasons.push({ name: file.name, skip });
     }
     return { skipped, firstId, skipReasons };
   });
