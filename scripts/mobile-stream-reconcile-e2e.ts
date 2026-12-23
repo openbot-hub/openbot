@@ -781,7 +781,7 @@ async function oldCopyIsNotLive() {
   check("old copy: a saved live turn does not confirm it during a load", proof(true, TURN) === "checking");
   failing.resolve();
   await failed.catch(() => undefined);
-  check("old copy: not live after a failed load", shown === "unconfirmed", shown);
+  check("old copy: a failed load says so and is not live", shown === "failed", shown);
   check("old copy: live when the host says that the turn runs", proof(true, TURN) === "confirmed");
   const same = page(10, [userMessage]);
   await store.loadLatest(

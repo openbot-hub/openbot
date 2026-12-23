@@ -42,7 +42,7 @@ export function turnStartLoaded(messages: readonly ConversationMessage[], turnId
   return messages.findIndex((message) => message.turnId === turnId) > 0;
 }
 
-export type RunningTurnProof = "confirmed" | "offline" | "checking" | "unconfirmed";
+export type RunningTurnProof = "confirmed" | "offline" | "checking" | "failed" | "unconfirmed";
 
 export function runningTurnProof(turn: {
   connected: boolean;
@@ -53,7 +53,8 @@ export function runningTurnProof(turn: {
   if (!turn.connected) return "offline";
   if (turn.latestPage === "current") return "confirmed";
   if (turn.latestPage === "loading") return "checking";
-  return turn.turnId !== null && turn.liveTurnId === turn.turnId ? "confirmed" : "unconfirmed";
+  if (turn.turnId !== null && turn.liveTurnId === turn.turnId) return "confirmed";
+  return turn.latestPage === "failed" ? "failed" : "unconfirmed";
 }
 
 export function latestTurnId(messages: readonly ConversationMessage[]): string | null {

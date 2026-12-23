@@ -107,7 +107,7 @@ function dotEntering() {
 
 function useElapsedSeconds(startedAt: number | null, running: boolean): number | null {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!running) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -385,7 +385,8 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
 
 function waitingText(proof: RunningTurnProof) {
   if (proof === "offline") return "mobile.chat.history.waiting";
-  return proof === "checking" ? "mobile.chat.history.syncing" : null;
+  if (proof === "checking") return "mobile.chat.history.syncing";
+  return proof === "failed" ? "mobile.chat.history.loadFailed" : null;
 }
 
 interface StepWindow {

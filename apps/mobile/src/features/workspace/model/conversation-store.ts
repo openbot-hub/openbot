@@ -17,7 +17,7 @@ export interface MobileConversation extends ConversationPage {
   detached: boolean;
 }
 export type PushConversationPreview = Omit<PushNotificationPreview, "serverId">;
-export type LatestPageState = "current" | "loading" | "unknown";
+export type LatestPageState = "current" | "loading" | "failed" | "unknown";
 export type MobileConversationMessage = ConversationMessage & { shortened?: true };
 
 interface PendingReplies {
@@ -118,7 +118,9 @@ export class MobileConversationStore {
 
   latestPageState(agentId: string): LatestPageState {
     if (this.isUpToDate(agentId)) return "current";
-    return this.#loads.has(agentId) && !this.#upToDate.has(agentId) ? "loading" : "unknown";
+    if (this.#upToDate.has(agentId)) return "unknown";
+    if (this.#loads.has(agentId)) return "loading";
+    return this.#missedLatest.has(agentId) ? "failed" : "unknown";
   }
 
   holdsRevision(agentId: string, revision: number, threadId?: string | null) {
