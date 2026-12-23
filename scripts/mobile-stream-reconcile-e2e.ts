@@ -480,9 +480,169 @@ async function refreshSavedHistory() {
   );
 }
 
+async function failedLoads() {
+  const seen: { saved: boolean; live: string; shown: string | null; reads: number }[] = [];
+  const newest = (store: MobileConversationStore) => store.get(AGENT)?.messages.at(-1)?.id ?? null;
+  const row = (id: string): ConversationMessage => ({ ...userMessage, id });
+  for (const saved of [true, false]) {
+    for (const live of ["during", "after", "never"]) {
+      const store = new MobileConversationStore(createFrames().schedule);
+      if (saved) store.restore(page(10, [row("old")]));
+      const unsubscribe = store.subscribe(AGENT, () => {});
+      const http = deferred<ConversationPage>();
+      let livePage: ConversationPage | null = null;
+      let reads = 0;
+      const readLive = async () => livePage;
+      const load = () =>
+        store
+          .loadLatest(
+            AGENT,
+            async () => {
+              if (livePage) return livePage;
+              reads += 1;
+              await http.promise;
+              throw new Error("The desktop request timed out.");
+            },
+            () => true,
+            true,
+            false,
+            readLive,
+          )
+          .then(
+            () => true,
+            () => false,
+          );
+      const liveChange = async (next: ConversationPage) => {
+        livePage = next;
+        return store.acceptsLiveChange(AGENT) ? load() : false;
+      };
+      const first = load();
+      await Promise.resolve();
+      const during = live === "during" ? liveChange(page(20, [row("old"), row("new")])) : null;
+      http.resolve(page(0, []));
+      const loaded = await first;
+      await during;
+      if (live === "after") await liveChange(page(20, [row("old"), row("new")]));
+      const shown = newest(store);
+      seen.push({ saved, live, shown, reads });
+      const expected = live === "never" ? (saved ? "old" : null) : "new";
+      check(
+        `failed load: saved copy ${saved}, live update ${live}`,
+        shown === expected && reads === 1 && loaded === (live === "during"),
+        { shown, expected, reads, loaded },
+      );
+      unsubscribe();
+    }
+  }
+  return seen;
+}
+
+async function failedLoadReadsLiveAfterAJoin() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  store.restore(page(10, [userMessage]));
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  const firstLive = deferred<ConversationPage>();
+  let httpReads = 0;
+  let liveReads = 0;
+  const load = store.loadLatest(
+    AGENT,
+    async () => {
+      httpReads += 1;
+      throw new Error("The desktop request timed out.");
+    },
+    () => true,
+    true,
+    false,
+    async () => {
+      liveReads += 1;
+      return liveReads === 1 ? firstLive.promise : page(30, [userMessage, replyMessage("newer")]);
+    },
+  );
+  while (liveReads === 0) await Promise.resolve();
+  const joined = store.loadLatest(
+    AGENT,
+    async () => page(30, []),
+    () => true,
+    true,
+  );
+  firstLive.resolve(page(20, [userMessage, replyMessage("new")]));
+  await Promise.allSettled([load, joined]);
+  const text = replyText(store);
+  check(
+    "failed load: a live change that joins after the failure reads the live log, not the desktop",
+    text === "newer" && httpReads === 1 && liveReads === 2,
+    { text, httpReads, liveReads },
+  );
+  unsubscribe();
+}
+
+async function failedLoadKeepsDeltas() {
+  const frames = createFrames();
+  const store = new MobileConversationStore(frames.schedule);
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  const http = deferred<ConversationPage>();
+  const load = store.loadLatest(
+    AGENT,
+    async () => {
+      await http.promise;
+      throw new Error("The desktop request timed out.");
+    },
+    () => true,
+    true,
+    false,
+    async () => page(12, [userMessage, replyMessage("w11 w12 ")]),
+  );
+  await Promise.resolve();
+  for (const word of words(11, 14)) store.enqueue(delta(word.revision, word.text));
+  http.resolve(page(0, []));
+  await load;
+  frames.run();
+  const text = replyText(store);
+  check("failed load: the live page keeps the deltas that are newer than it", text === "w11 w12 w13 w14 ", { text });
+  unsubscribe();
+}
+
+async function failedLoadOfAnEndedConnection() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  store.restore(page(10, [userMessage]));
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  let current = true;
+  let liveReads = 0;
+  const failed = await store
+    .loadLatest(
+      AGENT,
+      async () => {
+        current = false;
+        throw new Error("The server disconnected.");
+      },
+      () => current,
+      true,
+      false,
+      async () => {
+        liveReads += 1;
+        return page(20, [userMessage, replyMessage("new")]);
+      },
+    )
+    .then(
+      () => false,
+      () => true,
+    );
+  check("failed load: an ended connection applies no live page", failed && liveReads === 0 && !replyText(store), {
+    failed,
+    liveReads,
+  });
+  const closed = new MobileConversationStore(createFrames().schedule);
+  check("live change: a closed chat with no saved copy starts no load", !closed.acceptsLiveChange(AGENT));
+  unsubscribe();
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   await refreshSavedHistory();
+  const failed = await failedLoads();
+  await failedLoadReadsLiveAfterAJoin();
+  await failedLoadKeepsDeltas();
+  await failedLoadOfAnEndedConnection();
   const stream = await streamWithInvalidation();
   const commentary = await commentaryDeltaDuringLoad();
   const newerPage = await newerPageDropsOldDeltas();
@@ -493,6 +653,7 @@ async function run() {
   const passed = checks.every((item) => item.passed);
   const report = {
     status: passed ? "passed" : "failed",
+    failed,
     stream,
     commentary,
     newerPage,

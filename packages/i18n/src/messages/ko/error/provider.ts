@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider}의 연결이 끊겨 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpModelLimited":
     "{provider}에서 지금 이 모델을 실행할 수 없습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.",
+  "error.provider.acpStopUnfinished": "{provider}가 중지된 턴을 끝내지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpSettingsTimedOut": "{provider}가 제시간에 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
   "error.provider.acpPlanUsedUp":
     "{provider} 요금제 사용량을 모두 사용했습니다. 다른 모델을 선택하거나 {provider} 요금제를 업그레이드하세요.",
@@ -499,6 +500,8 @@ export const messages = {
   "error.provider.usageLimitReached": "계정이 사용 한도에 도달했어요.",
   "error.provider.claudeContextFull":
     "이 채팅이 Claude가 처리하기에 너무 길어졌어요. OpenBot이 채팅 기록으로 새 Claude Code 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.claudeCompactionStopped":
+    "Claude가 이 채팅을 계속 압축했지만 여전히 너무 가득 차 있었어요. 다음 메시지는 여기에서 새 Claude 세션을 시작해요. 에이전트가 세부 정보를 잊을 수 있으니 중요한 내용은 다시 알려 주세요. 다시 발생하고 모델이 지원한다면 서버 설정 → 제공자의 “채팅 압축 크기”에서 더 큰 크기를 선택하세요.",
   "error.provider.codexContextFull":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
   "error.provider.codexContextRestarted":
@@ -699,6 +702,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "이 {provider} 계정은 이미 연결되어 있어요.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google이 이미 연결된 {provider} 계정으로 로그인했어요. Google은 웹 브라우저에 로그인된 계정을 사용해요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
+  "error.provider.accountNeedsSignIn":
+    "이 {provider} 계정은 이미 목록에 있지만({account}) 다시 로그인해야 해요. 서버 설정 → 제공자에서 이 계정의 다시 로그인을 선택하세요.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google이 이미 목록에 있는 {provider} 계정({account})으로 로그인했지만, 이 계정은 다시 로그인해야 해요. 이 계정의 다시 로그인을 선택하세요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
   "error.provider.accountDefault": "첫 번째 {provider} 계정은 제거할 수 없어요.",
   "error.provider.accountUsesKey":
     "이 {provider} 계정은 저장된 API 키를 사용하므로 로그인이 없어요. 키는 서버 설정 → 제공자에서 변경하세요.",

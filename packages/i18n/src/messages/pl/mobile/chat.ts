@@ -728,6 +728,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "Na żywo · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Pokazuje każdą myśl tej tury",
   "mobile.chat.thinking.empty": "Brak myśli do pokazania dla tej tury.",
+  "mobile.chat.thinking.notStarted": "Odpowiedź się nie rozpoczęła.",
   "mobile.chat.thinking.latest": "Najnowsze",
   "mobile.chat.thinking.showError": "Pokaż błąd",
   "mobile.chat.thinking.hideError": "Ukryj błąd",

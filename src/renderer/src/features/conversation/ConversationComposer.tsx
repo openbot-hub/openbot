@@ -568,12 +568,17 @@ export function ConversationComposer() {
   const agentAccountId = () => props.agent?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const agentUsageLimit = (limit: AccountUsageLimit) =>
     limit.id === props.agent?.provider && (limit.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === agentAccountId();
+  const heldAtUsageLimit = (provider: AgentModelChoice["provider"]) => {
+    const model = props.agent?.model;
+    return model ? props.usageLimited?.({ provider, model, providerAccountId: agentAccountId() }) === true : false;
+  };
   const usageExhausted = createMemo(() => {
     const provider = props.agent?.provider;
     if (!provider || !isKnownAgentProvider(provider)) return null;
     const spent = spentUsageWindow(props.accountUsage?.limits, provider, agentAccountId(), props.agent?.model, now());
     if (!spent) return null;
-    const { slot, window, covers, onCredits } = spent;
+    const { slot, window, covers } = spent;
+    const onCredits = spent.onCredits && !heldAtUsageLimit(provider);
     return {
       provider,
       resetsAt: window.resetsAt,

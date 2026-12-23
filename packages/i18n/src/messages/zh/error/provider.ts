@@ -16,6 +16,7 @@ export const messages = {
   "error.provider.acpServerLost": "{provider} 的连接已断开。请重新发送消息。",
   "error.provider.acpServerLostEnded": "{provider} 的连接已断开，OpenBot 已结束其进程。",
   "error.provider.acpModelLimited": "{provider} 目前无法运行此模型。请稍后再试，或选择其他模型。",
+  "error.provider.acpStopUnfinished": "{provider} 没有结束已停止的轮次，OpenBot 已结束其进程。",
   "error.provider.acpSettingsTimedOut": "{provider} 未及时响应。请稍后重试。",
   "error.provider.acpPlanUsedUp": "{provider} 提示你的套餐额度已用完。请选择其他模型，或升级你的 {provider} 套餐。",
   "error.provider.acpMcpNotLoaded":
@@ -441,6 +442,8 @@ export const messages = {
   "error.provider.usageLimitReached": "该账户已达到使用上限。",
   "error.provider.claudeContextFull":
     "此聊天对 Claude 来说已经太长。OpenBot 已带着聊天记录开启新的 Claude Code 会话，请重试。",
+  "error.provider.claudeCompactionStopped":
+    "Claude 反复压缩此聊天，但聊天仍然太满。你的下一条消息会在此开启新的 Claude 会话。智能体可能会忘记部分细节，请重复重要的内容。如果再次发生且模型支持，请在“服务器设置 > 服务商”中为“压缩聊天的大小”选择更大的值。",
   "error.provider.codexContextFull":
     "此聊天对 {provider} 来说已经太长。OpenBot 已使用最近的聊天记录启动新的 {provider} 会话。请重新发送你的消息。如果此提示再次出现，请打开智能体设置并开始新聊天。",
   "error.provider.codexContextRestarted":
@@ -624,6 +627,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "此 {provider} 账户已连接。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google 使用了已连接的 {provider} 账户登录。Google 会使用你在网页浏览器中登录的账户。要添加其他账户，请选择“用验证码添加账号”，然后在 Google 页面上选择账户。",
+  "error.provider.accountNeedsSignIn":
+    "此 {provider} 账户已在列表中（{account}），但需要重新登录。请在服务器设置 → 服务商中为该账户选择“再次登录”。",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google 使用了已在列表中的 {provider} 账户（{account}）登录，但该账户需要重新登录。请为该账户选择“再次登录”。要添加其他账户，请选择“用验证码添加账号”，然后在 Google 页面上选择账户。",
   "error.provider.accountDefault": "无法移除第一个 {provider} 账户。",
   "error.provider.accountUsesKey":
     "此 {provider} 账号使用已保存的 API 密钥，没有登录。请在服务器设置 → 服务商中更改密钥。",
