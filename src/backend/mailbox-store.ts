@@ -3460,7 +3460,7 @@ export class MailboxStore {
       recipientAgentIds: [requesterId],
       text:
         failedHandoff && !workEvidence
-          ? failedHandoffNote(reason, temporary, delivery.turnId !== null)
+          ? failedHandoffNote(reason, temporary, hasStartedTurn(delivery))
           : [
               "Status: blocked",
               workEvidence
@@ -5868,6 +5868,10 @@ function isPlainHandoff(message: StoredMessage): boolean {
     message.messagingReturn === undefined &&
     !message.text.endsWith(INTERRUPT_NOTICE_END)
   );
+}
+
+function hasStartedTurn({ turnId, resumeAfterUsageLimit, planContinuation }: StoredDelivery): boolean {
+  return turnId !== null || resumeAfterUsageLimit !== undefined || planContinuation !== undefined;
 }
 
 function failedHandoffNote(reason: string, temporary: boolean, started: boolean): string {

@@ -104,6 +104,7 @@ let threads = 0;
 let turns = 0;
 const limitsHit = new Set();
 let spent = false;
+let refusedThread = null;
 const limitResetsAt = Math.floor(Date.now() / 1000) + 3600;
 const waiting = new Map();
 const looping = new Map();
@@ -176,8 +177,11 @@ const answer = (message) => {
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const input = (params.input || []).map((item) => item.text || "").join("\\n");
-      if (input.includes("HANDOFF-START-FAIL") && !input.includes("<<CALLS"))
+      const refuseStart = refusedThread === params.threadId || (input.includes("HANDOFF-START-FAIL") && !input.includes("<<CALLS"));
+      if (refuseStart) {
+        refusedThread = null;
         return write({ id: message.id, error: { code: -32000, message: ${JSON.stringify(HANDOFF_START_ERROR)} } });
+      }
       const turnId = "turn-" + (++turns);
       const text = input;
       log({ method: "turn/start", threadId: params.threadId, turnId, text });
@@ -211,9 +215,10 @@ const answer = (message) => {
       if (task.includes("WRITE-PLAN"))
         write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Check the feed", status: "completed" }] } });
       const limitName = /LIMIT-ONCE-[A-Z]+/.exec(task)?.[0];
-      const limit = limitName !== undefined && !limitsHit.has(limitName);
+      const limit = limitName !== undefined && !limitsHit.has(limitName) && !(named && limitName === "LIMIT-ONCE-HANDOFF");
       if (limit) {
         limitsHit.add(limitName);
+        if (limitName === "LIMIT-ONCE-HANDOFF") refusedThread = params.threadId;
         spent = true;
         turnCalls.length = 0;
       }
@@ -1824,33 +1829,31 @@ try {
 
   const handoffSender = await createAgent("Handoffsender");
   const handoffReceiver = await createAgent("Handoffreceiver");
-  const failedHandoff = async (label: string, marker: string) => {
+  const failedHandoff = async (label: string, marker: string, sender = handoffSender, receiver = handoffReceiver) => {
     const text = `Take over the ${label} release notes. ${marker}`;
     const handoff: FakeCall = {
       tool: "send_message",
-      arguments: { recipientAgentIds: [handoffReceiver.id], text, expectsReply: false },
+      arguments: { recipientAgentIds: [receiver.id], text, expectsReply: false },
     };
-    await runCauseEffect(agents.sendMessage({ agentId: handoffSender.id, text: `Hand it over. ${calls(handoff)}` }));
+    await runCauseEffect(agents.sendMessage({ agentId: sender.id, text: `Hand it over. ${calls(handoff)}` }));
     const failed = await waitFor(`the ${label} handoff`, () =>
       agents
-        .listQueue(handoffReceiver.id)
+        .listQueue(receiver.id)
         .deliveries.find((delivery) => delivery.text === text && delivery.status === "failed"),
     );
     const notes = await waitFor(`the ${label} handoff note`, () => {
       const found = agents
-        .listQueue(handoffSender.id)
+        .listQueue(sender.id)
         .deliveries.filter(
           (delivery) => delivery.sender.kind === "agent" && delivery.replyToMessageId === failed.messageId,
         );
       return found.length > 0 && found.every((delivery) => ended(delivery.status)) ? found : null;
     });
     await waitFor(`the ${label} queues`, () =>
-      [handoffSender.id, handoffReceiver.id].every((id) =>
-        agents.listQueue(id).deliveries.every((item) => ended(item.status)),
-      ),
+      [sender.id, receiver.id].every((id) => agents.listQueue(id).deliveries.every((item) => ended(item.status))),
     );
     const echoes = agents
-      .listQueue(handoffReceiver.id)
+      .listQueue(receiver.id)
       .deliveries.filter((delivery) => notes.some((note) => delivery.replyToMessageId === note.messageId));
     return { failed, notes, echoes };
   };
@@ -1959,6 +1962,22 @@ try {
     "A run that showed an image before a usage limit and then ends with routine_no_update is not marked as nothing new",
     imagePastLimit.continued && imagePastLimit.run.status === "succeeded" && imagePastLimit.run.quiet === undefined,
     imagePastLimit,
+  );
+  const limitSender = await createAgent("Limitsender");
+  const limitReceiver = await createAgent("Limitreceiver");
+  const limitedHandoff = failedHandoff("limited", "RUN-STEP LIMIT-ONCE-HANDOFF", limitSender, limitReceiver);
+  await waitFor("the handoff usage limit", () =>
+    agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === limitReceiver.id),
+  );
+  await runCauseEffect(agents.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+  const { failed: lateFailed, notes: lateNotes } = await limitedHandoff;
+  pass(
+    "A handoff that worked before a usage limit and then does not start again asks its sender to check the work",
+    lateFailed.turnId === null &&
+      lateNotes.length === 1 &&
+      lateNotes[0]?.text.includes("Part of the work can be done.") === true &&
+      lateNotes[0].text.includes("Check what the teammate already did"),
+    { lateFailed, lateNotes },
   );
   const awaitedRun = await automationRun("Waits for an event", awaitedQuiet.id);
   pass(
