@@ -1753,6 +1753,14 @@ const memberAccountLimits = [CLAUDE_B, CLAUDE_C].map((accountId, index) => ({
   secondary: null,
   ...(index === 0 ? { creditsAvailable: true } : {}),
 }));
+const memberAccountGroups = [
+  {
+    name: "Opus",
+    models: ["opus"],
+    primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: 1_900_000_000 },
+    secondary: null,
+  },
+];
 let codexLiveVoiceAccount: string | null = null;
 let codeSignInAccount: string | null = null;
 let agentStatus: AgentStatus | null = null;
@@ -20021,20 +20029,21 @@ try {
     const ada = agents.find((candidate) => candidate.id === "agent-ada");
     if (!ada) throw new Error("agent-ada is missing.");
     const claudeRow = { id: "claude" as const, state: "available" as const, version: "2.1.0", message: null };
-    const read = () =>
+    const read = (...extra: string[]) =>
       call("POST", MEMBER_ACCOUNT_USAGE_ROUTES.list, {
         token: bobToken,
         json: {},
-        capabilities: [MEMBER_ACCOUNT_USAGE_CAPABILITY],
+        capabilities: [MEMBER_ACCOUNT_USAGE_CAPABILITY, ...extra],
       });
     const accountsOf = (response: Awaited<ReturnType<typeof read>>) =>
       list(field(response.body, "limits")).map((limit) => field(limit, "accountId"));
     try {
-      providerAccountUsageLimits = memberAccountLimits;
+      providerAccountUsageLimits = memberAccountLimits.map((limit) => ({ ...limit, groups: memberAccountGroups }));
       agentStatus = { ...NO_STATUS, providers: [claudeRow] };
       const onDefault = await read();
       ada.providerAccountId = CLAUDE_B;
       const onB = await read();
+      const withGroups = await read(PROVIDER_ACCOUNT_USAGE_CAPABILITY);
       agentStatus = {
         ...NO_STATUS,
         providers: [{ ...claudeRow, accountPool: { leftOut: [CLAUDE_C], inUse: CLAUDE_B } }],
@@ -20050,6 +20059,12 @@ try {
           pooled.status === 200 &&
           isDeepStrictEqual(accountsOf(pooled), [CLAUDE_B]),
         [summary(onDefault), summary(onB), summary(pooled)],
+      );
+      check(
+        "a member with provider-account-usage-v1 also reads the usage groups of the extra account",
+        withGroups.status === 200 &&
+          isDeepStrictEqual(withGroups.body, { limits: [{ ...memberAccountLimits[0], groups: memberAccountGroups }] }),
+        summary(withGroups),
       );
     } finally {
       delete ada.providerAccountId;

@@ -2758,7 +2758,8 @@ protocol 10 route `member-account-usage-v1` (`POST /v1/usage/accounts/list`,
 `src/main/team-api/route-member-account-usage.ts`) gives a member the usage of the other accounts
 that the agents visible to them can use: the account of each agent, its next account, and for a
 provider with a pool, each account that the pool does not leave out. It sends no account label or
-email. The desktop, the web client and the phone add these limits to the sign-in usage, and
+email. `provider-account-usage-v1` adds the usage groups, the third window and the read failure to it,
+as on the admin route. The desktop, the web client and the phone add these limits to the sign-in usage, and
 `usageLimitAccounts` names them "Account 1", "Account 2" in the order of the limits, the provider's own
 sign-in first. A client reads it each time it reads the sign-in usage: at start and at the usual
 interval. A member's agent list carries no account, so a moved agent shows its new account at the next
