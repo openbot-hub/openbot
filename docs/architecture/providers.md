@@ -109,9 +109,9 @@ tool call comes before the new text, `claude-client.ts` closes the ended reply a
 `<turn>:narration:reply:narration:<n>`, and the Natural and Classic styles show it. The id keeps the start that the
 history import reads and the end that released clients show. When only text follows, both texts stay one reply with an
 empty line between them, so chat apps, teammates, workflows and routines get the full text, and the history import
-finds that reply by the same separator. A follow-up that is only `NO_REPLY` is left out of that reply, because this
-token on the last line would keep a chat app from posting the answer. An ended reply that is only a silent marker
-(`NO_REPLY`, `[SILENT]` or `[[no-update]]`) stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
+finds that reply by the same separator. A follow-up that is only a silent marker (`NO_REPLY`, `[SILENT]` or
+`[[no-update]]`) is left out of that reply, because this marker on the last line would keep a chat app from posting
+the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
@@ -673,8 +673,10 @@ the number of turns that supplied a value. A zero count means the value is unkno
 ## Compaction ownership
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
-response. Claude manages compaction natively. OpenCode also uses turn events: `thread/compact/start`
-sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
+response. Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
+thrashing", OpenBot shows its own text, drops that Claude session, and the next message starts a new
+session with the history handoff (`scripts/claude-autocompact-stop-e2e.ts`). OpenCode also uses turn
+events: `thread/compact/start` sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
 ends it. OpenCode 1 (checked on 1.19.6) sends no marker. It sends the summary as answer text, then the
 token count of the summary request, and it ends the turn with `end_turn` also when the summary failed.
 Without a marker, the compaction is complete when there is summary text and that count is not 0; a

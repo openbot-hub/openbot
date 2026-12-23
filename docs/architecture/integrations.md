@@ -180,6 +180,15 @@ session at its next turn. A computer with no proxied row keeps its manifest.
 Run `bun run test:mcp-oauth` to check these paths against a local authorization server and a local
 MCP server.
 
+### Rules for one service
+
+An agent with an MCP server at `mcp.higgsfield.ai` gets one more rule in its instructions
+(`HIGGSFIELD_PROJECT_RULE` in `src/backend/agent/developer-instructions.ts`). It says how to put files
+and generations into a Higgsfield project, because Higgsfield answers "Project not found" for a contest
+project that exists. Other agents do not get this text. The rule is an instruction to the model;
+OpenBot does not change the calls. `scripts/higgsfield-contest-project-e2e.ts` runs a real Claude agent
+with and without the rule against a fake Higgsfield that spends nothing.
+
 ## Remote sign-in: the callback relay
 
 The user is connected to a joined server, for example a cloud server. The host starts the sign-in,
@@ -1188,6 +1197,10 @@ The extension is a remote client, so no new data channel is necessary:
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
   person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
   message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
+  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
+  that another person corrected, or a task that has a message from another person, counts as a turn of
+  two people, so it reaches no Chrome.
   On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `select_option`, `press`,
   `scroll`, `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
   `evaluate`) gets a refusal, and so do a role target and `nth`.
