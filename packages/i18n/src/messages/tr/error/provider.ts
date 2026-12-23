@@ -201,6 +201,8 @@ export const messages = {
     "{provider} yeni bir sohbeti zamanında açamadı, bu yüzden bu mesaj başlamadı. OpenBot'u çalıştıran bilgisayarda Sağlayıcılar sayfasını açın, {provider} öğesini seçin ve Yeniden başlat'a tıklayın. Sonra tekrar deneyin.",
   "error.provider.sessionResumeTimedOut":
     "{provider} bu sohbeti zamanında açamadı, bu yüzden bu mesaj başlamadı. OpenBot'u çalıştıran bilgisayarda Sağlayıcılar sayfasını açın, {provider} öğesini seçin ve Yeniden başlat'a tıklayın. Sonra tekrar deneyin.",
+  "error.provider.sessionStartStuck":
+    "{provider} yeni bir sohbeti zamanında açamadı, bu yüzden bu mesaj başlamadı. Mesajı yeniden gönderin.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} bu sohbeti zamanında açamadı, bu yüzden bu mesaj başlamadı. Mesajı yeniden gönderin.",
   "error.provider.serviceUnreachable":

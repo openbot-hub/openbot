@@ -206,6 +206,8 @@ export const messages = {
     "{provider} não abriu um novo chat a tempo, então esta mensagem não começou. No computador que executa o OpenBot, abra Provedores, selecione {provider} e clique em Reiniciar. Depois tente de novo.",
   "error.provider.sessionResumeTimedOut":
     "{provider} não abriu este chat a tempo, então esta mensagem não começou. No computador que executa o OpenBot, abra Provedores, selecione {provider} e clique em Reiniciar. Depois tente de novo.",
+  "error.provider.sessionStartStuck":
+    "{provider} não abriu um novo chat a tempo, então esta mensagem não começou. Envie a mensagem de novo.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} não abriu este chat a tempo, então esta mensagem não começou. Envie a mensagem de novo.",
   "error.provider.serviceUnreachable":

@@ -167,6 +167,7 @@ export interface DrainHooks {
   ): Effect.Effect<void> | null;
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
+  sessionDidNotOpen(agentId: string, provider: AgentProvider, lane: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
   continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
@@ -615,13 +616,16 @@ export class DrainScheduler {
   laneHold(agentId: string, taskId: string | null): string | null {
     const lane = { agentId, taskId };
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
-    return this.#heldBy(lane) ?? this.#providerHold(agentId) ?? (heldByMachine ? "machine" : null);
+    return this.#heldBy(lane) ?? this.#providerHold(lane) ?? (heldByMachine ? "machine" : null);
   }
 
-  #providerHold(agentId: string): "providers-not-ready" | "provider-cli-replaced" | "endpoint-reload" | null {
+  #providerHold(lane: Lane): "providers-not-ready" | "provider-cli-replaced" | "endpoint-reload" | null {
     if (!this.#providers.isReady()) return "providers-not-ready";
+    const { agentId } = lane;
     if (this.#deliveryProviders(agentId).some((provider) => this.#providers.isReplacingCli(provider)))
       return "provider-cli-replaced";
+    const agent = this.#store.get(agentId);
+    if (agent && this.#providers.awaitsStuckRestart(agent, laneKey(lane))) return "provider-cli-replaced";
     if (this.retiredAgentProcessInUse(agentId)) return "provider-cli-replaced";
     if (this.awaitsEndpointReload(agentId)) return "endpoint-reload";
     return null;
@@ -631,7 +635,7 @@ export class DrainScheduler {
     agentId: string,
     batch: readonly { readonly delivery: { readonly id: string } }[],
   ): boolean {
-    if (!this.#providers.agentProcessHoldsRetiredMcpServers(agentId)) return false;
+    if (!this.#providers.agentProcessRetired(agentId)) return false;
     const own = new Set(batch.map((item) => item.delivery.id));
     return (
       this.#runsTurnOrCompaction(agentId) ||
@@ -645,7 +649,7 @@ export class DrainScheduler {
 
   retiredAgentProcessInUse(agentId: string): boolean {
     return (
-      this.#providers.agentProcessHoldsRetiredMcpServers(agentId) &&
+      this.#providers.agentProcessRetired(agentId) &&
       (this.#runsTurnOrCompaction(agentId) || [...this.#drainingLanes].some((key) => laneOf(key).agentId === agentId))
     );
   }
@@ -926,7 +930,7 @@ export class DrainScheduler {
     return (
       !this.#hooks.isStopping() &&
       !this.#drainingLanes.has(laneKey(lane)) &&
-      this.#providerHold(lane.agentId) === null &&
+      this.#providerHold(lane) === null &&
       this.#heldBy(lane) === null
     );
   }
@@ -949,7 +953,7 @@ export class DrainScheduler {
     const hold =
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
-      this.#providerHold(agentId) ||
+      this.#providerHold(lane) ||
       (this.#heldByMachine(lane) && "machine");
     if (hold) {
       this.#reportHold(lane, hold);
@@ -1746,6 +1750,12 @@ export class DrainScheduler {
             return;
           }
           const sessionStartTimedOut = isRequestTimeout(error, "thread/start");
+          if (recipient && (sessionStartTimedOut || isRequestTimeout(error, "thread/resume")))
+            this.#hooks.sessionDidNotOpen(
+              recipient.id,
+              providerForAgent(recipient),
+              laneKey({ agentId: recipient.id, taskId: laneId }),
+            );
           const sessionOpenTimedOut = sessionStartTimedOut || error instanceof ProviderSessionOpenTimedOutError;
           const sessionSetupFailed =
             delivery.sender.kind === "routine" &&
@@ -1856,9 +1866,9 @@ export class DrainScheduler {
             providerStopped && !signInUnreachable
               ? "error.provider.stoppedBeforeStart"
               : sessionStartTimedOut
-                ? "error.provider.sessionStartTimedOut"
+                ? "error.provider.sessionStartStuck"
                 : isRequestTimeout(error, "thread/resume")
-                  ? "error.provider.sessionResumeTimedOut"
+                  ? "error.provider.acpSessionOpenTimedOut"
                   : null;
           const stoppedReason = sessionSetupFailed
             ? error.recoveryMessage

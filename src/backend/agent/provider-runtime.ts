@@ -54,7 +54,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import { type AgentClient, AgentProcessExitError, type AgentProvider, knownProcessExitText } from "./../agent-client";
-import { CodexAppServerClient } from "./../app-server-client";
+import { AppServerError, CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
   type BundledProviderExecutables,
@@ -327,6 +327,15 @@ function signInForMissingCodexWorkspace(failure: ProviderOperationFailed): Provi
 const PROVIDER_RESTART_POLL_MS = 1_000;
 const REPLACED_CLIENT_STOP_WARN_MS = 30_000;
 export const PROVIDER_BACKGROUND_WORK_WAIT_MS = 4 * 60 * 60_000;
+const STUCK_START_HOLD_MS = 5 * 60_000;
+const STUCK_WORK_POLL_MS = 2_000;
+const STUCK_WORK_POLL_GAP_MS = 60_000;
+
+export interface StuckStart {
+  readonly provider: AgentProvider;
+  readonly own: AgentClient | null;
+  readonly again: boolean;
+}
 const FAILED_MODEL_LIST_RETRY_DELAYS_MS = [2_000, 15_000];
 const MODEL_LIST_REREAD_MS = PROVIDER_IDLE_RELEASE_MS;
 const KILLED = /\bsignal SIGKILL\b/u;
@@ -460,6 +469,10 @@ const INITIAL_STATUS: AgentStatus = {
   fullAccess: true,
 };
 
+function answersNoWork(error: unknown): boolean {
+  return error instanceof AppServerError && (error.code === -32600 || error.code === -32601);
+}
+
 export class ProviderRuntime implements ProviderPort {
   readonly #conversation: ConversationRuntime;
   readonly #hooks: ProviderHooks;
@@ -500,6 +513,11 @@ export class ProviderRuntime implements ProviderPort {
   readonly #restartsWhenIdle = new Map<AgentProvider, NodeJS.Timeout | null>();
   readonly #restartsKeepingTurns = new Set<AgentProvider>();
   readonly #restartWaitsSince = new Map<AgentProvider, number>();
+  readonly #stuckRestartAt = new Map<AgentProvider, number>();
+  readonly #stuckRestarts = new Set<AgentProvider>();
+  readonly #stuckHolds = new Map<string, { provider: AgentProvider; own: AgentClient | null; until: number }>();
+  readonly #workUnknown = new WeakMap<AgentClient, { since: number; last: number }>();
+  readonly #stuckProcesses = new WeakMap<AgentClient, { since: number; works: boolean }>();
   readonly #updatesWhenIdle = new Set<AgentProvider>();
   #customAgentsReloadPending = false;
   readonly #environmentReloadPending = new Set<AgentProvider>();
@@ -3458,12 +3476,13 @@ export class ProviderRuntime implements ProviderPort {
       yield* checkAgentFolders(agent);
       const own = this.#ownProcessFor(agent);
       const current = this.#confined.get(agent.id);
+      if (current) yield* this.#refreshStuckProcess(current.client);
       const key = own ? this.#confinedKey(provider, own) : null;
       if (
         current &&
         current.key === key &&
         !(yield* this.#mustReplace(current.client)) &&
-        !this.#confinedHoldsRetiredMcpServers(agent.id, current.client)
+        !this.#mayReplaceRetired(agent.id, current.client)
       ) {
         current.lastUsed = Date.now();
         return current.client;
@@ -3585,6 +3604,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     yield* providerStep(() => {
       if (this.#confined.get(agentId) === confined) this.#confined.delete(agentId);
+      for (const [lane, hold] of this.#stuckHolds) if (hold.own === confined.client) this.#stuckHolds.delete(lane);
       this.#conversation.unloadClientThreads(confined.client);
     });
     yield* confined.client.stop().pipe(Effect.catch(() => Effect.void));
@@ -3615,8 +3635,102 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
   ) {
+    this.#stuckRestarts.delete(provider);
     return yield* this.#restartWhenIdle(provider, true);
   }).bind(this);
+
+  holdStuckLane(lane: string, agentId: string, provider: AgentProvider): StuckStart | null {
+    const own = this.#confined.get(agentId)?.client ?? null;
+    const until = Date.now() + STUCK_START_HOLD_MS;
+    if (own) {
+      if (!this.#stuckProcesses.has(own)) this.#stuckProcesses.set(own, { since: Date.now(), works: true });
+      this.#stuckHolds.set(lane, { provider, own, until });
+      return { provider, own, again: false };
+    }
+    const pending = this.#restartsWhenIdle.has(provider) || this.#stuckRestarts.has(provider);
+    if (!pending) {
+      if (Date.now() - (this.#stuckRestartAt.get(provider) ?? 0) < STABLE_RUN_MS) return null;
+      this.#stuckRestartAt.set(provider, Date.now());
+      logger.warn("A session did not open in time. OpenBot restarts the provider when it is idle.", { provider });
+    }
+    if (!pending || this.#restartsKeepingTurns.has(provider)) this.#stuckRestarts.add(provider);
+    const held = this.#stuckHolds.get(lane);
+    this.#stuckHolds.set(lane, { provider, own, until });
+    return { provider, own, again: held?.provider === provider && held.own === null };
+  }
+
+  readonly restartStuckProvider = Effect.fn("ProviderRuntime.restartStuckProvider")(function* (
+    this: ProviderRuntime,
+    { provider, own, again }: StuckStart,
+  ) {
+    if (own) yield* this.#refreshStuckProcess(own);
+    else
+      yield* this.#restartWhenIdle(provider, again).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!this.#restartsWhenIdle.has(provider)) this.#forgetStuckRestart(provider);
+          }),
+        ),
+      );
+    this.#hooks.onProviderHeld?.(provider);
+  }).bind(this);
+
+  readonly refreshStuckAgentProcess = Effect.fn("ProviderRuntime.refreshStuckAgentProcess")(function* (
+    this: ProviderRuntime,
+    agentId: string,
+  ) {
+    const own = this.#confined.get(agentId)?.client;
+    if (own) yield* this.#refreshStuckProcess(own);
+  }).bind(this);
+
+  readonly #refreshStuckProcess = Effect.fn("ProviderRuntime.refreshStuckProcess")(function* (
+    this: ProviderRuntime,
+    client: AgentClient,
+  ) {
+    const stuck = this.#stuckProcesses.get(client);
+    if (!stuck) return;
+    stuck.works = Date.now() - stuck.since < PROVIDER_BACKGROUND_WORK_WAIT_MS && (yield* this.#clientHoldsWork(client));
+  });
+
+  readonly #clientHoldsWork = Effect.fn("ProviderRuntime.clientHoldsWork")(function* (
+    this: ProviderRuntime,
+    client: AgentClient,
+  ) {
+    const checks = client.runsBackgroundWork?.()
+      ? [Result.succeed(true)]
+      : yield* Effect.forEach(
+          this.#conversation.clientThreads(client),
+          (threadId) => Effect.result(client.holdsBackgroundWork?.(threadId) ?? Effect.succeed(false)),
+          { concurrency: "unbounded" },
+        );
+    const working = checks.some((check) => Result.isSuccess(check) && check.success);
+    const unknown = checks.some((check) => Result.isFailure(check) && !answersNoWork(check.failure.cause));
+    if (working || !unknown) {
+      this.#workUnknown.delete(client);
+      return working;
+    }
+    const now = Date.now();
+    const earlier = this.#workUnknown.get(client);
+    const since = earlier && now - earlier.last < STUCK_WORK_POLL_GAP_MS ? earlier.since : now;
+    this.#workUnknown.set(client, { since, last: now });
+    return now - since < STUCK_START_HOLD_MS;
+  });
+
+  awaitsStuckRestart(agent: AgentSummary, lane: string): boolean {
+    const provider = providerForAgent(agent);
+    const hold = this.#stuckHolds.get(lane);
+    if (hold?.provider !== provider || Date.now() >= hold.until) return false;
+    const own = this.#confined.get(agent.id)?.client ?? null;
+    if (own !== hold.own) return false;
+    if (own) return this.#stuckProcesses.get(own)?.works === true && this.agentClientCurrent(agent);
+    return this.#restartsWhenIdle.has(provider) || this.#stuckRestarts.has(provider);
+  }
+
+  #forgetStuckRestart(provider: AgentProvider): void {
+    this.#stuckRestarts.delete(provider);
+    for (const [lane, hold] of this.#stuckHolds)
+      if (hold.provider === provider && hold.own === null) this.#stuckHolds.delete(lane);
+  }
 
   readonly restartForRetiredMcpServers = Effect.fn("ProviderRuntime.restartForRetiredMcpServers")(function* (
     this: ProviderRuntime,
@@ -3625,12 +3739,17 @@ export class ProviderRuntime implements ProviderPort {
       if (client.holdsRetiredMcpServers?.() === true) yield* this.restartProviderWhenIdle(provider);
   }).bind(this);
 
-  agentProcessHoldsRetiredMcpServers(agentId: string): boolean {
-    return this.#confined.get(agentId)?.client.holdsRetiredMcpServers?.() === true;
+  agentProcessRetired(agentId: string): boolean {
+    const client = this.#confined.get(agentId)?.client;
+    return client !== undefined && this.#processRetired(client);
   }
 
-  #confinedHoldsRetiredMcpServers(agentId: string, client: AgentClient): boolean {
-    return client.holdsRetiredMcpServers?.() === true && !this.#hooks.isAgentBusy(agentId);
+  #processRetired(client: AgentClient): boolean {
+    return client.holdsRetiredMcpServers?.() === true || this.#stuckProcesses.get(client)?.works === false;
+  }
+
+  #mayReplaceRetired(agentId: string, client: AgentClient): boolean {
+    return this.#processRetired(client) && !this.#hooks.isAgentBusy(agentId);
   }
 
   readonly #restartWhenIdle = Effect.fn("ProviderRuntime.restartWhenIdle")(function* (
@@ -3709,9 +3828,24 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ): Effect.fn.Return<void> {
     if (!this.#restartsWhenIdle.has(provider)) return;
+    const client = this.#clients.get(provider);
+    const waitingSince = this.#restartWaitsSince.get(provider) ?? 0;
+    const keepsStuckWork =
+      client !== undefined &&
+      this.#stuckRestarts.has(provider) &&
+      !this.#hooks.isProviderBusy(provider) &&
+      Date.now() - waitingSince < PROVIDER_BACKGROUND_WORK_WAIT_MS &&
+      (yield* this.#clientHoldsWork(client)) &&
+      this.#stuckRestarts.has(provider);
+    if (!this.#restartsWhenIdle.has(provider)) return;
+    if (keepsStuckWork && !this.#restartsKeepingTurns.has(provider)) {
+      this.#restartsKeepingTurns.add(provider);
+      this.#hooks.onProviderResumed(provider);
+    }
     const waiting =
       this.#status.phase !== "ready" ||
       this.#hooks.isProviderBusy(provider) ||
+      keepsStuckWork ||
       (this.#restartsKeepingTurns.has(provider) &&
         this.#holdsBackgroundWork(provider, this.#restartWaitsSince.get(provider) ?? 0)) ||
       this.#providerStarts.has(provider) ||
@@ -3727,7 +3861,7 @@ export class ProviderRuntime implements ProviderPort {
       }
       const timer = setTimeout(
         () => Effect.runFork(this.#checkRestartWhenIdle(provider).pipe(Effect.forkIn(this.#scope))),
-        PROVIDER_RESTART_POLL_MS,
+        keepsStuckWork ? STUCK_WORK_POLL_MS : PROVIDER_RESTART_POLL_MS,
       );
       timer.unref?.();
       this.#restartsWhenIdle.set(provider, timer);
@@ -3758,6 +3892,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#restartsWhenIdle.delete(provider);
     this.#restartWaitsSince.delete(provider);
     this.#restartsKeepingTurns.delete(provider);
+    this.#forgetStuckRestart(provider);
     this.#setStatus({});
     this.#hooks.onProviderResumed(provider);
   }

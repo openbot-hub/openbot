@@ -34,6 +34,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.provider.claudeSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
   "error.provider.startStopped",
+  "error.provider.sessionStartTimedOut",
+  "error.provider.sessionResumeTimedOut",
   "error.backend.taskClosed",
   "error.backend.taskTitleRequired",
   "error.backend.taskOpenLimitReached",
