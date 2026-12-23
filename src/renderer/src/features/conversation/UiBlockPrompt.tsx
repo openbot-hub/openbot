@@ -16,6 +16,7 @@ import { localizeGmailSendCard } from "@openbot/i18n/source";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { UiBlockingBlock } from "@openbot/ui/features/conversation/ui-blocks/UiBlockingBlock";
+import { ignoreEarlyPointerAnswers } from "@openbot/ui/features/conversation/ui-blocks/ui-block-support";
 import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
@@ -29,7 +30,10 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onOpenLink: (url: string) => void;
   onAnswer?: PromptAnswer | undefined;
   canEditPreview?: boolean | undefined;
+  answersAsMember?: boolean | undefined;
   onUnsentPreviewChange?: ((text: string | undefined) => void) | undefined;
+  confirmingActionId?: string | undefined;
+  onConfirmingChange?: ((actionId: string | undefined) => void) | undefined;
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
@@ -135,7 +139,10 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     props.block.spec.type === "confirm" ? localizeGmailSendCard(props.block.spec, locale()) : props.block.spec,
   );
   const { current, busy, error, send } = createSubmission(props);
-  const register = (element: HTMLElement | undefined) => props.elementRef?.(element);
+  const register = (element: HTMLElement | undefined) => {
+    if (element) ignoreEarlyPointerAnswers(element, () => state().status === "pending");
+    props.elementRef?.(element);
+  };
   onCleanup(() => register(undefined));
   const state = createMemo(() => {
     const snapshot = current();
@@ -285,7 +292,10 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         disabled={!props.onAnswer}
         onRespond={respond}
         canEditPreview={props.canEditPreview}
+        refusedActionIds={props.answersAsMember ? props.block.adminActionIds : undefined}
         onPreviewDraftChange={changePreviewDraft}
+        confirmingActionId={props.confirmingActionId}
+        onConfirmingChange={props.onConfirmingChange}
         onSkip={decline()}
         elementRef={register}
         renderPreview={renderPreview}

@@ -306,7 +306,6 @@ export const WORKFLOW_VIDEO_VOICES = [
   { id: "leo", name: "Leo" },
   { id: "rex", name: "Rex" },
 ] as const;
-export type WorkflowVideoVoice = (typeof WORKFLOW_VIDEO_VOICES)[number]["id"];
 
 export function workflowMediaKind(fields: WorkflowFields): WorkflowMediaKind {
   return fields.media === "video" ? "video" : "image";
@@ -772,6 +771,7 @@ export interface WorkflowStep {
   startedAt: string | null;
   endedAt: string | null;
   waiting?: boolean;
+  inputShortened?: boolean;
 }
 
 export interface WorkflowStepSource {
@@ -1140,7 +1140,8 @@ export function isWorkflowStep(value: unknown): value is WorkflowStep {
     isNullableString(value.error) &&
     isNullableString(value.startedAt) &&
     isNullableString(value.endedAt) &&
-    (value.waiting === undefined || typeof value.waiting === "boolean")
+    (value.waiting === undefined || typeof value.waiting === "boolean") &&
+    (value.inputShortened === undefined || typeof value.inputShortened === "boolean")
   );
 }
 

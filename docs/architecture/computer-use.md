@@ -142,15 +142,6 @@ therefore holds a nonblocking exclusive lock for its shortcut in the user’s te
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
 
-To test a change, open an agent chat in a development profile and run
-`bun scripts/screen-ask-shortcut-e2e.ts --allow-mutations`. The test restores the preferences.
-On Mac, add `--menu-bar` to open the selector from the native menu with the shortcut off.
-This check needs the menu bar icon, Accessibility access for the test process and Screen Recording
-access for the app. It cancels the selection without saving or sending the image.
-Use `--service=test-client` for the joined client. Add `--default-in-use` if a second instance
-holds the default and the test client uses a custom shortcut. The test then checks that
-Reset keeps the previous shortcut. Reports go to `.openbot-build/screen-ask-shortcut-<service>/`.
-
 To check the crop and delivery, start `bun run dev:test-client` and select a test agent on the
 local host. Run `bun scripts/screen-ask-e2e.ts --agent=<id> --allow-mutations` for the host.
 Add `--service=test-client` to run it from the joined desktop. Each run sends two questions about
@@ -199,6 +190,15 @@ fingerprint, so a name that moves at each launch replaces every session after a 
 has to hold still for the same reason: the packaged Linux build is an AppImage, whose resources are
 mounted somewhere else at each launch, so there the proxies are given a link below the profile that
 the runtime points at this run's driver.
+
+On macOS that directory is in `$TMPDIR`, and it can disappear while the driver runs (#31884). The
+process then stays alive, but each new call fails. So the runtime checks with `lstat` that `driver.sock`,
+`tap.sock` and each open agent socket are there: at each state read, and once a minute while the driver
+runs. When a file is gone (`ENOENT` only), it restarts the driver at the same paths, and an open `mcp`
+proxy connects again at its next call. A slow answer, a refused connection or a missing permission does
+not restart it. The minute check waits while an agent called Computer Use in the last 60 s, at most
+5 min, and repeated repairs wait 2 min, then twice as long each time, up to 1 h.
+`scripts/computer-use-lost-socket-e2e.ts` checks these rules; CI does not run it.
 
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
@@ -305,6 +305,24 @@ The driver can enable remote debugging in Chrome. It checks which process owns t
 The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
 attachment. It does not sign the user out.
 
+To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
+address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
+tabs on Windows (trycua/cua#8860) or a large side panel on macOS (#36100). The driver's own hint then
+points to another window, which does not help. `withBrowserSetupHint`
+(`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
+to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
+driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
+driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
+computer that has the browser, so an agent on a joined server gets the same hint.
+
+Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
+uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
+Windows looks for the prompt only in the window of the agent. When nobody answers in 2 minutes, the
+driver always says that it closed the prompt, also when `abandoned_consent_prompt.closed` in the detail
+is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes the automatic retry: the
+agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
+The detail can be inside `cause` when the driver also turned remote debugging on.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
@@ -360,9 +378,6 @@ The highlight controller sends the placements to an overlay when they change, an
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
 `list_windows` every 33 ms while the placements change, and every 100 ms after 1 s with no change. Each
 tool call of an agent wakes it at once, so a click does not wait for the slower poll.
-`scripts/computer-use-cursor-motion-e2e.ts` measures these rules on the `AgentCursorMotion` story,
-with a covering "Mail" window, and writes its report to
-`.openbot-build/computer-use-cursor-motion-e2e/`.
 
 The driver lets only one `type_text` at a time into one app process. It refuses a second one at once
 with `input_busy`, also when two agents type into two windows of the same app, and the model must
@@ -372,8 +387,7 @@ tap sends all `type_text` calls, also those in `run_steps`, one at a time across
 the same connection wait with it, so their order stays the same. Typing takes about 1 s, so the wait
 is short. A wait ends after 30 s (`TYPING_WAIT_MAX_MS`): then the tap sends the call, and the driver can
 refuse it with `input_busy` as before. When the agent that waits is stopped, its call gets the stopped
-answer at once. `bun run test:computer-use-shared-app-typing` (macOS, Accessibility, TextEdit) types from
-two agents into two TextEdit documents at the same time, through the tap and straight to the driver.
+answer at once.
 
 The tray or menu bar menu shows a "Computer Use" heading and a "Stop <agent name>" item for each
 active session, up to `COMPUTER_USE_TRAY_LIMIT` (10). The other sessions go in a "More agents"
@@ -381,18 +395,27 @@ submenu. "Stop all Computer Use" shows when 2 or more agents work. The tray stay
 active, also when the app does not keep running in the background.
 
 A stop (`stopAgentComputerUse`) does not stop the turn and does not reset the agent or its thread.
-The tap sends `session_end` for the agent's driver sessions on a separate connection, and keeps the
-proxy's sockets open: when the tap closes them, the proxy stops and the provider gets
-"Not connected". Each later tool call of that agent gets a local refusal
+The tap calls the driver's `end_session` tool for each driver session that the agent used, the unnamed
+one and each `session` name, on a separate connection. This runs the driver's cleanup: it releases a
+held mouse button and ends the agent's own recording, but not the recording of another agent. The tap
+does not send `session_end`: the driver reads it as "the proxy has closed" and then refuses each name
+from that proxy, also in `start_session` (#25276). The tap keeps the proxy's sockets open: when it
+closes them, the proxy stops and the provider gets "Not connected". Each later tool call of that agent gets a local refusal
 (`error.computerUse.stoppedByUser`) in answer order, and does not reach the driver. The agent
 reads the refusal and continues without Computer Use. The tap follows the agent's running threads
 from the `turn-started` and `turn-completed` events. A stop applies to the threads that run at the
 time of the stop, and ends when the last of them completes without a continuation. A driver restart keeps the stop in effect.
 Another thread of the same agent that ends does not end the stop. When the agent runs no turn, a stop does nothing,
-so a late menu click cannot refuse the next turn. When the stop ends, at the
-agent's next tool call, the tap first sends `start_session` with the old session ID on the proxy's
-connection, which revives the session, and drops that answer. A `session_begin` from another
-connection does not revive it.
+so a late menu click cannot refuse the next turn. When the stop ends, the
+tap sends `start_session` on the proxy's connection before the agent's next call in each session that
+the stop ended, and drops that answer. It does this until one succeeds, because the driver refuses it
+while a call from before the stop still runs. The driver keeps a name that `end_session` ended after
+its proxy closes, so the tap keeps the names for each agent: a new provider process, or the next
+session on a shared computer, can use the old name. A session that the agent ended itself stays ended.
+The driver lets one connection end the session of another. So the tap ends only sessions that the
+agent's own live proxies use: it forgets a name when the driver refuses it, because another agent can
+hold it, and when the proxy that used it closes, because another agent can take it over.
+A `session_begin` from another connection does not revive a session.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without
@@ -403,15 +426,35 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-On macOS, drivers 0.52.9 to 0.73.7 keep no screenshot frame after a read that ends in
+The pinned driver is 0.78.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+a click on an element. An app that does not answer holds the driver's one input lane, so each later
+click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
+`invoke_menu` still has no limit (#19136). Do not pin 0.79.3 to 0.84.0 as they are: with them,
+`scripts/computer-use-stop-e2e.ts` finds no "Stop" item for a working agent in the tray, and from
+0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
+(`foreground_unavailable`). Run both scripts before you pin a newer driver.
+
+On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
+in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
+and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is
+black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The page
+picture of `get_browser_state` is correct also while the window is covered. After `bring_to_front`, the
+window picture stays blank until Chromium draws again, which took up to 1 s on Windows Server 2025. So the
+Windows agent instructions, and the turn note for a shared Windows computer, tell the agent to look at the
+picture first, to use these two ways, to try the last one twice, and never to send a blank picture. From
+0.84.0 the driver marks the accessibility tree of such a window as possibly stale, but not the picture.
+When a pinned driver also reports it for the picture, the rule can go.
+
+On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
 screenshot-only read (`include_accessibility_tree: false`, `include_screenshot: true`) has no
-accessibility result to fail, so the driver keeps its frame. The agent instructions name that read
-on macOS. When a driver release with trycua/cua#8117 is pinned, the rule can go.
+accessibility result to fail, so the driver keeps its frame. The macOS agent instructions, and the turn
+note for a shared Mac, name that read (`MACOS_UNRESOLVED_WINDOW_RULE`). When a driver release with
+trycua/cua#8117 is pinned, the rule can go.
 
-Drivers 0.52.9 to 0.73.7 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
+Drivers 0.52.9 to 0.78.0 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
 screenshot also with `include_screenshot: false`, fails to write the PNG to `""`, and fails the
 whole read, accessibility tree included (#18369). Some models send `""` for each optional string. So
 the tap reads every request line on every platform and removes `screenshot_out_file` when it is
@@ -422,7 +465,7 @@ is. When a driver release reads an empty path as no path, the rewrite can go.
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
-drivers 0.52.9 to 0.73.7 keep until the X server exits, and while it exists Chromium and Electron windows,
+drivers 0.52.9 to 0.78.0 keep until the X server exits, and while it exists Chromium and Electron windows,
 OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
@@ -433,7 +476,39 @@ runs the real driver behind the tap on Xvfb and checks that typed text reaches a
 and that no extra master device appears. When a driver release fixes trycua/cua#7930, the rewrite
 can go.
 
-iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.73.7 on macOS 26,
+On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
+0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
+for the life of the process. When the compositor closes that session, the worker drops the EIS
+connection and does not open a new one, so each later click, key or scroll times out with
+`foreground_timeout` until the process ends (#10082). When the portal refuses a new session, for
+example while GNOME locks the screen, the worker exits and each later input fails with
+`libei worker channel closed` or `libei worker reply channel closed`. The tap marks each input call,
+also a `run_steps` call with an input step, and reports its answer to the runtime as worked, failed,
+lost (`foreground_timeout`, or a libei or EIS error) or dead (a closed worker channel).
+
+The runtime restarts the driver 1 s after the answer goes to the agent, in two cases:
+
+- A lost input after an input worked in this process, when the driver's portal restore token
+  (`cua-driver/libei-persistent.token` in the config folder) was written after this process
+  started. The driver writes a new token after each start that the user or a saved grant allows,
+  so this process has a live session and no consent dialog can be open. A token from before the
+  process can be revoked, and then a click can time out while the dialog is open: a restart would
+  close it. After a restart, the runtime waits for a working input before it restarts again.
+- A dead worker, when a token exists. The portal request has ended, so no dialog is open. A
+  dead-worker restart can come 60 s after the last restart, and each one doubles that gap, up to
+  30 min. Only a token that the driver wrote again after the last dead-worker restart, which proves
+  that a new portal session started, sets the gap back to 60 s. A working input does not: an
+  element click works through accessibility also while the worker is dead. Thus a locked screen
+  does not restart the driver on each click, and input comes back after the unlock. When the user
+  cancels the dialog of a revoked grant, the dialog comes back less and less often.
+
+The new process reads the saved token, so no consent dialog shows while that grant is valid. The
+restart closes active Computer Use connections, as above, so the agent gets Computer Use back after
+the tool refresh, usually in its next turn. The driver does not resend the failed action.
+`scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
+driver release opens a new portal session after a lost one, the restart can go.
+
+iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.78.0 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).
 A foreground window click is posted to the pid, and the mirror takes no pid-posted tap. Only the
@@ -447,6 +522,31 @@ HID report state and misses a press shorter than one report, so the daemon gets
 mirroir-mcp 50 ms for the same reason. A longer hold also suits an `NSButton` tracking loop, which
 the driver's own note says can miss a shorter one. When a driver release fixes the window routes,
 the rule can go.
+
+### Pictures while Windows is locked
+
+On Windows, the driver copies the area of a window from the screen when it cannot capture the window
+itself. It marks that picture with `screenshot_composited`. While Windows is locked, the copy can show
+the lock screen (#36280). No driver release checks the lock for a window picture, up to 0.84.1.
+
+Five driver tools can return a window picture: `get_window_state`, `run_steps`, `zoom`, `run_script`
+and `verify_state`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
+before a call to one of them and again at its answer. Electron also reports `locked` while the screen
+saver runs. When Windows is locked at one of the two times,
+`withoutLockedScreenPicture` (`src/main/cua-driver-locked-screen.ts`) does this:
+
+- It removes a marked picture with its size and file fields, and tells the agent that the computer is
+  locked. The window text and the snapshot stay. A read that has only the picture becomes an error.
+- It says that a file from `screenshot_out_file` has the same problem. It does not delete the file.
+- It removes each picture of `zoom`, `run_script` and `verify_state`, because the driver gives these
+  no mark. The text and the result of a script or a check stay.
+
+Another picture with no mark shows the app's own pixels and stays. `get_desktop_state` and input do not
+change, so a scheduled check that reads window text continues on a locked computer. The tap runs on
+the computer that has the apps, so an agent on a joined server gets the same answer. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`. A newer driver can add a tool that returns a window
+picture: add it to `WINDOW_PICTURE_TOOLS` when you pin that driver. When a driver release refuses these pictures, the
+rule can go.
 
 ### Agents of a joined server
 
@@ -512,7 +612,7 @@ need this: tini signals only OpenBot.
 Because the driver draws no cursor, its motion styles do not apply. The renderer plays the driver's
 `adaptive` style itself (`agent-cursor-motion.ts`, a port of the driver's `trajectory.rs`): a Fitts
 min-jerk glide with a gentle bow, as "Cursor motion" above says. The tap delays only a `type_text` that waits for another
-one, so the cursor shows where an action went, from 160 ms to about 950 ms after the driver acts. The workflow builder
+one and a call that wakes a locked Mac display (see below), so the cursor shows where an action went, from 160 ms to about 950 ms after the driver acts. The workflow builder
 cursor uses the same planner.
 
 On macOS the daemon gets `CUA_DRIVER_KEEP_DISPLAY_AWAKE=0`, and OpenBot keeps the display awake
@@ -532,6 +632,19 @@ guard was. A call outside a turn, such as background provider work, thus keeps t
 time, and the display never stays on longer than before. The guard exists because display sleep locks the
 session, and a locked session gives Computer Use no windows and no input. OpenBot's own
 `list_windows` reads for the highlight go to the daemon socket, not to the tap, so they take no hold.
+
+The hold does not turn on a display that is already off. A routine that starts after the display
+slept thus found the session locked, and the driver refused with `screen_locked` (#20999). The driver
+itself wakes the display only for a display capture, not for a window read or input. So the
+first call that takes the hold, when `powerMonitor.getSystemIdleState` reports `locked`, wakes the
+display with `caffeinate -u -t 5` and waits up to 2 s for the lock to clear
+(`mac-screen-wake.ts`, the same wake as Control Computer, #15706). The tap keeps that call and the
+lines after it in the queue of the connection until the wait ends, so the order of requests and
+answers stays the same. A Mac that asks for a password stays locked: the call then goes to the driver after
+2 s, and the driver's refusal still tells the agent to ask for an unlock. A call from another
+connection (another agent) during the wake waits for the same wake. Later calls under the same hold
+do not wait again. `scripts/computer-use-display-wake-e2e.ts` drives the real tap with a fake
+daemon and a fake lock state for these cases.
 
 Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 `CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
@@ -582,20 +695,49 @@ On a connection slower than the stream, each lost frame makes the streamer wait 
 which the connection loses again, so the picture stays black or frozen (#11271). The script counts
 the frames that the browser decodes (`framesDecoded` of Moonlight's peer connection). Sunshine
 sends at least half the frame rate, also for a still screen, so no frame for 20 s is a stall, or
-60 s before the first frame, as the viewer's own stream check waits. The script judges only while
-the page shows, a peer connection is up, and the browser reports video. It then reports `error`
+50 s before the first frame. Until the first frame, the script sends `connecting` again directly
+after Moonlight's early "connected", so "Connecting…" stays over the black picture and the 60 s timer
+of the desktop and phone viewers starts again. The first frame sends `connected`. The script judges only while
+the page shows, a peer connection is up, and the browser reports video. Chromium shows no
+`inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
+that can switch to the software encoder (see below), or a connection with a TCP relay, does not need
+video to stall. That stall comes
+after 40 s, not 50 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
+before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
 When Moonlight already reported its own error, such as for a host that stopped, the script stays
 quiet, so that text stays and the quality does not change. In the desktop app and the browser, a
 stall also sets Moonlight's `bitrate` and `fps` to the phone app's Data saver values (3 Mbit/s,
 30 fps) for the streams of that server in the next 24 hours, so Retry shows a picture. The key holds
 the server ID, because one viewer origin shows all joined servers. The phone app keeps the quality
-from its menu. A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
+from its menu.
+
+ICE keeps a UDP route while its small checks pass, also when the network drops most of the video on
+it (#36326). When a session has fewer than 30 frames 12 s after it connected, and no video came or
+more packets were lost than received, the script loads the viewer page again. The new peer gets only
+the TCP relay URLs (`transport=tcp`, also over TLS) with `iceTransportPolicy: "relay"`. Only the
+viewer changes its route: the host keeps its own ICE servers. This happens one time for each session:
+a mark in `sessionStorage` tells the new page, and its waits before the first frame are 12 s shorter.
+Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
+a private network route, and a live connection test do not change the route: the host closes a test
+session when its viewer reloads. When the TCP relay does not connect, the script shows the text about
+the slow connection after Moonlight's error, or changes the encoder of a Windows host as below when
+neither attempt gave a frame. A slow stream that loses few packets is not restarted.
+
+A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows
 host, and that host does not use the software encoder yet, the text says that the next connection
-uses a different video setting, and the script sends `noPicture` with the `error` report. The host
-then writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
+uses a different video setting, and the script sends `noPicture` with the `error` report. Moonlight
+usually ends such a stream first: when it gets video packets but no key frame for 10 s, it stops
+with error -101, and the viewer reports "ConnectionTerminated with code -101" (#27537). Under the
+same conditions, the script then sends its own `noPicture` report after Moonlight's report, so the
+host and the viewer show the plain text and not the code. The streamer then closes its peer, and 15 s
+later Moonlight would report "Changing Peer State to failed" over that text. So after -101 the script
+closes the peers of the viewer, which gives no such report. After a `noPicture` report for a stall, a
+later Moonlight error does the same and the script sends the plain text again. For a `noPicture` report, the script tells
+the parent page only after the host answered, so the marker is saved before the user can click
+Retry. On a `noPicture` report, the host writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
 state folder. Retry closes the only session, so the runtime stops, and the next Sunshine start
 writes `encoder = software`. The expiry lets a host go back to the hardware encoder after a false
 alarm, such as a slow link, or after a driver update. With more than one session, the host does not
@@ -681,8 +823,11 @@ only its loopback address, and cannot call the app. The app calls the page with 
   in the sheet's header copies the shown values and Moonlight's raw values.
   OpenBot's patch hides Moonlight's sidebar, so the app adds a key bar above the phone keyboard.
 - Typing sends `keydown` and `keyup` of a US keyboard to the document, as the paste script does.
-  Sunshine on macOS does not type text ("Unicode input not yet implemented for MacOS"), so only a
-  character with no key goes through Moonlight's `sendText`, which Windows and Linux hosts type.
+  A character with no key, such as an Arabic letter, goes through Moonlight's `sendText`. Upstream
+  Sunshine at our pinned version does not type text on macOS, so OpenBot's patch adds it
+  (`src/platform/macos/openbot_text.h`): each character is a key event that carries the text, with no
+  modifier keys. A Mac host with an older OpenBot ignores these characters. On a Windows host, all
+  characters except Space, Enter and Tab go through `sendText`.
 - Zoom is a transform of Moonlight's `.video-stream` element. That element is `position: fixed`, so
   a transform of a parent would move it out of view. Moonlight's page animates every transform for
   0.25 s, so the script turns off the video's transition: each pan step reads the video's place,

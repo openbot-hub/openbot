@@ -48,6 +48,9 @@ export const messages = {
   "error.team.agentNotFound": "找不到该助手。",
   "error.team.routeNotFound": "找不到该路由。",
   "error.team.requestFailed": "请求出错。",
+  "error.team.browserPageNotOpened": "服务器上的浏览器无法打开此页面。请确认该地址在服务器上可用。",
+  "error.team.browserProfileProxyFailed":
+    "页面没有打开，因为此浏览器配置文件的代理没有应答或拒绝了登录。所有者或管理员可以检查该代理。",
   "error.team.tooManySignInAttempts": "登录尝试次数过多。请稍后再试。",
   "error.team.newAddressSignInLimit": "此邮箱地址还没有 OpenBot 账号，因此只能收到少量登录验证码。请稍后重试。",
   "error.team.clientUpdateRequired": "连接此主机之前，请先更新此 OpenBot 客户端。",
@@ -144,6 +147,7 @@ export const messages = {
   "error.team.localServersUnsupported": "当前连接不支持此电脑上的服务器。",
   "error.team.routineResultsUnsupported": "此连接不支持自动化任务的结果去向。",
   "error.team.agentMemoryLimitUnsupported": "此连接不支持助手的记忆上限。",
+  "error.team.retentionUnsupported": "此连接不支持数据保留设置。",
   "error.team.agentMemoryArchiveUnsupported": "此服务器无法归档记忆。请更新服务器。",
   "error.team.agentFoldersUnsupported": "当前连接不支持助手的文件夹。",
   "error.team.channelFoldersUnsupported": "当前连接不支持频道的文件夹。",
