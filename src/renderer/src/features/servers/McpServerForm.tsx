@@ -207,7 +207,7 @@ export function McpServerForm(props: McpServerFormProps) {
       if ((await signInAppReady()) && (!connects || (await connectBeforeSave(tested)))) {
         const shown = test();
         saved = await props.tools.save(submitted());
-        if (props.id === null && shown && asksForSignInApp(shown)) holdSignInAppNeed(saved, shown);
+        if (shown && asksForSignInApp(shown)) holdSignInAppNeed(saved, shown);
       }
     } catch (error) {
       setState((current) => {
