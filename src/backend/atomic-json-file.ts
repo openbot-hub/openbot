@@ -24,7 +24,7 @@ export function isEmptyStoredFile(contents: string): boolean {
   return contents.replaceAll("\0", "").trim() === "";
 }
 
-export function withoutByteOrderMark(contents: string): string {
+function withoutByteOrderMark(contents: string): string {
   return contents.startsWith("\uFEFF") ? contents.slice(1) : contents;
 }
 
