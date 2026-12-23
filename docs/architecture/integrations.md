@@ -1212,18 +1212,25 @@ The extension is a remote client, so no new data channel is necessary:
   person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
   that another person corrected, or a task that has a message from another person, counts as a turn of
   two people, so it reaches no Chrome.
-  On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`,
-  `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
+  On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `select_option`, `press`,
+  `scroll`, `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
   `evaluate`) gets a refusal, and so do a role target and `nth`.
+- **Added commands.** The first release of `client-browser-v1` had no `select` command, and its extension
+  closes the event stream on a command that it does not know. So the extension names each command that
+  came later in the optional `commands` list of its presence (`CLIENT_BROWSER_ADDED_COMMANDS`). An older
+  host ignores the list, and the host ignores a name that it does not know. The host sends `select` only
+  to a Chrome that announced it. For another Chrome, `select_option` tells the agent to ask the person
+  to choose the option in that tab. It does not use `type`: the older extension reports that it typed
+  the text, but the dropdown does not change.
 - **Fewer turns.** Each model turn costs more time than the command in Chrome, so the host saves
-  turns with the released commands only; the wire does not change. `open`, `navigate`
+  turns with the released commands only. `open`, `navigate`
   and `wait_for` send a `snapshot` command after the action and return the page in the same call, as
-  their tool descriptions say (`open` reads the new tab). `click`, `type`, `press` and `scroll` do the
-  same with `snapshot: true`. When that read fails, the call still succeeds with `snapshotError`,
+  their tool descriptions say (`open` reads the new tab). `click`, `type`, `select_option`, `press` and
+  `scroll` do the same with `snapshot: true`. When that read fails, the call still succeeds with `snapshotError`,
   because the action happened and the agent must not do it again. `run_script` runs in the same
   QuickJS sandbox as for the OpenBot browser (`runBrowserScript`). Each `navigate`, `click`, `type`,
-  `press`, `scroll`, `waitFor` with text and `snapshot` step is one Chrome command; `sleep` and
-  `waitFor(ms)` stay on the host; another step (`evaluate`, `hover`, `selectOption`, `setChecked`, a
+  `selectOption`, `press`, `scroll`, `waitFor` with text and `snapshot` step is one Chrome command; `sleep` and
+  `waitFor(ms)` stay on the host; another step (`evaluate`, `hover`, `setChecked`, a
   page function) throws in the script and sends nothing. A `snapshot()` step gives the page text to
   the script. The result is the script summary and one final snapshot. When the last step was a
   `snapshot()`, the host uses that read and sends no other command. The time that a person takes
@@ -1254,6 +1261,17 @@ window.
   puts the tab into the OpenBot group of its window, and detaches after 30 s with no command. Page
   scripts run in one isolated world per tab, made again after a navigation. `snapshot` keeps a map from
   each `ref` to its element in that world, where page scripts cannot change it. A command gets `not-found` for a closed tab.
+  `select` sets the option in the page and sends `input` and `change`. It does not click, because
+  Chrome can show the list of a `<select>` outside the page. It finds an option by the text that the
+  snapshot shows, then by its value, because the agent does not see the values. It fails on a missing,
+  ambiguous or disabled option. It asks the same approvals as `type`, also for a `cc-*` dropdown. When
+  the page changes the dropdown again, the answer says what it shows now. `type` at a `<select>` fails
+  and names `select_option`: Chrome would put the text into the field that had the focus before. A text
+  target of `select` finds only dropdowns, by the text of their label. A text target of `click` works
+  as before. For `type`, a text field wins over a dropdown with the same or a similar label; without
+  such a field, the exact name of a dropdown refuses the text. `snapshot` lists at most 30 options of
+  each dropdown, except for a payment field. `scripts/browser-extension-select-e2e.ts` checks this in
+  Chromium.
   A page dialog (`alert`, `confirm`, `prompt`, `beforeunload`, also from a frame) stops the tab. The
   executor never answers it: each command on that tab except `close_tab` then fails at once, also a
   `navigate`, which would close the dialog for the person. The text first tells the
@@ -1276,7 +1294,7 @@ window.
   When no command waits on the tab for 2 minutes, the bar fades, and the executor detaches and ends
   the control of the person. A navigation shows the bar again.
   `scripts/browser-extension-take-control-e2e.ts` checks this in Chromium.
-  After `open`, `navigate`, `click`, `press` and `type` with `submit`, the executor does not wait for
+  After `open`, `navigate`, `click`, `select`, `press` and `type` with `submit`, the executor does not wait for
   the full `load` (images, ads) or a fixed time. It watches the tab with `Network.enable` (no bodies
   kept) only while the command runs, and answers when the page is calm: no document, XHR or fetch
   request open for 100 ms, or 800 ms after the last change when the page never stops. A request to an
@@ -1298,7 +1316,7 @@ window.
   command fails with `timeout`. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"
   for an action that then runs. These ask every time, also on an allowed site, and have no "Always":
-  typing into a password field, a field with `autocomplete="cc-*"`, or a field inside a frame or a closed shadow root, which the extension cannot see into (card and login fields are often there); fields in an open shadow root are checked as usual; a download; and a click, key,
+  typing into a password field, typing or choosing an option in a field with `autocomplete="cc-*"`, or a field inside a frame or a closed shadow root, which the extension cannot see into (card and login fields are often there); fields in an open shadow root are checked as usual; a download; and a click, key,
   `navigate` or `open` on an address whose path has `oauth` or `authorize` and that has a `client_id`
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:

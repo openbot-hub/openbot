@@ -191,7 +191,12 @@ on the Codex sign-in of this computer, and returns a short answer with source UR
 requests, about 13,500 input tokens on GPT-6 Luna. The side thread turns off the permissions,
 environment, collaboration and skill texts (about 2,060 tokens in each request), and all toolless
 threads set `agents.enabled = false`: the model catalog turns on the multi-agent tools for each GPT-6
-model, and only this key turns them off (about 1,560 tokens). `bun run bench:codex-web-search` (writes
+model, and only this key turns them off (about 1,560 tokens). The other side requests with no tools, such
+as the finish check and the memory review, also turn off the permissions, collaboration, skill and plan
+texts, and keep the environment text for its date (`TEXT_PROMPT_CONFIG`). On Claude, a side request that makes one
+text call also sets `DISABLE_PROMPT_CACHING` (`promptCache: false`), because nothing reads its cache and a
+cache write costs 1.25 to 2 times the input price. Meetings, web searches and structured answers keep the
+cache. `bun run test:claude-side-request-cache` checks it. `bun run bench:codex-web-search` (writes
 `.openbot-build/codex-web-search-bench/report.json`) compares both on a Codex agent, in a chat of seven
 turns with three searches: `openbot.web_search` used 7% fewer input tokens but 8% more uncached tokens,
 because the first request of each side thread misses the prompt cache, and each search turn took 9.5 to
@@ -1536,7 +1541,24 @@ The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as 
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs
 `Failed to resolve GeminiDir ... must be an absolute path ... falling back to default`, and on
 Windows no relative path reaches another drive. OpenBot passes the account's `GEMINI_HOME` (default `~/.gemini`) and
-`antigravity-acp`, the folder that 1.4 used. On macOS the CLI keeps the Google token in one Keychain
+an app data folder (`src/backend/antigravity-app-data.ts`). An added account has its own `GEMINI_HOME` and
+uses `antigravity-acp`, the folder that 1.4 used. The default account uses `openbot-acp` in `~/.gemini`. Other
+tools that start `agy acp --app-data-dir antigravity-acp` use the Keychain in the shared folder, and the CLI
+moves tokens between the Keychain and the token file of that folder, so OpenBot's default account was signed
+out again and again (#23434). The first time a process resolves the Gemini CLI, which each start, sign-in and
+status check does before it starts the CLI, `prepareOwnAntigravityAppData` copies
+`~/.gemini/antigravity-acp` to `openbot-acp.copying-<pid>` without `log` and `crashes`, and only files, folders
+and links (Node `cp` refuses a socket or a pipe, so one would make each start fail the copy again), with a clone
+where the file system has one. When the shared folder is itself a link, it copies the folder that the link
+points to. Then it renames the copy to `openbot-acp`. The sessions and the sign-in come along, so chats resume
+and the user stays signed in. Each process has its own staging folder, so two OpenBot processes on one home
+do not mix their copies; a rename that finds `openbot-acp` already there uses it, and a staging folder of a
+stopped process is removed. A failed copy is removed and logged, and that process keeps the shared folder
+until it ends, so its start command, sandbox and usage reader use one folder; the next process tries again.
+The copy uses `fs.promises.cp`, so the main process stays responsive; callers that come during the copy wait
+for the same copy, and the start command, sandbox and email reader only read the folder that it chose. The shared folder is not changed. With no shared folder, OpenBot makes an empty
+`openbot-acp`. CLI 1.5.24 reads its token file and writes its sessions in `openbot-acp` (checked on Linux).
+`scripts/antigravity-own-folder-e2e.ts` covers the copy, a new install, an added account and a failed copy. On macOS the CLI keeps the Google token in one Keychain
 item (`gemini`/`antigravity`) that every account would share. With `WSL_DISTRO_NAME` set it keeps the
 token in the file `antigravity-oauth-token` in the app data folder, so every Antigravity process gets
 `WSL_DISTRO_NAME=OpenBot` (`ANTIGRAVITY_ENV`). The CLI gives the variable to its tools and MCP
@@ -2489,6 +2511,10 @@ Two holds move an agent:
   After an `empty_answer` the note
   reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
+- A rate limit while each backup is held waits on a usage-limit hold with the `backupWait` mark. The
+  switch away from it has the same two notes and shows the provider's error in the toast. Its return is
+  marked `cause: "backup-wait"`: the agent goes back with the same proof as after a usage limit, because
+  the provider can also use a rate limit error for a spent quota.
 
 An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
 current backup works, a message waits and no turn runs, `#higherBackupMove` moves it to the first higher
@@ -2549,9 +2575,9 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
-A turn that wrote text or ran a tool continues on the backup after a usage limit or a
-`CONTINUE_CAUSES` error (`turn-lifecycle.ts`). After another provider error, it fails with its error, as
-with no backup.
+A turn that wrote text or ran a tool continues on the backup after a usage limit, a
+`CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
+#22756). After another provider error, it fails with its error, as with no backup.
 
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the

@@ -34,10 +34,13 @@ const MAX_SNAPSHOT_ELEMENT_VALUE = 2_000;
 const MAX_FRAME_DOCUMENTS = 12;
 const MAX_SERIALIZED_SNAPSHOT_BYTES = 128 * 1024;
 const MAX_HIDDEN_FILE_INPUTS = 10;
+const MAX_HIDDEN_SECRET_FIELDS = 10;
+const HIDDEN_SECRET_FIELD_STATE = "hidden:submit_secret only";
 export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
   "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
 type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
 type SnapshotPassKind = "strict" | "drawn" | "hidden-overlays";
+export type HiddenInputUse = "upload" | "secret";
 const HIDDEN_OVERLAY_TEXT_LABEL = "Dialog marked aria-hidden:";
 const HIDDEN_OVERLAY_STATE = "aria-hidden:true";
 
@@ -106,14 +109,16 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
 
 const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
 
-export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' && hides(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
+export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') || (this.type === 'file' ? '' : this.name) : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
 export function elementRules(strict: boolean): string {
-  return `const hides = node => {
-      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert') || (${strict} && String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true')) return true;
+  return `const unusable = node => {
+      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
+      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden';
     };
+    const concealed = node => String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true' || node.ownerDocument.defaultView?.getComputedStyle(node).opacity === '0';
+    const hides = node => unusable(node) || (${strict} && concealed(node));
     const parentElementGetter = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
     const parentOf = node => {
       const parent = parentElementGetter.call(node);
@@ -129,7 +134,32 @@ export function elementRules(strict: boolean): string {
       if (!node.ownerDocument.querySelector(':modal')) return false;
       for (let element = node; element; element = parentOf(element)) if (Element.prototype.matches.call(element, ':modal')) return false;
       return true;
+    };
+    const holdsOnlyField = (node, field) => {
+      const text = String(node.textContent).trim();
+      const labels = [...(field.labels ?? [])].map(label => label.textContent.trim());
+      return (!text || labels.includes(text)) && Element.prototype.querySelectorAll.call(node, 'input:not([type="hidden"]), button, select, textarea, a, [role="button"]').length === 1;
+    };
+    const concealedSecretField = node => {
+      if (node.localName !== 'input' || !['password', 'text', 'tel', 'number'].includes(node.type) || node.disabled || node.readOnly) return false;
+      if (node.getAttribute('role') === 'combobox' || node.getClientRects().length === 0 || outsideModal(node)) return false;
+      let found = false;
+      for (let element = node; element; element = parentOf(element)) {
+        if (unusable(element)) return false;
+        if (!concealed(element)) continue;
+        if (element !== node && !holdsOnlyField(element, node)) return false;
+        found = true;
+      }
+      return found;
+    };
+    const hiddenInputUse = node => {
+      if (node.localName === 'input' && node.type === 'file') return hides(node) ? 'upload' : null;
+      return ${strict} && concealedSecretField(node) ? 'secret' : null;
     };`;
+}
+
+export function hiddenInputUse(value: unknown): HiddenInputUse | null {
+  return value === "upload" || value === "secret" ? value : null;
 }
 
 const ACTIONABLE_ROLES = new Set([
@@ -158,6 +188,7 @@ export interface TargetRecord {
   element: BrowserElement;
   visibleText: string;
   drawnOnly?: true;
+  hiddenSecretField?: true;
   ownFrame?: true;
   unchangedSince?: number;
 }
@@ -183,8 +214,18 @@ export const collectBoundedSnapshot = Effect.fn("Browser.collectBoundedSnapshot"
   includeText: boolean,
   deadline?: number,
   controlDeadline?: number,
+  listSecretFields = false,
 ) {
-  const strict = yield* collectSnapshotPass(send, captures, revision, includeText, false, deadline, controlDeadline);
+  const strict = yield* collectSnapshotPass(
+    send,
+    captures,
+    revision,
+    includeText,
+    false,
+    deadline,
+    controlDeadline,
+    listSecretFields,
+  );
   if (!includeText || strict.controlsIncomplete || strict.hasPageContent) return { ...strict, fallback: false };
   return {
     ...(yield* collectSnapshotPass(send, captures, revision, includeText, true, deadline, controlDeadline)),
@@ -216,6 +257,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   drawnOnly: boolean,
   deadline?: number,
   controlDeadline?: number,
+  listSecretFields = false,
 ) {
   const targets = new Map<string, TargetRecord>();
   const elements: BrowserElement[] = [];
@@ -267,18 +309,26 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
       if (remainingElements <= 0 || !hasOverlays) continue;
       const collected = yield* withinControlBudget(
         (capture.sessionId || contextId !== undefined) && deadline === undefined
-          ? collectActionableNodesEffect(send, capture, remainingElements, pass, undefined, contextId).pipe(
-              Effect.catch(() => Effect.succeed([])),
-            )
-          : collectActionableNodesEffect(send, capture, remainingElements, pass, deadline, contextId),
+          ? collectActionableNodesEffect(
+              send,
+              capture,
+              remainingElements,
+              pass,
+              undefined,
+              contextId,
+              listSecretFields,
+            ).pipe(Effect.catch(() => Effect.succeed([])))
+          : collectActionableNodesEffect(send, capture, remainingElements, pass, deadline, contextId, listSecretFields),
         controlDeadline,
       );
       if (Option.isNone(collected)) {
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenFileInput)) hasPageContent = true;
+      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
       for (const candidate of collected.value) {
+        const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
+        if (targets.has(ref)) continue;
         const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
         const states = properties
           .filter((property) =>
@@ -288,8 +338,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           )
           .map((property) => `${stringValue(property.name)}:${axValue(property.value)}`);
         if (overlayPass) states.push(HIDDEN_OVERLAY_STATE);
+        if (candidate.hiddenInput === "secret") states.push(HIDDEN_SECRET_FIELD_STATE);
         const frameId = stringValue(candidate.node.frameId) || capture.targetId || "";
-        const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         const element: BrowserElement = {
           ref,
           role: candidate.role,
@@ -303,13 +353,14 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           frame: frameId ? { id: frameId, url: redactedMetadataUrl(capture.url) } : null,
         };
         elements.push(element);
-        if (!candidate.hiddenFileInput) pageElementCount += 1;
+        if (!candidate.hiddenInput) pageElementCount += 1;
         targets.set(ref, {
           backendNodeId: candidate.backendNodeId,
           ...(capture.targetId === undefined ? {} : { targetId: capture.targetId }),
           element,
           visibleText: candidate.visibleText,
           ...(pass === "strict" ? {} : { drawnOnly: true as const }),
+          ...(candidate.hiddenInput === "secret" ? { hiddenSecretField: true as const } : {}),
           ...(contextId === undefined ? {} : { ownFrame: true as const }),
         });
       }
@@ -907,6 +958,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   pass: SnapshotPassKind,
   deadline?: number,
   frameContextId?: number,
+  listSecretFields = false,
 ) {
   const drawnOnly = pass !== "strict";
   yield* browserSync(() => assertBeforeDeadline(deadline));
@@ -923,14 +975,19 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     name: string;
     visibleText: string;
     rangeValue: string | null;
-    hiddenFileInput: boolean;
+    hiddenInput: HiddenInputUse | null;
   }> = [];
   let pageElementCount = 0;
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
   const collection = yield* send(
     "Runtime.evaluate",
     {
-      expression: actionableNodesExpression(MAX_SNAPSHOT_CANDIDATES, drawnOnly ? "drawn-usable" : "strict", pass),
+      expression: actionableNodesExpression(
+        MAX_SNAPSHOT_CANDIDATES,
+        drawnOnly ? "drawn-usable" : "strict",
+        pass,
+        listSecretFields && !drawnOnly,
+      ),
       contextId,
       returnByValue: false,
     },
@@ -973,8 +1030,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                       ${elementRules(!drawnOnly)}
                       const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
-                      const hiddenFileInput = this.localName === 'input' && this.type === 'file' && hides(this);
-                      return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenFileInput };
+                      return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenInput: hiddenInputUse(this) };
                     }`,
                     returnByValue: true,
                   },
@@ -990,21 +1046,21 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const ax =
               axNodes.find((candidate) => numberValue(candidate.backendDOMNodeId) === backendNodeId) ?? axNodes[0];
             const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
-            const hiddenFileInput = pageRead?.hiddenFileInput === true;
-            if (!drawnOnly && (!ax || ax.ignored === true) && !hiddenFileInput) return null;
+            const hiddenInput = hiddenInputUse(pageRead?.hiddenInput);
+            if (!drawnOnly && (!ax || ax.ignored === true) && !hiddenInput) return null;
             const visibleText = stringValue(pageRead?.text);
             const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
             const { role, name } = controlIdentity(node, ax, visibleText);
             if (!ACTIONABLE_ROLES.has(role)) return null;
-            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue, hiddenFileInput };
+            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue, hiddenInput };
           }),
         ),
         { concurrency: "unbounded" },
       );
       for (const candidate of resolved) {
-        if (candidate === null || (!candidate.hiddenFileInput && pageElementCount >= limit)) continue;
+        if (candidate === null || (!candidate.hiddenInput && pageElementCount >= limit)) continue;
         results.push(candidate);
-        if (!candidate.hiddenFileInput) pageElementCount += 1;
+        if (!candidate.hiddenInput) pageElementCount += 1;
       }
       yield* browserSync(() => assertBeforeDeadline(deadline));
     }
@@ -1024,7 +1080,12 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   return results;
 });
 
-function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass: SnapshotPassKind): string {
+function actionableNodesExpression(
+  limit: number,
+  rule: HiddenSubtreeRule,
+  pass: SnapshotPassKind,
+  listSecretFields: boolean,
+): string {
   return `(() => {
     const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
     const roots = ${passRoots(pass)};
@@ -1074,7 +1135,14 @@ function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass:
         hiddenFileInputs.push(input);
       }
     }
-    return [...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
+    const hiddenSecretFields = [];
+    for (const root of ${listSecretFields} ? seenRoots : []) {
+      for (const input of root.querySelectorAll('input')) {
+        if (hiddenSecretFields.length >= ${MAX_HIDDEN_SECRET_FIELDS}) break;
+        if (concealedSecretField(input)) hiddenSecretFields.push(input);
+      }
+    }
+    return [...hiddenSecretFields, ...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
   })()`;
 }
 

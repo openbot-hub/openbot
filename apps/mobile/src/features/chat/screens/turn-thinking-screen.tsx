@@ -204,6 +204,7 @@ const TimelineStep = memo(
               color={foreground}
               streaming={step.streaming}
               finished={!step.streaming}
+              agentReply
               animationEnabled={step.streaming}
               selectable={isIOS || !step.streaming}
               linkFavicons={false}

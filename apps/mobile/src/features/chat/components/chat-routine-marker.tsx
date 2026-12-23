@@ -141,7 +141,7 @@ export function RoutineMarkerRow({ message }: { message: RoutineMarker }) {
       {open ? (
         <View className="gap-2 ps-5 pe-1 pt-1">
           {answers.map((answer) => (
-            <ChatMarkdown key={answer.id} body={answer.body} color={colors.name} compact finished />
+            <ChatMarkdown key={answer.id} body={answer.body} color={colors.name} compact finished agentReply />
           ))}
         </View>
       ) : null}
@@ -293,7 +293,9 @@ function RoutineRunRow({
               {step.text}
             </Typography.Paragraph>
           ))}
-          {answer ? <ChatMarkdown body={cleanAgentMessageText(answer)} color={colors.name} compact finished /> : null}
+          {answer ? (
+            <ChatMarkdown body={cleanAgentMessageText(answer)} color={colors.name} compact finished agentReply />
+          ) : null}
           {canOpen || showsStop ? (
             <View className="flex-row flex-wrap items-center gap-4">
               {canOpen ? <InlineAction label={action} disabled={opening} onPress={() => void open()} /> : null}
