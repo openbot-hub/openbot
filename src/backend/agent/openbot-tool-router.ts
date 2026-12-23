@@ -736,7 +736,7 @@ export interface OpenBotToolRouterOptions {
   clientComputer?: ClientComputer | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
   sentHere?: ((deliveryId: string) => boolean) | undefined;
-  chromeMember?: ((deliveryId: string) => string | undefined) | undefined;
+  channelPeople?: ((deliveryId: string) => ReadonlySet<string> | undefined) | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -807,7 +807,7 @@ export class OpenBotToolRouter {
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #sentHere: (deliveryId: string) => boolean;
-  readonly #chromeMember: (deliveryId: string) => string | undefined;
+  readonly #channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
@@ -900,7 +900,7 @@ export class OpenBotToolRouter {
     this.#clientComputer = options.clientComputer ?? null;
     this.#fromChrome = options.fromChrome ?? (() => false);
     this.#sentHere = options.sentHere ?? (() => false);
-    this.#chromeMember = options.chromeMember ?? (() => undefined);
+    this.#channelPeople = options.channelPeople ?? (() => undefined);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
@@ -4538,12 +4538,16 @@ export class OpenBotToolRouter {
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
   }
 
-  #turnRequesters(agentId: string, turnId: string, chromeMembers = false): string[] {
+  #turnRequesters(
+    agentId: string,
+    turnId: string,
+    channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
+  ): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
       if (delivery.sender.kind !== "user") continue;
-      const chromeMember = chromeMembers ? this.#chromeMember(delivery.id) : undefined;
-      ids.add(chromeMember ?? this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      const sender = this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+      for (const id of channelPeople(delivery.id) ?? [sender]) ids.add(id);
     }
     return [...ids];
   }
@@ -4565,7 +4569,7 @@ export class OpenBotToolRouter {
   #chromeRequesters(agentId: string, turnId: string): string[] {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return deliveries.some(({ delivery }) => this.#fromChrome(delivery.id))
-      ? this.#turnRequesters(agentId, turnId, true)
+      ? this.#turnRequesters(agentId, turnId, this.#channelPeople)
       : [];
   }
 
