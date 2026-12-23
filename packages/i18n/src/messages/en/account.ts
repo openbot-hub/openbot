@@ -68,7 +68,7 @@ export const messages = defineMessages("account", {
   "account.login.signInTitle": "Sign in to OpenBot",
   "account.login.connectingDescription": "Starting the account service. This usually takes a moment.",
   "account.login.unavailableDescription": "OpenBot can’t reach the account service right now.",
-  "account.login.signInDescription": "Use your email to sign in or create an account. We’ll send you a one-time code.",
+  "account.login.signInDescription": "Use your email to sign in or create an account.",
   "account.login.keyringChangedDescription":
     "The system keyring lost your last sign-in. OpenBot now keeps sign-ins in its own file on this computer. Sign in one more time.",
   "account.login.codeAccepted": "Your code was accepted.",
@@ -104,7 +104,6 @@ export const messages = defineMessages("account", {
   "account.login.resendFailed": "Something went wrong while sending a new code. Try again.",
   "account.login.stillUnreachable": "OpenBot still can’t reach the account service.",
   "account.login.resetFailed": "OpenBot couldn’t restart sign in. Try again.",
-  "account.login.codeHint": "Enter all 8 characters to continue.",
   "account.login.verified": "Verified. Opening OpenBot…",
   "account.login.developmentCode": "Development code: {code}",
   "account.login.sendNewCode": "Send a new code",

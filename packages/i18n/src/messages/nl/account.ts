@@ -69,8 +69,7 @@ export const messages = {
   "account.login.signInTitle": "Inloggen bij OpenBot",
   "account.login.connectingDescription": "De accountdienst wordt gestart. Dit duurt meestal even.",
   "account.login.unavailableDescription": "OpenBot kan de accountdienst nu niet bereiken.",
-  "account.login.signInDescription":
-    "Gebruik je e-mailadres om in te loggen of een account te maken. We sturen je een eenmalige code.",
+  "account.login.signInDescription": "Gebruik je e-mailadres om in te loggen of een account te maken.",
   "account.login.keyringChangedDescription":
     "De sleutelhanger van het systeem is je laatste aanmelding kwijt. OpenBot bewaart aanmeldingen nu in een eigen bestand op deze computer. Log nog één keer in.",
   "account.login.codeAccepted": "Je code is geaccepteerd.",
@@ -107,7 +106,6 @@ export const messages = {
   "account.login.resendFailed": "Er ging iets mis bij het versturen van een nieuwe code. Probeer het opnieuw.",
   "account.login.stillUnreachable": "OpenBot kan de accountdienst nog steeds niet bereiken.",
   "account.login.resetFailed": "OpenBot kan het inloggen niet opnieuw starten. Probeer het opnieuw.",
-  "account.login.codeHint": "Vul alle 8 tekens in om door te gaan.",
   "account.login.verified": "Gecontroleerd. OpenBot openen…",
   "account.login.developmentCode": "Ontwikkelcode: {code}",
   "account.login.sendNewCode": "Nieuwe code sturen",

@@ -72,7 +72,7 @@ export const messages = {
   "account.login.signInTitle": "登入到 OpenBot",
   "account.login.connectingDescription": "正在啟動帳戶服務。通常只需片刻。",
   "account.login.unavailableDescription": "OpenBot 目前無法連線帳戶服務。",
-  "account.login.signInDescription": "使用你的電子郵件登入或建立帳戶。我們會向你傳送一次性驗證碼。",
+  "account.login.signInDescription": "使用你的電子郵件登入或建立帳戶。",
   "account.login.keyringChangedDescription":
     "系統金鑰環丟失了你上次的登入。OpenBot 現在把登入資訊儲存在這台電腦上的專用檔案中。請再登入一次。",
   "account.login.codeAccepted": "驗證碼正確。",
@@ -102,7 +102,6 @@ export const messages = {
   "account.login.resendFailed": "傳送新驗證碼時出錯。請重試。",
   "account.login.stillUnreachable": "OpenBot 仍然無法連線帳戶服務。",
   "account.login.resetFailed": "OpenBot 無法重新開始登入。請重試。",
-  "account.login.codeHint": "輸入全部 8 位字元後繼續。",
   "account.login.verified": "已驗證。正在開啟 OpenBot…",
   "account.login.developmentCode": "開發驗證碼：{code}",
   "account.login.sendNewCode": "重新發一個驗證碼",

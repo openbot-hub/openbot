@@ -72,8 +72,7 @@ export const messages = {
   "account.login.signInTitle": "OpenBot'ta oturum açın",
   "account.login.connectingDescription": "Hesap hizmeti başlatılıyor. Bu genellikle kısa sürer.",
   "account.login.unavailableDescription": "Şu anda OpenBot hesap hizmetine bağlanamıyor.",
-  "account.login.signInDescription":
-    "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın. Size tek kullanımlık bir kod göndereceğiz.",
+  "account.login.signInDescription": "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın.",
   "account.login.keyringChangedDescription":
     "Sistem anahtarlığı son oturumunuzu kaybetti. OpenBot artık oturumları bu bilgisayardaki kendi dosyasında saklıyor. Bir kez daha oturum açın.",
   "account.login.codeAccepted": "Kod kabul edildi.",
@@ -110,7 +109,6 @@ export const messages = {
   "account.login.resendFailed": "Yeni kod gönderilirken bir sorun oluştu. Tekrar deneyin.",
   "account.login.stillUnreachable": "OpenBot hesap hizmetine hâlâ ulaşamıyor.",
   "account.login.resetFailed": "OpenBot oturum açmayı yeniden başlatamadı. Tekrar deneyin.",
-  "account.login.codeHint": "Devam için 8 karakterin tamamı gerekli.",
   "account.login.verified": "Doğrulama tamam. OpenBot açılıyor…",
   "account.login.developmentCode": "Geliştirme kodu: {code}",
   "account.login.sendNewCode": "Yeni kod gönder",

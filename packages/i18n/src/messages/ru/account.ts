@@ -74,8 +74,7 @@ export const messages = {
   "account.login.signInTitle": "Войдите в OpenBot",
   "account.login.connectingDescription": "Запускаем сервис аккаунтов. Обычно это занимает несколько секунд.",
   "account.login.unavailableDescription": "Сейчас OpenBot не может связаться с сервисом аккаунтов.",
-  "account.login.signInDescription":
-    "Войдите или создайте аккаунт по электронной почте. Мы отправим вам одноразовый код.",
+  "account.login.signInDescription": "Войдите или создайте аккаунт по электронной почте.",
   "account.login.keyringChangedDescription":
     "Связка ключей системы потеряла ваш последний вход. Теперь OpenBot хранит входы в собственном файле на этом компьютере. Войдите ещё раз.",
   "account.login.codeAccepted": "Мы приняли ваш код.",
@@ -116,7 +115,6 @@ export const messages = {
   "account.login.resendFailed": "При отправке нового кода что-то пошло не так. Повторите попытку.",
   "account.login.stillUnreachable": "OpenBot всё ещё не может достучаться до сервиса аккаунтов.",
   "account.login.resetFailed": "OpenBot не смог перезапустить вход. Повторите попытку.",
-  "account.login.codeHint": "Чтобы продолжить, введите все 8 символов.",
   "account.login.verified": "Код подтверждён. Открываем OpenBot…",
   "account.login.developmentCode": "Код разработчика: {code}",
   "account.login.sendNewCode": "Выслать новый код",

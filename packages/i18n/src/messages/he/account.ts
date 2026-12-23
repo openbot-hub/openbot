@@ -69,7 +69,7 @@ export const messages = {
   "account.login.signInTitle": "התחברות ל-OpenBot",
   "account.login.connectingDescription": "שירות החשבון מופעל. בדרך כלל זה לוקח רגע.",
   "account.login.unavailableDescription": "OpenBot לא מצליח להגיע לשירות החשבון כרגע.",
-  "account.login.signInDescription": "אפשר להתחבר או ליצור חשבון באמצעות כתובת האימייל. נשלח אליך קוד חד-פעמי.",
+  "account.login.signInDescription": "אפשר להתחבר או ליצור חשבון באמצעות כתובת האימייל.",
   "account.login.keyringChangedDescription":
     "מחזיק המפתחות של המערכת איבד את ההתחברות האחרונה שלך. OpenBot שומר מעתה את ההתחברויות בקובץ משלו במחשב הזה. יש להתחבר פעם נוספת.",
   "account.login.codeAccepted": "הקוד התקבל.",
@@ -107,7 +107,6 @@ export const messages = {
   "account.login.resendFailed": "אירעה שגיאה בשליחת קוד חדש. יש לנסות שוב.",
   "account.login.stillUnreachable": "OpenBot עדיין לא מצליח להגיע לשירות החשבון.",
   "account.login.resetFailed": "OpenBot לא הצליח להתחיל מחדש את ההתחברות. יש לנסות שוב.",
-  "account.login.codeHint": "יש להזין את כל 8 התווים כדי להמשיך.",
   "account.login.verified": "האימות הושלם. פותח את OpenBot…",
   "account.login.developmentCode": "קוד פיתוח: {code}",
   "account.login.sendNewCode": "שליחת קוד חדש",

@@ -69,7 +69,7 @@ export const messages = {
   "account.login.signInTitle": "OpenBot에 로그인",
   "account.login.connectingDescription": "계정 서비스를 시작하는 중이에요. 잠시만 기다려 주세요.",
   "account.login.unavailableDescription": "지금은 OpenBot이 계정 서비스에 연결할 수 없어요.",
-  "account.login.signInDescription": "이메일로 로그인하거나 계정을 만들어 보세요. 일회용 코드를 보내 드려요.",
+  "account.login.signInDescription": "이메일로 로그인하거나 계정을 만들어 보세요.",
   "account.login.keyringChangedDescription":
     "시스템 키링이 마지막 로그인을 잃어버렸어요. 이제 OpenBot은 이 컴퓨터의 자체 파일에 로그인을 보관해요. 한 번 더 로그인해 주세요.",
   "account.login.codeAccepted": "코드가 확인됐어요.",
@@ -100,7 +100,6 @@ export const messages = {
   "account.login.resendFailed": "새 코드를 보내는 중 문제가 발생했어요. 다시 시도해 주세요.",
   "account.login.stillUnreachable": "OpenBot이 아직 계정 서비스에 연결할 수 없어요.",
   "account.login.resetFailed": "OpenBot이 로그인을 다시 시작하지 못했어요. 다시 시도해 주세요.",
-  "account.login.codeHint": "계속하려면 8자리를 모두 입력해 주세요.",
   "account.login.verified": "확인됐어요. OpenBot을 여는 중…",
   "account.login.developmentCode": "개발용 코드: {code}",
   "account.login.sendNewCode": "새 코드 보내기",
