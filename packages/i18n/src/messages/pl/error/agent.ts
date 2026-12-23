@@ -207,6 +207,10 @@ export const messages = {
     "Tryb „Tylko obszar roboczy” wymaga narzędzia {tool}, którego OpenBot nie znalazł. Zainstaluj je lub wybierz pełny dostęp w ustawieniach agenta.",
   "error.agent.codexSandboxUnavailable":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Codex, której Codex nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
+  "error.agent.codexSandboxFolderRefused":
+    "„Tylko obszar roboczy” nie może użyć folderu „{folder}”: Windows nie pozwolił Codex go zabezpieczyć. OpenBot go pominął, więc wyślij wiadomość jeszcze raz. Aby agent mógł zmieniać tam pliki, wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
+  "error.agent.codexSandboxFoldersFailed":
+    "„Tylko obszar roboczy” nie może przygotować folderów tego agenta, więc jego polecenia kończą się błędem. W ustawieniach agenta usuń foldery, których nie ma na dysku tego komputera, albo wybierz „Najpierw pytaj” lub „Pełny dostęp”.",
   "error.agent.codexSandboxLinkRefused":
     "„Tylko obszar roboczy” nie może użyć jednego z folderów tego agenta, bo jego ścieżka prowadzi przez link, który agent z „Tylko obszar roboczy” może zmienić. Usuń ten link albo wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
   "error.agent.claudeSandboxUnavailable":

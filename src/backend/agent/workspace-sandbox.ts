@@ -21,6 +21,7 @@ export function codexApprovalPolicy(agent: Pick<AgentSummary, "access">, asksFir
 
 const foundFolders = new Map<string, boolean>();
 const unwritableFolders = new Set<string>();
+const refusedFolders = new Set<string>();
 
 type FolderAgent = Pick<AgentSummary, "id" | "additionalFolders">;
 
@@ -64,6 +65,16 @@ const isWritableFolder = (folder: string) =>
 
 export function unwritableAgentFolders(agent: FolderAgent): string[] {
   return existingAgentFolders(agent).filter((folder) => unwritableFolders.has(folder));
+}
+
+export function leaveOutRefusedFolders(folders: readonly string[]): void {
+  for (const folder of folders) refusedFolders.add(folder);
+}
+
+export function refusedAgentFolders(agent: FolderAgent & Pick<AgentSummary, "access">): string[] {
+  return workspaceAccessEnforced(agent)
+    ? existingAgentFolders(agent).filter((folder) => refusedFolders.has(folder))
+    : [];
 }
 
 export function existingAgentFolders(agent: FolderAgent): string[] {
@@ -269,7 +280,7 @@ function codexWritableRoots(agent: WorkspaceAgent, sharedRoot: string): string[]
   return [
     agent.workspacePath,
     sharedRoot,
-    ...existingAgentFolders(agent).filter((folder) => !unwritableFolders.has(folder)),
+    ...existingAgentFolders(agent).filter((folder) => !unwritableFolders.has(folder) && !refusedFolders.has(folder)),
   ];
 }
 

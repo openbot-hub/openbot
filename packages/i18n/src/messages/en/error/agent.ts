@@ -204,6 +204,10 @@ export const messages = defineMessages("error.agent", {
     "Workspace only needs {tool}, which OpenBot did not find. Install it, or choose Full access in the agent settings.",
   "error.agent.codexSandboxUnavailable":
     "Workspace only needs the Codex sandbox, which Codex cannot start on this computer, so the agent's commands fail. Choose Ask first or Full access in the agent settings.",
+  "error.agent.codexSandboxFolderRefused":
+    'Workspace only cannot use the folder "{folder}": Windows did not let Codex protect it. OpenBot left it out, so send your message again. To let the agent change files there, choose Ask first or Full access in the agent settings.',
+  "error.agent.codexSandboxFoldersFailed":
+    "Workspace only could not prepare this agent's folders, so its commands fail. Remove folders that are not on this computer's disk in the agent settings, or choose Ask first or Full access.",
   "error.agent.codexSandboxLinkRefused":
     "Workspace only cannot use one of this agent's folders, because its path goes through a link that a Workspace only agent can change. Remove that link, or choose Ask first or Full access in the agent settings.",
   "error.agent.claudeSandboxUnavailable":

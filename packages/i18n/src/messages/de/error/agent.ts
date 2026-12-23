@@ -235,6 +235,10 @@ export const messages = {
     "„Nur Arbeitsbereich“ benötigt {tool}, das OpenBot nicht gefunden hat. Installiere es oder wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.codexSandboxUnavailable":
     "„Nur Arbeitsbereich“ braucht die Codex-Sandbox, die Codex auf diesem Computer nicht starten kann. Deshalb schlagen die Befehle des Agenten fehl. Wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
+  "error.agent.codexSandboxFolderRefused":
+    "„Nur Arbeitsbereich“ kann den Ordner „{folder}“ nicht nutzen: Windows ließ Codex ihn nicht schützen. OpenBot hat ihn ausgelassen: Sende deine Nachricht erneut. Damit der Agent dort Dateien ändern kann, wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
+  "error.agent.codexSandboxFoldersFailed":
+    "„Nur Arbeitsbereich“ konnte die Ordner dieses Agenten nicht vorbereiten. Deshalb schlagen seine Befehle fehl. Entferne in den Agenteneinstellungen Ordner, die nicht auf der Festplatte dieses Computers liegen, oder wähle „Erst fragen“ oder „Voller Zugriff“.",
   "error.agent.codexSandboxLinkRefused":
     "„Nur Arbeitsbereich“ kann einen Ordner dieses Agenten nicht nutzen, weil sein Pfad über eine Verknüpfung führt, die ein Agent mit „Nur Arbeitsbereich“ ändern kann. Entferne die Verknüpfung oder wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.claudeSandboxUnavailable":

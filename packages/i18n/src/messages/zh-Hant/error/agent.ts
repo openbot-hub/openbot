@@ -181,6 +181,10 @@ export const messages = {
     "「僅工作區」需要 {tool}，但 OpenBot 沒有找到它。請安裝它，或在助手設定中選擇「完全訪問」。",
   "error.agent.codexSandboxUnavailable":
     "「僅工作區」需要 Codex 沙盒，但 Codex 無法在這台電腦上啟動它，所以助手的命令會失敗。請在助手設定中選擇先詢問或完全訪問。",
+  "error.agent.codexSandboxFolderRefused":
+    "「僅限工作區」無法使用資料夾「{folder}」：Windows 不允許 Codex 保護它。OpenBot 已排除該資料夾，請重新發送你的訊息。要讓助手更改其中的檔案，請在助手設定中選擇「先詢問」或「完全訪問」。",
+  "error.agent.codexSandboxFoldersFailed":
+    "「僅限工作區」無法準備此助手的資料夾，所以它的命令會失敗。請在助手設定中移除不在這台電腦磁碟上的資料夾，或選擇「先詢問」或「完全訪問」。",
   "error.agent.codexSandboxLinkRefused":
     "此助手的一個資料夾路徑經過一個「僅工作區」助手可以更改的連結，因此「僅工作區」無法使用它。請刪除該連結，或在助手設定中選擇「先詢問」或「完全訪問」。",
   "error.agent.claudeSandboxUnavailable":

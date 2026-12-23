@@ -47,7 +47,7 @@ import {
 } from "./openbot-personality";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
-import { existingAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
+import { existingAgentFolders, refusedAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
 
 const CHART_GUIDANCE = [
   "For a trend, ranking, share, measured flow or schedule, draw a fenced chart block. State the finding once; OpenBot includes the table.",
@@ -558,7 +558,8 @@ export function developerInstructionParts(
       description: agent.description.trim(),
     }),
   );
-  const folders = options.folders ?? existingAgentFolders(agent);
+  const refused = agent.provider === "codex" ? refusedAgentFolders(agent) : [];
+  const folders = (options.folders ?? existingAgentFolders(agent)).filter((folder) => !refused.includes(folder));
   const excluded = workspaceExcludedFolders(agent);
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
@@ -703,6 +704,11 @@ export function developerInstructionParts(
     ...(folders.length
       ? [
           `The user also gave you these folders to work in: ${folders.join(", ")}. You can change files and run commands in them. They belong to the user: keep your own files in your working directory.`,
+        ]
+      : []),
+    ...(refused.length
+      ? [
+          `The user also gave you these folders, but Windows does not let the sandbox cover them: ${refused.join(", ")}. A command that changes files there can fail. When a task needs such a change, request approval for that one command and say why.`,
         ]
       : []),
     agentProviderDescriptor(agent.provider).foldersInFullAccess

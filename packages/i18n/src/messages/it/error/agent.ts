@@ -223,6 +223,10 @@ export const messages = {
     "Solo workspace richiede {tool}, che OpenBot non ha trovato. Installalo, oppure scegli Accesso completo nelle impostazioni dell’agente.",
   "error.agent.codexSandboxUnavailable":
     "Solo workspace richiede la sandbox di Codex, che Codex non riesce ad avviare su questo computer, quindi i comandi dell'agente non riescono. Scegli Chiedi prima o Accesso completo nelle impostazioni dell'agente.",
+  "error.agent.codexSandboxFolderRefused":
+    "«Limitato al workspace» non può usare la cartella «{folder}»: Windows non ha permesso a Codex di proteggerla. OpenBot l’ha esclusa, quindi invia di nuovo il messaggio. Per far modificare i file lì all’agente, scegli «Chiedi prima» o «Accesso totale» nelle sue impostazioni.",
+  "error.agent.codexSandboxFoldersFailed":
+    "«Limitato al workspace» non è riuscito a preparare le cartelle di questo agente, quindi i suoi comandi non riescono. Nelle impostazioni dell’agente rimuovi le cartelle che non sono sul disco di questo computer, oppure scegli «Chiedi prima» o «Accesso totale».",
   "error.agent.codexSandboxLinkRefused":
     "«Solo workspace» non può usare una cartella di questo agente, perché il suo percorso passa per un collegamento che un agente con «Solo workspace» può cambiare. Rimuovi il collegamento oppure scegli «Chiedi prima» o «Accesso completo» nelle impostazioni dell’agente.",
   "error.agent.claudeSandboxUnavailable":

@@ -109,6 +109,7 @@ import {
   codexSandboxMode,
   existingAgentFolders,
   providerWorkspace,
+  refusedAgentFolders,
   unwritableAgentFolders,
   workspaceExcludedFolders,
 } from "./workspace-sandbox";
@@ -1318,6 +1319,7 @@ export class ThreadLifecycle {
   ): string {
     const folders = existingAgentFolders(agent);
     const unwritable = unwritableAgentFolders(agent);
+    const refused = refusedAgentFolders(agent);
     const excluded = workspaceExcludedFolders(agent);
     const catalogCommands = configs.flatMap((config) => {
       const command = toolRuntimes.catalogCommand?.(config) ?? null;
@@ -1339,6 +1341,7 @@ export class ThreadLifecycle {
             ...(workspaceAccessEnforced(agent) ? ["workspace"] : []),
             ...(folders.length ? [["folders", ...folders]] : []),
             ...(unwritable.length ? [["unwritable-folders", ...unwritable]] : []),
+            ...(refused.length ? [["refused-folders", ...refused]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
             ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
             ...(agentQuickAcknowledgementEnabled(agent, this.#store.agentDefaults()) ? ["quick-acknowledgement"] : []),

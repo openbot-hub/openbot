@@ -210,6 +210,10 @@ export const messages = {
     "Somente o espaço de trabalho precisa de {tool}, que o OpenBot não encontrou. Instale-o ou escolha Acesso completo nas configurações do agente.",
   "error.agent.codexSandboxUnavailable":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Codex, que o Codex não consegue iniciar neste computador, então os comandos do agente falham. Escolha Perguntar antes ou Acesso completo nas configurações do agente.",
+  "error.agent.codexSandboxFolderRefused":
+    "«Espaço de trabalho» não pode usar a pasta «{folder}»: o Windows não deixou o Codex protegê-la. O OpenBot a deixou de fora, então envie sua mensagem de novo. Para que o agente altere arquivos nela, escolha «Perguntar antes» ou «Acesso total» nas configurações do agente.",
+  "error.agent.codexSandboxFoldersFailed":
+    "«Espaço de trabalho» não conseguiu preparar as pastas deste agente, então os comandos dele falham. Nas configurações do agente, remova as pastas que não estão no disco deste computador ou escolha «Perguntar antes» ou «Acesso total».",
   "error.agent.codexSandboxLinkRefused":
     "«Espaço de trabalho» não pode usar uma pasta deste agente, porque o caminho passa por um link que um agente com «Espaço de trabalho» pode alterar. Remova esse link ou escolha «Perguntar antes» ou «Acesso completo» nas configurações do agente.",
   "error.agent.claudeSandboxUnavailable":

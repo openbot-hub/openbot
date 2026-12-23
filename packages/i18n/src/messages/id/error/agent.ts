@@ -213,6 +213,10 @@ export const messages = {
     "Izin Hanya ruang kerja memerlukan {tool}, tetapi OpenBot tidak menemukannya. Instal alat tersebut atau pilih Akses penuh di pengaturan agen.",
   "error.agent.codexSandboxUnavailable":
     "Izin Hanya ruang kerja memerlukan sandbox Codex. Codex tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
+  "error.agent.codexSandboxFolderRefused":
+    'Izin Hanya ruang kerja tidak dapat digunakan untuk folder "{folder}": Windows tidak mengizinkan Codex melindunginya. OpenBot mengecualikannya, jadi kirim pesanmu lagi. Agar agen dapat mengubah file di sana, pilih Tanya dulu atau Akses penuh di pengaturan agen.',
+  "error.agent.codexSandboxFoldersFailed":
+    "Izin Hanya ruang kerja tidak dapat menyiapkan folder agen ini sehingga perintahnya gagal. Di pengaturan agen, hapus folder yang tidak berada di disk komputer ini, atau pilih Tanya dulu atau Akses penuh.",
   "error.agent.codexSandboxLinkRefused":
     "Izin Hanya ruang kerja tidak dapat digunakan untuk salah satu folder agen ini karena jalurnya melewati tautan yang dapat diubah oleh agen dengan izin tersebut. Hapus tautan itu atau pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.claudeSandboxUnavailable":

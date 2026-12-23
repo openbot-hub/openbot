@@ -220,6 +220,10 @@ export const messages = {
     "Alleen werkruimte heeft {tool} nodig, maar OpenBot heeft dit niet gevonden. Installeer het, of kies Volledige toegang in de instellingen van de agent.",
   "error.agent.codexSandboxUnavailable":
     "Alleen werkruimte heeft de Codex-sandbox nodig, maar Codex kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
+  "error.agent.codexSandboxFolderRefused":
+    "‘Alleen werkruimte’ kan de map ‘{folder}’ niet gebruiken: Windows liet Codex die niet beveiligen. OpenBot heeft de map weggelaten, dus stuur je bericht opnieuw. Mag de agent daar bestanden wijzigen? Kies dan ‘Eerst vragen’ of ‘Volledige toegang’ in de agentinstellingen.",
+  "error.agent.codexSandboxFoldersFailed":
+    "‘Alleen werkruimte’ kon de mappen van deze agent niet voorbereiden, dus de opdrachten mislukken. Verwijder in de agentinstellingen mappen die niet op de schijf van deze computer staan, of kies ‘Eerst vragen’ of ‘Volledige toegang’.",
   "error.agent.codexSandboxLinkRefused":
     "‘Alleen werkruimte’ kan een map van deze agent niet gebruiken, omdat het pad via een koppeling loopt die een agent met ‘Alleen werkruimte’ kan wijzigen. Verwijder die koppeling of kies ‘Eerst vragen’ of ‘Volledige toegang’ in de agentinstellingen.",
   "error.agent.claudeSandboxUnavailable":
