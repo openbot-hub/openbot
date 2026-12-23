@@ -2000,6 +2000,13 @@ export const messages = {
     "لا يستطيع OpenBot قراءة نقطة النهاية المحفوظة هذه، لذلك لا يمكن للوكلاء استخدام نماذجها. أزلها، ثم أضفها مرة أخرى.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "يؤدي هذا إلى حذف عنوانها ونماذجها ومفتاح API المحفوظ. لا يمكنك التراجع عن ذلك.",
+  "mobile.server.customProviders.unreadableList":
+    "لا يستطيع OpenBot قراءة ملف نقاط النهاية المحفوظة، لذلك لا يمكن للوكلاء استخدام نماذجها. ابدأ قائمة جديدة، ثم أضف نقاط النهاية مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "mobile.server.customProviders.newList": "بدء قائمة جديدة",
+  "mobile.server.customProviders.newListTitle": "بدء قائمة جديدة؟",
+  "mobile.server.customProviders.newListBody":
+    "تكون القائمة الجديدة فارغة، لذلك يجب أن تضيف نقاط النهاية ومفاتيح API الخاصة بها مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "mobile.server.customProviders.newListFailed": "تعذّر بدء قائمة جديدة.",
   "mobile.server.mcp.unsupported": "حدّث OpenBot على هذا الخادم لإدارة خوادم MCP من هنا.",
   "mobile.server.mcp.accessUnsupported": "حدّث OpenBot على هذا الخادم لاختيار من يحصل على خوادم MCP.",
   "mobile.server.mcp.loading": "جارٍ تحميل خوادم MCP…",

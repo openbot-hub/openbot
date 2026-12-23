@@ -270,4 +270,12 @@ export const messages = {
   "customProvider.unreadable.description":
     "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
   "customProvider.unreadable.confirmDescription": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
+  "customProvider.unreadableList.title": "無法讀取已儲存的端點",
+  "customProvider.unreadableList.description":
+    "OpenBot 無法讀取儲存端點的檔案，因此助手無法使用它們的模型。請新建清單，然後重新新增你的端點。OpenBot 會保留舊檔案。",
+  "customProvider.unreadableList.start": "新建清單",
+  "customProvider.unreadableList.confirmTitle": "要新建清單嗎？",
+  "customProvider.unreadableList.confirmDescription":
+    "新清單是空的，因此你需要重新新增端點及其 API 金鑰。OpenBot 會保留舊檔案。",
+  "customProvider.unreadableList.failed": "無法新建清單。",
 } as const satisfies PartialTranslation<typeof source>;

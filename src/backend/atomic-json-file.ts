@@ -28,6 +28,16 @@ export function withoutByteOrderMark(contents: string): string {
   return contents.startsWith("\uFEFF") ? contents.slice(1) : contents;
 }
 
+export function decodeStoredText(bytes: Buffer): string {
+  const byteOrderMark = bytes.toString("hex", 0, 2);
+  if (byteOrderMark === "fffe") return bytes.toString("utf16le", 2);
+  if (byteOrderMark === "feff") {
+    const wholeUnits = bytes.subarray(2, bytes.length - (bytes.length % 2));
+    return Buffer.from(wholeUnits).swap16().toString("utf16le");
+  }
+  return withoutByteOrderMark(bytes.toString("utf8"));
+}
+
 export function parseStoredJson<Value>(path: string, contents: string, decode: (value: unknown) => Value): Value {
   let value: unknown;
   try {

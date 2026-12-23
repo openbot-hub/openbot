@@ -1485,6 +1485,13 @@ export const messages = {
     "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
   "mobile.server.customProviders.unreadableRemoveBody":
     "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot は保存済みエンドポイントのファイルを読み取れないため、エージェントはそのモデルを使用できません。新しいリストを開始してから、エンドポイントをもう一度追加してください。古いファイルは OpenBot が保管します。",
+  "mobile.server.customProviders.newList": "新しいリストを開始",
+  "mobile.server.customProviders.newListTitle": "新しいリストを開始しますか？",
+  "mobile.server.customProviders.newListBody":
+    "新しいリストは空のため、エンドポイントと API キーをもう一度追加する必要があります。古いファイルは OpenBot が保管します。",
+  "mobile.server.customProviders.newListFailed": "新しいリストを開始できませんでした。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの OpenBot を更新してください。",

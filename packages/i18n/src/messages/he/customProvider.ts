@@ -273,4 +273,12 @@ export const messages = {
     "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
   "customProvider.unreadable.confirmDescription":
     "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
+  "customProvider.unreadableList.title": "לא ניתן לקרוא את נקודות הקצה השמורות",
+  "customProvider.unreadableList.description":
+    "OpenBot לא יכול לקרוא את הקובץ עם נקודות הקצה השמורות, ולכן סוכנים לא יכולים להשתמש במודלים שלהן. יש להתחיל רשימה חדשה ואז להוסיף שוב את נקודות הקצה. OpenBot שומר את הקובץ הישן.",
+  "customProvider.unreadableList.start": "התחלת רשימה חדשה",
+  "customProvider.unreadableList.confirmTitle": "להתחיל רשימה חדשה?",
+  "customProvider.unreadableList.confirmDescription":
+    "הרשימה החדשה ריקה, ולכן צריך להוסיף שוב את נקודות הקצה ואת מפתחות ה-API שלהן. OpenBot שומר את הקובץ הישן.",
+  "customProvider.unreadableList.failed": "לא ניתן היה להתחיל רשימה חדשה.",
 } as const satisfies PartialTranslation<typeof source>;
