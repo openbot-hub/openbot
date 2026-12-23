@@ -684,7 +684,13 @@ try {
   assert.equal(noSummary, "The agent gave a long answer. It is in the chat.");
   assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
   summaryText = "Summary with private-value.";
-  assert.equal(delivered.at(-1)?.shown, "Read the other report.");
+
+  const noAnswer = "The agent finished and gave no answer.";
+  answer = { success: true, text: noAnswer, note: true };
+  server.userSays("Read the empty report.");
+  assert.equal(await server.speechAfter(() => server.handoff("no-answer", "Read the empty report.")), noAnswer);
+  assert.deepEqual(server.notes.splice(0), [noAnswer], "The note about a missing answer is not an answer.");
+  assert.equal(delivered.at(-1)?.shown, "Read the empty report.");
 
   const finish = (turnId: string, text: string) => {
     answer = { success: true, text, turnId };

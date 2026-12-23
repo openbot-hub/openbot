@@ -153,6 +153,7 @@ export interface LiveVoiceReply {
   readonly success: boolean;
   readonly text: string;
   readonly turnId?: string;
+  readonly note?: true;
 }
 
 export interface LiveVoiceOwner {
@@ -674,7 +675,7 @@ export class LiveVoice {
     const final = (text: string): SpokenLine => ({ label: "Final answer", text });
     const note = (text: string): SpokenLine => ({ label: "OpenBot note", text });
     const speech = shortAnswer(redacted);
-    if (!reply.success) return Effect.succeed(note(speech ?? sourceText("error.team.requestFailed")));
+    if (!reply.success || reply.note) return Effect.succeed(note(speech ?? sourceText("error.team.requestFailed")));
     if (speech) return Effect.succeed(final(speech));
     if (redacted.length <= SPEECH_LIMIT_BYTES) {
       const long: SpokenLine = { label: "Long answer", text: redacted };
