@@ -1506,9 +1506,19 @@ export class TurnLifecycle {
     const context = this.#mailbox.getDelivery(deliveryId);
     const turnId = context?.planContinuation?.turnIds.at(-1);
     if (!context || turnId === undefined || context.delivery.sender.kind !== "agent") return;
-    const answer = latestTurnAnswer(this.#conversation.ensureSnapshot(agentId, null).messages, turnId);
-    if (answer && acknowledgesOnly(answer))
-      yield* this.#relayAgentResult(agentId, turnId, context, [context], answer.text, "");
+    const { messages } = this.#conversation.ensureSnapshot(agentId, null);
+    const answer = latestTurnAnswer(messages, turnId);
+    const acknowledged = this.#mailbox.hasReplyFrom(agentId, context.delivery.messageId);
+    if (!acknowledged && !(answer && acknowledgesOnly(answer))) return;
+    const note = noResultNote(
+      messages,
+      turnId,
+      null,
+      undefined,
+      (text) => redactText(this.#hooks.redactMcp(text)),
+      null,
+    );
+    yield* this.#relayAgentResult(agentId, turnId, context, [context], acknowledged ? undefined : answer?.text, note);
   });
 
   #onlyRepliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
@@ -5172,17 +5182,21 @@ export class TurnLifecycle {
         if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
           const resultText = quiet ? answerText : latestAssistant?.text;
           const noResultFor = (withoutEvidence: string | null) =>
-            resultText !== undefined
-              ? ""
-              : noResultNote(
-                  snapshot.messages,
-                  turnId,
-                  trace,
-                  subagents?.subagents,
-                  (text) => redactText(this.#hooks.redactMcp(text)),
-                  withoutEvidence,
-                );
+            noResultNote(
+              snapshot.messages,
+              turnId,
+              trace,
+              subagents?.subagents,
+              (text) => redactText(this.#hooks.redactMcp(text)),
+              withoutEvidence,
+            );
           const noResult = noResultFor(null);
+          const newResultFor = ({ delivery }: DeliveryContext) =>
+            resultText !== undefined &&
+            addsNoResult(resultText) &&
+            this.#mailbox.hasReplyFrom(agentId, delivery.messageId)
+              ? undefined
+              : resultText;
           for (const delivery of deliveries)
             if (
               yield* this.#relayAgentResult(
@@ -5190,7 +5204,7 @@ export class TurnLifecycle {
                 turnId,
                 delivery,
                 deliveries,
-                resultText,
+                newResultFor(delivery),
                 resultText === undefined && this.#unaskedTeammateMessage(agentId, delivery)
                   ? noResultFor(NO_REPLY_NOTE)
                   : noResult,
@@ -5979,7 +5993,6 @@ export class TurnLifecycle {
       originAgentId === agentId ||
       !this.#mailbox.expectsReply(messageId) ||
       this.#mailbox.hasResultFrom(agentId, messageId) ||
-      (text !== undefined && addsNoResult(text) && this.#mailbox.hasReplyFrom(agentId, messageId)) ||
       this.#mailbox.heldByTask(agentId, messageId) ||
       this.#mailbox.hasAgentReplyOrRequestFromTurnTo(agentId, turnId, recipientAgentId, requestIds) ||
       (text === undefined && this.#mailbox.hasRequestFromTurn(agentId, turnId)) ||

@@ -1910,8 +1910,10 @@ no second run after any other tool step, a message to another agent, a started t
 question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
 continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
 waits. The saved `planContinuation.turnIds` limit it to one run. When the run cannot start, for example after a
-restart, `endPlanContinuation` sends the acknowledgement back. In this run, an acknowledgement does not count as the
-result (`hasResultFrom`), so a failed or silent run and a started task also tell the agent that asked.
+restart, `endPlanContinuation` sends the acknowledgement back, or a "Status: blocked" note when the acknowledgement
+already went out with `send_message`. During and after this run, an acknowledgement does not count as the result
+(`hasResultFrom`). So a task that asked keeps waiting, and a failed, silent or repeated acknowledgement also sends the
+note. Before this run, a reply closes the request as always.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked

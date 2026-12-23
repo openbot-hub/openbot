@@ -1265,6 +1265,7 @@ export class MailboxStore {
           : !this.hasResultFrom(delivery.recipientAgentId, message.id)),
     );
     return kept.requests.flatMap(({ delivery, message }): AwaitedThreadCandidate[] => {
+      if (this.hasResultFrom(delivery.recipientAgentId, message.id)) return [];
       const completed = delivery.status === "completed";
       const status = completed
         ? "running"
