@@ -1401,8 +1401,8 @@ export class ProviderAccounts {
   }
 
   #offersSignInAgain(account: StoredProviderAccount): boolean {
-    const state = this.#states.get(account.id);
-    return (state?.state === "signed-out" || state?.state === "error") && !state.usesApiKey && !isKeyAccount(account);
+    const state = this.#states.get(account.id)?.state;
+    return (state === "signed-out" || state === "error") && !this.#usesKey(account);
   }
 
   #loginTakenText(provider: AgentProviderId, holder: LoginHolder, fromBrowser: boolean): string {
