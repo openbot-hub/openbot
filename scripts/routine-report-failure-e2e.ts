@@ -1022,6 +1022,56 @@ try {
     healthAfter?.status === "failed" && healthAfter.error === healthRun.run.error,
   );
 
+  const stoppedCheck = createRoutine(checker.id, "Stopped check", "Check slowly. QUIET-HANG");
+  const waitingCheck = createRoutine(checker.id, "Waiting check", "Check later. QUIET-HANG");
+  const startRun = async (routineId: string) => {
+    const run = await runCauseEffect(agents.testRoutine({ agentId: checker.id, routineId }));
+    assert.ok(run.deliveryId);
+    return { runId: run.id, routineId, deliveryId: run.deliveryId };
+  };
+  const stopRun = async ({ runId, routineId, deliveryId }: Awaited<ReturnType<typeof startRun>>) => {
+    await runCauseEffect(agents.stopRoutineRun({ agentId: checker.id, routineId, runId }));
+    return waitFor("the stopped delivery", () => {
+      const status = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return ended(status) ? status : null;
+    });
+  };
+  const started = async (run: Awaited<ReturnType<typeof startRun>>) => {
+    await waitFor("the run to start", () => mailbox.getDelivery(run.deliveryId)?.delivery.status === "running");
+    return run;
+  };
+  const stoppedStatus = await stopRun(await started(await startRun(stoppedCheck.id)));
+  const aheadRun = await started(await startRun(waitingCheck.id));
+  const waitingStatus = await stopRun(await startRun(waitingCheck.id));
+  await stopRun(aheadRun);
+  const stopReceipt = await runCauseEffect(
+    agents.sendMessage({ agentId: checker.id, text: `What stopped? ${inspectRoutines()}` }),
+  );
+  const stopListId = stopReceipt.deliveries[0]?.id;
+  assert.ok(stopListId);
+  await waitFor("the chat turn after the stops", () => ended(mailbox.getDelivery(stopListId)?.delivery.status));
+  const stopList = toolResults(mailbox.getDelivery(stopListId)?.delivery.turnId ?? null, "list_routines")[0]?.result;
+  const stopListed = JSON.parse(
+    stopList?.contentItems.find((item) => item.text.includes("Stopped check"))?.text ?? "{}",
+  );
+  const lastRunOf = (name: string) =>
+    stopListed.routines?.find((routine: { name: string }) => routine.name === name)?.lastRun;
+  pass(
+    "list_routines says that somebody stopped a run after it started",
+    stoppedStatus === "interrupted" &&
+      lastRunOf("Stopped check")?.status === "cancelled" &&
+      lastRunOf("Stopped check").reason ===
+        "Stopped: somebody stopped this run after it started. OpenBot saved no error for it.",
+    lastRunOf("Stopped check") ?? stopList,
+  );
+  pass(
+    "list_routines gives no stop reason for a run that was cancelled while it waited",
+    waitingStatus === "cancelled" &&
+      lastRunOf("Waiting check")?.status === "cancelled" &&
+      lastRunOf("Waiting check").reason === undefined,
+    lastRunOf("Waiting check") ?? stopList,
+  );
+
   await runCauseEffect(agents.updateAgent({ agentId: checker.id, allowAutomation: true }));
   const quietOkRun = await settledRun(
     "Quiet ok",

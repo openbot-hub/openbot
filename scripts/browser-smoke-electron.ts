@@ -25,6 +25,7 @@ import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
@@ -270,6 +271,13 @@ const server = createServer((request, response) => {
     });
     response.write("stalled download");
     setTimeout(() => response.destroy(), 30_000).unref();
+    return;
+  }
+  if (url.pathname === "/hidden-code-field" || url.pathname === "/hidden-code-done") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      url.pathname === "/hidden-code-done" ? "<h1>Signed in</h1>" : hiddenCodeFieldPage(url.search.slice(1)),
+    );
     return;
   }
   if (url.pathname.startsWith("/file-input-")) {
@@ -695,6 +703,7 @@ const SCENARIOS = [
   "slow-script-page",
   "select-postback",
   "file-input-pages",
+  "hidden-code-field",
 ];
 
 void main().catch((error) => {
@@ -806,6 +815,8 @@ async function main(): Promise<void> {
           await runSelectPostbackScenario(browser, origin);
         } else if (scenario === "file-input-pages") {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "hidden-code-field") {
+          await runHiddenCodeFieldScenario(browser, origin);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -900,6 +911,7 @@ async function main(): Promise<void> {
     await runRedirectNavigationScenario(browser, origin);
     await runSelectPostbackScenario(browser, origin);
     await runFileInputPagesScenario(browser, origin, temporaryRoot);
+    await runHiddenCodeFieldScenario(browser, origin);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
@@ -2295,7 +2307,7 @@ async function main(): Promise<void> {
     await runToolBoundaryScenario(browser, origin);
     await runPopupScenario(browser, origin);
     await runAgentTabBackgroundScenario(browser, origin);
-    await runSecretHandoffScenario(browser, origin);
+    if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
     if (!controlPhases.includes("open:acting") || !controlPhases.includes("open:waiting")) {
       throw new Error(`Browser control lifecycle was not reported: ${controlPhases.join(", ")}`);
     }

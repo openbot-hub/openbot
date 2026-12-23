@@ -577,6 +577,7 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_ROUTES,
   type LiveVoiceEvent,
   liveVoiceEvent,
@@ -23285,6 +23286,37 @@ try {
         ]),
       [summary(noSignIn), callsOf("startLiveVoice").at(-1)],
     );
+    const v10 = {
+      capabilities: [LIVE_VOICE_CAPABILITY, LIVE_VOICE_MODEL_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const startsBeforeModel = starts();
+    const wrongModel = await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-6.3-astra" },
+    });
+    const startsAfterWrongModel = starts();
+    await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+    });
+    check(
+      "a member starts live voice with a GPT-Live model, a protocol 9 peer does not see the choice, and another model starts no voice (#37766)",
+      list(field(current.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        wrongModel.status === 400 &&
+        startsAfterWrongModel === startsBeforeModel &&
+        isDeepStrictEqual(callsOf("startLiveVoice").at(-1), [
+          { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+          null,
+          bobId,
+          bobId,
+          false,
+        ]),
+      [summary(wrongModel), callsOf("startLiveVoice").at(-1)],
+    );
     const codexFailed = await call("POST", LIVE_VOICE_ROUTES.start, {
       token: bobToken,
       ...v9,
@@ -26972,6 +27004,64 @@ try {
         ) &&
         bobSocket.events.length === scriptFrom + 3,
       [scriptResult, scriptCommands],
+    );
+
+    const selectFrom = bobSocket.events.length;
+    const country = { tabId: chromeTabId, target: { kind: "css", selector: "#country" }, values: ["Brazil"] };
+    const shareWith = (commands?: Json) =>
+      call("POST", CLIENT_BROWSER_ROUTES.presence, {
+        token: bobToken,
+        ...v10,
+        json: { sharing: true, tabs: [tab], ...(commands === undefined ? {} : { commands }) },
+      });
+    const oldExtension = await runTool([bobId], "select_option", country);
+    const oldExtensionScript = await runTool([bobId], "run_script", {
+      tabId: chromeTabId,
+      script: 'try { await selectOption("#country", "Brazil"); } catch (error) { return String(error); }',
+      finalSnapshot: false,
+    });
+    const badCommands = await shareWith("select");
+    const unknownCommands = await shareWith(["fly"]);
+    const unknownOnly = await runTool([bobId], "select_option", country);
+    check(
+      "select_option on a Chrome whose extension does not announce select sends no command and asks the person to choose, also in a script",
+      [oldExtension, unknownOnly].every(
+        (result) => !result.success && text(result).includes("Ask the person to choose the option"),
+      ) &&
+        text(oldExtensionScript).includes("Ask the person to choose the option") &&
+        badCommands.status === 400 &&
+        unknownCommands.status === 200 &&
+        bobSocket.events.length === selectFrom,
+      [oldExtension, oldExtensionScript, summary(badCommands), summary(unknownCommands), unknownOnly],
+    );
+    const announced = await shareWith(["fly", "select"]);
+    const selecting = runTool([bobId], "select_option", { ...country, snapshot: true });
+    const selectCommands = [
+      await answerCommand(selectFrom, page('Selected "Brazil".')),
+      await answerCommand(selectFrom + 1, page('[e1] select "Country" value="Brazil"')),
+    ];
+    const selected = await selecting;
+    const selectingInScript = runTool([bobId], "run_script", {
+      tabId: chromeTabId,
+      script: 'await selectOption("#country", ["Brazil", "Chile"]); return "chosen";',
+      finalSnapshot: false,
+    });
+    selectCommands.push(await answerCommand(selectFrom + 2, page('Selected "Brazil", "Chile".')));
+    const selectedInScript = await selectingInScript;
+    check(
+      "select_option and selectOption in a script send the select command to a Chrome whose extension announces it",
+      announced.status === 200 &&
+        selected.success &&
+        text(selected).includes('Selected "Brazil".') &&
+        text(selected).includes('[e1] select "Country"') &&
+        selectedInScript.success &&
+        isDeepStrictEqual(selectCommands, [
+          { kind: "select", tabId: "41", target: { css: "#country" }, values: ["Brazil"] },
+          { kind: "snapshot", tabId: "41" },
+          { kind: "select", tabId: "41", target: { css: "#country" }, values: ["Brazil", "Chile"] },
+        ]) &&
+        bobSocket.events.length === selectFrom + 3,
+      [summary(announced), selected, selectedInScript, selectCommands],
     );
 
     const chromeRef = { kind: "ref", ref: "e2", revision: 1 };

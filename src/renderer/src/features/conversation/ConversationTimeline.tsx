@@ -1245,8 +1245,23 @@ export function ConversationTimeline() {
                   messageId: message()?.id ?? initialMessage.id,
                   agentId: workspaceAgentId(),
                 });
+                const attachedElsewhereInTurn = (path: string) => {
+                  const turnId = message()?.turnId;
+                  const name = linkedFileName(path);
+                  return (
+                    Boolean(turnId) &&
+                    timelineMessages().some(
+                      (candidate) =>
+                        candidate.turnId === turnId &&
+                        candidate.id !== message()?.id &&
+                        candidate.author === "agent" &&
+                        !candidate.exchange &&
+                        (candidate.attachments ?? []).some((attachment) => attachment.name === name),
+                    )
+                  );
+                };
                 const loadImageFile = (file: MessageImageFile) =>
-                  turnAttachmentsNamed(decodedPath(file.path)).length > 0
+                  turnAttachmentsNamed(decodedPath(file.path)).length > 0 || attachedElsewhereInTurn(file.path)
                     ? Promise.resolve(null)
                     : (messageImageFiles?.load(file, imageScope()) ?? Promise.resolve(null));
                 const writtenFile = (asWritten: string | undefined, path: string) => {

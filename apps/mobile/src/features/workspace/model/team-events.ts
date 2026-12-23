@@ -167,8 +167,15 @@ export function syncEventQueries(
   if (event.type === "library-folders-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.serverLibraryFolders(scope, serverId) });
   }
-  if (event.type === "dashboard-changed") {
+  if (event.type === "dashboard-changed" || event.type === "agent-access-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.serverDashboard(scope, serverId) });
+  }
+  if (
+    event.type === "dashboard-pages-changed" ||
+    event.type === "routines-changed" ||
+    event.type === "agent-access-changed"
+  ) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.serverDashboardPages(scope, serverId) });
   }
   if (event.type === "custom-widgets-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.customWidgets(scope, serverId) });
