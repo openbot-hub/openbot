@@ -61,6 +61,7 @@ const QUESTION_SHOWN =
   "document.querySelector('.dynamic-island-surface-question-badge, .dynamic-island-surface-question-panel') !== null";
 const SCROLL_QUESTION_DOWN =
   "document.querySelector('.dynamic-island-surface-question-text > [data-edge=\"end\"][data-visible] button')";
+const ANSWER_ERROR_SHOWN = "document.querySelector('.dynamic-island-surface-question-panel [role=alert]') !== null";
 const QUESTION_END_VISIBLE = `(() => {
   const view = document.querySelector('.dynamic-island-surface-question-text > section');
   const text = view.querySelector('p').firstChild;
@@ -115,26 +116,8 @@ const QUESTION_TEXT = [
   "Then wait a moment, because the page needs some time to save the record and to show it in the list.",
   `Paste this text in the value field: ${QUESTION_END}`,
 ].join(" ");
-const QUESTION: DynamicIslandPresentation = {
-  serverId: "local",
-  mode: "question",
-  remainingCount: 0,
-  item: {
-    requestId: "request-2",
-    agent: AGENT,
-    title: "Next step",
-    detail: QUESTION_TEXT,
-    questions: [
-      {
-        id: "step",
-        header: "Next step",
-        question: QUESTION_TEXT,
-        isSecret: false,
-        options: ["Done", "I need help", "Skip this step"].map((label) => ({ label, description: label })),
-      },
-    ],
-  },
-};
+const QUESTION = longQuestion("request-2", ["Done", "I need help", "Skip this step"]);
+const REFUSED_QUESTION = longQuestion("refused-request", ["Done", "I need help"]);
 const WORKING: DynamicIslandPresentation = {
   serverId: "local",
   mode: "working",
@@ -319,12 +302,30 @@ try {
   steps.push({ step: "a long question scrolls to its end and takes the answer" });
 
   await leave(app, desktop);
-  await checkOtherWorkspace(session, desktop, island.xid, "07-workspace-2");
+  await app.publish(REFUSED_QUESTION);
+  await until(async () => await app.eval("island", QUESTION_SHOWN, decodeBoolean), "the second question");
+  await hoverOpen(app, desktop, island);
+  const refused = centreOf(await screenBoxOf(app, island, optionByText("Done"), "the Done option"));
+  desktop.move(refused.x, refused.y);
+  await settle(app);
+  desktop.click();
+  await until(async () => await app.eval("island", ANSWER_ERROR_SHOWN, decodeBoolean), "the answer error");
+  await settle(app);
+  screenshot(session, "07-question-error");
+  const openChat = await screenBoxOf(app, island, buttonByText("Answer in OpenBot"), "the Answer in OpenBot button");
+  assert.ok(
+    openChat.y + openChat.height <= island.bounds.y + island.bounds.height,
+    `the buttons stay in the window after a failed answer (${openChat.y + openChat.height})`,
+  );
+  steps.push({ step: "a failed answer keeps the buttons in the window", detail: openChat });
+
+  await leave(app, desktop);
+  await checkOtherWorkspace(session, desktop, island.xid, "08-workspace-2");
   steps.push({ step: "all workspaces" });
 
   await app.publish(WORKING);
   await sleep(2_000);
-  screenshot(session, "08-working");
+  screenshot(session, "09-working");
   cpu.working = await cpuOf(island.mainPid, IDLE_SECONDS);
   await app.publish(IDLE);
   await until(
@@ -340,7 +341,7 @@ try {
   assert.ok(greetingColorPixels > 100, `the greeting emoji has colors (${greetingColorPixels} pixels)`);
   steps.push({ step: "greeting emoji in color", detail: { pixels: greetingColorPixels } });
   await settle(app);
-  screenshot(session, "09-idle");
+  screenshot(session, "10-idle");
   await settle(app);
   await app.eval(
     "island",
@@ -386,7 +387,7 @@ try {
     drawnPixels <= Math.ceil(SCALE) ** 2,
     `the hidden idle island draws at most one point (${drawnPixels} pixels)`,
   );
-  screenshot(session, "10-idle-hidden");
+  screenshot(session, "11-idle-hidden");
   steps.push({ step: "hidden idle island keeps a drawing shape", detail: hidden });
 
   stats = await app.stats();
@@ -484,6 +485,29 @@ async function settle(app: App): Promise<void> {
   await app.eval("island", TWO_FRAMES, () => undefined);
   await until(async () => await app.eval("island", MOTION_DONE, decodeBoolean), "the end of the island motion");
   await app.eval("island", TWO_FRAMES, () => undefined);
+}
+
+function longQuestion(requestId: string, labels: string[]): DynamicIslandPresentation {
+  return {
+    serverId: "local",
+    mode: "question",
+    remainingCount: 0,
+    item: {
+      requestId,
+      agent: AGENT,
+      title: "Next step",
+      detail: QUESTION_TEXT,
+      questions: [
+        {
+          id: "step",
+          header: "Next step",
+          question: QUESTION_TEXT,
+          isSecret: false,
+          options: labels.map((label) => ({ label, description: label })),
+        },
+      ],
+    },
+  };
 }
 
 function optionByText(text: string): string {
