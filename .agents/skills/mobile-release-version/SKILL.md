@@ -31,7 +31,9 @@ since the last `mobile-build/*` tags (`bun run mobile:ota:check`), tell the user
 2. Work in a clean worktree. `git fetch origin main --tags`. Run `bun install --frozen-lockfile`.
 3. Find the version of `main` (`apps/mobile/app.json`) and compute the next version. When the user
    gave a version, it must be the result of one increment. When it is not, stop and ask.
-4. `gh run list --workflow release-mobile.yml --limit 3`. When a release runs, stop and ask.
+4. List the last runs of each of `release-mobile.yml`, `release-ios.yml` and `release-android.yml`
+   (`gh run list --workflow <file> --limit 3`). The last two start the same pipeline. When a release
+   runs or waits, stop and ask.
 
 ## Step 1 — wait for the pull requests
 
@@ -54,7 +56,7 @@ When all are merged, `git fetch origin main` and confirm that `origin/main` cont
 3. Run `bun run mobile:release:patch` (or `minor`, `major`). When it says that an older version is
    still in review on both stores, stop and ask: the user must mark it as available or as skipped.
 4. Read the new section in `apps/mobile/CHANGELOG.md`. Correct wrong or duplicate notes.
-5. Check it before you push: `bun run mobile:release:check version --platform all`.
+5. Check it before you push: `bun run mobile:release:check version --platform <all, ios or android>`.
 6. Commit, push, open the PR, and take it through gates 2 to 5 of the `ship` skill. The title is
    `release: prepare the mobile app v<version>`.
 7. Wait until the merge commit is on `origin/main`.
@@ -62,8 +64,10 @@ When all are merged, `git fetch origin main` and confirm that `origin/main` cont
 ## Step 3 — run the pipeline
 
 ```bash
-gh workflow run release-mobile.yml --ref main -f platform=both -f expect_version=<version>
+gh workflow run release-mobile.yml --ref main -f platform=<both, ios or android> -f expect_version=<version>
 ```
+
+Use `both` only when the user did not name one platform.
 
 The workflow file `.github/workflows/release-mobile.yml` is one graph:
 
@@ -72,7 +76,7 @@ The workflow file `.github/workflows/release-mobile.yml` is one graph:
 | Prechecks | version, source, core flows, bundles, Google Play, App Store Connect | Nothing was built and no build number was used |
 | Builds | iOS, Android, Wear OS | The native compile failed |
 | Uploads | TestFlight, Google Play, Wear OS | The signed builds are saved, so a re-run does not build again |
-| Store check | On TestFlight, On Google Play | The store did not finish the processing |
+| Store check | On TestFlight, On Google Play, On Wear OS | The store did not finish the processing |
 
 Find the run ID, and give the user the link. Watch the run in the background
 (`gh run watch <run-id> --exit-status --interval 60`). Do other work or end the turn during the wait.
@@ -105,12 +109,13 @@ Do not remove the worktree of a fix before its PR is merged.
 
 ## Step 5 — notify the user
 
-The user wants one message when both platforms are ready. The jobs **On TestFlight** and **On Google
-Play** must both be green: an accepted upload is not enough.
+The user wants one message when each selected platform is ready. The store check job of each one must
+be green (**On TestFlight**, and **On Google Play** with **On Wear OS**): an accepted upload is not
+enough.
 
 Send it with the push notification tool when one exists, and write it as the last message:
 
-- the version, and the build number of each platform;
+- the version, and the build number of each platform. Say when Wear OS failed or was not built;
 - the run link and the time that it took;
 - the fix PRs of this release;
 - **Test the app by hand.** The pipeline does not start it. Check sign-in with an email code and with a
@@ -118,4 +123,4 @@ Send it with the push notification tool when one exists, and write it as the las
 - the next steps after that test, which the user does: submit the build for review in App Store Connect, promote it in
   Play Console, then `bun run mobile:release` (3) when a store makes it available.
 
-When only one platform is ready and the other needs the user, say so at once. Do not wait for both.
+When one selected platform is ready and another needs the user, say so at once. Do not wait for both.

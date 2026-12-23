@@ -23,6 +23,7 @@ const MOBILE = join(ROOT, "apps/mobile");
 const WIDGETS = join(ROOT, "node_modules/expo-widgets/scripts");
 const STORE_TIMEOUT_MS = 45 * 60_000;
 const STORE_INTERVAL_MS = 30_000;
+const WEAR_VERSION_CODE_BASE = 100_000_000;
 const COMMAND_BUFFER = 256 * 1024 * 1024;
 const PLAY_TRACKS = {
   internal: { phone: ["internal", "qa"], wear: ["wear:internal", "wear:qa"] },
@@ -154,9 +155,10 @@ async function checkBundles(): Promise<string[]> {
 async function storeState(store: MobileStore, version: string, build: string, appId: string): Promise<string> {
   if (store === "ios") return (await testFlightState(appId, version, build)) ?? "NOT_LISTED";
   const tracks = await playTracks();
-  const release = playTrack("phone")
+  const versionCode = options.wear ? String(WEAR_VERSION_CODE_BASE + Number(build)) : build;
+  const release = playTrack(options.wear ? "wear" : "phone")
     .flatMap((name) => tracks.get(name) ?? [])
-    .find(({ versionCodes }) => versionCodes.includes(build));
+    .find(({ versionCodes }) => versionCodes.includes(versionCode));
   return release?.status ?? "NOT_LISTED";
 }
 
@@ -167,6 +169,7 @@ async function waitForStore(): Promise<string[]> {
     throw new Error("Give --platform ios or android, and --build with the build number.");
   }
   const version = appVersion();
+  const name = options.wear ? "Wear OS" : MOBILE_STORE_NAMES[store];
   const appId = store === "ios" ? await appleAppId() : "";
   const deadline = Date.now() + STORE_TIMEOUT_MS;
   let state = "";
@@ -178,18 +181,18 @@ async function waitForStore(): Promise<string[]> {
         throw error;
       state = error instanceof Error ? error.message : String(error);
     }
-    process.stdout.write(`${new Date().toISOString()} ${MOBILE_STORE_NAMES[store]} build ${build}: ${state}\n`);
+    process.stdout.write(`${new Date().toISOString()} ${name} build ${build}: ${state}\n`);
     if (state === "VALID" || state === "completed" || state === "draft") {
       const place = store === "ios" ? "TestFlight" : `Google Play (${options.track}, ${state})`;
-      report(`OpenBot ${version} build ${build} is on ${place}.`);
+      report(`OpenBot ${version} for ${name}, build ${build}, is on ${place}.`);
       return [];
     }
     if (state === "INVALID" || state === "FAILED" || state === "halted") {
-      return [`${MOBILE_STORE_NAMES[store]} refused build ${build}: ${state}.`];
+      return [`${name} refused build ${build}: ${state}.`];
     }
     await new Promise((done) => setTimeout(done, STORE_INTERVAL_MS));
   }
-  return [`${MOBILE_STORE_NAMES[store]} build ${build} is not ready after 45 minutes. Last state: ${state}.`];
+  return [`${name} build ${build} is not ready after 45 minutes. Last state: ${state}.`];
 }
 
 const COMMANDS: Record<string, () => string[] | Promise<string[]>> = {

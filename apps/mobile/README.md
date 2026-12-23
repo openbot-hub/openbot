@@ -816,8 +816,10 @@ bun run mobile:release:build -- -f platform=both -f expect_version=<version>
    is the phone versionCode plus `100000000`, so it must read the number after EAS increments it.
 3. **Uploads.** The signed files are saved for 7 days, so `gh run rerun <run-id> --failed` sends them
    again with no new build.
-4. **Store check.** `On TestFlight` waits until Apple finished the processing, and `On Google Play`
-   until the track has the build. A green run means that testers can get both builds.
+4. **Store check.** `On TestFlight` waits until Apple finished the processing, `On Google Play` until the
+   track has the build, and `On Wear OS` the same for the watch. A green run means that testers can get
+   all builds. Wear OS goes to Google Play after `On Google Play` is green: the two jobs would
+   otherwise open Play edits at the same time.
 
 The builds use a compiler cache (ccache, `.github/actions/mobile-compiler-cache`). It holds C, C++ and
 Objective-C objects only; Swift, Kotlin and JavaScript always compile again. The key is the content of

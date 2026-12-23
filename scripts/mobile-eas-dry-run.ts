@@ -13,6 +13,7 @@ const MOBILE = join(ROOT, "apps/mobile");
 const EAS_JSON = join(MOBILE, "eas.json");
 const EAS_CLI = "eas-cli@24.1.2";
 const COMMAND_BUFFER = 256 * 1024 * 1024;
+const TEAM_PREFIX = /\$\((?:AppIdentifierPrefix|TeamIdentifierPrefix)\)/gu;
 
 function finish(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
   return new Promise((done, reject) => {
@@ -22,7 +23,7 @@ function finish(command: string, args: string[], cwd: string, env: NodeJS.Proces
   });
 }
 
-function missingEntitlements(wanted: DynamicRecord, granted: DynamicRecord): string[] {
+function missingEntitlements(wanted: DynamicRecord, granted: DynamicRecord, prefix: string): string[] {
   return Object.entries(wanted).flatMap(([key, value]) => {
     if (value === false) return [];
     const allowed = granted[key];
@@ -31,6 +32,7 @@ function missingEntitlements(wanted: DynamicRecord, granted: DynamicRecord): str
     const patterns = allowed.filter(isString);
     return value
       .filter(isString)
+      .map((entry) => entry.replace(TEAM_PREFIX, `${prefix}.`))
       .filter(
         (entry) =>
           !patterns.some((pattern) =>
@@ -39,6 +41,11 @@ function missingEntitlements(wanted: DynamicRecord, granted: DynamicRecord): str
       )
       .map((entry) => `${key} ${entry}`);
   });
+}
+
+interface SigningProfile {
+  entitlements: DynamicRecord;
+  prefix: string;
 }
 
 async function plistJson(path: string, key?: string): Promise<DynamicRecord> {
@@ -61,12 +68,17 @@ async function targetEntitlements(project: string, target: string): Promise<Dyna
   return plistJson(resolve(settings.SRCROOT, file));
 }
 
-async function profileEntitlements(target: string, profile: string, directory: string): Promise<DynamicRecord> {
+async function signingProfile(target: string, profile: string, directory: string): Promise<SigningProfile> {
   const signed = join(directory, `${target}.mobileprovision`);
   const plain = join(directory, `${target}.plist`);
   await writeFile(signed, Buffer.from(profile, "base64"));
   writeFileSync(plain, (await run("security", ["cms", "-D", "-i", signed])).stdout);
-  return plistJson(plain, "Entitlements");
+  const prefix = (await run("plutil", ["-extract", "ApplicationIdentifierPrefix.0", "raw", "-o", "-", plain])).stdout;
+  return { entitlements: await plistJson(plain, "Entitlements"), prefix: prefix.trim() };
+}
+
+function isIosBuild(input: unknown): boolean {
+  return isDynamicRecord(input) && isDynamicRecord(input.job) && input.job.platform === "ios";
 }
 
 function iosCredentials(input: unknown): [string, string][] {
@@ -87,10 +99,8 @@ async function checkSigning(input: unknown, project: string): Promise<string[]> 
   try {
     const problems: string[] = [];
     for (const [target, profile] of targets) {
-      const missing = missingEntitlements(
-        await targetEntitlements(project, target),
-        await profileEntitlements(target, profile, directory),
-      );
+      const { entitlements, prefix } = await signingProfile(target, profile, directory);
+      const missing = missingEntitlements(await targetEntitlements(project, target), entitlements, prefix);
       process.stdout.write(`Signing of ${target}: ${missing.length === 0 ? "ready" : missing.join(", ")}\n`);
       problems.push(
         ...missing.map(
@@ -118,8 +128,9 @@ async function asBuildPlugin(encodedInput: string): Promise<number> {
       EAS_LOCAL_BUILD_WORKINGDIR: workingdir,
     });
     if (code !== 0) return code;
+    if (!isIosBuild(input)) return 0;
     const project = join(workingdir, "build/apps/mobile/ios/OpenBot.xcodeproj");
-    if (!existsSync(project)) return 0;
+    if (!existsSync(project)) throw new Error(`The dry run made no iOS project at ${project}.`);
     const problems = await checkSigning(input, project);
     for (const problem of problems) process.stdout.write(`::error::${problem}\n`);
     return problems.length > 0 ? 1 : 0;

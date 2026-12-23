@@ -79,6 +79,7 @@ permissions: {}
 concurrency:
   group: release-mobile
   cancel-in-progress: false
+  queue: max
 
 jobs:
   version:
@@ -636,8 +637,8 @@ jobs:
 
   upload-wear:
     name: Send Wear OS to Google Play
-    needs: [build-wear, upload-android]
-    if: ${{ !cancelled() && !failure() && inputs.upload && needs.build-wear.result == 'success' && needs.upload-android.result == 'success' }}
+    needs: [build-wear, on-google-play]
+    if: ${{ !cancelled() && !failure() && inputs.upload && needs.build-wear.result == 'success' && needs.on-google-play.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: release-android
@@ -733,10 +734,37 @@ jobs:
           TRACK: ${{ inputs.track }}
         run: bun scripts/mobile-release-check.ts wait --platform android --build "$BUILD" --track "$TRACK"
 
+  on-wear-os:
+    name: On Wear OS
+    needs: [build-android, upload-wear]
+    if: ${{ !cancelled() && needs.upload-wear.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release-android
+    permissions:
+      contents: read
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ignore-scripts
+
+      - name: Wait until Google Play has the Wear OS build
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+          BUILD: ${{ needs.build-android.outputs.build }}
+          TRACK: ${{ inputs.track }}
+        run: bun scripts/mobile-release-check.ts wait --platform android --build "$BUILD" --track "$TRACK" --wear
+
   record-ios:
     name: Record the iOS build
-    needs: build-ios
-    if: ${{ !cancelled() && needs.build-ios.result == 'success' }}
+    needs: [build-ios, upload-ios]
+    if: ${{ !cancelled() && needs.upload-ios.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
