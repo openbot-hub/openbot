@@ -34,6 +34,12 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  AGENTS_SYNC_COLLECTION,
+  HIDDEN_AGENTS_SYNC_COLLECTION,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION,
+  SIDEBAR_PINS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import { redactText } from "@openbot/logging";
 import {
@@ -128,6 +134,18 @@ const SELECTED_SERVER_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
   "sidebar-layout-changed",
   "hidden-agents-changed",
 ]);
+const SIDEBAR_LIST_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "agents-changed",
+  "hidden-agents-changed",
+  "sidebar-layout-changed",
+  "sidebar-pins-changed",
+]);
+const SIDEBAR_LIST_COLLECTIONS: ReadonlySet<string> = new Set([
+  AGENTS_SYNC_COLLECTION.name,
+  HIDDEN_AGENTS_SYNC_COLLECTION.name,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION.name,
+  SIDEBAR_PINS_SYNC_COLLECTION.name,
+]);
 const WORKFLOW_NOTICE_LENGTH = 200;
 const CHANNEL_READ_GAP_MS = 250;
 
@@ -177,6 +195,27 @@ export function createRendererForwarders({
     return selected === null || selected === serverId;
   }
 
+  const missedSends = new WeakMap<BrowserWindow, Map<string, () => boolean>>();
+
+  function sendNewestAfterLoad(window: BrowserWindow, key: string, send: () => boolean): void {
+    if (send()) {
+      missedSends.get(window)?.delete(key);
+      return;
+    }
+    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
+    const waiting = missedSends.get(window);
+    if (waiting) {
+      waiting.set(key, send);
+      return;
+    }
+    const missed = new Map([[key, send]]);
+    missedSends.set(window, missed);
+    window.webContents.once("did-stop-loading", () => {
+      missedSends.delete(window);
+      for (const [missedKey, missedSend] of missed) sendNewestAfterLoad(window, missedKey, missedSend);
+    });
+  }
+
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
     if (serverId === LOCAL_SERVER_ID) getHostAnalytics()?.handleAgentEvent(event);
     const window = getMainWindow();
@@ -185,7 +224,9 @@ export function createRendererForwarders({
     const agentId = conversationAgentId(event);
     for (const target of appWindows()) {
       if (windowShowsConversation(target, serverId, agentId) && windowShowsServerEvent(target, serverId, event)) {
-        sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+        const send = () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+        if (SIDEBAR_LIST_EVENTS.has(event.type)) sendNewestAfterLoad(target, `${serverId}\n${event.type}`, send);
+        else send();
       }
     }
     if (event.type === "browser-changed" && serverId !== LOCAL_SERVER_ID) {
@@ -715,26 +756,9 @@ export function createRendererForwarders({
     }
   }
 
-  const missedUpdateStatuses = new WeakMap<BrowserWindow, UpdateStatus>();
-
-  function sendUpdateStatus(window: BrowserWindow, status: UpdateStatus): void {
-    if (sendToRenderer(window, IPC_ENDPOINTS.update.event, status)) {
-      missedUpdateStatuses.delete(window);
-      return;
-    }
-    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
-    const waiting = missedUpdateStatuses.has(window);
-    missedUpdateStatuses.set(window, status);
-    if (waiting) return;
-    window.webContents.once("did-stop-loading", () => {
-      const missed = missedUpdateStatuses.get(window);
-      missedUpdateStatuses.delete(window);
-      if (missed) sendUpdateStatus(window, missed);
-    });
-  }
-
   function forwardUpdateStatus(status: UpdateStatus): void {
-    for (const window of appWindows()) sendUpdateStatus(window, status);
+    for (const window of appWindows())
+      sendNewestAfterLoad(window, "update", () => sendToRenderer(window, IPC_ENDPOINTS.update.event, status));
   }
 
   function forwardComputerUseState(state: import("@openbot/contracts/ipc").ComputerUseState): void {
@@ -826,7 +850,11 @@ export function createRendererForwarders({
   }
 
   function forwardSyncChanged(serverId: string, name: string): void {
-    for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+    for (const target of appWindows()) {
+      const send = () => sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+      if (SIDEBAR_LIST_COLLECTIONS.has(name)) sendNewestAfterLoad(target, `${serverId}\nsync:${name}`, send);
+      else send();
+    }
   }
 
   function forwardTeamPresence(
