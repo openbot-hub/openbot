@@ -39,6 +39,8 @@ export function GamePlayPanel(props: {
   onTesting?: (testing: boolean) => void;
   onGameFound?: (found: boolean) => void;
   onPlaying?: (revision: string) => void;
+  playRequested?: boolean;
+  onPlayRequested?: () => void;
   canSend: boolean;
   onAsk: (request: string) => void;
   onBuild: (() => void) | undefined;
@@ -272,6 +274,14 @@ export function GamePlayPanel(props: {
     if (problem()) return problem() === "broken" ? "failed" : "blocked";
     return entries() ? "empty" : "loading";
   });
+  createEffect(
+    () => (props.playRequested && phase() !== "loading" ? phase() : undefined),
+    (reached) => {
+      if (!reached) return;
+      props.onPlayRequested?.();
+      if (reached === "ready" || reached === "window" || reached === "windowUpdated") void playNow();
+    },
+  );
   const canAsk = () => !props.working && props.canSend;
   const ask = (request: string) => {
     if (canAsk()) props.onAsk(request);

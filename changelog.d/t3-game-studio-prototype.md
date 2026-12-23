@@ -23,6 +23,9 @@
 - A game can have about 16 MB of pictures, sounds and 3D models. A game that you share can have about 6 MB.
 - An owner or admin can turn App Studio off for a server in Server Settings. Games stay saved. App Studio is experimental and shows this in its tab.
 - Your open games sit in tabs at the top of the page. Select **+** to start a new game. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your games.
+- The Library shows your games in their own group. Select **Play** to open a game at once.
+- **Storage** in Server Settings shows the size of each game with its saved versions. On your computer, **Clean up** can also remove the game tools. Your games stay, and OpenBot gets the tools again when you need them.
+- Games do not show as agents in chat lists on a phone or a watch.
 - Rename or delete a game from **⋯**, or from the menu of its tab. Delete removes the game, its chat and all its versions.
 - App Studio remembers your open tabs for each account and server on this device.
 - Each game keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.

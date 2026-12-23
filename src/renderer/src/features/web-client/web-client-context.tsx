@@ -2568,17 +2568,20 @@ export function createWebWorkspace(
       void runtime.dispose({ sessionsEnded: props.accountSessionEnded?.() ?? false }).catch(() => undefined);
     };
   });
+  const listAgentsAndGames = async (fromHost?: boolean) => {
+    const agents = await runtime.listAgents(fromHost);
+    const loaded = avatars();
+    return agents.map((agent) => withShownPicture(agent, loaded));
+  };
   return {
     state,
     stepLines,
     extensionSignInNotices,
     hostViews,
     shownAgents,
-    listShownAgents: async (fromHost?: boolean) => {
-      const agents = await runtime.listAgents(fromHost);
-      const loaded = avatars();
-      return agents.filter((agent) => !isStudioProject(agent)).map((agent) => withShownPicture(agent, loaded));
-    },
+    listAgentsAndGames,
+    listShownAgents: async (fromHost?: boolean) =>
+      (await listAgentsAndGames(fromHost)).filter((agent) => !isStudioProject(agent)),
     profiles,
     rememberStudioProject(project: ClientAgentSummary) {
       if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;

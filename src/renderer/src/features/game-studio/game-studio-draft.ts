@@ -24,6 +24,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       chatSizes: Record<string, StudioChatSize>;
       typed: string;
       starter: string;
+      playId: string | null;
       model: StudioModelChoice | undefined;
       sending: boolean;
     }
@@ -34,6 +35,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     chatSizes: {},
     typed: "",
     starter: "",
+    playId: null,
     model: undefined,
     sending: false,
   });
@@ -53,6 +55,19 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       if (!draft.tabs.length && id && keepsIdea) draft.tabs.push(null);
       if (!draft.tabs.includes(id)) draft.tabs.push(id);
       draft.projectId = id;
+      draft.playId = null;
+    });
+  }
+  function playProject(id: string) {
+    openGame(id);
+    setState((draft) => {
+      delete draft.hiddenPreviews[id];
+      draft.playId = id;
+    });
+  }
+  function finishPlayRequest() {
+    setState((draft) => {
+      draft.playId = null;
     });
   }
   function openGame(id: string) {
@@ -170,6 +185,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
     finish,
     selectProject,
     openGame,
+    playProject,
+    finishPlayRequest,
     closeTabs,
     forgetProject,
     moveTab,

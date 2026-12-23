@@ -2493,6 +2493,8 @@ export const IPC_ENDPOINTS = {
     ),
     getRemovableRuntimes: request<undefined, RemovableRuntimes>()("storage:get-removable-runtimes"),
     removeRemovableRuntimes: request<undefined, RemovableRuntimes>()("storage:remove-removable-runtimes"),
+    getGameEngineBytes: request<undefined, number>()("storage:get-game-engine-bytes"),
+    removeGameEngine: request<undefined, number>()("storage:remove-game-engine"),
   },
   agentImport: {
     choose: scopedQuery<AgentImportPreview | null, "required">()("agent-import:choose"),

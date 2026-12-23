@@ -2347,7 +2347,8 @@ Network traffic can also occur when:
   from `github.com/godotengine/godot`, which sends the files from
   `release-assets.githubusercontent.com`. It does this once for each engine version. The first
   **Save to my computer** downloads one more part. The requests contain no account, agent, game or
-  conversation data. The engine stays in `game-engine` in the OpenBot data folder. OpenBot builds the
+  conversation data. The engine stays in `game-engine` in the OpenBot data folder until
+  you remove it in **Storage** > **Clean up**. OpenBot builds the
   game on the computer and does not send it to Godot or GitHub;
 - a user selects **Share with friends** and **Make a link** or **Update** for a game in App Studio. OpenBot sends
   the finished game page to the account service, which publishes it as a hosted site on

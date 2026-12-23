@@ -55,6 +55,7 @@ import {
   decodeDashboardRefreshResult,
   decodeDashboardSnapshot,
   decodeFoundWorkspacePath,
+  decodeGameEngineBytes,
   decodeHermesImportPreview,
   decodeHermesImportResult,
   decodeHostAgentLimit,
@@ -2086,6 +2087,8 @@ const openbotApi: OpenBotDesktopApi = {
     changeDashboardPages: decodeDashboardPageList,
     getRemovableRuntimes: decodeRemovableRuntimes,
     removeRemovableRuntimes: decodeRemovableRuntimes,
+    getGameEngineBytes: decodeGameEngineBytes,
+    removeGameEngine: decodeGameEngineBytes,
   }),
   remoteDesktop: bridgeGroup(IPC_ENDPOINTS.remoteDesktop, {
     checkSetup: decodeRemoteDesktopSetupFromMain,

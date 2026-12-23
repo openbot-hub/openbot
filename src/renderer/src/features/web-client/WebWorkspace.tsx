@@ -1771,6 +1771,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }
     return true;
   }
+  function playGameAction(): ((agentId: string) => void) | undefined {
+    const hostId = gameStudioHost();
+    if (!hostId || !gameStudioAllowed()) return undefined;
+    return (agentId) => {
+      gameStudioDraft().playProject(agentId);
+      void openHostPage(hostId, "game-studio", null);
+    };
+  }
   function gameStudioRailAction(): ((button: HTMLElement) => void) | undefined {
     if (!gameStudioAllowed()) return undefined;
     return (button) => {
@@ -2109,7 +2117,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onOpenStorage: (serverId) => void openServerSettings(serverId, null, "storage"),
   });
   const storageCalls: FilesPort = {
-    agent: { listAgents: () => workspace.listShownAgents() },
+    agent: { listAgents: () => workspace.listAgentsAndGames() },
     hostAdmin: machineCalls.hostAdmin,
     onLibraryFoldersChanged: (_serverId, listener) =>
       workspace.onHostEvent((event) => {
@@ -4230,6 +4238,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 onOpenUrl={(url) => void openWebLink(url)}
                                 mediaSource={runtime.attachmentMedia}
                                 opensFiles={false}
+                                onPlayGame={playGameAction()}
                               />
                             </Loading>
                           )}

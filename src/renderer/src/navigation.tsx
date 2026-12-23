@@ -76,6 +76,11 @@ const Navigation = createSimpleContext({
       return openAgent(agentId);
     }
 
+    function playGame(agentId: string): void {
+      gameStudioDraft().playProject(agentId);
+      windowPage.openGameStudio(null);
+    }
+
     function openAgent(agentId: string, tabId?: string): boolean {
       if (studioProjects().some((project) => project.id === agentId)) {
         if (!platform.secondaryWindow && gameStudioAvailable()) {
@@ -287,6 +292,7 @@ const Navigation = createSimpleContext({
 
     return {
       selectAgent,
+      playGame,
       openCreatedAgent,
       selectDirectMember,
       openAgentMessage,

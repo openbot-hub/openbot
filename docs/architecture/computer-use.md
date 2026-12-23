@@ -371,7 +371,8 @@ a 2D game is one `index.html`, and a 3D game uses Three.js (see
 release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
 checksum. The templates are one 1.3 GB archive, so it requests only the byte range of the part that
 it needs. The download starts in the background with the first turn of a game. A stopped download
-keeps its partial file and continues from the same byte. To change the engine version, update the
+keeps its partial file and continues from the same byte. Storage > Clean up removes the engine, and
+the next game downloads it again. To change the engine version, update the
 addresses, offsets and checksums in `game-engine-files.ts`.
 
 `GameBuilder` (`src/main/game-builder.ts`) copies the project to a temporary folder, runs the engine

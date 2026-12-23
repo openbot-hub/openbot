@@ -13,6 +13,7 @@ import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import { HELD_TARGET_WAITS_MS, isHeldTargetError } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
+import { measureTree } from "../backend/storage-usage";
 import {
   GAME_APP_TEMPLATES,
   GAME_EDITORS,
@@ -66,6 +67,7 @@ const { io: engineIO, rewrap: toEngineFailure } = causeHelpers(GameEngineFailed)
 
 export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   readonly target: GameEngineTarget;
+  readonly #directory: string;
   readonly #root: string;
   readonly #fetch: Fetch;
   readonly #retryWaits: readonly number[];
@@ -80,6 +82,7 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   constructor(options: GameEngineOptions) {
     super();
     this.target = options.target;
+    this.#directory = options.directory;
     this.#root = join(options.directory, GAME_ENGINE_VERSION);
     this.#retryWaits = options.retryWaits ?? RETRY_WAITS_MS;
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
@@ -132,6 +135,20 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
       },
     );
     for (const part of parts) yield* part;
+  }).bind(this);
+
+  #busy(): boolean {
+    return this.#running.size > 0 || this.#building.size > 0;
+  }
+
+  readonly size = Effect.fn("GameEngine.size")(function* (this: GameEngine) {
+    if (this.#busy()) return 0;
+    return (yield* measureTree(this.#directory).pipe(toEngineFailure)).bytes;
+  }).bind(this);
+
+  readonly remove = Effect.fn("GameEngine.remove")(function* (this: GameEngine) {
+    if (!this.#busy()) yield* engineIO(() => rm(this.#directory, { recursive: true, force: true }));
+    return yield* this.size();
   }).bind(this);
 
   readonly dispose = Effect.fn("GameEngine.dispose")(function* (this: GameEngine) {
@@ -217,9 +234,8 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
     await mkdir(this.#root, { recursive: true });
     if (this.#cleaned) return;
     this.#cleaned = true;
-    const versions = join(this.#root, "..");
-    for (const name of await readdir(versions))
-      if (name !== GAME_ENGINE_VERSION) await rm(join(versions, name), { recursive: true, force: true });
+    for (const name of await readdir(this.#directory))
+      if (name !== GAME_ENGINE_VERSION) await rm(join(this.#directory, name), { recursive: true, force: true });
     for (const name of await readdir(this.#root))
       if (name.startsWith(STAGING)) await rm(join(this.#root, name), { recursive: true, force: true });
   }

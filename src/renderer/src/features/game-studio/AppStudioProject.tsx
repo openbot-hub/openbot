@@ -310,6 +310,8 @@ export function AppStudioProject(
               started={messages.started()}
               onTesting={setTesting}
               onGameFound={props.onGameFound}
+              playRequested={props.active && draft.state.playId === id}
+              onPlayRequested={draft.finishPlayRequest}
               canSend={canSend()}
               onAsk={(request) => void ask(request)}
               onBuild={buildAction()}

@@ -13,7 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { emailLinkWebOrigin } from "@openbot/contracts/email-links";
-import type { GameEngineStatus } from "@openbot/contracts/game-studio";
+import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import type {
@@ -2804,11 +2804,17 @@ export async function createApplicationServices({
         join(userData, "logs", "main"),
       ],
       runtimes: providerRuntimesRoot,
+      gameEngine: join(userData, "game-engine"),
       data: userData,
     },
     database: () => store.database.connection,
     mailbox,
-    agents: () => service.listAgents(),
+    agents: () =>
+      service.listAgents().map((agent) => ({
+        id: agent.id,
+        workspacePath: agent.workspacePath,
+        historyPath: isStudioProject(agent) ? store.studioHistory.folder(agent.id) : undefined,
+      })),
     channelFiles: (channelId: string) =>
       service.channels.store.exists(channelId)
         ? service.channels.store.messages(channelId).flatMap((entry) =>

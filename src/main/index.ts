@@ -1318,6 +1318,7 @@ function registerIpcHandlers({
       dashboardPages: dashboardPagesService,
       machine: machineAlerts,
       providerRuntimes,
+      gameEngine: gameStudio.engine,
       mailbox,
       remoteServers,
       getMainWindow: getDialogParent,

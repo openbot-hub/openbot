@@ -1324,7 +1324,17 @@ async function check(story: (typeof stories)[number] | "problems" | "files" | "s
     throw error;
   }
 }
+async function warmStorybook() {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(90_000);
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--saved-projects&viewMode=story`, {
+    waitUntil: "commit",
+  });
+  await page.locator(".studio-page").waitFor();
+  await page.close();
+}
 try {
+  await warmStorybook();
   const results = await Promise.allSettled(
     [...stories, "problems" as const, "files" as const, "share" as const]
       .filter((part) => !only || part === only)

@@ -99,6 +99,10 @@ export class StudioHistory {
     private readonly coAuthor: () => boolean,
   ) {}
 
+  folder(id: string): string {
+    return join(this.root, `${id}.git`);
+  }
+
   #queue(id: string) {
     let queue = this.#queues.get(id);
     if (!queue) {
@@ -119,7 +123,7 @@ export class StudioHistory {
       return;
     return {
       workspace: agent.workspacePath,
-      gitdir: join(this.root, `${id}.git`),
+      gitdir: this.folder(id),
       excludedFolders: agent.excludedFolders ?? [],
       trailer: this.coAuthor() ? OPENBOT_COMMIT_TRAILER : "",
     };
@@ -240,7 +244,7 @@ export class StudioHistory {
           if (isMissingFileError(cause)) return undefined;
           throw cause;
         });
-        if (root?.isDirectory()) await rm(join(this.root, `${id}.git`), { recursive: true, force: true });
+        if (root?.isDirectory()) await rm(this.folder(id), { recursive: true, force: true });
         this.#queues.delete(id);
       }),
     );

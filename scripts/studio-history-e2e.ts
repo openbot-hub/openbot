@@ -14,6 +14,9 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { OPENBOT_TOOL_DEFINITIONS } from "../src/backend/openbot-tools";
+import { StorageUsageScanner } from "../src/backend/storage-usage";
+import { GameEngine } from "../src/main/game-engine";
+import { gameEngineTarget } from "../src/main/game-engine-files";
 import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/studio-history-e2e");
@@ -479,6 +482,58 @@ try {
   assert.equal(undone.kind, "restored");
   assert.equal(await readFile(join(secondGame.workspacePath, "levels/one.json"), "utf8"), "Second version");
   checks.push("Restore and Undo bring back all the files of a game, not only its page");
+
+  const tools = join(root, "game-engine");
+  await mkdir(join(tools, "old"), { recursive: true });
+  await writeFile(join(tools, "old", "engine.bin"), Buffer.alloc(300_000, 1));
+  const target = gameEngineTarget("darwin", "arm64");
+  assert.ok(target);
+  const engine = new GameEngine({ directory: tools, target });
+  const usage = async (withHistory: boolean) => {
+    const scanner = new StorageUsageScanner({
+      roots: {
+        database: database.path,
+        downloads: home,
+        caches: [],
+        logs: [],
+        runtimes: null,
+        gameEngine: tools,
+        data,
+      },
+      database: () => database.connection,
+      mailbox: { listStoredFiles: () => [], deleteStoredFile: () => Effect.void },
+      agents: () =>
+        [secondGame, ordinary].map((agent) => ({
+          id: agent.id,
+          workspacePath: agent.workspacePath,
+          historyPath: withHistory && agent === secondGame ? store.studioHistory.folder(agent.id) : undefined,
+        })),
+    });
+    const { usage: result } = await runCauseEffect(scanner.scan({ scope: "host" }));
+    const part = (category: string) => result.breakdown.find((row) => row.category === category)?.bytes ?? 0;
+    const row = (agent: AgentSummary) => {
+      const found = result.agents.find((item) => item.agentId === agent.id);
+      assert.ok(found);
+      return found.bytes;
+    };
+    return { workspaces: part("workspaces"), runtimes: part("runtimes"), game: row(secondGame), other: row(ordinary) };
+  };
+  const without = await usage(false);
+  const counted = await usage(true);
+  const versionBytes = counted.game - without.game;
+  assert.ok(versionBytes > 0);
+  assert.equal(counted.workspaces - without.workspaces, versionBytes);
+  assert.equal(counted.other, without.other);
+  const engineBytes = await runCauseEffect(engine.size());
+  assert.ok(engineBytes >= 300_000);
+  assert.equal(counted.runtimes, engineBytes);
+  assert.equal(await runCauseEffect(engine.remove()), 0);
+  assert.equal(existsSync(tools), false);
+  assert.equal((await usage(true)).runtimes, 0);
+  assert.equal(await runCauseEffect(engine.remove()), 0);
+  await runCauseEffect(engine.dispose());
+  assert.ok((await list(secondGame)).length > 0);
+  checks.push("Storage counts the saved versions and the game tools, and removes the tools without a loss of games");
 
   await Promise.all([save(secondGame), runCauseEffect(store.deleteAgent(secondGame.id))]);
   assert.equal(existsSync(history(secondGame)), false);
