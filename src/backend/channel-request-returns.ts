@@ -102,20 +102,22 @@ export class ChannelRequestReturns {
       if (this.#handled.has(key)) return [];
       this.#handled.add(key);
       if (task.state === "paused" && this.#noted.has(task.id)) return [];
-      if (task.state === "failed" && this.#failureReturnedBefore(task)) return [];
       this.#noted.add(task.id);
       const routed = this.#channels.store.message(channelId, task.requestMessageId);
       if (routed && movedToOpenTask(task, routed)) return [];
       const request = this.#handoffRequest(channelId, task);
       const requesterId = request ? channelHandoffSenderAgentId(request) : null;
       if (!request || !requesterId) return [];
+      if (task.state === "failed" && this.#failureReturnedBefore(task, request.id)) return [];
       return [{ key, task, request, requesterId }];
     });
   }
 
-  #failureReturnedBefore(task: ChannelTask): boolean {
-    for (let revision = 0; revision < task.revision; revision += 1)
-      if (this.#mailbox.hasIdempotencyKey(returnKey({ ...task, revision }))) return true;
+  #failureReturnedBefore(task: ChannelTask, requestId: string): boolean {
+    for (let revision = 0; revision < task.revision; revision += 1) {
+      const earlier = this.#mailbox.deliveryForKey(returnKey({ ...task, revision }));
+      if (earlier?.delivery.replyToMessageId === requestId) return true;
+    }
     return false;
   }
 
