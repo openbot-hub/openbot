@@ -1233,8 +1233,9 @@ export class DrainScheduler {
           threadId = yield* this.#threads.ensureThread(agent, client, execution?.threadId).pipe(toDeliveryStartFailed);
         }
       }
+      const routineRun = delivery.sender.kind === "routine" || this.#channels?.runsRoutine(delivery.id) === true;
       const refreshAppTools = (providerThreadId: string) =>
-        ownSession && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
+        routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
       yield* refreshAppTools(threadId);
       const separatesCommand =
         batch.length === 1 &&

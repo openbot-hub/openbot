@@ -2283,6 +2283,14 @@ export class ChannelService {
     this.#publishWaits(channelId);
   }
 
+  runsRoutine(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    const root = task && this.store.task(task.channelId, task.rootTaskId);
+    const request = root && this.store.message(root.channelId, root.requestMessageId);
+    return request ? isRoutineRequest(request) : false;
+  }
+
   queueDeliveryStarted(deliveryId: string): void {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !this.#heldStartTasks.get(assignment.channelId)?.delete(assignment.taskId)) return;
