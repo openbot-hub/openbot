@@ -255,6 +255,10 @@ export function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
 
 export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (!isObject(value)) throw new Error("Invalid agent creation request.");
+  if (value.setupGuide !== undefined && (value.setupGuide !== true || value.name !== "OpenBot")) {
+    throw new Error("Invalid setup agent.");
+  }
+  if (value.quietStart !== undefined && value.quietStart !== true) throw new Error("Invalid quiet start.");
   const avatarHue = value.avatarHue;
   if (!isAvatarSeed(value.avatarSeed)) throw new Error("Invalid avatar seed.");
   if (avatarHue !== null && !isAvatarHue(avatarHue)) throw new Error("Invalid avatar hue.");
@@ -262,9 +266,13 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (avatarColor !== undefined && avatarColor !== null && !isAvatarColor(avatarColor)) {
     throw new Error("Invalid avatar color.");
   }
+  if (!isString(value.description)) throw new Error("Invalid description.");
+  if (value.description.length > INPUT_LIMITS.agentDescription) throw new Error("description is too long.");
   const result: CreateAgentInput = {
+    ...(value.setupGuide ? { setupGuide: true } : {}),
+    ...(value.quietStart ? { quietStart: true } : {}),
     name: requireString(value.name, "name", INPUT_LIMITS.agentName),
-    description: requireString(value.description, "description", INPUT_LIMITS.agentDescription),
+    description: value.description,
     avatarSeed: value.avatarSeed,
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
@@ -548,10 +556,11 @@ export function parseReadConversationPage(value: unknown): ReadConversationPageI
 }
 
 export function parseOpenMessageLink(value: unknown): OpenMessageLinkInput {
-  if (!isObject(value)) throw new Error("Invalid message link request.");
+  if (!isObject(value) || typeof value.showSource !== "boolean") throw new Error("Invalid message link request.");
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
     url: requireString(value.url, "URL", INPUT_LIMITS.browserUrl),
+    showSource: value.showSource,
   };
 }
 

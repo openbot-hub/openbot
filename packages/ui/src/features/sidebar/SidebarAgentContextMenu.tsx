@@ -12,6 +12,7 @@ import {
   MessageCirclePlus,
   Moon,
   RotateCcw,
+  Sparkles,
   Upload,
 } from "@openbot/ui";
 import { Show } from "solid-js";
@@ -85,6 +86,14 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
             </ContextMenu.Item>
           )}
         </Show>
+        <Show when={!menuProps.userHidden && props.primaryAgent?.agentId !== menuProps.agent.id && props.primaryAgent}>
+          {(primary) => (
+            <ContextMenu.Item onSelectAfterClose={() => primary().choose(menuProps.agent.id, menuProps.agent.name)}>
+              <Sparkles class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("followUps.makePrimary")}</span>
+            </ContextMenu.Item>
+          )}
+        </Show>
         <ContextMenu.Separator />
         <ContextMenu.Item onSelect={() => props.onEditAgent(menuProps.agent.id)}>
           <EditIcon />
@@ -140,7 +149,7 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
                   <span>{t("sidebar.agentMenu.hide")}</span>
                 </ContextMenu.Item>
               </Show>
-              <Show when={props.deleteSupported !== false}>
+              <Show when={!menuProps.agent.setupGuide && props.deleteSupported !== false}>
                 <ContextMenu.Separator />
                 <ContextMenu.Item
                   class="ui-action-menu-danger agent-context-danger"

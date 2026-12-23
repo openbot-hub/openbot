@@ -16,6 +16,7 @@ import {
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
+  decodeFoundWorkspacePath,
   decodeSpreadsheetCellValue,
   decodeWorkspaceDirectory,
   type FileAction,
@@ -42,6 +43,10 @@ import {
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@openbot/contracts/team-protocol/workspace-directory-v1";
+import {
+  WORKSPACE_PATH_FIND_CAPABILITY,
+  WORKSPACE_PATH_FIND_ROUTE,
+} from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -52,6 +57,7 @@ import type { AgentService } from "../../backend/agent-service";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
+import { downloadsFolderForSave, downloadsSaveDialogPath } from "../downloads-folder";
 import { openWithXdg } from "../external-link-opener";
 import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
@@ -102,6 +108,7 @@ export interface AttachmentIpcDependencies {
     | "prepareAttachments"
     | "prepareImportedAttachments"
     | "discardDraftAttachment"
+    | "findWorkspacePath"
     | "resolveSharedFile"
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
@@ -363,6 +370,20 @@ export function attachmentIpcHandlers({
           );
         },
       }),
+      findWorkspacePath: scopedHandler(parseOpenWorkspaceFile, {
+        local: async (parsed) => ({
+          path: await runCauseEffect(service.findWorkspacePath(parsed.agentId, parsed.path)),
+        }),
+        remote: async (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return { path: null };
+          return runCauseEffect(
+            remoteServers.request(serverId, WORKSPACE_PATH_FIND_ROUTE, decodeFoundWorkspacePath, {
+              method: "POST",
+              body: { agentId: parsed.agentId, path: parsed.path },
+            }),
+          );
+        },
+      }),
       previewSharedFile: scopedHandler(parsePreviewSharedFile, {
         local: ({ path, maxBytes }) => previewLocal(service.resolveSharedFile(path, { followLinks: true }), maxBytes),
         remote: async (parsed, serverId) => {
@@ -618,7 +639,7 @@ async function saveInDownloads(name: string, write: (path: string) => Promise<vo
   const safeName = safeFileName(name) || "attachment";
   const extension = extname(safeName);
   const stem = safeName.slice(0, safeName.length - extension.length);
-  const folder = app.getPath("downloads");
+  const folder = await downloadsFolderForSave();
   for (let attempt = 1; ; attempt++) {
     const path = join(folder, attempt === 1 ? safeName : `${stem} (${attempt})${extension}`);
     try {
@@ -638,7 +659,7 @@ export async function chooseSavePath(
 ): Promise<string | undefined> {
   const extension = extname(suggestedName).slice(1).toLowerCase();
   const options: Electron.SaveDialogOptions = {
-    defaultPath: join(app.getPath("downloads"), suggestedName),
+    defaultPath: await downloadsSaveDialogPath(suggestedName),
     filters: [{ name: translate("dialog.filter.attachment"), extensions: extension ? [extension] : ["*"] }],
     showsTagField: false,
   };
@@ -679,7 +700,7 @@ const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function*
   return yield* uploadRemoteFiles(remoteServers, serverId, files);
 });
 
-const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
+export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   input: ImportAttachmentsInput,

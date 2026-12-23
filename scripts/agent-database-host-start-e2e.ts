@@ -24,6 +24,8 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-database-host-start-e2e");
 const HOST = resolve(import.meta.dirname, "../src/backend/agent-data/agent-database-host.ts");
 const STATEMENT_DEADLINE_MS = 1_000;
+const WRITE_DEADLINE_MS = 4_000;
+const SLOW_REPLY_MS = 2_000;
 const READY_DELAY_MS = 2_000;
 const START_DEADLINE_MS = 3_000;
 const NOT_STARTED = "The database process did not start. Nothing was run. Try the call again.";
@@ -55,10 +57,14 @@ interface Report {
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
   deletedOwner?: { refusedWhileOwnerExists: string[]; listed: unknown; afterDelete: string[] };
   twoProfiles?: { refusedForOtherProfile: string; afterDelete: string };
+  deadlines?: Awaited<ReturnType<typeof checkDeadlines>>;
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
+  unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
+  failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
   failure?: string;
 }
 
+const OWNERS_UNREAD = "The owners could not be read.";
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-database-host-start-e2e-"));
 const report: Report = { passed: false };
 const children: ChildProcess[] = [];
@@ -159,6 +165,73 @@ async function checkTwoProfiles(home: string) {
       profile.tables.dispose();
       profile.store.database.close();
     }
+  }
+}
+
+class UnreadOwnersSupervisor extends AgentDatabaseSupervisor {
+  refusesOwners = false;
+
+  override send(...[request]: Parameters<AgentDatabaseSupervisor["send"]>) {
+    if (
+      this.refusesOwners &&
+      request.kind === "statement" &&
+      request.sql.startsWith("SELECT table_name, owner_agent_id")
+    )
+      return Effect.succeed<AgentDatabaseOutcome>({ ok: false, failure: { kind: "busy", message: OWNERS_UNREAD } });
+    return super.send(request);
+  }
+}
+
+async function checkUnreadOwners() {
+  const supervisor = new UnreadOwnersSupervisor({
+    spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+  });
+  const tables = new AgentTables({ sharedRoot: join(root, "unread-owners"), agentExists: () => true, supervisor });
+  try {
+    for (const name of ["kept_remove", "kept_drop"]) {
+      const created = await Effect.runPromise(tables.execute("A", `CREATE TABLE ${name} (id INTEGER PRIMARY KEY)`, []));
+      assert.ok(created.ok);
+    }
+    supervisor.refusesOwners = true;
+    const refused = {
+      remove: await Effect.runPromise(tables.remove("B", "kept_remove")),
+      drop: await Effect.runPromise(tables.execute("B", "DROP TABLE kept_drop", [])),
+      list: await Effect.runPromise(tables.list()),
+    };
+    supervisor.refusesOwners = false;
+    const listed = await Effect.runPromise(tables.list());
+    assert.ok(listed.ok);
+    const kept = listed.value.map((table) => `${table.name}:${table.ownerAgentId}`).sort();
+    assert.deepEqual(kept, ["kept_drop:A", "kept_remove:A"], "a table was removed while its owner could not be read");
+    for (const [call, result] of Object.entries(refused))
+      assert.ok(!result.ok && result.message === OWNERS_UNREAD, `${call} did not report the failed owner read`);
+    const removed = await Effect.runPromise(tables.remove("A", "kept_remove"));
+    assert.ok(removed.ok, "the owner could not remove its table after the owners were readable again");
+    return { refused: Object.keys(refused), kept };
+  } finally {
+    tables.dispose();
+  }
+}
+
+async function checkFailedProvision() {
+  const sharedRoot = join(root, "blocked-root");
+  await writeFile(sharedRoot, "");
+  const tables = new AgentTables({
+    sharedRoot,
+    agentExists: () => true,
+    supervisor: new AgentDatabaseSupervisor({
+      spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+    }),
+  });
+  const create = () => Effect.runPromise(tables.execute("A", "CREATE TABLE later (id INTEGER PRIMARY KEY)", []));
+  try {
+    await assert.rejects(create());
+    await rm(sharedRoot);
+    const created = await create();
+    assert.ok(created.ok, "the shared tables stayed unavailable after the folder was repaired");
+    return { afterRepair: "ok" };
+  } finally {
+    tables.dispose();
   }
 }
 
@@ -265,7 +338,7 @@ async function checkQueryPages(tables: AgentTables) {
   return { hostBytes, reads, wideTables: shared.length, maskedRows: expanded.returnedRows };
 }
 
-function stdioHost(args: string[], readyDelayMs = 0): AgentDatabaseHostProcess {
+function stdioHost(args: string[], readyDelayMs = 0, replyDelayMs = 0): AgentDatabaseHostProcess {
   const child = spawn(process.platform === "win32" ? "node.exe" : "node", args, {
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -276,7 +349,8 @@ function stdioHost(args: string[], readyDelayMs = 0): AgentDatabaseHostProcess {
     const deliver = () => {
       for (const listener of listeners) listener(message);
     };
-    if ("kind" in message && readyDelayMs > 0) setTimeout(deliver, readyDelayMs);
+    const delayMs = "kind" in message ? readyDelayMs : replyDelayMs;
+    if (delayMs > 0) setTimeout(deliver, delayMs);
     else deliver();
   });
   return {
@@ -300,6 +374,55 @@ function select(supervisor: AgentDatabaseSupervisor): Promise<AgentDatabaseOutco
       limits: AGENT_DATABASE_LIMITS,
     }),
   );
+}
+
+async function checkDeadlines() {
+  const openSupervisor = (replyDelayMs: number) =>
+    new AgentDatabaseSupervisor({
+      spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST], 0, replyDelayMs),
+      statementDeadlineMs: STATEMENT_DEADLINE_MS,
+      writeDeadlineMs: WRITE_DEADLINE_MS,
+    });
+  const send = async (supervisor: AgentDatabaseSupervisor, mode: "read" | "write", sql: string) => {
+    const outcome = await Effect.runPromise(
+      supervisor.send({
+        kind: "statement",
+        databasePath: join(root, "deadlines.db"),
+        mode,
+        provision: mode === "write",
+        protectedTables: [],
+        sql,
+        parameters: [],
+        limits: AGENT_DATABASE_LIMITS,
+      }),
+    );
+    return outcome.ok ? `ok ${JSON.stringify(outcome.result.rows)}` : outcome.failure.message;
+  };
+  const endless = "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq)";
+
+  const slow = openSupervisor(SLOW_REPLY_MS);
+  const slowWrite = await send(slow, "write", "CREATE TABLE notes (id INTEGER PRIMARY KEY)");
+  const slowRead = await send(slow, "read", "SELECT count(*) FROM notes");
+  slow.dispose();
+
+  const normal = openSupervisor(0);
+  const [stoppedWrite, queuedRead] = await Promise.all([
+    send(normal, "write", `${endless} INSERT INTO notes (id) SELECT n FROM seq WHERE n < 0`),
+    send(normal, "read", "SELECT count(*) FROM notes"),
+  ]);
+  normal.dispose();
+  await waitForExits();
+
+  assert.equal(slowWrite, "ok []", "a write that is slower than the read limit was stopped");
+  assert.match(slowRead, /ran longer than allowed/, "a read got the write limit");
+  assert.match(stoppedWrite, /may have been saved.*read the rows it writes.*disk can be slow/);
+  assert.equal(queuedRead, "ok [[0]]", "a call that waited behind a stopped write failed");
+  assert.ok(
+    AGENT_DATABASE_LIMITS.queueWaitMs >
+      AGENT_DATABASE_LIMITS.writeDeadlineMs + AGENT_DATABASE_LIMITS.hostStartDeadlineMs,
+    "a call can be refused as busy behind one stopped write and a new start",
+  );
+  return { slowWrite, slowRead, stoppedWrite, queuedRead };
 }
 
 function alive(): number {
@@ -377,6 +500,9 @@ try {
   report.prewarm = prewarm;
   assert.equal(prewarm.failure, null);
   assert.equal(prewarm.starts, 1, "the statement after a prewarm started a second host");
+
+  children.length = 0;
+  report.deadlines = await checkDeadlines();
 
   children.length = 0;
   let failingStarts = 0;
@@ -529,6 +655,8 @@ try {
     report.concurrentCatalog = { createdOwner: added.ownerAgentId, afterRemoval: after.length };
     report.deletedOwner = await checkDeletedOwner(tables, deletedAgents);
     report.twoProfiles = await checkTwoProfiles(join(root, "profiles"));
+    report.unreadOwners = await checkUnreadOwners();
+    report.failedProvision = await checkFailedProvision();
   } finally {
     tables.dispose();
   }

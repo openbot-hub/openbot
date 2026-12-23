@@ -182,6 +182,7 @@ interface ProfileToolBody {
     provider: string;
     models?: { id: string }[];
     omittedModels?: number;
+    turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
   model?: string;
@@ -189,6 +190,7 @@ interface ProfileToolBody {
   providerAccountId?: string;
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
+  note?: string;
   customProviders?: {
     settings: string;
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
@@ -271,6 +273,7 @@ await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
+let turnedOff: ReadonlySet<string> = new Set();
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -282,6 +285,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
+  hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
 });
 
 const idle = (agentId: string) =>
@@ -390,6 +394,41 @@ try {
     listed.text,
   );
 
+  const turnedOffReason =
+    "These models are turned off, so the model picker does not show them. An admin turns them on in Server settings > Providers > ChatGPT > Models.";
+  const turnedOffOrder = [...EXTRA_MODELS, OTHER_MODEL];
+  for (const count of [8, 9, 11]) {
+    turnedOff = new Set(turnedOffOrder.slice(0, count));
+    const call = await callTool(`list models with ${count} turned off`, coordinator.id, "list_models", {
+      provider: "codex",
+    });
+    const off = codexModels(call)?.turnedOffModels;
+    const omitted = count - 8;
+    pass(
+      `list_models with ${count} models turned off names 8 and explains the count of the others`,
+      off?.models.join(",") === turnedOffOrder.slice(0, 8).join(",") &&
+        off.omittedModels === (omitted > 0 ? omitted : undefined) &&
+        off.reason ===
+          (omitted > 0
+            ? `${turnedOffReason} The omittedModels in turnedOffModels (${omitted}) counts other models that are turned off too. A list_models query with part of a model's id or name finds them.`
+            : turnedOffReason) &&
+        codexModels(call)?.omittedModels === undefined,
+      call.text,
+    );
+  }
+  const searchedOff = await callTool("search turned-off models", coordinator.id, "list_models", {
+    provider: "codex",
+    query: "extra 9",
+  });
+  pass(
+    "A list_models query names a turned-off model that the short list leaves out",
+    codexModels(searchedOff)?.models?.length === 0 &&
+      codexModels(searchedOff)?.turnedOffModels?.models.join(",") === "gpt-6-extra-9" &&
+      codexModels(searchedOff)?.turnedOffModels?.reason === turnedOffReason,
+    searchedOff.text,
+  );
+  turnedOff = new Set();
+
   const listedAll = await callTool("list all models", coordinator.id, "list_models");
   const endpointRow = listedAll.body?.customProviders?.endpoints[0];
   pass(
@@ -442,6 +481,12 @@ try {
     JSON.stringify(afterUpdate.backupModels),
   );
   pass("The update_profile result has the account", updated.body?.providerAccountId === second.id, updated.text);
+  pass(
+    "update_profile says that it did not save the agent's own model as a backup",
+    updated.body?.note ===
+      `codex ${MODEL} (account ${second.id}) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`,
+    updated.text,
+  );
 
   const listedInUse = await callTool("list models in use", coordinator.id, "list_models", { provider: "codex" });
   pass(
@@ -599,7 +644,8 @@ try {
       afterReset.providerAccountId === undefined &&
       afterReset.backupModels === undefined &&
       reset.body?.providerAccountId === "default" &&
-      reset.body.backupModels === null,
+      reset.body.backupModels === null &&
+      reset.body.note === undefined,
     reset.text,
   );
 
@@ -639,9 +685,39 @@ try {
       afterAccountModel.model === ACCOUNT_MODEL &&
       afterAccountModel.providerAccountId === second.id &&
       JSON.stringify(afterAccountModel.backupModels) ===
-        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }),
+        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }) &&
+      accountModel.body.note?.startsWith(`codex ${ACCOUNT_MODEL} (account ${second.id}) is not saved`) === true,
     `${accountModel.text}\n${JSON.stringify(afterAccountModel.backupModels)}`,
   );
+  const usageLimitReturn = {
+    provider: "codex" as const,
+    model: OTHER_MODEL,
+    providerAccountId: second.id,
+    reasoningEffort: afterAccountModel.reasoningEffort,
+  };
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, usageLimitReturn }));
+  const returnBackup = await callTool("return model as a backup", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    backupModels: {
+      automatic: false,
+      order: [
+        { provider: "codex", model: OTHER_MODEL, providerAccountId: second.id },
+        { provider: "codex", model: MODEL },
+      ],
+    },
+  });
+  const afterReturnBackup = storedAgent(worker.id);
+  pass(
+    "update_profile says that the model the agent goes back to is not saved as a backup",
+    returnBackup.success &&
+      JSON.stringify(afterReturnBackup.backupModels) ===
+        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }) &&
+      afterReturnBackup.usageLimitReturn?.model === OTHER_MODEL &&
+      returnBackup.body?.note ===
+        `codex ${OTHER_MODEL} (account ${second.id}) is not saved in backupModels: it is this agent's own model, the one that it goes back to from the backup in use. A model cannot be its own backup.`,
+    returnBackup.text,
+  );
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, usageLimitReturn: null }));
   const bulkModel = await callTool("update_agents to the account model", coordinator.id, "update_agents", {
     agentIds: [worker.id],
     model: ACCOUNT_MODEL,

@@ -25,6 +25,7 @@ import { isEncodedModelOf } from "../encoded-model-id";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { providerLabel } from "./thread-items";
+import { returnsAfterProviderError } from "./usage-limit-gate";
 
 export interface ModelRequest {
   provider?: AgentProvider | undefined;
@@ -164,7 +165,7 @@ function emptyCatalogMessage(provider: AgentProvider): string {
 const SHORT_LIST_LENGTH = 8;
 const QUERY_RESULT_LIMIT = 20;
 const OPENROUTER_NO_MATCH_REASON =
-  "OpenRouter lists only the models that the privacy, provider and guardrail settings of the key's account on openrouter.ai allow. The user changes them on openrouter.ai.";
+  "OpenRouter lists only the models that are in Pi's model catalog and that the key's account on openrouter.ai allows. A model that is new on OpenRouter shows only after Pi adds it to its catalog, often after a few days; a change on openrouter.ai does not add it sooner. The privacy, provider and guardrail settings of the account on openrouter.ai can also hide a model; the user changes them on openrouter.ai. To use a missing model now, the user adds it with Add custom provider in the Providers settings, with the base URL https://openrouter.ai/api/v1, the OpenRouter key and the model ID.";
 
 export interface ListModelsRequest {
   provider?: AgentProvider | undefined;
@@ -182,10 +183,13 @@ interface TurnedOffModels {
 
 function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
   const listed = off.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
+  const omitted = off.length - listed.length;
+  const reason = `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`;
+  if (omitted === 0) return { models: listed, reason };
   return {
     models: listed,
-    ...(off.length > listed.length ? { omittedModels: off.length - listed.length } : {}),
-    reason: `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`,
+    omittedModels: omitted,
+    reason: `${reason} The omittedModels in turnedOffModels (${omitted}) counts other models that are turned off too. A list_models query with part of a model's id or name finds them.`,
   };
 }
 
@@ -195,7 +199,12 @@ export interface ListedCustomEndpoint {
   provider: CustomProviderHarness;
   loading: boolean;
   waitsForAgents?: readonly string[];
+  modelIds: readonly string[];
 }
+
+export type ListedCustomEndpoints = () => readonly ListedCustomEndpoint[];
+
+const NO_ENDPOINTS: ListedCustomEndpoints = () => [];
 
 const CUSTOM_PROVIDER_SETTINGS = `${FIX_IN} > Custom provider`;
 
@@ -209,9 +218,52 @@ interface CustomEndpointModels {
   message?: string;
 }
 
-function endpointWaitMessage(runner: string, agents: readonly string[]): string {
-  const owners = agents.length > 0 ? `the chats of ${agents.join(", ")}` : "its chats";
-  return `${runner} still has background work (a background command or subagent) in ${owners}. ${runner} reads the last change of this endpoint when that work stops, up to 30 minutes after it goes quiet. A restart of ${runner} in ${FIX_IN} reads it now and stops that work.`;
+function endpointWaitText(endpoint: ListedCustomEndpoint): string {
+  const runner = providerLabel(endpoint.provider);
+  if (!endpoint.waitsForAgents) return sourceText("error.agent.endpointLoading", { runner });
+  if (endpoint.waitsForAgents.length === 0)
+    return sourceText("error.agent.endpointWaitsForWork", { runner, settings: FIX_IN });
+  return sourceText("error.agent.endpointWaitsForAgents", {
+    runner,
+    agents: endpoint.waitsForAgents.join(", "),
+    settings: FIX_IN,
+  });
+}
+
+function escapedCustomModelId(model: string): string {
+  const separator = model.indexOf("/");
+  return separator > 0 ? composedCustomModelId(model.slice(0, separator), model.slice(separator + 1)) : model;
+}
+
+function waitingModelText(
+  model: string,
+  provider: AgentProvider | undefined,
+  statuses: readonly ProviderStatusRow[],
+  endpoints: ListedCustomEndpoints,
+): string | undefined {
+  const escaped = escapedCustomModelId(model);
+  const waiting = endpoints().find(
+    (endpoint) =>
+      endpoint.loading &&
+      (provider === undefined || endpoint.provider === provider) &&
+      providerCanRun(endpoint.provider, statuses) &&
+      endpoint.modelIds.some((id) => id === model || id === escaped || isEncodedModelOf(id, model)),
+  );
+  return waiting && sourceText("error.agent.modelEndpointLoading", { model, reason: endpointWaitText(waiting) });
+}
+
+export function unlistedModelText(
+  model: string,
+  provider: AgentProvider | undefined,
+  models: AgentModelOption[],
+  statuses: readonly ProviderStatusRow[],
+  hiddenModels: HiddenModels | undefined,
+  endpoints: ListedCustomEndpoints,
+): string {
+  return (
+    waitingModelText(model, provider, statuses, endpoints) ??
+    sourceText("error.agent.modelNotListed", { model, models: modelList(models, provider, hiddenModels) })
+  );
 }
 
 function customEndpointModels(
@@ -233,10 +285,7 @@ function customEndpointModels(
     const listed = matching.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
     let message: string | undefined;
     if (!canRun) message = `${runner} runs this endpoint and cannot run now. The user fixes it in ${FIX_IN}.`;
-    else if (endpoint.loading && endpoint.waitsForAgents)
-      message = endpointWaitMessage(runner, endpoint.waitsForAgents);
-    else if (endpoint.loading)
-      message = `${runner} reads the last change of this endpoint after its current task stops.`;
+    else if (endpoint.loading) message = endpointWaitText(endpoint);
     else if (all.length === 0)
       message = `${runner} lists no model of this endpoint. The user checks it in ${CUSTOM_PROVIDER_SETTINGS}.`;
     if (listed.length === 0 && message === undefined && off.length === 0) return [];
@@ -398,7 +447,7 @@ export function agentAccountSetup(agent: AgentSummary) {
       ? {
           ...choice(agent.usageLimitReturn),
           reasoningEffort: agent.usageLimitReturn.reasoningEffort,
-          ...(agent.usageLimitReturn.cause === "provider-error" ? { cause: "provider-error" } : {}),
+          ...(returnsAfterProviderError(agent.usageLimitReturn.cause) ? { cause: "provider-error" } : {}),
         }
       : null,
   };
@@ -421,11 +470,14 @@ export function requestedBackupModels(
   own: AgentModelChoice,
   statuses: readonly ProviderStatusRow[],
   saved: AgentBackupModels | null | undefined,
-): AgentBackupModels | null {
-  if (request === null) return null;
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
+): { backups: AgentBackupModels | null; ownRequested: boolean } {
+  if (request === null) return { backups: null, ownRequested: false };
   const order: AgentBackupModelChoice[] = [];
+  let ownRequested = false;
   const add = (choice: AgentBackupModelChoice) => {
-    if (![own, ...order].some((other) => sameAgentModelChoice(other, choice))) order.push(choice);
+    if (sameAgentModelChoice(own, choice)) ownRequested = true;
+    else if (!order.some((other) => sameAgentModelChoice(other, choice))) order.push(choice);
   };
   for (const { provider, model, providerAccountId, reasoningEffort } of request.order) {
     const rows = accounts(provider);
@@ -449,7 +501,13 @@ export function requestedBackupModels(
     );
     let listed: AgentModelOption | null;
     try {
-      listed = requestedToolModel({ provider, model, reasoningEffort }, modelsOf({ provider, ...account }), statuses);
+      listed = requestedToolModel(
+        { provider, model, reasoningEffort },
+        modelsOf({ provider, ...account }),
+        statuses,
+        undefined,
+        endpoints,
+      );
     } catch (error) {
       if (!unchanged || !(error instanceof AgentSettingsRefused)) throw error;
       add(unchanged);
@@ -463,10 +521,21 @@ export function requestedBackupModels(
     };
     add(choice);
   }
-  return request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null;
+  return {
+    backups: request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null,
+    ownRequested,
+  };
 }
 
-export function modelList(models: AgentModelOption[], provider?: AgentProvider, hiddenModels?: HiddenModels): string {
+export function ownBackupNote(own: AgentModelChoice, returnsToOwn: boolean): string {
+  const account = own.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  const named = `${own.provider} ${own.model} (account ${account})`;
+  return returnsToOwn
+    ? `${named} is not saved in backupModels: it is this agent's own model, the one that it goes back to from the backup in use. A model cannot be its own backup.`
+    : `${named} is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
+}
+
+function modelList(models: AgentModelOption[], provider?: AgentProvider, hiddenModels?: HiddenModels): string {
   const ids = (id: AgentProvider) => {
     const own = models.filter((model) => model.provider === id);
     const fallback = providerDefault(id, models, hiddenModels);
@@ -484,17 +553,18 @@ export function requestedToolModel(
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
   hiddenModels?: HiddenModels,
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): AgentModelOption | null {
   const { provider, model } = request;
-  if (provider !== undefined && !models.some((candidate) => candidate.provider === provider)) {
-    throw new AgentSettingsRefused(providerWithoutModelsText(provider, statuses));
+  const own = (candidate: AgentModelOption) => provider === undefined || candidate.provider === provider;
+  if (!models.some(own)) {
+    const waiting = model === undefined ? undefined : waitingModelText(model, provider, statuses, endpoints);
+    if (waiting) throw new AgentSettingsRefused(waiting);
+    if (provider !== undefined) throw new AgentSettingsRefused(providerWithoutModelsText(provider, statuses));
   }
   let chosen: AgentModelOption | null = null;
   if (model !== undefined) {
-    const own = (candidate: AgentModelOption) => provider === undefined || candidate.provider === provider;
-    const separator = model.indexOf("/");
-    const escaped =
-      separator > 0 ? composedCustomModelId(model.slice(0, separator), model.slice(separator + 1)) : model;
+    const escaped = escapedCustomModelId(model);
     chosen =
       models.find((candidate) => candidate.id === model && own(candidate)) ??
       models.find((candidate) => isEncodedModelOf(candidate.id, model) && own(candidate)) ??
@@ -516,7 +586,7 @@ export function requestedToolModel(
               provider: providerLabel(first.provider),
               models: variants.map((candidate) => candidate.id).join(", "),
             })
-          : sourceText("error.agent.modelNotListed", { model, models: modelList(models, provider, hiddenModels) }),
+          : unlistedModelText(model, provider, models, statuses, hiddenModels, endpoints),
       );
     }
   } else if (provider !== undefined) {
@@ -589,6 +659,7 @@ export function requestedRuntime(
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
   hiddenModels?: HiddenModels,
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort"> {
   if (request.provider === undefined && request.model === undefined && request.reasoningEffort === undefined) {
     return {};
@@ -598,6 +669,7 @@ export function requestedRuntime(
     request.provider === undefined ? ownProviderFirst(models, target.provider) : models,
     statuses,
     hiddenModels,
+    endpoints,
   );
   if (requested) {
     const nextEffort =
@@ -617,10 +689,7 @@ export function requestedRuntime(
   const current = models.find((model) => model.provider === target.provider && model.id === target.model);
   if (!current) {
     throw new AgentSettingsRefused(
-      sourceText("error.agent.modelNotListed", {
-        model: target.model,
-        models: modelList(models, target.provider, hiddenModels),
-      }),
+      unlistedModelText(target.model, target.provider, models, statuses, hiddenModels, endpoints),
     );
   }
   requireReasoningEffort(current, request.reasoningEffort);

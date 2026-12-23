@@ -83,6 +83,12 @@ export const messages = {
     'O modelo selecionado para o agente, "{model}", está indisponível: {provider} não o lista. Use um destes valores que {provider} lista para este modelo: {models}.',
   "error.agent.modelProviderMismatch": "O modelo escolhido não é desse provedor.",
   "error.agent.modelNotListed": "O modelo “{model}” não está disponível. Modelos disponíveis: {models}.",
+  "error.agent.modelEndpointLoading": "O modelo “{model}” ainda não está disponível. {reason} Depois, tente de novo.",
+  "error.agent.endpointLoading": "{runner} lê a última alteração deste endpoint quando a tarefa atual termina.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} ainda tem trabalho em segundo plano (um comando em segundo plano ou um subagente) nos chats de {agents}. {runner} lê a última alteração deste endpoint quando esse trabalho termina, até 30 minutos depois que ele fica em silêncio. Reiniciar o {runner} em {settings} lê a alteração agora e para esse trabalho.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} ainda tem trabalho em segundo plano (um comando em segundo plano ou um subagente) nos seus chats. {runner} lê a última alteração deste endpoint quando esse trabalho termina, até 30 minutos depois que ele fica em silêncio. Reiniciar o {runner} em {settings} lê a alteração agora e para esse trabalho.",
   "error.agent.providerNotListed":
     "Nenhum modelo do {provider} está disponível agora. Chame list_models para ver os modelos disponíveis.",
   "error.agent.providerNotReady": "{provider} não pode funcionar agora: {reason} O usuário corrige isso em {settings}.",
@@ -93,6 +99,8 @@ export const messages = {
     "O modelo “{model}” não oferece suporte ao esforço de raciocínio “{effort}”. Esforços compatíveis: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     'O modelo "{model}" não tem configuração de esforço de raciocínio, então não é possível alterá-lo.',
+  "error.agent.providerNotConnected":
+    "{provider} não está conectado. Conecte-o em Configurações do servidor → Provedores.",
   "error.agent.noStartingModelInSettings":
     "{provider} não tem nenhum modelo disponível, e nenhum outro provedor conectado tem um. Entre em um provedor ou altere o provedor padrão em Configurações do servidor → Provedores.",
   "error.agent.noStartingModel":
@@ -128,8 +136,14 @@ export const messages = {
     "{provider} repetiu muitas vezes uma etapa que falhou, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
   "error.agent.repeatedStepStopped":
     "{provider} repetiu muitas vezes a mesma etapa, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
+  "error.agent.repetitionStopped":
+    "{provider} escreveu o mesmo texto várias vezes seguidas, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
   "error.agent.answerCutOff":
     "O agente parou antes de terminar a resposta, então a resposta não está completa. Envie a mensagem de novo.",
+  "error.agent.routineProviderStopped":
+    "Esta rotina parou porque {provider} parou de forma inesperada. O trabalho dela pode não estar completo. Peça ao agente para terminá-lo ou execute a rotina de novo.",
+  "error.agent.routineRestarted":
+    "Esta rotina parou porque o OpenBot reiniciou. O trabalho dela pode não estar completo. Peça ao agente para terminá-lo ou execute a rotina de novo.",
   "error.agent.compactionConnectionLost":
     "A conexão parou enquanto o agente compactava o contexto, então a tarefa parou. Verifique sua conexão com a internet e envie uma mensagem para continuar.",
   "error.agent.compactionConnectionLostAddress":
@@ -153,8 +167,13 @@ export const messages = {
   "error.agent.profileNotStarted": "O provedor não pôde iniciar a geração do perfil.",
   "error.agent.deletionBusy": "A exclusão do agente já está em curso.",
   "error.agent.stopBeforeDelete": "Pare o agente e cancele as mensagens na fila dele antes de excluí-lo.",
+  "error.agent.setupGuideProtected": "Você pode ocultar ou mover o agente do OpenBot. Não é possível excluí-lo.",
   "error.agent.deleteIncomplete":
     "Não foi possível remover completamente os dados do agente. Tente excluir o agente de novo.",
+  "error.agent.deleteDataDamaged":
+    "Os dados do OpenBot no computador em que este agente roda estão danificados, por isso não foi possível excluir o agente. Tentar de novo não vai adiantar. Alguns arquivos deste agente talvez já tenham sido removidos. Guarde uma cópia da pasta de dados do OpenBot desse computador.",
+  "error.agent.deleteRepairLater":
+    "Os dados do OpenBot no computador em que este agente roda estão danificados, e o OpenBot não conseguiu repará-los agora. O agente não foi excluído, mas alguns dos seus arquivos talvez já tenham sido removidos. Verifique se o computador tem espaço livre em disco e não está sobrecarregado, e exclua o agente novamente mais tarde.",
   "error.agent.deleteFolderInUse":
     "O trabalho de outro agente ainda usa a pasta deste agente. Exclua este agente de novo quando esse trabalho terminar ou depois de reiniciar o OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -162,7 +181,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
   "error.agent.deleteWhenFolderFree":
-    "O trabalho de outro agente ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar.",
+    "Outro trabalho no OpenBot ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar. Se o OpenBot fechar ou reiniciar antes disso, exclua este agente de novo.",
   "error.agent.duplicationBusy": "Este agente já está em duplicação.",
   "error.agent.waitBeforeDuplicate": "Aguarde o agente terminar e esvaziar a fila antes de duplicá-lo.",
   "error.agent.saveOtherAgent": "Este salvamento pertence a outro agente.",
@@ -207,6 +226,10 @@ export const messages = {
     "Somente o espaço de trabalho precisa de {tool}, que o OpenBot não encontrou. Instale-o ou escolha Acesso completo nas configurações do agente.",
   "error.agent.codexSandboxUnavailable":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Codex, que o Codex não consegue iniciar neste computador, então os comandos do agente falham. Escolha Perguntar antes ou Acesso completo nas configurações do agente.",
+  "error.agent.codexSandboxFolderRefused":
+    "«Espaço de trabalho» não pode usar a pasta «{folder}»: o Windows não deixou o Codex protegê-la. O OpenBot a deixou de fora, então envie sua mensagem de novo. Para que o agente altere arquivos nela, escolha «Perguntar antes» ou «Acesso total» nas configurações do agente.",
+  "error.agent.codexSandboxFoldersFailed":
+    "«Espaço de trabalho» não conseguiu preparar as pastas deste agente, então os comandos dele falham. Nas configurações do agente, remova as pastas que não estão no disco deste computador ou escolha «Perguntar antes» ou «Acesso total».",
   "error.agent.codexSandboxLinkRefused":
     "«Espaço de trabalho» não pode usar uma pasta deste agente, porque o caminho passa por um link que um agente com «Espaço de trabalho» pode alterar. Remova esse link ou escolha «Perguntar antes» ou «Acesso completo» nas configurações do agente.",
   "error.agent.claudeSandboxUnavailable":
@@ -216,6 +239,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Claude, que o Claude não consegue iniciar neste computador, então os comandos do agente falham. Escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeModelRestricted": "Sua organização não permite {requested}, então o Claude usa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "As definições do Claude da sua organização não permitem que este agente use as suas habilidades neste computador. O agente ainda pode conversar e usar as outras ferramentas.",
   "error.agent.screenCaptureOff":
     "A captura de tela está desativada para este agente. O usuário pode ativar o Uso do computador nas configurações do agente.",
   "error.agent.screenCaptureUnavailable": "A captura de tela não está disponível neste computador.",
@@ -241,6 +266,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "A captura de tela falhou. Tente de novo.",
   "error.agent.screenCaptureDenied":
     "Seu desktop não permitiu que o OpenBot fizesse uma captura de tela. Permita capturas de tela para o OpenBot nas configurações de privacidade do seu desktop e tente de novo.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "O OpenBot não consegue saber qual monitor o sistema capturou. Em vez disso, anexe uma captura de tela ao chat.",
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",

@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Bu bilgisayardaki her ajan GitHub depolarınızı, issue ve pull request'lerinizi, gh ve git'i kullanabilir.",
+    "Bu bilgisayardaki ajanlar GitHub depolarınızı, issue ve pull request'lerinizi, gh ve git'i kullanabilir.",
   "connector.github.connect": "GitHub'a bağlan",
   "connector.github.pendingTitle": "Bu kodu GitHub'da girin",
   "connector.github.pendingDescription": "GitHub tarayıcınızda açıldı. Bağlanmak için kodu orada yazın.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Depolar",
   "connector.github.repositoriesDescription":
     "Ajanlar yalnızca OpenBot GitHub Uygulamasının kurulu olduğu depoları kullanabilir.",
+  "connector.github.agentsNote":
+    "GitHub araçlarını, gh ve git'i kapsar. Bir ajan, çalıştığı bilgisayarda kayıtlı bir GitHub oturumunu yine de bulabilir.",
   "connector.github.chooseRepositories": "Depo seçin",
   "connector.github.repositoriesLoading": "GitHub'daki depolar okunuyor",
   "connector.github.repositoriesFailed": "OpenBot, depoları GitHub'dan okuyamadı.",
@@ -51,8 +53,8 @@ export const messages = {
   "connector.github.failedTitle": "GitHub bağlanmadı",
   "connector.github.cancelConnecting": "GitHub bağlantısından vazgeç",
   "connector.github.connectedSummary": {
-    one: "{count} depo · bu bilgisayardaki tüm ajanlar için",
-    other: "{count} depo · bu bilgisayardaki tüm ajanlar için",
+    one: "{count} depo",
+    other: "{count} depo",
   },
   "connector.github.done": "Tamam",
   "connector.github.later": "Sonra",
@@ -63,11 +65,7 @@ export const messages = {
     "Ardından GitHub açılır ve buradan OpenBot'un erişimini iptal edebilirsiniz.",
   "connector.github.disconnectEffectKept": "Sohbetler, dosyalar ve ajan belleği bu bilgisayarda kalır.",
   "connector.github.descriptionHost":
-    "{host} sunucusundaki her ajan GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} depo · {host} sunucusundaki her ajan",
-    other: "{count} depo · {host} sunucusundaki her ajan",
-  },
+    "{host} sunucusundaki ajanlar GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
   "connector.github.disconnectConfirmDescriptionHost":
     "Bağlantıyı kesmek @{login} oturumunu {host} sunucusundan kaldırır.",
   "connector.github.disconnectEffectKeptHost": "Sohbetler, dosyalar ve ajan belleği {host} sunucusunda kalır.",
@@ -322,10 +320,16 @@ export const messages = {
   "connector.telegram.connectTitle": "Bir Telegram sohbeti bağlayın",
   "connector.telegram.connectDescription":
     "OpenBot botunu bir gruba ekleyin veya botla doğrudan bir sohbet açın. Tek bir bot tüm sohbetlerinize hizmet eder.",
-  "connector.telegram.connectStepBrowser": "Telegram tarayıcınızda açılır",
+  "connector.telegram.connectStepBrowser": "Tarayıcınız Telegram bağlantısını açar",
   "connector.telegram.connectStepPick": "Grubu seçin veya doğrudan sohbette Başlat'a dokunun",
   "connector.telegram.connectStepReturn": "Sohbet bağlandığında bu iletişim kutusu devam eder",
   "connector.telegram.connectWaiting": "Telegram bekleniyor. Telegram'da sohbeti seçin.",
+  "connector.telegram.qrLabel": "Telegram bağlantısının QR kodu",
+  "connector.telegram.linkScan": "Telegram açılmadı mı? Bu kodu telefonunuzdaki Telegram uygulamasıyla tarayın.",
+  "connector.telegram.copyLink": "Bağlantıyı kopyala",
+  "connector.telegram.openAgain": "Yeniden aç",
+  "connector.telegram.linkExpired":
+    "Bağlantının süresi doldu. Yeni bir bağlantı için aşağıdaki düğmelerden birini seçin.",
   "connector.telegram.agentStepTitle": "Telegram Düzenleyicisini ekleyin",
   "connector.telegram.agentStepDescription":
     "Bu yeni ajan, {chat} içinde ve daha sonra bağladığınız her sohbette OpenBot'a gelen mesajları yanıtlar.",
@@ -354,6 +358,7 @@ export const messages = {
     "Bir WhatsApp numarasını bu sunucuya bağlayın. WhatsApp Düzenleyicisi doğru ajana sorar ve yanıtlar.",
   "connector.whatsapp.statusConnected": "Bağlandı",
   "connector.whatsapp.statusAttention": "Dikkat gerekiyor",
+  "connector.whatsapp.statusReconnecting": "Yeniden bağlanıyor",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numara · WhatsApp Düzenleyicisi yanıtlıyor",
     other: "{count} numara · WhatsApp Düzenleyicisi yanıtlıyor",
@@ -362,6 +367,7 @@ export const messages = {
     one: "{count} numara · Henüz yanıt veren bir ajan yok",
     other: "{count} numara · Henüz yanıt veren bir ajan yok",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot WhatsApp'a yeniden bağlanıyor",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numara için işlem gerekiyor",
     other: "{count} numara için işlem gerekiyor",
@@ -379,6 +385,8 @@ export const messages = {
   "connector.whatsapp.helpLoggedOutHost": "WhatsApp bu sunucuyu bağlı cihazlardan kaldırdı. Numarayı yeniden bağlayın.",
   "connector.whatsapp.helpError":
     "OpenBot bu numarada WhatsApp'a ulaşamıyor. Yeniden bağlanın veya numaranın bağlantısını kesin.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot'un WhatsApp bağlantısı koptu ve kendiliğinden yeniden bağlanıyor. Ajan gönderileri birkaç dakika bekler.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot bu numaranın kayıtlı anahtarlarını okuyamıyor. Numarayı yeniden bağlayın.",
   "connector.whatsapp.retryAt": "WhatsApp OpenBot'tan beklemesini istedi. {time} saatinde tekrar deneyecek.",
@@ -453,6 +461,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp bağlantıyı reddetti. Birkaç dakika bekleyin, sonra tekrar deneyin.",
   "connector.whatsapp.failedBusy": "Başka bir bağlama işlemi sürüyor. Bitmesini bekleyin, sonra tekrar deneyin.",
   "connector.whatsapp.failedUnavailable": "OpenBot WhatsApp'a ulaşamıyor. İnternet bağlantısını kontrol edin.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp, OpenBot bağlantısını kabul etmedi. Birkaç dakika bekleyin, sonra tekrar deneyin.",
   "connector.whatsapp.tryAgain": "Tekrar dene",
   "connector.whatsapp.agentStepTitle": "WhatsApp Düzenleyicisini ekleyin",
   "connector.whatsapp.agentStepDescription":

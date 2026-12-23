@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Sunucu bu işlemi tamamlayamadı. Lütfen tekrar deneyin.",
   "mobile.agent.menu.deleteTitle": "{name} silmek istiyor musunuz?",
   "mobile.agent.menu.deleteBody": "Ajan bu sunucudan çıkarılır.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Bu işlem ajanı ve OpenBot konuşmasını uygulamadan kaldırır. Kuyruğu, belleği, rutinleri ve çalışma alanı silinir. Bağlı CLI sağlayıcısının sakladığı sohbet geçmişi de silinir. Codex sohbetlerini yalnızca arşivler ve sağlayıcı geçmişinin bir kısmı kalabilir.",
   "mobile.agent.menu.markRead": "Okundu işaretle",
   "mobile.agent.menu.markUnread": "Okunmadı işaretle",
   "mobile.agent.menu.mute": "Sessize al",
@@ -157,8 +159,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Bu ana makine becerileri desteklemiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.agent.info.noSkills": "Şimdilik beceri yok.",
   "mobile.agent.info.skillsManaged": "Bu ajanın becerilerini ana makine yönetir.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Bu ajanla bir beceri oluşturmak için + düğmesini kullanın. Pazar yeri becerilerini bir bilgisayardaki OpenBot'tan veya web uygulamasından ekleyin.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Bu ajanla bir beceri oluşturmak için + düğmesini kullanın. Diğer becerileri Pazaryeri'nden ekleyin.",
   "mobile.agent.info.filesUnsupported":
     "Bu ana makinede dosya yönetimi desteklenmiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.agent.info.memoryGone": "Bu bellek artık mevcut değil.",
@@ -215,6 +217,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Her ay seçilen günde",
   "mobile.agent.trigger.yearlyDescription": "Her yıl seçilen tarihte",
   "mobile.agent.trigger.customDescription": "Bir cron zamanlamasına göre",
+  "mobile.agent.trigger.interval": "Aralık",
+  "mobile.agent.trigger.intervalDescription": "Sabit aralıklarla",
   "mobile.agent.trigger.webhookDescription": "Bu webhook bir istek aldığında",
   "mobile.agent.record.eventType": "Olay türü",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -297,6 +301,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "{day}. günü olmayan aylar atlanır.",
   "mobile.agent.record.cronHint":
     "Beş alan: dakika, saat, ayın günü, ay ve haftanın günü. Örneğin 0 9 * * 1-5 hafta içi 9:00'da çalışır.",
+  "mobile.agent.record.intervalMinutes": "{amount} dakikada bir",
+  "mobile.agent.record.intervalHours": "{amount} saatte bir",
+  "mobile.agent.record.intervalDays": "{amount} günde bir",
+  "mobile.agent.record.intervalFirstRun": "İlk çalıştırma: {start}",
+  "mobile.agent.record.intervalStarted": "Başlangıç: {start}",
   "mobile.agent.record.problem.invalidDate": "Bu ayda bu gün yok.",
   "mobile.agent.record.problem.cronRequired": "Bir cron ifadesi girin.",
   "mobile.agent.record.problem.cronTooLong": "Cron ifadesi çok uzun.",
@@ -381,6 +390,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Kullanım sınırına ulaşıldı",
   "mobile.agent.runtime.usageLimitWindow": "{window} sınırı",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} tarihinde sıfırlanır",
+  "mobile.agent.runtime.pendingWait":
+    "Bu model, ajanın yan konular dahil mevcut işi bitince başlar. O zamana kadar yeni mesajlar bekler.",
+  "mobile.agent.runtime.keepCurrent": "Mevcut model kalsın",
   "mobile.agent.access.title": "Erişim izni",
   "mobile.agent.access.label": "Ajanın erişimi",
   "mobile.agent.access.workspace": "Sadece çalışma alanı",
@@ -415,7 +427,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "{model}, {name} yazmaya başlamadan önce kullanım sınırına ulaşırsa {name} hangi modelin kullanılacağını size sorar.",
   "mobile.agent.backupModels.introAutomatic":
-    "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {name} yazmaya başlamadan önce {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapar.",
+    "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
   "mobile.agent.backupModels.ask": "Değiştirmeden önce sor",
   "mobile.agent.backupModels.order": "Sıra",
   "mobile.agent.backupModels.empty": "Sıra ayarlanmadı. {name} uygun her modeli sunar.",

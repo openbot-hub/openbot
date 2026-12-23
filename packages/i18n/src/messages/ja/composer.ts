@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "{provider} のプランの上限をすべて使用しました。{reset} にリセットされるまで、エージェントはクレジットを使用します。",
   "composer.usageLimit.creditsTitle": "クレジットを使用中",
+  "composer.usageLimit.groupResets":
+    "{provider} の {group} の上限をすべて使用しました。上限は {reset} にリセットされます。",
+  "composer.usageLimit.groupSelectModel":
+    "{provider} の {group} の上限をすべて使用しました。続行するには別のモデルを選択してください。",
   "composer.usageLimit.resets": "{provider} の上限をすべて使用しました。上限は {reset} にリセットされます。",
   "composer.usageLimit.selectModel":
     "{provider} の上限をすべて使用しました。続行するには別のモデルを選択してください。",
@@ -90,6 +94,8 @@ export const messages = {
   "composer.reply.cancel": "返信をキャンセル",
   "composer.attachment.remove": "{name} を削除",
   "composer.attachment.adding": "{name} を追加中",
+  "composer.attachment.missing": "利用できなくなりました。もう一度添付してください。",
+  "composer.attachment.attachAgain": "{name} をもう一度添付",
   "composer.placeholder.hostSetup": "開始するには、ホストでプロバイダーの設定を完了してください",
   "composer.placeholder.connectHost": "開始するには、ホストに接続してください",
   "composer.placeholder.hostSleeping": "このサーバーはスリープ中です。キーを押すかクリックして起動してください",
@@ -137,6 +143,7 @@ export const messages = {
   "composer.error.editEnded": "キューの編集は終了しました。",
   "composer.error.keepAttachments": "編集にこれらの添付ファイルを残せませんでした。",
   "composer.error.attachmentLimit": "添付できるファイルは最大 {limit} 個です。",
+  "composer.error.folderNotAttached": "フォルダーは添付できません: {name}。フォルダー内のファイルを添付してください。",
   "composer.error.queuedUnavailable": "このキューのメッセージはもう利用できません。",
   "composer.error.holdQueued": "編集のためにキューのメッセージを保留できませんでした。",
   "composer.error.cancelEdit": "キューの編集をキャンセルできませんでした。もう一度お試しください。",
@@ -150,6 +157,7 @@ export const messages = {
   "composer.voice.prepareFailed": "音声モデルを準備できませんでした。もう一度お試しください。",
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
+  "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
   "composer.voice.silentMicrophone": "マイク「{microphone}」から音が届いていません。",
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",
   "composer.voice.silentMicrophoneHelp.mac":

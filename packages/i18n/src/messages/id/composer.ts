@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Batas paket {provider} Anda sudah tercapai. Agen Anda menggunakan kredit Anda hingga batas direset {reset}.",
   "composer.usageLimit.creditsTitle": "Menggunakan kredit",
+  "composer.usageLimit.groupResets":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Batas direset {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Pilih model lain untuk melanjutkan.",
   "composer.usageLimit.resets": "Batas penggunaan {provider} Anda sudah tercapai. Batas direset {reset}.",
   "composer.usageLimit.selectModel":
     "Batas penggunaan {provider} Anda sudah tercapai. Pilih model lain untuk melanjutkan.",
@@ -90,6 +94,8 @@ export const messages = {
   "composer.reply.cancel": "Batalkan balasan",
   "composer.attachment.remove": "Hapus {name}",
   "composer.attachment.adding": "Menambahkan {name}",
+  "composer.attachment.missing": "Tidak tersedia lagi. Lampirkan lagi.",
+  "composer.attachment.attachAgain": "Lampirkan lagi {name}",
   "composer.placeholder.hostSetup": "Selesaikan penyiapan penyedia di host Anda untuk memulai",
   "composer.placeholder.connectHost": "Hubungkan ke host Anda untuk memulai",
   "composer.placeholder.hostSleeping": "Server ini sedang tidur. Tekan tombol atau klik untuk mengaktifkannya",
@@ -137,6 +143,8 @@ export const messages = {
   "composer.error.editEnded": "Pengeditan antrean berakhir.",
   "composer.error.keepAttachments": "Gagal mempertahankan lampiran ini saat mengedit.",
   "composer.error.attachmentLimit": "Anda dapat melampirkan maksimal {limit} file.",
+  "composer.error.folderNotAttached":
+    "Folder tidak dapat dilampirkan: {name}. Lampirkan file yang ada di dalam folder.",
   "composer.error.queuedUnavailable": "Pesan dalam antrean ini tidak lagi tersedia.",
   "composer.error.holdQueued": "Gagal menahan pesan dalam antrean untuk diedit.",
   "composer.error.cancelEdit": "Gagal membatalkan pengeditan antrean. Coba lagi.",
@@ -150,6 +158,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",
   "composer.voice.silentMicrophoneHelp.mac":

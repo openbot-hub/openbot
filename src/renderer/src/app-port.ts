@@ -22,6 +22,7 @@ export interface AppPort {
   getChatWindows: OpenBotDesktopApi["getChatWindows"];
   onChatWindows: OpenBotDesktopApi["onChatWindows"];
   onQuitShortcutHint: OpenBotDesktopApi["onQuitShortcutHint"];
+  onNavigationSwipe: OpenBotDesktopApi["onNavigationSwipe"];
   setAppAppearancePreference: OpenBotDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: OpenBotDesktopApi["setAppInterfaceSizePreference"];
   setAppLanguagePreference: OpenBotDesktopApi["setAppLanguagePreference"];
@@ -35,8 +36,12 @@ export interface AppPort {
     | "searchConversationFiles"
     | "listRoutines"
     | "listAgents"
+    | "getStatus"
+    | "listModels"
+    | "updateAgent"
     | "onScopedEvent"
   >;
+  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts">;
   agentTemplates: Pick<OpenBotDesktopApi["agentTemplates"], "onOpenLink" | "takePendingLink">;
   acpRegistry: OpenBotDesktopApi["acpRegistry"];
   hostedSites: OpenBotDesktopApi["hostedSites"];

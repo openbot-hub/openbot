@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "כל סוכן במחשב הזה יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
+    "סוכנים במחשב הזה יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.connect": "חיבור GitHub",
   "connector.github.pendingTitle": "יש להקליד את הקוד הזה ב-GitHub",
   "connector.github.pendingDescription": "GitHub נפתח בדפדפן. יש להקליד שם את הקוד כדי להתחבר.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "מאגרים",
   "connector.github.repositoriesDescription":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
+  "connector.github.agentsNote":
+    "חל על כלי GitHub, על gh ועל git. סוכן עדיין יכול למצוא פרטי כניסה ל-GitHub ששמורים במחשב שבו הוא פועל.",
   "connector.github.chooseRepositories": "בחירת מאגרים",
   "connector.github.repositoriesLoading": "קורא את המאגרים מ-GitHub",
   "connector.github.repositoriesFailed": "OpenBot לא הצליח לקרוא את המאגרים מ-GitHub.",
@@ -48,9 +50,9 @@ export const messages = {
   "connector.github.failedTitle": "החיבור ל-GitHub נכשל",
   "connector.github.cancelConnecting": "ביטול החיבור ל-GitHub",
   "connector.github.connectedSummary": {
-    one: "מאגר אחד · כל סוכן במחשב הזה",
-    two: "שני מאגרים · כל סוכן במחשב הזה",
-    other: "{count} מאגרים · כל סוכן במחשב הזה",
+    one: "מאגר אחד",
+    two: "שני מאגרים",
+    other: "{count} מאגרים",
   },
   "connector.github.done": "סיום",
   "connector.github.later": "מאוחר יותר",
@@ -60,12 +62,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "לאחר מכן GitHub נפתח, ושם אפשר לבטל את הגישה של OpenBot.",
   "connector.github.disconnectEffectKept": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים במחשב הזה.",
   "connector.github.descriptionHost":
-    "כל סוכן ב-{host} יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
-  "connector.github.connectedSummaryHost": {
-    one: "מאגר אחד · כל סוכן ב-{host}",
-    two: "שני מאגרים · כל סוכן ב-{host}",
-    other: "{count} מאגרים · כל סוכן ב-{host}",
-  },
+    "סוכנים ב-{host} יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.disconnectConfirmDescriptionHost": "הניתוק מסיר את ההתחברות של @{login} מ-{host}.",
   "connector.github.disconnectEffectKeptHost": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים ב-{host}.",
   "connector.github.keepConnected": "השארת החיבור",
@@ -312,10 +309,15 @@ export const messages = {
   "connector.telegram.connectTitle": "קישור צ'אט של Telegram",
   "connector.telegram.connectDescription":
     "אפשר להוסיף את הבוט של OpenBot לקבוצה או לפתוח איתו צ'אט ישיר. בוט אחד משרת את כל הצ'אטים שלך.",
-  "connector.telegram.connectStepBrowser": "Telegram נפתח בדפדפן",
+  "connector.telegram.connectStepBrowser": "הדפדפן פותח את הקישור ל-Telegram",
   "connector.telegram.connectStepPick": "יש לבחור את הקבוצה, או ללחוץ על התחלה (Start) בצ'אט הישיר",
   "connector.telegram.connectStepReturn": "החלון הזה ממשיך כשהצ'אט מקושר",
   "connector.telegram.connectWaiting": "ממתין ל-Telegram. יש לבחור את הצ'אט ב-Telegram.",
+  "connector.telegram.qrLabel": "קוד QR של הקישור ל-Telegram",
+  "connector.telegram.linkScan": "Telegram לא נפתח? יש לסרוק את הקוד הזה באפליקציית Telegram בטלפון.",
+  "connector.telegram.copyLink": "העתקת הקישור",
+  "connector.telegram.openAgain": "פתיחה מחדש",
+  "connector.telegram.linkExpired": "תוקף הקישור פג. יש לבחור כפתור למטה כדי לקבל קישור חדש.",
   "connector.telegram.agentStepTitle": "הוספת מתזמר Telegram",
   "connector.telegram.agentStepDescription":
     "הסוכן החדש הזה עונה על ההודעות ל-OpenBot ב-{chat} ובכל צ'אט שיקושר בהמשך.",
@@ -339,6 +341,7 @@ export const messages = {
   "connector.whatsapp.descriptionHost": "אפשר לקשר מספר WhatsApp לשרת הזה. מתזמר WhatsApp פונה לסוכן המתאים ועונה.",
   "connector.whatsapp.statusConnected": "מחובר",
   "connector.whatsapp.statusAttention": "דורש תשומת לב",
+  "connector.whatsapp.statusReconnecting": "מתחבר מחדש",
   "connector.whatsapp.summaryConnected": {
     one: "מספר אחד · מתזמר WhatsApp עונה",
     two: "שני מספרים · מתזמר WhatsApp עונה",
@@ -349,6 +352,7 @@ export const messages = {
     two: "שני מספרים · אין עדיין סוכן שעונה",
     other: "{count} מספרים · אין עדיין סוכן שעונה",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot מתחבר מחדש ל-WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "מספר אחד דורש תשומת לב",
     two: "שני מספרים דורשים תשומת לב",
@@ -366,6 +370,8 @@ export const messages = {
   "connector.whatsapp.helpLoggedOut": "WhatsApp הסיר את המחשב הזה מהמכשירים המקושרים. יש לקשר את המספר שוב.",
   "connector.whatsapp.helpLoggedOutHost": "WhatsApp הסיר את השרת הזה מהמכשירים המקושרים. יש לקשר את המספר שוב.",
   "connector.whatsapp.helpError": "OpenBot לא מצליח להגיע ל-WhatsApp במספר הזה. יש לחבר מחדש או לנתק את המספר.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot איבד את החיבור ל-WhatsApp ומתחבר מחדש לבד. פרסומים של סוכנים ממתינים כמה דקות.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot לא מצליח לקרוא את המפתחות השמורים של המספר הזה. יש לקשר את המספר שוב.",
   "connector.whatsapp.retryAt": "WhatsApp ביקש מ-OpenBot להמתין. הוא ינסה שוב ב-{time}.",
@@ -435,6 +441,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp דחה את הקישור. יש להמתין כמה דקות ולנסות שוב.",
   "connector.whatsapp.failedBusy": "קישור אחר מתבצע. יש להמתין לסיומו ולנסות שוב.",
   "connector.whatsapp.failedUnavailable": "OpenBot לא מצליח להגיע ל-WhatsApp. יש לבדוק את החיבור לאינטרנט.",
+  "connector.whatsapp.failedDeclined": "WhatsApp לא קיבל את החיבור מ-OpenBot. יש להמתין כמה דקות ולנסות שוב.",
   "connector.whatsapp.tryAgain": "ניסיון חוזר",
   "connector.whatsapp.agentStepTitle": "הוספת מתזמר WhatsApp",
   "connector.whatsapp.agentStepDescription":

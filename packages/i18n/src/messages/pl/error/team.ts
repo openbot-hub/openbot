@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Ten OpenBot nie został skonfigurowany.",
   "error.team.keyRotationMissing": "Żadna zmiana klucza serwera nie czeka.",
   "error.team.serverNotActive": "Ten serwer nie jest już aktywnym serwerem zalogowanego konta.",
+  "error.team.newServerHasWallet":
+    "Tylko stary serwer może używać połączonego tu portfela kryptowalut. Przenieś potrzebne środki, wybierz Odłącz portfel w Sejfie i spróbuj ponownie.",
   "error.team.logoInvalid": "Wybierz prawidłowy obraz PNG, JPEG lub WebP o rozmiarze do 512 KB.",
   "error.team.ownerMembershipConflict": "Członkostwo właściciela w warstwie sterowania koliduje z tym hostem.",
   "error.team.ownerIdentityMismatch": "Tożsamość właściciela w warstwie sterowania nie pasuje do tego hosta.",
@@ -41,6 +43,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL awatara konta jest nieprawidłowy.",
   "error.team.serverNameLength": "Nazwa serwera musi mieć od {min} do {max} znaków.",
   "error.team.serverNameHostname": "Nazwa serwera musi tworzyć prawidłową publiczną nazwę hosta.",
+  "error.team.serverNameControlCharacters": "Usuń z nazwy serwera podziały wierszy i znaki sterujące.",
   "error.team.usernameInvalid":
     "Nazwa użytkownika musi mieć od 3 do 32 znaków: liter, cyfr, kropek, myślników lub podkreśleń.",
   "error.team.passwordLength": "Hasło musi mieć od 12 do 256 znaków.",
@@ -50,6 +53,10 @@ export const messages = {
   "error.team.agentNotFound": "Nie znaleziono agenta.",
   "error.team.routeNotFound": "Nie znaleziono ścieżki.",
   "error.team.requestFailed": "Żądanie nie powiodło się.",
+  "error.team.browserPageNotOpened":
+    "Przeglądarka na serwerze nie mogła otworzyć tej strony. Sprawdź, czy adres działa na serwerze.",
+  "error.team.browserProfileProxyFailed":
+    "Strona się nie otworzyła, bo proxy tego profilu przeglądarki nie odpowiada lub odrzuciło logowanie. Właściciel lub administrator może sprawdzić proxy.",
   "error.team.tooManySignInAttempts": "Zbyt wiele prób logowania. Spróbuj ponownie później.",
   "error.team.newAddressSignInLimit":
     "Ten adres e-mail nie ma jeszcze konta OpenBot, więc dostaje tylko kilka kodów logowania. Spróbuj ponownie później.",
@@ -153,6 +160,7 @@ export const messages = {
   "error.team.localServersUnsupported": "To połączenie nie obsługuje serwerów na tym komputerze.",
   "error.team.routineResultsUnsupported": "To połączenie nie obsługuje miejsc docelowych rutyn.",
   "error.team.agentMemoryLimitUnsupported": "To połączenie nie obsługuje limitu wspomnień agentów.",
+  "error.team.retentionUnsupported": "To połączenie nie obsługuje ustawień przechowywania danych.",
   "error.team.agentMemoryArchiveUnsupported": "Ten serwer nie może archiwizować wspomnień. Zaktualizuj serwer.",
   "error.team.agentFoldersUnsupported": "To połączenie nie obsługuje folderów agentów.",
   "error.team.channelFoldersUnsupported": "To połączenie nie obsługuje folderów kanałów.",

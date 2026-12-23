@@ -8,6 +8,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import { supportsTeamCapability, type TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
+import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
@@ -22,6 +23,13 @@ import { SIGN_IN_RELAY_PROVIDERS } from "@openbot/contracts/team-protocol/sign-i
 export function serverHasAssistance(server: ServerSummary): boolean {
   return (
     server.kind === "local" || supportsTeamCapability(server.compatibility?.capabilities ?? [], ASSISTANCE_CAPABILITY)
+  );
+}
+
+export function serverHasFollowUpControls(server: ServerSummary): boolean {
+  return (
+    server.kind === "local" ||
+    supportsTeamCapability(server.compatibility?.capabilities ?? [], FOLLOW_UP_CONTROLS_CAPABILITY)
   );
 }
 
@@ -85,6 +93,8 @@ export function serverSupportsCapability(
       capability === "ui-block-preview-edit-v1" ||
       capability === "vault-v2" ||
       capability === "vault-v3" ||
+      capability === "vault-v4" ||
+      capability === "vault-v5" ||
       capability === "near-wallet-v1" ||
       capability === "browser-secret-vault-v1" ||
       capability === "vault-member-save-v1" ||
@@ -130,6 +140,7 @@ export function serverSupportsCapability(
       capability === "host-restart-v1" ||
       capability === "host-appearance-v1" ||
       capability === "agent-memory-limit-v1" ||
+      capability === "retention-v1" ||
       capability === "memory-review-v1" ||
       capability === "skill-learning-v1" ||
       capability === "browsing-memory-v1" ||
@@ -183,6 +194,7 @@ export function serverSupportsCapability(
       capability === "channel-task-cancel-v1" ||
       capability === "channel-task-retry-v1" ||
       capability === "channel-parallel-limit-v1" ||
+      capability === "channel-assignment-limit-v1" ||
       capability === "side-question-v1" ||
       capability === "side-question-threads-v1" ||
       capability === "workflows-github-v1" ||

@@ -1,11 +1,13 @@
 import {
   type AccountUsage,
+  type AccountUsageGroup,
   type AccountUsageLimit,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
   accountUsageHasReading,
   agentProviderDescriptor,
+  agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   decodeUsageCredits,
   type HostProviderAccounts,
@@ -262,6 +264,11 @@ export interface SpentUsageWindow {
   window: AccountUsageWindow;
   covers: boolean;
   onCredits: boolean;
+  group: string | null;
+}
+
+function isProviderMainGroup(provider: AgentProviderId, group: AccountUsageGroup): boolean {
+  return group.models.includes(agentProviderName(provider).toLowerCase());
 }
 
 export function spentUsageWindow(
@@ -287,6 +294,7 @@ export function spentUsageWindow(
         window,
         covers: quota !== limit || accountUsageCoversModel(provider, model),
         onCredits: limit.creditsAvailable === true,
+        group: "name" in quota && !isProviderMainGroup(provider, quota) ? quota.name : null,
       };
     }
     if (spent) return spent;

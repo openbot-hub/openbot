@@ -247,6 +247,7 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
                 number={sent().number}
                 url={sent().url}
                 withdrawn={sent().withdrawn}
+                outcome={sent().outcome}
                 onOpenLink={props.onOpenLink}
                 onWithdraw={
                   props.onWithdrawFeedback

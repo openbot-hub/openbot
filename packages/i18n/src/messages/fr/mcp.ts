@@ -105,6 +105,8 @@ export const messages = {
   "mcp.panel.notTested": "Pas encore testé.",
   "mcp.panel.signIn": "Se connecter",
   "mcp.panel.signOut": "Se déconnecter",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot est déjà connecté à {name}. Pour vous reconnecter, choisissez « Se déconnecter », puis « Se connecter ».",
   "mcp.panel.cancelSignIn": "Annuler la connexion",
   "mcp.panel.useAddress": "Utiliser cette adresse",
   "mcp.panel.signInTo": "Se connecter à {name}",
@@ -117,6 +119,7 @@ export const messages = {
     one: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minute.",
     other: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minutes.",
   },
+  "mcp.panel.addSignInApp": "Ajouter une app de connexion",
   "mcp.panel.appTitle": "App de connexion",
   "mcp.panel.appDescription":
     "Utilisez une app OAuth que vous avez enregistrée auprès du fournisseur du serveur. OpenBot l’utilise quand le serveur ne peut pas enregistrer OpenBot lui-même. Laissez vide pour qu’OpenBot s’enregistre.",
