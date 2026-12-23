@@ -1,9 +1,47 @@
+import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import type { AgentMessage, ChatActionMarkerModel, RoutineRunMarkerModel } from "../../data";
 import { dayMarkerLabel } from "./chat-day-markers";
 
 const CHAT_GROUPING_WINDOW_MS = 5 * 60_000;
 
-export const CHAT_TIME_GAP_MS = 60 * 60 * 1000;
+const CHAT_TIME_GAP_MS = 15 * 60_000;
+
+const ACTIVITY_MARKER_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
+  "agent-message",
+  "agent-message-group",
+  "routine-run",
+  "routine-run-group",
+  "activity-group",
+]);
+
+function drawsOwnTime(message: AgentMessage): boolean {
+  const marker = message.actionMarker;
+  if (!marker || !ACTIVITY_MARKER_KINDS.has(marker.kind)) return false;
+  return marker.kind !== "routine-run" || !marker.card;
+}
+
+function rowEndedAt(message: AgentMessage): string | undefined {
+  const marker = message.actionMarker;
+  if (marker?.kind === "routine-run-cards") return marker.runs.at(-1)?.marker.timestamp ?? message.createdAt;
+  if (marker?.kind === "agent-message-group" || marker?.kind === "routine-run-group") return marker.timestamp;
+  if (marker?.kind === "activity-group" && !marker.expanded) return marker.timestamp;
+  return message.createdAt;
+}
+
+export function timeMarkerLabel(
+  previous: AgentMessage | undefined,
+  current: AgentMessage,
+  options: { t: AppTranslate; format: AppFormat; showGaps: boolean },
+): string | null {
+  const { t, format, showGaps } = options;
+  if (current.createdAt === undefined) return previous === undefined ? (current.time ?? t("chat.day.now")) : null;
+  const insideActivity = previous !== undefined && drawsOwnTime(previous) && drawsOwnTime(current);
+  return dayMarkerLabel(previous && rowEndedAt(previous), current.createdAt, {
+    t,
+    format,
+    ...(showGaps && !insideActivity ? { gapMs: CHAT_TIME_GAP_MS } : {}),
+  });
+}
 
 export interface SenderRunRow {
   author: string;
