@@ -2595,6 +2595,10 @@ export class ProviderRuntime implements ProviderPort {
     return this.#providerAccounts?.listedModels(provider, accountId) ?? [];
   }
 
+  agentListedAccountModels(accountId: string): boolean {
+    return this.#providerAccounts?.agentListedModels(accountId) ?? false;
+  }
+
   accountReady(provider: AgentProvider, accountId: string): boolean {
     if (this.#off.has(provider)) return false;
     const row = this.#status.providers?.find((status) => status.id === provider);

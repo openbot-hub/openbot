@@ -190,6 +190,9 @@ export class ProviderAccounts {
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #agentGenerations = new Map<string, number>();
   readonly #clientGenerations = new WeakMap<AgentClient, number>();
+  readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
+  readonly #agentListedGenerations = new Map<string, number>();
+  readonly #checkedModels = new Map<string, AgentModelOption[]>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -1129,7 +1132,10 @@ export class ProviderAccounts {
 
   #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
-    if (!isDeepStrictEqual(this.#models.get(account.id), models)) this.#modelsRevision += 1;
+    this.#checkedModels.set(account.id, models);
+    const known = this.#models.get(account.id);
+    if (known && models.length <= known.length && this.agentListedModels(account.id)) return Effect.void;
+    if (!isDeepStrictEqual(known, models)) this.#modelsRevision += 1;
     this.#models.set(account.id, models);
     this.#host.changed();
     return this.#host.modelsListed?.(account.provider, account.id) ?? Effect.void;
@@ -1153,7 +1159,6 @@ export class ProviderAccounts {
             ),
           ),
         ),
-        Effect.andThen(this.readAgentModels(account.provider, account.id)),
       );
       const fiber: Fiber.Fiber<void> = yield* recheck.pipe(
         Effect.forkIn(this.#host.scope(), { startImmediately: true }),
@@ -1177,7 +1182,7 @@ export class ProviderAccounts {
 
   agentStarted(account: StoredProviderAccount, client: AgentClient, generation: number): Effect.Effect<void> {
     this.#clientGenerations.set(client, generation);
-    if (!relistsAgentModels(account.provider)) return Effect.void;
+    if (!relistsAfterStart(account.provider)) return Effect.void;
     return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
       Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
       Effect.forkIn(this.#host.scope(), { startImmediately: true }),
@@ -1185,7 +1190,12 @@ export class ProviderAccounts {
     );
   }
 
+  agentListedModels(accountId: string): boolean {
+    return this.#agentListedGenerations.get(accountId) === this.agentGeneration(accountId);
+  }
+
   readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
+    if (!relistsAfterStart(provider)) return Effect.void;
     return Effect.gen({ self: this }, function* () {
       const current = () =>
         this.#host
@@ -1194,11 +1204,17 @@ export class ProviderAccounts {
       const client = started ?? current().at(-1);
       if (!client || !current().includes(client)) return;
       const models = yield* this.#host.readModels(client);
-      if (!models?.length || !current().includes(client)) return;
-      const known = this.#models.get(accountId) ?? [];
-      if (!this.#states.has(accountId) || models.length < known.length || isDeepStrictEqual(known, models)) return;
+      if (!models?.length || !current().includes(client) || !this.#states.has(accountId)) return;
+      this.#clientModels.set(client, models);
+      this.#agentListedGenerations.set(accountId, this.agentGeneration(accountId));
+      const others = [this.#checkedModels.get(accountId), ...current().map((other) => this.#clientModels.get(other))];
+      const fullest = others.reduce<AgentModelOption[]>(
+        (longest, list) => (list && list.length > longest.length ? list : longest),
+        models,
+      );
+      if (isDeepStrictEqual(this.#models.get(accountId), fullest)) return;
       this.#modelsRevision += 1;
-      this.#models.set(accountId, models);
+      this.#models.set(accountId, fullest);
       this.#host.changed();
     });
   }
@@ -1486,6 +1502,8 @@ export class ProviderAccounts {
     this.#forgetUsage(accountId);
     this.#usageGates.delete(accountId);
     this.#agentGenerations.delete(accountId);
+    this.#agentListedGenerations.delete(accountId);
+    this.#checkedModels.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 
@@ -1539,10 +1557,6 @@ function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["rea
 function relistsAfterStart(provider: AgentProviderId): boolean {
   const catalog = requireProviderDriver(provider).catalog;
   return catalog?.partialListAtStart === true && catalog.relistAfterStart === true;
-}
-
-function relistsAgentModels(provider: AgentProviderId): boolean {
-  return relistsAfterStart(provider) || requireProviderDriver(provider).catalog?.relistWhileRunning === true;
 }
 
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {
