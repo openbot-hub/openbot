@@ -328,7 +328,12 @@ const turn = (message) => {
     return;
   }
   if ((input.includes("rate-limit-hold") && model === ${JSON.stringify(PRIMARY)}) || (input.includes("rate-limit-backup") && model === ${JSON.stringify(BACKUP)})) {
-    result({ is_error: true, result: ${JSON.stringify(RATE_LIMITED)} });
+    const refuse = () => {
+      const started = fs.readFileSync(${JSON.stringify(turnLog)}, "utf8").split("\\n").filter((line) => line.includes("rate-limit-pair")).length;
+      if (input.includes("rate-limit-pair") && started < 2) return setTimeout(refuse, 25);
+      result({ is_error: true, result: ${JSON.stringify(RATE_LIMITED)} });
+    };
+    refuse();
     return;
   }
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
@@ -1656,13 +1661,21 @@ try {
     assert.equal(held.status, "completed", `The message completes: ${held.error}`);
     assert.equal(agentOf(holder.id).model, PRIMARY, "The rate limit put the backup model on hold for all agents.");
     const waiter = await withBackup("Waiter");
-    const receipt = await runCauseEffect(service.sendMessage({ agentId: waiter.id, text: "rate-limit-hold" }));
+    const neighbor = await withBackup("Neighbor");
+    const pairedAt = events.length;
+    const hold = "rate-limit-hold rate-limit-pair";
+    const [receipt, neighborReceipt] = await Promise.all([
+      runCauseEffect(service.sendMessage({ agentId: waiter.id, text: hold })),
+      runCauseEffect(service.sendMessage({ agentId: neighbor.id, text: hold })),
+    ]);
+    const neighborDeliveryId = neighborReceipt.deliveries[0]?.id;
+    assert.ok(neighborDeliveryId, "The message of the other agent has a delivery.");
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, "The message has a delivery.");
     await waitFor(
       "the rate limit to hold the message for the backup",
       () =>
-        mailbox.getDelivery(deliveryId)?.delivery.status === "queued" &&
+        [deliveryId, neighborDeliveryId].every((id) => mailbox.getDelivery(id)?.delivery.status === "queued") &&
         service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === waiter.id),
     );
     const since = events.length;
@@ -1683,12 +1696,19 @@ try {
       switchError?.type === "model-switch-error" && switchError.reason.includes("rate limit"),
       `The toast event has the provider text: ${JSON.stringify(switchError)}`,
     );
-    const status = await waitFor("the held message to end", () => {
-      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
-      return value === "completed" || value === "failed" ? value : null;
+    await waitFor("the other agent to move to the backup", () => agentOf(neighbor.id).model === BACKUP);
+    const neighborErrors = await waitFor("the rate limit of the other agent", () => {
+      const sent = switchErrorsFor(neighbor.id, pairedAt);
+      return sent.length > 0 && sent;
     });
+    assert.equal(neighborErrors.length, 1, "Each agent on the shared hold sends its own error for the toast.");
+    const statuses = await waitFor("both held messages to end", () => {
+      const ended = [deliveryId, neighborDeliveryId].map((id) => mailbox.getDelivery(id)?.delivery.status);
+      return ended.every((value) => value === "completed" || value === "failed") && ended;
+    });
+    assert.deepEqual(statuses, ["completed", "completed"], "The backup answers both messages.");
     await restart();
-    return { notes, switchErrors, status };
+    return { notes, switchErrors, neighborErrors, statuses };
   });
 
   await check("a thread turn moves to the backup model", async () => {

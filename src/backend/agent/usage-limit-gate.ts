@@ -126,7 +126,7 @@ interface UsageLimit extends UsageLimitKey {
   readBlind: boolean;
   unannounced: boolean;
   backupWait: boolean;
-  reason: { agentId: string; text: string } | null;
+  providerTexts: Map<string, string>;
   creditsRefused: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -325,8 +325,10 @@ export class UsageLimitGate {
 
   failureReason(limit: UsageLimitKey, agentId: string): string | null {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    const active = this.#limits.get(key) ?? this.#ownFailure(limit, agentId) ?? this.#failureFor(limit, agentId);
-    return active?.reason?.agentId === agentId ? active.reason.text : null;
+    const held = this.#limits.get(key);
+    if (held) return held.providerTexts.get(agentId) ?? null;
+    const reason = (this.#ownFailure(limit, agentId) ?? this.#failureFor(limit, agentId))?.reason;
+    return reason?.agentId === agentId ? reason.text : null;
   }
 
   isBackupWait(limit: UsageLimitKey): boolean {
@@ -637,10 +639,11 @@ export class UsageLimitGate {
       unannounced: false,
       backupWait,
       creditsRefused: false,
-      reason: null,
+      providerTexts: new Map<string, string>(),
       timer: null,
     };
-    limit.reason = providerText ? { agentId, text: providerText } : null;
+    if (providerText) limit.providerTexts.set(agentId, providerText);
+    else limit.providerTexts.delete(agentId);
     if (creditsRefused) limit.creditsRefused = true;
     limit.backupWait = backupWait && (held?.backupWait ?? true);
     const future = (value: number | null) => (value !== null && value * 1_000 > Date.now() ? value : null);
