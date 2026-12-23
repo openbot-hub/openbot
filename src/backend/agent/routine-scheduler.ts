@@ -234,6 +234,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #deliveryTimezones = new Map<string, string>();
   readonly #dispatching = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
+  readonly #leftoverRunIds = new Set<string>();
   readonly #checkScriptResults = new Map<string, boolean>();
   readonly #sentDeliveries = new Map<string, string>();
   readonly #busyPeriods = new BusyDatabasePeriods();
@@ -470,6 +471,7 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   skipMissed(now: Date, held?: RoutineHoldWindow): void {
+    for (const run of this.#routines.pendingRuns()) this.#leftoverRunIds.add(run.id);
     this.#routines.skipMissed(now, held);
   }
 
@@ -1214,6 +1216,7 @@ export class RoutineScheduler implements RoutineDueSource {
       );
       if (resumed) yield* this.#dispatchRun(resumed, "routine_delivery_recovery_failed", forkRun);
     }
+    this.#leftoverRunIds.clear();
     for (const agentId of cancelledFor) {
       this.stateChanged(agentId);
       this.#hooks.emitQueue(agentId);
@@ -1221,7 +1224,7 @@ export class RoutineScheduler implements RoutineDueSource {
   });
 
   #leftoverToResume(run: RoutineRun, cancelledFor: Set<string>): RoutineRun | null {
-    if (run.kind !== "scheduled" || run.source !== undefined) return run;
+    if (!this.#leftoverRunIds.has(run.id) || run.kind !== "scheduled" || run.source !== undefined) return run;
     const saved = this.#mailbox.deliveryForKey(runDeliveryKey(run))?.delivery;
     if (saved && saved.status !== "queued") return run;
     const routine = this.#catchUpRoutine(run);

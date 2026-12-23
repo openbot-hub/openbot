@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Routine, RoutineMissedPolicy, RoutineSchedule } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
+import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { StoredStateFailure } from "../src/backend/stored-state-effects";
 import { openFixture } from "./routine-scheduler-fixture";
@@ -30,6 +31,7 @@ interface Report {
   oneTime?: CaseResult;
   testRun?: CaseResult;
   busyRetry?: CaseResult;
+  madeDuringStart?: CaseResult[];
   savedDelivery?: { waiting: string[]; started: string[] };
 }
 
@@ -90,6 +92,11 @@ function unsentQueued(fixture: Fixture, routine: Routine): number {
   return fixture.runs.pendingRuns().filter((run) => run.routineId === routine.id).length;
 }
 
+async function startRoutines({ scheduler }: Fixture): Promise<void> {
+  scheduler.skipMissed(new Date());
+  await runCauseEffect(scheduler.resumePendingRuns());
+}
+
 async function failedSendsDoNotPileUp(fixture: Fixture) {
   const routine = createRoutine(fixture, "Failing sends", everyThreeMinutes(), "skip");
   const original = fixture.store.getOrCreate;
@@ -117,7 +124,7 @@ async function failedSendsDoNotPileUp(fixture: Fixture) {
 
 async function resumeCase(fixture: Fixture, name: string, setup: () => Routine, expectSent: number) {
   const routine = setup();
-  await runCauseEffect(fixture.scheduler.resumePendingRuns());
+  await startRoutines(fixture);
   const result: CaseResult = {
     name,
     sent: sent(fixture, routine),
@@ -141,7 +148,7 @@ async function busyRetryKeepsTheCurrentInstruction(fixture: Fixture) {
   const busy = Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
   fixture.store.getOrCreate = () => Effect.fail(new StoredStateFailure({ cause: busy }));
   try {
-    await runCauseEffect(fixture.scheduler.resumePendingRuns());
+    await startRoutines(fixture);
   } finally {
     fixture.store.getOrCreate = original;
   }
@@ -163,7 +170,7 @@ async function busyRetryKeepsTheCurrentInstruction(fixture: Fixture) {
 }
 
 async function stopBeforeAttach(fixture: Fixture, deliveryStarted: boolean): Promise<string[]> {
-  const { agentId, mailbox, runs, scheduler } = fixture;
+  const { agentId, mailbox, runs } = fixture;
   const routine = createRoutine(fixture, `Stopped ${deliveryStarted}`, everyThreeMinutes(), "skip");
   const [scheduledFor = ""] = seedLeftovers(fixture, routine, 1);
   const [run] = runs.listRuns(agentId, routine.id);
@@ -181,10 +188,59 @@ async function stopBeforeAttach(fixture: Fixture, deliveryStarted: boolean): Pro
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId);
   if (deliveryStarted) await runCauseEffect(mailbox.markStarting(deliveryId));
-  await runCauseEffect(scheduler.resumePendingRuns());
+  await startRoutines(fixture);
   const [after] = runs.listRuns(agentId, routine.id);
   assert.equal(after?.deliveryId ?? null, deliveryStarted ? deliveryId : null);
   return [after?.status ?? "", mailbox.getDelivery(deliveryId)?.delivery.status ?? ""];
+}
+
+async function runMadeDuringStart(fixture: Fixture, afterDispatch: boolean): Promise<CaseResult> {
+  const { mailbox, runs, scheduler } = fixture;
+  const name = afterDispatch ? "live run sent while old runs are cancelled" : "live run still in its first step";
+  const routine = createRoutine(fixture, name, everyThreeMinutes(), "skip");
+  seedLeftovers(fixture, routine, 1);
+  scheduler.skipMissed(new Date());
+  const release = Deferred.makeUnsafe<void>();
+  const enqueue = mailbox.enqueue;
+  const pendingRuns = AgentRoutineStore.prototype.pendingRuns;
+  const jobs: Promise<void>[] = [];
+  mailbox.enqueue = Effect.fn("LeftoverRuns.holdEnqueue")(function* (input: Parameters<typeof enqueue>[0]) {
+    yield* Deferred.await(release);
+    return yield* enqueue.call(mailbox, input);
+  });
+  const finishLiveRun = async () => {
+    await Effect.runPromise(Deferred.succeed(release, undefined));
+    await Promise.all(jobs);
+  };
+  try {
+    await runCauseEffect(
+      scheduler.processDue(
+        new Date(Date.parse(routine.trigger.nextRunAt) + 1_000),
+        () => true,
+        (job) => jobs.push(Effect.runPromise(job)),
+      ),
+    );
+    const listed = runs.pendingRuns();
+    if (afterDispatch) {
+      await finishLiveRun();
+      AgentRoutineStore.prototype.pendingRuns = () => listed;
+    }
+    await runCauseEffect(scheduler.resumePendingRuns());
+    await finishLiveRun();
+  } finally {
+    mailbox.enqueue = enqueue;
+    AgentRoutineStore.prototype.pendingRuns = pendingRuns;
+  }
+  const result: CaseResult = {
+    name,
+    sent: sent(fixture, routine),
+    unsentQueued: unsentQueued(fixture, routine),
+    statuses: statuses(fixture, routine),
+  };
+  assert.deepEqual(result.statuses, { queued: 1, cancelled: 1 }, name);
+  assert.equal(result.sent.length, 1, name);
+  assert.equal(result.unsentQueued, 0, name);
+  return result;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-leftover-runs-"));
@@ -281,6 +337,7 @@ try {
   );
   report.testRun = manual.result;
   report.busyRetry = await busyRetryKeepsTheCurrentInstruction(fixture);
+  report.madeDuringStart = [await runMadeDuringStart(fixture, false), await runMadeDuringStart(fixture, true)];
   report.savedDelivery = {
     waiting: await stopBeforeAttach(fixture, false),
     started: await stopBeforeAttach(fixture, true),
