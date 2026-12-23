@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -246,6 +247,47 @@ async function send(agentId: string, text: string, withImage: boolean): Promise<
   return step;
 }
 
+const person = { id: "local", name: "Alex" };
+
+async function sendInChannel(channelId: string, agentId: string, text: string, withImage: boolean): Promise<Step> {
+  const before = requests.length;
+  const operationId = randomUUID();
+  const drafts = withImage ? await runCauseEffect(mailbox.prepareAttachments([image])) : [];
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId,
+        channelId,
+        text,
+        recipientAgentId: agentId,
+        replyToMessageId: null,
+        attachmentDraftIds: drafts.map((attachment) => attachment.id),
+      },
+      person,
+    ),
+  );
+  const task = await waitFor(`${text}: the channel task to end`, () =>
+    agents.channels.store
+      .tasks(channelId)
+      .find(
+        (item) =>
+          agents.channels.store.message(channelId, item.requestMessageId)?.message.text === text &&
+          ["completed", "paused", "failed", "cancelled"].includes(item.state),
+      ),
+  );
+  await waitFor(`${text}: the agent to be idle`, () => idle(agentId));
+  const step: Step = {
+    text,
+    refusal: withImage ? refusal : null,
+    status: task.state,
+    error: task.error ?? null,
+    requests: requests.slice(before),
+  };
+  report.steps.push(step);
+  return step;
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
@@ -368,6 +410,69 @@ try {
   assert.deepEqual(errors.slice(shown), [notice], "The chat shows the notice one time and no raw error.");
   const afterStep = await send(worker.id, "Say a word after the step.", false);
   assert.equal(afterStep.status, "completed", `The next message answers: ${afterStep.error ?? ""}`);
+
+  for (const backup of [false, true]) {
+    const label = backup ? "channel, backup" : "channel";
+    const known = requests.length;
+    const member = await runCauseEffect(
+      agents.createAgent({
+        name: `Channel ${backup ? "backup" : "own"}`,
+        description: "Checks a stopped image request in a channel.",
+        avatarSeed: "image-refusal-channel",
+        avatarHue: null,
+        provider: "opencode",
+        model: OWN_MODEL,
+        initialMessage: "Remember the word PELICAN.",
+      }),
+    );
+    await waitFor(`${label}: the first turn`, () => requests.length > known && idle(member.id));
+    if (backup)
+      await runCauseEffect(
+        agents.updateAgent({
+          agentId: member.id,
+          backupModels: { automatic: true, order: [{ provider: "opencode", model: BACKUP_MODEL }] },
+        }),
+      );
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: label,
+            title: "",
+            instructions: "",
+            members: [{ agentId: member.id }, { agentId: agent.id }],
+            leadAgentId: member.id,
+          },
+        },
+        person,
+      ),
+    );
+    const stopped = await sendInChannel(channelId, member.id, `What is in this image? (${label})`, true);
+    assert.equal(stopped.error, notice, `${label}: the channel task shows the plain notice.`);
+    if (backup) {
+      const answered = await sendInChannel(channelId, member.id, `What is in this second image? (${label})`, true);
+      assert.equal(answered.status, "completed", `${label}: the backup model answers the next image.`);
+      await runCauseEffect(
+        agents.updateAgent({ agentId: member.id, model: OWN_MODEL, backupModels: { automatic: false, order: [] } }),
+      );
+      const refused = await sendInChannel(channelId, member.id, `First text on the own model. (${label})`, false);
+      assert.equal(
+        refused.error,
+        sourceText("error.provider.opencodeInputRefused"),
+        `${label}: the text task shows a plain message when the earlier image stops it.`,
+      );
+    }
+    const works = await sendInChannel(channelId, member.id, `Next text on the own model. (${label})`, false);
+    assert.equal(works.status, "completed", `${label}: the next text task answers: ${works.error ?? ""}`);
+    assert.ok(
+      works.requests.every((request) => request.images === 0),
+      `${label}: the next text task carries no image.`,
+    );
+  }
 
   report.passed = true;
 } catch (error) {

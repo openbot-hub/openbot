@@ -3346,11 +3346,8 @@ export class TurnLifecycle {
           if (
             refusedSessionFailure(source.provider, message) !== null ||
             (agentId !== undefined &&
-              this.#cancelledImageRequest(agentId, errorTurnId, source.provider, message) !== null &&
-              !(FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId))) ||
-            (agentId !== undefined &&
               threadId !== null &&
-              this.#stopsOnEarlierImage(agentId, threadId, errorTurnId, this.#runningTurns.get(errorTurnId), message))
+              this.#endsOnStoppedImage(agentId, threadId, errorTurnId, message, causeCode))
           )
             return;
           if (
@@ -4505,6 +4502,7 @@ export class TurnLifecycle {
         );
         if (marksFailure) yield* this.#markFailed(agentId, model, run, failover, windowReset, running);
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
+        if (earlierImageFailure !== null) yield* this.#hooks.dropRefusedSession(agentId, threadId);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
         this.#hooks.scheduleDrain(agentId);
         return;
@@ -4526,7 +4524,7 @@ export class TurnLifecycle {
           running,
         );
       if (movedUp && status === "failed" && !limited) this.#usageLimits.moveUpFailed(agentId, model, run);
-      if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null)
+      if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null && earlierImageFailure === null)
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
@@ -5268,6 +5266,23 @@ export class TurnLifecycle {
     return failedTurnImages(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
   }
 
+  #endsOnStoppedImage(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    message: string,
+    causeCode: CauseCode,
+  ): boolean {
+    const running = this.#runningTurns.get(turnId);
+    if (!running) return false;
+    const backupTakes = FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId);
+    if (this.#cancelledImageRequest(agentId, turnId, running.client.provider, message) !== null) return !backupTakes;
+    if (!this.#stopsOnEarlierImage(agentId, threadId, turnId, running, message)) return false;
+    const inChannel =
+      this.#conversation.channelForThread(this.#conversation.publicThreadId(agentId, threadId)) !== null;
+    return !inChannel || !backupTakes;
+  }
+
   #stopsOnEarlierImage(
     agentId: string,
     threadId: string,
@@ -5278,7 +5293,6 @@ export class TurnLifecycle {
     if (!running || running.produced || running.acted) return false;
     if (cancelledImageRequestFailure(running.client.provider, message) === null) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
-    if (this.#conversation.channelForThread(publicThreadId) !== null) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
