@@ -382,10 +382,13 @@ Revoke rule: a removed member must lose the host in 130 s or less. A removal sen
 next list does not show the host. When the notice does not arrive, the copy is too old after 120 s
 and the next list reads D1.
 
-Empty list: when the replica gives an empty list, the object reads the list again from the host D1
-primary. It keeps the bookmark of that read in memory, so its next lists read a replica until a
-`servers` or `profile` change. This writes no object row. A new or evicted object reads an empty
-list from the primary again. E2E: `bun run test:host-list-replica-reads`.
+Empty list: the object accepts an empty list from a replica, the same as a list with servers. It
+reads the primary first when a `servers` or `profile` change came less than 5 minutes ago, and when
+the client has only the main bookmark. Thus the first server shows immediately. This writes no
+object row. Before 2026-12-23 the object read each empty list again from the host D1 primary: about
+111,000 reads in 24 hours, and none of them found a server. A list that the Worker reads without the
+object has no change time, so it still reads an empty list again from the primary. E2E:
+`bun run test:host-list-replica-reads`.
 
 Failures: when the call to the object fails (for example, the binding is not there), the route reads
 D1 as before. When the D1 read in the object fails, the route returns the same error and does not

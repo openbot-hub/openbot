@@ -282,12 +282,15 @@ async function workerEmptyReplicaRechecksPrimary() {
   );
 }
 
-function objectStorage(): HostListChangeSql {
+function objectStorage(): HostListChangeSql & { readonly writes: string[] } {
   const database = new DatabaseSync(":memory:");
+  const writes: string[] = [];
   return {
+    writes,
     exec: (query, ...bindings) => {
       const statement = database.prepare(query);
       if (!query.startsWith("SELECT")) {
+        writes.push(query);
         statement.run(...bindings);
         return { toArray: () => [] };
       }
@@ -391,11 +394,13 @@ async function accountLiveColdReads() {
 
   const first = await world();
   await first.register("host-a", "Alpha");
-  const reads = new HostListReads(objectStorage(), () => now);
+  const firstStorage = objectStorage();
+  new HostListReads(firstStorage, () => now).changed();
+  const reads = new HostListReads(firstStorage, () => now);
   first.reset();
   const lists = [await objectList(first, reads, NO_BOOKMARKS), await objectList(first, reads, NO_BOOKMARKS)];
   check(
-    "AccountLive after a start, client without bookmarks and a replica without the first server: each list shows the server",
+    "AccountLive that got the notice of the first server and then restarted: each list shows the server while the replica lags",
     lists.every((listed) => names(listed.value).join(",") === "Alpha"),
     { names: lists.map((listed) => names(listed.value)), ...trace(first) },
   );
@@ -404,25 +409,32 @@ async function accountLiveColdReads() {
 async function accountLiveEmptyList() {
   const target = await world();
   const storage = objectStorage();
-  const readsOf = async (reads: HostListReads) => {
+  let now = NOW;
+  const started = () => new HostListReads(storage, () => now);
+  const readsOf = async (reads: HostListReads, client: HostListClientBookmarks | null = NO_BOOKMARKS) => {
     target.reset();
-    const listed = await objectList(target, reads, NO_BOOKMARKS);
+    const listed = await objectList(target, reads, client);
     return { names: names(listed.value).join(","), hostBookmark: listed.hostBookmark, ...trace(target) };
   };
-  const reads = new HostListReads(storage, () => NOW);
-  const first = await readsOf(reads);
-  const second = await readsOf(reads);
+  const onlyReplica = (listed: { readonly reads: readonly string[] }) =>
+    listed.reads.length > 0 && listed.reads.every((read) => read === "replica");
+  const reads = started();
+  const lists = [await readsOf(reads), await readsOf(reads), await readsOf(started())];
   check(
-    "AccountLive, account without servers: the empty list is read again from the primary one time, then lists read the replica",
-    first.names === "" &&
-      first.reads.includes("primary") &&
-      second.names === "" &&
-      second.reads.length > 0 &&
-      second.reads.every((read) => read === "replica"),
-    { first, second },
+    "AccountLive, account without servers and without a recent change: each empty list reads only the replica",
+    lists.every((listed) => listed.names === "" && onlyReplica(listed)),
+    lists,
   );
+  check("AccountLive: an empty list writes no object row", storage.writes.length === 0, storage.writes);
 
   await target.register("host-a", "Alpha");
+  const written = await readsOf(started(), { main: bookmarkAt(1), host: null });
+  check(
+    "AccountLive, account without servers: a client that wrote the first server sees it before the change notice",
+    written.names === "Alpha" && written.reads.every((read) => read === "primary"),
+    written,
+  );
+
   reads.changed();
   const noticed = await readsOf(reads);
   check(
@@ -431,11 +443,20 @@ async function accountLiveEmptyList() {
     noticed,
   );
 
-  const started = await readsOf(new HostListReads(objectStorage(), () => NOW));
+  const restarted = await readsOf(started());
   check(
-    "AccountLive: the second read of an empty list gives the primary bookmark to the client",
-    started.names === "Alpha" && started.hostBookmark === bookmarkAt(target.host.state.primaryAt),
-    started,
+    "AccountLive that restarted after the notice of the first server: the list gives the primary bookmark to the client",
+    restarted.names === "Alpha" && restarted.hostBookmark === bookmarkAt(target.host.state.primaryAt),
+    restarted,
+  );
+
+  target.sync();
+  now += 6 * 60_000;
+  const later = await readsOf(started());
+  check(
+    "AccountLive that started 6 minutes after the notice of the first server: the list reads only the replica",
+    later.names === "Alpha" && onlyReplica(later),
+    later,
   );
 }
 
