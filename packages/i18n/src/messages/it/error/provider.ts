@@ -720,6 +720,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Questo account {provider} è già connesso.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google ha usato un account {provider} già connesso. Google usa l’account con cui hai effettuato l’accesso nel browser. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
+  "error.provider.accountNeedsSignIn":
+    "Questo account {provider} è già nell’elenco ({account}), ma richiede un nuovo accesso. Scegli Accedi di nuovo per questo account in Impostazioni server → Provider.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google ha usato un account {provider} già nell’elenco ({account}), ma che richiede un nuovo accesso. Scegli Accedi di nuovo per questo account. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
   "error.provider.accountDefault": "Il primo account {provider} non può essere rimosso.",
   "error.provider.accountUsesKey":
     "Questo account {provider} usa la chiave API salvata e non ha un accesso. Cambia la chiave in Impostazioni server → Provider.",

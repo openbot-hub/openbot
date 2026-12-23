@@ -59,6 +59,7 @@ import {
   type AcpReplyEvent,
   type AcpRetryCause,
   type AcpRetryNotice,
+  type AcpSessionMcpState,
   PARTIAL_LIST_RECHECK_MS,
 } from "./acp-flavor";
 import { acpPermissionQuestion } from "./acp-permission-question";
@@ -119,6 +120,7 @@ import {
   ProviderTurnActiveError,
   processStoppedTurnText,
   RetryableSessionSetupError,
+  type ThreadMcpTools,
   type UnsentPrompt,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
@@ -203,6 +205,7 @@ const RESTORE_REFUSAL_RETRY_MS = 2_000;
 const SESSION_LIST_PAGES = 50;
 
 const UNCLAIMED_MCP_FAILURE_MS = 60_000;
+const SESSION_MCP_LIST_TIMEOUT_MS = 5_000;
 const UNCLAIMED_MCP_FAILURE_LIMIT = 50;
 
 const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
@@ -806,6 +809,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #startedMcpSessions = new Map<string, number>();
+  readonly #announcedMcpServers = new Map<string, Set<string>>();
   readonly #closedSessions = new Map<string, number>();
   readonly #closingSessions = new Map<string, Deferred.Deferred<void>>();
   readonly #answeredModels = new Map<string, string>();
@@ -1497,6 +1501,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #markSessionClosed(sessionId: string): void {
+    this.#announcedMcpServers.delete(sessionId);
     const now = Date.now();
     for (const [id, at] of this.#closedSessions)
       if (now - at >= UNCLAIMED_MCP_FAILURE_MS) this.#closedSessions.delete(id);
@@ -1518,6 +1523,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #noteMcpStarted(sessionId: string): void {
     const thread = this.#threads.get(sessionId);
     if (thread) this.#mcpStarted(thread);
+    this.#checkAnnouncedMcpServers(sessionId);
     const now = Date.now();
     for (const [id, at] of this.#startedMcpSessions)
       if (now - at >= UNCLAIMED_MCP_FAILURE_MS) this.#startedMcpSessions.delete(id);
@@ -1529,6 +1535,89 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#startedMcpSessions.delete(thread.id);
     if (startedAt !== undefined && startedAt >= thread.mcpSentAt) this.#mcpStarted(thread);
   }
+
+  readonly threadMcpTools = Effect.fn("AcpAgentClient.threadMcpTools")(function* (
+    this: AcpAgentClient,
+    sessionId: string,
+    serverName: string,
+  ): Effect.fn.Return<ThreadMcpTools> {
+    const thread = this.#threads.get(sessionId);
+    const state = thread ? (yield* this.#sessionMcpStates(thread, [serverName])).get(serverName) : undefined;
+    if (state === undefined || state === "pending") return "pending";
+    return state === "loaded" ? "loaded" : [];
+  }).bind(this);
+
+  readonly #sessionMcpStates = Effect.fn("AcpAgentClient.sessionMcpStates")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    names: readonly string[],
+  ): Effect.fn.Return<ReadonlyMap<string, AcpSessionMcpState>> {
+    const list = this.#flavor.sessionMcpList;
+    if (!list || !this.running) return new Map();
+    const answer = yield* Effect.result(
+      providerCall(() =>
+        this.#sessionConnection(thread).extMethod(list.method, { sessionId: thread.id, cache: true }),
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: SESSION_MCP_LIST_TIMEOUT_MS,
+          orElse: () =>
+            Effect.fail(providerFailure(new TimeoutError(`${this.#label} request timed out: ${list.method}`))),
+        }),
+      ),
+    );
+    if (Result.isSuccess(answer)) return new Map(names.map((name) => [name, list.state(answer.success, name)]));
+    logger.warn("An ACP agent did not give the MCP servers of a chat.", {
+      provider: this.provider,
+      message: this.#redact(
+        answer.failure.cause instanceof Error ? answer.failure.cause.message : String(answer.failure.cause),
+      ),
+    });
+    return new Map();
+  });
+
+  #noteAnnouncedMcpServer({ sessionId, name }: { sessionId: string; name: string }): void {
+    const names = this.#announcedMcpServers.get(sessionId) ?? new Set<string>();
+    names.add(name);
+    this.#announcedMcpServers.set(sessionId, names);
+    this.#checkAnnouncedMcpServers(sessionId);
+  }
+
+  #checkAnnouncedMcpServers(sessionId: string): void {
+    const thread = this.#threads.get(sessionId);
+    const announced = this.#announcedMcpServers.get(sessionId);
+    if (!thread || !announced) return;
+    for (const bridge of thread.mcp.servers) announced.delete(bridge.name);
+    if (announced.size > 0)
+      Effect.runFork(this.#reportAnnouncedWithoutTools(thread, announced).pipe(Effect.forkIn(this.#scope)));
+  }
+
+  readonly #reportAnnouncedWithoutTools = Effect.fn("AcpAgentClient.reportAnnouncedWithoutTools")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    announced: Set<string>,
+  ) {
+    const states = yield* this.#sessionMcpStates(thread, [...announced]);
+    for (const [name, state] of states) {
+      if (state === "pending" || !announced.delete(name) || state !== "failed") continue;
+      if (this.#threads.get(thread.id) !== thread) return;
+      if (!thread.restore.mcpServers.some((server) => server.name === name)) continue;
+      const saved = this.#savedMcpServerName(thread.cwd, name);
+      logger.warn("An ACP agent has no tools of an MCP server that it announced as ready.", {
+        provider: this.provider,
+        server: saved,
+      });
+      this.options.reportMcpDrops?.(this.provider, [
+        {
+          name: saved,
+          reason: "failed_in_provider",
+          detail: sourceText("error.backend.mcpServerFailedForProvider", {
+            provider: agentProviderName(this.provider),
+            name: saved,
+          }),
+        },
+      ]);
+    }
+  });
 
   #mcpStarted(thread: AcpThread): void {
     if (thread.mcpStartup) Deferred.doneUnsafe(thread.mcpStartup, Exit.void);
@@ -2757,6 +2846,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             this.#unclaimedMcpFailures = this.#unclaimedMcpFailures.filter((failure) => failure.sessionId !== id);
             for (const failure of early) this.#reportMcpServerFailure(thread, failure);
             this.#claimMcpStartup(thread);
+            this.#checkAnnouncedMcpServers(id);
             return { thread: { id } };
           } catch (error) {
             if (this.#flavor.authRequiredSignsOut && error instanceof RequestError && error.code === -32000) {
@@ -6046,6 +6136,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const started = this.#flavor.mcpStartupWait?.ready(method.replace(/^_/, ""), params);
     if (started) {
       this.#noteMcpStarted(started);
+      return;
+    }
+    const announced = this.#flavor.sessionMcpList?.announcedReady(method.replace(/^_/, ""), params);
+    if (announced) {
+      this.#noteAnnouncedMcpServer(announced);
       return;
     }
     const failure = this.#flavor.mcpServerFailure?.(method.replace(/^_/, ""), params);

@@ -634,6 +634,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "เชื่อมต่อบัญชี {provider} นี้แล้ว",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google ลงชื่อเข้าใช้ด้วยบัญชี {provider} ที่เชื่อมต่ออยู่แล้ว Google ใช้บัญชีที่ลงชื่อเข้าใช้ในเว็บเบราว์เซอร์ หากต้องการเพิ่มบัญชีอื่น ให้เลือก เพิ่มบัญชีด้วยรหัส แล้วเลือกบัญชีในหน้า Google",
+  "error.provider.accountNeedsSignIn":
+    "บัญชี {provider} นี้อยู่ในรายการแล้ว ({account}) แต่ต้องลงชื่อเข้าใช้ใหม่ เลือก ลงชื่อเข้าใช้อีกครั้ง ที่บัญชีนี้ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google ลงชื่อเข้าใช้ด้วยบัญชี {provider} ที่อยู่ในรายการแล้ว ({account}) แต่ต้องลงชื่อเข้าใช้ใหม่ เลือก ลงชื่อเข้าใช้อีกครั้ง ที่บัญชีนี้ หากต้องการเพิ่มบัญชีอื่น ให้เลือก เพิ่มบัญชีด้วยรหัส แล้วเลือกบัญชีในหน้า Google",
   "error.provider.accountDefault": "นำบัญชี {provider} บัญชีแรกออกไม่ได้",
   "error.provider.accountUsesKey":
     "บัญชี {provider} นี้ใช้ API key ที่บันทึกไว้และไม่มีการลงชื่อเข้าใช้ เปลี่ยนคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",

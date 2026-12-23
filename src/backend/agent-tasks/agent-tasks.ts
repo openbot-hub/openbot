@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
+import { withChatPageLinks } from "@openbot/contracts/chat-page-links";
 import { chatBackdropPage, chatVisualReply } from "@openbot/contracts/chat-visual";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -768,6 +769,10 @@ export class AgentTasks implements TaskLanes {
     return this.#stoppedTurns.get(taskId) ?? null;
   }
 
+  userStoppedTurn(taskId: string): string | null {
+    return this.#userStops.get(taskId) ?? null;
+  }
+
   executionThreads(): Array<{ id: string; threadId: string }> {
     return this.#store.executionThreads();
   }
@@ -1265,14 +1270,17 @@ export class AgentTasks implements TaskLanes {
     const mainThreadId = this.#hooks.agent(task.agentId)?.threadId ?? null;
     const answerShown = direct && mainThreadId !== null;
     if (answerShown) {
-      const createdAt = this.#showReport(task, mainThreadId, event.turnId, shownId, answer);
+      const shownAnswer = withChatPageLinks(answer, (pageId) =>
+        visualReplyMessageId(mainThreadId, task.threadId, pageId),
+      );
+      const createdAt = this.#showReport(task, mainThreadId, event.turnId, shownId, shownAnswer);
       if (createdAt !== null)
         yield* this.#hooks.reportShown({
           agentId: task.agentId,
           threadId: mainThreadId,
           turnId: event.turnId,
           messageId: shownId,
-          text: answer,
+          text: shownAnswer,
           createdAt,
         });
     }

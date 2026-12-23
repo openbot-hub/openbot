@@ -617,6 +617,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "ライブ · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "このターンの各思考を表示します",
   "mobile.chat.thinking.empty": "このターンに表示できる思考はありません。",
+  "mobile.chat.thinking.notStarted": "返信はまだ始まっていません。",
   "mobile.chat.thinking.latest": "最新",
   "mobile.chat.thinking.showError": "エラーを表示",
   "mobile.chat.thinking.hideError": "エラーを隠す",
