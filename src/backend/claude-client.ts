@@ -74,7 +74,7 @@ import {
   isPlanLimitDiagnostic,
   isSpentBalanceDiagnostic,
 } from "./agent/provider-diagnostics";
-import { isNoUpdateAnswer, ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
   foldClaudeSubagentCall,
@@ -711,10 +711,6 @@ interface LostBackgroundWork {
 }
 
 const LOST_TASK_LABEL_LENGTH = 160;
-
-function isSilentReply(text: string): boolean {
-  return isQuietLine(text) || isNoUpdateAnswer(text);
-}
 
 function finalReplyText({ text, joinedReply }: Pick<ActiveTurn, "text" | "joinedReply">): string {
   return joinedReply !== null && isQuietLine(text.slice(joinedReply.length)) ? joinedReply : text;
@@ -4513,7 +4509,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #separateEndedReply(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
     if (!turn?.replyEnded) return;
-    if (isSilentReply(turn.text)) {
+    if (isQuietLine(turn.text)) {
       this.#flushNarration(runtime);
       return;
     }
@@ -4547,7 +4543,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!turn?.text) return;
     const text = turn.text;
     const holdsEndedReply = turn.replyEnded || turn.joinedReply !== null;
-    const hiddenReply = holdsEndedReply && isSilentReply(text);
+    const hiddenReply = holdsEndedReply && isQuietLine(text);
     const id =
       holdsEndedReply && !hiddenReply
         ? claudeEndedReplyItemId(turn.id, turn.narrationCount)
