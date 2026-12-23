@@ -7,14 +7,15 @@ import { RemoteWorkflowError } from "./remote-service-effects";
 export function createRemoteControlQuestion(options: {
   translate: AppTranslate;
   ensureMainWindow: () => Promise<BrowserWindow>;
-  presentMainWindow: (window: BrowserWindow) => void;
+  presentMainWindow: (window: BrowserWindow) => Promise<void>;
 }): (memberName: string) => Effect.Effect<boolean, RemoteWorkflowError> {
   return (memberName) =>
     Effect.tryPromise({
       try: async (signal) => {
         const window = await options.ensureMainWindow();
         if (signal.aborted || window.isDestroyed()) return false;
-        options.presentMainWindow(window);
+        await options.presentMainWindow(window);
+        if (signal.aborted || window.isDestroyed()) return false;
         const { response } = await dialog.showMessageBox(window, {
           type: "warning",
           message: options.translate("remoteDesktop.host.questionTitle", { name: memberName }),

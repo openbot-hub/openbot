@@ -50,9 +50,9 @@ import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
-import { hasOpenFilePicker } from "./file-picker-dialogs";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
+import { noFilePickerIsOpen } from "./linux-file-picker-portal";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
@@ -1275,20 +1275,32 @@ export function hideWindowsForQuit(): void {
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();
 }
 
+function shownWithoutFocus(window: BrowserWindow): boolean {
+  return !window.isMinimized() && window.isVisible() && !window.isFocused() && window.isEnabled();
+}
+
 export function showMainWindow(window: BrowserWindow): void {
+  void bringMainWindowToFront(window);
+}
+
+export async function bringMainWindowToFront(window: BrowserWindow): Promise<void> {
   cancelFullScreenHide(window);
   if (windowsKeptHidden) return;
   const waylandWindows = process.platform === "linux" && !usesX11Windows();
-  const mayHideVisibleWindow = !onTilingLinuxDesktop && !hasOpenFilePicker(window);
-  if (!isMacDockHidden()) {
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows, mayHideVisibleWindow);
+  const present = () => presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+  if (isMacDockHidden()) {
+    await showMacDock();
+    if (windowsKeptHidden || window.isDestroyed()) return;
+    present();
+    app.focus({ steal: true });
     return;
   }
-  void showMacDock().then(() => {
-    if (windowsKeptHidden || window.isDestroyed()) return;
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows, mayHideVisibleWindow);
-    app.focus({ steal: true });
-  });
+  const maybeMinimizedByDesktop = waylandWindows && !onTilingLinuxDesktop && shownWithoutFocus(window);
+  present();
+  if (!maybeMinimizedByDesktop || !(await Effect.runPromise(noFilePickerIsOpen()))) return;
+  if (windowsKeptHidden || window.isDestroyed() || !shownWithoutFocus(window)) return;
+  window.hide();
+  present();
 }
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {

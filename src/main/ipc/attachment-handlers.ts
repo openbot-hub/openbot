@@ -51,14 +51,13 @@ import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema } from "effect";
-import { app, BrowserWindow, type OpenDialogOptions, shell } from "electron";
+import { app, BrowserWindow, dialog, type OpenDialogOptions, shell } from "electron";
 import { type Zippable, zip } from "fflate";
 import type { AgentService } from "../../backend/agent-service";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
 import { openWithXdg } from "../external-link-opener";
-import { showOpenDialog, showSaveDialog } from "../file-picker-dialogs";
 import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
@@ -261,7 +260,9 @@ export function attachmentIpcHandlers({
             },
           ];
         }
-        const result = await showOpenDialog(mainWindow, options);
+        const result = mainWindow
+          ? await dialog.showOpenDialog(mainWindow, options)
+          : await dialog.showOpenDialog(options);
         if (result.canceled) return [];
         return routeToServer(serverId, {
           local: () => runCauseEffect(service.prepareAttachments(result.filePaths)),
@@ -661,8 +662,10 @@ export async function chooseSavePath(
     filters: [{ name: translate("dialog.filter.attachment"), extensions: extension ? [extension] : ["*"] }],
     showsTagField: false,
   };
-  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  const result = await showSaveDialog(parent, options);
+  const result =
+    mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showSaveDialog(mainWindow, options)
+      : await dialog.showSaveDialog(options);
   return result.canceled ? undefined : result.filePath || undefined;
 }
 

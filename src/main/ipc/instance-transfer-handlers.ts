@@ -33,9 +33,8 @@ import {
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { app, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
+import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import { showOpenDialog, showSaveDialog } from "../file-picker-dialogs";
 import type { InstanceTransferService } from "../instance-transfer-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import {
@@ -87,7 +86,7 @@ export function instanceTransferIpcHandlers({
       filters,
       showsTagField: false,
     };
-    const result = await showSaveDialog(mainWindow, options);
+    const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   };
 
@@ -98,7 +97,7 @@ export function instanceTransferIpcHandlers({
       properties: ["openFile"],
       filters,
     };
-    const result = await showOpenDialog(mainWindow, options);
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 

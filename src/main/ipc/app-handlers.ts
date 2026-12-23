@@ -18,7 +18,7 @@ import {
 import type { AppTranslate } from "@openbot/i18n";
 import { analyticsOnByDefault } from "@openbot/telemetry";
 import { Effect } from "effect";
-import { app, type BrowserWindow, type OpenDialogOptions, type WebContents } from "electron";
+import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -32,7 +32,6 @@ import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import { feedbackFacts } from "../feedback";
-import { showOpenDialog } from "../file-picker-dialogs";
 import { listInstalledFonts } from "../installed-fonts";
 import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
@@ -337,7 +336,9 @@ export function appIpcHandlers({
               }
             : {}),
         };
-        const result = await showOpenDialog(mainWindow, options);
+        const result = mainWindow
+          ? await dialog.showOpenDialog(mainWindow, options)
+          : await dialog.showOpenDialog(options);
         const path = result.canceled ? undefined : result.filePaths[0];
         return path ? { name: externalLinkAppName(path), path } : null;
       }),

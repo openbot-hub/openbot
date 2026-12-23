@@ -1,5 +1,4 @@
-import type { BrowserWindow, OpenDialogOptions } from "electron";
-import { showOpenDialog } from "./file-picker-dialogs";
+import { type BrowserWindow, dialog, type OpenDialogOptions } from "electron";
 
 let picking = false;
 
@@ -9,8 +8,10 @@ export async function pickFolder(
 ): Promise<string | undefined> {
   if (picking) return undefined;
   picking = true;
-  const result = await showOpenDialog(parent, options).finally(() => {
-    picking = false;
-  });
+  const result = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)).finally(
+    () => {
+      picking = false;
+    },
+  );
   return result.canceled ? undefined : result.filePaths[0];
 }
