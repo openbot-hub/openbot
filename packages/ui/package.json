@@ -93,6 +93,7 @@
     "./features/agents/AgentDeleteUndoToast": "./src/features/agents/AgentDeleteUndoToast.tsx",
     "./features/agents/AgentTemplateInstallDialog": "./src/features/agents/AgentTemplateInstallDialog.tsx",
     "./features/agents/FirstAgentSetup": "./src/features/agents/FirstAgentSetup.tsx",
+    "./features/agents/agent-delete-text": "./src/features/agents/agent-delete-text.ts",
     "./features/agents/agent-creation-model": "./src/features/agents/agent-creation-model.ts",
     "./features/agents/agent-initial-message": "./src/features/agents/agent-initial-message.ts",
     "./features/agents/agent-profile": "./src/features/agents/agent-profile.ts",

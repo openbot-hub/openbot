@@ -4,7 +4,9 @@ export function agentDeleteBodyKey(
   { knownServerChecks }: Pick<MobileWorkspaceContextValue, "knownServerChecks">,
   serverId: string,
 ) {
-  return knownServerChecks(serverId)?.agentDeleteRemovesProviderHistory(serverId)
+  const checks = knownServerChecks(serverId);
+  if (checks?.agentDeleteStopsWork(serverId)) return "mobile.agent.menu.deleteBodyStopsWork";
+  return checks?.agentDeleteRemovesProviderHistory(serverId)
     ? "mobile.agent.menu.deleteBodyWithProviderHistory"
     : "mobile.agent.menu.deleteBody";
 }

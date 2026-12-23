@@ -9,7 +9,7 @@ import type {
 import { AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
@@ -152,6 +152,8 @@ interface CompactionHold {
   agentId: string;
   client: AgentClient | null;
   turnId: string | null;
+  stopped?: Deferred.Deferred<void>;
+  changesSession?: boolean;
 }
 
 interface RefusalHold {
@@ -682,12 +684,13 @@ export class ContextCompaction {
       return;
     }
     if (client.contextCompaction === "handoff") {
+      if (reservation) reservation.changesSession = true;
       yield* this.#rotate(agentId, threadId, client);
       return;
     }
     const adopt = this.#adoptPreparedSession;
     if (adopt && this.#background.ready(threadId)) {
-      this.#compacting.set(threadId, { agentId, client, turnId: null });
+      this.#compacting.set(threadId, { agentId, client, turnId: null, changesSession: true });
       const adopted = yield* adopt(agentId, client, threadId, true).pipe(
         Effect.catch((failure) =>
           Effect.sync(() => {
@@ -705,7 +708,8 @@ export class ContextCompaction {
       }
     }
 
-    const hold: CompactionHold = { agentId, client, turnId: null };
+    const stopped = Deferred.makeUnsafe<void>();
+    const hold: CompactionHold = { agentId, client, turnId: null, stopped, changesSession: true };
     this.#compacting.set(threadId, hold);
     const runsInRequest = client.contextCompaction === "request";
 
@@ -721,6 +725,7 @@ export class ContextCompaction {
             this.#scheduleDrain(agentId);
             return Effect.succeed(false);
           }
+          hold.changesSession = false;
           this.#armDeadline(agentId, threadId, client, runsInRequest ? this.#runTimeoutMs : this.#timeoutMs);
           return client
             .request(
@@ -729,7 +734,7 @@ export class ContextCompaction {
               decodeRecordResponse,
               runsInRequest ? this.#runTimeoutMs : undefined,
             )
-            .pipe(Effect.as(true));
+            .pipe(Effect.raceFirst(Deferred.await(stopped)), Effect.as(true));
         }),
       )
       .pipe(toContextCompactionFailed)
@@ -950,6 +955,19 @@ export class ContextCompaction {
       this.#scheduleDrain(compaction.agentId);
     }
     for (const [threadId, hold] of this.#refusals) if (hold.client === client) this.#endRefusal(threadId);
+  }
+
+  stopAgent(agentId: string): void {
+    for (const [threadId, { agentId: owner, client, stopped, changesSession }] of [...this.#compacting]) {
+      const budget = this.#budgets.get(threadId);
+      if (owner !== agentId || changesSession || budget?.phase === "stopping") continue;
+      this.#clearTimer(threadId);
+      const turnId = budget?.compactionTurnId;
+      if (budget?.phase === "running" && turnId && client) this.#stop(agentId, threadId, client, turnId);
+      else this.#abandon(agentId, threadId);
+      if (stopped) Deferred.doneUnsafe(stopped, Effect.void);
+    }
+    for (const [threadId, hold] of [...this.#refusals]) if (hold.agentId === agentId) this.#endRefusal(threadId);
   }
 
   dispose(): void {

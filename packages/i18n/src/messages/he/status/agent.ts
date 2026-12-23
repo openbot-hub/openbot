@@ -101,6 +101,8 @@ export const messages = {
   "status.agent.deleteAgents": "מחיקת {agents} יחד עם הצ'אטים והקבצים שלהם. לא ניתן לבטל פעולה זו.",
   "status.agent.deleteAgentsWithProviderHistory":
     "מחיקת {agents} יחד עם הצ'אטים, הקבצים והיסטוריית הספק שלהם. Codex רק מעביר את הצ'אטים שלו לארכיון, וחלק מהיסטוריית הספק עשוי להישאר. לא ניתן לבטל פעולה זו.",
+  "status.agent.deleteAgentsStopsWork":
+    "מחיקת {agents} יחד עם הצ'אטים, הקבצים והיסטוריית הספק שלהם. עבודה שמתבצעת כעת נעצרת, והודעות ממתינות נמחקות. Codex רק מעביר את הצ'אטים שלו לארכיון, וחלק מהיסטוריית הספק עשוי להישאר. לא ניתן לבטל פעולה זו.",
   "status.agent.vaultCardFillFrames": "שדות הכרטיס נמצאים במסגרות מ-{origins}.",
   "status.agent.linkCardFill": "מילוי כרטיס Link חד-פעמי {card} ב-{site}. אישרת את התשלום הזה ב-Link עבור {merchant}.",
   "status.agent.nearSignatureReceived": "OpenBot קיבל את החתימה. אפשר לסגור את הכרטיסייה הזו.",

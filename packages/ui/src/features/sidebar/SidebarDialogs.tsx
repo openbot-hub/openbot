@@ -2,6 +2,7 @@ import { ConfirmDialog } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { agentDeleteDescriptionKey } from "../agents/agent-delete-text";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -38,11 +39,7 @@ export function SidebarDialogs() {
             error={deleteError()}
             media={<AgentAvatar agent={agent()} style={{ width: "44px", height: "44px" }} />}
             title={t("sidebar.delete.title", { name: agent().name })}
-            description={t(
-              props.providerHistoryDeleted
-                ? "sidebar.delete.agentDescriptionWithProviderHistory"
-                : "sidebar.delete.agentDescription",
-            )}
+            description={t(agentDeleteDescriptionKey(props))}
             onConfirm={confirmDelete}
           />
         )}

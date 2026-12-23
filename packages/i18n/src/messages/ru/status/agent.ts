@@ -109,6 +109,8 @@ export const messages = {
   "status.agent.deleteAgents": "Удалить {agents} вместе с их чатами и файлами. Это нельзя отменить.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Удалить {agents} вместе с их чатами, файлами и историей провайдера. Codex только архивирует свои чаты, и часть истории провайдера может остаться. Это нельзя отменить.",
+  "status.agent.deleteAgentsStopsWork":
+    "Удалить {agents} вместе с их чатами, файлами и историей провайдера. Текущая работа остановится, а ожидающие сообщения будут удалены. Codex только архивирует свои чаты, и часть истории провайдера может остаться. Это нельзя отменить.",
   "status.agent.nearSignatureReceived": "OpenBot получил подпись. Эту вкладку можно закрыть.",
   "status.agent.nearSignatureUnknown": "OpenBot не ждёт эту подпись. Начните её заново в OpenBot.",
   "status.agent.nearPayment":

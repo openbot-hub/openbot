@@ -133,6 +133,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.deleteAgents": "Delete {agents} with their chats and files. You cannot undo this.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Delete {agents} with their chats, files and provider history. Codex only archives its chats, and some provider history can stay. You cannot undo this.",
+  "status.agent.deleteAgentsStopsWork":
+    "Delete {agents} with their chats, files and provider history. Work in progress stops, and waiting messages are deleted. Codex only archives its chats, and some provider history can stay. You cannot undo this.",
   "status.agent.vaultCardFillFrames": "The card fields are in frames from {origins}.",
   "status.agent.linkCardFill":
     "Fill the one-time Link card {card} on {site}. You approved this payment in Link for {merchant}.",

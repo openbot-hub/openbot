@@ -62,6 +62,8 @@ export const messages = {
   "mobile.agent.menu.deleteBody": "Agen akan dihapus dari server ini.",
   "mobile.agent.menu.deleteBodyWithProviderHistory":
     "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat obrolannya yang disimpan oleh penyedia CLI yang terhubung juga dihapus. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada.",
+  "mobile.agent.menu.deleteBodyStopsWork":
+    "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Pekerjaannya yang sedang berjalan dihentikan. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat obrolannya yang disimpan oleh penyedia CLI yang terhubung juga dihapus. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada.",
   "mobile.agent.menu.markRead": "Tandai sudah dibaca",
   "mobile.agent.menu.markUnread": "Tandai belum dibaca",
   "mobile.agent.menu.mute": "Bisukan",

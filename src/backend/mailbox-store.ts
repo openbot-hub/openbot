@@ -386,6 +386,8 @@ interface EnqueueInput {
   idempotencyKey?: string;
 }
 
+export type DeletedTeammateNote = EnqueueInput & { recipientAgentIds: [string]; replyToMessageId: string };
+
 interface FileIndex {
   byId: Map<string, IndexedFile[]>;
   count: number;
@@ -3576,6 +3578,79 @@ export class MailboxStore {
     );
   }
 
+  openTeammateRequests(agentId: string): string[] {
+    const messages = this.#messagesById();
+    const ids = new Set<string>();
+    for (const { messageId } of this.#openDeliveriesOf(agentId)) {
+      ids.add(messageId);
+      for (const heldId of messages.get(messageId)?.heldRequestIds ?? []) ids.add(heldId);
+    }
+    return [...ids];
+  }
+
+  #requesterAwaiting(
+    teammateId: string,
+    request: StoredMessage,
+    agentExists: (agentId: string) => boolean,
+    tellsHandoff: boolean,
+  ): string | null {
+    if (request.sender.kind !== "agent" || request.channelId) return null;
+    const requesterId = request.sender.agentId;
+    const originAgentId = this.chainOriginAgentId(request.id);
+    return requesterId === teammateId ||
+      !agentExists(requesterId) ||
+      !originAgentId ||
+      originAgentId === teammateId ||
+      (request.expectsReply === false && !tellsHandoff) ||
+      this.hasResultFrom(teammateId, request.id)
+      ? null
+      : requesterId;
+  }
+
+  deletedTeammateNotes(
+    teammate: { id: string; name: string },
+    requestIds: readonly string[],
+    agentExists: (agentId: string) => boolean,
+  ): DeletedTeammateNote[] {
+    return requestIds.flatMap((requestId) => {
+      const request = this.#messageById(requestId);
+      if (!request) return [];
+      const requesterId = this.#requesterAwaiting(teammate.id, request, agentExists, isPlainHandoff(request));
+      if (!requesterId) return [];
+      const taskId = this.answerTaskId(teammate.id, request.id, [requesterId]);
+      const messaging = this.answerReturn([request.id], [requesterId], teammate.id);
+      return [
+        {
+          sender: { kind: "agent", agentId: teammate.id },
+          ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
+          ...(messaging ? { messaging } : {}),
+          ...(taskId ? { taskId } : {}),
+          recipientAgentIds: [requesterId],
+          text: [
+            "Status: blocked",
+            `Result: OpenBot note, not written by this teammate: a person deleted the agent ${teammate.name} before it finished this work. Part of the work can be done.`,
+            "Evidence: none",
+            "Unblock: Do not wait for this agent and do not send the request to it again. If you still need the result, do the work, ask another agent, or tell the user.",
+          ].join("\n"),
+          replyToMessageId: request.id,
+          expectsReply: false,
+          idempotencyKey: `${FAILED_REQUEST_KEY_PREFIX}deleted:${teammate.id}:${request.id}`,
+        },
+      ];
+    });
+  }
+
+  unfinishedTeammateNotes(agentId: string, notes: readonly DeletedTeammateNote[]): DeletedTeammateNote[] {
+    return notes.filter(({ replyToMessageId: requestId }) => {
+      const completedHandoff =
+        this.#messageById(requestId)?.expectsReply === false &&
+        this.#deliveriesOfMessage(requestId).some(
+          ({ recipientAgentId, status }) => recipientAgentId === agentId && status === "completed",
+        );
+      return !completedHandoff && !this.hasResultFrom(agentId, requestId);
+    });
+  }
+
   hasSentResultFor(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     if (!delivery?.turnId) return false;
@@ -3600,20 +3675,11 @@ export class MailboxStore {
       delivery?.status === "failed" || (delivery?.status === "interrupted" && (steered || recovered))
         ? delivery.status
         : null;
-    if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return null;
+    if (!delivery || !outcome || !request) return null;
     const teammateId = delivery.recipientAgentId;
-    const requesterId = request.sender.agentId;
-    const originAgentId = this.chainOriginAgentId(request.id);
     const failedHandoff = outcome === "failed" && isPlainHandoff(request);
-    if (
-      requesterId === teammateId ||
-      !agentExists(requesterId) ||
-      !originAgentId ||
-      originAgentId === teammateId ||
-      (request.expectsReply === false && !failedHandoff) ||
-      this.hasResultFrom(teammateId, request.id)
-    )
-      return null;
+    const requesterId = this.#requesterAwaiting(teammateId, request, agentExists, failedHandoff);
+    if (!requesterId) return null;
     const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
     const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);

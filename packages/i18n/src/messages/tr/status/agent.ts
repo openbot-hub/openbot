@@ -109,6 +109,8 @@ export const messages = {
   "status.agent.deleteAgents": "{agents} ajanlarını sohbetleri ve dosyalarıyla birlikte silin. Bu işlem geri alınamaz.",
   "status.agent.deleteAgentsWithProviderHistory":
     "{agents} ajanlarını sohbetleri, dosyaları ve sağlayıcı geçmişiyle birlikte silin. Codex sohbetlerini yalnızca arşivler ve sağlayıcı geçmişinin bir kısmı kalabilir. Bu işlem geri alınamaz.",
+  "status.agent.deleteAgentsStopsWork":
+    "{agents} ajanlarını sohbetleri, dosyaları ve sağlayıcı geçmişiyle birlikte silin. Süren işler durur ve bekleyen mesajlar silinir. Codex sohbetlerini yalnızca arşivler ve sağlayıcı geçmişinin bir kısmı kalabilir. Bu işlem geri alınamaz.",
   "status.agent.nearSignatureReceived": "OpenBot imzayı aldı. Bu sekmeyi kapatabilirsiniz.",
   "status.agent.nearSignatureUnknown": "OpenBot bu imzayı beklemiyor. OpenBot'ta yeniden başlatın.",
   "status.agent.nearPayment": "{domain} için kripto cüzdandan {recipient} alıcısına {amount} {symbol} öde: {reason}",

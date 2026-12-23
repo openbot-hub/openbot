@@ -327,6 +327,7 @@ import { acceptEmpty, decodeVoid, type ResponseDecoder } from "../remote-host-de
 import type { RemoteServerManager } from "../remote-server-manager";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "../sidebar-pin-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
+import { TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS } from "../team-webrtc-client-transport";
 import type { VoiceAudioControl } from "../voice-audio-preference-store";
 import {
   parseAcknowledgeFailedTurn,
@@ -1446,7 +1447,7 @@ export function agentIpcHandlers({
       }),
       deleteAgent: scopedHandler(parseAgentId, {
         local: async (agentId) => {
-          await runCauseEffect(service.deleteAgent(agentId));
+          await runCauseEffect(service.deleteAgent(agentId, "delete", true));
           await runCauseEffect(sidebarLayout.removeAgent(agentId));
           await runCauseEffect(libraryFolders.removeAgent(agentId));
           await runCauseEffect(dashboard.removeAgent(agentId));
@@ -1454,7 +1455,10 @@ export function agentIpcHandlers({
         },
         remote: async (agentId, serverId) => {
           await runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.agent.one(agentId), decodeVoid, { method: "DELETE" }),
+            remoteServers.request(serverId, TEAM_API_ROUTES.agent.one(agentId), decodeVoid, {
+              method: "DELETE",
+              timeoutMs: TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
+            }),
           );
         },
       }),

@@ -150,6 +150,7 @@ export type AgentRuntimeSettingsPatch =
 export interface AgentSettingsPanelProps {
   agent: AgentProfile;
   providerHistoryDeleted?: boolean | undefined;
+  deleteStopsWork?: boolean | undefined;
   runtimeSettings: AgentRuntimeSettings;
   agentStatus: AgentStatus;
   modelOptions: ClientAgentModelOption[];
@@ -1830,6 +1831,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             <AgentDeleteDialog
               agent={agent()}
               providerHistoryDeleted={props.providerHistoryDeleted}
+              deleteStopsWork={props.deleteStopsWork}
               onClose={() => setAgentToDelete(null)}
               remove={() => props.onDeleteAgent?.(agent().id) ?? Promise.resolve()}
             />

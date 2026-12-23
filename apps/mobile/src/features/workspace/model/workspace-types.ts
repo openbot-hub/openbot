@@ -929,6 +929,7 @@ export interface MobileWorkspaceContextValue {
   listSharedTables: (serverId: string) => Promise<SharedTable[]>;
   deleteSharedTable: (name: string, serverId: string) => Promise<void>;
   canPublishAgent: (serverId: string) => boolean;
+  agentDeleteStopsWork: (serverId: string) => boolean;
   loadAgentTemplatePreview: (agentId: string, serverId: string) => Promise<AgentTemplatePreview>;
   publishAgentTemplate: (agentId: string, serverId: string) => Promise<AgentTemplatePublication>;
   unpublishAgentTemplate: (agentId: string, serverId: string) => Promise<void>;
@@ -1269,6 +1270,7 @@ type ServerCheckKey =
   | "canManageBackgroundProcesses"
   | "canManageAgentInstructions"
   | "canPublishAgent"
+  | "agentDeleteStopsWork"
   | "canManageProviderAccounts";
 
 export type ServerChecks = Pick<MobileWorkspaceContextValue, ServerCheckKey>;

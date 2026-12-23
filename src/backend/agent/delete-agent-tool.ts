@@ -86,7 +86,7 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       );
 
     const decision = yield* options.approve(
-      sourceText("status.agent.deleteAgentsWithProviderHistory", {
+      sourceText("status.agent.deleteAgentsStopsWork", {
         agents: targets.map((agent) => cardLabel(agent, agents)).join(", "),
       }),
     );

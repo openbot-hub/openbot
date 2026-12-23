@@ -172,6 +172,8 @@ export const messages = {
     "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Coda, memorie, routine e workspace dell’agente vengono eliminati. La cronologia salvata a parte dal provider CLI collegato non viene eliminata.",
   "sidebar.delete.agentDescriptionWithProviderHistory":
     "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Coda, memorie, routine e workspace dell’agente vengono eliminati. Viene eliminata anche la cronologia delle sue chat salvata dal provider CLI collegato. Codex archivia soltanto le sue chat e parte della cronologia del provider può restare.",
+  "sidebar.delete.agentDescriptionStopsWork":
+    "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Il suo lavoro in corso si interrompe. Coda, memorie, routine e workspace dell’agente vengono eliminati. Viene eliminata anche la cronologia delle sue chat salvata dal provider CLI collegato. Codex archivia soltanto le sue chat e parte della cronologia del provider può restare.",
   "sidebar.delete.channelDescription":
     "Questo ferma il canale. La sua cronologia resta in Canali eliminati solo per l’anteprima. Da lì puoi ripristinarlo. Gli agenti membri vengono mantenuti.",
   "sidebar.delete.sectionDescription":

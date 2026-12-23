@@ -124,6 +124,8 @@ export const messages = {
   "status.agent.deleteAgents": "Usuń {agents} razem z ich czatami i plikami. Tej operacji nie można cofnąć.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Usuń {agents} razem z ich czatami, plikami i historią dostawcy. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać. Tej operacji nie można cofnąć.",
+  "status.agent.deleteAgentsStopsWork":
+    "Usuń {agents} razem z ich czatami, plikami i historią dostawcy. Trwająca praca zostanie zatrzymana, a oczekujące wiadomości zostaną usunięte. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać. Tej operacji nie można cofnąć.",
   "status.agent.nearSignatureReceived": "OpenBot otrzymał podpis. Możesz zamknąć tę kartę.",
   "status.agent.nearSignatureUnknown": "OpenBot nie czeka na ten podpis. Rozpocznij go ponownie w OpenBot.",
   "status.agent.nearPayment":

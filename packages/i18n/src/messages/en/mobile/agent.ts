@@ -61,6 +61,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.menu.deleteBody": "This removes the agent from this server.",
   "mobile.agent.menu.deleteBodyWithProviderHistory":
     "This removes the agent and its OpenBot conversation from the app. Its queue, memories, routines, and workspace are deleted. The connected CLI provider's history of its chats is deleted too. Codex only archives its chats, and some provider history can stay.",
+  "mobile.agent.menu.deleteBodyStopsWork":
+    "This removes the agent and its OpenBot conversation from the app. Its work in progress stops. Its queue, memories, routines, and workspace are deleted. The connected CLI provider's history of its chats is deleted too. Codex only archives its chats, and some provider history can stay.",
   "mobile.agent.menu.markRead": "Mark read",
   "mobile.agent.menu.markUnread": "Mark unread",
   "mobile.agent.menu.mute": "Mute",

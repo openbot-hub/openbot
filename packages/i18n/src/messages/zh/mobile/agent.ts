@@ -62,6 +62,8 @@ export const messages = {
   "mobile.agent.menu.deleteBody": "这会把该智能体从此服务器中移除。",
   "mobile.agent.menu.deleteBodyWithProviderHistory":
     "这会从应用中移除该智能体及其 OpenBot 对话，并删除其队列、记忆、自动化任务和工作区。所连接的 CLI 服务商保存的聊天记录也会被删除。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。",
+  "mobile.agent.menu.deleteBodyStopsWork":
+    "这会从应用中移除该智能体及其 OpenBot 对话，并删除其队列、记忆、自动化任务和工作区。其正在进行的工作会停止。所连接的 CLI 服务商保存的聊天记录也会被删除。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。",
   "mobile.agent.menu.markRead": "标记为已读",
   "mobile.agent.menu.markUnread": "标记为未读",
   "mobile.agent.menu.mute": "静音",

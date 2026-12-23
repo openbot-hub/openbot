@@ -771,7 +771,7 @@ export class TurnLifecycle {
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
   readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
-  readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
+  readonly #reportChecks = new Map<string, { agentId: string; taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
   readonly #heldQuietAnswers = new Map<string, Map<string, HeldQuietAnswer>>();
   readonly #taskStartTurns = new Set<string>();
@@ -1820,7 +1820,7 @@ export class TurnLifecycle {
         const status = this.#mailbox.getDelivery(delivery.id)?.delivery.status;
         return (status !== "starting" && status !== "running") || this.#hooks.routineRunCancelled(delivery.id);
       });
-    this.#reportChecks.set(turnId, { taskId, stopped: false });
+    this.#reportChecks.set(turnId, { agentId, taskId, stopped: false });
     const result = yield* Effect.raceFirst(
       Effect.suspend(() => check(agentId, input)).pipe(
         Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS),
@@ -1854,6 +1854,10 @@ export class TurnLifecycle {
 
   endReportChecks(taskId: string): void {
     for (const check of this.#reportChecks.values()) if (check.taskId === taskId) check.stopped = true;
+  }
+
+  endReportChecksOf(agentId: string): void {
+    for (const check of this.#reportChecks.values()) if (check.agentId === agentId) check.stopped = true;
   }
 
   #takeMessagesOfReplacedSnapshot(agentId: string, turnId: string, snapshot: ConversationSnapshot): void {

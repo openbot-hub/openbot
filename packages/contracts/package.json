@@ -233,6 +233,7 @@
     "./team-protocol/machine-resources-v1": "./src/team-protocol/machine-resources-v1.ts",
     "./team-protocol/agent-admin-v1": "./src/team-protocol/agent-admin-v1.ts",
     "./team-protocol/agent-delete-provider-history-v1": "./src/team-protocol/agent-delete-provider-history-v1.ts",
+    "./team-protocol/agent-delete-stops-work-v1": "./src/team-protocol/agent-delete-stops-work-v1.ts",
     "./team-protocol/agent-memories-v1": "./src/team-protocol/agent-memories-v1.ts",
     "./team-protocol/agent-memory-archive-v1": "./src/team-protocol/agent-memory-archive-v1.ts",
     "./team-protocol/agent-backup-models-v1": "./src/team-protocol/agent-backup-models-v1.ts",

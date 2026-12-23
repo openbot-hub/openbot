@@ -180,6 +180,7 @@ import { AGENT_CHANNEL_REQUESTS_CAPABILITY } from "@openbot/contracts/team-proto
 import { AGENT_COLORS_CAPABILITY, AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
+import { AGENT_DELETE_STOPS_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-stops-work-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
@@ -2311,9 +2312,9 @@ const fakeAgents: TeamApiAgents = {
         insideWorkspace: false,
       };
     }),
-  deleteAgent: (agentId, providerHistory) =>
+  deleteAgent: (agentId, providerHistory, stopWork) =>
     deleteFailure === null
-      ? Effect.sync(() => record("deleteAgent", agentId, providerHistory))
+      ? Effect.sync(() => record("deleteAgent", agentId, providerHistory, stopWork))
       : Effect.fail(new AgentLifecycleFailed({ operation: "deleteAgent", cause: new Error(deleteFailure) })),
   getRuntimeSnapshot: () => ({
     agents: [],
@@ -5950,7 +5951,7 @@ try {
     const olderDelete = await call("DELETE", TEAM_API_ROUTES.agent.one("agent-ada"), { token: adaToken });
     check(
       "an admin's delete from a client without agent-delete-provider-history-v1 keeps the provider history",
-      olderDelete.status === 204 && isDeepStrictEqual(callsOf("deleteAgent"), [["agent-ada", "keep"]]),
+      olderDelete.status === 204 && isDeepStrictEqual(callsOf("deleteAgent"), [["agent-ada", "keep", false]]),
       { ...summary(olderDelete), calls: callsOf("deleteAgent") },
     );
     const newerDelete = await call("DELETE", TEAM_API_ROUTES.agent.one("agent-ada"), {
@@ -5959,8 +5960,18 @@ try {
     });
     check(
       "an admin's delete from a client with agent-delete-provider-history-v1 deletes the provider history",
-      newerDelete.status === 204 && isDeepStrictEqual(callsOf("deleteAgent").at(-1), ["agent-ada", "delete"]),
+      newerDelete.status === 204 && isDeepStrictEqual(callsOf("deleteAgent").at(-1), ["agent-ada", "delete", false]),
       { ...summary(newerDelete), calls: callsOf("deleteAgent") },
+    );
+    const stoppingDelete = await call("DELETE", TEAM_API_ROUTES.agent.one("agent-ada"), {
+      token: adaToken,
+      capabilities: [AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY, AGENT_DELETE_STOPS_WORK_CAPABILITY],
+    });
+    check(
+      "an admin's delete stops the work of the agent only for a client with agent-delete-stops-work-v1",
+      stoppingDelete.status === 204 &&
+        isDeepStrictEqual(callsOf("deleteAgent").at(-1), ["agent-ada", "delete", true]),
+      { ...summary(stoppingDelete), calls: callsOf("deleteAgent") },
     );
   }
 

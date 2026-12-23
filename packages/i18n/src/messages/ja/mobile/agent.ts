@@ -63,6 +63,8 @@ export const messages = {
   "mobile.agent.menu.deleteBody": "このサーバーからエージェントを削除します。",
   "mobile.agent.menu.deleteBodyWithProviderHistory":
     "エージェントとその OpenBot の会話をアプリから削除します。キュー、メモリー、ルーティン、ワークスペースも削除されます。接続した CLI プロバイダーが保存しているチャット履歴も削除されます。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。",
+  "mobile.agent.menu.deleteBodyStopsWork":
+    "エージェントとその OpenBot の会話をアプリから削除します。進行中の作業は停止します。キュー、メモリー、ルーティン、ワークスペースも削除されます。接続した CLI プロバイダーが保存しているチャット履歴も削除されます。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。",
   "mobile.agent.menu.markRead": "既読にする",
   "mobile.agent.menu.markUnread": "未読にする",
   "mobile.agent.menu.mute": "ミュート",

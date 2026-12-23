@@ -46,6 +46,7 @@ export interface SidebarPrimaryAgent {
 export interface SidebarProps {
   deleteSupported?: boolean | undefined;
   providerHistoryDeleted?: boolean | undefined;
+  deleteStopsWork?: boolean | undefined;
   marketplaceSupported?: boolean | undefined;
   channels?: ChannelSummary[] | undefined;
   deletedChannels?: ChannelSummary[] | undefined;

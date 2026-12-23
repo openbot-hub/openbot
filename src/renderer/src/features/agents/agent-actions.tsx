@@ -1,5 +1,6 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import { type ClientAgentSummary, sameAgentModelChoice } from "@openbot/contracts/ipc";
+import { AGENT_DELETE_STOPS_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-stops-work-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { classifyFailure } from "@openbot/telemetry";
@@ -258,7 +259,11 @@ const AgentActions = createSimpleContext({
       if (pendingDeletes.has(agentId)) return;
       const agent = agentList().find((candidate) => candidate.id === agentId);
       if (!agent) return;
-      if (!resumed && agentHasUnfinishedWork(agent)) {
+      if (
+        !resumed &&
+        !activeServerSupportsCapability(AGENT_DELETE_STOPS_WORK_CAPABILITY) &&
+        agentHasUnfinishedWork(agent)
+      ) {
         const { t } = currentText();
         actionToast.error(t("agent.error.deleteFailed"), { description: t("error.agent.stopBeforeDelete") });
         return;

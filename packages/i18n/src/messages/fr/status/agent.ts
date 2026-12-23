@@ -114,6 +114,8 @@ export const messages = {
     "Supprimer {agents} avec leurs discussions et leurs fichiers. Cette action est irréversible.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Supprimer {agents} avec leurs discussions, leurs fichiers et l’historique du fournisseur. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester. Cette action est irréversible.",
+  "status.agent.deleteAgentsStopsWork":
+    "Supprimer {agents} avec leurs discussions, leurs fichiers et l’historique du fournisseur. Le travail en cours s’arrête et les messages en attente sont supprimés. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester. Cette action est irréversible.",
   "status.agent.nearSignatureReceived": "OpenBot a reçu la signature. Vous pouvez fermer cet onglet.",
   "status.agent.nearSignatureUnknown": "OpenBot n’attend pas cette signature. Recommencez depuis OpenBot.",
   "status.agent.nearPayment":

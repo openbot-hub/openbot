@@ -113,6 +113,8 @@ export const messages = {
   "status.agent.deleteAgents": "Verwijder {agents} met hun chats en bestanden. Je kunt dit niet ongedaan maken.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Verwijder {agents} met hun chats, bestanden en aanbiedersgeschiedenis. Codex archiveert zijn chats alleen, en een deel van de aanbiedersgeschiedenis kan blijven. Je kunt dit niet ongedaan maken.",
+  "status.agent.deleteAgentsStopsWork":
+    "Verwijder {agents} met hun chats, bestanden en aanbiedersgeschiedenis. Lopend werk stopt en wachtende berichten worden verwijderd. Codex archiveert zijn chats alleen, en een deel van de aanbiedersgeschiedenis kan blijven. Je kunt dit niet ongedaan maken.",
   "status.agent.vaultCardFillFrames": "De kaartvelden staan in frames van {origins}.",
   "status.agent.nearSignatureReceived": "OpenBot heeft de handtekening ontvangen. Je kunt dit tabblad sluiten.",
   "status.agent.nearSignatureUnknown": "OpenBot wacht niet op deze handtekening. Start het opnieuw in OpenBot.",

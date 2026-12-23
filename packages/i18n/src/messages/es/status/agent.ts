@@ -111,6 +111,8 @@ export const messages = {
   "status.agent.deleteAgents": "Eliminar {agents} con sus chats y archivos. No se puede deshacer.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Eliminar {agents} con sus chats, archivos e historial del proveedor. Codex solo archiva sus chats y parte del historial del proveedor puede quedar. No se puede deshacer.",
+  "status.agent.deleteAgentsStopsWork":
+    "Eliminar {agents} con sus chats, archivos e historial del proveedor. El trabajo en curso se detiene y los mensajes en espera se eliminan. Codex solo archiva sus chats y parte del historial del proveedor puede quedar. No se puede deshacer.",
   "status.agent.nearSignatureReceived": "OpenBot recibió la firma. Puedes cerrar esta pestaña.",
   "status.agent.nearSignatureUnknown": "OpenBot no está esperando esta firma. Vuelve a iniciarla en OpenBot.",
   "status.agent.nearPayment": "Pagar {amount} {symbol} a {recipient} desde la cartera cripto, para {domain}: {reason}",

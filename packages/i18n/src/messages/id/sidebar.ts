@@ -151,6 +151,8 @@ export const messages = {
     "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat yang disimpan secara terpisah oleh penyedia CLI yang terhubung tidak dihapus.",
   "sidebar.delete.agentDescriptionWithProviderHistory":
     "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat obrolannya yang disimpan oleh penyedia CLI yang terhubung juga dihapus. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada.",
+  "sidebar.delete.agentDescriptionStopsWork":
+    "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Pekerjaannya yang sedang berjalan dihentikan. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat obrolannya yang disimpan oleh penyedia CLI yang terhubung juga dihapus. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada.",
   "sidebar.delete.channelDescription":
     "Tindakan ini menghentikan saluran. Riwayatnya tetap tersedia di Saluran yang dihapus hanya untuk pratinjau. Anda dapat memulihkannya dari sana. Agen anggota tetap ada.",
   "sidebar.delete.sectionDescription":

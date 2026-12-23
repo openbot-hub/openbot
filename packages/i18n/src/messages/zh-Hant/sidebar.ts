@@ -168,6 +168,8 @@ export const messages = {
     "這會從應用中移除該助手及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。所連線的 CLI 供應商單獨儲存的歷史記錄不會被刪除。",
   "sidebar.delete.agentDescriptionWithProviderHistory":
     "這會從應用中移除該助手及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。所連線的 CLI 供應商儲存的聊天記錄也會被刪除。Codex 只會歸檔其聊天，供應商的部分歷史記錄可能仍會保留。",
+  "sidebar.delete.agentDescriptionStopsWork":
+    "這會從應用中移除該助手及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。其正在進行的工作會停止。所連線的 CLI 供應商儲存的聊天記錄也會被刪除。Codex 只會歸檔其聊天，供應商的部分歷史記錄可能仍會保留。",
   "sidebar.delete.channelDescription":
     "這會停止該頻道。它的歷史記錄會保留在「已刪除的頻道」中，僅供預覽，你可以從那裡恢復它。成員助手會保留。",
   "sidebar.delete.sectionDescription": "該資料夾內的對話和資料夾會上移一級，不會刪除任何助手或頻道。",

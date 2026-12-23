@@ -665,7 +665,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "delete_agent",
     description:
-      "Delete other local agents with their chats, files and provider history when the user asks. The owner approves each call on a card; no undo. A busy agent cannot be deleted. The result gives ok or an error per agent.",
+      "Delete other local agents with their chats, files and provider history when the user asks. The owner approves each call on a card; no undo. Work of the agent stops. The result gives ok or an error per agent.",
     shape: deleteAgentToolSchema.shape,
   },
   {

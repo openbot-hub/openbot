@@ -49,6 +49,7 @@ const RETENTION_PRUNE_REST = 9;
 const SEARCH_BACKFILL_BATCH_SIZE = 100;
 const SEARCH_BACKFILL_MIN_PAUSE_MS = 25;
 const SEARCH_BACKFILL_START_DELAY = Duration.seconds(10);
+const LOST_DELIVERY_REASON = "OpenBot restarted before this delivery reached a confirmed terminal state.";
 const SEARCH_BACKFILL_FIRST_RETRY_MS = 1_000;
 const SEARCH_BACKFILL_MAX_RETRY_MS = 5 * 60_000;
 
@@ -244,6 +245,28 @@ export class BootRecovery {
     return false;
   }
 
+  orphanedDeliveries(agentId: string): { id: string; turnId: string | null }[] {
+    return [...this.#orphanedDeliveryIds].flatMap((id) => {
+      const delivery = this.#mailbox.getDelivery(id)?.delivery;
+      return delivery?.recipientAgentId === agentId &&
+        (delivery.status === "starting" || delivery.status === "running") &&
+        !this.#hooks.startInProgress(id)
+        ? [{ id, turnId: delivery.turnId }]
+        : [];
+    });
+  }
+
+  readonly endOrphanedDeliveries = Effect.fn("BootRecovery.endOrphanedDeliveries")(function* (
+    this: BootRecovery,
+    agentId: string,
+  ) {
+    for (const { id } of this.orphanedDeliveries(agentId)) {
+      yield* this.#mailbox.recoverAsInterrupted(id, LOST_DELIVERY_REASON).pipe(toBootRecoveryFailed);
+      this.#orphanedDeliveryIds.delete(id);
+      this.#lostToProviderExit.delete(id);
+    }
+  });
+
   #inOwnChatOf(delivery: UnresolvedDelivery, agentId: string): boolean {
     return delivery.recipientAgentId === agentId && this.#mailbox.laneIdForDelivery(delivery.id) === null;
   }
@@ -362,7 +385,7 @@ export class BootRecovery {
   ) {
     const interrupted = {
       terminal: "interrupted" as const,
-      reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
+      reason: LOST_DELIVERY_REASON,
     };
     const recovered = yield* Effect.gen({ self: this }, function* () {
       const { agent, client, session, threadId } = yield* recoveryStep(() => {

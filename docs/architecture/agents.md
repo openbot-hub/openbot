@@ -2593,6 +2593,28 @@ agent `DELETE` route deletes it only when the client has `agent-delete-provider-
 (`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
 shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
 the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
+
+A delete can stop the work of a busy agent (#24641). The local app, the `delete_agent` tool after its
+approval card, and Team API clients with `agent-delete-stops-work-v1` ask for it, because their
+confirmation says that work stops. For all other callers `AgentRemoval` refuses a busy agent, as before.
+The stop runs inside the delete gate, so no new message arrives and no waiting message starts:
+
+1. `ChannelService.stopAgentTasks` pauses the channel tasks of the agent, as a person's Stop does. A
+   person can give them to another agent. Tasks of other agents continue.
+2. The host interrupts each running turn in the main chat, the threads, the channels and the chat apps,
+   also a turn that the provider started itself. It sends a stop that failed again after one second, and
+   waits for the end of the work, at most 30 seconds. A message that a crash left open has no turn, so
+   `BootRecovery.endOrphanedDeliveries` ends it, also when the provider is not available.
+   `ContextCompaction.stopAgent` stops a running compaction, and stops waiting for one that the provider
+   runs inside a request (Pi).
+3. The waiting messages are deleted together with the agent. When the work does not end in time, the
+   agent and its waiting messages stay, and the user gets the "Stop the agent" error.
+4. After the delete, each agent whose request or handoff did not end gets one note that the agent was deleted
+   (`MailboxStore.deletedTeammateNotes`). When the delete fails, the next try sends the note, unless the
+   agent answered the request or completed the handoff in the meantime.
+
+A delete that waits for a folder keeps this choice. `scripts/agent-delete-stops-work-e2e.ts` checks
+these rules, and `scripts/team-api-routes-e2e.ts` checks the route with and without the capability.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the

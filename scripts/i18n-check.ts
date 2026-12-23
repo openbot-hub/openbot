@@ -27,6 +27,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
   "status.agent.deleteAgents",
+  "status.agent.deleteAgentsWithProviderHistory",
   "error.update.downloadStalled",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",

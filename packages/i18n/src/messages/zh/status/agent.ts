@@ -100,6 +100,8 @@ export const messages = {
   "status.agent.deleteAgents": "删除 {agents} 及其聊天和文件。此操作无法撤销。",
   "status.agent.deleteAgentsWithProviderHistory":
     "删除 {agents} 及其聊天、文件和服务商的历史记录。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。此操作无法撤销。",
+  "status.agent.deleteAgentsStopsWork":
+    "删除 {agents} 及其聊天、文件和服务商的历史记录。正在进行的工作会停止，等待中的消息会被删除。Codex 只会归档其聊天，服务商的部分历史记录可能仍会保留。此操作无法撤销。",
   "status.agent.vaultCardFillFrames": "卡片字段位于来自 {origins} 的框架中。",
   "status.agent.nearSignatureReceived": "OpenBot 已收到签名。你可以关闭此标签页。",
   "status.agent.nearSignatureUnknown": "OpenBot 没有在等待此签名。请在 OpenBot 中重新开始。",
