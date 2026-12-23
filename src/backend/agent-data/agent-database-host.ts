@@ -48,7 +48,9 @@ const SQLITE_IOERR = 10;
 const SQLITE_CORRUPT = 11;
 
 const LARGEST_PROBLEM_COUNT = 2_147_483_647;
-const REPAIR_TIME_PER_QUICK_CHECK = 5;
+const REBUILD_TIME_PER_QUICK_CHECK = 2;
+const TIMED_LOOKUPS = 20_000;
+const LOOKUP_MS_WITHOUT_ROWID = 0.01;
 const INDEX_PROBLEM =
   /^(?:row \d+ missing from index|row \d+ values differ from index|wrong # of entries in index|non-unique entry in index) (.+)$/u;
 
@@ -370,14 +372,52 @@ function damagedIndexes(database: DatabaseSync): AgentDatabaseValue[][] {
     if (index === undefined || table === undefined) throw new Error("The database has damage outside its indexes.");
     damaged.set(index, table);
   }
-  const repairMs = new Map([...new Set(damaged.values())].map((table) => [table, estimatedRepairMs(database, table)]));
-  return [...damaged].map(([index, table]) => [index, repairMs.get(table) ?? 0]);
+  const checked = new Set<string>();
+  const rebuildMs = new Map(
+    [...new Set(damaged.values())].map((table) => [table, estimatedRebuildMs(database, table)]),
+  );
+  return [...damaged].map(([index, table]) => {
+    const tableCheckMs = checked.has(table) ? 0 : estimatedLookupsMs(database, table);
+    checked.add(table);
+    return [index, Math.round((rebuildMs.get(table) ?? 0) + tableCheckMs)];
+  });
 }
 
-function estimatedRepairMs(database: DatabaseSync, table: string): number {
+function quoteName(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+function estimatedRebuildMs(database: DatabaseSync, table: string): number {
   const startedAt = performance.now();
-  database.prepare(`PRAGMA quick_check("${table.replaceAll('"', '""')}")`).all();
-  return Math.round((performance.now() - startedAt) * REPAIR_TIME_PER_QUICK_CHECK);
+  database.prepare(`PRAGMA quick_check(${quoteName(table)})`).all();
+  return (performance.now() - startedAt) * REBUILD_TIME_PER_QUICK_CHECK;
+}
+
+function estimatedLookupsMs(database: DatabaseSync, table: string): number {
+  const rows = Number(database.prepare(`SELECT count(*) AS total FROM ${quoteName(table)}`).get()?.total ?? 0);
+  const indexes = Number(
+    database.prepare("SELECT count(*) AS total FROM sqlite_schema WHERE type = 'index' AND tbl_name = ?").get(table)
+      ?.total ?? 0,
+  );
+  return rows * indexes * lookupMs(database, table);
+}
+
+function lookupMs(database: DatabaseSync, table: string): number {
+  const withoutRowid = database.prepare("SELECT 1 FROM pragma_table_list WHERE name = ? AND wr = 1").get(table);
+  if (withoutRowid) return LOOKUP_MS_WITHOUT_ROWID;
+  const lookups = database.prepare(
+    `WITH RECURSIVE
+       last(id) AS MATERIALIZED (SELECT max(rowid) FROM ${quoteName(table)}),
+       pick(step, id) AS (
+         VALUES (1, abs(random() % 1000000007))
+         UNION ALL SELECT step + 1, abs(random() % 1000000007) FROM pick WHERE step < ${TIMED_LOOKUPS}
+       )
+     SELECT count(row.rowid) AS found
+     FROM pick CROSS JOIN last CROSS JOIN ${quoteName(table)} AS row ON row.rowid = 1 + pick.id % last.id`,
+  );
+  const startedAt = performance.now();
+  lookups.get();
+  return (performance.now() - startedAt) / TIMED_LOOKUPS;
 }
 
 function checkDatabase(

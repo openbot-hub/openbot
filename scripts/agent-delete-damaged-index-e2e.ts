@@ -41,6 +41,7 @@ const DATABASE_HOST = join(ROOT, "src/backend/agent-data/agent-database-host.ts"
 const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const FILLER_ROWS = 400;
+const MANY_ROWS = 300_000;
 const PAGE_BYTES = 4_096;
 const SHORT_CHECK_DEADLINE_MS = 700;
 const DAMAGED_TEXT = sourceText("error.agent.deleteDataDamaged");
@@ -484,6 +485,24 @@ await check("A damaged table that takes too long to check: no repair, and a text
   assert.equal(repairLines(from).length, 0);
   assert.ok(listed(work.host, work.one.id));
   await work.host.stop();
+});
+
+await check("Many small rows: the expected time of the repair agrees with the real time", async () => {
+  const manySmallRows: SqliteStep = {
+    exec: `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ${MANY_ROWS})
+      INSERT INTO agent_usage_skill_loads SELECT 'many', hex(randomblob(16)), 's', 't', 'codex', 'm', 'skill', 1, 0, hex(randomblob(12)) FROM seq`,
+  };
+  const work = await damagedWorkspace("many-small-rows", [manySmallRows, DAMAGE_RECORD_INDEX]);
+  const from = logLines.length;
+  assert.equal(await deleteAgent(work.host, work.one.id), "deleted");
+  await work.host.stop();
+  const details = JSON.parse(/\{.*\}$/u.exec(repairLines(from)[0] ?? "")?.[0] ?? "null");
+  assert.ok(isDynamicRecord(details));
+  const estimatedMs = Number(details.estimatedMs);
+  const durationMs = Number(details.durationMs);
+  assert.ok(durationMs <= estimatedMs * 2, `Expected ${estimatedMs} ms, real ${durationMs} ms`);
+  assert.ok(estimatedMs <= durationMs * 6, `Expected ${estimatedMs} ms, real ${durationMs} ms`);
+  return { rows: MANY_ROWS, estimatedMs, durationMs };
 });
 
 await check("The time limit of the check grows with the size of the database", async () => {
