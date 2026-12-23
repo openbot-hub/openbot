@@ -574,6 +574,7 @@ export function developerInstructionParts(
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
   const platform = options.platform ?? process.platform;
   const longJobsInSandbox = agent.provider === "codex" && workspaceAccessEnforced(agent) && platform === "linux";
+  const longJobsThroughWmi = platform === "win32" && !workspaceAccessEnforced(agent);
   const agentContextInTurns = options.agentContextInTurns === true;
   const agentContext: string[] = [];
   const agentState = (lines: readonly string[]): readonly string[] => {
@@ -670,10 +671,10 @@ export function developerInstructionParts(
         : []),
     ]),
     agent.provider === "codex"
-      ? `In exec, if a long job returns a session_id, await tools.write_stdin({session_id,yield_time_ms:2e9}) in the same cell. Without exec pair N commands with openbot.wait_for_command({new_commands:N}) via openbot.tool_call. Never repeat input or commands. Across turns, ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(platform)}.`
+      ? `In exec, if a long job returns a session_id, await tools.write_stdin({session_id,yield_time_ms:2e9}) in the same cell. Without exec pair N commands with openbot.wait_for_command({new_commands:N}) via openbot.tool_call. Never repeat input or commands. Across turns, ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(platform, longJobsThroughWmi)}.`
       : agent.provider === "antigravity"
-        ? `For jobs up to ~15 minutes use run_command with WaitMsBeforeAsync 1000 and IsDaemon false. A background command reports its result automatically. Do not poll it. To outlive a turn, ${longJobStart(platform)}.`
-        : `Check jobs up to ~15 minutes in this turn at growing intervals. ${longJobStart(platform)}.`,
+        ? `For jobs up to ~15 minutes use run_command with WaitMsBeforeAsync 1000 and IsDaemon false. A background command reports its result automatically. Do not poll it. To outlive a turn, ${longJobStart(platform, longJobsThroughWmi)}.`
+        : `Check jobs up to ~15 minutes in this turn at growing intervals. ${longJobStart(platform, longJobsThroughWmi)}.`,
     "Long waits: openbot.await_event, say what you await and end your turn. Schedule only in OpenBot (user timezone), never via providers, /schedule, /loop, cron or cloud agents. Report failures without switching. Reminders/repeats: openbot.create_routine. External events: openbot.create_webhook_routine. If unsure or handoffs repeat, offer one briefly. Runs lack older chat. Apply corrections via openbot.update_routine and say so.",
     "OpenBot has no timer or alarm, and routines, waits and background jobs are not one. If asked for one no connected tool can start, in one message say that and ask if a chat reminder is OK. Start none before a yes. Plain reminders need no OK.",
     ...(agent.provider === "claude"
@@ -752,7 +753,7 @@ export function developerInstructionParts(
           : "The user turned Computer Use off for you. Do not control desktop applications outside the embedded browser or use a desktop-control plugin. Delegate such work to a teammate with Computer Use on (openbot.read_agent shows it); when none has it, say that the user can turn it on in your settings.",
     ...agentState([
       ...(agentAutomationAllowed(agent, agentDefaults)
-        ? [automationInstructions(agent.id, automationRoot, platform, longJobsInSandbox)]
+        ? [automationInstructions(agent.id, automationRoot, platform, longJobsInSandbox, longJobsThroughWmi)]
         : []),
       ...(agentQuickAcknowledgementEnabled(agent, agentDefaults)
         ? [
@@ -817,7 +818,9 @@ function memoryInstructions(
   ];
 }
 
-function longJobStart(platform: NodeJS.Platform) {
+function longJobStart(platform: NodeJS.Platform, longJobsThroughWmi: boolean) {
+  if (longJobsThroughWmi)
+    return `detach your own long job from your process tree and job, because Start-Process and background jobs stop with your session: write it to a .ps1 file as & { ... } *> <log path>, then run Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "<.ps1 path>"'; CurrentDirectory='<folder>'}; when its ReturnValue is not 0, tell the user that the job cannot continue after your turn`;
   if (platform === "win32") return "run your own long job detached (nohup) to outlive the call";
   if (platform === "darwin")
     return "detach your own long job: perl -MPOSIX -e 'fork and wait,exit;setsid;fork and exit;exec @ARGV' nohup ... >log 2>&1 </dev/null";
@@ -832,6 +835,7 @@ function automationInstructions(
   root: string,
   platform: NodeJS.Platform,
   longJobsInSandbox: boolean,
+  longJobsThroughWmi: boolean,
 ): string {
   const command = automationRunCommand({
     root,
@@ -841,7 +845,10 @@ function automationInstructions(
     waitId: "<waitId>",
     platform,
   });
-  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. Start the long command${longJobsInSandbox ? "" : " in its own process group"}, as for any long job, so that it continues after your turn, and run this command after it in the same ${longJobsInSandbox ? "command" : "detached process"}, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. OpenBot runs the routine and adds the payload to its task. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
+  const start = longJobsThroughWmi
+    ? "Put the long command in a .ps1 file and start that file detached, as for any long job, so that it continues after your turn, and put this command after it in the same file"
+    : `Start the long command${longJobsInSandbox ? "" : " in its own process group"}, as for any long job, so that it continues after your turn, and run this command after it in the same ${longJobsInSandbox ? "command" : "detached process"}`;
+  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. ${start}, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. OpenBot runs the routine and adds the payload to its task. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
 }
 
 const MAX_HOME_SKILLS_IN_INSTRUCTIONS = 100;
