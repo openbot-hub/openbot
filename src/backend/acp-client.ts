@@ -5326,7 +5326,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.compacting) return Math.max(limit, ACP_COMPACTION_STALL_MS);
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
+    if (this.#onlyRunsCommands(turn)) return Number.POSITIVE_INFINITY;
     return Math.max(limit, this.#flavor.openToolStallMs);
+  }
+
+  #onlyRunsCommands(turn: AcpTurn): boolean {
+    const runsCommand = this.#flavor.runsCommand;
+    return runsCommand !== undefined && turn.toolItems.size > 0 && [...turn.toolItems.values()].every(runsCommand);
   }
 
   readonly #endSilentTurn = Effect.fn("AcpAgentClient.endSilentTurn")(function* (
@@ -5610,7 +5616,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }
       }
       const turn = thread.activeTurn;
-      if (!turn?.unprompted || turn.completing || turn.waitingOnUser > 0) continue;
+      if (!turn?.unprompted || turn.completing || turn.waitingOnUser > 0 || this.#onlyRunsCommands(turn)) continue;
       const silentFor = Date.now() - turn.lastActivityAt;
       const openStepLimit = turn.toolItems.size > 0 ? this.#silenceLimit(turn, stallLimit) : Number.POSITIVE_INFINITY;
       if (Number.isFinite(openStepLimit)) {

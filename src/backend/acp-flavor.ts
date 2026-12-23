@@ -225,6 +225,7 @@ export interface AcpFlavor {
   finishedCompaction?: (update: SessionUpdate) => string | null;
   turnStallMs?: number;
   openToolStallMs?: number;
+  runsCommand?: (step: ThreadItem) => boolean;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
   mcpServersLoadWithSession?: true;

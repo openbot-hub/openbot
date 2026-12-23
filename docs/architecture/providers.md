@@ -1398,7 +1398,11 @@ command that runs in the background does the same when it ends (#7713). The flag
   While a tool call is open, the turn uses the open-step limit of a prompted turn
   (`AcpFlavor.openToolStallMs`, 30 minutes for OpenCode). At that limit OpenBot sends
   `session/cancel` and ends the turn as failed ("stopped responding"), and the open tool calls end as
-  failed. Thus a stuck step does not show as completed work (#34872). A flavor with no open-step
+  failed. Thus a stuck step does not show as completed work (#34872). In OpenCode, a running command
+  has no limit, in a prompted turn also (`AcpFlavor.runsCommand`): OpenCode sends no update while a
+  command prints, so a silent command and a working one look the same (#30073). This applies only
+  while each open step is a started shell command, or an `execute` script that calls `tools.shell`.
+  The user can stop it. Each other step, such as an app call, keeps the limit. A flavor with no open-step
   limit, or a turn with an OpenBot tool call in progress, still ends as completed after the stall
   limit. A step that writes for longer can split one turn in two; nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
   after any turn that does not complete, a replay marks new entries as shown and does not show

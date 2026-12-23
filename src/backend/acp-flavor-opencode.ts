@@ -25,7 +25,7 @@ import {
   requestOverTokensPerMinute,
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
-import { isRecord } from "./protocol";
+import { isRecord, type ThreadItem } from "./protocol";
 
 const logger = createOpenBotLogger("acp-client");
 
@@ -35,6 +35,15 @@ function isOpenCodeTimeoutRetry(update: SessionUpdate): boolean {
   const retry = update._meta["opencode/retry"];
   if (retry === null) return true;
   return isRecord(retry) && isRecord(retry.error) && /\btimed out\b/iu.test(String(retry.error.message ?? ""));
+}
+
+const CODE_MODE_SHELL_CALL = /\btools\s*(?:\.\s*shell|\[\s*["'`]shell["'`]\s*\])\s*\(/u;
+
+function runsOpenCodeCommand(step: ThreadItem): boolean {
+  if (step.status !== "in_progress") return false;
+  if (step.toolKind === "execute") return true;
+  if (step.name !== "execute" || !isRecord(step.arguments)) return false;
+  return typeof step.arguments.code === "string" && CODE_MODE_SHELL_CALL.test(step.arguments.code);
 }
 
 const OPENCODE_HEADER_WAIT_MS = 300_000;
@@ -538,6 +547,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   mcpServersPerDirectory: true,
   mcpConnectLimitMs: 30_000,
   openToolStallMs: 30 * 60_000,
+  runsCommand: runsOpenCodeCommand,
   relayStdioMcpServers: true,
   computerUseSessionProcesses: true,
   childSessionUpdates: true,
