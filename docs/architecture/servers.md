@@ -2740,7 +2740,6 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry that wakes after the child process ended, after the server was published,
   or while no account is signed in does nothing. The wait does not hold the account step lock.
-  `bun scripts/local-server-publish-retry-e2e.ts` checks it with a real child process.
 - **Members and invitations.** The child has no account session, so the desktop app sends the member
   and invitation calls of a registered server to the account service with its own session
   (`RemoteTeamDirectory`, `isRegisteredThisComputer`), as for a WebRTC server. Before the
@@ -2792,7 +2791,6 @@ Limits:
   `error.remote.ownerSignedOutHere` in the connection issue and in the Retry error, not
   `error.remote.hostOffline`, and the connection notice offers Switch account (#28691). Only
   `signal/host_unavailable` gets this text: each other failure keeps its own cause.
-  `bun run test:remote-connect-timeout-text` checks both.
 - The child has no account session, so an owner that ends a device's session from the child's Server
   settings does not end it on the account service. The account has the name of the child's last start,
   and no logo of the child.
@@ -2916,8 +2914,7 @@ the time until the workspace can be used, and the host requests that block that 
   by the full time and each data-channel send and message by half of it. The desktop Signal socket is
   in the hidden peer window, so it keeps its time. The report warns when this value is not equal to
   `--latency`. `OPENBOT_DEV_DOWNLINK_KBPS=<kbit/s>` also limits the data that an unpackaged desktop
-  client receives on the data channel to that rate. `scripts/workflow-canvas-pictures-perf-e2e.ts`
-  uses both values to measure the pictures of the Workflows canvas on a joined server.
+  client receives on the data channel to that rate.
 - A failed request records a safe code (`http/<status>/<code>`, `errno/<code>` or `error/<tag>`), and
   an interrupted one is `aborted`. The report counts them by route. It never records a message, a URL
   or a host.
@@ -2953,8 +2950,6 @@ A client connects to a live host with as few serial round trips as it can.
 - A wake from sleep probes each WebRTC host with a 3 s compatibility read
   (`REMOTE_WAKE_PROBE_TIMEOUT_MS`), not 15 s. With no answer, the client closes the path and
   connects again at once. The event reconnect backoff starts at 0.5 s with 20% jitter.
-  `scripts/sync-handshake-latency-e2e.ts` measures the compatibility reads, the agent list reads,
-  the wake recovery and the reconnect time with a simulated 60 ms round trip.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,
