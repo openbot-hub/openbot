@@ -13,6 +13,7 @@ import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import {
   appendMeetMessage,
+  isMeetFailureReason,
   type MeetTranscript,
   meetAction,
   meetCode,
@@ -21,7 +22,7 @@ import {
 import { Cause, Effect, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import type { WebContents } from "electron";
 import type { AgentStore } from "../agent-store";
-import { browserCall, browserFailure, browserSync } from "../browser-effects";
+import { BrowserOperationError, browserCall, browserFailure, browserSync } from "../browser-effects";
 import type { BrowserHost } from "../browser-host";
 import { waitForLoading } from "../browser-navigation";
 import { installMeetListener } from "../meet-audio";
@@ -132,6 +133,13 @@ function finalStatus(cause: Cause.Cause<unknown> | undefined, guest: string) {
   if (error instanceof MeetRequestTimeout) return sourceText("status.agent.meetRequestTimeout", { guest });
   if (error instanceof MeetAdmitTimeout) return sourceText("status.agent.meetAdmitTimeout", { guest });
   return sourceText("status.agent.meetFailed");
+}
+
+function failureReason(cause: Cause.Cause<unknown> | undefined) {
+  const error = cause && Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (!(error instanceof BrowserOperationError) || !(error.cause instanceof Error)) return;
+  const { message } = error.cause;
+  return isMeetFailureReason(message) ? message : undefined;
 }
 
 interface Meeting {
@@ -523,7 +531,7 @@ export class AgentMeet {
     this: AgentMeet,
     agentId: string,
     work: MeetWork,
-    end?: { id: string; status: string },
+    end?: { id: string; status: string; reason: string | undefined },
   ) {
     const current = this.#active?.work === work ? this.#active : undefined;
     const history = current?.discussion.history;
@@ -540,6 +548,7 @@ export class AgentMeet {
     if (current) this.#active = undefined;
     if (this.#chat.agents.get(agentId)) {
       if (!current?.carry && work.taskId) this.#chat.archive(agentId, work.taskId);
+      if (end?.reason) this.#chat.publish(agentId, end.reason, false, undefined, end.id);
       if (end) this.#chat.publish(agentId, end.status, false, undefined, end.id);
     }
     if (current?.carry) return;
@@ -626,6 +635,7 @@ export class AgentMeet {
             this.#finish(agentId, work, {
               id,
               status: finalStatus(exit._tag === "Failure" ? exit.cause : undefined, guest),
+              reason: failureReason(exit._tag === "Failure" ? exit.cause : undefined),
             }),
           ),
           Effect.ignore,

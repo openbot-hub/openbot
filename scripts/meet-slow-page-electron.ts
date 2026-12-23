@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENT_PROVIDERS, DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
-import { sourceTextValues } from "@openbot/i18n/source";
+import { AGENT_PROVIDERS, type ConversationMessage, DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
+import { appendMeetMessage } from "@openbot/team-client/meet-transcript";
 import { Effect } from "effect";
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { BrowserHost } from "../src/backend/browser-host";
@@ -24,6 +25,7 @@ interface MeetPage {
   outcome: SourceKey;
   minimumMs: number;
   maximumMs: number;
+  memory?: { level: "low" | "critical"; notice: string };
 }
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +83,28 @@ const pages: MeetPage[] = [
     minimumMs: 130000,
     maximumMs: 150000,
   },
+  {
+    name: "server low on memory with an open tab",
+    startPageMs: 0,
+    loadMs: 0,
+    formMs: 1000,
+    confirmMs: 1000,
+    outcome: "status.agent.meetFailed",
+    minimumMs: 0,
+    maximumMs: 10000,
+    memory: { level: "low", notice: sourceText("error.backend.browserLowMemory") },
+  },
+  {
+    name: "server almost out of memory",
+    startPageMs: 0,
+    loadMs: 0,
+    formMs: 1000,
+    confirmMs: 1000,
+    outcome: "status.agent.meetFailed",
+    minimumMs: 0,
+    maximumMs: 10000,
+    memory: { level: "critical", notice: sourceText("error.backend.browserNoMemory") },
+  },
 ];
 const outcomes: SourceKey[] = [
   "status.agent.meetStepAdmit",
@@ -121,11 +145,21 @@ function servePage(host: MeetPage) {
   };
 }
 
+function meetNotice(messages: readonly ConversationMessage[]) {
+  let call: ReturnType<typeof appendMeetMessage<ConversationMessage>>;
+  for (const message of messages) call = appendMeetMessage(call, message, message.text) ?? call;
+  return call?.notice;
+}
+
 async function joinPage(page: MeetPage, index: number) {
   const folder = join(root, `join-${index}`);
   await mkdir(folder, { recursive: true });
   const window = new BrowserWindow({ show: false, width: 1280, height: 800 });
-  const browser = new BrowserHost(window, join(folder, "downloads"), join(folder, "tabs.json"), { tabLimit: () => 2 });
+  const browser = new BrowserHost(window, join(folder, "downloads"), join(folder, "tabs.json"), {
+    tabLimit: () => 2,
+    memoryLow: () => page.memory !== undefined,
+    memoryCritical: () => page.memory?.level === "critical",
+  });
   const database = new OpenBotDatabase(folder);
   const store = new AgentStore(folder, join(folder, "home"), database);
   const agents = new AgentService({
@@ -151,13 +185,19 @@ async function joinPage(page: MeetPage, index: number) {
   const agent = await runCauseEffect(
     store.createAgent({ name: "Chief", description: "Take notes.", avatarSeed: "chief", avatarHue: 245 }),
   );
-  const { promise, resolve } = Promise.withResolvers<{ outcome: SourceKey; ms: number }>();
+  if (page.memory?.level === "low") {
+    session.defaultSession.protocol.handle("https", servePage(page));
+    await runCauseEffect(browser.open("https://meet.google.com/start"));
+  }
+  const { promise, resolve } = Promise.withResolvers<{ outcome: SourceKey; ms: number; notice: string | undefined }>();
   const sentAt = performance.now();
   agents.on("event", (event) => {
     if (event.type !== "conversation" || event.snapshot.agentId !== agent.id) return;
     for (const { text } of event.snapshot.messages) {
       const outcome = outcomes.find((key) => sourceTextValues(text, key));
-      if (outcome) resolve({ outcome, ms: Math.round(performance.now() - sentAt) });
+      if (!outcome) continue;
+      const ms = Math.round(performance.now() - sentAt);
+      resolve({ outcome, ms, notice: meetNotice(event.snapshot.messages) });
     }
   });
   app.once("session-created", (session) => session.protocol.handle("https", servePage(page)));
@@ -169,7 +209,11 @@ async function joinPage(page: MeetPage, index: number) {
     name: page.name,
     ...result,
     expected: page.outcome,
-    passed: result.outcome === page.outcome && result.ms >= page.minimumMs && result.ms <= page.maximumMs,
+    passed:
+      result.outcome === page.outcome &&
+      result.ms >= page.minimumMs &&
+      result.ms <= page.maximumMs &&
+      (!page.memory || result.notice === page.memory.notice),
   };
 }
 

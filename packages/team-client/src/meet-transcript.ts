@@ -121,6 +121,10 @@ export function meetLine(itemType: string | undefined, text: string, guest: stri
   return { speaker: at > 0 ? text.slice(0, at) : undefined, text: text.slice(at + 1), notice: false };
 }
 
+export function isMeetFailureReason(text: string | undefined) {
+  return text === sourceText("error.backend.browserLowMemory") || text === sourceText("error.backend.browserNoMemory");
+}
+
 function meetEvent(message: MeetMessage, body: string) {
   if (isMeetSpeech(message)) return "line";
   if (message.itemType !== "call-status") return;
@@ -145,6 +149,7 @@ function meetEvent(message: MeetMessage, body: string) {
     sourceTextValues(body, "status.agent.meetFileKept")
   )
     return { kind: "legacy-file" as const };
+  if (isMeetFailureReason(body)) return "reason";
   if (body === sourceText("status.agent.meetLeaving")) return "leaving";
   if (body === sourceText("status.agent.meetEnded")) return "ended";
   if (
@@ -231,15 +236,19 @@ export function appendMeetMessage<Line extends MeetMessage>(
   } else if (event === "line") {
     call.lines.push(message);
     if (message.itemType === "call-status" && text !== sourceText("status.agent.meetGap")) call.progress = undefined;
+  } else if (event === "reason") {
+    call.notice = text;
+    call.progress = undefined;
   } else if (event === "responding") {
     call.progress = text;
   } else if (event === "progress") {
     call.progress = text;
     if (call.partial && !call.lines.length) call.phase = "joining";
   } else {
+    const explained = text === sourceText("status.agent.meetFailed") && isMeetFailureReason(call.notice);
     call.phase = typeof event === "object" ? "joining" : event;
     call.progress = undefined;
-    call.notice = joining || event === "failed" || event === "leaving" ? text : undefined;
+    if (!explained) call.notice = joining || event === "failed" || event === "leaving" ? text : undefined;
   }
   return call;
 }
