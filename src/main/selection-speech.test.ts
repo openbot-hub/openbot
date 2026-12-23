@@ -1,0 +1,107 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_SPEECH_SETTINGS, type SelectionSpeechControls, SPEECH_MODEL_ID } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { afterEach, expect, it, vi } from "vitest";
+import { decodeSelectionSpeech } from "../preload/shortcut-decoding";
+import { SelectionSpeech } from "./selection-speech";
+
+const SECRET = `sk-ant-api03-${"a1B2c3D4".repeat(8)}`;
+const shortcut = { code: "KeyR", ctrl: false, alt: true, shift: true, meta: false };
+const { speed, voice, elevenLabsVoice, xaiVoice } = DEFAULT_SPEECH_SETTINGS;
+const cloudControls: SelectionSpeechControls = {
+  modelId: "elevenlabs-flash-v2.5",
+  speed,
+  voice,
+  elevenLabsVoice,
+  xaiVoice,
+};
+
+vi.stubEnv("TMPDIR", mkdtempSync(join(tmpdir(), "openbot-selection-speech-")));
+vi.stubEnv("ELECTRON_RENDERER_URL", "");
+let destroy = () => {};
+afterEach(() => destroy());
+
+function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
+  const send = vi.fn();
+  const url = "openbot-app://app/index.html";
+  const webContents = {
+    on: vi.fn(),
+    send,
+    getURL: () => url,
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
+    mainFrame: { url, detached: false, isDestroyed: () => false },
+  };
+  const window = { webContents, once: vi.fn(), isDestroyed: () => false };
+  const audio = { pcm: new Uint8Array(2), sampleRate: 24_000 };
+  const speakCloud = vi.fn((_input: { text: string }) => Effect.succeed(audio));
+  const speakLocal = vi.fn((_input: { text: string }) => Effect.succeed(audio));
+  const notify = vi.fn();
+  let press = () => {};
+  const speech = new SelectionSpeech({
+    available: true,
+    getMainWindow: () => window,
+    read: () => Effect.succeed("The quick brown fox reads this sentence."),
+    popup: null,
+    presentMainWindow: vi.fn(),
+    locale: () => "en",
+    shortcuts: {
+      isRegistered: () => false,
+      register: (_accelerator: string, activate: () => void) => {
+        press = activate;
+        return true;
+      },
+      unregister: vi.fn(),
+    },
+    heldByAnotherApp: () => false,
+    speech: {
+      getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS, modelId: "elevenlabs-v3" }),
+      prepareLocalModel: () => Effect.succeed("ready" as const),
+      savedKeys: () => ({ elevenlabs: keySaved, xai: false }),
+      speakCloud,
+      speakLocal,
+      noteSelectionReading: vi.fn(),
+      setKeepLoaded: vi.fn(),
+    },
+    notify,
+  });
+  destroy = () => speech.destroy();
+  expect(speech.configure({ shortcut, controls, keepLoaded: false })).toBe("on");
+  press();
+  return { speech, send, notify, speakCloud, speakLocal };
+}
+
+async function readingId(send: ReturnType<typeof reader>["send"]): Promise<number> {
+  await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  const reading = decodeSelectionSpeech(send.mock.calls[0]?.[1]);
+  if (!reading) throw new Error("The reading did not start.");
+  return reading.id;
+}
+
+it("masks secrets in each part before a cloud provider gets it", async () => {
+  const { speech, send, speakCloud, speakLocal } = reader(cloudControls, true);
+  await speech.speak({ id: await readingId(send), text: `Use ${SECRET} for the test.` });
+  expect(speakCloud).toHaveBeenCalledOnce();
+  const sent = JSON.stringify(speakCloud.mock.calls);
+  expect(sent).toContain("for the test.");
+  expect(sent).not.toContain(SECRET);
+  expect(speakLocal).not.toHaveBeenCalled();
+});
+
+it("keeps the text on this computer while the reader has no model choice of its own", async () => {
+  const { speech, send, speakCloud, speakLocal } = reader(null, true);
+  await speech.speak({ id: await readingId(send), text: "Read this." });
+  expect(speakLocal).toHaveBeenCalledOnce();
+  expect(speakCloud).not.toHaveBeenCalled();
+  expect(send.mock.calls[0]?.[1]).toMatchObject({ modelId: SPEECH_MODEL_ID });
+});
+
+it("does not start a cloud reading without a saved key", async () => {
+  const { send, notify, speakCloud, speakLocal } = reader(cloudControls, false);
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ keyOf: "elevenlabs" }));
+  expect(send).not.toHaveBeenCalled();
+  expect(speakCloud).not.toHaveBeenCalled();
+  expect(speakLocal).not.toHaveBeenCalled();
+});

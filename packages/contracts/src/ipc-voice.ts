@@ -608,6 +608,14 @@ export function cloudSpeechModel(id: SpeechModelId): CloudSpeechModelInfo | unde
   return CLOUD_SPEECH_MODELS.find((model) => model.id === id);
 }
 
+export function chosenSpeechVoice(
+  settings: Pick<SpeechSettings, "modelId" | "voice" | "elevenLabsVoice" | "xaiVoice">,
+): SpeechVoice | ElevenLabsSpeechVoice | XaiSpeechVoice {
+  const provider = cloudSpeechModel(settings.modelId)?.provider;
+  if (provider === "elevenlabs") return settings.elevenLabsVoice;
+  return provider === "xai" ? settings.xaiVoice : settings.voice;
+}
+
 export const ELEVENLABS_SPEECH_VOICES = ["alice", "chris", "eric", "george", "jessica", "sarah"] as const;
 export type ElevenLabsSpeechVoice = (typeof ELEVENLABS_SPEECH_VOICES)[number];
 
