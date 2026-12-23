@@ -21,6 +21,8 @@ export const messages = {
     "{provider} ha perso la connessione, quindi OpenBot ha terminato il suo processo.",
   "error.provider.acpModelLimited":
     "{provider} non può usare questo modello ora. Riprova tra poco o scegli un altro modello.",
+  "error.provider.acpStopUnfinished":
+    "{provider} non ha completato un turno interrotto, quindi OpenBot ha terminato il suo processo.",
   "error.provider.acpSettingsTimedOut": "{provider} non ha risposto in tempo. Riprova tra un momento.",
   "error.provider.acpPlanUsedUp":
     "{provider} segnala che il tuo piano è esaurito. Scegli un altro modello o passa a un piano {provider} superiore.",
@@ -720,6 +722,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Questo account {provider} è già connesso.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google ha usato un account {provider} già connesso. Google usa l’account con cui hai effettuato l’accesso nel browser. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
+  "error.provider.accountNeedsSignIn":
+    "Questo account {provider} è già nell’elenco ({account}), ma richiede un nuovo accesso. Scegli Accedi di nuovo per questo account in Impostazioni server → Provider.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google ha usato un account {provider} già nell’elenco ({account}), ma che richiede un nuovo accesso. Scegli Accedi di nuovo per questo account. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
   "error.provider.accountDefault": "Il primo account {provider} non può essere rimosso.",
   "error.provider.accountUsesKey":
     "Questo account {provider} usa la chiave API salvata e non ha un accesso. Cambia la chiave in Impostazioni server → Provider.",

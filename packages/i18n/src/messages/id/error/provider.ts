@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "Koneksi {provider} terputus sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpModelLimited":
     "{provider} tidak dapat menjalankan model ini saat ini. Coba lagi sebentar lagi, atau pilih model lain.",
+  "error.provider.acpStopUnfinished":
+    "{provider} tidak menyelesaikan giliran yang dihentikan sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpSettingsTimedOut": "{provider} tidak merespons tepat waktu. Coba lagi sebentar lagi.",
   "error.provider.acpPlanUsedUp":
     "Menurut {provider}, kuota paket Anda sudah habis. Pilih model lain atau tingkatkan paket {provider} Anda.",
@@ -710,6 +712,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Akun {provider} ini sudah terhubung.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google masuk dengan akun {provider} yang sudah terhubung. Google menggunakan akun yang aktif di browser web Anda. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
+  "error.provider.accountNeedsSignIn":
+    "Akun {provider} ini sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu di Pengaturan server → Penyedia.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google masuk dengan akun {provider} yang sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
   "error.provider.accountDefault": "Akun {provider} pertama tidak dapat dihapus.",
   "error.provider.accountUsesKey":
     "Akun {provider} ini menggunakan kunci API yang tersimpan dan tidak memiliki sesi masuk. Ubah kunci di Pengaturan server → Penyedia.",

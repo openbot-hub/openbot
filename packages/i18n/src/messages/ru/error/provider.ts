@@ -20,6 +20,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
   "error.provider.acpModelLimited":
     "{provider} сейчас не может запустить эту модель. Повторите попытку чуть позже или выберите другую модель.",
+  "error.provider.acpStopUnfinished": "{provider} не завершил остановленный ход, поэтому OpenBot завершил его процесс.",
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":
     "{provider} сообщает, что лимит вашего тарифа исчерпан. Выберите другую модель или перейдите на более высокий тариф {provider}.",
@@ -701,6 +702,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Этот аккаунт {provider} уже подключён.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google выполнил вход в аккаунт {provider}, который уже подключён. Google использует аккаунт, в который вы вошли в браузере. Чтобы добавить другой аккаунт, выберите «Добавить аккаунт по коду», а затем аккаунт на странице Google.",
+  "error.provider.accountNeedsSignIn":
+    "Этот аккаунт {provider} уже есть в списке ({account}), но в него нужно войти заново. Выберите для него «Войти снова» в Настройки сервера → Провайдеры.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google выполнил вход в аккаунт {provider}, который уже есть в списке ({account}), но в него нужно войти заново. Выберите для него «Войти снова». Чтобы добавить другой аккаунт, выберите «Добавить аккаунт по коду», а затем аккаунт на странице Google.",
   "error.provider.accountDefault": "Первый аккаунт {provider} нельзя удалить.",
   "error.provider.accountUsesKey":
     "Этот аккаунт {provider} использует сохранённый API-ключ и не имеет входа. Измените ключ в Настройки сервера → Провайдеры.",

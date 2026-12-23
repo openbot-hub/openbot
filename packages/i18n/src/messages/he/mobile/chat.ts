@@ -620,6 +620,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "חי · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "מציג כל מחשבה בפעולה הזו",
   "mobile.chat.thinking.empty": "אין מחשבות להצגה בפעולה הזו.",
+  "mobile.chat.thinking.notStarted": "התשובה לא התחילה.",
   "mobile.chat.thinking.latest": "אחרונה",
   "mobile.chat.thinking.showError": "הצגת השגיאה",
   "mobile.chat.thinking.hideError": "הסתרת השגיאה",
