@@ -21,7 +21,7 @@ import {
 import { Cause, Effect, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import type { WebContents } from "electron";
 import type { AgentStore } from "../agent-store";
-import { browserCall, browserFailure, browserSync } from "../browser-effects";
+import { BrowserOperationError, browserCall, browserFailure, browserSync } from "../browser-effects";
 import type { BrowserHost } from "../browser-host";
 import { waitForLoading } from "../browser-navigation";
 import { installMeetListener } from "../meet-audio";
@@ -124,6 +124,16 @@ class MeetFormTimeout extends Schema.TaggedError<MeetFormTimeout>()("MeetFormTim
 class MeetRequestTimeout extends Schema.TaggedError<MeetRequestTimeout>()("MeetRequestTimeout", {}) {}
 class MeetAdmitTimeout extends Schema.TaggedError<MeetAdmitTimeout>()("MeetAdmitTimeout", {}) {}
 
+class MeetPageChanged extends Error {
+  constructor(readonly signIn: boolean) {
+    super(signIn ? "Google asked the guest to sign in." : "Meeting page changed.");
+  }
+}
+
+function pageChange(error: unknown) {
+  return error instanceof BrowserOperationError && error.cause instanceof MeetPageChanged ? error.cause : undefined;
+}
+
 function finalStatus(cause: Cause.Cause<unknown> | undefined, guest: string) {
   if (!cause || Cause.hasInterruptsOnly(cause)) return sourceText("status.agent.meetEnded");
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
@@ -189,14 +199,30 @@ export const installListener = Effect.fn("Meet.installListener")(function* (
   });
 });
 
+const signInHost = /^accounts\.google\.(?:com|[a-z]{2}|com?\.[a-z]{2})$/u;
+
+function meetingPaths(path: string) {
+  return [path, `/meet${path}`];
+}
+
+function requireMeetingPage(page: WebContents, path: string) {
+  const current = new URL(page.getURL());
+  if (current.origin === origin && meetingPaths(path).includes(current.pathname)) return;
+  throw new MeetPageChanged(current.protocol === "https:" && signInHost.test(current.hostname));
+}
+
 function evaluate(page: WebContents, path: string, code: string) {
   return browserCall(async (): Promise<unknown> => {
-    const current = new URL(page.getURL());
-    if (current.origin !== origin || current.pathname !== path) throw new Error("Meeting page changed.");
-    return page.executeJavaScript(
-      `location.origin===${JSON.stringify(origin)} && location.pathname===${JSON.stringify(path)} && (${code})`,
-      true,
-    );
+    requireMeetingPage(page, path);
+    try {
+      return await page.executeJavaScript(
+        `location.origin===${JSON.stringify(origin)} && ${JSON.stringify(meetingPaths(path))}.includes(location.pathname) && (${code})`,
+        true,
+      );
+    } catch (error) {
+      if (!page.isDestroyed()) requireMeetingPage(page, path);
+      throw error;
+    }
   });
 }
 
@@ -828,10 +854,16 @@ export class AgentMeet {
     ).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
-          if (!Cause.hasInterruptsOnly(cause))
-            logger.warn("Google Meet call failed.", { step, error: toLogValue(Cause.squash(cause)) });
+          if (Cause.hasInterruptsOnly(cause)) return;
+          const error = Cause.squash(cause);
+          logger.warn("Google Meet call failed.", {
+            step,
+            error: toLogValue(error),
+            reason: pageChange(error)?.message,
+          });
         }),
       ),
+      Effect.mapError((error) => (step !== "call" && pageChange(error)?.signIn ? new MeetDeclined() : error)),
     );
   });
 

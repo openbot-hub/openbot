@@ -336,6 +336,9 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Sudah ada 50 pesan yang disematkan di obrolan ini. Lepas satu sematan sebelum menyematkan pesan lain.",
   "error.backend.routineFlowHandoffFailed": "Rutinitas gagal meneruskan pekerjaan ke agen ini.",
+  "error.backend.routineFlowNoReport": "Agen sebelumnya selesai tanpa laporan, jadi agen ini tidak dimulai.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "Agen sebelumnya tidak menyelesaikan pekerjaannya, jadi agen ini tidak dimulai.",
   "error.backend.mcpServerLimit": "OpenBot menyimpan hingga {limit} server MCP.",
   "error.backend.mcpServerNameTaken": "Server MCP bernama {name} sudah ada.",
   "error.backend.mcpServerInvalid": "OpenBot tidak dapat menyimpan konfigurasi server MCP ini.",

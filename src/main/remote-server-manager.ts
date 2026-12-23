@@ -2892,6 +2892,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelBrowser: true,
           channelTaskRetry: true,
           channelParallelLimit: true,
+          channelAssignmentLimit: true,
           providerManyAccounts: true,
           providerManyAccountsV2: true,
         }),

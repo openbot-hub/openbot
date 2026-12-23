@@ -801,6 +801,12 @@ try {
       { id: "local", name: "You" },
     ),
   );
+  await runCauseEffect(
+    source.agents.channels.command(
+      { type: "set-assignment-limit", operationId: randomUUID(), channelId: channel.id, limit: 32 },
+      { id: "local", name: "You" },
+    ),
+  );
   source.agents.channels.store.update({ ...longDesk, instructions: "x".repeat(2_500) });
   source.agents.createChannelMemory({ channelId: channel.id, text: "Headlines stay under ten words." });
   source.agents.createChannelRoutine({
@@ -1421,7 +1427,10 @@ try {
   );
   pass(
     "channel settings move",
-    newChannel.isolated === true && newChannel.icon?.name === "book" && newChannel.parallelLimit === 5,
+    newChannel.isolated === true &&
+      newChannel.icon?.name === "book" &&
+      newChannel.parallelLimit === 5 &&
+      newChannel.assignmentLimit === 32,
   );
   pass(
     "channel memory moves",

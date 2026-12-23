@@ -430,6 +430,7 @@ import {
 import {
   AGENT_HIDDEN_WORK_CAPABILITY,
   CHANNEL_PAGE_TASKS_CAPABILITY,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
   decodeTeamProtocolSupportExpanded,
@@ -18770,6 +18771,39 @@ try {
         !objectKeys(retryChannel(limitLegacyList)).includes("parallelLimit") &&
         pictures.store.get(channelId).parallelLimit === 4,
       [summary(limitUnsupported), summary(limitViewer), summary(limitInvalid), summary(limitSet)],
+    );
+    const withAssignmentLimit = { ...withRetries, capabilities: [...pictured, CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY] };
+    const assignmentLimit = (limit: number) => ({
+      type: "set-assignment-limit",
+      channelId,
+      limit,
+      operationId: randomUUID(),
+    });
+    const handoffUnsupported = await call("POST", CHANNEL_ROUTES.command, { ...use, json: assignmentLimit(32) });
+    accessLevels = { revision: 24, everyone: { "agent-ada": "view" }, roles: [] };
+    const handoffViewer = await call("POST", CHANNEL_ROUTES.command, {
+      ...withAssignmentLimit,
+      token: bobToken,
+      json: assignmentLimit(32),
+    });
+    accessLevels = { revision: 25, everyone: {}, roles: [] };
+    const handoffInvalid = await call("POST", CHANNEL_ROUTES.command, { ...withAssignmentLimit, json: assignmentLimit(65) });
+    const handoffSet = await call("POST", CHANNEL_ROUTES.command, { ...withAssignmentLimit, json: assignmentLimit(32) });
+    const handoffList = await call("GET", CHANNEL_ROUTES.list, withAssignmentLimit);
+    const handoffLegacyList = await call("GET", CHANNEL_ROUTES.list, use);
+    const handoffPage = await call("POST", CHANNEL_ROUTES.read, { ...withAssignmentLimit, json: { channelId } });
+    check(
+      "Only a peer with channel-assignment-limit-v1 and chat access can set and read the channel's handoffs per request",
+      handoffUnsupported.status === 400 &&
+        handoffViewer.status === 403 &&
+        handoffInvalid.status === 400 &&
+        handoffSet.status === 200 &&
+        field(handoffSet.body, "assignmentLimit") === 32 &&
+        field(retryChannel(handoffList), "assignmentLimit") === 32 &&
+        field(handoffPage.body, "channel", "assignmentLimit") === 32 &&
+        !objectKeys(retryChannel(handoffLegacyList)).includes("assignmentLimit") &&
+        pictures.store.get(channelId).assignmentLimit === 32,
+      [summary(handoffUnsupported), summary(handoffViewer), summary(handoffInvalid), summary(handoffSet)],
     );
     pictures.store.commit("page-tasks", {
       channel: pictures.store.get(channelId),

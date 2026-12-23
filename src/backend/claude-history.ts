@@ -277,7 +277,7 @@ async function scanClaudeHistory(
         writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
         await selectConversation(database, signal);
         await populateTurnMetadata(database, transcript, request.items === "full", signal);
-        if (request.items === "none") await emitMetadata(database, consume, signal);
+        if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
         else {
           const { resumeKey } = request;
           const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
@@ -648,6 +648,7 @@ async function findFinalAnswer(
 
 async function emitMetadata(
   database: DatabaseSync,
+  filePath: string,
   consume: ProviderHistoryConsumer,
   signal: AbortSignal,
 ): Promise<void> {
@@ -655,26 +656,86 @@ async function emitMetadata(
   const statement = database.prepare(
     "SELECT turn_id, start_seq, end_seq, timestamp, final_answer_uuid FROM turn_metadata WHERE start_seq < ? ORDER BY start_seq DESC LIMIT 1",
   );
-  for (;;) {
-    if (signal.aborted) throw signal.reason;
-    const raw = statement.get(cursor);
-    if (raw === undefined) return;
-    const row = decodeTurnMetadata(raw);
-    cursor = row.startSeq;
-    if (
-      !(await Effect.runPromise(
-        consume({
-          turnId: row.turnId,
-          status: "completed",
-          startedAt: turnStartedAt(row.timestamp, row.startSeq),
-          items: [],
-          complete: true,
-        }),
-        { signal },
-      ))
-    )
-      return;
+  const file = await open(filePath, "r");
+  try {
+    for (;;) {
+      if (signal.aborted) throw signal.reason;
+      const raw = statement.get(cursor);
+      if (raw === undefined) return;
+      const row = decodeTurnMetadata(raw);
+      cursor = row.startSeq;
+      if (
+        !(await Effect.runPromise(
+          consume({
+            turnId: row.turnId,
+            ...((await turnEnded(database, file, row, signal)) ? { status: "completed" } : {}),
+            startedAt: turnStartedAt(row.timestamp, row.startSeq),
+            items: [],
+            complete: true,
+          }),
+          { signal },
+        ))
+      )
+        return;
+    }
+  } finally {
+    await file.close();
   }
+}
+
+async function turnEnded(
+  database: DatabaseSync,
+  file: Awaited<ReturnType<typeof open>>,
+  turn: TurnMetadata,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return (
+    (await lastStepEnded(database, file, turn.startSeq, turn.endSeq, signal)) ||
+    (await lastStepEnded(database, file, turn.endSeq, Number.MAX_SAFE_INTEGER, signal))
+  );
+}
+
+async function lastStepEnded(
+  database: DatabaseSync,
+  file: Awaited<ReturnType<typeof open>>,
+  startSeq: number,
+  endSeq: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const statement = database.prepare(
+    `SELECT e.seq, e.uuid, e.type, e.offset, e.length, e.session_id
+     FROM entries e JOIN selected s ON s.seq = e.seq
+     WHERE e.seq >= ? AND e.seq < ? AND e.type IN ('user', 'assistant') AND e.is_sidechain = 0 AND e.is_meta = 0
+       AND e.team_name IS NULL ORDER BY e.seq DESC`,
+  );
+  for (const raw of statement.iterate(startSeq, endSeq)) {
+    if (signal.aborted) throw signal.reason;
+    const message = await readMessage(file, decodeTranscriptRow(raw));
+    if (!message) continue;
+    if (message.type === "user" && isClaudeInterruptMarker(messageText(message.message))) return false;
+    if (message.type === "assistant" && isTurnStep(message)) return stepEndsTurn(message.message);
+  }
+  return false;
+}
+
+const CONTINUING_STOP_REASONS = new Set(["tool_use", "max_tokens", "pause_turn"]);
+
+function stopReasonOf(message: unknown): string | null {
+  return isRecord(message) && typeof message.stop_reason === "string" ? message.stop_reason : null;
+}
+
+function isTurnStep(entry: ClaudeSessionMessage): boolean {
+  const { message } = entry;
+  return (
+    !isClaudeSkippedReply(entry) &&
+    (stopReasonOf(message) !== null || messageText(message) !== "" || messageToolCalls(message).length > 0)
+  );
+}
+
+function stepEndsTurn(step: unknown): boolean {
+  if (messageToolCalls(step).length > 0) return false;
+  const stopReason = stopReasonOf(step);
+  return stopReason === null || !CONTINUING_STOP_REASONS.has(stopReason);
 }
 
 async function emitTurns(
@@ -772,14 +833,16 @@ async function emitTurnFragments(
   let stopped = false;
   let liveTurnId: string | null = null;
   let wakeWithoutRun = false;
+  let ended: boolean | undefined;
   const flush = async (complete: boolean): Promise<boolean> => {
     if (signal.aborted) throw signal.reason;
     const count = items.length;
+    ended ??= await turnEnded(database, file, turn, signal);
     const result = await Effect.runPromise(
       consume({
         turnId: turn.turnId,
         ...(liveTurnId ? { liveTurnId } : {}),
-        status: "completed",
+        ...(ended ? { status: "completed" } : {}),
         startedAt: turnStartedAt(turn.timestamp, turn.startSeq),
         itemOffset,
         items,
@@ -984,20 +1047,29 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
     const fragment: ProviderHistoryFragment = {
       turnId: message.uuid,
       startedAt: turnStartedAt(message.timestamp, position),
-      status: "completed",
       complete: true,
       items: [],
     };
     fragments.push(fragment);
     return fragment;
   };
+  const endedFragments = new Set<ProviderHistoryFragment>();
+  let lastStepEndsTurn = false;
   let current: ProviderHistoryFragment | "compacted" | undefined;
   let currentThinking: ThreadItem | null = null;
   let currentAnswer: ThreadItem | null = null;
+  const noteStepEnd = (ended: boolean) => {
+    lastStepEndsTurn = ended;
+    const fragment = fragments.at(-1);
+    if (!fragment) return;
+    if (ended) endedFragments.add(fragment);
+    else endedFragments.delete(fragment);
+  };
   for (const [messageIndex, message] of messages.entries()) {
     const text = messageText(message.message);
     if (message.type === "user") {
       const kind = historyRequestKind(text);
+      if (isClaudeInterruptMarker(text)) noteStepEnd(false);
       if (kind === "ignore") continue;
       currentThinking = null;
       currentAnswer = null;
@@ -1018,8 +1090,10 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
     if (current === "compacted" || message.type !== "assistant" || isClaudeSkippedReply(message)) continue;
     const thinking = messageThinking(message.message);
     const endsStep = messageToolCalls(message.message).length > 0;
-    if (!thinking && !text && !endsStep) continue;
-    current ??= start(message, messageIndex);
+    const shown = thinking || text || endsStep;
+    if (shown) current ??= start(message, messageIndex);
+    if (current && isTurnStep(message)) noteStepEnd(stepEndsTurn(message.message));
+    if (!shown || !current) continue;
     if (!includeItems) continue;
     const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
     if (thinking) {
@@ -1056,6 +1130,9 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
       currentAnswer = null;
     }
   }
+  const newest = fragments.at(-1);
+  for (const fragment of fragments)
+    if (endedFragments.has(fragment) || (lastStepEndsTurn && fragment !== newest)) fragment.status = "completed";
   return fragments.reverse();
 }
 

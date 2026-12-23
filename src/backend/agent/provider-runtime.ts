@@ -443,6 +443,7 @@ export interface ProviderPort {
   isReady(): boolean;
   clientFor(provider: AgentProvider): AgentClient | null;
   clientForAgent(agent: AgentSummary): AgentClient | null;
+  lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined;
   listModels(): AgentModelOption[];
 }
 

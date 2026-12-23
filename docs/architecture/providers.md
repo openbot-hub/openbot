@@ -654,6 +654,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
   idle Codex app server 30 minutes after its last use, not after the 10 minutes of the other
   provider CLIs (#16388). A Workspace only Codex process still stops after 10 minutes.
+  `clientFor` and `clientForAgent` count as a use. A read of state, such as the runtime snapshot, must use
+  `runningAgentClient` or `lastCompactionMode`, so a client that connects does not keep an idle CLI
+  running (#37210).
 - Codex shortens the input schema of an MCP tool that is larger than 5,000 bytes, and its nested fields
   become `unknown` for the model. OpenBot raises this limit to 65,536 bytes
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when

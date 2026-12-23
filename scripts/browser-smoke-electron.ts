@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { mkdir, mkdtemp, open, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, open, readdir, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -55,10 +55,25 @@ interface PersistenceSnapshot {
 
 const stalledResponses: ServerResponse[] = [];
 
+const LARGE_UPLOAD_END = "large upload end";
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (answerLateDraw(url.pathname, response)) return;
   if (answerSiteData(url.pathname, response)) return;
+  if (url.pathname === "/receive-upload") {
+    let bytes = 0;
+    let tail = Buffer.alloc(0);
+    request.on("data", (chunk: Buffer) => {
+      bytes += chunk.length;
+      tail = Buffer.concat([tail, chunk]).subarray(-LARGE_UPLOAD_END.length);
+    });
+    request.on("end", () => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ bytes, end: tail.toString() }));
+    });
+    return;
+  }
   if (url.pathname === "/slow-script-page") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<main></main><script src="/slow-script.js${url.search}"></script>`);
@@ -4736,6 +4751,48 @@ async function runStagedUploadScenario(
   }
 }
 
+async function checkLargeUploads(
+  root: string,
+  contents: WebContents,
+  makeFile: (name: string, bytes: number) => Promise<string>,
+  upload: (paths: string[]) => Promise<DynamicToolResult>,
+  closeTab: () => Promise<void>,
+): Promise<void> {
+  const mebibyte = 1024 * 1024;
+  const video = await makeFile("large.mp4", 300 * mebibyte);
+  await appendFile(video, LARGE_UPLOAD_END);
+  const bytes = 300 * mebibyte + LARGE_UPLOAD_END.length;
+  const stagedRoots = async () =>
+    (await readdir(tmpdir())).filter((name) => name.startsWith("openbot-browser-upload-"));
+  const before = new Set(await stagedRoots());
+  for (const attempt of ["first", "second"]) {
+    const result = await upload([video]);
+    if (!result.success) throw new Error(`The ${attempt} large upload failed: ${toolError(result)}`);
+    if (!result.contentItems.some((item) => item.type === "inputText" && item.text.includes("original files"))) {
+      throw new Error("A large upload did not tell the agent to keep the original file.");
+    }
+  }
+  const received = await contents.executeJavaScript(
+    `fetch("/receive-upload", { method: "POST", body: document.querySelector('input[aria-label="Files"]').files[0] })
+      .then((response) => response.text())`,
+    true,
+  );
+  if (received !== JSON.stringify({ bytes, end: LARGE_UPLOAD_END })) {
+    throw new Error(`The site did not receive the whole large file: ${String(received)}`);
+  }
+  const parts = await Promise.all([1, 2, 3].map((index) => makeFile(`part-${index}.mp4`, 90 * mebibyte)));
+  await contents.executeJavaScript("document.querySelector('input[aria-label=\"Files\"]').multiple = true", true);
+  const batch = await upload(parts);
+  if (!batch.success) throw new Error(`An upload of files over 250 MB in total failed: ${toolError(batch)}`);
+  const copies = (await stagedRoots()).filter((name) => !before.has(name));
+  if (copies.length > 0) throw new Error(`Large uploads left ${copies.length} copies on the disk.`);
+  await closeTab();
+  const remaining = new Set(await readdir(root));
+  if (![video, ...parts].every((path) => remaining.has(basename(path)))) {
+    throw new Error("Closing the tab removed an original file of a large upload.");
+  }
+}
+
 async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, temporaryRoot: string): Promise<void> {
   const mebibyte = 1024 * 1024;
   const root = await mkdtemp(join(temporaryRoot, "chat-upload-quota-"));
@@ -4771,7 +4828,7 @@ async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, 
     opened.push(tab.id);
     return tab.id;
   };
-  const upload = (chat: { threadId: string; agentId: string }, tabId: string, path: string) => {
+  const upload = (chat: { threadId: string; agentId: string }, tabId: string, ...paths: string[]) => {
     browserToolCall += 1;
     return runCauseEffect(
       uploads.uploadFiles(chat.agentId, {
@@ -4781,7 +4838,7 @@ async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, 
         ownerAgentId: chat.agentId,
         namespace: "openbot_browser",
         tool: "upload_files",
-        arguments: { tabId, target: { kind: "css", selector: 'input[aria-label="Files"]' }, paths: [path] },
+        arguments: { tabId, target: { kind: "css", selector: 'input[aria-label="Files"]' }, paths },
       }),
     );
   };
@@ -4824,6 +4881,23 @@ async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, 
     if (!afterClose.success) {
       throw new Error(`Closing a chat tab did not free its upload space: ${toolError(afterClose)}`);
     }
+    const { tab: largeTab, contents: largeContents } = await openTabWithContents(
+      browser,
+      `${origin}/v2`,
+      chats.b.threadId,
+      chats.b.agentId,
+    );
+    opened.push(largeTab.id);
+    await checkLargeUploads(
+      root,
+      largeContents,
+      makeFile,
+      (paths) => upload(chats.b, largeTab.id, ...paths),
+      async () => {
+        await runCauseEffect(browser.close(largeTab.id));
+        await Promise.all(retained);
+      },
+    );
     process.stdout.write("BrowserHost: chat upload quota scenario passed.\n");
   } finally {
     stopRetaining();

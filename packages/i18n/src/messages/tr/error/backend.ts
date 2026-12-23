@@ -325,6 +325,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Bu sohbette 50 sabitlenmiş mesaj var. Başka bir mesaj sabitlemeden önce birini kaldırın.",
   "error.backend.routineFlowHandoffFailed": "Rutin işi bu ajana aktaramadı.",
+  "error.backend.routineFlowNoReport": "Önceki ajan rapor yazmadan bitirdi, bu yüzden bu ajan başlamadı.",
+  "error.backend.routineFlowEarlierAgentEnded": "Önceki ajan işini bitirmedi, bu yüzden bu ajan başlamadı.",
   "error.backend.mcpServerLimit": "OpenBot'ta en fazla {limit} MCP sunucusu kayıtlı olabilir.",
   "error.backend.mcpServerNameTaken": "{name} adlı bir MCP sunucusu zaten var.",
   "error.backend.mcpServerInvalid": "OpenBot bu MCP sunucusu yapılandırmasını kaydedemiyor.",

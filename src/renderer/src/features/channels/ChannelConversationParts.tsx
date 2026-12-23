@@ -22,7 +22,7 @@ import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { channelRoutinesPort, eventRoutinesPort } from "../conversation/routines-port";
 import { ChannelEditor } from "./ChannelEditor";
-import { channelWaitMessageId, stoppedChannelTasks } from "./channel-conversation-rows";
+import { channelWaitMessageId, stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
 import { localChannelFolderCalls, remoteChannelFolderCalls } from "./channel-folders-port";
 import { useChannels } from "./channels-context";
 
@@ -307,9 +307,10 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             pending={channels.state.pending}
             agents={channels.agents()}
             scheduled={scheduled(current())}
-            activity={current()
-              .tasks.filter((task) => task.retry || task.error)
-              .reverse()}
+            activity={withRootHandoffs(
+              current(),
+              current().tasks.filter((task) => task.retry || task.error),
+            ).reverse()}
             onRetry={(taskId, revision, type) =>
               channels.command({ type, taskId, revision, channelId: props.channelId, operationId: crypto.randomUUID() })
             }
@@ -317,6 +318,7 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}
+            assignmentLimit={channels.assignmentLimitSettings(current().channel)}
           />
         </>
       )}

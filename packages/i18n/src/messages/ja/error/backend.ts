@@ -347,6 +347,10 @@ export const messages = {
   "error.backend.messagePinLimit":
     "このチャットにはピン留めしたメッセージが50件あります。別のメッセージをピン留めする前に、1件解除してください。",
   "error.backend.routineFlowHandoffFailed": "ルーティンはこのエージェントに作業を渡せませんでした。",
+  "error.backend.routineFlowNoReport":
+    "前のエージェントが報告を書かずに終了したため、このエージェントは開始しませんでした。",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "前のエージェントが作業を終えなかったため、このエージェントは開始しませんでした。",
   "error.backend.mcpServerLimit": "OpenBot に保存できる MCP サーバーは {limit} 個までです。",
   "error.backend.mcpServerNameTaken": "{name} という名前の MCP サーバーはすでに存在します。",
   "error.backend.mcpServerInvalid": "OpenBot はこの MCP サーバーの設定を保存できません。",

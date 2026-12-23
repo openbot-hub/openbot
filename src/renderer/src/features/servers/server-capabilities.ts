@@ -195,6 +195,7 @@ export function serverSupportsCapability(
       capability === "channel-task-cancel-v1" ||
       capability === "channel-task-retry-v1" ||
       capability === "channel-parallel-limit-v1" ||
+      capability === "channel-assignment-limit-v1" ||
       capability === "side-question-v1" ||
       capability === "side-question-threads-v1" ||
       capability === "workflows-github-v1" ||
