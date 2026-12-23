@@ -1688,24 +1688,11 @@ function sameRowAgents(kept: readonly MobileAgent[], next: readonly MobileAgent[
   );
 }
 
-const ListHeaderContext = createContext<{ content: ReactNode; layout: string }>({ content: null, layout: "" });
+const ListHeaderContext = createContext<ReactNode>(null);
 const ListFooterContext = createContext<ReactNode>(null);
 
 function ChatListHeader() {
-  const { content, layout } = useContext(ListHeaderContext);
-  const listRef = useContext(PreviewListContext);
-  const view = useRef<ViewInstance>(null);
-  const measuredLayout = useRef(layout);
-  useLayoutEffect(() => {
-    if (measuredLayout.current === layout) return;
-    measuredLayout.current = layout;
-    view.current?.measure((_x, _y, _width, height) => listRef?.current?.reportHeaderSize(height));
-  }, [layout, listRef]);
-  return (
-    <View ref={view} collapsable={false}>
-      {content}
-    </View>
-  );
+  return useContext(ListHeaderContext);
 }
 
 function ChatListFooter() {
@@ -3124,7 +3111,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       ) : null}
     </>
   );
-  const listHeaderValue = { content: listHeader, layout: `${historyState}:${keepsOlderSpace}` };
   const listFooter = (
     <>
       <Animated.View
@@ -3200,7 +3186,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                             <ChatSwipeGestureContext value={swipeGesture ?? null}>
                               <ChatTimeRevealContext value={timeReveal}>
                                 <ChatTimesMountedContext value={timesMounted}>
-                                  <ListHeaderContext value={listHeaderValue}>
+                                  <ListHeaderContext value={listHeader}>
                                     <ListFooterContext value={listFooter}>
                                       <RoutineOpenContext value={routineChat}>
                                         <ChatEventActionsContext value={eventActions}>
