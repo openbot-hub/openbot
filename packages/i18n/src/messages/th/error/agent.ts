@@ -78,6 +78,7 @@ export const messages = {
     "โมเดล “{model}” ของคุณไม่อยู่ในรายการโมเดลตอนนี้ เอเจนต์ใหม่จึงเริ่มด้วยโมเดลนี้ไม่ได้ ลองอีกครั้งในอีกไม่กี่วินาที หรือตั้ง provider และ model เป็นโมเดลที่ list_models แสดง",
   "error.agent.reasoningEffortUnsupported": "โมเดล “{model}” ไม่รองรับระดับการใช้เหตุผล “{effort}” ระดับที่รองรับ: {efforts}",
   "error.agent.reasoningEffortNotConfigurable": "โมเดล “{model}” ไม่มีการตั้งค่าระดับการใช้เหตุผล คุณจึงเปลี่ยนระดับไม่ได้",
+  "error.agent.providerNotConnected": "{provider} ไม่ได้เชื่อมต่อ เชื่อมต่อใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "error.agent.noStartingModelInSettings":
     "{provider} ไม่มีโมเดลที่ใช้ได้ และไม่มีผู้ให้บริการอื่นที่ลงชื่อเข้าใช้แล้วที่มีโมเดล ลงชื่อเข้าใช้ผู้ให้บริการ หรือเปลี่ยนผู้ให้บริการเริ่มต้นใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "error.agent.noStartingModel":
@@ -129,6 +130,7 @@ export const messages = {
   "error.agent.profileNotStarted": "ผู้ให้บริการเริ่มสร้างโปรไฟล์ไม่สำเร็จ",
   "error.agent.deletionBusy": "กำลังลบเอเจนต์อยู่แล้ว",
   "error.agent.stopBeforeDelete": "หยุดเอเจนต์และยกเลิกข้อความในคิวก่อนลบเอเจนต์",
+  "error.agent.setupGuideProtected": "คุณสามารถซ่อนหรือย้ายเอเจนต์ OpenBot ได้ แต่ไม่สามารถลบได้",
   "error.agent.deleteIncomplete": "นำข้อมูลเอเจนต์ออกได้ไม่ครบ ลองลบเอเจนต์อีกครั้ง",
   "error.agent.deleteFolderInUse":
     "งานของเอเจนต์อื่นยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ ลบเอเจนต์นี้อีกครั้งเมื่องานนั้นเสร็จ หรือหลังจากเริ่ม OpenBot ใหม่",
@@ -136,7 +138,8 @@ export const messages = {
     "โปรแกรมอื่นยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ เช่น โปรแกรมที่เอเจนต์เปิดไว้ ปิดโปรแกรมนั้นหรือรีสตาร์ตคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ แล้วลบเอเจนต์อีกครั้ง",
   "error.agent.deleteFolderNoPermission":
     "OpenBot ไม่มีสิทธิ์ลบไฟล์บางไฟล์ในโฟลเดอร์ของเอเจนต์นี้ ขอให้ผู้ดูแลระบบของคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ลบไฟล์เหล่านั้น แล้วลบเอเจนต์อีกครั้ง",
-  "error.agent.deleteWhenFolderFree": "งานของเอเจนต์อื่นยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ OpenBot จะลบเอเจนต์นี้เมื่องานนั้นเสร็จ",
+  "error.agent.deleteWhenFolderFree":
+    "งานอื่นใน OpenBot ยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ OpenBot จะลบเอเจนต์นี้เมื่องานนั้นเสร็จ หาก OpenBot ปิดหรือเริ่มใหม่ก่อนหน้านั้น ให้ลบเอเจนต์นี้อีกครั้ง",
   "error.agent.duplicationBusy": "กำลังทำสำเนาเอเจนต์นี้อยู่แล้ว",
   "error.agent.waitBeforeDuplicate": "รอให้เอเจนต์ทำงานเสร็จและล้างคิวก่อนทำสำเนา",
   "error.agent.saveOtherAgent": "การบันทึกนี้เป็นของเอเจนต์อื่น",
@@ -218,6 +221,7 @@ export const messages = {
   "error.agent.screenCaptureFailed": "จับภาพหน้าจอไม่สำเร็จ ลองอีกครั้ง",
   "error.agent.screenCaptureDenied":
     "เดสก์ท็อปไม่อนุญาตให้ OpenBot จับภาพหน้าจอ อนุญาตการจับภาพหน้าจอสำหรับ OpenBot ในการตั้งค่าความเป็นส่วนตัวของเดสก์ท็อป แล้วลองอีกครั้ง",
+  "error.agent.screenCaptureMonitorUnknown": "OpenBot ไม่รู้ว่าระบบจับภาพจอภาพใด แนบภาพหน้าจอในแชทแทน",
   "error.agent.terminalNoAgent": "โฟลเดอร์ของเอเจนต์นี้ไม่ได้อยู่บนคอมพิวเตอร์เครื่องนี้",
   "error.agent.terminalFailed": "เริ่มเทอร์มินัลไม่สำเร็จ",
   "error.agent.retryUnavailable": "ลองเทิร์นนี้ใหม่ตอนนี้ไม่ได้",

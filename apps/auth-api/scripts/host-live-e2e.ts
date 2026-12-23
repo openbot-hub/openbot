@@ -65,10 +65,19 @@ const PUSH_NEW_TOKEN = "host-push-new-machine-token-0123456789";
 const LIMITED_TOKEN = "host-push-limited-machine-token-0123456789";
 const ROTATED_HOST_ID = "host-push-rotated";
 const ROTATED_TOKEN = "host-push-rotated-machine-token-0123456789";
+const SOURCE_HOST_ID = "host-push-source";
+const SOURCE_TOKEN = "host-push-source-machine-token-0123456789";
+const UNSYNCED_HOST_ID = "host-push-unsynced";
+const UNSYNCED_TOKEN = "host-push-unsynced-machine-token-0123456789";
+const ROLLED_BACK_HOST_ID = "host-push-rolled-back";
+const ROLLED_BACK_TOKEN = "host-push-rolled-back-machine-token-0123456789";
 const PUSH_HOSTS = [
   [PUSH_HOST_ID, PUSH_TOKEN],
   [STRICT_LIMIT_HOST_ID, LIMITED_TOKEN],
   [ROTATED_HOST_ID, ROTATED_TOKEN],
+  [SOURCE_HOST_ID, SOURCE_TOKEN],
+  [UNSYNCED_HOST_ID, UNSYNCED_TOKEN],
+  [ROLLED_BACK_HOST_ID, ROLLED_BACK_TOKEN],
 ] as const;
 const HOST_LIVE_CREDENTIAL_CLOSE_CODE = 4003;
 const STRICT_LIMIT = 2;
@@ -198,6 +207,8 @@ async function prepareProbe(): Promise<() => Promise<Unstable_DevWorker>> {
         bindings: [
           { name: "HOST_STATE", class_name: "MeasuredHostState" },
           { name: "HOST_STATE_PUSH", class_name: "PushHostState" },
+          { name: "HOST_STATE_SOURCE", class_name: "SourceHostState" },
+          { name: "HOST_STATE_ROLLED_BACK", class_name: "RolledBackHostState" },
           { name: "HOST_STATE_THROWS", class_name: "ThrowingHostState" },
           { name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" },
           { name: "APNS_PROVIDER_TOKEN", class_name: "ApnsProviderToken" },
@@ -210,6 +221,8 @@ async function prepareProbe(): Promise<() => Promise<Unstable_DevWorker>> {
           new_sqlite_classes: [
             "MeasuredHostState",
             "PushHostState",
+            "SourceHostState",
+            "RolledBackHostState",
             "ThrowingHostState",
             "MeasuredAccountLive",
             "ApnsProviderToken",
@@ -552,6 +565,50 @@ async function livePushChecks() {
   );
   const afterClose = await hostState(PUSH_HOST_ID, true);
   check("credential close writes 0 rows", afterClose.rowsWritten === 0, afterClose);
+}
+
+async function sourcePushChecks() {
+  const pushSource = { "x-probe-push": "source" };
+  const unsynced = await open(pushHostUrl(UNSYNCED_HOST_ID), { ...hostHeaders(UNSYNCED_TOKEN), ...pushSource });
+  await unsynced.next();
+  const fallback = await pushResult(unsynced, "push-unsynced", DEVICES.sent);
+  check("an object with no host truth checks the credential in D1", isOutcome(fallback, 204, null), fallback);
+
+  await probe({ op: "sync-source", hostId: SOURCE_HOST_ID });
+  const source = await open(pushHostUrl(SOURCE_HOST_ID), { ...hostHeaders(SOURCE_TOKEN), ...pushSource });
+  await source.next();
+  await probe({ op: "rotate", hostId: SOURCE_HOST_ID, hash: tokenHash("host-push-source-new-token-0123456789") });
+  const own = await pushResult(source, "push-source", DEVICES.sent);
+  check("an object with host truth checks the credential with no D1 read", isOutcome(own, 204, null), own);
+
+  await probe({ op: "sync-source", hostId: SOURCE_HOST_ID });
+  const refused = await pushResult(source, "push-source-rotated", DEVICES.sent);
+  check(
+    "the next push after the host truth gets a new credential answers 401",
+    isOutcome(refused, 401, "host_unauthorized"),
+    refused,
+  );
+  const closed = await source.closed;
+  check(
+    "the object closes the socket of the old credential with 4003",
+    closed.code === HOST_LIVE_CREDENTIAL_CLOSE_CODE,
+    closed,
+  );
+
+  const newToken = "host-push-rolled-back-new-token-0123456789";
+  await probe({ op: "sync-source", hostId: ROLLED_BACK_HOST_ID, rolledBack: true });
+  await probe({ op: "rotate", hostId: ROLLED_BACK_HOST_ID, hash: tokenHash(newToken) });
+  const rolledBack = await open(pushHostUrl(ROLLED_BACK_HOST_ID), {
+    ...hostHeaders(newToken),
+    "x-probe-push": "rolled-back",
+  });
+  await rolledBack.next();
+  const accepted = await pushResult(rolledBack, "push-rolled-back", DEVICES.sent);
+  check(
+    "with the host truth off, an old row in the object does not refuse a new credential",
+    isOutcome(accepted, 204, null),
+    accepted,
+  );
 }
 
 async function checkCredentialOutage(service: Unstable_DevWorker) {
@@ -908,6 +965,7 @@ try {
   const aliceRows = (await probe({ op: "user", userId: "alice" })).rowsWritten;
   check("presence writes 0 account live rows", aliceRows === 0, aliceRows);
   await livePushChecks();
+  await sourcePushChecks();
 } catch (error) {
   check("run completed", false, error instanceof Error ? error.message : String(error));
 } finally {

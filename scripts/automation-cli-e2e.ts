@@ -11,10 +11,13 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
+import { UnlistedPromptAnswer } from "../src/backend/agent/inactive-attention-request";
+import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentInstructionsRefusedError } from "../src/main/agent-instructions-files";
 import {
   AutomationServer,
@@ -110,6 +113,7 @@ const routines = new Map<string, Routine>();
 const instructions = new Map<string, string>([["agent-ada", "# Ada\nBe brief."]]);
 let busy = false;
 let approvalCommand: string | null = null;
+let openQuestion: { detached?: true } | null = null;
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 let turnedOff: ReadonlySet<string> | undefined;
 
@@ -206,7 +210,16 @@ const options: AutomationServerOptions = {
   getLocalAttention: (agentId) => {
     const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
-      prompts: [],
+      prompts: openQuestion
+        ? [
+            {
+              requestId: "prompt-1",
+              requiresOpenBot: false,
+              questions: [{ id: "build", header: "Build", question: "Which build?", isSecret: false, options: null }],
+              ...openQuestion,
+            },
+          ]
+        : [],
       approvals:
         waiting && approvalCommand
           ? [
@@ -227,7 +240,15 @@ const options: AutomationServerOptions = {
       browserTakeovers: waiting ? [{ requestId: "takeover-1", requiresOpenBot: true }] : [],
     };
   },
-  respondToLocalAttention: () => Effect.void,
+  respondToLocalAttention: (_agentId, input) =>
+    input.kind === "prompt" && input.requestId === "choice-only"
+      ? Effect.fail(
+          new AgentLifecycleFailed({
+            operation: "respondToLocalAttention",
+            cause: new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly")),
+          }),
+        )
+      : Effect.void,
   delivery: (id) => deliveries.get(id)?.read() ?? null,
   turnAnswer: (_, turn) => `Answer of ${turn}`,
   updateAgent: (change) => {
@@ -358,6 +379,7 @@ async function postSettings(
   return post(`/v1/agents/${agentId}/settings`, body);
 }
 interface RawRequest {
+  answers?: Record<string, string[]>;
   name?: string;
   description?: string;
   initialMessage?: string;
@@ -426,6 +448,20 @@ try {
     3,
     (run) => parsed(run).state === "needs-person",
   );
+  openQuestion = { detached: true };
+  await jsonCase(
+    "A question that no longer holds the turn does not stop the wait",
+    ["run", "Ada", "go on", "--wait"],
+    0,
+    {
+      status: "completed",
+    },
+  );
+  openQuestion = {};
+  await jsonCase("A question with no mark stops the wait", ["run", "Ada", "hold", "--wait"], 3, {
+    state: "needs-person",
+  });
+  openQuestion = null;
   await check("status of an unknown delivery exits 1", ["status", "Ada", "delivery-404"], 1, (run) => {
     return run.stderr.length > 0;
   });
@@ -674,6 +710,14 @@ try {
     (run) => parsed(run).instructions.text === "From stdin" && instructions.get("agent-ada") === "From stdin",
     "From stdin",
   );
+  const typed = { answers: { "question-0": ["Make it shorter first"] } };
+  const accepted = await post("/v1/agents/agent-ada/prompts/open-question/answer", typed);
+  const unlisted = await post("/v1/agents/agent-ada/prompts/choice-only/answer", typed);
+  checks.push({
+    name: "an answer that is no listed choice is refused",
+    passed: accepted === 200 && unlisted === 400,
+    detail: { accepted, unlisted },
+  });
   const stale = await post("/v1/agents/agent-ada/instructions", { text: "late", expected: "old text" });
   checks.push({
     name: "an instructions save with an old expected text is refused",

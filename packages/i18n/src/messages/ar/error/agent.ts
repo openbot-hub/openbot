@@ -81,6 +81,7 @@ export const messages = {
     "النموذج «{model}» لا يدعم مستوى الاستدلال «{effort}». المستويات المدعومة: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "النموذج «{model}» ليس له إعداد لمستوى الاستدلال، لذلك لا يمكنك تغيير مستواه.",
+  "error.agent.providerNotConnected": "{provider} غير متصل. اربطه في إعدادات الخادم ← المزوّدون.",
   "error.agent.noStartingModelInSettings":
     "لا يتوفر نموذج لدى {provider}، ولا لدى أي مزوّد آخر مسجّل الدخول. سجّل الدخول إلى مزوّد، أو غيّر المزوّد الافتراضي في إعدادات الخادم ← المزوّدون.",
   "error.agent.noStartingModel":
@@ -137,6 +138,7 @@ export const messages = {
   "error.agent.profileNotStarted": "تعذّر على المزوّد بدء إنشاء الملف التعريفي.",
   "error.agent.deletionBusy": "حذف الوكيل قيد التنفيذ بالفعل.",
   "error.agent.stopBeforeDelete": "أوقف الوكيل وألغِ رسائله في قائمة الانتظار قبل حذفه.",
+  "error.agent.setupGuideProtected": "يمكنك إخفاء وكيل OpenBot أو نقله. لا يمكنك حذفه.",
   "error.agent.deleteIncomplete": "تعذّرت إزالة بيانات الوكيل بالكامل. أعد محاولة حذف الوكيل.",
   "error.agent.deleteFolderInUse":
     "لا يزال عمل وكيل آخر يستخدم مجلد هذا الوكيل. احذف هذا الوكيل مرة أخرى عند انتهاء ذلك العمل، أو بعد إعادة تشغيل OpenBot.",
@@ -145,7 +147,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "لا يملك OpenBot إذنًا لإزالة بعض الملفات في مجلد هذا الوكيل. اطلب من مسؤول الكمبيوتر الذي يعمل عليه هذا الوكيل إزالتها، ثم احذف الوكيل مرة أخرى.",
   "error.agent.deleteWhenFolderFree":
-    "لا يزال عمل وكيل آخر يستخدم مجلد هذا الوكيل. يحذف OpenBot هذا الوكيل عند انتهاء ذلك العمل.",
+    "لا يزال عمل آخر في OpenBot يستخدم مجلد هذا الوكيل. يحذف OpenBot هذا الوكيل عند انتهاء ذلك العمل. إذا أُغلق OpenBot أو أُعيد تشغيله قبل ذلك، فاحذف هذا الوكيل مرة أخرى.",
   "error.agent.duplicationBusy": "يجري تكرار هذا الوكيل بالفعل.",
   "error.agent.waitBeforeDuplicate": "انتظر انتهاء الوكيل وإفراغ قائمة انتظاره قبل تكراره.",
   "error.agent.saveOtherAgent": "عملية الحفظ هذه تخص وكيلًا آخر.",
@@ -234,6 +236,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "فشل التقاط الشاشة. أعد المحاولة.",
   "error.agent.screenCaptureDenied":
     "لم يسمح سطح المكتب لـ OpenBot بالتقاط لقطة شاشة. اسمح بلقطات الشاشة لـ OpenBot في إعدادات الخصوصية لسطح المكتب، ثم أعد المحاولة.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "لا يستطيع OpenBot معرفة الشاشة التي التقطها النظام. أرفق لقطة شاشة بالدردشة بدلًا من ذلك.",
   "error.agent.terminalNoAgent": "مجلد هذا الوكيل ليس على هذا الكمبيوتر.",
   "error.agent.terminalFailed": "تعذّر تشغيل الطرفية.",
   "error.agent.retryUnavailable": "لا يمكن إعادة هذه الجولة الآن.",

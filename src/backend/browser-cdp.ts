@@ -16,6 +16,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
+import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
   BROWSER_CARD_FIELDS,
   type BrowserCardField,
@@ -43,8 +44,10 @@ import {
   modifierMask,
   namedKey,
   type PointerPoint,
+  pressesMouse,
   printableKeyCode,
   SHIFT_MODIFIER,
+  startsInput,
 } from "./browser-cdp-input";
 import {
   boundSerializedSnapshot,
@@ -86,6 +89,7 @@ import {
 } from "./browser-cdp-values";
 import { type DetectedChallenge, detectChallenge } from "./browser-challenge";
 import {
+  BrowserInputHold,
   type BrowserOperationError,
   browserCall,
   browserFailure,
@@ -134,6 +138,7 @@ const REQUEST_BUSY_MS = 800;
 const REQUEST_POLL_MS = 25;
 const CHOOSER_WAIT_MS = 5_000;
 const DROP_FRAME_WAIT_MS = 1_500;
+const SCALE_PROBE_SIZE = 100;
 const DROP_FRAME_SCRIPT = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))";
 const NEW_PAGE_MS = 1_500;
 const NEW_PAGE_FRAME_SCRIPT = `performance.now() - (performance.getEntriesByType("navigation")[0]?.responseStart ?? 0) < ${NEW_PAGE_MS} && ${DROP_FRAME_SCRIPT}`;
@@ -156,6 +161,18 @@ const waitForFrame = Effect.fn("Browser.waitForFrame")(function* (
 });
 
 type ActionDispatch = () => void;
+
+interface FocusLink {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  contextId: number;
+}
+
+interface FocusedField {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  chain: readonly FocusLink[];
+}
 
 export interface SnapshotReadResult {
   snapshot: BrowserSnapshot;
@@ -322,6 +339,27 @@ const HOLDS_FOCUS_FUNCTION = `function() {
   return true;
 }`;
 
+const FOCUSED_TEXT_FIELD_SCRIPT = `(() => {${FOCUSED_SELECTION}
+  if (active?.isContentEditable) return active;
+  if (!isField || active.readOnly || active.disabled) return null;
+  const types = ["text", "search", "tel", "url", "email", "password", "number"];
+  return active.tagName === "TEXTAREA" || types.includes(active.type) ? active : null;
+})()`;
+
+const MIN_VISIBLE_FIELD_SIZE = 8;
+const IN_VIEW_OF_USER_FUNCTION = `function() {
+  const box = this.getBoundingClientRect();
+  if (box.width < ${MIN_VISIBLE_FIELD_SIZE} || box.height < ${MIN_VISIBLE_FIELD_SIZE}) return false;
+  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  let { right, bottom } = box;
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
+  for (let node = parentOf(this); node; node = parentOf(node)) {
+    right += Math.max(0, node.scrollLeft);
+    bottom += Math.max(0, node.scrollTop);
+  }
+  return right > 0 && bottom > 0;
+}`;
+
 const SELECTION_TEXT_SCRIPT = `(max) => {${FOCUSED_SELECTION}
   const text = selected();
   return text.length > max ? null : text;
@@ -382,6 +420,27 @@ const PAGE_COPY_SCRIPT = `(() => {
   }
   return new Promise((resolve) => { state.waits.push(resolve); });
 })()`;
+
+function sameShape(size: { width: number; height: number }, cssSize: { width: number; height: number }): boolean {
+  return (
+    Math.abs(size.width * cssSize.height - size.height * cssSize.width) <=
+    Math.max(size.width, size.height, cssSize.width, cssSize.height)
+  );
+}
+
+function fitsInside(
+  size: { width: number; height: number },
+  cssSize: { width: number; height: number },
+  roundingSlack = 0,
+): boolean {
+  return size.width <= cssSize.width + roundingSlack && size.height <= cssSize.height + roundingSlack;
+}
+
+function fitWithin(size: { width: number; height: number }, cssSize: { width: number; height: number }) {
+  if (sameShape(size, cssSize)) return cssSize;
+  const scale = Math.min(cssSize.width / size.width, cssSize.height / size.height);
+  return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+}
 
 function pageCopies(send: SendCommand, onPageCopy: (text: string) => void): Effect.Effect<never> {
   return Effect.forever(
@@ -814,7 +873,7 @@ export class BrowserCdpEngine {
           );
         }).pipe(
           Effect.catch((error) => {
-            const reason = secureInputFailure(error);
+            const reason = secureInputFailure(error)?.reason;
             return Effect.fail(
               browserFailure(
                 new Error(
@@ -885,7 +944,7 @@ export class BrowserCdpEngine {
     card: VaultCardSecret,
     policy: {
       checkOrigin: (origin: string, servedByWorker: boolean) => void;
-      allowFill: () => Effect.Effect<boolean, BrowserOperationError>;
+      allowFill: (numberField: string) => Effect.Effect<boolean, BrowserOperationError>;
       onFill: () => void;
     },
     deadline: number,
@@ -905,6 +964,7 @@ export class BrowserCdpEngine {
           fingerprint: string;
         }> = [];
         const seen = new Set<string>();
+        let numberField = "";
         for (const field of BROWSER_CARD_FIELDS) {
           const target = targets[field];
           if (!target) continue;
@@ -912,6 +972,7 @@ export class BrowserCdpEngine {
           const key = `${node.sessionId ?? "main"}:${node.backendNodeId}`;
           if (seen.has(key)) return yield* browserFailure(new Error("Each card field needs its own target."));
           seen.add(key);
+          if (field === "number") numberField = key;
           const contextId = yield* this.#nodeFrameContextId(send, node.backendNodeId, node.sessionId);
           if (contextId === undefined)
             return yield* unavailable(field, "is unavailable here. Take a fresh snapshot, or use request_takeover.");
@@ -953,7 +1014,7 @@ export class BrowserCdpEngine {
           if (!isString(fingerprint)) return yield* unavailable(field, "is unavailable. Take a fresh snapshot.");
           fields.push({ field, ...node, contextId, description, text, fingerprint });
         }
-        if (!(yield* policy.allowFill())) return { filled: [], unconfirmed: [] };
+        if (!(yield* policy.allowFill(numberField))) return { filled: [], unconfirmed: [] };
         yield* browserSync(() => assertBeforeDeadline(deadline));
         if (generation !== this.#navigationGeneration)
           return yield* browserFailure(new Error("The card page changed. Take a fresh snapshot."));
@@ -1021,6 +1082,7 @@ export class BrowserCdpEngine {
   #disposed = false;
   readonly #scope = Scope.makeUnsafe();
   #activeLeases = 0;
+  readonly #sentMousePresses = new Set<symbol>();
   readonly #dialogWatches = new Set<DialogWatch>();
   #dialog: (BrowserDialog & { owner: BrowserDialogOwner | undefined }) | undefined;
   #dialogChanged = Deferred.makeUnsafe<void>();
@@ -1496,10 +1558,14 @@ export class BrowserCdpEngine {
     deadline?: number,
     onDispatch?: ActionDispatch,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const characters = [...text.replace(/\r\n?/g, "\n")];
+    const typed = text.replace(/\r\n?/g, "\n");
+    const characters = [...typed];
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => assertBeforeDeadline(deadline));
+        const field =
+          typed.includes("\n") && !typed.includes("\t") ? yield* this.#visibleFocusedField(send) : undefined;
+        if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
         for (const character of characters) {
@@ -1515,6 +1581,63 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #visibleFocusedField = Effect.fn("BrowserCdp.visibleFocusedField")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const probe = yield* send(
+      "Runtime.evaluate",
+      { expression: FOCUSED_TEXT_FIELD_SCRIPT, contextId, returnByValue: false },
+      sessionId,
+    );
+    const objectId = stringValue(recordValue(probe.result)?.objectId);
+    if (!objectId) return undefined;
+    const described = yield* send("DOM.describeNode", { objectId }, sessionId).pipe(
+      Effect.ensuring(send("Runtime.releaseObject", { objectId }, sessionId).pipe(Effect.ignore)),
+    );
+    const backendNodeId = numberValue(recordValue(described.node)?.backendNodeId);
+    if (!backendNodeId) return yield* browserFailure(new Error(sourceText("error.backend.browserTypingFocusMoved")));
+    const chain = yield* this.#focusChain(send, backendNodeId, sessionId);
+    for (const link of chain) {
+      const inView = yield* this.#callOnNode(
+        send,
+        link.backendNodeId,
+        IN_VIEW_OF_USER_FUNCTION,
+        [],
+        link.sessionId,
+        link.contextId,
+      );
+      if (inView !== true) return undefined;
+    }
+    return { backendNodeId, sessionId, chain };
+  });
+
+  readonly #insertAtFocus = Effect.fn("BrowserCdp.insertAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    { backendNodeId, sessionId, chain }: FocusedField,
+    text: string,
+    submit: boolean,
+    deadline?: number,
+    onDispatch?: ActionDispatch,
+  ) {
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+    yield* browserSync(() => assertBeforeDeadline(deadline));
+    onDispatch?.();
+    const pasted = yield* this.#callOnNode(send, backendNodeId, PASTE_TEXT_FUNCTION, [text], sessionId);
+    if (pasted !== true) {
+      yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+      yield* browserSync(() => assertBeforeDeadline(deadline));
+      yield* dispatchText(send, text, sessionId);
+    }
+    if (!submit) return;
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingSubmitSkipped"));
+    const total = [...text].length;
+    yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+    yield* dispatchShortcut(send, "Enter", sessionId);
   });
 
   readonly press = Effect.fn("BrowserCdp.press")(function* (
@@ -2360,6 +2483,11 @@ export class BrowserCdpEngine {
     if (this.#activeLeases === 0) this.#personInputAt = Date.now();
   }
 
+  takeSentMousePress(): boolean {
+    const [press] = this.#sentMousePresses;
+    return press !== undefined && this.#sentMousePresses.delete(press);
+  }
+
   notePersonViewInput(): void {
     this.#personInputAt = Date.now();
   }
@@ -2578,46 +2706,100 @@ export class BrowserCdpEngine {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         const clip = target ? yield* this.#elementClipEffect(send, target, deadline) : undefined;
-        const environment = this.#appliedEnvironment(this.#environment);
-        const fill = !environment || environment.viewport.mode === "fill";
-        let cssSize: { width: number; height: number } | undefined;
-        if (fill || (cssPixels && !clip)) {
-          const contextId = yield* automationContextId(send);
-          const result = yield* send("Runtime.evaluate", {
-            expression: "({ width: innerWidth, height: innerHeight, scale: devicePixelRatio })",
-            contextId,
-            returnByValue: true,
-          });
-          const viewport = recordValue(recordValue(result.result)?.value);
-          cssSize = { width: numberValue(viewport?.width), height: numberValue(viewport?.height) };
-          if (fill) {
-            yield* send("Emulation.setDeviceMetricsOverride", {
-              ...cssSize,
-              deviceScaleFactor: numberValue(viewport?.scale),
-              mobile: false,
-            });
-          }
-        }
-        if (clip) {
-          const zoom = this.#contents.getZoomFactor();
-          cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
-        }
-        return yield* Effect.gen({ self: this }, function* () {
-          const image = this.#tabRecording
-            ? yield* this.#recordingCaptureEffect(send, clip)
-            : yield* browserCall(() => this.#contents.capturePage(clip));
-          if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
-          const size = image.getSize();
-          if (size.width <= cssSize.width && size.height <= cssSize.height) return image;
-          return image.resize({ ...cssSize, quality: "good" });
-        }).pipe(
-          Effect.ensuring(
-            Effect.gen({ self: this }, function* () {
-              if (fill) yield* send("Emulation.clearDeviceMetricsOverride");
-            }).pipe(Effect.orDie),
-          ),
-        );
+        return yield* this.#captureEffect(send, clip, cssPixels);
       }),
+    );
+  });
+
+  readonly captchaScreenshot = Effect.fn("BrowserCdp.captchaScreenshot")(function* (
+    this: BrowserCdpEngine,
+    secrets: readonly string[],
+  ): Effect.fn.Return<{ image: NativeImage; area: CaptchaArea } | null, BrowserOperationError> {
+    return yield* this.#leaseEffect((send) =>
+      Effect.gen({ self: this }, function* () {
+        const area = yield* findCaptchaArea(send, secrets);
+        if (!area) return null;
+        const zoom = this.#contents.getZoomFactor();
+        const clip = {
+          x: Math.ceil(area.x * zoom),
+          y: Math.ceil(area.y * zoom),
+          width: Math.floor(area.width * zoom),
+          height: Math.floor(area.height * zoom),
+        };
+        const image = yield* this.#captureEffect(send, clip, true);
+        return sameCaptchaArea(area, yield* findCaptchaArea(send, secrets)) ? { image, area } : null;
+      }),
+    );
+  });
+
+  readonly #captureEffect = Effect.fn("BrowserCdp.capture")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    clip: Electron.Rectangle | undefined,
+    cssPixels: boolean,
+  ): Effect.fn.Return<NativeImage, BrowserOperationError> {
+    const environment = this.#appliedEnvironment(this.#environment);
+    const fill = !environment || environment.viewport.mode === "fill";
+    let cssSize: { width: number; height: number } | undefined;
+    if (fill || (cssPixels && !clip)) {
+      const contextId = yield* automationContextId(send);
+      const result = yield* send("Runtime.evaluate", {
+        expression: "({ width: innerWidth, height: innerHeight, scale: devicePixelRatio })",
+        contextId,
+        returnByValue: true,
+      });
+      const viewport = recordValue(recordValue(result.result)?.value);
+      cssSize = { width: numberValue(viewport?.width), height: numberValue(viewport?.height) };
+      if (fill) {
+        yield* send("Emulation.setDeviceMetricsOverride", {
+          ...cssSize,
+          deviceScaleFactor: numberValue(viewport?.scale),
+          mobile: false,
+        });
+      }
+    }
+    if (clip) {
+      const zoom = this.#contents.getZoomFactor();
+      cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
+    }
+    return yield* Effect.gen({ self: this }, function* () {
+      let image = this.#tabRecording
+        ? yield* this.#recordingCaptureEffect(send, clip)
+        : yield* browserCall(() => this.#contents.capturePage(clip));
+      if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
+      const viewport = cssSize;
+      if (environment && !fill && !clip && !this.#tabRecording && !sameShape(image.getSize(), viewport)) {
+        const probe = yield* browserCall(() =>
+          this.#contents.capturePage({ x: 0, y: 0, width: SCALE_PROBE_SIZE, height: SCALE_PROBE_SIZE }),
+        );
+        const pixelsPerCss =
+          (Math.max(SCALE_PROBE_SIZE, probe.getSize().width) / SCALE_PROBE_SIZE) * this.#contents.getZoomFactor();
+        const inCss = (capture: NativeImage) => ({
+          width: Math.round(capture.getSize().width / pixelsPerCss),
+          height: Math.round(capture.getSize().height / pixelsPerCss),
+        });
+        if (!fitsInside(inCss(image), viewport, 1)) {
+          const current = this.#appliedEnvironment(this.#environment);
+          yield* current ? this.#applyEnvironmentEffect(send, current) : this.#clearEnvironmentEffect(send);
+          image = yield* browserCall(() => this.#contents.capturePage());
+        }
+        if (!sameShape(image.getSize(), viewport)) {
+          const cut = inCss(image);
+          if (!fitsInside(cut, viewport, 1)) {
+            return yield* browserFailure(new Error(sourceText("error.backend.browserScreenshotViewportCut")));
+          }
+          return cut.width === image.getSize().width ? image : image.resize({ ...cut, quality: "good" });
+        }
+      }
+      const size = image.getSize();
+      if (size.width < 1 || size.height < 1 || fitsInside(size, viewport)) return image;
+      return image.resize({ ...fitWithin(size, viewport), quality: "good" });
+    }).pipe(
+      Effect.ensuring(
+        Effect.gen({ self: this }, function* () {
+          if (fill) yield* send("Emulation.clearDeviceMetricsOverride");
+        }).pipe(Effect.orDie),
+      ),
     );
   });
 
@@ -3185,6 +3367,7 @@ export class BrowserCdpEngine {
         const deadline = Date.now() + clamp(timeoutMs, 1, WAIT_TIMEOUT_MS);
         const matches = () =>
           Effect.gen({ self: this }, function* () {
+            if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
             let matched = true;
             if (condition.url) matched &&= this.#contents.getURL().includes(condition.url);
             const text = condition.text;
@@ -3207,7 +3390,10 @@ export class BrowserCdpEngine {
                 ),
               );
             }
-            if (condition.state === "load") matched &&= !this.#contents.isLoading();
+            if (condition.state === "load") {
+              if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
+              matched &&= !this.#contents.isLoading();
+            }
             if (condition.state === "domcontentloaded") {
               const contextId = yield* automationContextId(send);
               const result = yield* send("Runtime.evaluate", {
@@ -4065,13 +4251,16 @@ export class BrowserCdpEngine {
     ];
   }
 
+  #tabClosed(): boolean {
+    return this.#disposed || this.#closing || this.#contents.isDestroyed();
+  }
+
   readonly #leaseEffect = Effect.fn("BrowserCdp.lease")(function* <T>(
     this: BrowserCdpEngine,
     operation: (send: SendCommand) => Effect.Effect<T, BrowserOperationError>,
     attachFrames = true,
   ): Effect.fn.Return<T, BrowserOperationError> {
-    if (this.#disposed || this.#closing || this.#contents.isDestroyed())
-      return yield* browserFailure(new Error("Browser tab was closed."));
+    if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
     if (this.#contents.isCrashed())
       return yield* browserFailure(new Error("The page of this browser tab stopped. Load it again with navigate."));
     if (!this.#contents.debugger.isAttached()) {
@@ -4079,12 +4268,22 @@ export class BrowserCdpEngine {
       this.#ownsDebugger = true;
     }
     this.#activeLeases += 1;
+    const inputHold = yield* BrowserInputHold;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        const held = startsInput(method, params) ? inputHold() : null;
+        if (held) return yield* browserFailure(held);
+        const press = pressesMouse(method, params) ? Symbol("press") : null;
+        if (press) this.#sentMousePresses.add(press);
         const result = yield* browserCall(() => this.#contents.debugger.sendCommand(method, params, sessionId)).pipe(
           Effect.tapError((failure) =>
             Effect.sync(() => {
               if (sessionId !== undefined && isSessionGone(failure)) this.#forgetTargetSession(sessionId);
+            }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (press) this.#sentMousePresses.delete(press);
             }),
           ),
         );

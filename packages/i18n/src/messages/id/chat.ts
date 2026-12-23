@@ -46,6 +46,7 @@ export const messages = {
   "chat.activity.status": "{name} sedang bekerja: {label}",
   "chat.activity.waitingFor": "Menunggu {provider}…",
   "chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
+  "chat.activity.stopBackgroundWork": "Hentikan pekerjaan latar belakang",
   "chat.activity.waitingStatus": "{name} sedang menunggu {provider}",
   "chat.activity.retryWait": "{provider} sibuk. Coba lagi dalam {time}",
   "chat.activity.retryNow": "Mencoba {provider} lagi…",
@@ -142,6 +143,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} dari {total} balasan diterima",
   "chat.awaiting.ended": "Permintaan berakhir",
+  "chat.awaiting.allIn": "Semua balasan diterima",
   "chat.awaiting.endedCount": "{done} membalas · {failed} gagal",
   "chat.awaiting.endedSummary": "{done} membalas, {failed} gagal",
   "chat.awaiting.state.asked": "Bertanya",
@@ -579,7 +581,8 @@ export const messages = {
   "chat.reference.open.thread": "Buka utas {name}",
   "chat.feedbackSent.title": "Terima kasih atas masukan Anda 🙏",
   "chat.feedbackSent.badge": "Terkirim",
-  "chat.feedbackSent.body": "Tim OpenBot akan membaca dan menindaklanjutinya 💜",
+  "chat.feedbackSent.body":
+    "Tim OpenBot akan membacanya. Jika sudah pernah dilaporkan, kami menautkannya ke isu itu 💜",
   "chat.feedbackSent.openNamed": "Buka isu #{number} di GitHub",
   "chat.feedbackSent.remove": "Hapus",
   "chat.feedbackSent.removeConfirm":
@@ -604,6 +607,15 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot tidak dapat menemukan laporan ini di obrolan.",
   "chat.feedbackSent.removeMoved":
     "OpenBot tidak dapat menghapus laporan ini karena sudah dipindahkan ke lokasi lain di GitHub. Minta tim OpenBot menghapusnya.",
+  "chat.feedbackKnown.title": "Kami sudah melacak ini",
+  "chat.feedbackKnown.badge": "Diketahui",
+  "chat.feedbackKnown.body":
+    "Seseorang sudah melaporkan ini. Laporan Anda membantu tim melihat seberapa sering ini terjadi.",
+  "chat.feedbackKnown.issueBody": "Laporan Anda ditautkan ke isu #{number}. Ikuti perkembangannya di sana.",
+  "chat.feedbackDone.title": "Ini sudah selesai 🎉",
+  "chat.feedbackDone.badge": "Selesai",
+  "chat.feedbackDone.body": "Anda mendapatkannya di versi OpenBot terbaru atau versi berikutnya.",
+  "chat.feedbackDone.versionBody": "Ini ada di OpenBot {version}. Perbarui OpenBot untuk mendapatkannya.",
   "chat.feedbackWithdrawn.title": "Laporan dihapus",
   "chat.feedbackWithdrawn.badge": "Dihapus",
   "chat.feedbackWithdrawn.body":
@@ -617,4 +629,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
   "chat.remoteContent.runPage": "Jalankan halaman",
+  "chat.teammateReply.status": "Status",
+  "chat.teammateReply.result": "Hasil",
+  "chat.teammateReply.evidence": "Bukti",
+  "chat.teammateReply.unblock": "Untuk membuka blokir",
+  "chat.teammateReply.next": "Langkah berikutnya",
+  "chat.teammateReply.done": "selesai",
+  "chat.teammateReply.partial": "sebagian",
+  "chat.teammateReply.blocked": "terhambat",
+  "chat.teammateReply.paused": "dijeda",
+  "chat.teammateReply.noReply": "tidak ada balasan",
 } as const satisfies PartialTranslation<typeof source>;

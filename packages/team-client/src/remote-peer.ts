@@ -61,6 +61,7 @@ import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
@@ -68,6 +69,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -435,11 +437,11 @@ interface PendingRequest {
 }
 
 interface PeerState {
-  generation: number;
   hostId: string;
   hostPublicKey: string;
   sessionId: string;
   ticket: string;
+  handshakeTicket: string | null;
   resumeToken: string | null;
   resumeFrom: string | null;
   signalUrl: string;
@@ -629,6 +631,7 @@ export function createRemoteTeamPeer(
   let active = true;
   let waitForHost = options.waitForHost ?? false;
   let inactiveSince: number | null = null;
+  let resumedAt = 0;
   let peer: PeerState | null = null;
   let openingSocket: WebSocket | null = null;
   let signalRetryAt = 0;
@@ -779,6 +782,7 @@ export function createRemoteTeamPeer(
       const now = Date.now();
       const away = value && !active && inactiveSince !== null ? now - inactiveSince : 0;
       if (!value && active) inactiveSince = now;
+      if (value && !active) resumedAt = now;
       if (value) inactiveSince = null;
       active = value;
       files.setActive(value);
@@ -1246,11 +1250,11 @@ export function createRemoteTeamPeer(
       const usableSocket = preparedSocket && expectedSignalUrl === bootstrap.signalUrl ? preparedSocket : null;
       if (preparedSocket && !usableSocket) preparedSocket.close();
       const state: PeerState = {
-        generation: currentGeneration,
         hostId,
         hostPublicKey,
         sessionId: bootstrap.sessionId,
         ticket: bootstrap.ticket,
+        handshakeTicket: null,
         resumeToken: null,
         resumeFrom: null,
         signalUrl: bootstrap.signalUrl,
@@ -2091,11 +2095,13 @@ export function createRemoteTeamPeer(
       state.binding = binding;
       yield* refreshExpiringTicket(state, actions);
       if (state.closed || peer !== state || state.binding !== binding) return;
+      const ticket = state.ticket;
+      state.handshakeTicket = ticket;
       const transcript = yield* peerDecode(() =>
         teamProtocolV2AuthenticationTranscript({
           hostId: state.hostId,
           sessionId: state.sessionId,
-          ticket: state.ticket,
+          ticket,
           clientPublicKey: state.clientPublicKey,
           clientNonce: state.clientNonce,
           clientFingerprint: binding.clientFingerprint,
@@ -2110,7 +2116,7 @@ export function createRemoteTeamPeer(
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "auth-init",
-            ticket: state.ticket,
+            ticket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             signature: bytesToBase64Url(signature),
@@ -2227,10 +2233,12 @@ export function createRemoteTeamPeer(
                       channelSeenSubtasks: true,
                       channelTaskWaits: true,
                       channelTaskWaitsV2: true,
+                      channelTaskWaitsV3: true,
                       channelTaskStarts: true,
                       mcpManyServers: true,
                       providerManyAccounts: true,
                       providerManyAccountsV2: true,
+                      providerAccountUsage: "receive",
                       routineResultsWhatsApp: true,
                       storageWorkflowFiles: true,
                     }),
@@ -2317,6 +2325,8 @@ export function createRemoteTeamPeer(
           addUiBlockVaultRequests(decoded.event, frame.payload);
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
+          addUiBlockAdminActions(decoded.event, frame.payload);
+          addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
@@ -2335,14 +2345,14 @@ export function createRemoteTeamPeer(
   function handleAuthenticationFrameEffect(state: PeerState, frame: TeamProtocolV2AuthFrame) {
     return Effect.fn("RemotePeer.handleAuthenticationFrame")(function* () {
       if (frame.type === "auth-ready") {
-        if (!state.binding || frame.clientNonce !== state.clientNonce)
+        const { binding, handshakeTicket } = state;
+        if (!binding || handshakeTicket === null || frame.clientNonce !== state.clientNonce)
           return yield* new RemotePeerError({ message: "Host authentication did not match." });
-        const binding = state.binding;
         const transcript = yield* peerDecode(() =>
           teamProtocolV2AuthenticationTranscript({
             hostId: state.hostId,
             sessionId: state.sessionId,
-            ticket: state.ticket,
+            ticket: handshakeTicket,
             clientPublicKey: state.clientPublicKey,
             clientNonce: state.clientNonce,
             hostNonce: frame.hostNonce,
@@ -2546,8 +2556,7 @@ export function createRemoteTeamPeer(
                   providerManyAccountsV2: true,
                 }),
               )
-            : // A caller names a provider and model on agent creation only when the host advertises
-              yield* peerDecode(() =>
+            : yield* peerDecode(() =>
                 encodeTeamProtocolV10WebRtcHttpRequest(method, path, body, {
                   preserveSemanticTags: true,
                   agentCreateModel: true,
@@ -2959,7 +2968,8 @@ export function createRemoteTeamPeer(
         const onAbort = () =>
           finish(Effect.fail(new RemotePeerError({ message: sourceText("error.remote.serverDisconnected") })));
         const checkDrain = () => {
-          if (channel.bufferedAmount >= lowestBuffered) {
+          const paused = !active || Date.now() - resumedAt < CHANNEL_DRAIN_IDLE_MS;
+          if (!paused && channel.bufferedAmount >= lowestBuffered) {
             finish(Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelBackpressure") })));
             return;
           }
@@ -3422,6 +3432,8 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockVaultRequests(decoded, wire);
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
@@ -3430,7 +3442,11 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
 }
 
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) addPromptQuestionDetails(decoded, wire);
+  if (sendsBlockExtensions(state)) {
+    addPromptQuestionDetails(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
+  }
   return withWireAttachmentDimensions(decoded, wire);
 }
 
