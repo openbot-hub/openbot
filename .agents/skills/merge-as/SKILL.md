@@ -54,6 +54,9 @@ GH_CONFIG_DIR=<folder> BROWSER=true gh auth login --hostname github.com \
    `--insecure-storage` keeps the token as plain text in this private folder.
    The system keychain is shared by all folders, so a second sign-in there can
    change the default account.
+   When `git diff --name-only origin/main...HEAD` lists a file in
+   `.github/workflows/`, add `--scopes workflow`: GitHub refuses the push
+   without it. If not, do not ask for that scope.
 4. Read the link and the one-time code from `<folder>/login.log`. Show both to
    the user before you wait, the link as a clickable link. Say that the account
    that is active in the browser becomes the author. The code expires after 15
@@ -67,7 +70,8 @@ GH_CONFIG_DIR=<folder> BROWSER=true gh auth login --hostname github.com \
 7. `gh api user --jq .login` must still print the default account. If not, run
    `gh auth switch --user <default account>` and check again.
 8. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
-   must print `write` or `admin`. If not, stop.
+   must print `write` or `admin`. If not, sign out of `<folder>`, tell the user
+   to select a different account in the browser, and stop.
 
 ## Step 2: Change the author
 
@@ -77,11 +81,11 @@ another person as its author, keep it and name it in the report.
 1. Confirm that `git status --short` prints nothing. Run `git fetch origin main`.
 2. Get the head on GitHub: `git ls-remote origin refs/heads/<branch>`. When it
    prints a SHA that is not `git rev-parse HEAD`, stop and ask.
-3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
+3. Get `<email>`, the public address of the account. Do not use a private
+   address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
+4. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
    Step 3.
-4. Get `<email>`, the public address of the account. Do not use a private
-   address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
 5. Write down `<old-sha>`: `git rev-parse HEAD`.
 6. Rewrite the author. The files, the messages and the committer do not change,
    and merge commits stay:
@@ -102,7 +106,13 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
 
    If not, run `git reset --keep <old-sha>` and stop.
 8. When the branch is on GitHub, push it with a lease:
-   `GH_CONFIG_DIR=<folder> git push --force-with-lease=refs/heads/<branch>:<old-sha> origin HEAD:refs/heads/<branch>`.
+
+```
+GH_CONFIG_DIR=<folder> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+  push --force-with-lease=refs/heads/<branch>:<old-sha> \
+  https://github.com/openbot-hub/openbot.git HEAD:refs/heads/<branch>
+```
+
    When the lease fails, another person pushed. Stop and ask. When the branch
    is not on GitHub, do not push.
 
@@ -129,13 +139,14 @@ Skip this step, and give the reason in the report, when:
 Do not approve a change to a database migration, `AGENTS.md`, secret redaction,
 or the renderer-to-main trust boundary. A person must review it.
 
-1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them. The
-   runs can start some minutes after the push. With a merge conflict they do
-   not start: read `gh pr view <pr> --json mergeable` first, and stop when it
-   prints `CONFLICTING`.
+1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them.
+   Read `gh pr view <pr> --json mergeable,mergeStateStatus,headRefOid` at each
+   poll, at most once each 2 minutes. `UNKNOWN` means that GitHub calculates the
+   state. Stop when it is `CONFLICTING`, or when no check shows on the head SHA
+   10 minutes after the push: the checks do not start with a merge conflict.
 2. Read the full diff on the current head SHA.
 3. Approve only when `Check` and `NorbiAI review` are success on that SHA, no
-   finding or review conversation is open, and the tests in this thread show
+   `blocker` finding or review conversation is open, and the tests in this thread show
    that the change works. An item that nobody could check is permitted when the
    pull request names it. If not, do not approve, and give the reason. Do not
    fix the cause.
@@ -149,7 +160,7 @@ In the text, write what was checked and what was not checked. The approval is
 not an independent review when the same agent wrote the change. Do not call it
 one.
 
-Then stop and give the report. Do not merge.
+When the user started `/merge-as`, stop here and give the report. Do not merge.
 
 ## Use the account
 
@@ -162,12 +173,14 @@ account to its commands.
 2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it does not print
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    the default account.
-3. Put `GH_CONFIG_DIR=<folder>` before each `gh` command and each `git push`.
-   Do not export it.
+3. Put `GH_CONFIG_DIR=<folder>` before each `gh` command. Do not export it.
+   Push with the command form of Step 2, item 8, without the lease option. A
+   push to `origin` can use the default account.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. When Step 4 approved an earlier head SHA and a later push changed it, do
-   Step 4 again on the new head immediately before the merge.
+5. Immediately before a merge that the user asked for, do Step 4 when the head
+   SHA has no approval from `<account>`. Then continue with the merge. When Step
+   4 skips the approval, continue too. When it refuses the approval, stop.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
