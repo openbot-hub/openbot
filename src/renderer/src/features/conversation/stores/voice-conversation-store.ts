@@ -528,7 +528,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     );
   }
 
-  function turnMaximumSeconds(): number {
+  function turnMaximumSeconds() {
     return talk.holding() && !streamed ? VOICE_AUDIO_LIMITS.maximumSeconds : TURN_MAXIMUM_SECONDS;
   }
 
