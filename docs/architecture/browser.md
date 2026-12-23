@@ -1045,8 +1045,8 @@ A script in the page cannot do this. `indexedDB.deleteDatabase` stays blocked wh
 workers keep a connection to the database open, and a restart does not help, because the page opens
 the database again at load. The browser process closes those connections when it clears the
 origin. This is how a site with broken saved data recovers, for example WhatsApp Web that shows a
-spinner and no QR code after a logout that did not finish (#27579). `scripts/browser-site-data-e2e.ts`
-checks both behaviors in a real Electron process.
+spinner and no QR code after a logout that did not finish (#27579). The `site-data`
+scenario of `scripts/browser-smoke.ts` checks both behaviors in a real Electron process.
 
 A joined server has the same action through the `browser-site-data-v1` capability (protocol 10):
 `POST /v1/browser/site-data/clear` with `{ tabId, origin }`
