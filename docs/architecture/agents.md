@@ -65,6 +65,25 @@ idempotency key and the first result of its check script. A routine at its end d
 end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
 when the database stays busy for about 1 minute. A Test run and all other errors show at once.
 
+## A computer clock that was wrong
+
+When OpenBot starts, it records each routine time that passed while it was closed as a missed run
+(`skipMissed` in `src/backend/routine-store.ts`). If the clock is ahead at that moment, the record covers
+times that did not come yet, and it would keep the real run from starting. A missed run with a time after
+the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
+covered, but not to a time before the last change of the routine. The rule for missed runs then applies
+as usual. Runs that started, and skips that have a reason, stay.
+
+The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
+current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
+
+OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
+clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
+than 1 minute, the timer does the same check and calculates the next run of each repeating routine
+again. The timer wakes at least once a minute, so a restart is not necessary. A restored time that is more
+than 2 minutes old follows the missed run setting of the routine, the same as at a start. Both checks also
+remove the false record of a paused routine, so it does not block a run after the routine is on again.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person
@@ -91,6 +110,28 @@ preview from memory. If OpenBot restarts first, the task stays in the preview.
 The `turn-completed` event sets `quiet: true`. The desktop app then suppresses both the notification
 and the completion sound. The run marker and history remain visible. A longer answer that contains
 a marker is a report and stays visible. A Test run is never quiet.
+
+The run history shows "Nothing new" for a run that ended quiet, and for a run that its check script
+skipped. The host keeps this in the receipt `routine:quiet-run:<run ID>`, so it needs no migration, and
+lists it as `quiet` on the run. It is set only from the tool, the marker or the check script, never from
+missing text. It is not set when the run showed a result with a tool, sent a message to a teammate, or
+still waits for an event or for work that it started. A run that a usage limit stopped keeps with its
+message what it left (`outcome`), so its continued turn is judged with the earlier turns. The Team API
+sends `quiet` in the admin run history to a client with `routine-quiet-runs-v1`. A run from before this
+change, and a run that came with a server transfer, stays "Succeeded".
+
+A run that did steps and then ended with no text and no no-update signal did not report, so it is a
+failed run with a reason (`#noteRunWithoutReport`, #21359). Its delivery stays completed: the steps do
+not run again and memory changes stay. This applies to the providers in `NO_ANSWER_CHECKED_PROVIDERS`.
+The run does not fail when it shows a file, an image or a question, sends a message to a teammate, or
+waits for work that it started (`#runDeliveredOrWaits`). It also does not fail when an OpenBot tool left
+an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such as a chat-app post, an
+email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
+Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
+outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
+the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
+with no text and no signal; the run prompt tells the agent this.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -2461,6 +2502,14 @@ them with `chatBackdropBubbles` while that page shows and sets them in
 `BackdropBubbles` context of `@openbot/ui`. They replace the chat color of the reader's own bubbles
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
+
+The result of `html_render` has a `link`, such as `[Title](chat-page:<id>)`. When the final answer of
+the same turn has this link alone on a line, the desktop app, the web client and the phone draw the
+page there, and the page has no row of its own (`@openbot/contracts/chat-page-links`). The position
+comes only from the reply text, so the stored messages and the Team API do not change. A client that
+does not know the link, a link in a list or a quote, and a link in an agent note show the title, and
+the page stays above the reply. The report of a task in the main chat gets the IDs of the copied
+pages. A turn that answers an external chat app gets no link.
 
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
 and in the web client, a button on the page opens it as a file tab of the side panel too. The router

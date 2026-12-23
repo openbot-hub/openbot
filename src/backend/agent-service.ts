@@ -2796,9 +2796,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         quietRoutineDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         routineRunCancelled: (deliveryId) => this.#routines.runForDelivery(deliveryId)?.status === "cancelled",
-        routineRunEndedQuiet: (turnId) => {
+        routineRunEndedQuiet: (agentId, turnId, nothingNew) => {
           this.#tools.endQuietRoutineRun(turnId);
+          if (nothingNew) this.#routines.rememberQuietRuns(agentId, turnId);
         },
+        startedRoutineRun: (deliveryId) => this.#routines.runForDelivery(deliveryId) !== null,
         closeRoutineSession: (externalThreadId, archive) => this.#threads.closeRoutineThread(externalThreadId, archive),
         followUpMessages: (agentId, messages) => this.followUps.completed(agentId, messages),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
@@ -3096,6 +3098,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         storedActivity: () => this.#store.database.readLatestMessageTimes(new Date().toISOString()),
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
+        toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
         reportRoutineFailure: (agentId, turnId, reason, channelRun) =>
@@ -7949,6 +7952,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "updateProviderCli", cause: failure.cause }),
         ),
       );
+  }
+
+  waitForProviderStart(provider: AgentProvider): Effect.Effect<void> {
+    return this.#providers.waitForProviderStart(provider);
   }
 
   reloadCustomProviderConfig(

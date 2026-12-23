@@ -586,6 +586,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "Live · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Toont elke gedachte van deze beurt",
   "mobile.chat.thinking.empty": "Geen gedachten voor deze beurt.",
+  "mobile.chat.thinking.notStarted": "Het antwoord is niet begonnen.",
   "mobile.chat.thinking.latest": "Nieuwste",
   "mobile.chat.thinking.showError": "Fout tonen",
   "mobile.chat.thinking.hideError": "Fout verbergen",

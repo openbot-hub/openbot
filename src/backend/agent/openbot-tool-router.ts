@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import {
   CHAT_BACKDROP_ITEM_TYPE,
   chatVisualItemType,
@@ -653,6 +654,7 @@ export interface OpenBotToolRouterHooks {
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -1474,6 +1476,8 @@ export class OpenBotToolRouter {
               ),
               Effect.tap((result) =>
                 Effect.sync(() => {
+                  if (result.success)
+                    this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
                   client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
                 }),
               ),
@@ -3804,9 +3808,15 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
-    const shown = this.#remoteChatContent()
-      ? { status: "shown", messageId }
-      : { status: "shown", messageId, static: true, note: STATIC_PAGE_NOTE };
+    const servesExternalChat =
+      Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
+      this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
+    const shown = {
+      status: "shown",
+      messageId,
+      ...(servesExternalChat ? {} : { link: chatPageLink(args.title, messageId) }),
+      ...(this.#remoteChatContent() ? {} : { static: true, note: STATIC_PAGE_NOTE }),
+    };
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {

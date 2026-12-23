@@ -10,6 +10,7 @@ import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narratio
 import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
+  type AttachmentImportEvent,
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
   isCustomProviderHarness,
@@ -572,6 +573,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const removeUpload = (requestId: string) => {
     attachmentUploads.remove(requestId);
     if (isMissingAttachmentUpload(requestId)) return;
+    threadComposer.releaseImport(requestId);
     attachmentImports.delete(requestId);
     syncAttachmentImports();
     conversationRuntime(props).agent.discardAttachmentImport?.(requestId);
@@ -1131,6 +1133,7 @@ export function createConversationViewScope(props: ConversationProps) {
     clearNewMessages,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
@@ -1302,12 +1305,15 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const threadComposer = createThreadComposerActions({
     props,
+    imports: resources.threadImports,
+    sendingDrafts: resources.sendingThreadDrafts,
     threadDrafts: controller.threadDrafts,
     setThreadDrafts: controller.setThreadDrafts,
     pastePreviews,
     setPastePreviews,
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
+    uploadFailed: (key) => attachmentUploads.hasFailed(key),
   });
   const messagePins = createMessagePinsStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
@@ -1366,8 +1372,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const destination = besideId === null ? threads : threads.side.thread(besideId);
         if (!destination || (besideId === null && threadComposer.openDraftKey() !== key)) return;
         if (threadQueue.editsDraft(key)) {
-          await threadComposer.importsEnded(key);
-          await threadQueue.save(key);
+          await threadComposer.afterUploads(key, () => threadQueue.save(key));
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
@@ -2130,17 +2135,47 @@ export function createConversationViewScope(props: ConversationProps) {
 
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
-    const unsubscribeImport = conversationRuntime(props).agent.onAttachmentImport((event) => {
+    const { agent: importAgent } = conversationRuntime(props);
+    const importView = {};
+    const settleThreadImport = (event: Extract<AttachmentImportEvent, { type: "completed" | "error" }>): boolean => {
+      const key = threadComposer.releaseImport(event.requestId);
+      if (key === undefined) return false;
+      if (event.type === "completed") {
+        attachmentUploads.remove(event.requestId);
+        if (event.attachments.length > 0) importSounds.finished(event.requestId, "success");
+        else importSounds.cancel(event.requestId);
+        threadComposer.addFiles(key, event.serverId, event.attachments);
+        return true;
+      }
+      const { t, errorMessage } = currentText();
+      const message = errorMessage(event.message, t("composer.upload.failed"));
+      if (attachmentUploads.has(event.requestId)) {
+        importSounds.finished(event.requestId, "error");
+        attachmentUploads.fail(event.requestId, message);
+      } else {
+        importSounds.cancel(event.requestId);
+        importAgent.discardAttachmentImport?.(event.requestId);
+        actionToast.error(message);
+      }
+      return true;
+    };
+    const settleImport = (event: AttachmentImportEvent) => {
       if (event.type === "progress") {
         attachmentUploads.progress(event.requestId, event.sent);
         return;
       }
       const retried = event.type === "started" ? attachmentUploads.get(event.requestId) : undefined;
-      const threadKey = event.type === "started" ? undefined : threadComposer.releaseImport(event.requestId);
       if (event.type === "started") {
-        if (!retried && threadComposer.openDraftKey() !== undefined) {
-          if (threadComposer.claimImport(event.requestId, event.serverId, event.files))
-            importSounds.started(event.requestId);
+        const threadRetry = retried && retried.draftKey !== composerDraftKey(retried.target) ? retried : undefined;
+        if (threadRetry || (!retried && threadComposer.openDraftKey() !== undefined)) {
+          const key = threadComposer.claimImport(event.requestId, event.serverId, threadRetry?.draftKey);
+          if (key === undefined) {
+            if (threadRetry) removeUpload(event.requestId);
+            return;
+          }
+          importSounds.started(event.requestId);
+          const target = threadRetry?.target ?? currentTarget();
+          if (target && event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files, key);
           return;
         }
         const target = retried?.target ?? currentTarget();
@@ -2153,17 +2188,8 @@ export function createConversationViewScope(props: ConversationProps) {
         }
         syncAttachmentImports();
         setScopedComposerError(null);
-      } else if (threadKey !== undefined) {
-        if (event.type === "error") {
-          importSounds.cancel(event.requestId);
-          conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
-          const { t, errorMessage } = currentText();
-          actionToast.error(errorMessage(event.message, t("composer.upload.failed")));
-        } else {
-          if (event.attachments.length > 0) importSounds.finished(event.requestId, "success");
-          else importSounds.cancel(event.requestId);
-          threadComposer.addFiles(threadKey, event.serverId, event.attachments);
-        }
+      } else if (settleThreadImport(event)) {
+        return;
       } else if (event.type === "error") {
         const target = attachmentImports.get(event.requestId);
         attachmentImports.delete(event.requestId);
@@ -2199,7 +2225,11 @@ export function createConversationViewScope(props: ConversationProps) {
           }
         }
       }
-    });
+    };
+    const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
+    resources.stopThreadImports?.();
+    resources.stopThreadImports = undefined;
+    resources.threadImportView = importView;
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
       setOpenReactionMessageId(null);
@@ -2262,6 +2292,10 @@ export function createConversationViewScope(props: ConversationProps) {
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
+      if (resources.threadImportView === importView && resources.threadImports.size > 0)
+        resources.stopThreadImports = importAgent.onAttachmentImport((event) => {
+          if (event.type === "completed" || event.type === "error") settleThreadImport(event);
+        });
       importSounds.dispose();
       window.removeEventListener("pointerdown", closeMessageMenus);
       readerInput?.removeEventListener("wheel", readerWheel);
@@ -3394,6 +3428,8 @@ export function createConversationViewScope(props: ConversationProps) {
     attachmentBusy,
     uploadFailed,
     currentUploads,
+    threadUploads: (key: string | undefined) => (key ? attachmentUploads.list(key) : []),
+    threadUploadFailed: (key: string | undefined) => key !== undefined && attachmentUploads.hasFailed(key),
     removeUpload,
     retryUpload,
     browserAddress,
@@ -3505,6 +3541,7 @@ export function createConversationViewScope(props: ConversationProps) {
     markingRead,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,

@@ -27,6 +27,7 @@ import { Effect } from "effect";
 import {
   MessagingAdapterError,
   WhatsAppFailureSend,
+  WhatsAppNoDeviceList,
   WhatsAppPostNeedsConfirmation,
   WhatsAppPostUnconfirmed,
   WhatsAppRefusedError,
@@ -107,6 +108,7 @@ const LID_WAIT_MS = 5_000;
 const NO_LID_TTL_MS = 10 * 60_000;
 const CHAT_MEMORY_LIMIT = 1_000;
 const SEND_ATTEMPTS = 3;
+const NO_DEVICE_LIST = "no_device_list";
 const CHAT_PACING_MS = 1_000;
 const ECHO_TTL_MS = 20 * 60_000;
 const ECHO_LIMIT = 5_000;
@@ -610,6 +612,10 @@ export class WhatsAppSession {
         if (isPnUser(jid)) remember(this.#postChats, messageId, address);
         if (result === "timeout" && needsConfirmation) throw new WhatsAppPostUnconfirmed(sent.key.id);
         return sent;
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== NO_DEVICE_LIST) throw error;
+        logger.warn("A WhatsApp post was not sent: WhatsApp gave no device list.");
+        throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppNoDeviceList();
       } finally {
         ack.cancel();
       }
