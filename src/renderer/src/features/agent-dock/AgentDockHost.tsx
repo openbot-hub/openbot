@@ -998,6 +998,16 @@ function ScreenAgentDock(props: { serverId: string }) {
     void drain();
   };
   createEffect(presentation, (next) => publish(next));
+  createEffect(appFocused, () => {
+    const checked = untrack(() => preference().display);
+    if (checked.kind !== "display") return;
+    void agentDockPort()
+      .agentDock.listDisplays()
+      .then((displays) => {
+        if (!disposed) saveAgentDockDisplayBounds(displays, checked);
+      })
+      .catch(() => undefined);
+  });
 
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onAction((action) => {
@@ -1068,15 +1078,6 @@ function ScreenAgentDock(props: { serverId: string }) {
       }
     });
     const stopMoved = agentDockPort().agentDock.onMoved(saveAgentDockOffset);
-    const checked = preference().display;
-    if (checked.kind === "display") {
-      void agentDockPort()
-        .agentDock.listDisplays()
-        .then((displays) => {
-          if (!disposed) saveAgentDockDisplayBounds(displays, checked);
-        })
-        .catch(() => undefined);
-    }
     return () => {
       disposed = true;
       unsubscribe();
