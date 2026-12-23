@@ -35,24 +35,25 @@ export function joinTranscriptText(left: string, right: string): string {
 
 export function steadyLiveText(shown: string, previous: string, next: string): string {
   const shownWords = spokenWords(shown);
+  const previousWords = spokenWords(previous);
   const nextWords = spokenWords(next);
-  const heardBefore = new Map(matchingWords(nextWords, spokenWords(previous)));
+  const heardBefore = new Map([
+    [-1, -1],
+    ...matchingWords(nextWords, previousWords),
+    [nextWords.length, previousWords.length],
+  ]);
   const givenTwice = (from: number, to: number) => {
-    const first = Math.max(0, from - 1);
-    const start = heardBefore.get(first);
-    if (start === undefined || (from === 0 && start !== 0)) return false;
-    for (let index = first; index <= Math.min(to, nextWords.length - 1); index += 1)
-      if (heardBefore.get(index) !== start + index - first) return false;
+    const start = heardBefore.get(from - 1);
+    if (start === undefined) return false;
+    for (let index = from; index <= to; index += 1)
+      if (heardBefore.get(index) !== start + index - from + 1) return false;
     return true;
   };
   const steady: string[] = [];
   let shownAt = 0;
   let nextAt = 0;
-  for (const [shownIndex, nextIndex] of [
-    ...matchingWords(shownWords, nextWords),
-    [shownWords.length, nextWords.length] as const,
-  ]) {
-    const changeable = shownIndex === shownWords.length || shownAt >= shownWords.length - CHANGEABLE_LIVE_WORDS;
+  for (const [shownIndex, nextIndex] of matchingWords(shownWords, nextWords)) {
+    const changeable = shownAt >= shownWords.length - CHANGEABLE_LIVE_WORDS;
     steady.push(
       ...(changeable || givenTwice(nextAt, nextIndex)
         ? nextWords.slice(nextAt, nextIndex)
@@ -62,7 +63,18 @@ export function steadyLiveText(shown: string, previous: string, next: string): s
     shownAt = shownIndex + 1;
     nextAt = nextIndex + 1;
   }
-  return steady.join(" ");
+  const endWords = nextWords.slice(nextAt);
+  const olderWords = shownWords.slice(shownAt, Math.max(shownAt, shownWords.length - CHANGEABLE_LIVE_WORDS));
+  if (givenTwice(nextAt, nextWords.length)) return [...steady, ...endWords].join(" ");
+  let confirmed = 0;
+  while (confirmed < Math.min(olderWords.length, endWords.length) && givenTwice(nextAt, nextAt + confirmed))
+    confirmed += 1;
+  return [
+    ...steady,
+    ...endWords.slice(0, confirmed),
+    ...olderWords.slice(confirmed),
+    ...endWords.slice(olderWords.length),
+  ].join(" ");
 }
 
 function spokenWords(text: string): string[] {
