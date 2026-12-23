@@ -2231,8 +2231,10 @@ async function run() {
               externalChat: agents.messaging.chatReader(delivery.id),
             },
           );
-          for (const { id } of [...asked.deliveries, ...answered.deliveries])
+          for (const { id } of [...asked.deliveries, ...answered.deliveries]) {
+            await runCauseEffect(mailbox.markStarting(id));
             await runCauseEffect(mailbox.markTerminal(id, "completed", null));
+          }
           return input.map((item) => (item.type === "text" ? item.text : "")).join("\n");
         };
         const givesStep = "give that step with the teammate's name and the exact message";
