@@ -253,7 +253,7 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Um comando que precise gravar fora desses locais pede sua aprovação.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "A edição de um arquivo fora desses locais pede sua aprovação. Um comando não pode gravar fora desses locais.",
+    "A edição de um arquivo fora desses locais pede sua aprovação. Um comando não pode gravar fora desses locais, mas pode ler as chaves SSH e os logins de nuvem salvos.",
   "agentSettings.runtime.workspaceUnlimited":
     "O Uso do computador e o navegador do OpenBot não têm limite; você pode desativar o Uso do computador abaixo.",
   "agentSettings.computerUse.title": "Uso do computador",

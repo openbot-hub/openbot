@@ -240,7 +240,7 @@ export const messages = {
     "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen en netwerk blijven beschikbaar.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Een opdracht die buiten moet schrijven, vraagt het je eerst.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Een bestandswijziging buiten vraagt het je eerst. Een opdracht kan niet buiten schrijven.",
+    "Een bestandswijziging buiten vraagt het je eerst. Een opdracht kan niet buiten schrijven, maar kan wel opgeslagen SSH-sleutels en cloudlogins lezen.",
   "agentSettings.runtime.workspaceUnlimited":
     "Computerbesturing en de OpenBot-browser zijn niet beperkt; je kunt Computerbesturing hieronder uitzetten.",
   "agentSettings.computerUse.title": "Computerbesturing",

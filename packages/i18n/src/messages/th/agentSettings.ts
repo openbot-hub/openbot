@@ -225,7 +225,8 @@ export const messages = {
   "agentSettings.runtime.workspaceNote":
     "เฉพาะเวิร์กสเปซ จะจำกัดการเขียนไว้ที่เวิร์กสเปซของเอเจนต์นี้ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว การอ่านและเครือข่ายยังใช้ได้",
   "agentSettings.runtime.workspaceEnforcedCommand": "คำสั่งที่ต้องเขียนภายนอกจะถามคุณก่อน",
-  "agentSettings.runtime.workspaceEnforcedClaude": "การแก้ไขไฟล์ภายนอกจะถามคุณก่อน คำสั่งเขียนภายนอกไม่ได้",
+  "agentSettings.runtime.workspaceEnforcedClaude":
+    "การแก้ไขไฟล์ภายนอกจะถามคุณก่อน คำสั่งเขียนภายนอกไม่ได้ แต่อ่านคีย์ SSH และข้อมูลเข้าสู่ระบบคลาวด์ที่บันทึกไว้ได้",
   "agentSettings.runtime.workspaceUnlimited": "ควบคุมคอมพิวเตอร์และเบราว์เซอร์ OpenBot ไม่ถูกจำกัด คุณปิดควบคุมคอมพิวเตอร์ได้ด้านล่าง",
   "agentSettings.computerUse.title": "ควบคุมคอมพิวเตอร์",
   "agentSettings.computerUse.description": "ให้เอเจนต์นี้ควบคุมแอปบนคอมพิวเตอร์เครื่องนี้",

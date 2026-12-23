@@ -233,7 +233,7 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Perintah yang perlu menulis di luar area tersebut akan meminta izin terlebih dahulu.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Pengeditan file di luar area tersebut memerlukan izin Anda terlebih dahulu. Perintah tidak dapat menulis di luar area tersebut.",
+    "Pengeditan file di luar area tersebut memerlukan izin Anda terlebih dahulu. Perintah tidak dapat menulis di luar area tersebut, tetapi dapat membaca kunci SSH dan login cloud yang tersimpan.",
   "agentSettings.runtime.workspaceUnlimited":
     "Kendali Komputer dan browser OpenBot tidak dibatasi. Anda dapat menonaktifkan Kendali Komputer di bawah.",
   "agentSettings.computerUse.title": "Kendali Komputer",

@@ -280,7 +280,7 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Polecenie, które musi zapisać poza tymi folderami, najpierw zapyta cię o zgodę.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Edycja pliku poza tymi folderami najpierw zapyta cię o zgodę. Polecenie nie może zapisać poza nimi.",
+    "Edycja pliku poza tymi folderami najpierw zapyta cię o zgodę. Polecenie nie może zapisać poza nimi, ale może odczytać zapisane klucze SSH i dane logowania do chmury.",
   "agentSettings.runtime.workspaceUnlimited":
     "Sterowanie komputerem i przeglądarka OpenBot nie są ograniczone; Sterowanie komputerem możesz wyłączyć poniżej.",
   "agentSettings.computerUse.title": "Sterowanie komputerem",

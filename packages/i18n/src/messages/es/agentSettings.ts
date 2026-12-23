@@ -252,7 +252,7 @@ export const messages = {
     "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura y la red siguen disponibles.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Un comando que necesite escribir fuera te pedirá permiso primero.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Una edición de archivo fuera te pedirá permiso primero. Un comando no puede escribir fuera.",
+    "Una edición de archivo fuera te pedirá permiso primero. Un comando no puede escribir fuera, pero puede leer las claves SSH y los inicios de sesión en la nube guardados.",
   "agentSettings.runtime.workspaceUnlimited":
     "El uso del equipo y el navegador de OpenBot no están limitados; puedes desactivar el uso del equipo a continuación.",
   "agentSettings.computerUse.title": "Uso del equipo",

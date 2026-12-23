@@ -205,7 +205,8 @@ async function runCodex() {
 
 async function runClaude() {
   const cli = await runCauseEffect(resolveClaudeCli());
-  const sandbox = await runCauseEffect(claudeWorkspaceSandbox(roots, [excludedFolder], writeAreas));
+  const configDirectory = join(runRoot, "claude-config");
+  const sandbox = await runCauseEffect(claudeWorkspaceSandbox(configDirectory, roots, [excludedFolder], writeAreas));
   const steps = [
     ...targetEntries()
       .filter(([target]) => target !== "late link")
@@ -247,7 +248,6 @@ async function runClaude() {
     port: 0,
     fetch: (request) => fakeAnthropic(request, steps, outputs),
   });
-  const configDirectory = join(runRoot, "claude-config");
   await mkdir(configDirectory, { recursive: true });
   Object.assign(process.env, {
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.port}`,

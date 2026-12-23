@@ -243,7 +243,7 @@ export const messages = {
     "「ワークスペースのみ」は、書き込みをこのエージェントのワークスペース、共有フォルダー、一時フォルダーに制限します。読み取りとネットワークは引き続き使用できます。",
   "agentSettings.runtime.workspaceEnforcedCommand": "外部に書き込む必要があるコマンドは、先に確認します。",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "外部のファイル編集は、先に確認します。コマンドは外部に書き込めません。",
+    "外部のファイル編集は、先に確認します。コマンドは外部に書き込めませんが、保存済みのSSHキーとクラウドのログイン情報は読み取れます。",
   "agentSettings.runtime.workspaceUnlimited":
     "Computer Use と OpenBot ブラウザーは制限されません。Computer Use は下でオフにできます。",
   "agentSettings.computerUse.title": "Computer Use",

@@ -301,7 +301,8 @@ export const messages = {
   "agentSettings.runtime.workspaceNote":
     "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة والشبكة متاحتين.",
   "agentSettings.runtime.workspaceEnforcedCommand": "الأمر الذي يجب أن يكتب خارجها يسألك أولًا.",
-  "agentSettings.runtime.workspaceEnforcedClaude": "تعديل ملف خارجها يسألك أولًا. ولا يستطيع أي أمر الكتابة خارجها.",
+  "agentSettings.runtime.workspaceEnforcedClaude":
+    "تعديل ملف خارجها يسألك أولًا. ولا يستطيع أي أمر الكتابة خارجها، لكنه يستطيع قراءة مفاتيح SSH وبيانات تسجيل الدخول السحابية المحفوظة.",
   "agentSettings.runtime.workspaceUnlimited":
     "التحكم في الحاسوب ومتصفح OpenBot غير مقيّدين؛ ويمكنك إيقاف التحكم في الحاسوب أدناه.",
   "agentSettings.computerUse.title": "التحكم في الحاسوب",

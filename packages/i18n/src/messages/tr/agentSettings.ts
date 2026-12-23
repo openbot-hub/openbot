@@ -242,7 +242,7 @@ export const messages = {
     "Yalnızca çalışma alanı seçeneği, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma ve ağ erişimi açık kalır.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Dışarıya yazması gereken bir komut önce size sorar.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Dışarıdaki bir dosya düzenlemesi önce size sorar. Bir komut dışarıya yazamaz.",
+    "Dışarıdaki bir dosya düzenlemesi önce size sorar. Bir komut dışarıya yazamaz, ancak kayıtlı SSH anahtarlarını ve bulut oturum bilgilerini okuyabilir.",
   "agentSettings.runtime.workspaceUnlimited":
     "Bilgisayar Kullanımı ve OpenBot tarayıcısı sınırlanmaz; Bilgisayar Kullanımı'nı aşağıdan kapatabilirsiniz.",
   "agentSettings.computerUse.title": "Bilgisayar Kullanımı",

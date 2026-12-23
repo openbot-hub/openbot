@@ -231,7 +231,7 @@ export const messages = {
     "워크스페이스만 선택하면 쓰기가 이 에이전트의 워크스페이스, 공유 폴더, 임시 폴더로 제한돼요. 읽기와 네트워크는 계속 사용할 수 있어요.",
   "agentSettings.runtime.workspaceEnforcedCommand": "밖에 써야 하는 명령은 먼저 물어봐요.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "밖에 있는 파일을 편집할 때는 먼저 물어봐요. 명령은 밖에 쓸 수 없어요.",
+    "밖에 있는 파일을 편집할 때는 먼저 물어봐요. 명령은 밖에 쓸 수 없지만, 저장된 SSH 키와 클라우드 로그인 정보는 읽을 수 있어요.",
   "agentSettings.runtime.workspaceUnlimited":
     "컴퓨터 제어와 OpenBot 브라우저는 제한되지 않아요. 아래에서 컴퓨터 제어를 끌 수 있어요.",
   "agentSettings.computerUse.title": "컴퓨터 제어",

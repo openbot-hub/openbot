@@ -263,7 +263,7 @@ export const messages = {
     "Solo workspace limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. Lettura e rete restano disponibili.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Un comando che deve scrivere all'esterno te lo chiede prima.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "Una modifica a un file all'esterno te la chiede prima. Un comando non può scrivere all'esterno.",
+    "Una modifica a un file all'esterno te la chiede prima. Un comando non può scrivere all'esterno, ma può leggere le chiavi SSH e gli accessi cloud salvati.",
   "agentSettings.runtime.workspaceUnlimited":
     "Il Controllo del computer e il browser di OpenBot non sono limitati; puoi disattivare il Controllo del computer qui sotto.",
   "agentSettings.computerUse.title": "Controllo del computer",

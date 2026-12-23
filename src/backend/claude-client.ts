@@ -2369,7 +2369,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(openBotSettings.env || pinnedSettings.env ? { env: { ...openBotSettings.env, ...pinnedSettings.env } } : {}),
     };
     const sandbox = config.workspaceOnly
-      ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
+      ? yield* claudeWorkspaceSandbox(
+          configDirectory,
+          config.additionalDirectories,
+          config.excludedFolders,
+          config.writeAreas,
+        )
       : null;
     const homeHooks = homeSetup?.hooks ?? null;
     const settingsFile =

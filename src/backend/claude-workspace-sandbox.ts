@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { HookCallbackMatcher, Options, SdkPluginConfig, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -11,11 +12,18 @@ import { listHomeSkills, skillFolderNames } from "./home-skills";
 import { isPathInside } from "./path-containment";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 
+type ClaudeSandboxSettings = NonNullable<Settings["sandbox"]>;
+
+type ClaudeWorkspaceSandbox = ClaudeSandboxSettings & {
+  credentials: NonNullable<ClaudeSandboxSettings["credentials"]> & { preset: "none" };
+};
+
 export const claudeWorkspaceSandbox = Effect.fn("ClaudeWorkspace.sandbox")(function* (
+  configDirectory: string,
   roots: readonly string[],
   excluded: readonly string[] = [],
   writeAreas: readonly string[] = [],
-): Effect.fn.Return<NonNullable<Settings["sandbox"]>> {
+): Effect.fn.Return<ClaudeWorkspaceSandbox> {
   const allowWrite = yield* sandboxWritePaths(writableRoots(roots), writeAreas);
   return {
     enabled: true,
@@ -24,8 +32,19 @@ export const claudeWorkspaceSandbox = Effect.fn("ClaudeWorkspace.sandbox")(funct
     allowUnsandboxedCommands: false,
     enableWeakerNetworkIsolation: true,
     filesystem: { allowWrite, ...(excluded.length ? { denyWrite: [...excluded] } : {}) },
+    credentials: {
+      preset: "none",
+      files: claudeSignInFiles(configDirectory).map((path) => ({ path, mode: "deny" })),
+    },
   };
 });
+
+const CLAUDE_SIGN_IN_FILES = [".credentials.json", ".credentials.json.sealed", ".device-keys.json"];
+
+function claudeSignInFiles(configDirectory: string): string[] {
+  const directories = new Set([resolve(configDirectory), join(homedir(), ".claude")]);
+  return [...directories].flatMap((directory) => CLAUDE_SIGN_IN_FILES.map((name) => join(directory, name)));
+}
 
 export const CLAUDE_WORKSPACE_MANAGED_SETTINGS: NonNullable<Options["managedSettings"]> = {
   allowManagedHooksOnly: true,

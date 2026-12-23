@@ -248,7 +248,8 @@ export const messages = {
   "agentSettings.runtime.workspaceNote":
     "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה ורשת נשארות זמינות.",
   "agentSettings.runtime.workspaceEnforcedCommand": "פקודה שחייבת לכתוב בחוץ שואלת אותך קודם.",
-  "agentSettings.runtime.workspaceEnforcedClaude": "עריכת קובץ בחוץ שואלת אותך קודם. פקודה אינה יכולה לכתוב בחוץ.",
+  "agentSettings.runtime.workspaceEnforcedClaude":
+    "עריכת קובץ בחוץ שואלת אותך קודם. פקודה אינה יכולה לכתוב בחוץ, אבל היא יכולה לקרוא מפתחות SSH ופרטי התחברות לענן שנשמרו.",
   "agentSettings.runtime.workspaceUnlimited":
     "שליטה במחשב והדפדפן של OpenBot אינם מוגבלים; אפשר לכבות את שליטה במחשב בהמשך.",
   "agentSettings.computerUse.title": "שליטה במחשב",

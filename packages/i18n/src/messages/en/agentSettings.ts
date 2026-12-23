@@ -243,7 +243,7 @@ export const messages = defineMessages("agentSettings", {
     "Workspace only limits writes to this agent's workspace, the shared folder and the temporary folders. Reads and network stay available.",
   "agentSettings.runtime.workspaceEnforcedCommand": "A command that must write outside asks you first.",
   "agentSettings.runtime.workspaceEnforcedClaude":
-    "A file edit outside asks you first. A command cannot write outside.",
+    "A file edit outside asks you first. A command cannot write outside, but it can read saved SSH keys and cloud logins.",
   "agentSettings.runtime.workspaceUnlimited":
     "Computer Use and the OpenBot browser are not limited; you can turn Computer Use off below.",
   "agentSettings.computerUse.title": "Computer Use",

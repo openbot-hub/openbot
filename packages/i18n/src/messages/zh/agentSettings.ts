@@ -238,7 +238,8 @@ export const messages = {
   "agentSettings.runtime.workspaceNote":
     "“仅限工作区”会将写入限制在此助手的工作区、共享文件夹和临时文件夹内。读取和网络访问仍可使用。",
   "agentSettings.runtime.workspaceEnforcedCommand": "必须在外部写入的命令会先询问你。",
-  "agentSettings.runtime.workspaceEnforcedClaude": "在外部编辑文件会先询问你。命令无法在外部写入。",
+  "agentSettings.runtime.workspaceEnforcedClaude":
+    "在外部编辑文件会先询问你。命令无法在外部写入，但可以读取已保存的 SSH 密钥和云服务登录信息。",
   "agentSettings.runtime.workspaceUnlimited": "Computer Use 和 OpenBot 浏览器不受限制；你可以在下方关闭 Computer Use。",
   "agentSettings.computerUse.title": "Computer Use",
   "agentSettings.computerUse.description": "允许此助手控制这台电脑上的应用",
