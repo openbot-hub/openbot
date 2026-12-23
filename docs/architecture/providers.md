@@ -1230,6 +1230,8 @@ user saves or removes a key. The store writes a change to disk before it changes
 failed write changes neither. `ProviderRuntime.changeProviderCredential` applies a key change inside
 the provider's serialized connection command. It refuses a provider that is running a turn, holds
 deliveries while it writes, and reports success only after a new process runs with the new key.
+Claude is the exception: its key also changes during turns, with no hold
+([`claude-api-key-v1`](servers.md)).
 
 OpenCode reports OpenCode Zen and OpenCode Go as a single catalog, on the separate endpoints
 `opencode.ai/zen/v1` and `opencode.ai/zen/go/v1`, and OpenBot supports only Go. The saved key goes

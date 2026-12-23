@@ -7765,10 +7765,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #removalMayWait(provider: AgentProvider, accountId: string): boolean {
     return (
       accountId !== DEFAULT_PROVIDER_ACCOUNT_ID &&
-      accountId !== CLAUDE_API_KEY_ACCOUNT_ID &&
+      !this.#hasSavedKeyFor(provider, accountId) &&
       this.#providers.hasProviderAccount(provider, accountId) &&
       this.#providerAccountBusy(provider, accountId)
     );
+  }
+
+  #hasSavedKeyFor(provider: AgentProvider, accountId: string): boolean {
+    return provider === "claude" && accountId === CLAUDE_API_KEY_ACCOUNT_ID && this.#providers.hasProviderKey(provider);
   }
 
   #agentsOnProviderAccount(provider: AgentProvider, accountId: string): AgentSummary[] {
@@ -7905,13 +7909,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const removeIfIdle = this.#endpoints.runExclusive(() =>
       Effect.gen({ self: this }, function* () {
         if (!this.#providers.hasProviderAccount(provider, accountId)) return true;
+        if (this.#hasSavedKeyFor(provider, accountId)) return true;
         if (this.#providerAccountBusy(provider, accountId)) return false;
         yield* this.#removeIdleProviderAccount(provider, accountId);
         return true;
       }),
     );
     const removeWhenIdle = Effect.suspend(() =>
-      this.#providers.hasProviderAccount(provider, accountId) && this.#providerAccountBusy(provider, accountId)
+      this.#providers.hasProviderAccount(provider, accountId) &&
+      !this.#hasSavedKeyFor(provider, accountId) &&
+      this.#providerAccountBusy(provider, accountId)
         ? Effect.succeed(false)
         : removeIfIdle,
     );
@@ -8083,13 +8090,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return Effect.suspend(() => {
       if (provider !== "claude" || !this.#providers.hasProviderAccount(provider, CLAUDE_API_KEY_ACCOUNT_ID))
         return Effect.void;
-      if (this.#isProviderBusy(provider))
+      if (this.#isProviderBusy(provider)) {
+        if (this.#providers.keyChangesDuringTurns(provider)) return Effect.void;
         return Effect.fail(
           new AgentLifecycleFailed({
             operation: "changeProviderCredential",
             cause: new Error(sourceText("error.provider.cliBusyRetry", { provider: providerLabel(provider) })),
           }),
         );
+      }
       return this.removeProviderAccount(provider, CLAUDE_API_KEY_ACCOUNT_ID);
     }).pipe(Effect.andThen(this.changeProviderCredential(provider, clear)));
   }

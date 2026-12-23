@@ -535,6 +535,7 @@ interface ThreadRuntime {
   firstPartyApi: boolean;
   customApiHost: string | null;
   showsReasoning: boolean;
+  apiKey: string | undefined;
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
@@ -1041,7 +1042,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnDrops = new Map<string, ClaudeTurnDrop>();
   readonly #agentEnvironment: ((inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>) | undefined;
   readonly #fallbackApiKey: (() => string | null) | undefined;
-  readonly #savedApiKey: string | undefined;
+  readonly #savedApiKey: (() => string | undefined) | undefined;
   readonly #userSetup: () => boolean;
   readonly #userSetupDirectory: (() => string | null) | undefined;
   readonly #launchProcess: ProcessLaunch | undefined;
@@ -1101,7 +1102,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     promptSuggestions: () => boolean = () => false,
     turnContext = new TurnContext(),
     compactWindow: () => number | null = () => null,
-    savedApiKey?: string,
+    savedApiKey?: () => string | undefined,
   ) {
     super();
     this.#turnContext = turnContext;
@@ -2028,8 +2029,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<DynamicRecord, ProviderClientOperationError> {
     if (!withApiKey) {
       const environment = { ...claudeEnvironment(this.#cli), ...this.#environment(false) };
-      const stored = yield* this.#savedApiKey
-        ? readClaudeSavedKeySignIn(environment, this.#savedApiKey)
+      const savedApiKey = this.#savedApiKey?.();
+      const stored = yield* savedApiKey
+        ? readClaudeSavedKeySignIn(environment, savedApiKey)
         : readClaudeStoredSignIn(environment);
       if (Option.isSome(stored)) {
         lastAuthStatuses.set(this.#environment(false).CLAUDE_CONFIG_DIR ?? "", stored.value);
@@ -2107,6 +2109,31 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const key = withApiKey ? this.#fallbackApiKey?.() : null;
     return { ...this.#agentEnvironment?.(), ...(key ? { ANTHROPIC_API_KEY: key } : {}) };
   }
+
+  #holdsReplacedApiKey(runtime: ThreadRuntime): boolean {
+    return runtime.apiKey !== undefined && runtime.apiKey !== this.#environment(true).ANTHROPIC_API_KEY;
+  }
+
+  readonly #wakeForTurn = Effect.fn("ClaudeAgentClient.wakeForTurn")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const runtime = this.#threads.get(threadId);
+    if (
+      runtime &&
+      !runtime.activeTurn &&
+      !runtime.starting &&
+      !runtime.awaitsResultTurn &&
+      runtime.unreadSteers.size === 0 &&
+      claudeReleasePolicy(runtime) === "idle" &&
+      this.#holdsReplacedApiKey(runtime)
+    ) {
+      queryLogger.info("Restarting a Claude query.", { reason: "api-key-change", count: ++this.#queryRestarts });
+      yield* this.#threads.releaseNow(runtime);
+      if (runtime.consume) yield* Fiber.await(runtime.consume);
+    }
+    yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+  });
 
   readonly #resumeThread = Effect.fn("ClaudeAgentClient.resumeThread")(function* (
     this: ClaudeAgentClient,
@@ -2378,10 +2405,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
     const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
+    const openBotEnvironment = this.#environment(this.#onApiKey);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
       ...cliPathEnvironment(launchPath ? { launchPath } : {}),
-      ...this.#environment(this.#onApiKey),
+      ...openBotEnvironment,
     };
     const {
       settings: openBotSettings,
@@ -2540,6 +2568,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       firstPartyApi,
       customApiHost,
       showsReasoning,
+      apiKey: openBotEnvironment.ANTHROPIC_API_KEY,
       usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
@@ -2886,7 +2915,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     this.#lostWork.delete(threadId);
-    yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    yield* this.#wakeForTurn(threadId);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.starting) {
       yield* Deferred.await(runtime.starting);
@@ -2999,7 +3028,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     threadId: string,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
-    yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    yield* this.#wakeForTurn(threadId);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     runtime.contextRequest += 1;
@@ -4700,7 +4729,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
       const message = folderMessage ?? turnMessage;
       const credentialRefusal =
-        signInFailed && !turn.accessDenied && !CLAUDE_ACCESS_DENIED.test(String(error)) && runtime.firstPartyApi
+        signInFailed &&
+        !turn.accessDenied &&
+        !CLAUDE_ACCESS_DENIED.test(String(error)) &&
+        runtime.firstPartyApi &&
+        !this.#holdsReplacedApiKey(runtime)
           ? this.#credentialRefusal(String(error), folderMessage)
           : null;
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";

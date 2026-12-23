@@ -229,11 +229,12 @@ export class ProviderAccounts {
     if (!support) throw new Error("Invalid provider account.");
     if (isKeyAccountSupport(support))
       return support.keyEnvironment(this.#host.accountKey(account.provider, account.id) ?? "");
-    const key = isKeyAccount(account) ? this.#host.apiKey(account.provider) : null;
+    const home = { [support.homeVariable]: this.#store.home(account) };
+    if (isKeyAccount(account) && this.#host.apiKey(account.provider))
+      return savedKeyEnvironment(home, () => this.#host.apiKey(account.provider));
     const ownKey = this.#ownKey(account);
     return {
-      [support.homeVariable]: this.#store.home(account),
-      ...(key ? { ANTHROPIC_API_KEY: key } : {}),
+      ...home,
       ...(ownKey && support.keyAccount ? { [support.keyAccount.variable]: ownKey } : {}),
     };
   }
@@ -1543,6 +1544,18 @@ function isKeyAccount(account: StoredProviderAccount): boolean {
     (account.provider === "claude" && account.id === CLAUDE_API_KEY_ACCOUNT_ID) ||
     isKeyAccountSupport(ProviderAccounts.support(account.provider))
   );
+}
+
+function savedKeyEnvironment(
+  home: Readonly<Record<string, string>>,
+  savedKey: () => string | null,
+): Readonly<Record<string, string>> {
+  return {
+    ...home,
+    get ANTHROPIC_API_KEY() {
+      return savedKey() ?? "";
+    },
+  };
 }
 
 function isPlanlessKeyAccount(account: StoredProviderAccount): boolean {
