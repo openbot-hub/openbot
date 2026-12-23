@@ -7,6 +7,8 @@ import { currentText } from "./text";
 
 const AVATAR_SOURCE_TYPES = [...AVATAR_MIME_TYPES, "image/gif"] as const;
 
+const ANIMATION_CHUNKS = ["VP8X", "ICCP", "ANIM", "ANMF"] as const;
+
 const ENCODINGS = [
   { size: 512, quality: 0.88 },
   { size: 448, quality: 0.82 },
@@ -70,8 +72,21 @@ function isStorableAnimation(input: ArrayBuffer): boolean {
     input.byteLength === 8 + riffBytes &&
     size !== null &&
     size.width === size.height &&
-    size.width <= AVATAR_IMAGE_LIMITS.outputPixels
+    size.width <= AVATAR_IMAGE_LIMITS.outputPixels &&
+    hasOnlyAnimationChunks(input)
   );
+}
+
+function hasOnlyAnimationChunks(input: ArrayBuffer): boolean {
+  const fields = new DataView(input);
+  const reader = new TextDecoder();
+  let position = 12;
+  while (position <= input.byteLength - 8) {
+    if (!isOneOf(ANIMATION_CHUNKS, reader.decode(new Uint8Array(input, position, 4)))) return false;
+    const length = fields.getUint32(position + 4, true);
+    position += 8 + length + (length & 1);
+  }
+  return position === input.byteLength;
 }
 
 async function decodesEveryFrame(input: ArrayBuffer): Promise<boolean> {

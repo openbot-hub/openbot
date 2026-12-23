@@ -15,7 +15,7 @@ interface SampleSpec {
   width: number;
   height: number;
   frames: number;
-  damage: "none" | "truncated" | "trailing" | "frame";
+  damage: "none" | "truncated" | "trailing" | "frame" | "exif" | "unflagged-xmp";
 }
 
 interface SampleResult {
@@ -26,6 +26,7 @@ interface SampleResult {
   outcome: "kept" | "reencoded" | "refused";
   storedBytes: number | null;
   storedMimeType: string | null;
+  storedMetadata: boolean;
   error: string | null;
 }
 
@@ -39,6 +40,8 @@ const SAMPLES: SampleSpec[] = [
   { name: "truncated-square", width: 360, height: 360, frames: 40, damage: "truncated" },
   { name: "trailing-bytes-square", width: 360, height: 360, frames: 40, damage: "trailing" },
   { name: "damaged-frame-square", width: 360, height: 360, frames: 40, damage: "frame" },
+  { name: "exif-square", width: 360, height: 360, frames: 6, damage: "exif" },
+  { name: "unflagged-xmp-square", width: 360, height: 360, frames: 6, damage: "unflagged-xmp" },
 ];
 
 async function bundle(): Promise<string> {
@@ -121,8 +124,9 @@ async function runSample(browser: Browser, script: string, spec: SampleSpec): Pr
         frames.push({ x: patchX, y: patchY, width: patch, height: patch, data: await bitstream(await encode(canvas)) });
       }
       const canvasExtent = [...littleEndian(sample.width - 1, 3), ...littleEndian(sample.height - 1, 3)];
+      const metadata = "private-place-marker";
       const body = new Blob([
-        chunk("VP8X", Uint8Array.of(0x02, 0, 0, 0, ...canvasExtent)),
+        chunk("VP8X", Uint8Array.of(sample.damage === "exif" ? 0x0a : 0x02, 0, 0, 0, ...canvasExtent)),
         chunk("ANIM", new Uint8Array(6)),
         ...frames.map((frame) =>
           chunk(
@@ -140,6 +144,8 @@ async function runSample(browser: Browser, script: string, spec: SampleSpec): Pr
             ]),
           ),
         ),
+        ...(sample.damage === "exif" ? [chunk("EXIF", new TextEncoder().encode(metadata))] : []),
+        ...(sample.damage === "unflagged-xmp" ? [chunk("XMP ", new TextEncoder().encode(metadata))] : []),
       ]);
       const complete = new Uint8Array(
         await new Blob(["RIFF", Uint8Array.from(littleEndian(body.size + 4, 4)), "WEBP", body]).arrayBuffer(),
@@ -173,6 +179,7 @@ async function runSample(browser: Browser, script: string, spec: SampleSpec): Pr
           outcome: kept ? ("kept" as const) : ("reencoded" as const),
           storedBytes: stored.bytes.byteLength,
           storedMimeType: stored.mimeType,
+          storedMetadata: new TextDecoder("latin1").decode(stored.bytes).includes(metadata),
           error: null,
         };
       } catch (error) {
@@ -184,6 +191,7 @@ async function runSample(browser: Browser, script: string, spec: SampleSpec): Pr
           outcome: "refused" as const,
           storedBytes: null,
           storedMimeType: null,
+          storedMetadata: false,
           error: error instanceof Error ? error.message : String(error),
         };
       }
@@ -216,9 +224,15 @@ async function main(): Promise<void> {
     "truncated-square",
     "trailing-bytes-square",
     "damaged-frame-square",
+    "exif-square",
+    "unflagged-xmp-square",
   ]) {
     assert.notEqual(byName.get(name)?.outcome, "kept", `${name} must not skip the normal processing.`);
   }
+  for (const name of ["exif-square", "unflagged-xmp-square"]) {
+    assert.equal(byName.get(name)?.outcome, "reencoded", `${name} must still upload.`);
+  }
+  for (const result of results) assert.equal(result.storedMetadata, false, `${result.name} must not store metadata.`);
   process.stdout.write(`${JSON.stringify(results, null, 2)}\nReport: ${reportPath}\n`);
 }
 
