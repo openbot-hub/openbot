@@ -2824,7 +2824,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
           ),
         taskReporting: (taskId) => this.#tasks.reporting(taskId),
-        briefTurnOfMessage: (messageId) => this.#tasks.briefTurnOfMessage(messageId),
+        reportBriefs: () => this.#tasks.reportBriefs(),
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
       },
     });
@@ -9025,6 +9025,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     byUser: boolean,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
+    if (byUser) this.#tasks.stoppedByUser(task.taskId);
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);

@@ -209,7 +209,7 @@ try {
     assert.equal(result.shown, "FIRST ANSWER: the build passed.", "The main chat shows the first answer.");
     assert.equal(result.queued, true, "The report also wakes the agent.");
     assert.equal(
-      tasks.briefTurnOfMessage(reportMessageId("task-turn-1")),
+      tasks.reportBriefs().turnOfReport(reportMessageId("task-turn-1")),
       null,
       "A report that comes before a waiting follow-up does not link to the turn of the follow-up.",
     );
@@ -239,7 +239,7 @@ try {
     assert.equal(result.shown, "SECOND ANSWER: the release notes are ready.");
     assert.equal(result.queued, true, "The follow-up report also wakes the agent.");
     assert.equal(
-      tasks.briefTurnOfMessage(reportMessageId("task-turn-3")),
+      tasks.reportBriefs().turnOfReport(reportMessageId("task-turn-3")),
       "main-turn-2",
       "The report links to the turn that sent the follow-up.",
     );
@@ -344,7 +344,7 @@ try {
       return reportMessageId(turnId);
     };
     const linkedRequest = (messageId: string) =>
-      mailbox.userRequestThroughReport(agent.id, messageId, (id) => tasks.briefTurnOfMessage(id))?.delivery.id ?? null;
+      mailbox.userRequestThroughReport(agent.id, messageId, tasks.reportBriefs())?.delivery.id ?? null;
     const first = await startTask("part-1", "request-turn");
     const second = await startTask("part-2", "request-turn");
     await runCauseEffect(mailbox.markTerminal(requestId, "completed"));
@@ -354,7 +354,12 @@ try {
     assert.ok(firstReportDelivery);
     await runTurn(firstReportDelivery.delivery.id, "report-turn");
     const nested = await startTask("part-3", "report-turn");
+    const unneeded = await startTask("part-4", "report-turn");
     await runCauseEffect(mailbox.markTerminal(firstReportDelivery.delivery.id, "completed"));
+    tasks.markStopped(unneeded.task.taskId, unneeded.turnId, false);
+    await runCauseEffect(mailbox.markTerminal(unneeded.deliveryId, "interrupted"));
+    assert.equal(linkedRequest(firstReport), requestId, "The link stays when the agent closes a task.");
+    tasks.stoppedByUser(nested.task.taskId);
     tasks.markStopped(nested.task.taskId, nested.turnId, true);
     const nestedReport = await endTask(nested, "interrupted");
     tasks.close(nested.task);

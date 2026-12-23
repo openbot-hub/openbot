@@ -2359,9 +2359,65 @@ try {
       await waitFor("the last report turn to settle", leadSettled);
       const lastChecks = loggedChecks()
         .slice(checks)
-        .filter((entry) => entry.text.includes("Move all parts.") && entry.text.includes(summary.slice(0, 40)));
+        .filter((entry) => entry.text.includes(`<answer>\n${summary.slice(0, 40)}`));
       assert.equal(lastChecks.length, 0, "No finish check judges the stopped request.");
       assert.equal(turnsSince(mark).filter((turn) => turn.note).length, 0, "The agent does not continue.");
+      return { turns: turnsSince(mark).length };
+    },
+  );
+
+  await check(
+    "a task report does not continue a request after the user stopped a task in its answer turn",
+    async () => {
+      const lead = await createAgent("Divider");
+      const helper = await createAgent("Reader");
+      const release = join(root, "stopped-sibling-task-turn");
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const summary = "Half 2 moved 40 tables and checked each row count. ".repeat(24).trim();
+      const helperAnswer = `Half 1 is read. ${plan({ steps: [], delayMs: 30_000 })}`;
+      const first = plan({
+        steps: [],
+        answer: "I asked Reader to read half 1.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: { recipientAgentIds: [helper.id], text: plan({ steps: [], answer: helperAnswer }) },
+          },
+        ],
+      });
+      const second = plan({
+        steps: [],
+        answer: `Half 2 is done. ${plan({ steps: [], answer: summary })}`,
+        holdUntil: release,
+      });
+      const id = await send(
+        lead.id,
+        `Move both halves. ${plan({
+          steps: [],
+          answer: "Both halves run as tasks.",
+          calls: [
+            { tool: "start_task", arguments: { title: "Half 1", brief: first } },
+            { tool: "start_task", arguments: { title: "Half 2", brief: second } },
+          ],
+        })}`,
+      );
+      assert.equal(await settled(id), "completed");
+      await waitFor("the task's turn for the helper's answer", () =>
+        turnsSince(mark).some((turn) => turn.text.trimEnd().endsWith(helperAnswer)),
+      );
+      const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.title === "Half 1");
+      assert.ok(task, "The first task is open.");
+      await runCauseEffect(current.service.stopTask({ agentId: lead.id, taskId: task.id }));
+      await writeFile(release, "");
+      await waitFor("the report turn", () => chatMessages(lead.id).some((message) => message.text === summary));
+      await waitFor("the report turn to settle", () =>
+        current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+      );
+      const requestChecks = loggedChecks()
+        .slice(checks)
+        .filter((entry) => entry.text.includes(`<answer>\n${summary.slice(0, 40)}`));
+      assert.equal(requestChecks.length, 0, "No finish check judges the request after the stop.");
       return { turns: turnsSince(mark).length };
     },
   );
