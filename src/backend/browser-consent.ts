@@ -40,7 +40,7 @@ const REJECT_LABEL = new RegExp(
 
 const COOKIE_WORD = String.raw`(?:cookie|ciastecz)\S*`;
 
-const NOTICE_WORD = String.raw`(?:us(?:e|es|ed|ing|a|o|amos)|utili[sz]\S*|stor\S*|accept\S*|consent\S*|allow\S*|preferen\S*|setting\S*|choice\S*|necessary|essential|optional|analytic\S*|marketing|advertis\S*|partner\S*|device\S*|rel(?:y|ies|ying)|setze\S*|emplea\S*|verwende\S*|nutze\S*|einstellung\S*|akzeptier\S*|zustimm\S*|notwendig\S*|param\S*|n[ée]cessaire\S*|configura\S*|necesari\S*|necessari\S*|necessári\S*|impostazion\S*|accett\S*|używ\S*|akceptuj\S*|ustawie\S*|niezbędn\S*|gebruik\S*|instelling\S*|noodzakelijk\S*|aceit\S*)`;
+const NOTICE_WORD = String.raw`(?:us(?:e|es|ed|ing|a|o|amos)|utili[sz]\S*|stor\S*|accept\S*|consent\S*|allow\S*|preferen\S*|setting\S*|choice\S*|necessary|essential|optional|analytic\S*|marketing|advertis\S*|partner\S*|device\S*|rel(?:y|ies|ying)|setz(?:e\S*|t)|emplea\S*|verwend(?:e\S*|ung)|(?:be)?nutz(?:e\S*|t|ung)|einstellung\S*|akzeptier\S*|zustimm\S*|notwendig\S*|param\S*|n[ée]cessaire\S*|configura\S*|necesari\S*|necessari\S*|necessári\S*|impostazion\S*|accett\S*|używ\S*|korzysta(?:my|ją)?|wykorzystuj\S*|akceptuj\S*|ustawie\S*|niezbędn\S*|gebruik\S*|instelling\S*|noodzakelijk\S*|aceit\S*)`;
 
 const COOKIE_TEXT = new RegExp(COOKIE_WORD, "u");
 
