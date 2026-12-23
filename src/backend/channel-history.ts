@@ -342,6 +342,16 @@ export function sameRequest(task: ChannelTask, other: ChannelTask): boolean {
   return task.sourceMessageIds.some((id) => other.sourceMessageIds.includes(id));
 }
 
+export function separateRequestTasks(tasks: readonly ChannelTask[], root: ChannelTask, agentId: string): ChannelTask[] {
+  return tasks.filter(
+    (item) =>
+      item.id !== root.id &&
+      item.parentTaskId === null &&
+      item.ownerAgentId === agentId &&
+      item.requestMessageId === root.requestMessageId,
+  );
+}
+
 export function isTaskAnswer(message: ChannelMessage, taskId: string): boolean {
   return (
     message.author.kind === "agent" &&
@@ -576,6 +586,11 @@ export class ChannelHistory {
             ? `${instruction.slice(0, DEPENDENCY_INSTRUCTION_CHARACTERS)}…`
             : instruction,
       });
+      const root = tasks.find((item) => item.id === task.rootTaskId);
+      const alreadyAnswered =
+        root !== undefined &&
+        !isReplyTask(task) &&
+        separateRequestTasks(tasks, root, agent.id).some((item) => item.id !== task.id && item.state === "completed");
       const dependencyTasks = tasks.filter((item) => task.dependencies.includes(item.id)).map(brief);
       const rootOf = new Map(tasks.map((item) => [item.id, item.rootTaskId]));
       const recentRoots = new Set(
@@ -759,6 +774,11 @@ export class ChannelHistory {
           ...(peers.length
             ? [
                 `Other members answer this same request separately: ${peers.join(", ")}. Give your own view from your own role. Do not answer for them or wait for them.`,
+              ]
+            : []),
+          ...(alreadyAnswered
+            ? [
+                "You already answered this same request in your own task. The current assignment is a later step of it: do only that step, and do not write your earlier answer again.",
               ]
             : []),
           repeated !== undefined
