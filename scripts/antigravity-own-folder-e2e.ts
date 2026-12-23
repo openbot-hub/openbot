@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
@@ -11,7 +11,7 @@ const SCENARIO_FLAG = "--scenario=";
 const TOKEN = '{"id_token_email":"person@example.com"}';
 const OTHER_TOKEN = '{"id_token_email":"other@example.com"}';
 
-const SCENARIOS = ["copy", "fresh", "account", "abandoned", "failed"] as const;
+const SCENARIOS = ["copy", "linked", "fresh", "account", "abandoned", "failed"] as const;
 
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -108,6 +108,27 @@ async function runScenario(name: Scenario): Promise<void> {
       TOKEN,
       "A later sign-in of another tool does not reach OpenBot's folder.",
     );
+    await saveResult(name, result);
+    return;
+  }
+
+  if (name === "linked") {
+    const shared = await sharedFolder(geminiHome);
+    const moved = join(homedir(), "other-drive");
+    await rename(shared, moved);
+    await symlink(moved, shared, "junction");
+    const argvFolder = appDataFlag(await startArgv());
+    await writeFile(join(shared, "antigravity-oauth-token"), OTHER_TOKEN);
+    const result = {
+      argvFolder,
+      ownIsLink: lstatSync(own).isSymbolicLink(),
+      tokenAfterOtherSignIn: readFileSync(join(own, "antigravity-oauth-token"), "utf8"),
+      log: existsSync(join(own, "log")),
+    };
+    assert.equal(result.argvFolder, "openbot-acp", "A linked shared folder is copied.");
+    assert.ok(!result.ownIsLink, "OpenBot's own folder is a folder, not a link to the shared one.");
+    assert.equal(result.tokenAfterOtherSignIn, TOKEN, "A later sign-in in the linked folder does not reach OpenBot.");
+    assert.ok(!result.log, "Logs of a linked folder are not copied.");
     await saveResult(name, result);
     return;
   }

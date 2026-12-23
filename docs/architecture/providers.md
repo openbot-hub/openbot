@@ -1541,7 +1541,8 @@ out again and again (#23434). The first time a process resolves the Gemini CLI, 
 status check does before it starts the CLI, `prepareOwnAntigravityAppData` copies
 `~/.gemini/antigravity-acp` to `openbot-acp.copying-<pid>` without `log` and `crashes`, and only files, folders
 and links (Node `cp` refuses a socket or a pipe, so one would make each start fail the copy again), with a clone
-where the file system has one, and renames it to `openbot-acp`. The sessions and the sign-in come along, so chats resume
+where the file system has one. When the shared folder is itself a link, it copies the folder that the link
+points to. Then it renames the copy to `openbot-acp`. The sessions and the sign-in come along, so chats resume
 and the user stays signed in. Each process has its own staging folder, so two OpenBot processes on one home
 do not mix their copies; a rename that finds `openbot-acp` already there uses it, and a staging folder of a
 stopped process is removed. A failed copy is removed and logged, and that process keeps the shared folder

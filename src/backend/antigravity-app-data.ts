@@ -1,5 +1,5 @@
 import { constants, existsSync } from "node:fs";
-import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -59,11 +59,12 @@ async function useOwnAppData(home: string): Promise<boolean> {
       return true;
     }
     await removeAbandonedCopies(home);
-    await cp(shared, staging, {
+    const source = await realpath(shared);
+    await cp(source, staging, {
       recursive: true,
       mode: constants.COPYFILE_FICLONE,
       verbatimSymlinks: true,
-      filter: (source) => copies(shared, source),
+      filter: (entry) => copies(source, entry),
     });
     await rename(staging, own);
     return true;
