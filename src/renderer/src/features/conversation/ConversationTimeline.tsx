@@ -877,6 +877,7 @@ export function ConversationTimeline() {
     activeTurnId: () => props.activeTurnId,
     answerShown: (messageId) => timelineIndexById().has(messageId),
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
+    drawnAsPage: (message) => shownVisualReply(message, runtime.visualPage) !== null,
   });
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {

@@ -23,6 +23,7 @@ import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
+import { shownVisualReply } from "./chat-visual-url";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -119,6 +120,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     messages: () => messages,
     lines: () => undefined,
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
+    drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(view).visualPage) !== null,
     activeTurnId: () => thread()?.task.activeTurnId,
   });
   const turnTrace = useTurnTrace({

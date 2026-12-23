@@ -265,6 +265,7 @@ export function createTurnSteps(deps: {
   activeTurnId: () => string | null | undefined;
   answerShown?: (messageId: string) => boolean;
   pagePlaced?: (messageId: string) => boolean;
+  drawnAsPage?: (message: AgentMessage) => boolean;
 }) {
   const seenAt = new Map<string, number>();
   const lists = new Map<string, AgentStep[]>();
@@ -298,10 +299,10 @@ export function createTurnSteps(deps: {
       else if (isTurnAnswer(message) && deps.pagePlaced?.(message.id)) continue;
       else if (isTurnAnswer(message) && !answers.has(turnId)) {
         answers.set(turnId, message.id);
-        lastAnswers.set(turnId, message.id);
+        if (!deps.drawnAsPage?.(message)) lastAnswers.set(turnId, message.id);
         if (message.createdAt) answerTimes.set(turnId, message.createdAt);
       } else if (isTurnAnswer(message)) {
-        lastAnswers.set(turnId, message.id);
+        if (!deps.drawnAsPage?.(message)) lastAnswers.set(turnId, message.id);
         turnOfLaterAnswer.set(message.id, turnId);
       } else if (silentAgentAnswer(message)) silent.add(turnId);
     }

@@ -26,7 +26,7 @@ const MEMORY_ACTION_LABEL = {
 export function AgentStepList(props: {
   steps: readonly AgentStep[];
   live: boolean;
-  id?: string;
+  id?: string | undefined;
   focus?: { id: string } | null | undefined;
 }) {
   const { t } = useText();
