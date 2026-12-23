@@ -1909,7 +1909,12 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider)) return;
     this.#relisting.add(provider);
     yield* this.#relistModelFiles(provider, cli, files, version).pipe(
-      Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#heldListTimeouts.has(provider)) this.#lateRelists.add(provider);
+          this.#releaseRelisting(provider);
+        }),
+      ),
       Effect.forkIn(this.#scope),
     );
   });
