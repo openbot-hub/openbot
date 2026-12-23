@@ -234,7 +234,7 @@ export class ConversationReadStore {
              AND ${UNREAD_FILTER}
              AND message_id IN (
                SELECT message_id FROM projection_thread_messages
-               WHERE thread_id = ? AND turn_id NOT IN (SELECT value FROM json_each(?))
+               WHERE thread_id = ? AND (turn_id IS NULL OR turn_id NOT IN (SELECT value FROM json_each(?)))
              )
            LIMIT 1`,
       ).get(threadId, ...from, ...through, threadId, JSON.stringify(turnIds)),

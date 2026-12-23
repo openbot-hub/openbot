@@ -1396,6 +1396,7 @@ export class TurnLifecycle {
       const worksForTeammate = this.#mailbox.turnWorksForTeammate(
         agentId,
         requestTurnId,
+        turnId,
         this.#hooks.reportBriefs(agentId),
         (id) => this.#store.has(id),
       );

@@ -198,7 +198,8 @@ moves the read mark of each person over the turn (`ConversationReader.keepTurnsR
 shows the work but gets no unread badge: only the agent that the person asked has a new message. The
 host follows each delivery of the turn back, also through answers and the results of side threads
 (`MailboxStore.turnWorksForTeammate`). The turn stays unread when one of them leads to a person or a
-routine, when the message was an update (`expectsReply: false`), when the message answered this agent's
+routine, when an answer or a side thread started the turn and the turn sent nothing to the agent that
+asked, when the message was an update (`expectsReply: false`), when the message answered this agent's
 own request with a question, when the asking agent is deleted, when the turn failed or stopped, when
 the person had an earlier unread message, when a message that waits has an earlier place in the chat
 (its answer would go behind the read mark), or when the person marked the chat as unread during the

@@ -3121,12 +3121,26 @@ export class MailboxStore {
 
   turnWorksForTeammate(
     agentId: string,
-    turnId: string,
+    requestTurnId: string,
+    completedTurnId: string,
     briefs: ReportBriefs,
     agentExists: (agentId: string) => boolean,
-    checkedTurns = new Set<string>(),
+  ): boolean {
+    return this.#requestsComeFromTeammates(agentId, requestTurnId, briefs, new Set(), (askingAgentId, ownRequest) => {
+      if (!agentExists(askingAgentId)) return false;
+      return ownRequest || this.hasAgentMessageFromTurnTo(agentId, completedTurnId, askingAgentId, new Set());
+    });
+  }
+
+  #requestsComeFromTeammates(
+    agentId: string,
+    turnId: string,
+    briefs: ReportBriefs,
+    checkedTurns: Set<string>,
+    getsResult: (askingAgentId: string, ownRequest: boolean) => boolean,
   ): boolean {
     if (checkedTurns.has(turnId)) return true;
+    const ownRequest = checkedTurns.size === 0;
     checkedTurns.add(turnId);
     const started = this.#deliveriesOfTurn(agentId, turnId);
     return (
@@ -3136,10 +3150,10 @@ export class MailboxStore {
         if (message?.sender.kind !== "agent" || message.channelId) return false;
         if (message.sender.agentId !== agentId && message.expectsReply !== false) {
           const originAgentId = this.chainOriginAgentId(messageId);
-          return originAgentId !== null && originAgentId !== agentId && agentExists(message.sender.agentId);
+          return originAgentId !== null && originAgentId !== agentId && getsResult(message.sender.agentId, ownRequest);
         }
         const behind = this.#turnBehind(agentId, messageId, briefs);
-        return behind !== null && this.turnWorksForTeammate(agentId, behind, briefs, agentExists, checkedTurns);
+        return behind !== null && this.#requestsComeFromTeammates(agentId, behind, briefs, checkedTurns, getsResult);
       })
     );
   }

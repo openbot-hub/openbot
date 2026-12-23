@@ -106,6 +106,7 @@ const answer = (message) => {
           finish(params.threadId, ownTurnId, "The build is complete.");
         });
       }
+      if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
       if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));
       if (step === "reads-limited" && !limited) {
         limited = true;
@@ -456,7 +457,10 @@ async function checkTeammateReads() {
   addSteps({
     "reads-delegate": request(worker.id, "Read the notes."),
     "reads-chain": request(worker.id, "STEP:reads-ask-scout"),
-    "reads-ask-scout": request(scout.id, "Find the source."),
+    "reads-ask-scout": request(scout.id, "STEP:reads-found"),
+    "reads-report": request(coordinator.id, "The source is ready.", false),
+    "reads-chain-silent": request(worker.id, "STEP:reads-ask-scout-silent"),
+    "reads-ask-scout-silent": request(scout.id, "Find the source."),
     "reads-marked": request(worker.id, "STEP:reads-two-parts"),
     "reads-update": request(worker.id, "The notes moved.", false),
     "reads-ask-background": request(worker.id, "STEP:reads-background"),
@@ -519,6 +523,13 @@ async function checkTeammateReads() {
       (unread(coordinator.id) ?? 0) > 0,
     `${unread(worker.id)} ${scoutUnread} ${unread(coordinator.id)}`,
   );
+  await ask(coordinator.id, "STEP:reads-chain-silent");
+  pass(
+    "A teammate's work on another agent's answer is unread when the asking agent does not get it",
+    unread(worker.id) === 1 && unread(scout.id) === 0,
+    `${unread(worker.id)} ${unread(scout.id)}`,
+  );
+  await markRead(worker.id);
 
   await ask(coordinator.id, "STEP:reads-update");
   pass("The answer to an update that nobody else receives is unread", unread(worker.id) === 1);
