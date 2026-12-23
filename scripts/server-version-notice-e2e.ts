@@ -25,7 +25,12 @@ const browserExecutable = process.argv.find((argument) => argument.startsWith("-
 declare global {
   interface Window {
     blockedNoticeStorage?: number;
-    versionRig: { emit: (servers: ServerSummary[]) => void; base: ServerSummary[] };
+    versionRig: {
+      emit: (servers: ServerSummary[]) => void;
+      base: ServerSummary[];
+      holdBrowserPage: () => void;
+      releaseBrowserPage: () => void;
+    };
   }
 }
 
@@ -48,6 +53,7 @@ import "./src/styles.css";
 import { App } from "./src/App.tsx";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./src/features/servers/remote-chat-content.tsx";
 import { WindowBackdropBubbles } from "./src/features/window/backdrop-bubbles.tsx";
+import { holdNativeBrowserPage } from "./src/native-browser-page.ts";
 import { createMockOpenBot } from "./src/preview/mock-openbot.ts";
 const mock = createMockOpenBot();
 const base = (await mock.api.servers.list()).filter((server) => server.kind === "local");
@@ -61,6 +67,10 @@ mock.api.servers.onEvent = (listener) => {
 window.openbot = mock.api;
 window.versionRig = {
   base,
+  holdBrowserPage: () => {
+    window.versionRig.releaseBrowserPage = holdNativeBrowserPage();
+  },
+  releaseBrowserPage: () => undefined,
   emit: (servers) => {
     current = structuredClone(servers);
     for (const listener of listeners) listener(structuredClone(servers));
@@ -286,6 +296,20 @@ async function blockedStorage(): Promise<void> {
   report.steps.blockedStorageCalls = await page.evaluate(() => window.blockedNoticeStorage ?? 0);
 }
 
+async function connectBehindBrowserPage(): Promise<void> {
+  const page = await openApp();
+  await page.evaluate(() => window.versionRig.holdBrowserPage());
+  await emit(page, [{ id: SERVER, name: "Team server", state: "online", sequence: 1, app: "0.92.0", host: "0.94.0" }]);
+  report.steps.behindBrowserPage = await notice(page, "Team server").count();
+  report.steps.behindBrowserPageSaved = await page.evaluate(
+    (key) => Number(localStorage.getItem(key) !== null),
+    STORAGE_KEY,
+  );
+  await page.evaluate(() => window.versionRig.releaseBrowserPage());
+  await notice(page, "Team server").waitFor({ timeout: NOTICE_MS });
+  report.steps.afterBrowserPage = await notice(page, "Team server").count();
+}
+
 async function chatWindow(): Promise<void> {
   const page = await openApp({ search: "?chat" });
   await emit(page, [{ id: SERVER, name: "Team server", state: "online", sequence: 1, app: "0.92.0", host: "0.94.0" }]);
@@ -295,7 +319,13 @@ async function chatWindow(): Promise<void> {
 
 try {
   const page = await openApp();
-  await Promise.all([savedNotice(page), blockedStorage(), chatWindow(), connectDuringStart()]);
+  await Promise.all([
+    savedNotice(page),
+    blockedStorage(),
+    chatWindow(),
+    connectDuringStart(),
+    connectBehindBrowserPage(),
+  ]);
 
   assert.equal(report.steps.firstConnection, 1, "A normal connection showed no version notice.");
   assert.ok(String(report.steps.text).includes("Update this OpenBot app"), "The notice names the wrong side.");
@@ -303,6 +333,9 @@ try {
   assert.equal(report.steps.duringStartScreen, 0, "The notice showed behind the start screen.");
   assert.equal(report.steps.afterStartScreen, 1, "The notice did not show after the start screen.");
   assert.equal(report.steps.startScreenGone, 1, "The start screen still covered the notice.");
+  assert.equal(report.steps.behindBrowserPage, 0, "The notice showed behind a browser page.");
+  assert.equal(report.steps.behindBrowserPageSaved, 0, "A browser page used up the notice.");
+  assert.equal(report.steps.afterBrowserPage, 1, "The notice did not show after the browser page closed.");
   assert.equal(report.steps.reconnect, 0, "A reconnect repeated the notice.");
   assert.equal(report.steps.restart, 0, "A restart repeated the notice.");
   assert.equal(report.steps.newServerVersion, 1, "A new server version showed no notice.");
