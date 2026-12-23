@@ -226,6 +226,8 @@ export const messages = {
   "error.remote.hostRefused": "호스트가 요청을 거부했어요({status}).",
   "error.remote.formUnavailable": "이 양식은 더 이상 사용할 수 없어요.",
   "error.remote.hostedServerRemoval": "호스팅 서버를 삭제하려면 결제에서 삭제해 주세요.",
+  "error.remote.hostInUseElsewhere":
+    "다른 OpenBot이 지금 이 서버를 사용하고 있어요. 다른 컴퓨터에서 OpenBot을 종료하거나 10분 후에 다시 시도하세요.",
   "error.remote.hostRemoved": "소유자가 이 서버를 계정에서 삭제했어요.",
   "error.remote.ownerTransferSelf": "이미 이 서버의 소유자예요. 새 소유자의 이메일을 입력하세요.",
   "error.remote.ownerTransferHosted": "OpenBot이 호스팅하는 서버는 소유자를 바꿀 수 없어요.",

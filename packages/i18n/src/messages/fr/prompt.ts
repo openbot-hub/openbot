@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Réponse privée",
   "prompt.question.copyUnsent": "Copier la réponse non envoyée",
   "prompt.question.next": "Suivant",
-  "prompt.question.cancel": "Annuler les questions",
   "prompt.question.privatePlaceholder": "Saisissez une réponse privée",
   "prompt.question.customAnswerFor": "Réponse personnalisée pour : {question}",
   "prompt.question.skip": "Ignorer",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "L’agent continuera quand il aura besoin d’une autre décision.",
   "prompt.approval.answerFailed": "Impossible de répondre à cette demande d’approbation. Réessayez.",
   "prompt.approval.grantFailed": "Impossible d’enregistrer l’autorisation permanente. Réessayez.",
-  "prompt.approval.label": "Approbation de l’agent",
   "prompt.approval.files": "Fichiers",
   "prompt.approval.agentWorkspace": "Espace de travail de l’agent",
   "prompt.approval.allow": "Autoriser",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Accès au réseau",
   "prompt.approval.read": "Lire {path}",
   "prompt.approval.write": "Écrire {path}",
-  "prompt.browser.title.complete": "Étape terminée sur {host}",
-  "prompt.browser.title.cancelled": "Étape annulée sur {host}",
   "prompt.browser.title.pending": "Terminez l’étape sur {host}",
   "prompt.browser.cancelled": "Annulée",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} n’accepte pas de connexion depuis le serveur. Ouvrez ce chat dans l’application de bureau OpenBot sur votre ordinateur, et connectez-vous là. Ensuite, {name} continue.",
   "prompt.browser.signInBlocked.cancelledBody": "La connexion a été annulée.",
-  "prompt.browser.signInBlocked.waiting": "En attente de la connexion",
   "prompt.browser.signInBlocked.waitingButton": "En attente de la connexion…",
   "prompt.browser.signInBlocked.page": "{host} sur {server}",
   "prompt.inputRequiredAnnouncement": "Réponse requise. {question}",

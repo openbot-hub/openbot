@@ -45,7 +45,7 @@ import {
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
-import { isCompactCommand } from "../slash-command";
+import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
 import type { ContextCompaction } from "./context-compaction";
@@ -1266,6 +1266,15 @@ export class DrainScheduler {
       const meetingContext =
         taskThreadId && question !== undefined ? this.meetingContext(agent, taskThreadId, question) : undefined;
       let shownReportsSent = false;
+      const forgottenWaits =
+        question !== undefined &&
+        !isSlashCommand(question) &&
+        !reminder &&
+        !channelDelivery &&
+        !batch.some((item) => this.#messaging?.ownsDelivery(item.delivery.id) === true)
+          ? this.#routines.forgottenWaits(agent.id, taskId)
+          : [];
+      let forgottenWaitsSent = false;
       const quietChannelReturns =
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
@@ -1274,6 +1283,7 @@ export class DrainScheduler {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
         shownReportsSent ||= shownReports.length > 0;
+        forgottenWaitsSent ||= forgottenWaits.length > 0;
         const input = combinedPromptInput(
           batch.map((item, index) => {
             const { resumeAfterUsageLimit, ...rest } = item;
@@ -1320,6 +1330,7 @@ export class DrainScheduler {
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],
+              forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
@@ -1333,7 +1344,7 @@ export class DrainScheduler {
                 mainLane && index === openThreadsItem && !item.resumeAfterUsageLimit
                   ? this.#hooks.chatGuidance
                   : undefined,
-              externalChat: this.#messaging?.ownsDelivery(item.delivery.id) === true,
+              externalChat: this.#messaging?.chatReader(item.delivery.id) ?? null,
               pastedTexts,
               separatesCommand,
               ...(executionText === undefined ? {} : { executionText }),
@@ -1549,6 +1560,8 @@ export class DrainScheduler {
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
+      const reminded = batch[openThreadsItem]?.delivery.id;
+      if (forgottenWaitsSent && reminded) yield* this.#routines.rememberForgottenWaits(reminded, forgottenWaits);
       if (sentRecapWorkSteps.size > 0)
         yield* this.#mailbox.markContinuationRecapsSent(agent.id, sentRecapWorkSteps, laneId).pipe(
           Effect.catch((failure) =>

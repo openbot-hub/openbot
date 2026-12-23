@@ -232,6 +232,8 @@ export const messages = {
   "error.remote.hostRefused": "Хост отклонил запрос ({status}).",
   "error.remote.formUnavailable": "Эта форма больше недоступна.",
   "error.remote.hostedServerRemoval": "Чтобы удалить размещённый сервер, используйте раздел «Оплата».",
+  "error.remote.hostInUseElsewhere":
+    "Сейчас этот сервер использует другая копия OpenBot. Закройте OpenBot на другом компьютере или повторите попытку через 10 минут.",
   "error.remote.hostRemoved": "Владелец удалил этот сервер из аккаунта.",
   "error.remote.ownerTransferSelf": "Этот сервер уже принадлежит вам. Введите email нового владельца.",
   "error.remote.ownerTransferHosted": "Сервер, который размещает OpenBot, не может сменить владельца.",

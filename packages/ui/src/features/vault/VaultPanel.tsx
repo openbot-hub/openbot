@@ -1696,10 +1696,4 @@ export function VaultRequestDialog(props: {
   );
 }
 
-export {
-  BRAND_NAME as VAULT_BRAND_NAME,
-  CardLogo as VaultCardLogo,
-  ContactLogo as VaultContactLogo,
-  SecretInput as VaultSecretInput,
-  SiteLogo as VaultSiteLogo,
-};
+export { BRAND_NAME as VAULT_BRAND_NAME, SecretInput as VaultSecretInput };

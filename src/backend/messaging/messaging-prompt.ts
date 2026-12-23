@@ -53,6 +53,8 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
 };
 export const QUIET_ANSWER = "NO_REPLY";
 
+export type ExternalChatReader = "owner" | "others" | "contact-as-owner";
+
 export function isQuietLine(text: string): boolean {
   const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
   return line === QUIET_ANSWER || isNoUpdateAnswer(line);

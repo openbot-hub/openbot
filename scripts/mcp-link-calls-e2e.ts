@@ -174,6 +174,7 @@ function mcpServer(root: string, own: string, extra: Partial<OpenBotMcpOptions> 
     agents: {
       listAgents: () => [],
       listQueue: unexpected,
+      isDeletingAgent: unexpected,
       startTask: unexpected,
       sendMessage: unexpected,
       stopTask: unexpected,

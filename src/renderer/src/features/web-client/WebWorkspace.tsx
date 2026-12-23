@@ -1907,7 +1907,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         whatsapp: () => whatsappPort,
         whatsappAgent: whatsappAgentPort,
       },
-      { agents: workspace.profiles, hostName: () => server()?.name },
+      {
+        agents: workspace.profiles,
+        hostName: () => server()?.name,
+        openLink: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+      },
     ),
   });
   const [suggestedApp, setSuggestedApp] = createSignal<{ appId: string; connect: boolean } | null>(null);
@@ -3505,7 +3509,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
       setDefault: setMediaApprovalDefault,
       hold: creditsHoldControls({
-        agents: workspace.profiles,
         credits: creditsMenu,
         walletId: () => server()?.id ?? null,
         serverId: () => server()?.id,
@@ -5246,7 +5249,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             ...channelView.mediaApproval,
                             setDefault: setMediaApprovalDefault,
                             hold: creditsHoldControls({
-                              agents: workspace.profiles,
                               credits: creditsMenu,
                               walletId: () => server()?.id ?? null,
                               serverId: () => server()?.id,

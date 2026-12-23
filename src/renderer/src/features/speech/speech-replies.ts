@@ -5,12 +5,16 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isAgentAnswer,
+  isSpeechLanguage,
   latestTurnAnswer,
+  type QueueDelivery,
+  type QueueDeliveryStatus,
   type SpeechLanguage,
   type SpeechVoice,
 } from "@openbot/contracts/ipc";
 import { speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-language";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
+import type { VoiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { desktopAnalytics } from "../../analytics";
@@ -49,6 +53,8 @@ export interface ChannelReplyView {
 
 const WORKING_TASK_STATES: ReadonlySet<ChannelTask["state"]> = new Set(["queued", "running", "waiting"]);
 
+const STOPPED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["cancelled", "failed", "interrupted"]);
+
 export type DictatedReplyEnd = "finished" | "failed";
 
 function turnReplyEnd(status: string): DictatedReplyEnd {
@@ -59,10 +65,13 @@ interface DictatedMessage {
   dictatedAt: number;
   language: SpeechLanguage;
   turnId: string | undefined;
+  startedTurnId: string | undefined;
   sending: boolean;
   messageId: string | undefined;
-  deliveryTurns: Map<string, string>;
+  deliveries: readonly QueueDelivery[];
+  deliveryTurnId: string | undefined;
   continuedTurnId: string | undefined;
+  queued: boolean;
   prepared: UpcomingReading | undefined;
   always: boolean;
   progressUpdate: ((message: ConversationMessage) => boolean) | undefined;
@@ -190,10 +199,13 @@ export function noteDictatedMessage(
     dictatedAt: Date.now(),
     language: speechLanguageOf(transcript, "en") ?? "en",
     turnId: undefined,
+    startedTurnId: undefined,
     sending: false,
     messageId: undefined,
-    deliveryTurns: new Map(),
+    deliveries: [],
+    deliveryTurnId: undefined,
     continuedTurnId: undefined,
+    queued: false,
     prepared: undefined,
     always: options?.always ?? false,
     progressUpdate: options?.progressUpdate,
@@ -218,7 +230,7 @@ export function claimDictatedSend(agent: SpeechAgent): ((messageId: string) => v
   if (message.channel) endChannelReplyAfterLifetime(agent, message);
   return (messageId) => {
     message.messageId = messageId;
-    takeDeliveryTurn(message);
+    if (dictated.get(agentKey(agent)) === message) followDelivery(agent, message);
   };
 }
 
@@ -260,8 +272,35 @@ export function followDictatedChannelReply(channel: SpeechAgent, view: ChannelRe
   else endAfterReadings(channel, task.state === "failed" ? "failed" : "finished");
 }
 
-function takeDeliveryTurn(message: DictatedMessage): void {
-  if (!message.turnId && message.messageId) message.turnId = message.deliveryTurns.get(message.messageId);
+function deliveryOf(message: DictatedMessage): QueueDelivery | undefined {
+  return message.deliveries.find((delivery) => delivery.id === message.messageId);
+}
+
+function followDelivery(agent: SpeechAgent, message: DictatedMessage): void {
+  const delivery = deliveryOf(message);
+  if (!delivery && !message.queued) return;
+  const status = delivery?.status ?? "cancelled";
+  message.queued = status === "queued";
+  if (delivery?.turnId) {
+    message.deliveryTurnId = delivery.turnId;
+    if (delivery.turnId === message.startedTurnId) message.turnId = delivery.turnId;
+  }
+  if (message.turnId && message.turnId === message.deliveryTurnId) return;
+  const stopped = STOPPED_DELIVERY_STATUSES.has(status);
+  if (!stopped && !message.queued) return;
+  message.turnId = undefined;
+  message.prepared = undefined;
+  if (!stopped) return;
+  dictated.delete(agentKey(agent));
+  endAfterReadings(agent, turnReplyEnd(status));
+}
+
+function waitsForTurn(message: DictatedMessage, turnId: string): boolean {
+  const delivery = deliveryOf(message);
+  const answeredElsewhere =
+    delivery?.status === "completed" && delivery.turnId !== turnId && delivery.turnId !== message.continuedTurnId;
+  if (answeredElsewhere) return false;
+  return message.always || Date.now() - message.dictatedAt <= DICTATION_LIFETIME_MS;
 }
 
 export function forgetDictatedMessage(agent: SpeechAgent): void {
@@ -327,17 +366,11 @@ export function readDictatedReplies(
     return;
   }
   if (event.type === "queue-changed") {
-    const message = dictated.get(agentKey({ serverId, agentId: event.snapshot.agentId }));
-    if (!message || message.turnId) return;
-    for (const delivery of event.snapshot.deliveries)
-      if (
-        delivery.turnId &&
-        delivery.turnId !== message.continuedTurnId &&
-        delivery.status === "running" &&
-        delivery.sender.kind === "user"
-      )
-        message.deliveryTurns.set(delivery.messageId, delivery.turnId);
-    takeDeliveryTurn(message);
+    const agent = { serverId, agentId: event.snapshot.agentId };
+    const message = dictated.get(agentKey(agent));
+    if (!message) return;
+    message.deliveries = event.snapshot.deliveries;
+    followDelivery(agent, message);
     return;
   }
   if (event.type !== "turn-started" && event.type !== "turn-completed") return;
@@ -352,10 +385,13 @@ export function readDictatedReplies(
     if (isMainThread(event.agentId, event.threadId)) stopRepliesOf(agent);
     const message = dictated.get(key);
     if (!message || message.turnId) return;
-    if (Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) {
+    if (waitsForTurn(message, event.turnId)) {
+      message.startedTurnId = event.turnId;
+      message.turnId = event.turnId;
+    } else {
       dictated.delete(key);
       replyEnded(agent);
-    } else message.turnId = event.turnId;
+    }
     return;
   }
   if (readFollowedTurn(agent, event)) return;
@@ -364,8 +400,8 @@ export function readDictatedReplies(
   if (event.status === "completed" && event.continues) {
     message.continuedTurnId = event.turnId;
     message.turnId = undefined;
+    message.startedTurnId = undefined;
     message.prepared = undefined;
-    message.deliveryTurns.clear();
     return;
   }
   dictated.delete(key);
@@ -508,6 +544,13 @@ export function toggleReadAloud(source: SpeechSource & { messageId: string }, ma
   }
   skipWaitingReadings();
   void speak(markdown, source, "en", "read_aloud");
+}
+
+export async function sayGoodbye(agent: SpeechAgent, ending: VoiceCallEnding): Promise<void> {
+  const source = { ...agent, messageId: null };
+  const language = isSpeechLanguage(ending.language) ? ending.language : "en";
+  if (!speechInput(ending.goodbye, language, agentSpeechVoice(source))) return;
+  await speak(ending.goodbye, source, language, "voice_conversation");
 }
 
 function pauseOrResumeSpeech(messageId: string): boolean {

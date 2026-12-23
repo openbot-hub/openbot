@@ -368,7 +368,13 @@ import {
   serverPlaceNames,
   settingLinkSummary,
 } from "./setting-links";
-import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
+import {
+  type AgentSidebar,
+  type AgentSidebarUnpin,
+  handleSidebarTool,
+  SIDEBAR_TOOL_NAMES,
+  type SidebarChatUnpin,
+} from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
@@ -657,6 +663,7 @@ export interface OpenBotToolRouterHooks {
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
   runsTurn(agentId: string): boolean;
+  isDeleting(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
@@ -700,6 +707,7 @@ export interface OpenBotToolRouterOptions {
   drain: DrainScheduler;
   tables: AgentTables | null;
   sidebarLayout: AgentSidebar | null;
+  sidebarUnpin: AgentSidebarUnpin | null;
   libraryFolders: AgentLibraryFolders | null;
   dashboard?: AgentDashboard | null | undefined;
   dashboardPages?: AgentDashboardPages | null | undefined;
@@ -833,6 +841,7 @@ export class OpenBotToolRouter {
   readonly #drain: DrainScheduler;
   readonly #tables: AgentTables | null;
   readonly #sidebarLayout: AgentSidebar | null;
+  readonly #sidebarUnpin: AgentSidebarUnpin | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
@@ -928,6 +937,7 @@ export class OpenBotToolRouter {
     this.#drain = options.drain;
     this.#tables = options.tables;
     this.#sidebarLayout = options.sidebarLayout;
+    this.#sidebarUnpin = options.sidebarUnpin;
     this.#libraryFolders = options.libraryFolders;
     this.#dashboard = options.dashboard ?? null;
     this.#dashboardPages = options.dashboardPages ?? null;
@@ -2734,6 +2744,7 @@ export class OpenBotToolRouter {
     return {
       id: agent.id,
       name: agent.name,
+      ...(this.#hooks.isDeleting(agent.id) ? { status: "deleting" } : {}),
       title: agent.title,
       description: agent.description,
       provider: agent.provider,
@@ -3184,7 +3195,13 @@ export class OpenBotToolRouter {
           name: agent.name,
           title: agent.title,
           description: listedDescription(agent.description),
-          status: working ? "working" : queuedMessages > 0 ? "queued" : "ready",
+          status: this.#hooks.isDeleting(agent.id)
+            ? "deleting"
+            : working
+              ? "working"
+              : queuedMessages > 0
+                ? "queued"
+                : "ready",
           queuedMessages,
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
@@ -3344,6 +3361,7 @@ export class OpenBotToolRouter {
       this.#sidebarLayout,
       () => new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
       () => new Set(this.#channels.store.ids()),
+      this.#sidebarUnpinForTurn(senderAgentId, params.turnId, params.threadId),
     );
     if (sidebarResult) return sidebarResult;
 
@@ -4591,6 +4609,22 @@ export class OpenBotToolRouter {
   #remoteMember(messageId: string): boolean {
     const member = this.#mailbox.senderMember(messageId);
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
+  }
+
+  #sidebarUnpinForTurn(agentId: string, turnId: string, threadId: string): SidebarChatUnpin | null {
+    const unpin = this.#sidebarUnpin;
+    if (!unpin) return null;
+    return (chat) => {
+      if (
+        !this.#requestedInPersonChat(agentId, turnId, threadId) ||
+        this.#mailbox.turnServesExternalChat(agentId, turnId)
+      )
+        return Effect.void;
+      const [requester, ...others] = this.#allSentHere(agentId, turnId)
+        ? [SIGNED_OUT_CHANNEL_MEMBER_ID]
+        : this.#turnRequesters(agentId, turnId);
+      return requester !== undefined && others.length === 0 ? unpin(requester, chat) : Effect.void;
+    };
   }
 
   #turnRequesters(

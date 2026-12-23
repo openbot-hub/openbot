@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Приватный ответ",
   "prompt.question.copyUnsent": "Скопировать неотправленный ответ",
   "prompt.question.next": "Далее",
-  "prompt.question.cancel": "Отменить опрос",
   "prompt.question.privatePlaceholder": "Введите приватный ответ",
   "prompt.question.customAnswerFor": "Собственный ответ на вопрос: {question}",
   "prompt.question.skip": "Пропустить",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "Агент продолжит работу, когда ему понадобится другое решение.",
   "prompt.approval.answerFailed": "Не удалось ответить на этот запрос одобрения. Повторите попытку.",
   "prompt.approval.grantFailed": "Не удалось сохранить постоянное одобрение. Повторите попытку.",
-  "prompt.approval.label": "Одобрение для агента",
   "prompt.approval.files": "Файлы",
   "prompt.approval.agentWorkspace": "Рабочее пространство этого агента",
   "prompt.approval.allow": "Разрешить",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Сетевой доступ",
   "prompt.approval.read": "Читать {path}",
   "prompt.approval.write": "Запись в {path}",
-  "prompt.browser.title.complete": "Шаг на {host} выполнен",
-  "prompt.browser.title.cancelled": "Шаг на {host} отменён",
   "prompt.browser.title.pending": "Пройдите шаг на {host}",
   "prompt.browser.cancelled": "Отменён",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} не принимает вход с сервера. Откройте этот чат в приложении OpenBot для компьютера и войдите там. Затем {name} продолжит работу.",
   "prompt.browser.signInBlocked.cancelledBody": "Вход отменён.",
-  "prompt.browser.signInBlocked.waiting": "Ожидание входа",
   "prompt.browser.signInBlocked.waitingButton": "Ожидание входа…",
   "prompt.browser.signInBlocked.page": "{host} на {server}",
   "prompt.inputRequiredAnnouncement": "Нужен ввод. {question}",
