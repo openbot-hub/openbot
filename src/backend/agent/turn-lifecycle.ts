@@ -1353,11 +1353,12 @@ export class TurnLifecycle {
     deliveries: readonly DeliveryContext[],
     reportBriefTurn?: (reportMessageId: string) => string | null,
   ): DeliveryContext | null {
-    const origins = deliveries.map(({ delivery }) =>
-      delivery.sender.kind === "agent" && (delivery.sender.agentId !== agentId || reportBriefTurn !== undefined)
-        ? this.#mailbox.userRequestOfReply(agentId, delivery.messageId, reportBriefTurn)
-        : null,
-    );
+    const origins = deliveries.map(({ delivery }) => {
+      if (delivery.sender.kind !== "agent") return null;
+      if (delivery.sender.agentId !== agentId)
+        return this.#mailbox.userRequestOfReply(agentId, delivery.messageId, reportBriefTurn);
+      return reportBriefTurn ? this.#mailbox.userRequestOfReport(agentId, delivery.messageId, reportBriefTurn) : null;
+    });
     const first = origins[0] ?? null;
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
   }

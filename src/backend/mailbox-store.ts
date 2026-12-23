@@ -3048,6 +3048,23 @@ export class MailboxStore {
     return this.userRequestsOfReply(agentId, messageId, reportBriefTurn)[0] ?? null;
   }
 
+  userRequestOfReport(
+    agentId: string,
+    reportMessageId: string,
+    reportBriefTurn: (reportMessageId: string) => string | null,
+  ): DeliveryContext | null {
+    const request = this.userRequestOfReply(agentId, reportMessageId, reportBriefTurn);
+    if (!request) return null;
+    const requestId = request.delivery.id;
+    const stopped = this.#deliveriesFor(agentId).some(
+      (delivery) =>
+        delivery.status === "interrupted" &&
+        (delivery.id === requestId ||
+          this.userRequestOfReply(agentId, delivery.messageId, reportBriefTurn)?.delivery.id === requestId),
+    );
+    return stopped ? null : request;
+  }
+
   userRequestsOfReply(
     agentId: string,
     messageId: string,
@@ -3060,26 +3077,17 @@ export class MailboxStore {
       const request = this.#answeredRequestOf(agentId, message);
       return (request && this.#sourceTurnIds().get(request.id)) ?? null;
     };
-    const first = this.#messageById(messageId);
-    const startsAtReport = first !== undefined && !isAnswer(first);
     const seen = new Set<string>();
     let turnId = turnBehind(messageId);
     while (turnId && !seen.has(turnId)) {
       const current = turnId;
       seen.add(current);
-      const deliveries = this.#deliveriesFor(agentId);
-      const started = deliveries.filter(
+      const started = this.#deliveriesFor(agentId).filter(
         (delivery) =>
           delivery.turnId === current ||
           delivery.planContinuation?.turnIds.includes(current) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
       );
-      const stopped = deliveries.some(
-        (delivery) =>
-          delivery.status === "interrupted" &&
-          (started.includes(delivery) || turnBehind(delivery.messageId) === current),
-      );
-      if (startsAtReport && stopped) return [];
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));

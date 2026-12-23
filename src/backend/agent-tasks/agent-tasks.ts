@@ -1251,7 +1251,7 @@ export class AgentTasks implements TaskLanes {
     direct: boolean,
   ): Effect.fn.Return<void> {
     const task = this.#store.task(ended.taskId) ?? ended;
-    const briefTurn = this.#briefTurnOfReport(task, event);
+    const briefTurn = this.#briefTurnOfReport(task);
     const resultsShown =
       event.status === "completed" &&
       (yield* this.#showTaskResults(task, event.turnId).pipe(
@@ -1372,11 +1372,11 @@ export class AgentTasks implements TaskLanes {
     if (this.#briefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#briefTurns.delete(oldest);
   }
 
-  #briefTurnOfReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): string | null {
+  #briefTurnOfReport(task: AgentThreadRecord): string | null {
     const brief = this.#briefTurns.get(task.taskId);
     return !brief ||
       brief.laneTaskId !== null ||
-      this.#userStops.get(task.taskId) === event.turnId ||
+      [...this.#userStops.keys()].some((taskId) => this.#briefTurns.get(taskId)?.turnId === brief.turnId) ||
       this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
       ? null
       : brief.turnId;
