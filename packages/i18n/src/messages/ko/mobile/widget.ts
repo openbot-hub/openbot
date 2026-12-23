@@ -56,6 +56,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "위젯 삭제됨",
   "mobile.widget.custom.goneDetail": "이 위젯을 편집해 다른 위젯을 고르거나 에이전트에게 새 위젯을 요청하세요.",
   "mobile.widget.custom.newest": "최신 위젯",
+  "mobile.widget.custom.choose": "위젯 고르기",
   "mobile.widget.custom.settings.title": "위젯",
   "mobile.widget.custom.settings.detailTitle": "위젯",
   "mobile.widget.custom.settings.emptyTitle": "아직 위젯 없음",
@@ -84,12 +85,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "채팅 열기",
   "mobile.widget.custom.settings.androidUse": "Android 위젯에 표시",
   "mobile.widget.custom.settings.androidFooter":
-    "홈 화면의 사용자 위젯에 이 위젯이 표시돼요. 고르지 않으면 최신 위젯이 표시돼요.",
+    "이 선택은 홈 화면의 사용자 위젯 중 따로 고르지 않은 위젯에 적용돼요. 고르지 않으면 최신 위젯이 표시돼요.",
   "mobile.widget.custom.settings.howTitle": "추가 방법",
   "mobile.widget.custom.settings.howIos":
     "홈 화면을 길게 누르고 편집, 위젯 추가를 차례로 탭하세요. OpenBot을 찾아 “{widget}” 항목을 추가하세요. 그다음 위젯을 길게 누르고 위젯 편집을 탭해 이 위젯을 고르세요.",
   "mobile.widget.custom.settings.howAndroid":
-    "홈 화면을 길게 누르고 위젯을 탭하세요. OpenBot을 찾아 Custom widget을 홈 화면으로 끌어 놓으세요. 이 위젯을 표시하려면 위에서 Android 위젯에 표시를 고르세요.",
+    "홈 화면을 길게 누르고 위젯을 탭하세요. OpenBot을 찾아 Custom widget을 홈 화면으로 끌어 놓고 이 위젯을 고르세요. Android 12 이상에서 나중에 바꾸려면 위젯을 길게 누르고 설정을 여세요.",
   "mobile.widget.custom.refresh.title": "업데이트",
   "mobile.widget.custom.refresh.auto": "자동으로 업데이트",
   "mobile.widget.custom.refresh.interval": "업데이트",

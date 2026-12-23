@@ -57,6 +57,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "Widget eliminado",
   "mobile.widget.custom.goneDetail": "Edita este widget para elegir otro, o pide a un agente que cree uno nuevo.",
   "mobile.widget.custom.newest": "Widget más reciente",
+  "mobile.widget.custom.choose": "Elige un widget",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Aún no hay widgets",
@@ -87,12 +88,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Abrir chat",
   "mobile.widget.custom.settings.androidUse": "Mostrar en el widget de Android",
   "mobile.widget.custom.settings.androidFooter":
-    "El widget personalizado de tu pantalla de inicio muestra este widget. Si no eliges ninguno, muestra el más reciente.",
+    "Esta elección es para los widgets personalizados de tu pantalla de inicio que no tienen una propia. Si no eliges ninguno, muestran el más reciente.",
   "mobile.widget.custom.settings.howTitle": "Cómo añadirlo",
   "mobile.widget.custom.settings.howIos":
     "Mantén pulsada la pantalla de inicio, toca Editar y luego Añadir widget. Busca OpenBot y añade “{widget}”. Después mantén pulsado el widget, toca Editar widget y elige este widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Mantén pulsada la pantalla de inicio y toca Widgets. Busca OpenBot y arrastra Custom widget a la pantalla de inicio. Para mostrar este widget, elige arriba Mostrar en el widget de Android.",
+    "Mantén pulsada la pantalla de inicio y toca Widgets. Busca OpenBot, arrastra Custom widget a la pantalla de inicio y elige este widget. Para cambiarlo después en Android 12 o posterior, mantén pulsado el widget y abre sus ajustes.",
   "mobile.widget.custom.refresh.title": "Actualizaciones",
   "mobile.widget.custom.refresh.auto": "Actualizar automáticamente",
   "mobile.widget.custom.refresh.interval": "Actualizar",

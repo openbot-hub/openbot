@@ -1666,10 +1666,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       openingChat = false,
     ) => {
       const generation = loadGeneration.current;
+      const readLive = async () => (serverId ? syncCollections.conversationLogs.read(serverId, agentId) : null);
       const page = await conversationStore.loadLatest(
         agentId,
         async () =>
-          (serverId ? await syncCollections.conversationLogs.read(serverId, agentId) : null) ??
+          (await readLive()) ??
           request(
             "GET",
             feedbackChatPath(
@@ -1685,6 +1686,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         () => generation === loadGeneration.current && Boolean(serverId) && !removedServers.current.has(serverId ?? ""),
         refresh,
         attach,
+        readLive,
       );
       refreshUnsettledRows(agentId, serverId);
       if (serverId && generation === loadGeneration.current) persistServer(serverId);
@@ -1787,7 +1789,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const path = TEAM_API_ROUTES.agent.conversationPage(id);
         const limit = visible ? latestPageSize(id) : READ_LATEST_PAGE_SIZE;
         const fetchPage = () => client.request("GET", `${path}?limit=${limit}`, decodeConversationPage);
-        return conversationStore.loadLatest(id, fetchPage, context.isCurrent, visible).catch(() => null);
+        const readLive = () => syncCollections.conversationLogs.read(serverId, id);
+        return conversationStore
+          .loadLatest(id, fetchPage, context.isCurrent, visible, false, readLive)
+          .catch(() => null);
       };
 
       async function prefetch() {
@@ -1830,7 +1835,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       trackUntilSettled(serverLoads.current, refresh());
     },
-    [channelStore, conversationStore, persistServer, latestPageSize],
+    [channelStore, conversationStore, persistServer, latestPageSize, syncCollections],
   );
 
   const loadServer = useCallback(
@@ -2577,7 +2582,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         void queryClient.cancelQueries({ queryKey }).then(() => queryClient.setQueryData(queryKey, snapshot));
       },
       conversationLog: (serverId, agentId) => {
-        if (kept(serverId) && conversationStore.get(agentId) && conversationStore.invalidate(agentId))
+        if (kept(serverId) && conversationStore.acceptsLiveChange(agentId))
           void loadConversation(agentId, serverId, true).catch(() => undefined);
       },
     };

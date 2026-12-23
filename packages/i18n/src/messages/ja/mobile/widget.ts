@@ -58,6 +58,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "このウィジェットを編集して別のものを選ぶか、エージェントに新しく作るよう頼んでください。",
   "mobile.widget.custom.newest": "最新のウィジェット",
+  "mobile.widget.custom.choose": "ウィジェットを選択",
   "mobile.widget.custom.settings.title": "ウィジェット",
   "mobile.widget.custom.settings.detailTitle": "ウィジェット",
   "mobile.widget.custom.settings.emptyTitle": "まだウィジェットがありません",
@@ -88,12 +89,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "チャットを開く",
   "mobile.widget.custom.settings.androidUse": "Android ウィジェットに表示",
   "mobile.widget.custom.settings.androidFooter":
-    "ホーム画面のカスタムウィジェットにこのウィジェットが表示されます。選ばない場合は最新のウィジェットが表示されます。",
+    "この設定は、ホーム画面のカスタムウィジェットのうち、個別に選んでいないものに使われます。選ばない場合は最新のウィジェットが表示されます。",
   "mobile.widget.custom.settings.howTitle": "追加する方法",
   "mobile.widget.custom.settings.howIos":
     "ホーム画面を長押しして「編集」、「ウィジェットを追加」の順にタップします。OpenBot を探して「{widget}」を追加します。次にウィジェットを長押しして「ウィジェットを編集」をタップし、このウィジェットを選びます。",
   "mobile.widget.custom.settings.howAndroid":
-    "ホーム画面を長押しして「ウィジェット」をタップします。OpenBot を探して「Custom widget」をホーム画面にドラッグします。このウィジェットを表示するには、上の「Android ウィジェットに表示」を選びます。",
+    "ホーム画面を長押しして「ウィジェット」をタップします。OpenBot を探して「Custom widget」をホーム画面にドラッグし、このウィジェットを選びます。Android 12 以降で後から変更するには、ウィジェットを長押しして設定を開きます。",
   "mobile.widget.custom.refresh.title": "アップデート",
   "mobile.widget.custom.refresh.auto": "自動で更新",
   "mobile.widget.custom.refresh.interval": "更新",

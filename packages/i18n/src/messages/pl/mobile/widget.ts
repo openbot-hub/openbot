@@ -56,6 +56,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "Widżet usunięty",
   "mobile.widget.custom.goneDetail": "Edytuj ten widżet, aby wybrać inny, albo poproś agenta o nowy.",
   "mobile.widget.custom.newest": "Najnowszy widżet",
+  "mobile.widget.custom.choose": "Wybierz widżet",
   "mobile.widget.custom.settings.title": "Widżety",
   "mobile.widget.custom.settings.detailTitle": "Widżet",
   "mobile.widget.custom.settings.emptyTitle": "Brak widżetów",
@@ -86,12 +87,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Otwórz czat",
   "mobile.widget.custom.settings.androidUse": "Pokaż w widżecie Androida",
   "mobile.widget.custom.settings.androidFooter":
-    "Własny widżet na ekranie początkowym pokazuje ten widżet. Jeśli nie wybierzesz żadnego, pokaże najnowszy.",
+    "Ten wybór dotyczy własnych widżetów na ekranie głównym, które nie mają osobnego wyboru. Jeśli nie wybierzesz żadnego, pokażą najnowszy.",
   "mobile.widget.custom.settings.howTitle": "Jak dodać",
   "mobile.widget.custom.settings.howIos":
     "Przytrzymaj ekran początkowy, stuknij Edytuj, a potem Dodaj widżet. Znajdź OpenBot i dodaj „{widget}”. Następnie przytrzymaj widżet, stuknij Edytuj widżet i wybierz ten widżet.",
   "mobile.widget.custom.settings.howAndroid":
-    "Przytrzymaj ekran główny i stuknij Widżety. Znajdź OpenBot i przeciągnij Custom widget na ekran główny. Aby pokazać ten widżet, wybierz powyżej Pokaż w widżecie Androida.",
+    "Przytrzymaj ekran główny i stuknij Widżety. Znajdź OpenBot, przeciągnij Custom widget na ekran główny i wybierz ten widżet. Aby zmienić go później na Androidzie 12 lub nowszym, przytrzymaj widżet i otwórz jego ustawienia.",
   "mobile.widget.custom.refresh.title": "Aktualizacje",
   "mobile.widget.custom.refresh.auto": "Aktualizuj automatycznie",
   "mobile.widget.custom.refresh.interval": "Aktualizuj",

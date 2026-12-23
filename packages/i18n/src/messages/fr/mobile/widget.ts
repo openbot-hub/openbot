@@ -58,6 +58,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "Modifiez ce widget pour en choisir un autre, ou demandez à un agent d’en créer un nouveau.",
   "mobile.widget.custom.newest": "Widget le plus récent",
+  "mobile.widget.custom.choose": "Choisir un widget",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Aucun widget pour l’instant",
@@ -88,12 +89,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Ouvrir la discussion",
   "mobile.widget.custom.settings.androidUse": "Afficher dans le widget Android",
   "mobile.widget.custom.settings.androidFooter":
-    "Le widget personnalisé de votre écran d’accueil affiche ce widget. Si vous n’en choisissez aucun, il affiche le plus récent.",
+    "Ce choix concerne les widgets personnalisés de votre écran d’accueil qui n’ont pas leur propre choix. Si vous n’en choisissez aucun, ils affichent le plus récent.",
   "mobile.widget.custom.settings.howTitle": "Comment l’ajouter",
   "mobile.widget.custom.settings.howIos":
     "Maintenez le doigt sur l’écran d’accueil, touchez Modifier, puis Ajouter un widget. Trouvez OpenBot et ajoutez « {widget} ». Maintenez ensuite le doigt sur le widget, touchez Modifier le widget et choisissez ce widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot et faites glisser Custom widget sur l’écran d’accueil. Pour afficher ce widget, choisissez Afficher dans le widget Android ci-dessus.",
+    "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot, faites glisser Custom widget sur l’écran d’accueil et choisissez ce widget. Pour le changer plus tard sous Android 12 ou version ultérieure, maintenez le doigt sur le widget et ouvrez ses paramètres.",
   "mobile.widget.custom.refresh.title": "Mises à jour",
   "mobile.widget.custom.refresh.auto": "Mettre à jour automatiquement",
   "mobile.widget.custom.refresh.interval": "Mettre à jour",

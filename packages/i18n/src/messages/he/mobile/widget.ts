@@ -55,6 +55,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "הווידג׳ט הוסר",
   "mobile.widget.custom.goneDetail": "אפשר לערוך את הווידג׳ט כדי לבחור אחר, או לבקש מסוכן ליצור חדש.",
   "mobile.widget.custom.newest": "הווידג׳ט החדש ביותר",
+  "mobile.widget.custom.choose": "בחירת ווידג׳ט",
   "mobile.widget.custom.settings.title": "ווידג׳טים",
   "mobile.widget.custom.settings.detailTitle": "ווידג׳ט",
   "mobile.widget.custom.settings.emptyTitle": "אין עדיין ווידג׳טים",
@@ -83,12 +84,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "פתיחת הצ׳אט",
   "mobile.widget.custom.settings.androidUse": "הצגה בווידג׳ט Android",
   "mobile.widget.custom.settings.androidFooter":
-    "הווידג׳ט המותאם במסך הבית מציג את הווידג׳ט הזה. אם לא בוחרים, מוצג הווידג׳ט החדש ביותר.",
+    "הבחירה הזו חלה על ווידג׳טים מותאמים במסך הבית שאין להם בחירה משלהם. אם לא בוחרים, מוצג בהם הווידג׳ט החדש ביותר.",
   "mobile.widget.custom.settings.howTitle": "איך להוסיף",
   "mobile.widget.custom.settings.howIos":
     "יש ללחוץ לחיצה ארוכה על מסך הבית, להקיש על ״עריכה״ ואז על ״הוספת וידג׳ט״. יש למצוא את OpenBot ולהוסיף ״{widget}״. אחר כך יש ללחוץ לחיצה ארוכה על הווידג׳ט, להקיש על ״עריכת וידג׳ט״ ולבחור את הווידג׳ט הזה.",
   "mobile.widget.custom.settings.howAndroid":
-    "יש ללחוץ לחיצה ארוכה על מסך הבית ולהקיש על ״ווידג׳טים״. יש למצוא את OpenBot ולגרור את ״Custom widget״ למסך הבית. כדי להציג את הווידג׳ט הזה, יש לבחור למעלה ״הצגה בווידג׳ט Android״.",
+    "יש ללחוץ לחיצה ארוכה על מסך הבית ולהקיש על ״ווידג׳טים״. יש למצוא את OpenBot, לגרור את ״Custom widget״ למסך הבית ולבחור את הווידג׳ט הזה. כדי לשנות אותו אחר כך ב-Android 12 ואילך, יש ללחוץ לחיצה ארוכה על הווידג׳ט ולפתוח את ההגדרות שלו.",
   "mobile.widget.custom.refresh.title": "עדכונים",
   "mobile.widget.custom.refresh.auto": "עדכון אוטומטי",
   "mobile.widget.custom.refresh.interval": "עדכון",

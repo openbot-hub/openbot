@@ -17,7 +17,12 @@ import type { DesignArt, DesignAxis, DesignNode, DesignPaint, DesignStack } from
 import type { CustomWidgetProps } from "./model/custom-widget-props";
 import { WIDGET_NAMES } from "./widget-kit.types";
 
-function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnvironment): ReactElement {
+type CustomWidgetChoice = { widget?: string };
+
+function customWidgetLayout(
+  props: CustomWidgetProps,
+  environment: WidgetEnvironment<CustomWidgetChoice>,
+): ReactElement {
   "widget";
   const dark = environment.colorScheme === "dark";
   const widthDp = environment.widgetSize?.width ?? 130;
@@ -79,7 +84,10 @@ function customWidgetLayout(props: CustomWidgetProps, environment: WidgetEnviron
   if (!props?.kind) return root("openbot://widget", neutral, [], []);
   if (props.notice) return notice(props.homeUrl, props.notice.title, props.notice.detail);
   if (props.preview) return root(props.homeUrl, dark ? "#3C364E" : "#EAE6F7", [], []);
-  const card = props.widgets.find((widget) => widget.key === props.chosen);
+  const choice = environment.configuration?.widget;
+  const own = choice === "newest" ? props.newest : choice;
+  const card =
+    props.widgets.find((widget) => widget.key === own) ?? props.widgets.find((widget) => widget.key === props.chosen);
   if (!card) return notice(props.settingsUrl, props.empty.title, props.empty.detail);
 
   if (card.design) {
@@ -620,7 +628,7 @@ const PREVIEW_PROPS: CustomWidgetProps = {
   widgets: [],
 };
 
-export const customWidget = createWidget<CustomWidgetProps>(
+export const customWidget = createWidget<CustomWidgetProps, CustomWidgetChoice>(
   WIDGET_NAMES.customWidget,
   customWidgetLayout,
   PREVIEW_PROPS,

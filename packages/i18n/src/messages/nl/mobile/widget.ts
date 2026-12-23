@@ -58,6 +58,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "Wijzig deze widget om een andere te kiezen, of vraag een agent om een nieuwe te maken.",
   "mobile.widget.custom.newest": "Nieuwste widget",
+  "mobile.widget.custom.choose": "Kies een widget",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Nog geen widgets",
@@ -88,12 +89,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Chat openen",
   "mobile.widget.custom.settings.androidUse": "Tonen in de Android-widget",
   "mobile.widget.custom.settings.androidFooter":
-    "De eigen widget op je beginscherm toont deze widget. Kies je er geen, dan toont hij de nieuwste widget.",
+    "Deze keuze geldt voor eigen widgets op je startscherm die geen eigen keuze hebben. Kies je er geen, dan tonen ze de nieuwste widget.",
   "mobile.widget.custom.settings.howTitle": "Zo voeg je hem toe",
   "mobile.widget.custom.settings.howIos":
     "Houd het beginscherm ingedrukt, tik op Wijzig en daarna op Voeg widget toe. Zoek OpenBot en voeg ‘{widget}’ toe. Houd daarna de widget ingedrukt, tik op Wijzig widget en kies deze widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Houd het startscherm ingedrukt en tik op Widgets. Zoek OpenBot en sleep Custom widget naar het startscherm. Kies hierboven Tonen in de Android-widget om deze widget te tonen.",
+    "Houd het startscherm ingedrukt en tik op Widgets. Zoek OpenBot, sleep Custom widget naar het startscherm en kies deze widget. Wil je dit later wijzigen op Android 12 of nieuwer, houd dan de widget ingedrukt en open de instellingen ervan.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Automatisch bijwerken",
   "mobile.widget.custom.refresh.interval": "Bijwerken",

@@ -55,6 +55,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "أُزيلت الأداة",
   "mobile.widget.custom.goneDetail": "عدّل هذه الأداة لاختيار أداة أخرى، أو اطلب من وكيل صنع أداة جديدة.",
   "mobile.widget.custom.newest": "أحدث أداة",
+  "mobile.widget.custom.choose": "اختر أداة",
   "mobile.widget.custom.settings.title": "الأدوات",
   "mobile.widget.custom.settings.detailTitle": "الأداة",
   "mobile.widget.custom.settings.emptyTitle": "لا توجد أدوات بعد",
@@ -82,12 +83,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "فتح الدردشة",
   "mobile.widget.custom.settings.androidUse": "عرض في أداة Android",
   "mobile.widget.custom.settings.androidFooter":
-    "تعرض الأداة المخصصة على شاشتك الرئيسية هذه الأداة. إن لم تختر أداة، فإنها تعرض الأحدث.",
+    "ينطبق هذا الاختيار على الأدوات المخصصة على شاشتك الرئيسية التي ليس لها اختيار خاص بها. إن لم تختر أداة، فإنها تعرض الأحدث.",
   "mobile.widget.custom.settings.howTitle": "طريقة الإضافة",
   "mobile.widget.custom.settings.howIos":
     "المس الشاشة الرئيسية مطولًا، واضغط تعديل، ثم إضافة أداة. ابحث عن OpenBot وأضف «{widget}». ثم المس الأداة مطولًا، واضغط تعديل الأداة، واختر هذه الأداة.",
   "mobile.widget.custom.settings.howAndroid":
-    "المس الشاشة الرئيسية مطولًا واضغط الأدوات. ابحث عن OpenBot واسحب «Custom widget» إلى الشاشة الرئيسية. لعرض هذه الأداة، اختر «عرض في أداة Android» في الأعلى.",
+    "المس الشاشة الرئيسية مطولًا واضغط الأدوات. ابحث عن OpenBot واسحب «Custom widget» إلى الشاشة الرئيسية، ثم اختر هذه الأداة. لتغييرها لاحقًا على Android 12 أو أحدث، المس الأداة مطولًا وافتح إعداداتها.",
   "mobile.widget.custom.refresh.title": "التحديثات",
   "mobile.widget.custom.refresh.auto": "التحديث تلقائيًا",
   "mobile.widget.custom.refresh.interval": "تحديث",

@@ -54,6 +54,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "ลบวิดเจ็ตแล้ว",
   "mobile.widget.custom.goneDetail": "แก้ไขวิดเจ็ตนี้เพื่อเลือกวิดเจ็ตอื่น หรือขอให้เอเจนต์สร้างวิดเจ็ตใหม่",
   "mobile.widget.custom.newest": "วิดเจ็ตล่าสุด",
+  "mobile.widget.custom.choose": "เลือกวิดเจ็ต",
   "mobile.widget.custom.settings.title": "วิดเจ็ต",
   "mobile.widget.custom.settings.detailTitle": "วิดเจ็ต",
   "mobile.widget.custom.settings.emptyTitle": "ยังไม่มีวิดเจ็ต",
@@ -80,12 +81,13 @@ export const messages = {
   "mobile.widget.custom.settings.updated": "อัปเดตล่าสุด",
   "mobile.widget.custom.settings.openChat": "เปิดแชท",
   "mobile.widget.custom.settings.androidUse": "แสดงในวิดเจ็ต Android",
-  "mobile.widget.custom.settings.androidFooter": "วิดเจ็ตที่กำหนดเองบนหน้าจอโฮมจะแสดงวิดเจ็ตนี้ ถ้าไม่เลือก จะแสดงวิดเจ็ตล่าสุด",
+  "mobile.widget.custom.settings.androidFooter":
+    "ตัวเลือกนี้ใช้กับวิดเจ็ตที่กำหนดเองบนหน้าจอหลักที่ไม่ได้เลือกไว้เฉพาะ ถ้าไม่เลือก จะแสดงวิดเจ็ตล่าสุด",
   "mobile.widget.custom.settings.howTitle": "วิธีเพิ่ม",
   "mobile.widget.custom.settings.howIos":
     "แตะหน้าจอโฮมค้างไว้ แตะแก้ไข แล้วแตะเพิ่มวิดเจ็ต ค้นหา OpenBot และเพิ่ม “{widget}” จากนั้นแตะวิดเจ็ตค้างไว้ แตะแก้ไขวิดเจ็ต แล้วเลือกวิดเจ็ตนี้",
   "mobile.widget.custom.settings.howAndroid":
-    "แตะหน้าจอหลักค้างไว้แล้วแตะวิดเจ็ต ค้นหา OpenBot แล้วลากCustom widgetไปที่หน้าจอหลัก หากต้องการแสดงวิดเจ็ตนี้ ให้เลือกแสดงในวิดเจ็ต Android ด้านบน",
+    "แตะหน้าจอหลักค้างไว้แล้วแตะวิดเจ็ต ค้นหา OpenBot ลาก Custom widget ไปที่หน้าจอหลัก แล้วเลือกวิดเจ็ตนี้ หากต้องการเปลี่ยนภายหลังใน Android 12 ขึ้นไป ให้แตะวิดเจ็ตค้างไว้แล้วเปิดการตั้งค่าของวิดเจ็ต",
   "mobile.widget.custom.refresh.title": "การอัปเดต",
   "mobile.widget.custom.refresh.auto": "อัปเดตอัตโนมัติ",
   "mobile.widget.custom.refresh.interval": "อัปเดต",

@@ -54,6 +54,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "小组件已移除",
   "mobile.widget.custom.goneDetail": "编辑该小组件以选择另一个，或请助手制作一个新的。",
   "mobile.widget.custom.newest": "最新的小组件",
+  "mobile.widget.custom.choose": "选择小组件",
   "mobile.widget.custom.settings.title": "小组件",
   "mobile.widget.custom.settings.detailTitle": "小组件",
   "mobile.widget.custom.settings.emptyTitle": "还没有小组件",
@@ -81,12 +82,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "打开对话",
   "mobile.widget.custom.settings.androidUse": "在 Android 小组件中显示",
   "mobile.widget.custom.settings.androidFooter":
-    "主屏幕上的自定义小组件会显示该小组件。如果不选择，则显示最新的小组件。",
+    "此选择用于主屏幕上没有单独选择的自定义小组件。如果不选择，则显示最新的小组件。",
   "mobile.widget.custom.settings.howTitle": "添加方法",
   "mobile.widget.custom.settings.howIos":
     "长按主屏幕，轻点“编辑”，再轻点“添加小组件”。找到 OpenBot 并添加“{widget}”。然后长按该小组件，轻点“编辑小组件”并选择该小组件。",
   "mobile.widget.custom.settings.howAndroid":
-    "长按主屏幕并点按“微件”。找到 OpenBot，把“Custom widget”拖到主屏幕。要显示该小组件，请在上方选择“在 Android 小组件中显示”。",
+    "长按主屏幕并点按“微件”。找到 OpenBot，把“Custom widget”拖到主屏幕，然后选择该小组件。在 Android 12 或更高版本上，如需以后更改，请长按该小组件并打开其设置。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自动更新",
   "mobile.widget.custom.refresh.interval": "更新",

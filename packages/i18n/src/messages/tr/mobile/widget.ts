@@ -57,6 +57,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "Başka birini seçmek için bu widget’ı düzenleyin ya da bir ajandan yenisini isteyin.",
   "mobile.widget.custom.newest": "En yeni widget",
+  "mobile.widget.custom.choose": "Widget seçin",
   "mobile.widget.custom.settings.title": "Widget’lar",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Henüz widget yok",
@@ -87,12 +88,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Sohbeti aç",
   "mobile.widget.custom.settings.androidUse": "Android widget’ında göster",
   "mobile.widget.custom.settings.androidFooter":
-    "Ana Ekranınızdaki Özel widget bu widget’ı gösterir. Seçmezseniz en yeni widget’ı gösterir.",
+    "Bu seçim, ana ekranınızda kendi seçimi olmayan özel widget’lar içindir. Seçmezseniz en yeni widget’ı gösterirler.",
   "mobile.widget.custom.settings.howTitle": "Nasıl eklenir",
   "mobile.widget.custom.settings.howIos":
     "Ana Ekran’a dokunup basılı tutun, Düzenle’ye ve ardından Widget Ekle’ye dokunun. OpenBot’u bulun ve “{widget}” öğesini ekleyin. Sonra widget’a dokunup basılı tutun, Widget’ı Düzenle’ye dokunun ve bu widget’ı seçin.",
   "mobile.widget.custom.settings.howAndroid":
-    "Ana ekrana dokunup basılı tutun ve Widget’lar’a dokunun. OpenBot’u bulun ve Custom widget’ı ana ekrana sürükleyin. Bu widget’ı göstermek için yukarıda Android widget’ında göster’i seçin.",
+    "Ana ekrana dokunup basılı tutun ve Widget’lar’a dokunun. OpenBot’u bulun, Custom widget’ı ana ekrana sürükleyin ve bu widget’ı seçin. Android 12 veya sonraki sürümlerde daha sonra değiştirmek için widget’a dokunup basılı tutun ve ayarlarını açın.",
   "mobile.widget.custom.refresh.title": "Güncellemeler",
   "mobile.widget.custom.refresh.auto": "Otomatik güncelle",
   "mobile.widget.custom.refresh.interval": "Güncelle",

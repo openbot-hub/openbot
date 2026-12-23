@@ -42,7 +42,9 @@ import {
   buildCustomWidgetProps,
   type CustomWidgetProps,
   type CustomWidgetServerInput,
+  customWidgetKey,
   customWidgetOptions,
+  NEWEST_CUSTOM_WIDGET,
 } from "./model/custom-widget-props";
 import { widgetRefreshUrl } from "./model/widget-links";
 import type { WidgetKit } from "./widget-kit.types";
@@ -59,7 +61,14 @@ function customWidgetFiles(dir: string): ReadonlySet<string> {
 function sendCustomWidget(kit: WidgetKit, props: CustomWidgetProps, text: MobileText): boolean {
   try {
     kit.updateCustom(props);
-    kit.configureCustom(customWidgetOptions(props, text.t));
+    const empty = props.notice ?? props.empty;
+    kit.configureCustom({
+      title: text.t("mobile.widget.custom.choose"),
+      emptyTitle: empty.title,
+      emptyDetail: empty.detail,
+      done: text.t("common.done"),
+      options: customWidgetOptions(props, text.t),
+    });
     return true;
   } catch (error) {
     supportLog.add("warn", "app", `Custom widget not updated: ${supportLogValue(error)}`);
@@ -72,8 +81,18 @@ function removeCustomWidgetFiles(dir: string): void {
   removeCustomWidgetArt(dir);
 }
 
+function removeCustomChoices(kit: WidgetKit, removed: (choice: string) => boolean): void {
+  try {
+    const values = kit.customChoices().filter(removed);
+    if (values.length > 0) kit.removeCustomChoices(values);
+  } catch (error) {
+    supportLog.add("warn", "app", `Widget choices not removed: ${supportLogValue(error)}`);
+  }
+}
+
 export function resetCustomWidget(kit: WidgetKit): void {
   deleteSavedCustomWidgets(kit.dir);
+  removeCustomChoices(kit, () => true);
   removeCustomWidgetFiles(kit.dir);
   const text = currentText();
   sendCustomWidget(
@@ -164,6 +183,21 @@ export function CustomWidgetSync({
   );
 
   useEffect(() => {
+    if (locked || !serversReady || !savedLoaded) return;
+    const known = new Set(
+      shown.flatMap(({ serverId, widgets }) => widgets.map((widget) => customWidgetKey(serverId, widget.id))),
+    );
+    const pending = servers.filter((server) => !shown.some(({ serverId }) => serverId === server.id));
+    removeCustomChoices(
+      kit,
+      (choice) =>
+        choice !== NEWEST_CUSTOM_WIDGET &&
+        !known.has(choice) &&
+        !pending.some((server) => choice.startsWith(customWidgetKey(server.id, ""))),
+    );
+  }, [kit, locked, savedLoaded, servers, serversReady, shown]);
+
+  useEffect(() => {
     if (locked || !savedLoaded) return;
     let stopped = false;
     const tasks = shown.flatMap(({ serverId, widgets }) =>
@@ -217,7 +251,6 @@ export function CustomWidgetSync({
       requests: new Map<string, CustomWidgetArtSpec>(),
       used: new Set<string>(),
     };
-    const android = Platform.OS === "android";
     const now = Date.now();
     const inputs: CustomWidgetServerInput[] = shown.map(({ serverId, serverName, widgets }) => ({
       serverId,
@@ -232,8 +265,8 @@ export function CustomWidgetSync({
       now,
       text,
       dir: kit.dir,
-      design: (serverId, widget, chosen) =>
-        widget.body.layout !== "design" || (android && !chosen)
+      design: (serverId, widget) =>
+        widget.body.layout !== "design"
           ? null
           : resolveCustomWidgetDesign({
               design: widget.body.design,

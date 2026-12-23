@@ -54,6 +54,7 @@ export const messages = defineMessages("mobile.widget", {
   "mobile.widget.custom.goneTitle": "Widget removed",
   "mobile.widget.custom.goneDetail": "Edit this widget to choose another one, or ask an agent to make a new one.",
   "mobile.widget.custom.newest": "Newest widget",
+  "mobile.widget.custom.choose": "Choose a widget",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "No widgets yet",
@@ -84,12 +85,12 @@ export const messages = defineMessages("mobile.widget", {
   "mobile.widget.custom.settings.openChat": "Open chat",
   "mobile.widget.custom.settings.androidUse": "Show on the Android widget",
   "mobile.widget.custom.settings.androidFooter":
-    "The Custom widget on your Home Screen shows this widget. If you do not choose one, it shows the newest widget.",
+    "This choice is for Custom widgets on your Home Screen that have no choice of their own. If you do not choose one, they show the newest widget.",
   "mobile.widget.custom.settings.howTitle": "How to add",
   "mobile.widget.custom.settings.howIos":
     "Touch and hold the Home Screen, tap Edit, then Add Widget. Find OpenBot and add {widget}. Then touch and hold the widget, tap Edit Widget and choose this widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Touch and hold the Home Screen and tap Widgets. Find OpenBot and drag Custom widget to the Home Screen. To show this widget, choose Show on the Android widget above.",
+    "Touch and hold the Home Screen and tap Widgets. Find OpenBot, drag Custom widget to the Home Screen and choose this widget. To change it later on Android 12 or later, touch and hold the widget and open its settings.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Update automatically",
   "mobile.widget.custom.refresh.interval": "Update",

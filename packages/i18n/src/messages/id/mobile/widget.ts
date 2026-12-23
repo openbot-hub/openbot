@@ -57,6 +57,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "Widget dihapus",
   "mobile.widget.custom.goneDetail": "Edit widget ini untuk memilih widget lain atau minta agen membuat yang baru.",
   "mobile.widget.custom.newest": "Widget terbaru",
+  "mobile.widget.custom.choose": "Pilih widget",
   "mobile.widget.custom.settings.title": "Widget",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Belum ada widget",
@@ -87,12 +88,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Buka obrolan",
   "mobile.widget.custom.settings.androidUse": "Tampilkan di widget Android",
   "mobile.widget.custom.settings.androidFooter":
-    "Widget khusus di Layar Utama menampilkan widget ini. Jika Anda tidak memilih, widget terbaru akan ditampilkan.",
+    "Pilihan ini untuk Widget khusus di Layar Utama yang tidak memiliki pilihan sendiri. Jika Anda tidak memilih, widget terbaru akan ditampilkan.",
   "mobile.widget.custom.settings.howTitle": "Cara menambahkan",
   "mobile.widget.custom.settings.howIos":
     "Sentuh dan tahan Layar Utama, ketuk Edit, lalu Tambah Widget. Cari OpenBot dan tambahkan “{widget}”. Lalu sentuh dan tahan widget, ketuk Edit Widget, dan pilih widget ini.",
   "mobile.widget.custom.settings.howAndroid":
-    "Sentuh dan tahan Layar Utama, lalu ketuk Widget. Cari OpenBot dan seret Widget khusus ke Layar Utama. Untuk menampilkan widget ini, pilih Tampilkan di widget Android di atas.",
+    "Sentuh dan tahan Layar Utama, lalu ketuk Widget. Cari OpenBot, seret Custom widget ke Layar Utama, lalu pilih widget ini. Untuk mengubahnya nanti di Android 12 atau lebih baru, sentuh dan tahan widget, lalu buka setelannya.",
   "mobile.widget.custom.refresh.title": "Pembaruan",
   "mobile.widget.custom.refresh.auto": "Perbarui otomatis",
   "mobile.widget.custom.refresh.interval": "Perbarui",

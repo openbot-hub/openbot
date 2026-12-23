@@ -58,6 +58,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "Bearbeite dieses Widget, um ein anderes zu wählen, oder bitte einen Agent um ein neues.",
   "mobile.widget.custom.newest": "Neuestes Widget",
+  "mobile.widget.custom.choose": "Widget wählen",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Noch keine Widgets",
@@ -88,12 +89,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Chat öffnen",
   "mobile.widget.custom.settings.androidUse": "Im Android-Widget zeigen",
   "mobile.widget.custom.settings.androidFooter":
-    "Das eigene Widget auf deinem Home-Bildschirm zeigt dieses Widget. Wählst du keins, zeigt es das neueste Widget.",
+    "Diese Auswahl gilt für eigene Widgets auf deinem Startbildschirm, für die du nichts ausgewählt hast. Wählst du keins, zeigen sie das neueste Widget.",
   "mobile.widget.custom.settings.howTitle": "So fügst du es hinzu",
   "mobile.widget.custom.settings.howIos":
     "Halte den Home-Bildschirm gedrückt, tippe auf „Bearbeiten“ und dann auf „Widget hinzufügen“. Suche OpenBot und füge „{widget}“ hinzu. Halte dann das Widget gedrückt, tippe auf „Widget bearbeiten“ und wähle dieses Widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Halte den Startbildschirm gedrückt und tippe auf „Widgets“. Suche OpenBot und ziehe „Custom widget“ auf den Startbildschirm. Um dieses Widget zu zeigen, wähle oben „Im Android-Widget zeigen“.",
+    "Halte den Startbildschirm gedrückt und tippe auf „Widgets“. Suche OpenBot, ziehe „Custom widget“ auf den Startbildschirm und wähle dieses Widget. Um es ab Android 12 später zu ändern, halte das Widget gedrückt und öffne seine Einstellungen.",
   "mobile.widget.custom.refresh.title": "Aktualisierungen",
   "mobile.widget.custom.refresh.auto": "Automatisch aktualisieren",
   "mobile.widget.custom.refresh.interval": "Aktualisieren",

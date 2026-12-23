@@ -55,6 +55,7 @@ export const messages = {
   "mobile.widget.custom.goneTitle": "小元件已移除",
   "mobile.widget.custom.goneDetail": "編輯該小元件以選擇另一個，或請助手製作一個新的。",
   "mobile.widget.custom.newest": "最新的小元件",
+  "mobile.widget.custom.choose": "選擇小元件",
   "mobile.widget.custom.settings.title": "小元件",
   "mobile.widget.custom.settings.detailTitle": "小元件",
   "mobile.widget.custom.settings.emptyTitle": "還沒有小元件",
@@ -82,12 +83,12 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "開啟對話",
   "mobile.widget.custom.settings.androidUse": "在 Android 小元件中顯示",
   "mobile.widget.custom.settings.androidFooter":
-    "主螢幕上的自定義小元件會顯示該小元件。如果不選擇，則顯示最新的小元件。",
+    "此選擇用於主螢幕上沒有單獨選擇的自定義小元件。如果不選擇，則顯示最新的小元件。",
   "mobile.widget.custom.settings.howTitle": "新增方法",
   "mobile.widget.custom.settings.howIos":
     "長按主螢幕，輕點「編輯」，再輕點「新增小元件」。找到 OpenBot 並新增「{widget}」。然後長按該小元件，輕點「編輯小元件」並選擇該小元件。",
   "mobile.widget.custom.settings.howAndroid":
-    "長按主螢幕並點按「微件」。找到 OpenBot，把「Custom widget」拖到主螢幕。要顯示該小元件，請在上方選擇「在 Android 小元件中顯示」。",
+    "長按主螢幕並點按「微件」。找到 OpenBot，把「Custom widget」拖到主螢幕，然後選擇該小元件。在 Android 12 或更高版本上，如需以後更改，請長按該小元件並開啟其設定。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自動更新",
   "mobile.widget.custom.refresh.interval": "更新",
