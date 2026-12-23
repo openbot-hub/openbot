@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
@@ -59,7 +59,13 @@ const scriptSchema = z.object({
 
 const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const measurements: Record<string, number | string | boolean> = {};
+const uploads: ServerResponse[] = [];
 const server = createServer((request, response) => {
+  if (request.url === "/upload") {
+    request.resume();
+    uploads.push(response);
+    return;
+  }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   response.end(request.url === "/launch" ? LAUNCH_PAGE : TIMER_PAGE);
 });
@@ -152,8 +158,17 @@ async function main(): Promise<void> {
     await expectAwake(contents, "The shown selected tab was frozen.");
     recordCases("shown-selected-tab-stays-awake");
 
-    phase("hidden-window-freezes-shown-tab");
+    phase("upload-keeps-shown-tab-awake");
+    await contents.executeJavaScript(
+      `void fetch("/upload", { method: "POST", body: new Blob(["part"]) }).catch(() => undefined)`,
+    );
     fixtureWindow.hide();
+    await expectAwake(contents, "The shown tab was frozen while its page sent a file.");
+    assert.equal(uploads.length, 1, "The fixture did not get the upload.");
+    recordCases("upload-keeps-shown-tab-awake");
+    for (const upload of uploads) upload.end();
+
+    phase("hidden-window-freezes-shown-tab");
     measurements.hiddenWindowFreezeObservedMs = await waitForStill(
       contents,
       "The shown tab was not frozen while the window was hidden.",

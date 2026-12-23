@@ -1080,8 +1080,8 @@ export class BrowserHost {
       }
       if (this.#tabBusy(tab)) continue;
       const shown = this.#viewShown(tab.view);
-      if (shown && tab.contents.isCurrentlyAudible()) continue;
       if (shown) tab.unseenSince ??= now;
+      if (shown && this.#pageRequests.sendsData(tab.contents.id, now - this.#idleTabFreezeMs)) continue;
       this.#throttle(tab);
       const idleSince = shown ? (tab.unseenSince ?? now) : tab.lastUsedAt;
       if (this.#mayFreeze(tab) && now - idleSince >= this.#idleTabFreezeMs) this.#freeze(tab);
@@ -1102,6 +1102,7 @@ export class BrowserHost {
           tab.closing ||
           tab.contents.isDestroyed() ||
           tab.contents.isLoading() ||
+          this.#pageRequests.sendsData(tab.contents.id, now - this.#turnEndTabFreezeMs) ||
           this.#viewShown(tab.view) ||
           this.#tabBusy(tab) ||
           tab.activeToolTurns?.size ||
