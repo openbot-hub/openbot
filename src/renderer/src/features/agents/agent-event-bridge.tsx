@@ -94,7 +94,7 @@ const agentBackdropPage = {
 export function AgentEventBridge() {
   const channels = useChannels();
   const platform = usePlatform();
-  const { activeServer, activeServerId } = useServers();
+  const { activeServer, activeServerId, hostStatus } = useServers();
   const { setSkillsMarketplaceOpen } = useSettings();
   const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, centralAuth } = useAuth();
   const { readerMemberId } = usePresence();
@@ -102,6 +102,7 @@ export function AgentEventBridge() {
     const state = centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
+      formerMemberIds: hostStatus().formerMemberIds,
       accountUserId: state.status === "signed_in" ? state.user.id : null,
       onOwnComputer: activeServer()?.kind === "local",
     });

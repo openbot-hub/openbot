@@ -50,11 +50,12 @@ export function dockMessage(message: AgentMessage): AgentDockMessage {
 export function useDockReader() {
   const { readerMemberId } = usePresence();
   const auth = useAuth();
-  const { activeServer } = useServers();
+  const { activeServer, hostStatus } = useServers();
   const isOwnSender = (senderId: string) => {
     const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
+      formerMemberIds: hostStatus().formerMemberIds,
       accountUserId: state.status === "signed_in" ? state.user.id : null,
       onOwnComputer: activeServer()?.kind === "local",
     });

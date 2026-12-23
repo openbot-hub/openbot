@@ -400,14 +400,18 @@ export class FollowUps implements RoutineDueSource {
 
   #senders(memberId: string): string[] {
     const accountId = this.options.sources?.memberAccountId?.(memberId);
-    return accountId ? [memberId, `local-user:${accountId}`] : [memberId];
+    const formerIds = this.options.sources?.memberFormerIds?.(memberId) ?? [];
+    return [memberId, ...formerIds, ...(accountId ? [`local-user:${accountId}`] : [])];
   }
 
   #stored(memberId: string): FollowUpState | null {
     const state = this.#store.read(memberId);
     if (state) return state;
-    const [, localId] = this.#senders(memberId);
-    return localId ? this.#store.adoptLocal(localId, memberId) : null;
+    for (const earlierId of this.#senders(memberId).slice(1)) {
+      const adopted = this.#store.adoptLocal(earlierId, memberId);
+      if (adopted) return adopted;
+    }
+    return null;
   }
 
   #messages(memberId: string, agentId: string, ids: readonly string[]) {
@@ -1152,6 +1156,13 @@ export class FollowUps implements RoutineDueSource {
     this.#assistance.cancelStale(memberId);
     this.#store.forget(memberId);
     this.#emit(memberId, initialState());
+    this.options.arm();
+  }
+
+  adoptFormerIds(memberId: string): void {
+    this.#background(() => {
+      if (this.#stored(memberId)) this.#emit(memberId, this.#read(memberId));
+    });
     this.options.arm();
   }
 

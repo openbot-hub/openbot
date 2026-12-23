@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { decodeHostKeyHandover, type HostKeyHandover } from "@openbot/contracts/host-key-handover";
 import { decodeRecord, requiredNumber, requiredString } from "@openbot/contracts/ipc-decoding";
+import { isString } from "@openbot/contracts/runtime-values";
 import { verifyEd25519Base64Url } from "@openbot/team-client/ed25519";
 import {
   followHostKeyHandovers,
@@ -36,6 +37,7 @@ interface StepResult {
   completed: HostKeyHandover | null;
   serverName: string;
   ownerId: string;
+  formerOwnerIds: string[];
   memberCount: number;
   inviteCount: number;
   sessionCount: number;
@@ -80,6 +82,7 @@ async function runHost(file: string, step: Step): Promise<void> {
     completed,
     serverName: identity.serverName,
     ownerId: store.getOwnerMemberId() ?? "",
+    formerOwnerIds: store.getMemberFormerIds(store.getOwnerMemberId()),
     memberCount: store.listMembers().length,
     inviteCount: store.listInvites().length,
     sessionCount: store.listSessions().length,
@@ -124,6 +127,7 @@ function decodeStepResult(value: unknown): StepResult {
     completed: record.completed === null ? null : decodeHostKeyHandover(record.completed),
     serverName: requiredString(record, "serverName"),
     ownerId: requiredString(record, "ownerId"),
+    formerOwnerIds: Array.isArray(record.formerOwnerIds) ? record.formerOwnerIds.filter(isString) : [],
     memberCount: requiredNumber(record, "memberCount"),
     inviteCount: requiredNumber(record, "inviteCount"),
     sessionCount: requiredNumber(record, "sessionCount"),
@@ -303,6 +307,7 @@ async function main(): Promise<void> {
     assert.notEqual(split.publicKey, rotated.publicKey, "A new server must get a new key pair.");
     assert.equal(split.serverName, rotated.serverName, "A new server must keep its name.");
     assert.notEqual(split.ownerId, rotated.ownerId, "A new server must give the owner a new member ID.");
+    assert.deepEqual(split.formerOwnerIds, [rotated.ownerId], "The owner must keep the former member ID.");
     assert.equal(split.memberCount, 1, "A new server must keep only the owner.");
     assert.equal(split.inviteCount, 0, "A new server must drop the invitations of the old server.");
     assert.equal(split.sessionCount, 0, "A new server must drop the sessions of the old server.");
@@ -316,6 +321,7 @@ async function main(): Promise<void> {
     assert.equal(reopened.serverId, split.serverId, "A restart must keep the new server ID.");
     assert.equal(reopened.publicKey, split.publicKey, "A restart must keep the new key pair.");
     assert.equal(reopened.ownerId, split.ownerId, "A restart must keep the new owner member ID.");
+    assert.deepEqual(reopened.formerOwnerIds, [rotated.ownerId], "A restart must keep the former member ID.");
     assert.equal(reopened.memberCount, 1);
     checks.newServerSurvivesRestart = true;
 

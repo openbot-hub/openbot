@@ -117,6 +117,7 @@ export function decodeHostStatus(value: unknown): HostStatus {
     remoteDesktopActiveSessions: requiredNumber(status, "remoteDesktopActiveSessions"),
     remoteDesktopMaxSessions: requiredNumber(status, "remoteDesktopMaxSessions"),
     message: nullableString(status, "message"),
+    formerMemberIds: Array.isArray(status.formerMemberIds) ? status.formerMemberIds.filter(isString) : [],
   };
 }
 

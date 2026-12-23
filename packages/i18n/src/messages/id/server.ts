@@ -633,6 +633,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. Kunci sebelumnya dan kunci baru sama-sama menandatangani perubahan ini.",
   "server.settings.hostKeyOwnerOnly": "Hanya pemilik yang dapat mengganti kunci server.",
+  "server.settings.newServerTitle": "Jadikan server baru",
+  "server.settings.newServerDescription":
+    "Gunakan opsi ini jika komputer ini disalin dari komputer lain, misalnya dengan Asisten Migrasi, dan kedua komputer tidak melihat server satu sama lain.",
+  "server.settings.newServerAction": "Buat server baru",
+  "server.settings.newServerConfirmTitle": "Jadikan komputer ini server baru?",
+  "server.settings.newServerConfirmDescription":
+    "Komputer ini mendapat identitas server baru. Agen, obrolan, dan filenya tetap di sini. Server lama tetap di komputer lain beserta anggota, undangan, kredit, dan tautan webhook-nya. Undang orang lagi untuk membagikan server baru ini.",
+  "server.settings.newServerDone": "Komputer ini sekarang menjadi server baru",
   "server.settings.removeTitle": "Cabut pendaftaran server",
   "server.settings.removeDescription":
     "Hapus server ini dari layanan akun untuk semua anggota. Gunakan opsi ini jika komputernya sudah tidak tersedia.",

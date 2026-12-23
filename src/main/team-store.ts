@@ -85,6 +85,7 @@ export class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamSt
 
 interface StoredMember extends TeamMemberSummary {
   accountId?: string;
+  formerIds?: string[];
   passwordSalt?: string;
   passwordHash?: string;
 }
@@ -411,6 +412,10 @@ export class TeamStore {
 
   getMemberAccountId(memberId: string): string | null {
     return this.#state?.members.find((member) => member.id === memberId)?.accountId ?? null;
+  }
+
+  getMemberFormerIds(memberId: string | null): string[] {
+    return [...(this.#state?.members.find((member) => member.id === memberId)?.formerIds ?? [])];
   }
 
   readonly withDefaultServerDeletion = Effect.fn("TeamStore.withDefaultServerDeletion")(
@@ -773,10 +778,12 @@ export class TeamStore {
       state.privateKey = privateKey;
       delete state.pendingKeyRotation;
       owner.id = randomUUID();
+      owner.formerIds = [previousOwnerId, ...(owner.formerIds ?? [])];
       state.members = [owner];
       state.invites = [];
       state.sessions = [];
       this.#remoteSessions.clear();
+      this.#droppedRemoteSessions.clear();
       const attempt = yield* this.#persistStateEffect(state).pipe(Effect.result);
       if (Result.isFailure(attempt)) {
         Object.assign(state, previous);

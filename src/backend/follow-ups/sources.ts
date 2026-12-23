@@ -48,6 +48,7 @@ export interface FollowUpSources {
   active(memberId: string): boolean;
   canStart?(memberId: string): boolean;
   memberAccountId?(memberId: string): string | null;
+  memberFormerIds?(memberId: string): readonly string[];
   canChat(memberId: string, agentId: string): boolean;
   soleViewer?(memberId: string, agentId: string): boolean;
   canUseConnectors(memberId: string): boolean;

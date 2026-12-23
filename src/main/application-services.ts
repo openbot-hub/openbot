@@ -3099,6 +3099,7 @@ export async function createApplicationServices({
       owner: (memberId) =>
         teamStore.configured ? memberId === teamStore.getOwnerMemberId() : memberId === host.channelActor().id,
       memberAccountId: (memberId) => teamStore.getMemberAccountId(memberId),
+      memberFormerIds: (memberId) => teamStore.getMemberFormerIds(memberId),
       active: (memberId) => {
         if (memberId === host.channelActor().id) return true;
         const member = teamStore.configured ? teamStore.getMember(memberId) : null;

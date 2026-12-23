@@ -175,6 +175,7 @@ export interface HostStatus {
   remoteDesktopActiveSessions: number;
   remoteDesktopMaxSessions: number;
   message: string | null;
+  formerMemberIds?: string[];
 }
 
 export interface ConfigureHostInput {

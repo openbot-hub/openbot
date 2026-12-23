@@ -595,7 +595,9 @@ export function agentIpcHandlers({
         local: () =>
           runCauseEffect(
             service.getServerRecap(recapTimeZone(), {
-              memberIds: [...new Set([host.channelActor().id, SIGNED_OUT_CHANNEL_MEMBER_ID])],
+              memberIds: [
+                ...new Set([host.channelActor().id, ...host.formerMemberIds(), SIGNED_OUT_CHANNEL_MEMBER_ID]),
+              ],
               unsigned: true,
             }),
           ),

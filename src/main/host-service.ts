@@ -748,6 +748,7 @@ export class HostService extends EventEmitter<HostEvents> {
       remoteDesktopUnattended: capabilities.unattended,
       remoteDesktopActiveSessions: capabilities.activeSessions,
       remoteDesktopMaxSessions: capabilities.maxSessions,
+      formerMemberIds: this.formerMemberIds(),
     };
   }
 
@@ -1063,6 +1064,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const identity = created.success;
       this.#options.agents.adoptConversationReads(identity.previousOwnerId, identity.ownerId);
       this.#options.channels?.store.adoptReads(identity.previousOwnerId, identity.ownerId);
+      this.#options.agents.followUps?.adoptFormerIds(identity.ownerId);
       this.#publishActiveHost(previousServerId);
       this.#options.onKeyRotated?.();
       if (identity.enabledOnLaunch) {
@@ -2369,6 +2371,7 @@ export class HostService extends EventEmitter<HostEvents> {
 
   channelPersonIsRemote(personId: string): boolean {
     if (personId === SIGNED_OUT_CHANNEL_MEMBER_ID || personId === this.#findCurrentMemberId()) return false;
+    if (this.formerMemberIds().includes(personId)) return false;
     if (this.#options.passwordOwner === true && personId === this.#options.store.getOwnerMemberId()) return false;
     try {
       return personId !== `local-user:${this.#options.getSignedInUser().id}`;
@@ -2387,11 +2390,15 @@ export class HostService extends EventEmitter<HostEvents> {
     return store && channelId ? { id: channelId, name: store.get(channelId).name } : null;
   }
 
+  formerMemberIds(): string[] {
+    return this.#options.store.getMemberFormerIds(this.#findCurrentMemberId());
+  }
+
   signedInMessageSenderIds(): string[] {
     const accountId = this.#signedInAccountId();
     if (!accountId) return [];
     const memberId = this.#findCurrentMemberId();
-    return memberId ? [memberId, `local-user:${accountId}`] : [`local-user:${accountId}`];
+    return memberId ? [memberId, ...this.formerMemberIds(), `local-user:${accountId}`] : [`local-user:${accountId}`];
   }
 
   conversationSender(): ConversationMessageSender | undefined {

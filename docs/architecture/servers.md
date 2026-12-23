@@ -2859,8 +2859,13 @@ the owner runs it:
   and removes the other members, the invitations and the sessions. A failed write restores the old
   identity.
 - The account service keys memberships by a global ID, so the owner gets a new member ID. The
-  owner's conversation and channel read state moves to it. Pins and notification settings use the
-  owner key and do not change.
+  owner's conversation and channel read state moves to it, and so do the Proactivity settings and
+  follow-ups (`FollowUps.adoptFormerIds`). Pins and notification settings use the owner key and do
+  not change.
+- Stored messages keep the old member ID as their sender. The owner's record in the server file keeps
+  it in `formerIds`, and `HostStatus.formerMemberIds` sends it to the window, so the owner's old
+  messages still show as own messages on this computer. Another device of the owner shows them with
+  the owner's name.
 - The computer registers the new host, and starts it again when it was published. The other
   computer keeps the old host with its members, invitations, credits and webhook routes: the account
   service refuses a webhook route that another host holds (`webhook_route_conflict`).
@@ -2869,7 +2874,7 @@ the owner runs it:
 - A start that comes in while the identity changes cannot keep the old identity online: the host
   runtime stops again after the write. When the write fails, only the same server starts again, and
   only when it was published.
-- Agents, chats, files and `openbot.db` do not change. The action is only for this computer's own
+- Agents, chats and files do not change. The action is only for this computer's own
   server, because the copied files are on this computer. It changes only the server of the
   signed-in account: a copied server of another account on the same computer needs the action again
   after that account signs in.
