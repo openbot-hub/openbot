@@ -161,8 +161,9 @@ try {
       };
       return { text: packet.text, taskId, call, end };
     };
-    const handoff = async (turn: Awaited<ReturnType<typeof start>>, tool: string) =>
+    const handoff = async (turn: Awaited<ReturnType<typeof start>>, tool: string, afterTaskId?: string) =>
       turn.call(tool, {
+        ...(afterTaskId ? { afterTaskId } : {}),
         recipientAgentId: ops.id,
         task: "The merge is done. Deploy it.",
         expectedResult: "The deploy result.",
@@ -177,10 +178,14 @@ try {
   };
 
   type Channel = Awaited<ReturnType<typeof open>>;
-  const showsAnswerFirst = async (channel: Channel, turn: Awaited<ReturnType<Channel["start"]>>, tool: string) => {
-    const answer = await channel.handoff(turn, tool);
-    assert.equal(answer.accepted, false, `${tool} did not show the earlier answer.`);
-    assert.ok(String(answer.reason).includes("I wait for the merge."));
+  type Turn = Awaited<ReturnType<Channel["start"]>>;
+  const showsAnswerFirst = async (channel: Channel, turn: Turn, tool: string, answeredTaskId: string) => {
+    for (const afterTaskId of [undefined, undefined, turn.taskId]) {
+      const answer = await channel.handoff(turn, tool, afterTaskId);
+      assert.equal(answer.accepted, false, `${tool} did not show the earlier answer.`);
+      assert.ok(String(answer.reason).includes("I wait for the merge."));
+      assert.ok(String(answer.reason).includes(answeredTaskId));
+    }
     report.answerShown.push(tool);
   };
 
@@ -209,9 +214,13 @@ try {
   await early.end("I wait for the merge.");
   assert.equal(assigned.task(early.taskId).state, "completed");
 
-  await showsAnswerFirst(assigned, leadTurn, "channel_assign");
+  await showsAnswerFirst(assigned, leadTurn, "channel_assign", early.taskId);
   assert.equal(root().assignmentCount, 0, "The first call used an assignment.");
-  assert.equal((await assigned.handoff(leadTurn, "channel_assign")).accepted, true, "The later step was refused.");
+  assert.equal(
+    (await assigned.handoff(leadTurn, "channel_assign", early.taskId)).accepted,
+    true,
+    "The later step was refused.",
+  );
   await leadTurn.end();
   assert.equal(root().state, "waiting");
   const later = await assigned.start(ops);
@@ -221,23 +230,36 @@ try {
   const summary = await assigned.start(lead);
   assert.equal(summary.taskId, leadTurn.taskId);
   assert.ok(summary.text.includes("Deployed."), "The lead did not get the result.");
-  await summary.end("Merged and deployed.");
+  assert.equal((await assigned.handoff(summary, "channel_assign")).accepted, true, "The next step was refused.");
+  await summary.end();
+  await (await assigned.start(ops)).end("Checked.");
+  await (await assigned.start(lead)).end("Merged and deployed.");
   report.assign = {
     order: assigned.order,
     assignmentCount: root().assignmentCount,
     states: service.store.tasks(assigned.channelId).map((item) => item.state),
   };
   assert.deepEqual(report.assign, {
-    order: ["DevOps Engineer: I wait for the merge.", "DevOps Engineer: Deployed.", "Tech Lead: Merged and deployed."],
-    assignmentCount: 1,
-    states: ["completed", "completed", "completed"],
+    order: [
+      "DevOps Engineer: I wait for the merge.",
+      "DevOps Engineer: Deployed.",
+      "DevOps Engineer: Checked.",
+      "Tech Lead: Merged and deployed.",
+    ],
+    assignmentCount: 2,
+    states: ["completed", "completed", "completed", "completed"],
   });
 
   const transferred = await open("Transfer");
   const owner = await transferred.start(lead);
-  await (await transferred.start(ops)).end("I wait for the merge.");
-  await showsAnswerFirst(transferred, owner, "channel_transfer");
-  assert.equal((await transferred.handoff(owner, "channel_transfer")).accepted, true, "The transfer was refused.");
+  const waiting = await transferred.start(ops);
+  await waiting.end("I wait for the merge.");
+  await showsAnswerFirst(transferred, owner, "channel_transfer", waiting.taskId);
+  assert.equal(
+    (await transferred.handoff(owner, "channel_transfer", waiting.taskId)).accepted,
+    true,
+    "The transfer was refused.",
+  );
   await owner.end();
   const taken = await transferred.start(ops);
   assert.equal(taken.taskId, owner.taskId);
@@ -251,6 +273,14 @@ try {
     order: ["DevOps Engineer: I wait for the merge.", "DevOps Engineer: Deployed."],
     states: ["completed", "completed"],
   });
+
+  const silent = await open("No answer");
+  const caller = await silent.start(lead);
+  const mute = await silent.start(ops);
+  await mute.end();
+  const unanswered = await silent.handoff(caller, "channel_assign");
+  assert.equal(unanswered.accepted, false, "A completed task with no answer let the first call through.");
+  assert.ok(String(unanswered.reason).includes(mute.taskId));
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);

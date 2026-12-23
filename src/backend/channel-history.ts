@@ -778,7 +778,7 @@ export class ChannelHistory {
             : []),
           ...(alreadyAnswered
             ? [
-                "You already answered this same request in your own task. The current assignment is a later step of it: do only that step, and do not write your earlier answer again.",
+                "You already answered this same request in your own task. Do what the current assignment asks now, and do not write that earlier answer again.",
               ]
             : []),
           repeated !== undefined

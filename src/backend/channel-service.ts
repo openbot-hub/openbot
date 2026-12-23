@@ -238,7 +238,6 @@ export class ChannelService {
   readonly #heldBehind = new Map<string, Set<string>>();
   readonly #waitingForAgents = new Set<string>();
   readonly #providerTurns = new Set<string>();
-  readonly #answersShown = new Map<string, Set<string>>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
   readonly #deletedChannels = new Set<string>();
@@ -1498,18 +1497,14 @@ export class ChannelService {
     return [...new Set(owners)].map((agentId) => this.memberName(agentId));
   }
 
-  #latestAnswer(channelId: string, answered: readonly ChannelTask[]): string | undefined {
-    const completed = answered.filter((task) => task.state === "completed");
-    if (completed.length === 0) return undefined;
-    const text = this.store
-      .messagesMentioning(
-        channelId,
-        this.store.contextResetSequence(channelId),
-        completed.map((task) => task.id),
-      )
-      .findLast((message) => completed.some((task) => isTaskAnswer(message, task.id)))
-      ?.message.text.trim();
-    return text && text.length > EARLIER_ANSWER_CHARACTERS ? `${text.slice(0, EARLIER_ANSWER_CHARACTERS)}…` : text;
+  #earlierAnswer(task: ChannelTask): string {
+    const text =
+      this.store
+        .messagesMentioning(task.channelId, this.store.contextResetSequence(task.channelId), [task.id])
+        .findLast((message) => isTaskAnswer(message, task.id))
+        ?.message.text.trim() ?? "(Its answer is not available.)";
+    const half = EARLIER_ANSWER_CHARACTERS / 2;
+    return text.length > EARLIER_ANSWER_CHARACTERS ? `${text.slice(0, half)}\n…\n${text.slice(-half)}` : text;
   }
 
   private memberName(agentId: string): string {
@@ -2881,7 +2876,6 @@ export class ChannelService {
     }
     if (event.type === "turn-completed") {
       this.#providerTurns.delete(event.turnId);
-      this.#answersShown.delete(event.turnId);
       this.#lateTurns.delete(event.turnId);
       const channelId = this.store.channelForThread(event.threadId);
       if (!channelId) {
@@ -3949,15 +3943,20 @@ export class ChannelService {
         `${this.memberName(recipientAgentId)} already answers this request in its own task, and its answer shows in this chat. Do not give this request to it again, and do not write its part yourself: answer only your own part, or say in one short line that ${this.memberName(recipientAgentId)} answers it. Its answer does not come back to you. If a later step of this request needs ${this.memberName(recipientAgentId)}, you can assign only that step after its task has ended. If you finish before that, say in your answer which step is still open.`,
         "The recipient already answers this request.",
       );
-    const answersShown = this.#answersShown.get(turnId) ?? new Set<string>();
-    const answer = answersShown.has(recipientAgentId)
-      ? undefined
-      : yield* channelSync(() => this.#latestAnswer(channelId, recipientTasks));
-    if (answer !== undefined) {
-      this.#answersShown.set(turnId, answersShown.add(recipientAgentId));
+    const answered = recipientTasks.findLast((item) => item.state === "completed");
+    const didLaterStep = tasks.some(
+      (item) =>
+        item.rootTaskId === root.id &&
+        item.parentTaskId !== null &&
+        item.ownerAgentId === recipientAgentId &&
+        item.requestMessageId === root.requestMessageId &&
+        item.state === "completed",
+    );
+    if (answered && !didLaterStep && args.afterTaskId !== answered.id) {
+      const answer = yield* channelSync(() => this.#earlierAnswer(answered));
       const name = this.memberName(recipientAgentId);
       return refuse(
-        `${name} already answered this request in its own task:\n${answer}\n\nWhen this answer has what you need, use it and do not ask ${name} for it again. When ${name} must still do a later step that this answer leaves open, call ${tool} again now with only that step.`,
+        `${name} already answered this request in its own task:\n${answer}\n\nWhen this answer has what you need, use it and do not ask ${name} for it again. When ${name} must still do a later step that this answer leaves open, call ${tool} again with only that step and afterTaskId "${answered.id}".`,
         "The recipient already answered this request.",
       );
     }
