@@ -326,6 +326,9 @@ export const messages = {
   "error.backend.messagePinNotFound": "Tej wiadomości nie ma na czacie.",
   "error.backend.messagePinLimit": "Ten czat ma 50 przypiętych wiadomości. Odepnij jedną, zanim przypniesz kolejną.",
   "error.backend.routineFlowHandoffFailed": "Rutyna nie mogła przekazać pracy temu agentowi.",
+  "error.backend.routineFlowNoReport": "Poprzedni agent zakończył pracę bez raportu, więc ten agent nie zaczął swojej.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "Poprzedni agent nie dokończył pracy, więc ten agent nie zaczął swojej.",
   "error.backend.mcpServerLimit": "OpenBot przechowuje maksymalnie {limit} serwerów MCP.",
   "error.backend.mcpServerNameTaken": "Serwer MCP o nazwie {name} już istnieje.",
   "error.backend.mcpServerInvalid": "OpenBot nie może zapisać tej konfiguracji serwera MCP.",

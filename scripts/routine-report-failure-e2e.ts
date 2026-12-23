@@ -62,7 +62,8 @@ interface FakeCall {
     | "update_routine"
     | "await_event"
     | "interrupt_agent"
-    | "dashboard_page";
+    | "dashboard_page"
+    | "list_routine_flows";
   arguments: {
     reason?: string;
     routineId?: string;
@@ -368,19 +369,21 @@ const agents = new AgentService({
   browser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  routineFlowTools: () => flows,
 });
+const flowRoutineStore = new AgentRoutineStore(store.database);
 const turnAnswer = (agentId: string, turnId: string): string | null =>
   latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null;
 const flowStore = new RoutineFlowStore({ database: store.database });
 const flows = await Effect.runPromise(
   createRoutineFlows({
     store: flowStore,
-    routines: routineFlowRoutines(new AgentRoutineStore(store.database)),
+    routines: routineFlowRoutines(flowRoutineStore),
     delivery: (deliveryId) => {
       const found = mailbox.getDelivery(deliveryId)?.delivery;
       return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
     },
-    turnAnswer,
+    turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
     agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
     sendHandoff: (input) => agents.enqueueRoutineHandoff(input),
     stopRoutineRun: (input) => agents.stopRoutineRun(input),
@@ -570,8 +573,8 @@ try {
     )
     .run(destination.connectionId, since, since);
   for (const routine of [health, plain, broken]) results.setDestination(routine.id, destination, since);
-  const connect = (routineId: string, fromAgentId: string, toAgentId: string) =>
-    Effect.runPromise(flows.connect({ routineId, fromAgentId, toAgentId }));
+  const connect = (routineId: string, fromAgentId: string, toAgentId: string, instruction = "") =>
+    Effect.runPromise(flows.connect({ routineId, fromAgentId, toAgentId, instruction }));
   await connect(health.id, checker.id, responder.id);
   await connect(relayed.id, relay.id, responder.id);
   await connect(relayed.id, responder.id, finisher.id);
@@ -1597,10 +1600,97 @@ try {
       quietLinkedAnswers.every((message) => message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE),
     { steps: report.flowSteps["Quiet relay"], quietLinkedResult, quietLinkedAnswers },
   );
+  const quietFinisher = quietRelaySteps.find((step) => step.agentId === finisher.id);
   pass(
-    "The agent after a quiet linked step is skipped",
-    quietRelaySteps.find((step) => step.agentId === finisher.id)?.status === "skipped",
-    report.flowSteps["Quiet relay"],
+    "The agent after a quiet linked step gets the report that the chat hides (#22748)",
+    quietLinked?.output === FAILED_ANSWER &&
+      quietFinisher?.status === "succeeded" &&
+      quietFinisher.input.includes(`Responder answered:\n\n${FAILED_ANSWER}`),
+    quietRelaySteps,
+  );
+
+  const quietFlow = async (name: string, linkInstruction: string, relayCalls: FakeCall[] = [noUpdate]) => {
+    const routine = createRoutine(relay.id, name, `Report and hand on. <<NEXT${JSON.stringify(relayCalls)}NEXT>>`);
+    await connect(routine.id, relay.id, responder.id, linkInstruction);
+    await connect(routine.id, responder.id, finisher.id);
+    const ran = await settledRun(
+      name,
+      await runCauseEffect(agents.runRoutineFromAutomation({ agentId: relay.id, routineId: routine.id, payload: "" })),
+    );
+    const found = await steps(name, ran.run.id, 3);
+    return {
+      routine,
+      linked: found.find((step) => step.agentId === responder.id),
+      last: found.find((step) => step.agentId === finisher.id),
+    };
+  };
+  const NO_REPORT = sourceText("error.backend.routineFlowNoReport");
+  const EARLIER_ENDED = sourceText("error.backend.routineFlowEarlierAgentEnded");
+  const noted = await quietFlow("Quiet note only", "NOTICE NO-FINAL");
+  pass(
+    "A quiet linked step with only a progress note skips the next agent and says why (#22748)",
+    noted.linked?.status === "succeeded" &&
+      noted.linked.output === null &&
+      noted.last?.status === "skipped" &&
+      noted.last.error === NO_REPORT,
+    noted,
+  );
+  for (const [name, text] of [
+    ["Quiet lookalike", "[NO_UPDATE]"],
+    ["Quiet marker text", "[[no-update]]"],
+    ["Quiet filler", "No reply."],
+  ] as const) {
+    const placeholder = await quietFlow(name, finalAnswer(text));
+    pass(
+      `A quiet linked step that writes only ${text} skips the next agent (#22748)`,
+      placeholder.linked?.output === null &&
+        placeholder.last?.status === "skipped" &&
+        placeholder.last.error === NO_REPORT,
+      placeholder,
+    );
+  }
+  const secretReport = await quietFlow("Quiet report with a key", finalAnswer(`The key is ${SECRET}. Build passed.`));
+  pass(
+    "A hidden report goes on without a secret and without the progress notes (#22748)",
+    secretReport.last?.status === "succeeded" &&
+      secretReport.last.input.includes("Build passed.") &&
+      !secretReport.last.input.includes(SECRET),
+    secretReport,
+  );
+  const notedReport = await quietFlow("Quiet note and report", `NOTICE ${finalAnswer("The mirror is healthy.")}`);
+  pass(
+    "A hidden report goes on without its progress note (#22748)",
+    notedReport.linked?.output === "The mirror is healthy." && notedReport.last?.status === "succeeded",
+    notedReport,
+  );
+  const failedFlow = await quietFlow("Failed linked step", "Check it.", [reportFailure(LINK_REASON)]);
+  pass(
+    "The agent after a failed linked step says that the earlier agent did not finish (#22748)",
+    failedFlow.last?.status === "skipped" && failedFlow.last.error === EARLIER_ENDED,
+    failedFlow,
+  );
+  const inspector = await createAgent("Inspector");
+  const flowList = await runCauseEffect(
+    agents.sendMessage({
+      agentId: inspector.id,
+      text: `Why did it stop? ${calls({ tool: "list_routine_flows", arguments: { agentId: relay.id } })}`,
+    }),
+  );
+  const flowListing = await waitFor("the flow list", () => {
+    const deliveryId = flowList.deliveries[0]?.id;
+    const turnId = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.turnId : null;
+    return turnId ? toolResults(turnId, "list_routine_flows")[0]?.result : null;
+  });
+  const listedRoutine = JSON.parse(flowListing.contentItems[0]?.text ?? "{}").routines?.find(
+    (entry: { routineId: string }) => entry.routineId === noted.routine.id,
+  );
+  pass(
+    "list_routine_flows tells an agent why the last run skipped an agent (#22748)",
+    listedRoutine?.lastRunSteps.some(
+      (step: { agentId: string; status: string; reason?: string }) =>
+        step.agentId === finisher.id && step.status === "skipped" && step.reason === NO_REPORT,
+    ) === true,
+    listedRoutine,
   );
 
   const selfPausing = async (name: string, routineCalls: (routineId: string) => FakeCall[], answer = "") => {

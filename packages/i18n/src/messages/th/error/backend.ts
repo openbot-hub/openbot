@@ -283,6 +283,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "ข้อความที่จะปักหมุดไม่อยู่ในแชทนี้",
   "error.backend.messagePinLimit": "แชทนี้มีข้อความที่ปักหมุดไว้ 50 รายการ เลิกปักหมุดหนึ่งรายการก่อนปักหมุดรายการอื่น",
   "error.backend.routineFlowHandoffFailed": "งานประจำส่งต่องานให้เอเจนต์นี้ไม่ได้",
+  "error.backend.routineFlowNoReport": "เอเจนต์ก่อนหน้านี้จบงานโดยไม่มีรายงาน เอเจนต์นี้จึงไม่ได้เริ่มทำงาน",
+  "error.backend.routineFlowEarlierAgentEnded": "เอเจนต์ก่อนหน้านี้ทำงานไม่เสร็จ เอเจนต์นี้จึงไม่ได้เริ่มทำงาน",
   "error.backend.mcpServerLimit": "OpenBot เก็บเซิร์ฟเวอร์ MCP ได้สูงสุด {limit} รายการ",
   "error.backend.mcpServerNameTaken": "มีเซิร์ฟเวอร์ MCP ชื่อ {name} อยู่แล้ว",
   "error.backend.mcpServerInvalid": "OpenBot ไม่สามารถบันทึกการกำหนดค่าเซิร์ฟเวอร์ MCP นี้ได้",

@@ -153,6 +153,7 @@ import { type FinishedReply, ReplyMask } from "./reply-mask";
 import {
   answeredRequestId,
   dropNoUpdateAnswers,
+  hiddenReportIds,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -515,7 +516,7 @@ export interface TurnHooks {
   workflowRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   waitOpenInChat(agentId: string, taskId: string | null): boolean;
   waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
-  routineRunEndedQuiet?(agentId: string, turnId: string, nothingNew: boolean): void;
+  routineRunEndedQuiet?(agentId: string, turnId: string, nothingNew: boolean, hiddenReport: readonly string[]): void;
   startedRoutineRun(deliveryId: string): boolean;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
@@ -5017,6 +5018,7 @@ export class TurnLifecycle {
         (this.#ownTaskReports(deliveries) || this.#continuesOnlyClosedWaits(deliveries));
       if (silentUpdate) dropEmptyAttempts(snapshot.messages, turnId);
       const includesRoutine = deliveries.some(({ delivery }) => delivery.sender.kind === "routine");
+      const hiddenReport = quietTurn && includesRoutine ? hiddenReportIds(snapshot, turnId) : [];
       const quiet =
         silentUpdate ||
         (settles &&
@@ -5038,6 +5040,7 @@ export class TurnLifecycle {
             agentId,
             turnId,
             !this.#runDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages),
+            hiddenReport,
           );
       }
       if (settles && running?.unprompted && deliveries.length === 0 && running.continues.length > 0)

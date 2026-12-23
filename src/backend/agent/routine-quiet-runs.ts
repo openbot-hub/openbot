@@ -186,6 +186,19 @@ export function settleQuietRoutineTurn(
   return !reported;
 }
 
+export function hiddenReportIds(snapshot: ConversationSnapshot, turnId: string): string[] {
+  return snapshot.messages
+    .filter(
+      (message) =>
+        message.author === "assistant" &&
+        message.turnId === turnId &&
+        keptQuietAnswer(message) &&
+        !isRoutineNoUpdateLookalike(message.text) &&
+        !isFillerAnswer(message.text),
+    )
+    .map((message) => message.id);
+}
+
 export function quietRunStepsMessage(
   turnId: string,
   trace: ConversationTurnTrace,

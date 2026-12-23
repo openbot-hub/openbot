@@ -343,6 +343,9 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Cette discussion contient 50 messages épinglés. Désépinglez-en un avant d’en épingler un autre.",
   "error.backend.routineFlowHandoffFailed": "La routine n’a pas pu transmettre le travail à cet agent.",
+  "error.backend.routineFlowNoReport": "L’agent précédent a terminé sans rapport, donc cet agent n’a pas démarré.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "L’agent précédent n’a pas terminé son travail, donc cet agent n’a pas démarré.",
   "error.backend.mcpServerLimit": "OpenBot garde jusqu’à {limit} serveurs MCP.",
   "error.backend.mcpServerNameTaken": "Un serveur MCP nommé {name} existe déjà.",
   "error.backend.mcpServerInvalid": "OpenBot ne peut pas enregistrer cette configuration de serveur MCP.",

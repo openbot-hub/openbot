@@ -428,6 +428,19 @@ export class RoutineScheduler implements RoutineDueSource {
     }
   }
 
+  rememberHiddenReport(agentId: string, turnId: string, messageIds: readonly string[]): void {
+    try {
+      for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
+        const run = this.runForDelivery(delivery.id) ?? this.linkedRunForDelivery(delivery.id);
+        if (!run) continue;
+        this.#routines.rememberHiddenReport(run, agentId, turnId, messageIds);
+        return;
+      }
+    } catch (error) {
+      logger.warn("OpenBot could not keep the hidden report of a routine run.", { agentId, turnId, error });
+    }
+  }
+
   quietRunForDelivery(deliveryId: string): boolean {
     const run = this.runForDelivery(deliveryId) ?? this.linkedRunForDelivery(deliveryId);
     if (run !== null) return quietRoutineRun(run);

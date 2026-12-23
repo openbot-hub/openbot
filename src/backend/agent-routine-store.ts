@@ -1,10 +1,13 @@
-import type {
-  CreateRoutineInput,
-  Routine,
-  RoutineRun,
-  RoutineRunStatus,
-  UpdateRoutineInput,
+import {
+  type CreateRoutineInput,
+  latestTurnAnswer,
+  type Routine,
+  type RoutineRun,
+  type RoutineRunStatus,
+  type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
+import { isString } from "@openbot/contracts/runtime-values";
+import { redactText } from "@openbot/logging";
 import { readCommandResults } from "./database/database-core";
 import {
   databaseRow,
@@ -30,6 +33,10 @@ import { ROUTINE_TABLES } from "./routine-tables";
 
 function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
+}
+
+function hiddenReportKey(agentId: string, turnId: string): string {
+  return `routine:hidden-report:${agentId}:${turnId}`;
 }
 
 const HIDDEN_AGENT_ROUTINE_PAUSE_COMMAND_ID = "routine:hidden-agent-pause:v1";
@@ -183,6 +190,32 @@ export class AgentRoutineStore extends RoutineStore {
       ],
       () => true,
     );
+  }
+
+  rememberHiddenReport(run: RoutineRun, agentId: string, turnId: string, messageIds: readonly string[]): void {
+    this.database.dispatch(
+      hiddenReportKey(agentId, turnId),
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.hidden-report",
+          payload: { runId: run.id, turnId },
+        },
+      ],
+      () => messageIds,
+    );
+  }
+
+  answerToHandOn(agentId: string, turnId: string): string | null {
+    const messages = this.database.readTurnAssistantMessages(agentId, turnId);
+    const shown = latestTurnAnswer(messages, turnId);
+    if (shown) return shown.text;
+    const hidden = this.database.commandResult(hiddenReportKey(agentId, turnId));
+    if (!Array.isArray(hidden)) return null;
+    const ids = new Set(hidden.filter(isString));
+    const report = messages.filter((message) => ids.has(message.id)).map((message) => message.text.trim());
+    return report.length > 0 ? redactText(report.join("\n\n")) : null;
   }
 
   pendingRuns(): RoutineRun[] {

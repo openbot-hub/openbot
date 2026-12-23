@@ -303,6 +303,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "هذه الرسالة ليست في المحادثة.",
   "error.backend.messagePinLimit": "في هذه المحادثة 50 رسالة مثبتة. ألغِ تثبيت واحدة قبل تثبيت أخرى.",
   "error.backend.routineFlowHandoffFailed": "تعذّر على المهمة الدورية تمرير العمل إلى هذا الوكيل.",
+  "error.backend.routineFlowNoReport": "انتهى الوكيل السابق دون تقرير، لذلك لم يبدأ هذا الوكيل.",
+  "error.backend.routineFlowEarlierAgentEnded": "لم يُنهِ الوكيل السابق عمله، لذلك لم يبدأ هذا الوكيل.",
   "error.backend.mcpServerLimit": "يحتفظ OpenBot بـ {limit} خوادم MCP كحد أقصى.",
   "error.backend.mcpServerNameTaken": "يوجد بالفعل خادم MCP باسم {name}.",
   "error.backend.mcpServerInvalid": "لا يمكن لـ OpenBot حفظ إعداد خادم MCP هذا.",

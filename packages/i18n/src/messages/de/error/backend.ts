@@ -353,6 +353,10 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Dieser Chat hat 50 angeheftete Nachrichten. Löse eine, bevor du eine weitere anheftest.",
   "error.backend.routineFlowHandoffFailed": "Die Routine konnte die Arbeit nicht an diesen Agenten übergeben.",
+  "error.backend.routineFlowNoReport":
+    "Der vorherige Agent hat keinen Bericht geschrieben, daher ist dieser Agent nicht gestartet.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "Der vorherige Agent hat seine Arbeit nicht abgeschlossen, daher ist dieser Agent nicht gestartet.",
   "error.backend.mcpServerLimit": "OpenBot verwaltet bis zu {limit} MCP-Server.",
   "error.backend.mcpServerNameTaken": "Ein MCP-Server mit dem Namen {name} existiert bereits.",
   "error.backend.mcpServerInvalid": "OpenBot kann diese MCP-Server-Konfiguration nicht speichern.",
