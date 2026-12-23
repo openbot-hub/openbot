@@ -3656,7 +3656,19 @@ async function run() {
             assert.equal(entry.content.text, expectedText, "The tags do not show the ids that the group uses.");
             assert.deepEqual(entry.content.mentions, expectedMentions, "The group post did not notify each member.");
           }
-          return { text: expectedText, mentions: expectedMentions };
+          const joined = { id: `${STRANGER}@s.whatsapp.net` };
+          phone.members = [...phone.members, joined];
+          phone.current().emit("group-participants.update", {
+            id: GROUP,
+            author: OWNER_JID,
+            participants: [joined],
+            action: "add",
+          });
+          const joinedId = await runCauseEffect(adapter.post(target, { text: `Welcome @${STRANGER}` }));
+          const welcome = phone.sent.find((entry) => entry.id === joinedId);
+          assert.ok(welcome && "mentions" in welcome.content, "A person who just joined got no notification.");
+          assert.deepEqual(welcome.content.mentions, [joined.id], "A person who just joined got no notification.");
+          return { text: expectedText, mentions: expectedMentions, joined: welcome.content.mentions };
         } finally {
           phone.members = [];
           await runCauseEffect(messaging.listWhatsAppGroups(OWNER));

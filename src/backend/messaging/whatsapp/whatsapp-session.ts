@@ -438,6 +438,7 @@ export class WhatsAppSession {
       this.#store.saveCreds();
     });
     socket.ev.on("connection.update", (update) => this.#update(socket, update));
+    socket.ev.on("group-participants.update", (update) => this.#groups.delete(update.id));
     socket.ev.on("messages.upsert", (event) => {
       if (this.#socket !== socket || (this.#pairing && !this.#store.linked)) return;
       if (this.#upsertListeners.size === 0) {
