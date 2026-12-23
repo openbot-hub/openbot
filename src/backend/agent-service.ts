@@ -2268,7 +2268,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 "text",
                 [],
                 null,
-                claudeApiSettingsFolder(selected),
+                claudeSettingsFolder(selected),
               ),
             )
             .pipe(
@@ -11325,7 +11325,7 @@ function backupEffort(agent: AgentSummary, choice: AgentBackupModelChoice): Agen
   return choice.reasoningEffort ?? agent.usageLimitReturn?.reasoningEffort ?? agent.reasoningEffort;
 }
 
-function claudeApiSettingsFolder(agent: AgentSummary): string | null {
+function claudeSettingsFolder(agent: AgentSummary): string | null {
   return agent.provider === "claude" && !workspaceAccessEnforced(agent) ? agent.workspacePath : null;
 }
 

@@ -86,7 +86,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   mode: ToollessMode = "text",
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
-  apiSettingsFolder: string | null = null,
+  claudeSettingsFolder: string | null = null,
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
   const result = yield* Effect.acquireUseRelease(
@@ -107,7 +107,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
         images,
         outputSchema,
         undefined,
-        apiSettingsFolder,
+        claudeSettingsFolder,
       ).pipe(Effect.result),
     (cwd) =>
       Effect.gen(function* () {
@@ -270,7 +270,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
   existingThread?: string,
-  apiSettingsFolder: string | null = null,
+  claudeSettingsFolder: string | null = null,
 ) {
   const provider: ProviderErrorText = { last: null };
   const structured = outputSchema !== null && client.structuredOutput === true;
@@ -304,7 +304,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
             developerInstructions: instructions.developer,
             config: mode === "text" ? { ...config, ...TEXT_PROMPT_CONFIG } : config,
             ...(structured ? { outputSchema } : {}),
-            ...(apiSettingsFolder ? { apiSettingsFolder } : {}),
+            ...(claudeSettingsFolder ? { claudeSettingsFolder } : {}),
           },
           decodeRecordResponse,
         )
