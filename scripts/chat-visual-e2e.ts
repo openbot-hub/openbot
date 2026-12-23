@@ -22,6 +22,7 @@ const NOTE_TEXT = "Plan B costs 12 euros per month and ships on Friday.";
 const SHORTCUT_TEXT = "ships on Friday";
 const INLINE_QUOTE_TEXT = "12 euros per month";
 const PHOTO_URL = "https://example.com/photo.png";
+const VIDEO_URL = "https://example.com/video";
 const SITE_URL = "https://example.com/";
 const CARD_URL = "https://example.com/card";
 const TRACKED_URL = "https://example.com/tracked";
@@ -32,10 +33,12 @@ const PAGE = `<!doctype html><html><body>
 <img id="chart" alt="Chart" width="240" height="120">
 <p id="note">${NOTE_TEXT}</p>
 <a id="photo" href="${PHOTO_URL}">Photo</a>
+<a id="video" href="${VIDEO_URL}">Video</a>
 <a id="site" href="${SITE_URL}">Site</a>
 <a id="card" href="${CARD_URL}">Card</a>
 <a id="tracked" href="${TRACKED_URL}">Tracked</a>
 <p id="gallery" hidden>Gallery open</p>
+<p id="player" hidden>Player open</p>
 <script>
 let count = 0;
 const canvas = document.createElement("canvas");
@@ -47,6 +50,7 @@ document.getElementById("count").onclick = (event) => { count += 1; event.curren
 document.getElementById("pick").onclick = () => openbotPage.sendMessage(${JSON.stringify(PICK_TEXT)});
 document.getElementById("context").onclick = () => openbotPage.setContext("The counter shows " + count + ".");
 document.getElementById("photo").onclick = (event) => { event.preventDefault(); document.getElementById("gallery").hidden = false; };
+document.getElementById("video").onclick = (event) => { document.getElementById("player").hidden = false; event.stopPropagation(); return false; };
 document.getElementById("card").onclick = (event) => event.stopPropagation();
 document.getElementById("tracked").onclick = () => document.getElementById("note").click();
 </script></body></html>`;
@@ -278,6 +282,8 @@ try {
 
   await clickInPage(frame, page.getByRole("link", { name: "Photo" }));
   await page.getByText("Gallery open").waitFor({ timeout: UI_WAIT_MS });
+  await clickInPage(frame, page.getByRole("link", { name: "Video" }));
+  await page.getByText("Player open").waitFor({ timeout: UI_WAIT_MS });
   const sentLinks = () => desktop.evaluate(() => [...(window.chatVisualE2eLinks ?? [])]);
   const expected: string[] = [];
   for (const [name, url] of [

@@ -523,8 +523,16 @@ else send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
 };
 const late=(next)=>{if(next===event)open();};
 addEventListener("click",late);
-setTimeout(()=>removeEventListener("click",late));
-for(const name of ["stopPropagation","stopImmediatePropagation"])event[name]=()=>{Event.prototype[name].call(event);queueMicrotask(open);};
+const written=link.getAttribute("href");
+let held=false;
+const hold=()=>{if(!event.defaultPrevented){held=true;link.removeAttribute("href");}};
+setTimeout(()=>{
+removeEventListener("click",late);
+if(!held)return;
+if(!link.hasAttribute("href"))link.setAttribute("href",written);
+open();
+});
+for(const name of ["stopPropagation","stopImmediatePropagation"])event[name]=()=>{Event.prototype[name].call(event);queueMicrotask(hold);};
 Object.defineProperty(event,"cancelBubble",{configurable:true,get:()=>Reflect.get(Event.prototype,"cancelBubble",event),set:(stop)=>{if(stop)event.stopPropagation();}});
 },true);
 let selected="",reported="",selectionFrame=0;
