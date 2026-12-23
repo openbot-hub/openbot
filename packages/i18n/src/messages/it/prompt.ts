@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Risposta riservata",
   "prompt.question.copyUnsent": "Copia la risposta non inviata",
   "prompt.question.next": "Avanti",
-  "prompt.question.cancel": "Annulla tutte le domande",
   "prompt.question.privatePlaceholder": "Scrivi una risposta riservata",
   "prompt.question.customAnswerFor": "Risposta a piacere per: {question}",
   "prompt.question.skip": "Ignora",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "L’agente continuerà quando avrà bisogno di un’altra decisione.",
   "prompt.approval.answerFailed": "Non è stato possibile rispondere a questa approvazione. Riprova.",
   "prompt.approval.grantFailed": "Impossibile salvare l’approvazione permanente. Riprova.",
-  "prompt.approval.label": "Approvazione dell’agente",
   "prompt.approval.files": "File",
   "prompt.approval.agentWorkspace": "Workspace dell'agente",
   "prompt.approval.allow": "Consenti",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Accesso a internet",
   "prompt.approval.read": "Leggi il file {path}",
   "prompt.approval.write": "Scrivi nel file {path}",
-  "prompt.browser.title.complete": "Passaggio concluso su {host}",
-  "prompt.browser.title.cancelled": "Passaggio interrotto su {host}",
   "prompt.browser.title.pending": "Concludi il passaggio su {host}",
   "prompt.browser.cancelled": "Interrotto",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} non accetta un accesso dal server. Apri questa chat nell’app desktop di OpenBot sul tuo computer e accedi da lì. Poi {name} continua.",
   "prompt.browser.signInBlocked.cancelledBody": "L’accesso è stato annullato.",
-  "prompt.browser.signInBlocked.waiting": "In attesa dell’accesso",
   "prompt.browser.signInBlocked.waitingButton": "In attesa dell’accesso…",
   "prompt.browser.signInBlocked.page": "{host} su {server}",
   "prompt.inputRequiredAnnouncement": "Serve un input. {question}",

@@ -232,6 +232,8 @@ export const messages = {
   "error.remote.hostRefused": "L’hôte a refusé la demande ({status}).",
   "error.remote.formUnavailable": "Ce formulaire n’est plus disponible.",
   "error.remote.hostedServerRemoval": "Utilisez « Facturation » pour supprimer un serveur hébergé.",
+  "error.remote.hostInUseElsewhere":
+    "Une autre copie d’OpenBot utilise ce serveur en ce moment. Quittez OpenBot sur l’autre ordinateur ou réessayez dans 10 minutes.",
   "error.remote.hostRemoved": "Le propriétaire a retiré ce serveur du compte.",
   "error.remote.ownerTransferSelf":
     "Vous êtes déjà propriétaire de ce serveur. Saisissez l'e-mail du nouveau propriétaire.",

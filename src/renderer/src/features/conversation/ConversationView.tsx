@@ -2,6 +2,7 @@ import { agentProviderDescriptor, isKnownAgentProvider } from "@openbot/contract
 import { DEFAULT_AGENT_ACCESS } from "@openbot/contracts/ipc";
 import { ConfirmDialog } from "@openbot/ui";
 import { AgentFolderDropOverlay, createAgentFolders } from "@openbot/ui/features/conversation/AgentFolders";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { MessageSelectionActions } from "@openbot/ui/features/conversation/SelectionActions";
 import { CoveredVoiceRecording } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
@@ -154,11 +155,13 @@ export function ConversationView(props: ConversationProps) {
         <ConversationHeader />
         {props.notice}
 
-        <ConversationTimeline />
-        <ConversationComposer />
-        <Show when={sideThreadOpen()}>
-          <ConversationThread />
-        </Show>
+        <CardAgent agent={props.agent}>
+          <ConversationTimeline />
+          <ConversationComposer />
+          <Show when={sideThreadOpen()}>
+            <ConversationThread />
+          </Show>
+        </CardAgent>
 
         <Show when={sidePanelOverlays()}>
           <div class="side-panel-scrim" aria-hidden="true" onClick={closeOverlaidSidePanel} />

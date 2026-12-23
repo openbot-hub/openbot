@@ -63,6 +63,7 @@ export type AgentStep =
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  closesTurn: boolean;
 }
 
 export type TraceSpanKind = "model" | "tool" | "waiting" | "handoff";

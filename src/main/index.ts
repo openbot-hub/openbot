@@ -167,6 +167,7 @@ import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
   BlockedWindowError,
+  bringBackMainWindow,
   configureApplicationMenu,
   createMainWindowController,
   createMainWindowHolder,
@@ -1688,7 +1689,8 @@ if (!hasSingleInstanceLock) {
       hasMainWindow,
       started: services !== null,
     });
-    if (response === "present" && window) showMainWindow(window);
+    if (response === "present" && window && deepLink) showMainWindow(window);
+    else if (response === "present" && window) void bringBackMainWindow(window);
     else if (response === "reopen") reopenMainWindow();
     else if (response === "relaunch" && !relaunchRequested) {
       relaunchRequested = true;
@@ -1892,6 +1894,9 @@ if (!hasSingleInstanceLock) {
             status: "completed",
           });
       });
+      const stopProactivity = service.followUps.observe((memberId, activity) => {
+        if (memberId === host.channelActor().id) built.analytics.handleProactivity(activity);
+      });
       let webhookPrincipalId = built.webhookPrincipal();
       built.eventsRuntime.setAccountPrincipal(webhookPrincipalId);
       const refreshWebhookRoutes = (): void => {
@@ -1916,6 +1921,7 @@ if (!hasSingleInstanceLock) {
       };
       teardown.push(0, "event service listeners", () => {
         stopFollowUps();
+        stopProactivity();
         service.off("event", onAgentEvent);
         remoteServers.off("agent", forwardAgentEvent);
         remoteServers.off("changed", forwardServers);
@@ -2448,7 +2454,7 @@ function reopenMainWindow(page?: "settings" | "updates"): void {
   void windows
     .ensureMainWindow()
     .then((window) => {
-      showMainWindow(window);
+      void bringBackMainWindow(window);
       if (page === "settings") sendToRenderer(window, IPC_ENDPOINTS.app.openSettings);
       if (page === "updates") sendToRenderer(window, IPC_ENDPOINTS.app.openUpdateSettings);
     })

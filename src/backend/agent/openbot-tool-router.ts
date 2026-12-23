@@ -327,6 +327,12 @@ import {
   requireRunnableProvider,
 } from "./model-tools";
 import {
+  type AgentProactivity,
+  PROACTIVITY_TOOL,
+  proactivityToolSchema,
+  runProactivityTool,
+} from "./proactivity-tools";
+import {
   createAgentToolSchema,
   listModelsToolSchema,
   PROFILE_TOOL_NAMES,
@@ -365,7 +371,13 @@ import {
   serverPlaceNames,
   settingLinkSummary,
 } from "./setting-links";
-import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
+import {
+  type AgentSidebar,
+  type AgentSidebarUnpin,
+  handleSidebarTool,
+  SIDEBAR_TOOL_NAMES,
+  type SidebarChatUnpin,
+} from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
@@ -697,10 +709,12 @@ export interface OpenBotToolRouterOptions {
   drain: DrainScheduler;
   tables: AgentTables | null;
   sidebarLayout: AgentSidebar | null;
+  sidebarUnpin: AgentSidebarUnpin | null;
   libraryFolders: AgentLibraryFolders | null;
   dashboard?: AgentDashboard | null | undefined;
   dashboardPages?: AgentDashboardPages | null | undefined;
   customWidgets?: AgentCustomWidgets | null | undefined;
+  proactivity?: (() => AgentProactivity) | undefined;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   routineFlowTools?: (() => RoutineFlowTools) | undefined;
   workflowTools?: (() => WorkflowTools) | undefined;
@@ -828,10 +842,12 @@ export class OpenBotToolRouter {
   readonly #drain: DrainScheduler;
   readonly #tables: AgentTables | null;
   readonly #sidebarLayout: AgentSidebar | null;
+  readonly #sidebarUnpin: AgentSidebarUnpin | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
+  readonly #proactivity: (() => AgentProactivity) | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -921,10 +937,12 @@ export class OpenBotToolRouter {
     this.#drain = options.drain;
     this.#tables = options.tables;
     this.#sidebarLayout = options.sidebarLayout;
+    this.#sidebarUnpin = options.sidebarUnpin;
     this.#libraryFolders = options.libraryFolders;
     this.#dashboard = options.dashboard ?? null;
     this.#dashboardPages = options.dashboardPages ?? null;
     this.#customWidgets = options.customWidgets ?? null;
+    this.#proactivity = options.proactivity ?? null;
     this.#localSkillTools = options.localSkillTools;
     this.#routineFlowTools = options.routineFlowTools;
     this.#workflowTools = options.workflowTools;
@@ -1463,6 +1481,7 @@ export class OpenBotToolRouter {
               tool === "dashboard" ||
               tool === "dashboard_page" ||
               tool === CUSTOM_WIDGET_TOOL ||
+              tool === PROACTIVITY_TOOL ||
               tool === "send_message" ||
               tool === "messaging_post" ||
               tool === "web_search" ||
@@ -3048,6 +3067,26 @@ export class OpenBotToolRouter {
       });
     }
 
+    if (params.tool === PROACTIVITY_TOOL) {
+      const args = proactivityToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const [memberId, ...others] = this.#turnRequesters(senderAgentId, params.turnId);
+      if (
+        memberId === undefined ||
+        others.length > 0 ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#channels.store.channelForThread(executionThreadId) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
+      )
+        return openBotToolFailure("The Proactivity list is private. Ask in a direct OpenBot chat.");
+      if (!this.#proactivity) return openBotToolFailure("Proactivity is not available on this OpenBot.");
+      const names = new Map(this.#hooks.listAgents().map((agent) => [agent.id, agent.name]));
+      return runProactivityTool(this.#proactivity(), args, {
+        memberId,
+        agentId: senderAgentId,
+        agentName: (id) => names.get(id) ?? id,
+      });
+    }
+
     if (params.tool === "dashboard_page") {
       const args = dashboardPageToolSchema.parse(params.arguments ?? {});
       if (
@@ -3315,6 +3354,7 @@ export class OpenBotToolRouter {
       this.#sidebarLayout,
       () => new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
       () => new Set(this.#channels.store.ids()),
+      this.#sidebarUnpinForTurn(senderAgentId, params.turnId, params.threadId),
     );
     if (sidebarResult) return sidebarResult;
 
@@ -4562,6 +4602,22 @@ export class OpenBotToolRouter {
   #remoteMember(messageId: string): boolean {
     const member = this.#mailbox.senderMember(messageId);
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
+  }
+
+  #sidebarUnpinForTurn(agentId: string, turnId: string, threadId: string): SidebarChatUnpin | null {
+    const unpin = this.#sidebarUnpin;
+    if (!unpin) return null;
+    return (chat) => {
+      if (
+        !this.#requestedInPersonChat(agentId, turnId, threadId) ||
+        this.#mailbox.turnServesExternalChat(agentId, turnId)
+      )
+        return Effect.void;
+      const [requester, ...others] = this.#allSentHere(agentId, turnId)
+        ? [SIGNED_OUT_CHANNEL_MEMBER_ID]
+        : this.#turnRequesters(agentId, turnId);
+      return requester !== undefined && others.length === 0 ? unpin(requester, chat) : Effect.void;
+    };
   }
 
   #turnRequesters(

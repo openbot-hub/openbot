@@ -574,7 +574,6 @@ export const messages = {
   "chat.reference.open.tab": "Browsertabblad {name} tonen",
   "chat.reference.open.thread": "Thread {name} openen",
   "chat.feedbackSent.title": "Bedankt voor je feedback 🙏",
-  "chat.feedbackSent.badge": "Verzonden",
   "chat.feedbackSent.body": "Het OpenBot-team leest het. Is het al gemeld, dan koppelen we het aan dat issue 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} openen op GitHub",
   "chat.feedbackSent.remove": "Verwijderen",
@@ -602,15 +601,12 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot kan deze melding niet verwijderen. Hij is naar een andere plek op GitHub verplaatst. Vraag het OpenBot-team om hem te verwijderen.",
   "chat.feedbackKnown.title": "We volgen dit al",
-  "chat.feedbackKnown.badge": "Bekend",
   "chat.feedbackKnown.body": "Iemand heeft dit al gemeld. Je melding laat het team zien hoe vaak het voorkomt.",
   "chat.feedbackKnown.issueBody": "Je melding is gekoppeld aan issue #{number}. Volg daar de voortgang.",
   "chat.feedbackDone.title": "Dit is klaar 🎉",
-  "chat.feedbackDone.badge": "Klaar",
   "chat.feedbackDone.body": "Je krijgt het met de nieuwste versie van OpenBot of met de volgende.",
   "chat.feedbackDone.versionBody": "Het zit in OpenBot {version}. Werk OpenBot bij om het te krijgen.",
   "chat.feedbackWithdrawn.title": "Melding verwijderd",
-  "chat.feedbackWithdrawn.badge": "Verwijderd",
   "chat.feedbackWithdrawn.body":
     "Je melding staat niet meer op GitHub. Vraag de agent om een verbeterde melding te sturen.",
   "chat.remoteContent.pictureNotLoaded":

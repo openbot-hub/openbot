@@ -226,6 +226,8 @@ export const messages = {
   "error.remote.hostRefused": "Ana makine isteği reddetti ({status}).",
   "error.remote.formUnavailable": "Bu form artık kullanılamıyor.",
   "error.remote.hostedServerRemoval": "Barındırılan bir sunucuyu silmek için Faturalandırma'yı kullanın.",
+  "error.remote.hostInUseElsewhere":
+    "Bu sunucuyu şu anda OpenBot'un başka bir kopyası kullanıyor. Diğer bilgisayarda OpenBot'tan çıkın veya 10 dakika sonra tekrar deneyin.",
   "error.remote.hostRemoved": "Sahibi bu sunucuyu hesaptan kaldırdı.",
   "error.remote.ownerTransferSelf": "Bu sunucunun sahibi zaten sizsiniz. Yeni sahibin e-posta adresini girin.",
   "error.remote.ownerTransferHosted": "OpenBot'un barındırdığı bir sunucunun sahibi değiştirilemez.",

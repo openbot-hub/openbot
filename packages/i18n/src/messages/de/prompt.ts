@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Private Antwort",
   "prompt.question.copyUnsent": "Nicht gesendete Antwort kopieren",
   "prompt.question.next": "Weiter",
-  "prompt.question.cancel": "Fragen abbrechen",
   "prompt.question.privatePlaceholder": "Private Antwort eingeben",
   "prompt.question.customAnswerFor": "Eigene Antwort auf: {question}",
   "prompt.question.skip": "Überspringen",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "Der Agent fährt fort, wenn er eine weitere Entscheidung benötigt.",
   "prompt.approval.answerFailed": "Diese Genehmigungsanfrage konnte nicht beantwortet werden. Versuche es erneut.",
   "prompt.approval.grantFailed": "Die dauerhafte Genehmigung konnte nicht gespeichert werden. Versuche es erneut.",
-  "prompt.approval.label": "Agentengenehmigung",
   "prompt.approval.files": "Dateien",
   "prompt.approval.agentWorkspace": "Arbeitsbereich des Agenten",
   "prompt.approval.allow": "Erlauben",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Netzwerkzugriff",
   "prompt.approval.read": "{path} lesen",
   "prompt.approval.write": "In {path} schreiben",
-  "prompt.browser.title.complete": "Schritt auf {host} abgeschlossen",
-  "prompt.browser.title.cancelled": "Schritt auf {host} abgebrochen",
   "prompt.browser.title.pending": "Schließe den Schritt auf {host} ab",
   "prompt.browser.cancelled": "Abgebrochen",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} akzeptiert keine Anmeldung vom Server. Öffne diesen Chat in der OpenBot-Desktop-App auf deinem Computer und melde dich dort an. Dann fährt {name} fort.",
   "prompt.browser.signInBlocked.cancelledBody": "Die Anmeldung wurde abgebrochen.",
-  "prompt.browser.signInBlocked.waiting": "Warten auf die Anmeldung",
   "prompt.browser.signInBlocked.waitingButton": "Warten auf die Anmeldung…",
   "prompt.browser.signInBlocked.page": "{host} auf {server}",
   "prompt.inputRequiredAnnouncement": "Eingabe erforderlich. {question}",

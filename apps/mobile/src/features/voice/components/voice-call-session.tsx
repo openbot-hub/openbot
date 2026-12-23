@@ -50,6 +50,7 @@ interface CallSource {
   provider: AgentProviderRef | undefined;
   send: (text: string) => OutboxMessage | null;
   display: VoiceCallDisplay;
+  agentName: string;
 }
 
 export function VoiceCallSession({ request }: { request: VoiceCallRequest }) {
@@ -132,6 +133,7 @@ function AgentVoiceCall({ request }: { request: VoiceCallRequest }) {
         provider: agent?.provider,
         send,
         display,
+        agentName: name,
       }}
     />
   );
@@ -181,6 +183,7 @@ function ChannelVoiceCall({ request }: { request: VoiceCallRequest }) {
         provider: undefined,
         send,
         display,
+        agentName: agent?.name ?? "",
       }}
     />
   );
@@ -235,6 +238,7 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
     foreground,
     endsOnBack: shown,
     agentId,
+    agentName: source.agentName,
     voice,
     model,
     serverId,
@@ -273,6 +277,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     background: voiceCallRunsInBackground || car,
     endsOnBack: shown,
     conversation: source.conversation,
+    agentName: source.agentName,
     provider: source.provider,
     channel: source.channel,
     deliveries: source.deliveries,

@@ -1523,7 +1523,7 @@ try {
       const question = firstQuestion(page, "Alex");
       await question.waitFor();
       assert.equal(await install.isChecked(), false);
-      await button(page, t("prompt.question.cancel")).click();
+      await button(page, t("prompt.question.skip")).click();
       await question.waitFor({ state: "hidden" });
       await page.keyboard.type("My own question");
       await composer(page).getByText("My own question").waitFor();
