@@ -175,9 +175,15 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   const { t, format } = text;
   const schedule = routineSchedule(routine);
   if (!schedule) return t(TRIGGER_TEXT.webhook.title);
+  const city = otherZoneCity(routine.timezone);
   const clock = (time: string) => {
     const [hour = 0, minute = 0] = time.split(":").map(Number);
-    return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    const shown = format.date(Date.UTC(2000, 0, 1, hour, minute), {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
+    return city ? `${shown} · ${t("mobile.server.routines.zoneTime", { city })}` : shown;
   };
   const draft = routineScheduleToDraft(schedule);
   const someDays =
@@ -195,8 +201,6 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   } else if (draft.kind === "daily" || draft.kind === "monthly") {
     parts.push(clock(draft.time));
   }
-  const city = schedule.kind === "hourly" || schedule.kind === "interval" ? undefined : otherZoneCity(routine.timezone);
-  if (city) parts.push(t("mobile.server.routines.zoneTime", { city }));
   if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
   return parts.join(" · ");
 }
