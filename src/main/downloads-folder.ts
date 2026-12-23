@@ -1,9 +1,10 @@
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app } from "electron";
+import { isDirectory } from "./agent-folders";
 
 const logger = createOpenBotLogger("downloads-folder");
 
@@ -23,18 +24,11 @@ function homeDownloadsFolder(): string {
   return join(homedir(), "Downloads");
 }
 
-async function isFolder(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.isDirectory(),
-    () => false,
-  );
-}
-
 export async function downloadsSaveDialogPath(fileName: string): Promise<string> {
   const system = systemDownloadsFolder();
   if (system) return join(system, fileName);
   const fallback = homeDownloadsFolder();
-  return (await isFolder(fallback)) ? join(fallback, fileName) : fileName;
+  return (await isDirectory(fallback)) ? join(fallback, fileName) : fileName;
 }
 
 export async function downloadsFolderForSave(): Promise<string> {
