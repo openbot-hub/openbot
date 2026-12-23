@@ -192,6 +192,7 @@ signal.handle(
 );
 const signalApi = makeDiscordApi(rest, signal);
 
+let relayRefusal: DiscordApiErrorCode | null = null;
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "online",
@@ -206,6 +207,7 @@ const ingress: MessagingIngress = {
     const decoded = decodeDiscordApiRequest(JSON.parse(JSON.stringify(request)));
     const refused = (code: DiscordApiErrorCode) =>
       Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(request.op, code) }));
+    if (relayRefusal) return refused(relayRefusal);
     if (!decoded) return refused("invalid_request");
     return signalApi.call(decoded, null).pipe(
       Effect.map((result) => decode(JSON.parse(JSON.stringify(result)))),
@@ -484,6 +486,30 @@ try {
         "A read reached Signal.",
       );
       return read.result;
+    });
+
+    await step("a call that the OpenBot service refuses does not blame Discord or the place ids", async () => {
+      const errors: string[] = [];
+      try {
+        for (const code of ["unauthorized", "unavailable"] as const) {
+          relayRefusal = code;
+          for (const [tool, args] of [
+            ["messaging_list_places", { connection }],
+            ["messaging_history", { connection, place: CHANNEL }],
+            ["messaging_post", { connection, place: CHANNEL, text: "The report is ready." }],
+          ] as const) {
+            const refused = await call(threads, tool, args);
+            const error = String(refused.result.error);
+            assert.equal(refused.success, false, `${tool} accepted a refused call.`);
+            assert.match(error, /Discord did not refuse this call/u);
+            assert.doesNotMatch(error, /The platform refused the call/u);
+            errors.push(`${code} ${tool}: ${error}`);
+          }
+        }
+      } finally {
+        relayRefusal = null;
+      }
+      return { errors };
     });
 
     await step("wrong arguments and an unknown connection are refused before Signal", async () => {
