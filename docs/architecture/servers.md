@@ -2873,7 +2873,7 @@ the owner runs it. It changes only this computer's own server, for the signed-in
   and Telegram routes. Linked servers know the old host ID, so the owner links them again.
 - The account service also ties a desktop crypto wallet to the host ID. A new server could not reach
   its funds, so `requireReplaceableServer` refuses the change until the owner disconnects the wallet
-  in the Vault.
+  in the Vault. A wallet with an unfinished setup holds no funds and is forgotten.
 - Then `onServerReplaced` opens the Signal ingress socket again with the new host ID, so the computer
   receives no messages for the old server, registers a new public MCP address, and clears the
   publications of the Dashboard pages, so the owner can publish them again.

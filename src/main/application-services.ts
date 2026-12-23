@@ -4794,11 +4794,12 @@ export async function createApplicationServices({
       centralAuth.handOverRemoteHostKey(hostId, handover).pipe(toRemoteWorkflowError),
     onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
     requireReplaceableServer: () => {
-      if (nearWallet.belongsToServer()) throw new Error(sourceText("error.team.newServerHasWallet"));
+      if (nearWallet.connectedToServer()) throw new Error(sourceText("error.team.newServerHasWallet"));
     },
     onServerReplaced: () => {
       signalIngress.reconnect();
       Effect.runFork(openbotMcp.resumePublicAddress());
+      Effect.runFork(nearWallet.forgetUnfinishedServerWallet());
       Effect.runFork(
         dashboardPagePublisher
           .forgetPublications()

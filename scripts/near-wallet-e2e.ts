@@ -1191,24 +1191,37 @@ async function main(): Promise<void> {
       assert.ok(!decrypted.includes(PARTNER_KEY), "the record holds no partner key");
     });
 
-    await scenario("a wallet of the server is reported until it is disconnected", async (details) => {
-      const personal = wallet.service.belongsToServer();
-      const serverPath = join(dir, "server-wallet.json");
-      await copyFile(storePath, serverPath);
-      const copy = new Wallet(serverPath, cipher, page, api.baseUrl);
-      await Effect.runPromise(copy.service.load());
-      await Effect.runPromise(
-        copy.store.update((record) => ({
-          ...record,
-          wallet: record.wallet && { ...record.wallet, gatewayOwner: "server" as const },
-        })),
-      );
-      const connected = copy.service.belongsToServer();
-      await Effect.runPromise(copy.service.disconnect());
-      const disconnected = copy.service.belongsToServer();
-      details.set("belongsToServer", { personal, connected, disconnected });
-      assert.deepEqual([personal, connected, disconnected], [false, true, false]);
-    });
+    await scenario(
+      "a connected wallet of the server is reported, and an unfinished one is forgotten for a new server",
+      async (details) => {
+        const personal = wallet.service.connectedToServer();
+        const serverPath = join(dir, "server-wallet.json");
+        await copyFile(storePath, serverPath);
+        const copy = new Wallet(serverPath, cipher, page, api.baseUrl);
+        await Effect.runPromise(copy.service.load());
+        await Effect.runPromise(
+          copy.store.update((record) => ({
+            ...record,
+            wallet: record.wallet && { ...record.wallet, gatewayOwner: "server" as const },
+          })),
+        );
+        const connected = copy.service.connectedToServer();
+        await Effect.runPromise(copy.service.forgetUnfinishedServerWallet());
+        assert.ok(copy.store.read().wallet, "a connected wallet stays");
+        await Effect.runPromise(
+          copy.store.update((record) => ({
+            ...record,
+            wallet: record.wallet && { ...record.wallet, accountId: null },
+          })),
+        );
+        const unfinished = copy.service.connectedToServer();
+        await Effect.runPromise(copy.service.forgetUnfinishedServerWallet());
+        details.set("connectedToServer", { personal, connected, unfinished });
+        assert.deepEqual([personal, connected, unfinished], [false, true, false]);
+        assert.equal(copy.store.read().wallet, null, "an unfinished wallet is forgotten");
+        assert.ok(copy.store.read().owner, "the passkey stays for the next setup");
+      },
+    );
 
     await scenario("disconnect forgets the wallet and clears the store file", async (details) => {
       const status = await Effect.runPromise(wallet.service.disconnect());
