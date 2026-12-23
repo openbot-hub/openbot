@@ -1,3 +1,4 @@
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AttachmentDataInput,
   BrowserLiveViewEvent,
@@ -182,12 +183,19 @@ export class BrowserViewClient {
     if (view?.owner !== owner) {
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewEnded")) });
     }
-    const drafts = yield* this.#options.uploadFiles(view.serverId, input.files);
-    const attachmentIds = drafts.map((draft) => draft.id);
-    if (this.#view !== view || view.socket.readyState !== WebSocket.OPEN) {
-      yield* Effect.forEach(attachmentIds, (id) => this.#discardFile(view.serverId, id));
-      return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewEnded")) });
+    if (input.files.reduce((total, file) => total + file.bytes.byteLength, 0) > ATTACHMENT_LIMITS.totalBytes) {
+      return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.attachment.totalTooLarge")) });
     }
+    const attachmentIds: string[] = [];
+    yield* Effect.gen({ self: this }, function* () {
+      for (const file of input.files) {
+        const drafts = yield* this.#options.uploadFiles(view.serverId, [file]);
+        attachmentIds.push(...drafts.map((draft) => draft.id));
+      }
+      if (this.#view !== view || view.socket.readyState !== WebSocket.OPEN) {
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewEnded")) });
+      }
+    }).pipe(Effect.onError(() => Effect.forEach(attachmentIds, (id) => this.#discardFile(view.serverId, id))));
     this.sendInput({ type: "files", id: input.id, attachmentIds });
     for (const id of attachmentIds) this.#options.servers.finishAttachmentDraft(view.serverId, id);
   }).bind(this);

@@ -10,7 +10,7 @@ import {
 import { AlertDialog, Button, ErrorReference, Globe2, toast } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
-import { createEffect, createSignal, createStore, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, Show } from "solid-js";
 import { BrowserFileChooserSheet } from "./BrowserFileChooserSheet";
 
 const ALT = 1;
@@ -158,14 +158,15 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   const updatePageVisible = () => setPageVisible(!document.hidden);
   document.addEventListener("visibilitychange", updatePageVisible);
   onCleanup(() => document.removeEventListener("visibilitychange", updatePageVisible));
+  const viewNeeded = createMemo(() => pageVisible() || fileChooser() !== null);
   let pausedTabId: string | undefined;
   const [startAttempt, setStartAttempt] = createSignal(0);
 
   createEffect(
-    () => ({ tabId: props.tabId, open: props.active, visible: pageVisible(), attempt: startAttempt() }),
-    ({ tabId, open, visible }) => {
+    () => ({ tabId: props.tabId, open: props.active, needed: viewNeeded(), attempt: startAttempt() }),
+    ({ tabId, open, needed }) => {
       if (!open) pausedTabId = undefined;
-      if (!open || !visible) return;
+      if (!open || !needed) return;
       abandonStream();
       if (pausedTabId !== tabId || !state.live) setState(() => ({ live: false, message: null, reference: null }));
       pausedTabId = undefined;
@@ -199,6 +200,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     if (!open) return;
     setDialog(null);
     send({ type: "dialog", id: open.id, accept });
+  };
+
+  const ignoreEscapeOutsideView = (event: KeyboardEvent) => {
+    const view = canvas()?.parentElement;
+    if (!(event.target instanceof Node && view?.contains(event.target))) event.preventDefault();
   };
 
   const cancelFiles = (id: string) => {
@@ -426,10 +432,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
                   canvas()?.focus({ preventScroll: true });
                 }}
                 onInteractOutside={(event) => event.preventDefault()}
-                onEscapeKeyDown={(event) => {
-                  const view = canvas()?.parentElement;
-                  if (!(event.target instanceof Node && view?.contains(event.target))) event.preventDefault();
-                }}
+                onEscapeKeyDown={ignoreEscapeOutsideView}
               >
                 <AlertDialog.Title class="browser-live-view-dialog-site">
                   <Globe2 aria-hidden="true" />
@@ -470,6 +473,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
             site={props.site}
             onFiles={(files) => answerFiles(chooser.id, files)}
             onCancel={() => cancelFiles(chooser.id)}
+            onEscapeKeyDown={ignoreEscapeOutsideView}
             onRestoreFocus={() => canvas()?.focus({ preventScroll: true })}
           />
         )}

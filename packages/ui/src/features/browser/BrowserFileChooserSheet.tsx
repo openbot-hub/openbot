@@ -8,6 +8,7 @@ interface BrowserFileChooserSheetProps {
   site: string | undefined;
   onFiles: (files: File[]) => boolean;
   onCancel: () => void;
+  onEscapeKeyDown: (event: KeyboardEvent) => void;
   onRestoreFocus: () => void;
 }
 
@@ -39,6 +40,7 @@ export function BrowserFileChooserSheet(props: BrowserFileChooserSheetProps) {
             props.onRestoreFocus();
           }}
           onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => props.onEscapeKeyDown(event)}
         >
           <AlertDialog.Title class="browser-live-view-dialog-site">
             <Globe2 aria-hidden="true" />

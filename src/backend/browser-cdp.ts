@@ -11,7 +11,11 @@ import type {
   BrowserTarget,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { BROWSER_VIEW_MAX_CLIPBOARD_TEXT } from "@openbot/contracts/team-protocol/browser-view-v1";
+import {
+  BROWSER_VIEW_FILE_CHOOSER_ACCEPT_MAX,
+  BROWSER_VIEW_MAX_CLIPBOARD_TEXT,
+  type BrowserViewFileChooser,
+} from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
@@ -169,7 +173,6 @@ const SNAPSHOT_REDIRECTS = 2;
 const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
 const CHOOSER_ARM_WAIT_MS = 250;
-const CHOOSER_ACCEPT_MAX = 2_000;
 const CHOOSER_CLOSED_ERROR = "The page no longer waits for files.";
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
@@ -230,13 +233,7 @@ export interface BrowserUploadAssignment {
   documentId: string;
 }
 
-interface BrowserPageFileChooser {
-  id: string;
-  multiple: boolean;
-  accept: string;
-}
-
-export type BrowserFileChooserReport = (chooser: BrowserPageFileChooser | null) => void;
+export type BrowserFileChooserReport = (chooser: BrowserViewFileChooser | null) => void;
 
 interface PersonFileChooser {
   id: string;
@@ -2654,7 +2651,11 @@ export class BrowserCdpEngine {
         Effect.flatMap((accept) =>
           Effect.sync(() => {
             if (this.#chooser?.id !== id) return;
-            report({ id, multiple, accept: isString(accept) && accept.length <= CHOOSER_ACCEPT_MAX ? accept : "" });
+            report({
+              id,
+              multiple,
+              accept: isString(accept) && accept.length <= BROWSER_VIEW_FILE_CHOOSER_ACCEPT_MAX ? accept : "",
+            });
           }),
         ),
       ),
