@@ -1164,14 +1164,14 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
           return endpoint ? isLocalModelServer(endpoint.baseUrl) : OPENCODE_LOCAL_SERVER_MODEL.test(modelId ?? "");
         },
-        modelReadsOnlyText: (modelId) => {
+        modelReadsOnlyText: (modelId, cwd) => {
           const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
           if (endpoint) {
             const model = endpoint.models.find((item) => composedCustomModelId(endpoint.id, item.id) === modelId);
             return Effect.succeed(model?.inputs?.includes("image") === false);
           }
           if (OPENCODE_LOCAL_SERVER_MODEL.test(modelId)) return Effect.succeed(false);
-          return openCodeModelReadsOnlyText(modelId, { ...process.env, ...context.agentEnvironment?.() });
+          return openCodeModelReadsOnlyText(modelId, { ...process.env, ...context.agentEnvironment?.() }, cwd);
         },
         savedKey: (modelId) =>
           Boolean(openCodeGoKey(context)) && (modelId?.toLowerCase().startsWith("opencode-go/") ?? false),

@@ -748,7 +748,7 @@ export interface AcpProviderOptions {
   encodesModelIds?: "whole" | "afterProvider";
   customEndpoint?: (modelId: string | null) => AcpCustomEndpoint | null;
   localModel?: (modelId: string | null) => boolean;
-  modelReadsOnlyText?: (modelId: string) => Effect.Effect<boolean>;
+  modelReadsOnlyText?: (modelId: string, cwd: string) => Effect.Effect<boolean>;
   savedKey?: (modelId: string | null) => boolean;
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
@@ -4992,8 +4992,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   readsOnlyText(externalThreadId: string): Effect.Effect<boolean> {
-    const model = this.#threads.get(externalThreadId)?.currentModelId;
-    return (model && this.options.modelReadsOnlyText?.(model)) || Effect.succeed(false);
+    const thread = this.#threads.get(externalThreadId);
+    if (!thread?.currentModelId || !this.options.modelReadsOnlyText) return Effect.succeed(false);
+    return this.options.modelReadsOnlyText(thread.currentModelId, thread.cwd);
   }
 
   #modelRetryStatus(
@@ -7133,7 +7134,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
       turn.quietNoUpdate = false;
-    if (holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
+    if (!subagent && holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
     return yield* providerSync(() => result);
   });
 

@@ -1343,7 +1343,9 @@ export class OpenBotToolRouter {
                     onUserControl: userControl,
                     cardVault: linkVault ?? this.#attention.cardVault(client, toolRequest, params),
                     readsOnlyText:
-                      params.tool === "snapshot" && (yield* readsOnlyText(client, toolRequest.params.threadId)),
+                      params.tool === "snapshot" &&
+                      !toolRequest.subagent &&
+                      (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
                     return withClientTabs(result, this.#clientBrowser, this.#chromeRequesters(agentId, params.turnId));

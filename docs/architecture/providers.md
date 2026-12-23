@@ -1277,8 +1277,9 @@ when the model of the thread reads only text, and a browser `snapshot` takes no 
 `opencode.db` (a JSON `body` up to `v4`, a gzip and base64 `base` in later versions), or from
 `models.json` for OpenCode 1.x. The row is up to 16 MB, so a worker thread reads it, once for each
 catalog digest. An input such as `image/png` counts as an image. The picture stays when OpenBot does
-not know the inputs, when the user's OpenCode config sets the model, and for LM Studio and Ollama
-models, whose inputs come from the local server. A saved custom provider uses its own Accepts setting.
+not know the inputs, when a global OpenCode config or the project's `opencode.json` sets the model,
+for a subagent, which can have its own model, and for LM Studio and Ollama models, whose inputs come
+from the local server. A failed read is tried again after 1 minute. A saved custom provider uses its own Accepts setting.
 `smoke:opencode-agent` checks a built-in text-only model with a real OpenCode.
 
 OpenCode first lists the models of a cached or built-in catalog and fetches the new catalog in the

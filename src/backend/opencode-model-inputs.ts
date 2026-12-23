@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Effect, Option, Schema, Semaphore } from "effect";
+import { Clock, Effect, Option, Schema, Semaphore } from "effect";
 import { openCodeUserConfigSetsModel } from "./opencode-agent-defaults";
 import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 import { OPENCODE_CONFINED_ENV } from "./process-confinement";
@@ -11,6 +11,8 @@ import { OPENCODE_CONFINED_ENV } from "./process-confinement";
 const logger = createOpenBotLogger("opencode-model-inputs");
 
 const CATALOG_READ_TIMEOUT_MS = 5_000;
+
+const CATALOG_RETRY_MS = 60_000;
 
 const CATALOG_META_KEY = /^models-dev:v(\d+):catalog:meta$/u;
 
@@ -110,10 +112,10 @@ const catalogSource = Effect.fn("OpenCodeModelInputs.catalogSource")(function* (
 });
 
 const readTextOnlyModels = (source: CatalogSource) =>
-  Effect.callback<ReadonlySet<string>>((resume) => {
+  Effect.callback<ReadonlySet<string> | null>((resume) => {
     const unreadable = (error: unknown) => {
       logger.warn("Could not read which OpenCode models take images.", { error: toLogValue(error) });
-      resume(Effect.succeed(NO_MODELS));
+      resume(Effect.succeed(null));
     };
     let worker: Worker;
     try {
@@ -122,31 +124,40 @@ const readTextOnlyModels = (source: CatalogSource) =>
       unreadable(error);
       return;
     }
-    worker.once("message", (models: unknown) =>
-      resume(Effect.succeed(isModelList(models) ? new Set(models) : NO_MODELS)),
-    );
+    worker.once("message", (models: unknown) => resume(Effect.succeed(isModelList(models) ? new Set(models) : null)));
     worker.once("error", unreadable);
-    worker.once("exit", () => resume(Effect.succeed(NO_MODELS)));
+    worker.once("exit", () => resume(Effect.succeed(null)));
     return Effect.promise(() => worker.terminate());
-  }).pipe(Effect.timeoutOption(CATALOG_READ_TIMEOUT_MS), Effect.map(Option.getOrElse(() => NO_MODELS)));
+  }).pipe(Effect.timeoutOption(CATALOG_READ_TIMEOUT_MS), Effect.map(Option.getOrNull));
 
 const catalogReads = Semaphore.makeUnsafe(1);
-let lastRead: { readonly version: string; readonly models: ReadonlySet<string> } | null = null;
+let lastRead: {
+  readonly version: string;
+  readonly models: ReadonlySet<string>;
+  readonly retryAt: number;
+} | null = null;
 
 const textOnlyModels = Effect.fn("OpenCodeModelInputs.textOnlyModels")(function* (env: NodeJS.ProcessEnv) {
   const source = yield* catalogSource(env);
   if (!source) return NO_MODELS;
-  if (lastRead?.version === source.version) return lastRead.models;
-  const models = yield* readTextOnlyModels(source);
-  lastRead = { version: source.version, models };
+  const now = yield* Clock.currentTimeMillis;
+  if (lastRead?.version === source.version && now < lastRead.retryAt) return lastRead.models;
+  const read = yield* readTextOnlyModels(source);
+  const models = read ?? NO_MODELS;
+  lastRead = {
+    version: source.version,
+    models,
+    retryAt: read ? Number.POSITIVE_INFINITY : (yield* Clock.currentTimeMillis) + CATALOG_RETRY_MS,
+  };
   return models;
 }, catalogReads.withPermit);
 
 export const openCodeModelReadsOnlyText = Effect.fn("OpenCodeModelInputs.readsOnlyText")(function* (
   modelId: string,
   env: NodeJS.ProcessEnv,
+  projectFolder: string,
 ) {
   const models = yield* textOnlyModels(env);
   const model = [modelId, modelId.replace(MODEL_EFFORT_VARIANT, "")].find((id) => models.has(id));
-  return model !== undefined && !openCodeUserConfigSetsModel(env, model);
+  return model !== undefined && !openCodeUserConfigSetsModel(env, model, projectFolder);
 });

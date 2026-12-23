@@ -248,11 +248,12 @@ const decodeUserModels = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ provider: UserProviderModels, providers: UserProviderModels })),
 );
 
-export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: string, home = homedir()): boolean {
+export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: string, projectFolder: string): boolean {
   const separator = modelId.indexOf("/");
   const service = modelId.slice(0, separator);
   const model = modelId.slice(separator + 1);
-  return openCodeUserConfigFiles(env, home).some((file) => {
+  const projectFiles = OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(projectFolder, name));
+  return [...openCodeUserConfigFiles(env), ...projectFiles].some((file) => {
     const text = readTextOrNull(file);
     if (text === null) return false;
     const config = decodeUserModels(stripJsonc(text));
