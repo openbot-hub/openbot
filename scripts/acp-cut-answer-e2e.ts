@@ -21,6 +21,7 @@ interface CaseOptions {
   message: string;
   env?: Record<string, string>;
   agents?: number;
+  others?: string;
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
   devin?: boolean;
@@ -87,6 +88,14 @@ const CASES: Record<string, CaseOptions> = {
   },
   "stop-in-restart": { message: "CUT-PARTIAL please", noRestart: true, stop: true, env: { FAKE_RESTART: "hang" } },
   relay: { message: "CUT-PARTIAL please", custom: true },
+  "custom-together": {
+    message: "CUT-PARTIAL please",
+    agents: 4,
+    env: { FAKE_CUTS: "9", FAKE_CONTINUES: "1" },
+    custom: true,
+  },
+  "custom-siblings": { message: "CUT-PARTIAL please", agents: 3, others: "HOLD-PARTIAL please", custom: true },
+  "custom-silent-siblings": { message: "CUT-PARTIAL please", agents: 3, others: "HOLD-SILENT please", custom: true },
   custom: { message: "CUT-PARTIAL please", env: { FAKE_NO_LOAD: "1" }, custom: true },
   routine: { message: "CUT-PARTIAL please", kind: "routine" },
   "routine-tools": { message: "CUT-TOOLS please", kind: "routine" },
@@ -255,7 +264,17 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
         await waitFor("an earlier message", () => idle(first));
         await new Promise((done) => setTimeout(done, 1_500));
       }
-      await Promise.all(ids.map((agentId) => runCauseEffect(agents.sendMessage({ agentId, text: options.message }))));
+      const { others } = options;
+      if (others) {
+        await Promise.all(ids.slice(1).map((agentId) => runCauseEffect(agents.sendMessage({ agentId, text: others }))));
+        await waitFor("the other turns", async () => (await records()).length >= before + ids.length - 1);
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      await Promise.all(
+        (others ? [first] : ids).map((agentId) =>
+          runCauseEffect(agents.sendMessage({ agentId, text: options.message })),
+        ),
+      );
       if (options.queued) {
         await waitFor("the cut turn to start", async () => (await records()).length > before);
         await runCauseEffect(agents.sendMessage({ agentId: first, text: SECOND_MESSAGE }));
@@ -306,7 +325,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     await new Promise((done) => setTimeout(done, 3_500));
     await waitFor("the cut turn to settle", settled);
     const queue = ids.flatMap((agentId) => mailbox.listQueue(agentId).deliveries);
-    const cutDeliveries = queue.filter((delivery) => delivery.text.includes("CUT-"));
+    const cutDeliveries = queue.filter((delivery) => /CUT-|HOLD-/u.test(delivery.text));
     const run = routineId ? agents.listRoutineRuns({ agentId: first, routineId })[0] : undefined;
     const prompts = (await records()).filter((record) => record.event === "prompt").slice(before);
     const continuations = prompts.filter((record) =>
@@ -410,6 +429,33 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   },
   "stop-in-restart": { statuses: ["interrupted"], errors: [], prompts: 1, continuations: 0, notices: 0 },
   relay: { ...continued, next: "completed" },
+  "custom-together": {
+    statuses: ["completed", "completed", "completed", "completed"],
+    errors: [],
+    continuations: 4,
+    notices: 4,
+    partialShown: 4,
+    next: "completed",
+  },
+  "custom-siblings": {
+    statuses: ["completed", "completed", "completed"],
+    errors: [],
+    continuations: 3,
+    notices: 3,
+    partialShown: 3,
+    next: "completed",
+  },
+  "custom-silent-siblings": {
+    statuses: ["completed", "failed", "failed"],
+    errors: [
+      "Relay stopped before it answered. Send the message again.",
+      "Relay stopped before it answered. Send the message again.",
+    ],
+    continuations: 1,
+    notices: 1,
+    partialShown: 1,
+    next: "completed",
+  },
   custom: { ...continued, continuationKnowsQuestion: true, next: "completed" },
   routine: failedRun,
   "routine-tools": failedRun,

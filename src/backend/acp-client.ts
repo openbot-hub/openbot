@@ -412,6 +412,7 @@ interface AcpTurn {
   answerPaused: boolean;
   answerOptional: boolean;
   continuesWhenCut: boolean;
+  handedOver: boolean;
   messages: ThreadItem[];
   toolNames: Map<string, string>;
   toolKinds: Map<string, string>;
@@ -798,6 +799,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnContext = new TurnContext();
   readonly #flavor: AcpFlavor;
   readonly #transport: AcpConnection;
+  #providerLost = false;
   readonly #configuration: AcpConfiguration;
   readonly #requestTimeoutMs: number;
   readonly #cli: AgentCliInfo;
@@ -902,7 +904,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#flavor = options.flavor;
     this.#cli = cli;
     this.#transport = this.#newTransport((error) => {
-      this.#showCutAnswers();
+      this.handOverCutAnswers();
       this.#stopSubagents();
       this.emit("exit", error);
     });
@@ -1146,6 +1148,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.toolLoopRefusal)
       this.#toolLoopCheck = new McpToolCheck("opencode", this.#scope, !!this.options.confine);
     this.#promptAnswered = false;
+    this.#providerLost = false;
     this.#transport.start();
   }
 
@@ -3445,6 +3448,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       answerPaused: false,
       answerOptional,
       continuesWhenCut: false,
+      handedOver: false,
       messages: [],
       toolNames: new Map(),
       toolKinds: new Map(),
@@ -3840,7 +3844,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       const transport = thread.transport;
-      if (this.#cutAnswer(thread, turn) && (yield* this.#transport.closedByExit(error)) && !turn.stopped) return;
+      if (!turn.handedOver && this.#cutAnswer(thread, turn)) yield* this.#transport.awaitExitAfterClose(error);
+      if (turn.handedOver && !turn.stopped) return;
       const lost = !turn.stopped && this.#flavor.serverLost?.(error) === true;
       const serverLost = lost && !transport;
       const failure = turn.stopped
@@ -3851,7 +3856,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               .pipe(Effect.catch(() => Effect.succeed(error)))
           : transport
             ? (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause
-            : this.#transport.explainClose(error);
+            : this.#transport.explainClose(error, this.#providerLost);
       if (lost && failure instanceof AgentProcessExitError) {
         if (!transport) return;
         if (this.#othersBusy(thread.id, false)) {
@@ -3914,13 +3919,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #showCutAnswers(): void {
-    if (this.#flavor.streamAnswerBeforePromptReturns) return;
+  handOverCutAnswers(): void {
+    if (this.#providerLost) return;
+    this.#providerLost = true;
     for (const id of this.#threads.ids()) {
       const thread = this.#threads.get(id);
       const turn = thread?.activeTurn;
       if (!thread || !turn || !this.#cutAnswer(thread, turn)) continue;
-      this.#showAnswerText(thread, turn, turn.text, true);
+      turn.handedOver = true;
+      if (!this.#flavor.streamAnswerBeforePromptReturns) this.#showAnswerText(thread, turn, turn.text, true);
     }
   }
 

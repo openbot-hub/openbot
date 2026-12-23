@@ -13,6 +13,7 @@ const together = Number(process.env.FAKE_TOGETHER ?? "1");
 const loadsSessions = process.env.FAKE_NO_LOAD !== "1";
 const exitMode = process.env.FAKE_EXIT ?? "exit";
 const steer = process.env.FAKE_STEER;
+const continuesWell = process.env.FAKE_CONTINUES === "1";
 const restart = process.env.FAKE_RESTART;
 const modelId = process.env.FAKE_MODEL ?? "opencode/big-pickle";
 const models = { currentModelId: modelId, availableModels: [{ modelId, name: "Fake Model" }] };
@@ -56,7 +57,11 @@ serveFakeAcpAgent({
       return;
     }
     const continued = text.includes("Your last turn stopped before you finished");
-    const cut = (text.includes("CUT-") || continued) && cuts() < cutLimit;
+    if (text.includes("HOLD-") && !continued) {
+      if (text.includes("HOLD-PARTIAL")) peer.say(sessionId, "Here is the first part");
+      return;
+    }
+    const cut = (text.includes("CUT-") || (continued && !continuesWell)) && cuts() < cutLimit;
     if (!cut) {
       peer.say(sessionId, "Done.");
       peer.reply(request, { stopReason: "end_turn" });
