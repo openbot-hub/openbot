@@ -354,6 +354,7 @@ interface ChatMessageListProps {
   swipeGesture?: ChatSwipeGesture;
   pullShift?: SharedValue<number>;
   pullGesture?: PanGesture;
+  setTouchedPress?: (press: (() => void) | null) => void;
   accessibilityHidden?: boolean;
   activity?: MobileAgentActivity;
   activities?: MobileAgentActivity[];
@@ -368,6 +369,7 @@ interface ChatMessageListProps {
   activeTurnId: string | null;
   turnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   onOpenTurn?: (turnId: string) => void;
+  onOpenNextTurn?: (agentId: string | undefined) => void;
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
@@ -1986,6 +1988,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   activeTurnId,
   turnSummaries,
   onOpenTurn,
+  onOpenNextTurn,
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
@@ -2042,6 +2045,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   swipeGesture,
   pullShift,
   pullGesture,
+  setTouchedPress,
 }: ChatMessageListProps) {
   const { t, format, sourceText } = useText();
   const isFocused = useIsFocused();
@@ -2722,6 +2726,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
+    const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
+    const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
     if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
       return null;
     return {
@@ -2732,7 +2738,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       mood: animateActivity ? agentActivityMood(activity) : "idle",
       online,
       animateAvatar: animateActivity,
-      onPress: onOpenTurn && turnId ? () => onOpenTurn(turnId) : undefined,
+      onPress: turnId ? onOpenTurn && (() => onOpenTurn(turnId)) : replyExpected ? openNextTurn : undefined,
       shimmer:
         animateActivity &&
         motion.historyVisible &&
@@ -2952,6 +2958,7 @@ export const ChatMessageList = memo(function ChatMessageList({
             spec={spec}
             foreground={foreground ?? themeForeground}
             muted={muted ?? themeMuted}
+            setTouchedPress={setTouchedPress}
           />
         ))}
       </Animated.View>
@@ -2989,6 +2996,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -(pullShift?.get() ?? 0) }] }));
   const body = (
     <Animated.View
+      onTouchStartCapture={setTouchedPress && (() => setTouchedPress(null))}
       onTouchStart={selectingMessageId ? onTouchStart : undefined}
       onTouchEnd={selectingMessageId ? onTouchEnd : undefined}
       style={[{ flex: 1 }, historyState === "ready" ? motion.historyStyle : undefined, pullStyle]}

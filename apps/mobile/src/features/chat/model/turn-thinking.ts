@@ -41,6 +41,17 @@ export function turnStartLoaded(messages: readonly ConversationMessage[], turnId
   return messages.findIndex((message) => message.turnId === turnId) > 0;
 }
 
+export function latestTurnId(messages: readonly ConversationMessage[]): string | null {
+  return messages.findLast((message) => message.turnId)?.turnId ?? null;
+}
+
+export function turnIdAfter(messages: readonly ConversationMessage[], previousTurnId: string | null): string | null {
+  const previousIndex =
+    previousTurnId === null ? -1 : messages.findLastIndex((message) => message.turnId === previousTurnId);
+  if (previousTurnId !== null && previousIndex < 0) return null;
+  return messages.slice(previousIndex + 1).find((message) => message.turnId)?.turnId ?? null;
+}
+
 interface TurnClock {
   startedAt?: number;
   measuredStartedAt?: number;
