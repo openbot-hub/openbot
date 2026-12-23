@@ -21,11 +21,14 @@ function drawsOwnTime(message: AgentMessage): boolean {
 }
 
 function rowEndedAt(message: AgentMessage): string | undefined {
+  if (message.meetTranscript) return message.meetTranscript.lastMessageAt;
   const marker = message.actionMarker;
-  if (marker?.kind === "routine-run-cards") return marker.runs.at(-1)?.marker.timestamp ?? message.createdAt;
-  if (marker?.kind === "agent-message-group" || marker?.kind === "routine-run-group") return marker.timestamp;
-  if (marker?.kind === "activity-group" && !marker.expanded) return marker.timestamp;
-  return message.createdAt;
+  return marker?.kind === "routine-run-cards" ? marker.runs.at(-1)?.marker.timestamp : marker?.timestamp;
+}
+
+function pauseStartedAt(previous: AgentMessage, currentIso: string): string | undefined {
+  const endedAt = rowEndedAt(previous);
+  return endedAt !== undefined && Date.parse(endedAt) <= Date.parse(currentIso) ? endedAt : previous.createdAt;
 }
 
 export function timeMarkerLabel(
@@ -35,11 +38,13 @@ export function timeMarkerLabel(
 ): string | null {
   const { t, format, showGaps } = options;
   if (current.createdAt === undefined) return previous === undefined ? (current.time ?? t("chat.day.now")) : null;
-  const insideActivity = previous !== undefined && drawsOwnTime(previous) && drawsOwnTime(current);
-  return dayMarkerLabel(previous && rowEndedAt(previous), current.createdAt, {
+  const newDay = dayMarkerLabel(previous?.createdAt, current.createdAt, { t, format });
+  if (newDay !== null || previous === undefined || !showGaps) return newDay;
+  if (drawsOwnTime(previous) && drawsOwnTime(current)) return null;
+  return dayMarkerLabel(pauseStartedAt(previous, current.createdAt), current.createdAt, {
     t,
     format,
-    ...(showGaps && !insideActivity ? { gapMs: CHAT_TIME_GAP_MS } : {}),
+    gapMs: CHAT_TIME_GAP_MS,
   });
 }
 

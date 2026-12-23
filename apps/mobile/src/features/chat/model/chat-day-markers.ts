@@ -8,7 +8,7 @@ const DATE = { weekday: "short", month: "short", day: "numeric" } as const;
 const OTHER_YEAR_DATE = { month: "short", day: "numeric", year: "numeric" } as const;
 
 export function chatDayLabels(
-  rows: readonly { id: string; createdAt?: string }[],
+  rows: readonly { id: string; createdAt?: string; call?: { lastMessageAt?: string | undefined } }[],
   text: { t: MobileTranslate; format: AppFormat },
   { hasOlder = false, now = new Date() }: { hasOlder?: boolean; now?: Date } = {},
 ): ReadonlyMap<string, string> {
@@ -17,15 +17,18 @@ export function chatDayLabels(
   const timeZoneOffset = now.getTimezoneOffset();
   let previousDay: number | undefined;
   let previousAt = Number.NaN;
+  let previousEndedAt = Number.NaN;
   let skipFirst = hasOlder;
   for (const row of rows) {
     if (!row.createdAt) continue;
     const day = messageDay(row.createdAt, timeZoneOffset);
     if (Number.isNaN(day)) continue;
     const at = messageTime(row.createdAt);
-    const continues = day === previousDay && Math.abs(at - previousAt) < TIME_GAP_MS;
+    const pauseStartedAt = previousEndedAt <= at ? previousEndedAt : previousAt;
+    const continues = day === previousDay && Math.abs(at - pauseStartedAt) < TIME_GAP_MS;
     previousDay = day;
     previousAt = at;
+    previousEndedAt = row.call?.lastMessageAt ? messageTime(row.call.lastMessageAt) : at;
     if (continues) continue;
     if (skipFirst) {
       skipFirst = false;
