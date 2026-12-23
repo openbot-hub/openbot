@@ -19,7 +19,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
   const [fullScreen, setFullScreen] = createSignal(false);
   const [macOS, setMacOS] = createSignal(true);
   const title = () => name() ?? t("app.gameStudio.myGame");
-  const engine = createGameEngineStatus(desktopEngine);
+  const engine = createGameEngineStatus(serverId === LOCAL_SERVER_ID ? desktopEngine : undefined);
   const studio = connectGameWindow(target, () => setRevision((value) => value + 1));
   onCleanup(studio.stop);
   const messages = createStudioMessages(

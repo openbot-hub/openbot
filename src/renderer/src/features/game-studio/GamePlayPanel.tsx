@@ -18,6 +18,9 @@ import { trackedStudioAction } from "./game-studio-analytics";
 import { gameSource, previewWebGame } from "./game-studio-port";
 import type { GameWindowPort } from "./studio-project-port";
 
+const LISTING_INTERVAL = 3_000;
+const LISTINGS_AFTER_TURN = 10;
+
 export function GamePlayPanel(props: {
   projectId: string;
   revision: number;
@@ -62,6 +65,7 @@ export function GamePlayPanel(props: {
   const source = createMemo(() => gameSource(entries() ?? [], props.messages));
   const inWindow = createMemo(() => props.gameWindow?.isOpen(agentId) === true);
   const working = createMemo(() => props.working);
+  const shown = createMemo(() => props.active && props.loaded);
   const hasProject = createMemo(() => entries()?.some((entry) => entry.name === GODOT_PROJECT_FILE) === true);
   const preparing = createMemo(() => props.building || (props.downloading !== null && hasProject()));
   const problem = createMemo(() => (props.working || preparing() || !hasProject() ? undefined : props.problem));
@@ -69,9 +73,10 @@ export function GamePlayPanel(props: {
   const [before, setBefore] = createSignal<string | null>(null);
   let previewRequest = 0;
   let loadedRevision = 0;
+  let laterListings = 0;
 
   createEffect(
-    () => ({ busy: props.working, loaded: props.active && props.loaded, tick: reload(), revision: props.revision }),
+    () => ({ busy: working(), loaded: shown(), tick: reload(), revision: props.revision }),
     ({ busy, loaded, revision }) => {
       if (!loaded) return;
       if (revision !== loadedRevision) stopWeb();
@@ -91,7 +96,9 @@ export function GamePlayPanel(props: {
         } catch {
           if (!stale) setReadFailed(true);
         }
-        if (!stale && busy) timer = setTimeout(read, 3_000);
+        if (stale) return;
+        laterListings = busy ? LISTINGS_AFTER_TURN : laterListings - 1;
+        if (laterListings > 0) timer = setTimeout(read, LISTING_INTERVAL);
       };
       void read();
       return () => {
@@ -126,7 +133,7 @@ export function GamePlayPanel(props: {
   });
   let buildChecked = false;
   createEffect(
-    () => ({ busy: props.working, idle: props.active && props.loaded && hasProject() }),
+    () => ({ busy: working(), idle: shown() && hasProject() }),
     ({ busy, idle }) => {
       if (buildChecked || !(busy || idle)) return;
       buildChecked = true;

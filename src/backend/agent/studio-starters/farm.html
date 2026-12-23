@@ -953,7 +953,7 @@ function countPicture(art, amount) {
     const row = Math.floor(slot / columns);
     const x = 36 + (slot % columns) * 60 + (row ? 14 : 0) + Math.random() * 8;
     const y = 44 + row * 72 + Math.random() * 10;
-    if (art === "chick") return place(x - 32, y - 26, 0.54, `<g style="--beat:${-Math.random() * 4}s">${CHICK_ART}</g>`);
+    if (art === "chick") return place(x - 32, y - 26, 0.54, CHICK_ART);
     return place(x, y - 8, 0.42, SUNFLOWER_ART);
   });
   return `<svg viewBox="0 0 340 200">

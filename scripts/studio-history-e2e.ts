@@ -37,6 +37,14 @@ const create = (description: string) =>
 const history = (agent: AgentSummary) => join(data, "app-studio-history", `${agent.id}.git`);
 const git = (agent: AgentSummary, ...args: string[]) =>
   execFileSync("git", ["--git-dir", history(agent), ...args], { encoding: "utf8" }).trim();
+const interruptRestore = async (agent: AgentSummary, target: string, parent: string) => {
+  const restored = git(
+    agent,
+    ...["-c", "user.name=Studio", "-c", "user.email=studio@localhost", "commit-tree"],
+    ...[git(agent, "rev-parse", `${target}^{tree}`), "-p", parent, "-m", "Interrupted restore"],
+  );
+  await writeFile(join(history(agent), "pending-restore"), [parent, restored].join("\n"));
+};
 const count = (agent: AgentSummary) => Number(git(agent, "rev-list", "--count", "HEAD"));
 const files = (agent: AgentSummary) => git(agent, "ls-tree", "-r", "--name-only", "HEAD").split("\n");
 const save = (agent: AgentSummary, when: "before" | "after" = "after") =>
@@ -390,25 +398,7 @@ try {
   assert.equal(await readFile(join(project.workspacePath, "index.html"), "utf8"), "A change from someone else");
   checks.push("Other changes are saved first. Later exclusions and links prevent an unsafe restore.");
 
-  const pending = execFileSync(
-    "git",
-    [
-      "--git-dir",
-      history(project),
-      "-c",
-      "user.name=Studio",
-      "-c",
-      "user.email=studio@localhost",
-      "commit-tree",
-      git(project, "rev-parse", `${oldGame.id}^{tree}`),
-      "-p",
-      latest,
-      "-m",
-      "Interrupted restore",
-    ],
-    { encoding: "utf8" },
-  ).trim();
-  await writeFile(join(history(project), "pending-restore"), [latest, pending].join("\n"));
+  await interruptRestore(project, oldGame.id, latest);
   await put(project, "index.html", "<button>Run</button>");
   await rm(join(project.workspacePath, "levels/lake.json"));
   store = createStore();
@@ -527,25 +517,7 @@ try {
     assert.equal(again.kind, "restored");
     assert.deepEqual(await folders(), [["levels"], ["cave"]]);
     assert.equal(await readFile(join(levels, "cave/one.json"), "utf8"), "Changed cave");
-    const interrupted = execFileSync(
-      "git",
-      [
-        "--git-dir",
-        history(moved),
-        "-c",
-        "user.name=Studio",
-        "-c",
-        "user.email=studio@localhost",
-        "commit-tree",
-        git(moved, "rev-parse", `${large.id}^{tree}`),
-        "-p",
-        again.version,
-        "-m",
-        "Interrupted restore",
-      ],
-      { encoding: "utf8" },
-    ).trim();
-    await writeFile(join(history(moved), "pending-restore"), [again.version, interrupted].join("\n"));
+    await interruptRestore(moved, large.id, again.version);
     await rm(join(levels, "cave/two.json"));
     await rename(levels, join(moved.workspacePath, "Levels"));
     await rename(join(moved.workspacePath, "Levels/cave"), join(moved.workspacePath, "Levels/Cave"));

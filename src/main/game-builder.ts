@@ -176,6 +176,10 @@ function hasStartScene(files: GameSource[]) {
   return !!scene && (!scene.startsWith("res://") || files.some(({ path }) => `res://${path}` === scene));
 }
 
+function isFileTaken(error: unknown): boolean {
+  return error instanceof Error && "code" in error && (error.code === "EEXIST" || error.code === "ERR_FS_CP_EEXIST");
+}
+
 async function freePath(folder: string, name: string, extension: string) {
   for (let number = 1; ; number += 1) {
     const path = join(folder, `${name}${number > 1 ? ` ${number}` : ""}${extension}`);
@@ -353,7 +357,12 @@ export class GameBuilder implements GameBuildHost {
               await stat(output);
               if (target.startsWith("linux")) await chmod(output, 0o755);
               const path = await freePath(folder, name, extension);
-              await cp(output, path, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+              try {
+                await cp(output, path, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+              } catch (error) {
+                if (!isFileTaken(error)) await rm(path, { recursive: true, force: true }).catch(() => undefined);
+                throw error;
+              }
               return path;
             },
             catch: fileFailure(issues.join("\n") || "The app was not written."),

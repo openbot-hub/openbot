@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { useText } from "../../text";
 import { type AttachmentMediaSource, thumbnailLimitFor } from "../conversation/AttachmentCards";
 import { ComposerAttachmentRow, type ComposerUploadFile } from "../conversation/ComposerAttachmentRow";
+import { carriesFiles } from "../conversation/file-drag";
 
 export interface StudioFileControls {
   readonly attached: readonly DraftAttachment[];
@@ -59,10 +60,6 @@ export function StudioFileButton(props: { disabled: boolean; onAdd: (files: File
       />
     </>
   );
-}
-
-function carriesFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes("Files") === true;
 }
 
 export function createFileDrag() {

@@ -22,7 +22,7 @@ import type { StudioShareHost } from "../backend/agent/studio-share";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
 import type { DashboardPageSites } from "./dashboard-page-publisher";
-import { gamePageSource, htmlText } from "./game-page";
+import { gamePageSource, gamePageWithoutPack, htmlText } from "./game-page";
 import { gameSources, sourceHash } from "./game-sources";
 import type { SharedGame, SharedGamesStore } from "./shared-games-store";
 
@@ -254,9 +254,10 @@ export class StudioGameSharing implements StudioShareHost {
   }
 
   #pageProblem(agent: AgentSummary, html: string): Effect.Effect<StudioShareProblem | undefined, StudioShareFailure> {
-    const source = gamePageSource(html);
-    if (!source) return Effect.sync(() => (pageHoldsSecret(html) ? "secret" : undefined));
     return io(async () => {
+      const source = gamePageSource(html);
+      if (pageHoldsSecret(source ? gamePageWithoutPack(html) : html)) return "secret";
+      if (!source) return undefined;
       const files = await gameSources(gameProject(agent));
       if (files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8"))))
         return "secret";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GAME_STUDIO_PROFILE, type StudioShareResult } from "@openbot/contracts/game-studio";
@@ -255,6 +255,11 @@ try {
     await writeFile(join(godot.workspacePath, "extra.gd"), "var speed = 2\n");
     assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "failed" });
     await rm(join(godot.workspacePath, "extra.gd"));
+    const builtPage = await readFile(join(godot.workspacePath, "index.html"), "utf8");
+    const pageKey = `<script>const key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}"</script></body>`;
+    await writeFile(join(godot.workspacePath, "index.html"), builtPage.replace("</body>", pageKey));
+    assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "secret" });
+    await writeFile(join(godot.workspacePath, "index.html"), builtPage);
     const link = sharedLink(await ask("share", godot));
     const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
     try {

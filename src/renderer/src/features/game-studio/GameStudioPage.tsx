@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
@@ -86,7 +87,7 @@ export function GameStudioPage(props: { serverId: string }) {
   const port: StudioProjectPort = {
     ...desktopStudioConversation(() => props.serverId),
     markRead: (id, through) => markAgentMessagesRead(id, through, props.serverId),
-    engine: desktopEngine,
+    engine: props.serverId === LOCAL_SERVER_ID ? desktopEngine : undefined,
     gameWindow: createGameWindowPort(() => props.serverId),
     get saveApp() {
       return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().saveApp({ agentId }) : undefined;

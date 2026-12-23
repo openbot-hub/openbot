@@ -57,7 +57,7 @@ export interface StudioSpeedPort {
 
 export interface StudioProjectPort {
   gameWindow?: GameWindowPort;
-  engine?: StudioEnginePort;
+  engine?: StudioEnginePort | undefined;
   saveApp?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
   build?: ((id: string) => Promise<void>) | undefined;
   limit(id: string): StudioLimit | undefined;

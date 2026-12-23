@@ -16,6 +16,8 @@ const STYLE = [
   "@keyframes show{from{opacity:0}}",
 ].join("");
 
+const PACK_START = '<script type="application/octet-stream" id="game-pack">';
+const NOT_PACK_DATA = /[^A-Za-z0-9+/=]/u;
 const SOURCE = /<meta name="game-source" content="([a-f0-9]{64})">/u;
 
 export function htmlText(value: string) {
@@ -26,6 +28,14 @@ export function gamePageSource(html: string): string | undefined {
   return SOURCE.exec(html.slice(0, 1000))?.[1];
 }
 
+export function gamePageWithoutPack(html: string): string {
+  const start = html.indexOf(PACK_START) + PACK_START.length;
+  if (start < PACK_START.length) return html;
+  const end = html.indexOf("</script>", start);
+  if (end < 0 || NOT_PACK_DATA.test(html.slice(start, end))) return html;
+  return html.slice(0, start) + html.slice(end);
+}
+
 export async function gamePage(pack: Uint8Array, source: string, text: { loading: string; failed: string }) {
   const data = (await compress(pack, { level: 9 })).toString("base64");
   return `<!doctype html>
@@ -33,7 +43,7 @@ export async function gamePage(pack: Uint8Array, source: string, text: { loading
 <body><canvas id="canvas" tabindex="0"></canvas>
 <div id="game-loading" role="status"><p>${htmlText(text.loading)}</p></div>
 <div id="game-failed" role="alert">${htmlText(text.failed)}</div>
-<script type="application/octet-stream" id="game-pack">${data}</script>
+${PACK_START}${data}</script>
 <script crossorigin="anonymous" src="${GAME_ENGINE_SCRIPT}" onerror="document.documentElement.dataset.game='failed'"></script>
 </body></html>
 `;

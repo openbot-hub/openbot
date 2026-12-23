@@ -105,6 +105,71 @@ function captureAgentEvents() {
   };
 }
 
+function hideGamePage(page: Page) {
+  return page.evaluateHandle(() => {
+    const api = window.openbot.agent;
+    const game = { page: false, listings: 0, turns: 0 };
+    api.listWorkspaceDirectory = async () => {
+      game.listings += 1;
+      const names = game.page ? ["project.godot", "index.html"] : ["project.godot"];
+      return {
+        name: "Workspace",
+        root: ".",
+        path: ".",
+        parentPath: null,
+        truncated: false,
+        entries: names.map((name) => ({ kind: "file" as const, name, path: name, size: 10, modifiedAt: 1 })),
+      };
+    };
+    api.onEvent((event) => {
+      if (event.type !== "turn-completed") return;
+      game.turns += 1;
+      game.listings = 0;
+    });
+    return game;
+  });
+}
+
+async function checkBuiltPages(page: Page) {
+  const studio = page.locator(".studio-page");
+  const player = studio.locator(".game-player:visible");
+  const apps = studio.getByRole("navigation", { name: t("app.gameStudio.projects"), exact: true });
+  const openApp = (name: string) => apps.getByRole("button", { name, exact: true }).click();
+  const downloading = (value: number | null) =>
+    page.evaluate((next) => window.setGameTools({ downloading: next, building: [], problems: {} }), value);
+  const loading = player.getByText(t("app.gameStudio.engineLoading"), { exact: true });
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--saved-projects&viewMode=story`);
+  await apps.waitFor({ timeout: 40_000 });
+  const game = await hideGamePage(page);
+  await openApp(rocket);
+  await downloading(0.4);
+  await loading.waitFor();
+  await downloading(null);
+  await player.getByRole("button", { name: t("app.gameStudio.ideaKeepGoing"), exact: true }).click();
+  await page.waitForFunction((value) => value.turns > 0 && value.listings > 0, game);
+  await game.evaluate((value) => {
+    value.page = true;
+  });
+  await player.getByRole("button", { name: t("app.gameStudio.play"), exact: true }).waitFor();
+  report.checks.push("A page that is built after the AI finished its work shows without a click.");
+
+  const server = (name: string) =>
+    page.locator(".window-rail").getByRole("button", { name: t("server.menu.open", { name }), exact: true });
+  await game.evaluate((value) => {
+    value.page = false;
+  });
+  await downloading(0.4);
+  await server("Local").click();
+  await page.getByRole("menuitem", { name: /^OpenBot team/ }).click();
+  await server("OpenBot team").waitFor();
+  const builds = await page.evaluate(() => window.gameBuilds.length);
+  await openApp(fox);
+  await player.getByText(t("app.gameStudio.idle"), { exact: true }).waitFor();
+  assert.equal(await loading.count(), 0);
+  assert.equal(await page.evaluate(() => window.gameBuilds.length), builds);
+  report.checks.push("The download of the game tools on this computer does not show on a joined server.");
+}
+
 async function checkProblems(page: Page) {
   const studio = page.locator(".studio-page");
   const player = studio.locator(".game-player:visible");
@@ -117,27 +182,7 @@ async function checkProblems(page: Page) {
   await page.goto(`${storybook}/iframe.html?id=features-app-studio--saved-projects&viewMode=story`);
   const savedApps = studio.getByRole("navigation", { name: t("app.gameStudio.projects"), exact: true });
   await savedApps.waitFor({ timeout: 40_000 });
-  const files = await page.evaluateHandle((id) => {
-    const api = window.openbot.agent;
-    const list = api.listWorkspaceDirectory;
-    let page = false;
-    api.listWorkspaceDirectory = async (input, serverId) => {
-      if (input.agentId !== id) return list(input, serverId);
-      const names = page ? ["project.godot", "index.html"] : ["project.godot"];
-      return {
-        name: "Workspace",
-        root: ".",
-        path: ".",
-        parentPath: null,
-        truncated: false,
-        entries: names.map((name) => ({ kind: "file" as const, name, path: name, size: 10, modifiedAt: 1 })),
-      };
-    };
-    return () => {
-      page = true;
-      window.dispatchEvent(new Event("focus"));
-    };
-  }, agentId);
+  const game = await hideGamePage(page);
   await savedApps.getByRole("button", { name: rocket, exact: true }).click();
   await player.getByText(t("app.gameStudio.idle"), { exact: true }).waitFor();
   await builds(1);
@@ -160,7 +205,10 @@ async function checkProblems(page: Page) {
   await player.getByText(t("app.gameStudio.gameBroken"), { exact: true }).waitFor();
   await button(t("app.gameStudio.issue")).waitFor();
   report.checks.push("No internet, a full computer and a broken game each show plain words and one button.");
-  await files.evaluate((show) => show());
+  await game.evaluate((value) => {
+    value.page = true;
+    window.dispatchEvent(new Event("focus"));
+  });
   await player.getByText(t("app.gameStudio.changeBroken"), { exact: true }).waitFor();
   await button(t("app.gameStudio.play")).waitFor();
   await page.screenshot({ path: resolve(out, "problem-change.png") });
@@ -1309,7 +1357,7 @@ const browser = await chromium.launch({
   ...(browserExecutable ? { executablePath: resolve(browserExecutable) } : { channel: "chrome" }),
   args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
 });
-async function check(story: (typeof stories)[number] | "problems" | "files" | "share") {
+async function check(story: (typeof stories)[number] | "problems" | "builds" | "files" | "share") {
   const page = await browser.newPage({ viewport: { width: 1440, height: 760 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(10_000);
   page.setDefaultNavigationTimeout(40_000);
@@ -1318,6 +1366,7 @@ async function check(story: (typeof stories)[number] | "problems" | "files" | "s
   page.on("pageerror", (error) => errors.push(error));
   try {
     if (story === "problems") await checkProblems(page);
+    else if (story === "builds") await checkBuiltPages(page);
     else if (story === "files") await checkFiles(page);
     else if (story === "share") await checkShare(page);
     else await checkStudio(page, story);
@@ -1353,7 +1402,7 @@ async function warmStorybook() {
 }
 try {
   await warmStorybook();
-  const parts = [...stories, "problems" as const, "files" as const, "share" as const].filter(
+  const parts = [...stories, "problems" as const, "builds" as const, "files" as const, "share" as const].filter(
     (part) => !only || part === only,
   );
   assert.ok(parts.length, `Unknown part: ${only}`);

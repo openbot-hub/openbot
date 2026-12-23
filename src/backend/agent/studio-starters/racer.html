@@ -1125,7 +1125,7 @@ function onKeyDown(event) {
 	const action=KEYS[event.code];
 	const confirm=["Space", "Enter"].includes(event.code);
 	wakeSound();
-	if (confirm&&document.activeElement instanceof HTMLButtonElement) return;
+	if (confirm&&document.activeElement!==ui.boost&&document.activeElement instanceof HTMLButtonElement) return;
 	if (action) event.preventDefault();
 	if (event.repeat) return;
 	if (confirm&&game.phase === "menu"&&view.ready) startRace();
