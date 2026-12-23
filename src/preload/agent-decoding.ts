@@ -61,6 +61,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { decodeRecord, guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { type FollowUpControls, isFollowUpControls } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
   type FollowUpServerStatus,
   type FollowUpSnapshot,
@@ -310,6 +311,11 @@ export function decodeFollowUpServerStatusFromMain(value: unknown): FollowUpServ
 
 export function decodeFollowUpStatusFromMain(value: unknown): FollowUpStatus {
   if (!isFollowUpStatus(value)) throw new Error("Invalid follow-up status.");
+  return value;
+}
+
+export function decodeFollowUpControlsFromMain(value: unknown): FollowUpControls {
+  if (!isFollowUpControls(value)) throw new Error("Invalid follow-up controls response.");
   return value;
 }
 

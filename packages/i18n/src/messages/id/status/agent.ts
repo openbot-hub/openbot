@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Perbaiki pemeriksaan pada {pull}",
   "status.agent.followUpsFailedReason": "Salah satu pemeriksaan GitHub gagal pada commit terbaru.",
+  "status.agent.followUpsMeetingReason": "Bersama {people}",
   "status.agent.mcpSignInPage": "{name} meminta Anda masuk di `{address}`. [Masuk]({url}), lalu pilih Lanjutkan.",
   "status.agent.mcpSignInPageDoneDetail": "Agen mencoba lagi permintaan tersebut.",
   "status.agent.mcpSignInPageDecline": "Jangan masuk",
@@ -262,6 +263,7 @@ export const messages = {
   "status.agent.skillUsing": "Menggunakan keahlian {name}…",
   "status.agent.backdropSetting": "Mengubah latar jendela…",
   "status.agent.dashboardUpdating": "Memperbarui Dasbor…",
+  "status.agent.followUpsUpdating": "Memeriksa Mode proaktif…",
   "status.agent.widgetUpdating": "Memperbarui widget Layar Utama…",
   "status.agent.skillReading": "Membaca keahlian…",
   "status.agent.toolStepFailed": "Salah satu langkah alat gagal. Meninjau hasil dan menentukan langkah berikutnya…",

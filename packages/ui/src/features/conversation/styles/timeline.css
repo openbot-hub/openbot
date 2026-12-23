@@ -66,13 +66,13 @@
 
 .virtual-chat-row[data-next-grouped="agent"]
   > .message-entry-agent.message-entry-actions-beside
-  .message-shell:not(:has(.message-steps)) {
+  .message-shell:not(:has(> .agent-steps-panel)) {
   flex-wrap: nowrap;
 }
 
 .virtual-chat-row[data-next-grouped="agent"]
   > .message-entry-agent.message-entry-actions-beside
-  .message-shell:not(:has(.message-steps))
+  .message-shell:not(:has(> .agent-steps-panel))
   > .ui-bubble {
   min-width: 0;
 }

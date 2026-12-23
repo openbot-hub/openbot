@@ -2,9 +2,13 @@ import { FOLLOW_UP_TOPICS } from "@openbot/contracts/follow-up-preferences";
 import { FOLLOW_UP_LIMITS } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   type FollowUpGroup,
+  followUpAgentChoices,
+  followUpAgentScope,
+  followUpCleared,
   followUpCoverage,
   followUpDateFormat,
   followUpDescription,
+  followUpEventRows,
   followUpOverview,
   followUpScope,
   followUpSummary,
@@ -31,6 +35,12 @@ import {
   Suggestions,
 } from "@/features/servers/components/assistance";
 import { FollowUpEntries } from "@/features/servers/components/follow-up-entries";
+import {
+  ClearedFollowUps,
+  ClearFollowUps,
+  UpcomingMeetings,
+  useMinuteClock,
+} from "@/features/servers/components/follow-up-extras";
 import { FollowUpEditor, FollowUpSettings, FollowUpSourceList } from "@/features/servers/components/follow-up-forms";
 import { ProactivityArt, TopicArt } from "@/features/servers/components/proactivity-art";
 import { type ProactivityTab, ProactivityTabs } from "@/features/servers/components/proactivity-tabs";
@@ -54,7 +64,7 @@ import {
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { InlineAction } from "@/shared/components/states/state-views";
+import { InlineAction, RetryLine } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 
 const SEARCHABLE_SERVERS = 6;
@@ -94,7 +104,27 @@ export function PrimaryAgentScreen() {
 }
 
 export function FollowUpSourcesScreen() {
-  return <FollowUpPage Page={FollowUpSettings} />;
+  return <FollowUpPage Page={FollowUpSourcesPage} />;
+}
+
+function FollowUpSourcesPage(props: FollowUpsScreenState) {
+  const { t } = useText();
+  const { hasControls, controlsQuery } = props;
+  if (!hasControls || controlsQuery.data) return <FollowUpSettings {...props} />;
+  return (
+    <SettingsContent>
+      {controlsQuery.isError ? (
+        <ServerLoadFailedView
+          title={t("error.agent.followUpsRead")}
+          error={controlsQuery.error}
+          retrying={controlsQuery.isFetching}
+          onRetry={() => void controlsQuery.refetch()}
+        />
+      ) : (
+        <SettingsNote>{t("common.loading")}</SettingsNote>
+      )}
+    </SettingsContent>
+  );
 }
 
 export function EditFollowUpScreen() {
@@ -275,6 +305,8 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
   const topics = followUpTopics(showing, preferences);
   const today = followUpOverview(showing, "today");
   const summary = followUpSummary(showing);
+  const now = useMinuteClock();
+  const hasMeetings = followUpEventRows(showing, now).length > 0;
   const views = scope ? today.views.filter((view) => view !== "today") : topics.views;
   const suggestionsSettled = showing.every(
     (server) => !server.assistance?.offers.length && (!server.hasAssistance || server.assistance),
@@ -298,6 +330,8 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
     <>
       <Suggestions groups={showing} state={state} />
       <ServerNotes groups={showing} retry={state.retry} />
+      <ControlsErrors groups={showing} state={state} />
+      <ClearedFollowUps state={state} now={now} />
       <FollowUpEntries
         key={scope}
         rows={scope ? today.rows : Object.values(topics.previews)}
@@ -306,7 +340,12 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
         title={scopedName ? `${scopedName} · ${t(today.title)}` : undefined}
         state={state}
         empty={
-          !summary.incomplete && !stillChecking(summary) && suggestionsSettled && nothingOpen ? (
+          !followUpCleared(groups, now) &&
+          !hasMeetings &&
+          !summary.incomplete &&
+          !stillChecking(summary) &&
+          suggestionsSettled &&
+          nothingOpen ? (
             <EmptyFollowUps
               title={t(scope ? "followUps.clear" : "followUps.empty")}
               description={t(followUpDescription(preferences))}
@@ -314,6 +353,7 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
           ) : null
         }
       />
+      <UpcomingMeetings key={`meetings:${scope}`} groups={showing} state={state} now={now} />
       {views.length || (scope && groups.length > 1) ? (
         <SettingsSection>
           {views.map((view) => (
@@ -334,6 +374,15 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
         </SettingsSection>
       ) : null}
     </>
+  );
+}
+
+function ControlsErrors({ groups, state }: { groups: readonly FollowUpGroup[]; state: PersonalFollowUps }) {
+  const { t } = useText();
+  return groups.map((server) =>
+    !server.failed && state.controlsFailed(server.id) ? (
+      <RetryLine key={server.id} message={t("error.agent.followUpsRead")} onRetry={state.retry} />
+    ) : null,
   );
 }
 
@@ -413,12 +462,24 @@ export function FollowUpListScreen() {
   const { groups, pending, failure, preferences } = state;
   const [picked, setPicked] = useState(params.serverId ?? "");
   const scope = groups.some((server) => server.id === picked) ? picked : "";
-  const showing = followUpScope(groups, scope);
+  const servers = followUpScope(groups, scope);
+  const agents = followUpAgentChoices(servers);
+  const [agentKey, setAgentKey] = useState("");
+  const agent = agents.find((choice) => choice.key === agentKey) ?? null;
+  const showing = followUpAgentScope(servers, agent);
+  const now = useMinuteClock();
+  const current = view !== "history";
+  const listKey = `${scope}:${agent?.key ?? ""}`;
   const { rows, title, hasContent } = followUpOverview(showing, view);
   const summary = followUpSummary(showing);
   const clearToday = preferences.enabled && summary.active > 0 && !summary.incomplete;
   const showEmpty =
-    view !== "history" && !hasContent && !stillChecking(summary) && (view === "following" || clearToday);
+    current &&
+    !hasContent &&
+    !followUpCleared(groups, now) &&
+    !followUpEventRows(showing, now).length &&
+    !stillChecking(summary) &&
+    (view === "following" || clearToday);
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: t(title) }} />
@@ -439,9 +500,30 @@ export function FollowUpListScreen() {
           />
         </View>
       ) : null}
+      {agents.length > 1 ? (
+        <View className="px-4">
+          <SettingsPicker
+            fullWidth
+            value={agent?.key ?? ""}
+            label={t("followUps.anyAgent")}
+            dark={theme === "dark"}
+            enabled={!pending}
+            options={[
+              { value: "", label: t("followUps.anyAgent") },
+              ...agents.map((choice) => ({
+                value: choice.key,
+                label: servers.length > 1 ? `${choice.name} · ${choice.serverName}` : choice.name,
+              })),
+            ]}
+            onChange={setAgentKey}
+          />
+        </View>
+      ) : null}
       <ServerNotes groups={showing} retry={state.retry} />
+      {current ? <ControlsErrors groups={showing} state={state} /> : null}
+      {current ? <ClearedFollowUps state={state} now={now} /> : null}
       <FollowUpEntries
-        key={scope}
+        key={listKey}
         rows={rows}
         groups={showing}
         view={view}
@@ -450,7 +532,9 @@ export function FollowUpListScreen() {
           showEmpty ? <SettingsNote>{t(view === "today" ? "followUps.clear" : "followUps.empty")}</SettingsNote> : null
         }
       />
+      {current ? <UpcomingMeetings key={`meetings:${listKey}`} groups={showing} state={state} now={now} /> : null}
       {view === "following" ? <WatchedPullRequests groups={showing} state={state} /> : null}
+      {current ? <ClearFollowUps groups={showing} state={state} now={now} /> : null}
       {view === "history" && !summary.loading ? <SettingsNote>{t("followUps.emptyHistory")}</SettingsNote> : null}
     </SettingsContent>
   );

@@ -23,6 +23,8 @@ import {
   type AgentStep,
   AgentStepsDisclosure,
   type AgentStepsTrace,
+  createAgentStepsControl,
+  MessageAgentSteps,
 } from "@openbot/ui/features/conversation/AgentSteps";
 import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { agentActivityExitDelay, agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
@@ -51,9 +53,12 @@ import { ReplyReturnButton, ScrollToLatestButton } from "@openbot/ui/features/co
 import {
   DeleteMessageDialog,
   MessageActions,
+  MessageFailedSteps,
   MessageMenu,
   MessageMenuItems,
   type MessageMenuItemsProps,
+  type MessageStepsMenu,
+  MessageStepsMenuItems,
 } from "@openbot/ui/features/conversation/MessageRendering";
 import { countableTimelineMessage } from "@openbot/ui/features/conversation/new-message-tally";
 import { ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
@@ -874,6 +879,7 @@ export function ConversationTimeline() {
     activeTurnId: () => props.activeTurnId,
     answerShown: (messageId) => timelineIndexById().has(messageId),
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
+    drawnAsPage: (message) => shownVisualReply(message, runtime.visualPage) !== null,
   });
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
@@ -906,10 +912,8 @@ export function ConversationTimeline() {
     )
       return undefined;
     if (!rowContinuesRun(next, current, rowDayMarker(next, current) !== null)) return undefined;
-    const agentEntry = next.author !== "you";
-    const stepsInRow = agentEntry && !next.questionPrompt && Boolean(channel);
-    if (!stepsInRow && turnSteps.stepsAbove(next.id)) return undefined;
-    return agentEntry ? "agent" : "user";
+    if ((next.questionPrompt || next.itemType === "commentary") && turnSteps.stepsAbove(next.id)) return undefined;
+    return next.author === "you" ? "user" : "agent";
   };
   const agentRequest = () => props.approval ?? heldFeedback() ?? answeredApproval() ?? props.browserTakeover;
   const liveCard = () => props.prompt ?? (channel ? undefined : (agentRequest() ?? browserTakeoverResolution()));
@@ -1848,7 +1852,7 @@ export function ConversationTimeline() {
                     if (currentMessage) void copyMessage(currentMessage);
                   },
                 };
-                const stepsInRow = () => author().kind === "agent" && !message()?.questionPrompt && Boolean(channel);
+                const stepsInMenu = () => !message()?.questionPrompt && !hostless() && !turnStep();
                 const cardJoinsBelow = () => {
                   if (nextGroupedEntry() !== "agent") return false;
                   const next = timelineMessages()[(index() ?? 0) + 1];
@@ -1857,23 +1861,22 @@ export function ConversationTimeline() {
                 const actionsBeside = () =>
                   author().kind === "you" ||
                   cardJoinsBelow() ||
-                  (author().kind === "agent" && !message()?.questionPrompt && (Boolean(channel) || !showAgentSteps()));
-                const stepsDisclosure = () => (
-                  <Show when={turnSteps.stepsAbove(message()?.id)}>
-                    {(steps) => (
-                      <AgentStepsDisclosure
-                        steps={steps()}
-                        defaultOpen={showAgentSteps()}
-                        list={!stepsInRow()}
-                        trace={traceAbove(
-                          message()?.id,
-                          channel && author().kind === "agent" ? author().name : undefined,
-                        )}
-                        facts={turnSteps.factsAbove(message()?.id)}
-                      />
-                    )}
-                  </Show>
-                );
+                  (author().kind === "agent" && !message()?.questionPrompt);
+                const stepsControl = createAgentStepsControl(() => showAgentSteps());
+                const stepsTrace = () =>
+                  traceAbove(message()?.id, channel && author().kind === "agent" ? author().name : undefined);
+                const stepsMenu = (): MessageStepsMenu | undefined => {
+                  if (!stepsInMenu()) return undefined;
+                  const opensTurn = turnSteps.stepsAbove(message()?.id) !== undefined;
+                  const facts = turnSteps.factsAbove(message()?.id);
+                  if (!opensTurn && !facts) return undefined;
+                  return {
+                    open: stepsControl.open(),
+                    onToggle: channel || !opensTurn ? undefined : () => stepsControl.setOpen(!stepsControl.open()),
+                    onOpenTrace: stepsControl.openTrace,
+                    facts,
+                  };
+                };
                 const messageReadAloud = () =>
                   spokenReplyIds().has((message() ?? initialMessage).id) && speechModelReady()
                     ? undefined
@@ -1889,9 +1892,18 @@ export function ConversationTimeline() {
                   branchDisabled: Boolean(props.activeTurnId),
                   pin: pinAction(message() ?? initialMessage),
                   onUseAsBackdrop: backdropAction(message() ?? initialMessage),
+                  steps: stepsMenu(),
                   onDelete: deleteAction(message() ?? initialMessage),
                 });
-                const rowMenu = () => (compactActions() ? () => <MessageMenuItems {...menuItems()} /> : undefined);
+                const hasStepsMenu = createMemo(() => stepsMenu() !== undefined);
+                const compactItems = () => <MessageMenuItems {...menuItems()} />;
+                const stepsItems = () => (
+                  <Show when={stepsMenu()}>{(steps) => <MessageStepsMenuItems steps={steps()} />}</Show>
+                );
+                const rowMenu = () => {
+                  if (compactActions()) return compactItems;
+                  return hasStepsMenu() ? stepsItems : undefined;
+                };
                 const rowCopy = () => (compactActions() ? undefined : messageActions.onCopy);
                 const rowCopied = () => !compactActions() && copiedMessageId() === message()?.id;
                 const rowReadAloud = () => (compactActions() ? undefined : messageReadAloud());
@@ -1929,8 +1941,17 @@ export function ConversationTimeline() {
                         }}
                       />
                     </Show>
-                    <Show when={!stepsInRow() && turnSteps.stepsAbove(message()?.id)}>
-                      <ChatRowBoundary agent={channelRowAgent()}>{stepsDisclosure()}</ChatRowBoundary>
+                    <Show when={!stepsInMenu() && turnSteps.stepsAbove(message()?.id)}>
+                      {(steps) => (
+                        <ChatRowBoundary agent={channelRowAgent()}>
+                          <AgentStepsDisclosure
+                            steps={steps()}
+                            defaultOpen={showAgentSteps()}
+                            trace={stepsTrace()}
+                            facts={turnSteps.factsAbove(message()?.id)}
+                          />
+                        </ChatRowBoundary>
+                      )}
                     </Show>
                     <ChatRowBoundary agent={channelRowAgent()}>
                       <Show
@@ -1953,7 +1974,17 @@ export function ConversationTimeline() {
                             actionRow={!turnStep()}
                             actionTime={rowActionTime()}
                             pinned={pinAction(message() ?? initialMessage)?.pinned}
-                            steps={stepsInRow() ? stepsDisclosure() : undefined}
+                            failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
+                            steps={
+                              <Show when={stepsMenu()}>
+                                <MessageAgentSteps
+                                  steps={turnSteps.stepsAbove(message()?.id) ?? []}
+                                  control={stepsControl}
+                                  list={!channel && turnSteps.stepsAbove(message()?.id) !== undefined}
+                                  trace={stepsTrace()}
+                                />
+                              </Show>
+                            }
                             actionsBeside={actionsBeside()}
                             animate={animateEntrance}
                             textAtOnce={props.responseStyle === "natural"}

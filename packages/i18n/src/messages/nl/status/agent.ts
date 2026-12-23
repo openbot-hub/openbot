@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Controles van {pull} herstellen",
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
+  "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
@@ -158,6 +159,7 @@ export const messages = {
   "status.agent.skillUsing": "Gebruikt de vaardigheid {name}…",
   "status.agent.backdropSetting": "Achtergrond wordt gewijzigd…",
   "status.agent.dashboardUpdating": "Dashboard bijwerken…",
+  "status.agent.followUpsUpdating": "Proactiviteit controleren…",
   "status.agent.widgetUpdating": "Widget voor het beginscherm bijwerken…",
   "status.agent.skillReading": "Leest een vaardigheid…",
   "status.agent.toolStepFailed":

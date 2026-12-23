@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "แก้การตรวจสอบของ {pull}",
   "status.agent.followUpsFailedReason": "การตรวจสอบ GitHub สำหรับคอมมิตล่าสุดล้มเหลว",
+  "status.agent.followUpsMeetingReason": "กับ {people}",
   "status.agent.mcpSignInPage": "{name} ขอให้คุณลงชื่อเข้าใช้ที่ `{address}` [ลงชื่อเข้าใช้]({url}) แล้วเลือก “ดำเนินการต่อ”",
   "status.agent.mcpSignInPageDoneDetail": "เอเจนต์จะลองส่งคำขออีกครั้ง",
   "status.agent.mcpSignInPageDecline": "ไม่ลงชื่อเข้าใช้",
@@ -154,6 +155,7 @@ export const messages = {
   "status.agent.skillUsing": "กำลังใช้สกิล {name}…",
   "status.agent.backdropSetting": "กำลังเปลี่ยนพื้นหลัง…",
   "status.agent.dashboardUpdating": "กำลังอัปเดตแดชบอร์ด…",
+  "status.agent.followUpsUpdating": "กำลังตรวจสอบโหมดเชิงรุก…",
   "status.agent.widgetUpdating": "กำลังอัปเดตวิดเจ็ตหน้าจอโฮม…",
   "status.agent.skillReading": "กำลังอ่านสกิล…",
   "status.agent.toolStepFailed": "ขั้นตอนของเครื่องมือล้มเหลว กำลังตรวจสอบผลลัพธ์และตัดสินใจว่าจะลองอะไรต่อ…",

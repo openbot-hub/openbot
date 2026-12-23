@@ -30,7 +30,7 @@
 
 ## What works
 
-- [Proactivity](docs/architecture/agents.md#personal-follow-ups) is on by default. Tell your agent about a plan in your main chat. Before the deadline, it can ask a question, check a fact or offer a draft without waiting for you to write again. If you share the chat, you get a private alert. Tell the agent when the plan changes or ends. In Settings > Proactivity, select servers and topics or pause all checks. These settings affect only you. Each agent groups updates and gives urgent changes priority. Reviews and agent replies can use your plan or credits. There is no daily review limit.
+- [Proactivity](docs/architecture/agents.md#personal-follow-ups) is on by default. Tell your agent about a plan in your main chat. Before the deadline, it can ask a question, check a fact or offer a draft without waiting for you to write again. If you share the chat, you get a private alert. Tell the agent when the plan changes or ends. In Settings > Proactivity, select servers, topics and how much attention each server can ask for, connect mailboxes and calendars, or pause all checks. These settings affect only you. Each agent groups updates and gives urgent changes priority. Reviews and agent replies can use your plan or credits. There is no daily review limit.
 
 - Prompt-driven agent creation and editing on desktop and mobile, with editable instructions, avatar, and section review before saving.
 - Each agent keeps its own session, conversation and local workspace. OpenBot supports the local

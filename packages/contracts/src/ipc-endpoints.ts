@@ -880,6 +880,7 @@ import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
+import type { FollowUpControls, FollowUpControlsChange } from "./team-protocol/follow-up-controls-v1";
 import type {
   FollowUpChange,
   FollowUpInclusion,
@@ -1926,6 +1927,10 @@ export const IPC_ENDPOINTS = {
     proactiveAssistance: scopedQuery<AssistanceSnapshot, "required">()("agent:proactive-assistance:list"),
     changeProactiveAssistance: scopedRequest<AssistanceChange, AssistanceSnapshot, "required">()(
       "agent:proactive-assistance:change",
+    ),
+    followUpControls: scopedQuery<FollowUpControls, "required">()("agent:follow-up-controls:list"),
+    changeFollowUpControls: scopedRequest<FollowUpControlsChange, FollowUpControls, "required">()(
+      "agent:follow-up-controls:change",
     ),
     followUps: scopedQuery<FollowUpSnapshot, "required">()("agent:follow-ups:list"),
     changeFollowUps: scopedRequest<FollowUpChange, FollowUpSnapshot, "required">()("agent:follow-ups:change"),
