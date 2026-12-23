@@ -2162,7 +2162,9 @@ Gemini (Antigravity) can write its reply and then run one more tool step before 
 "no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
-the other providers keep the rule above.
+the other providers keep the rule above. The last tool step is often `update_steps`, which OpenBot shows
+as the plan (#37559). Thus the rule also applies to an Antigravity turn with a plan and to a turn that
+OpenBot continued. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
 
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.

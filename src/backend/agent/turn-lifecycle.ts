@@ -2156,9 +2156,11 @@ export class TurnLifecycle {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
       return false;
     }
+    const continuesPlan = deliveries.some(({ planContinuation }) => planContinuation !== undefined);
+    const repliesBeforeStepList = source.provider === "antigravity";
     if (
       (running.compacted && deliveries.every(({ delivery }) => isCompactCommand(delivery.text))) ||
-      deliveries.some(({ planContinuation }) => planContinuation !== undefined) ||
+      (continuesPlan && !repliesBeforeStepList) ||
       deliveries.every(({ delivery }) => this.#quietTeammateTurnDelivery(delivery)) ||
       (this.#noUpdateTurns.has(turnId) && this.#quietRoutineTurn(agentId, threadId, deliveries, true))
     )
@@ -2167,7 +2169,9 @@ export class TurnLifecycle {
     const { messages } = snapshot;
     if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
     if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
-    if (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`)) return false;
+    const mayEndEmpty =
+      continuesPlan || (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`));
+    if (mayEndEmpty && !repliesBeforeStepList) return false;
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&
@@ -2180,6 +2184,7 @@ export class TurnLifecycle {
       logger.info("A turn's last narration became its answer.", { agentId, turnId, provider: source.provider });
       return false;
     }
+    if (mayEndEmpty) return false;
     if (this.#noUpdateTurns.has(turnId) && this.#quietResultTurn(snapshot, turnId, deliveries)) {
       logger.info("A turn for a result ended quietly after the agent asked for no update.", {
         agentId,

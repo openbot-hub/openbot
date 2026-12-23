@@ -294,6 +294,7 @@ interface Report {
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   checkedRelay: RelayPlanContinuation | null;
+  antigravityStepList: RelayPlanContinuation | null;
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -301,6 +302,7 @@ const RELAY_MODEL = `${RELAY_AGENT_ID}/relay`;
 const RELAY_REQUEST = "DISPATCH the report job";
 const UNANSWERED_REQUEST = "Stay silent";
 const CURSOR_VERSION = "2026.12.02-5c6ebdc";
+const ANTIGRAVITY_VERSION = "1.6.1";
 const SETTLED = ["completed", "failed", "interrupted", "cancelled"];
 
 const unusedBrowserCall = () => Effect.die(new Error("Not used by this check."));
@@ -327,7 +329,7 @@ const noBrowser: AgentBrowserHost = {
 
 async function runRelayPlanContinuation(
   parent: string,
-  provider: "acp" | "cursor",
+  provider: "acp" | "cursor" | "antigravity",
   model: string,
   finishCheck = false,
 ): Promise<RelayPlanContinuation> {
@@ -339,9 +341,11 @@ async function runRelayPlanContinuation(
   await installFakeAgent(executable, "acp-plan-relay", {
     FAKE_LOG: log,
     FAKE_RELEASE: release,
-    FAKE_VERSION: CURSOR_VERSION,
+    FAKE_VERSION: provider === "antigravity" ? ANTIGRAVITY_VERSION : CURSOR_VERSION,
   });
   process.env.OPENBOT_CURSOR_PATH = executable;
+  process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  process.env.GEMINI_HOME = join(root, "gemini");
   process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
   const customAgents = new CustomAgentStore({ path: join(root, "agents.json"), cipher: xorCipher });
   await runCauseEffect(customAgents.load());
@@ -445,6 +449,10 @@ async function runRelayPlanContinuation(
     const nextSteps: NextStepNotes[] = [];
     if (finishCheck) {
       for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
+      return { ...NOTHING_CONTINUED, nextSteps };
+    }
+    if (provider === "antigravity") {
+      for (const kind of ["STEPS", "OPENSTEPS"]) nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     const agent = await createAgent("Relay");
@@ -553,6 +561,7 @@ const report: Report = {
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
   checkedRelay: null,
+  antigravityStepList: null,
 };
 const clients: AgentClient[] = [];
 
@@ -815,6 +824,13 @@ try {
   report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);
   report.checkedRelay = await runRelayPlanContinuation(root, "acp", RELAY_MODEL, true);
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
+  report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
+  for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
+    const shown = ["The notes say hello."];
+    assert.deepEqual(desktop, shown, `${kind}: the desktop chat shows the reply before the last step list.`);
+    assert.deepEqual(phone, shown, `${kind}: the phone chat shows the reply before the last step list.`);
+    assert.equal(preview, shown[0], `${kind}: the preview shows the reply.`);
+  }
   for (const [provider, plan] of [
     ["Relay", report.relayPlanContinuation],
     ["Cursor", report.cursorPlanContinuation],
