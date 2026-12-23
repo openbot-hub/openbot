@@ -7,7 +7,7 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
-import { htmlBlockMarkdown } from "@openbot/contracts/html-block-markdown";
+import { htmlBlockTokens } from "@openbot/contracts/html-block-tokens";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -216,13 +216,10 @@ function shownBlocks(tokens: readonly Token[]): Token[] {
   return tokens.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
 }
 
-function convertedHtmlBlocks(token: Token): TokensList | undefined {
-  const converted = token.type === "html" ? htmlBlockMarkdown(token.raw) : undefined;
-  return converted === undefined ? undefined : lexBlockTokens(converted);
-}
-
 function excerptBlocks(tokens: readonly Token[]): Token[] {
-  return shownBlocks(shownBlocks(tokens).flatMap((token) => convertedHtmlBlocks(token) ?? [token]));
+  return shownBlocks(
+    shownBlocks(tokens).flatMap((token) => (token.type === "html" && htmlBlockTokens(token.raw)) || [token]),
+  );
 }
 
 interface StreamedTokens {
@@ -608,14 +605,14 @@ function MarkdownTextBlock(props: {
     case "hr":
       return <hr />;
     case "html": {
-      const blocks = props.streaming === true ? undefined : convertedHtmlBlocks(token);
+      const blocks = props.streaming === true ? undefined : htmlBlockTokens(token.raw);
       if (blocks === undefined)
         return (
           <span class="message-markdown-raw-html" dir="ltr">
             {token.raw}
           </span>
         );
-      return <MarkdownBlocks tokens={blocks} linkDefinitions={JSON.stringify(blocks.links)} content={props.content} />;
+      return <MarkdownBlocks tokens={blocks} linkDefinitions="" content={props.content} />;
     }
     case "text": {
       if (!tokenIs(token, "text")) return token.raw;

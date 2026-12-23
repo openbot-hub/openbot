@@ -56,7 +56,13 @@ try {
     report.links.some((link) => link.text === "work item" && link.href.startsWith("https://dev.azure.com/")),
     "An https link in the HTML must render as a link.",
   );
-  assert.deepEqual(report.strong, ["login"], "Bold HTML text must render as bold.");
+  assert.deepEqual(report.strong, ["login", "One", "Two"], "Bold HTML text must render as bold.");
+  const bareUrl = "https://dev.azure.com/example/_workitems/edit/8?a=1&b=2";
+  assert.ok(
+    report.links.some((link) => link.text === bareUrl && link.href === bareUrl),
+    "A web address in the text must open the same address.",
+  );
+  assert.ok(report.text.includes(`[Draft] OneTwo ${bareUrl}`), "Brackets and Markdown marks must stay plain text.");
   assert.ok(report.text.includes("Fix the login page & signup."), "The paragraph text must read as plain text.");
   const convertedText = report.rawBlocks.reduce((text, raw) => text.replace(raw, ""), report.text);
   for (const tag of ["<h3>", "<p>", "<li>", "<ul>", "<div"]) {

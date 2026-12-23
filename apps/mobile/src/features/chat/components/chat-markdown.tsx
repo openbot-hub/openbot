@@ -8,7 +8,7 @@ import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { htmlBlockMarkdown } from "@openbot/contracts/html-block-markdown";
+import { htmlBlockTokens } from "@openbot/contracts/html-block-tokens";
 import { decodeHtmlEntities } from "@openbot/contracts/html-entities";
 import {
   isWordStarEmphasis,
@@ -1163,6 +1163,14 @@ function textRun(token: Tokens.Paragraph | Tokens.Text, run: Token[]): Token[] {
 
 const displayMathSplits = new WeakMap<Token, Token[]>();
 
+const htmlBlocks = new WeakMap<Token, { tokens: Token[] | undefined }>();
+
+function cachedHtmlBlockTokens(token: Token): Token[] | undefined {
+  const cached = htmlBlocks.get(token) ?? { tokens: htmlBlockTokens(token.raw) };
+  htmlBlocks.set(token, cached);
+  return cached.tokens;
+}
+
 function withDisplayMathBlocks(tokens: Token[]): Token[] {
   return tokens.flatMap((token) => {
     if (!(tokenIs(token, "paragraph") || tokenIs(token, "text")) || !token.tokens?.some(isDisplayMath)) return [token];
@@ -1368,12 +1376,11 @@ const MarkdownBlock = memo(function MarkdownBlock({
   }
   if (tokenIs(token, "table")) return <MarkdownTable token={token} presentation={presentation} />;
   if (token.type === "hr") return <View className="h-px bg-separator" />;
-  const converted =
+  const htmlTokens =
     token.type === "html" && !presentation.streaming && !presentation.animateTail
-      ? htmlBlockMarkdown(token.raw)
+      ? cachedHtmlBlockTokens(token)
       : undefined;
-  if (converted !== undefined)
-    return <MarkdownBlocks tokens={parseFinishedChatMarkdown(converted)} presentation={presentation} inList={inList} />;
+  if (htmlTokens) return <MarkdownBlocks tokens={htmlTokens} presentation={presentation} inList={inList} />;
   return (
     <Text
       selectable={presentation.selectable}

@@ -199,6 +199,8 @@ export const HtmlBlocks: Story = {
         "",
         '<div style="font-family:Segoe UI"><h3>Acceptance criteria</h3><p>Fix the <b>login</b> page &amp; <i>signup</i>.</p><ul><li>Show &lt;script&gt; as text</li><li>Open the <a href="https://dev.azure.com/example/_workitems/edit/7">work item</a></li></ul></div>',
         "",
+        "<div><p>[Draft] <b>One</b><b>Two</b> https://dev.azure.com/example/_workitems/edit/8?a=1&amp;b=2</p></div>",
+        "",
         '<div class="card"><p>Styled sample</p></div>',
         "",
         '<img src="https://example.com/diagram.png">',
