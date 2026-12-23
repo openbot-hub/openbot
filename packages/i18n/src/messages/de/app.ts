@@ -192,6 +192,7 @@ export const messages = {
     "Dein Spiel konnte nicht gespeichert werden, weil es noch nicht funktioniert. Repariere es zuerst.",
   "app.gameStudio.limit": "Deine KI braucht eine Pause. Dein Spiel geht weiter, wenn sie wieder bereit ist.",
   "app.gameStudio.limitReset": "Deine KI braucht eine Pause. Dein Spiel geht von selbst weiter: {reset}",
+  "app.rail.emailNotice": "E-Mail. Neue Nachricht",
   "app.rail.dashboard": "Dashboard",
   "app.rail.marketplace": "Marktplatz",
   "app.rail.settings": "Einstellungen",

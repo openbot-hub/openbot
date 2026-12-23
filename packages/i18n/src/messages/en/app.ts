@@ -181,6 +181,7 @@ export const messages = defineMessages("app", {
   "app.gameStudio.saveAppBroken": "Could not save your game because it does not work yet. Fix it first, then save it.",
   "app.gameStudio.limit": "Your AI needs a break. Your game continues when it is ready again.",
   "app.gameStudio.limitReset": "Your AI needs a break. Your game continues by itself: {reset}",
+  "app.rail.emailNotice": "Email. New mail",
   "app.rail.dashboard": "Dashboard",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Settings",

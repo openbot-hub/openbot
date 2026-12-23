@@ -104,6 +104,8 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.notTested": "Not tested yet.",
   "mcp.panel.signIn": "Sign in",
   "mcp.panel.signOut": "Sign out",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot is already signed in to {name}. To sign in again, choose Sign out, then Sign in.",
   "mcp.panel.cancelSignIn": "Cancel sign-in",
   "mcp.panel.useAddress": "Use this address",
   "mcp.panel.signInTo": "Sign in to {name}",
@@ -116,6 +118,7 @@ export const messages = defineMessages("mcp", {
     one: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minute.",
     other: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minutes.",
   },
+  "mcp.panel.addSignInApp": "Add a sign-in app",
   "mcp.panel.appTitle": "Sign-in app",
   "mcp.panel.appDescription":
     "Use an OAuth app that you registered with the server’s provider. OpenBot uses it when the server cannot register OpenBot by itself. Leave it empty to let OpenBot register.",

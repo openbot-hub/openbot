@@ -187,6 +187,7 @@ export const messages = {
     "Não foi possível salvar seu jogo porque ele ainda não funciona. Corrija primeiro e depois salve.",
   "app.gameStudio.limit": "Sua IA precisa de uma pausa. Seu jogo continua quando ela estiver pronta de novo.",
   "app.gameStudio.limitReset": "Sua IA precisa de uma pausa. Seu jogo continua sozinho: {reset}",
+  "app.rail.emailNotice": "E-mail. Nova mensagem",
   "app.rail.dashboard": "Painel",
   "app.rail.marketplace": "Loja",
   "app.rail.settings": "Configurações",

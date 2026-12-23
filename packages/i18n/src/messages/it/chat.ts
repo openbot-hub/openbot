@@ -115,6 +115,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} risposte su {total} arrivate",
   "chat.awaiting.ended": "Richieste terminate",
+  "chat.awaiting.allIn": "Tutte le risposte ricevute",
   "chat.awaiting.endedCount": "{done} risposte · {failed} non riuscite",
   "chat.awaiting.endedSummary": "{done} risposte, {failed} non riuscite",
   "chat.awaiting.state.asked": "Chiesto",
@@ -614,7 +615,8 @@ export const messages = {
   "chat.reference.open.thread": "Apri il thread {name}",
   "chat.feedbackSent.title": "Grazie per il tuo feedback 🙏",
   "chat.feedbackSent.badge": "Inviato",
-  "chat.feedbackSent.body": "Il team di OpenBot lo leggerà e se ne occuperà 💜",
+  "chat.feedbackSent.body":
+    "Il team di OpenBot lo leggerà. Se è già stato segnalato, lo collegheremo a quella issue 💜",
   "chat.feedbackSent.openNamed": "Apri la issue #{number} su GitHub",
   "chat.feedbackSent.remove": "Rimuovi",
   "chat.feedbackSent.removeConfirm":
@@ -639,6 +641,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot non trova questa segnalazione nella chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot non può rimuovere questa segnalazione. È stata spostata in un'altra posizione su GitHub. Chiedi al team di OpenBot di rimuoverla.",
+  "chat.feedbackKnown.title": "Lo stiamo già seguendo",
+  "chat.feedbackKnown.badge": "Noto",
+  "chat.feedbackKnown.body": "Qualcuno l'ha già segnalato. La tua segnalazione aiuta il team a capire quanto è comune.",
+  "chat.feedbackKnown.issueBody": "La tua segnalazione è collegata alla issue #{number}. Segui i progressi lì.",
+  "chat.feedbackDone.title": "Fatto 🎉",
+  "chat.feedbackDone.badge": "Fatto",
+  "chat.feedbackDone.body": "Lo avrai con l'ultima versione di OpenBot o con la prossima.",
+  "chat.feedbackDone.versionBody": "È in OpenBot {version}. Aggiorna OpenBot per averlo.",
   "chat.feedbackWithdrawn.title": "Segnalazione rimossa",
   "chat.feedbackWithdrawn.badge": "Rimossa",
   "chat.feedbackWithdrawn.body":

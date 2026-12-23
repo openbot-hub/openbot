@@ -177,6 +177,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "게임이 아직 작동하지 않아서 저장할 수 없어요. 먼저 고친 다음 저장해 주세요.",
   "app.gameStudio.limit": "AI가 쉬는 중이에요. 준비되면 게임 만들기를 계속해요.",
   "app.gameStudio.limitReset": "AI가 쉬는 중이에요. 게임 만들기는 자동으로 계속돼요: {reset}",
+  "app.rail.emailNotice": "이메일. 새 메일",
   "app.rail.dashboard": "대시보드",
   "app.rail.marketplace": "마켓플레이스",
   "app.rail.settings": "설정",

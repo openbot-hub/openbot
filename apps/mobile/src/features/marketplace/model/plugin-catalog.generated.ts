@@ -806,12 +806,12 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
   {
     slug: "paper",
     name: "Paper",
-    tagline: "Design canvas built on HTML and CSS",
+    tagline: "Uses Paper Desktop",
     description:
       "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
     category: "design",
     creatorName: "Paper",
-    version: "1.0.1",
+    version: "1.0.2",
     prompts: [
       {
         id: "prompt-implement",
@@ -831,6 +831,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         description:
           "Reads and writes the open Paper Desktop file, over the local MCP server that the Paper CLI relays. Needs Paper Desktop with a file open.",
         server: { name: "paper", transport: "stdio", command: "~/.paper/bin/paper", args: ["mcp"] },
+      },
+    ],
+  },
+  {
+    slug: "paper-cloud",
+    name: "Paper Cloud",
+    tagline: "No Paper Desktop needed",
+    description:
+      "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
+    category: "design",
+    creatorName: "Paper",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+      { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
+    ],
+    websiteUrl: "https://paper.design",
+    privacyPolicyUrl: "https://paper.design/legal/privacy",
+    termsUrl: "https://paper.design/legal/tos",
+    featured: false,
+    apps: [
+      {
+        id: "app-paper-cloud-mcp",
+        name: "Paper Cloud",
+        description:
+          "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
+        server: {
+          name: "paper-cloud",
+          transport: "http",
+          url: "https://mcp.paper.design",
+          auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
+        },
       },
     ],
   },
@@ -2049,6 +2081,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
               ],
             },
           ],
+        },
+      },
+    ],
+  },
+  {
+    slug: "plugent",
+    name: "Plugent",
+    tagline: "Analytics, ads, shops and Polish e-invoices",
+    description:
+      "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
+    category: "automation",
+    creatorName: "Plugent",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-traffic", text: "Compare our website traffic by channel for this week and last week." },
+      { id: "prompt-orders", text: "List the shop orders that are paid but not shipped." },
+      { id: "prompt-invoices", text: "Summarize last month's purchase invoices from KSeF by seller." },
+    ],
+    websiteUrl: "https://plugent.eu/en",
+    privacyPolicyUrl: "https://plugent.eu/en/privacy",
+    termsUrl: "https://plugent.eu/en/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-plugent-mcp",
+        name: "Plugent",
+        description: "The business apps that you connect in your Plugent account.",
+        server: {
+          name: "plugent",
+          transport: "http",
+          url: "https://app.plugent.eu/mcp",
+          auth: [{ id: "plugent-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],

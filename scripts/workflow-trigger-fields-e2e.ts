@@ -312,6 +312,7 @@ try {
     workflows.receiveSlack({
       connectionId: "slack-1",
       workspaceName: "Acme",
+      linked: false,
       channelId: "c-2",
       channelName: "ops",
       messageId: "m-3",

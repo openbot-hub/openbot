@@ -457,12 +457,12 @@ export const messages = {
   "mobile.server.threads.stop": "Hentikan utas",
   "mobile.server.threads.close": "Arsipkan",
   "mobile.server.threads.reopen": "Pulihkan",
-  "mobile.server.threads.closedNote": "Utas ini diarsipkan. Pulihkan untuk mengirim pesan.",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
   "mobile.server.threads.failedTitle": "Utas gagal",
   "mobile.server.threads.failedBody": "Penyedia tidak memberi alasan. Kirim pesan untuk mencoba lagi.",
   "mobile.server.threads.messagePlaceholder": "Kirim pesan ke utas",
   "mobile.server.threads.continuePlaceholder": "Lanjutkan utas",
+  "mobile.server.threads.restorePlaceholder": "Kirim pesan untuk memulihkan utas ini",
   "mobile.server.threads.notFound": "Utas ini sudah tidak ada di server.",
   "mobile.server.threads.error.start": "Gagal memulai utas.",
   "mobile.server.threads.error.send": "Gagal mengirim pesan ke utas.",
@@ -988,8 +988,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "Alamat penagihan",
   "mobile.server.vault.billingNone": "Tidak ada",
   "mobile.server.vault.fillSites": "Situs yang disetujui",
-  "mobile.server.vault.fillSitesFooter":
-    "Agen mengisi data kartu ini di situs tersebut tanpa meminta persetujuan. Hapus situs agar agen kembali meminta izin pemilik.",
+  "mobile.server.vault.payWithoutAsking": "Bayar tanpa bertanya",
+  "mobile.server.vault.cardLimitPayment": "Batas per pembayaran (USD)",
+  "mobile.server.vault.cardLimitDay": "Batas per hari (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Masukkan jumlah lebih dari 0, misalnya 50 atau 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Ini lebih dari batas harian.",
+  "mobile.server.vault.cardSpent": "{spent} dari {limit} hari ini",
+  "mobile.server.vault.cardAsks": "Agen meminta izin sebelum setiap pembayaran",
+  "mobile.server.vault.fillSitesFooter": "Agen bertanya kepada pemilik sebelum memakai kartu ini di situs lain.",
   "mobile.server.vault.remove": "Hapus",
   "mobile.server.vault.removeSite": "Hapus {site}",
   "mobile.server.vault.fullName": "Nama lengkap",
@@ -1887,7 +1893,7 @@ export const messages = {
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "mobile.server.customProviders.headers": "Header",
   "mobile.server.customProviders.headersHint": "Opsional. Server mengirimnya bersama setiap permintaan ke endpoint.",
   "mobile.server.customProviders.headersKeptHint":
@@ -1910,6 +1916,11 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "Agen di server ini tidak lagi dapat menggunakan modelnya.",
   "mobile.server.customProviders.removeFailed": "OpenBot gagal menghapus endpoint ini.",
   "mobile.server.customProviders.removeFailedTitle": "Gagal menghapus endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint tanpa nama",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
   "mobile.server.mcp.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola server MCP dari sini.",
   "mobile.server.mcp.accessUnsupported":
     "Perbarui OpenBot di server ini untuk memilih siapa yang mendapat akses ke server MCP.",
@@ -1977,6 +1988,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Server MCP ini meminta Anda masuk. Ketuk Masuk, lalu uji lagi.",
   "mobile.server.mcp.signInNotOffered":
     "Server ini tidak mengizinkan OpenBot masuk. Anda tidak perlu masuk jika server menerima kunci di alamat atau header. Ketuk Uji koneksi untuk memeriksa apakah alat ditemukan. Jika tidak ada alat, gunakan cara lain untuk terhubung, seperti server MCP lokal.",
+  "mobile.server.mcp.signInApp.needed":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Buka Aplikasi untuk masuk di halaman ini, tambahkan aplikasi Anda sendiri, lalu ketuk Masuk.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Simpan server ini terlebih dahulu. Lalu buka lagi, ketuk Uji koneksi, dan tambahkan aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Di OpenBot pada komputer, buka server ini di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi untuk masuk. Setelah itu, masuk di sini.",
+  "mobile.server.mcp.signInApp.title": "Aplikasi untuk masuk",
+  "mobile.server.mcp.signInApp.description":
+    "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",
+  "mobile.server.mcp.signInApp.loadFailed": "Gagal membaca aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL callback",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Tambahkan URL persis seperti ini ke daftar URL pengalihan yang diizinkan aplikasi.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "URL callback tidak tersedia.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Salin URL callback",
+  "mobile.server.mcp.signInApp.clientId": "ID klien",
+  "mobile.server.mcp.signInApp.clientSecret": "Rahasia klien",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Opsional. Hanya untuk aplikasi yang memiliki rahasia.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Rahasia tersimpan. Masukkan rahasia baru untuk menggantinya.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Rahasia akan dihapus saat Anda menyimpan aplikasi.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Hapus rahasia",
+  "mobile.server.mcp.signInApp.scopes": "Cakupan",
+  "mobile.server.mcp.signInApp.scopesHint": "Opsional. Pisahkan setiap cakupan dengan spasi.",
+  "mobile.server.mcp.signInApp.save": "Simpan aplikasi",
+  "mobile.server.mcp.signInApp.remove": "Hapus aplikasi",
+  "mobile.server.mcp.signInApp.removeTitle": "Hapus aplikasi untuk masuk?",
+  "mobile.server.mcp.signInApp.removeBody": "Tindakan ini juga mengeluarkan OpenBot dari server MCP ini.",
   "mobile.server.mcp.signedInDescription": "{server} sudah masuk ke server MCP ini.",
   "mobile.server.mcp.signOut": "Keluar",
   "mobile.server.mcp.saveFailed": "Gagal menyimpan perubahan. Coba lagi.",
@@ -2291,6 +2329,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Impor {agents}",
   "mobile.server.import.importBoth": "Impor {agents} dan {channels}",
   "mobile.server.import.importing": "Mengimpor…",
+  "mobile.server.import.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor file, keahlian, memori, dan saluran. Tunggu hasilnya. Jangan mulai impor lagi.",
   "mobile.server.import.applyFailed": "Impor tidak selesai.",
   "mobile.server.import.duplicatesTitle": "Impor agen duplikat?",
   "mobile.server.import.duplicatesBody":

@@ -14,6 +14,10 @@ Native JavaScript runtime (`native-team-transport.ts`): the shared Team client
 events, sync, file transfers, browser views and Remote Desktop streams. A server makes no peer
 connection while it is not active, so the active server connects first. The wire protocol is the
 same as on the web view path, so hosts need no change.
+`react-native-webrtc` stores the bytes that the native channel just sent as `bufferedAmount`, not the
+bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
+counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
+when more than 16 MB waits. Check it when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
@@ -425,8 +429,9 @@ Worker runs it once more on a `first-primary` session and sends that answer, so 
 does not have yet does not cause a refusal. A refusal from an upstream service, after replica reads that
 found their rows, is sent at once and does not call that service again. Other methods use a `first-primary` session. In them, the bearer check of the session and the
 checks above read the replica first, and read the primary when the replica has no row. The own account
-(`/v1/me` and the browser session) without a bookmark, and the other session checks that ask for the
-primary, also read the replica first while the session change list of the isolate is loaded (its last
+(`/v1/me`, `/v1/mobile-auth/session` and the browser session) reads the account object of the user, with
+or without a bookmark ([Read of the own account](session-truth.md#read-of-the-own-account)). When D1 is
+the session source, the own account, and the other session checks that ask for the primary, also read the replica first while the session change list of the isolate is loaded (its last
 primary read is less than 60 s old). They read the primary when the replica has no row, when the list
 or this isolate shows a recent change of the session or its user, or when the list is not loaded. So
 a session revoked in another isolate can pass for the replica lag, but not after the list shows the
@@ -653,8 +658,12 @@ The optional `agent-waits-v1` capability (protocol 9 only) adds `POST /v1/agent-
 agent in the composer of a joined server, with Cancel. `src/main/team-api/route-agent-waits.ts` owns
 the authorization. A hidden or missing agent gets 404; a cancel needs `chat` on the agent (else 403).
 The host cuts each request text to 2,000 characters. A wait that is already closed gets 409 with the
-host's sentence. The host sends no event when a wait changes, so a client reads the list again after a
-cancel and when a turn of the agent starts or ends.
+host's sentence. A client reads the list again after a cancel and when a turn of the agent starts or
+ends. The optional `agent-waits-events-v1` capability (protocol 10 only) adds the event
+`{ type: "waits-invalidated", agentId }` (`team-protocol/agent-waits-events-v1.ts`). The host sends it
+each time a wait of the agent opens, wakes, closes or is cancelled, also in a side thread or a channel,
+and only to a member with `chat` on the agent. The event has no wait data: the client reads the list
+again. A client of a host without the capability keeps only the turn reads.
 
 The optional `pending-approval-v1` capability (protocol 9 only) adds `POST /v1/agent-approvals/read`
 (`agentId`, `requestId`). It returns `{ approval }`, the whole copy of one approval that the agent waits
@@ -970,6 +979,17 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
+to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
+individual agent and avatar responses, and roster changes. The host rejects a request
+to delete this agent even when the client lacks the capability. An administrator gets
+HTTP 409. The usual permission checks still apply to all other roles.
+
+The optional `agent-quiet-start-v1` capability (protocol 10) adds `quietStart: true` to
+`POST /v1/agents`. The host then creates the agent without its first turn. Another value gets HTTP 400.
+`initialMessage` stays required. A client sends the field only when the host has the capability;
+without it, the new agent says hello as before. `scripts/agent-create-retry-e2e.ts` checks the route.
 
 The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,

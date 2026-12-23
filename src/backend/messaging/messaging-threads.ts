@@ -22,7 +22,7 @@ import { Deferred, Effect, Result, Schema, type Scope } from "effect";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
-import type { DeliveryContext, MailboxStore, MessagingOrigin } from "../mailbox-store";
+import { cleanReplyReference, type DeliveryContext, type MailboxStore, type MessagingOrigin } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { MessagingHistoryStore } from "./messaging-history-store";
 import { MessagingMemoryStore } from "./messaging-memory-store";
@@ -49,6 +49,19 @@ export interface MessagingAnswerFile {
 
 type MessagingTurnStatus = "completed" | "failed" | "interrupted";
 
+interface MessagingTurnPost {
+  connectionId: string;
+  platformChannelId: string;
+}
+
+interface MessagingTurn {
+  deliveryIds: readonly string[];
+  origin: MessagingOrigin | null;
+  followUp: boolean;
+  teammateRequest: boolean;
+  posts: MessagingTurnPost[];
+}
+
 export type MessagingActivity =
   | {
       type: "started";
@@ -68,6 +81,7 @@ export type MessagingActivity =
       teammateRequest: boolean;
       answer: string | null;
       files: MessagingAnswerFile[];
+      posts: readonly MessagingTurnPost[];
       reason?: string | null;
     }
   | { type: "cancelled"; link: MessagingLink; origin: MessagingOrigin }
@@ -149,7 +163,13 @@ export interface MessagingOutbound {
         skippedReasons?: Record<string, string>;
         ping?: MessagingPostPing;
       }
-    | { posted: true; messageId?: string; skippedFiles?: string[]; ping?: MessagingPostPing }
+    | {
+        posted: true;
+        messageId?: string;
+        skippedFiles?: string[];
+        skippedReasons?: Record<string, string>;
+        ping?: MessagingPostPing;
+      }
     | { error: string; failure: Exclude<MessagingPostFailure, "gone">; ping?: MessagingPostPing }
   >;
   discord(
@@ -198,6 +218,7 @@ export type MessagingSlackSend =
 export interface MessagingSlackMention {
   connectionId: string;
   workspaceName: string;
+  linked: boolean;
   channelId: string;
   channelName: string;
   messageId: string;
@@ -313,10 +334,7 @@ export class MessagingThreads {
   readonly #hooks: MessagingThreadsHooks;
   readonly #listeners = new Set<(activity: MessagingActivity) => void>();
   readonly #admissions = new Map<string, Deferred.Deferred<void>>();
-  readonly #turnOrigins = new Map<
-    string,
-    { deliveryIds: readonly string[]; origin: MessagingOrigin | null; followUp: boolean; teammateRequest: boolean }
-  >();
+  readonly #turnOrigins = new Map<string, MessagingTurn>();
   readonly #lastOrigins = new Map<string, MessagingOrigin>();
   readonly #stopsBeforeStart = new Set<string>();
   readonly #finishedTurns = new Set<string>();
@@ -488,6 +506,11 @@ export class MessagingThreads {
       );
     const call = parseMessagingOutboundTool(tool, args);
     if ("error" in call) return openBotToolFailure(call.error);
+    const replyReference = call.tool === "messaging_post" ? cleanReplyReference(call.replyTo) : null;
+    if (replyReference && this.#mailbox.replyReferenceMessageId(replyReference))
+      return openBotToolFailure(
+        "replyTo is an OpenBot message ID, not a thread or message id of the platform. Nothing was posted. Use an id from openbot.messaging_history of that place, or leave replyTo out.",
+      );
     const enabled = this.store.connections().filter((record) => record.enabled);
     if (call.tool === "messaging_list_places" && !call.connection)
       return openBotToolResult({
@@ -554,6 +577,10 @@ export class MessagingThreads {
         text: ping.text,
       });
     if ("error" in answer) return openBotToolFailure(answer.error);
+    if (call.tool === "messaging_post" && "posted" in answer)
+      this.#turnOrigins
+        .get(turn.turnId)
+        ?.posts.push({ connectionId: record.connectionId, platformChannelId: call.place });
     if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
     const { ping: _sentPing, ...result } = answer;
     return openBotToolResult(result);
@@ -943,7 +970,7 @@ export class MessagingThreads {
         const deliveryIds = active.map((context) => context.delivery.id);
         const teammateRequest =
           active.length > 0 && active.every(({ delivery }) => isTeammateMessage(delivery, this.#mailbox));
-        this.#turnOrigins.set(event.turnId, { deliveryIds, origin, followUp, teammateRequest });
+        this.#turnOrigins.set(event.turnId, { deliveryIds, origin, followUp, teammateRequest, posts: [] });
         this.#publish({ type: "started", link, turnId: event.turnId, origin, followUp, teammateRequest });
         let stopped = false;
         for (const deliveryId of deliveryIds) if (this.#stopsBeforeStart.delete(deliveryId)) stopped = true;
@@ -963,6 +990,7 @@ export class MessagingThreads {
           origin: null,
           followUp: false,
           teammateRequest: false,
+          posts: [],
         };
         this.#turnOrigins.delete(event.turnId);
         this.#progress.delete(event.turnId);
@@ -1087,6 +1115,7 @@ export class MessagingThreads {
       teammateRequest: delivery !== undefined && isTeammateMessage(delivery, this.#mailbox),
       answer,
       files: [],
+      posts: [],
       reason,
     });
   }
@@ -1148,6 +1177,10 @@ export class MessagingThreads {
     return stopped;
   });
 
+  handedToTeammate(linkId: string, platformMessageId: string): boolean {
+    return this.#mailbox.handedToTeammate(linkId, platformMessageId);
+  }
+
   teammateRequests(linkId: string, platformMessageId: string | null, onlyThisMessage: boolean): TeammateRequest[] {
     return this.#mailbox
       .pendingMessagingReturns(linkId, platformMessageId, onlyThisMessage)
@@ -1172,11 +1205,7 @@ export class MessagingThreads {
     link: MessagingLink,
     turnId: string,
     status: string,
-    {
-      origin,
-      followUp,
-      teammateRequest,
-    }: { origin: MessagingOrigin | null; followUp: boolean; teammateRequest: boolean },
+    { origin, followUp, teammateRequest, posts }: MessagingTurn,
     reason: string | null,
   ): Effect.fn.Return<void, MessagingThreadFailed> {
     const messages = yield* threadsStep(() => this.#turnMessages(link, turnId));
@@ -1199,6 +1228,7 @@ export class MessagingThreads {
       teammateRequest,
       answer,
       files,
+      posts,
       reason,
     });
   });

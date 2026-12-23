@@ -82,11 +82,12 @@ export class AgentTables {
       const [owners, counts] = yield* Effect.all([this.#owners(), this.#rowCounts(names)], {
         concurrency: "unbounded",
       });
+      if (!owners.ok) return owners;
       return {
         ok: true,
         value: schema.value.map((row) => {
           const name = String(row[0]);
-          const ownerAgentId = owners.get(name) ?? null;
+          const ownerAgentId = owners.value.get(name) ?? null;
           return {
             name,
             ownerAgentId,
@@ -209,12 +210,13 @@ export class AgentTables {
         };
       }
       const protectedTables = yield* this.#tablesProtectedFrom(agentId);
+      if (!protectedTables.ok) return protectedTables;
       return yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* (): Effect.fn.Return<
           AgentDatabaseCheck<AgentDatabaseWriteResult>,
           AgentTablesError
         > {
-          const result = yield* this.#write(sql, parameters, protectedTables);
+          const result = yield* this.#write(sql, parameters, protectedTables.value);
           if (!result.ok) return result;
           yield* this.#forgetRemovedTables();
           yield* this.#claimNewTables(agentId, existing.value);
@@ -273,7 +275,15 @@ export class AgentTables {
 
   #ensure(): Effect.Effect<AgentDatabaseCheck<true>, AgentTablesError> {
     return Effect.gen({ self: this }, function* () {
-      this.#ready ??= yield* Effect.cached(this.#provision());
+      this.#ready ??= yield* Effect.cached(
+        this.#provision().pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              this.#ready = null;
+            }),
+          ),
+        ),
+      );
       return yield* this.#ready;
     });
   }
@@ -345,17 +355,20 @@ export class AgentTables {
     });
   }
 
-  #owners(): Effect.Effect<Map<string, string>, AgentTablesError> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<Map<string, string>, AgentTablesError> {
+  #owners(): Effect.Effect<AgentDatabaseCheck<Map<string, string>>, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<
+      AgentDatabaseCheck<Map<string, string>>,
+      AgentTablesError
+    > {
       const result = yield* this.#catalogRows(
         `SELECT table_name, owner_agent_id FROM ${AGENT_DATABASE_METADATA_TABLE}`,
       );
+      if (!result.ok) return result;
       const owners = new Map<string, string>();
-      if (!result.ok) return owners;
       for (const row of result.value) {
         if (typeof row[0] === "string" && typeof row[1] === "string" && row[1].length > 0) owners.set(row[0], row[1]);
       }
-      return owners;
+      return { ok: true, value: owners };
     });
   }
 
@@ -363,10 +376,14 @@ export class AgentTables {
     return ownerAgentId !== agentId && this.#agentExists(ownerAgentId);
   }
 
-  #tablesProtectedFrom(agentId: string): Effect.Effect<string[], AgentTablesError> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<string[], AgentTablesError> {
+  #tablesProtectedFrom(agentId: string): Effect.Effect<AgentDatabaseCheck<string[]>, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentDatabaseCheck<string[]>, AgentTablesError> {
       const owners = yield* this.#owners();
-      return [...owners].filter(([, owner]) => this.#isProtectedFrom(agentId, owner)).map(([table]) => table);
+      if (!owners.ok) return owners;
+      const tables = [...owners.value]
+        .filter(([, owner]) => this.#isProtectedFrom(agentId, owner))
+        .map(([table]) => table);
+      return { ok: true, value: tables };
     });
   }
 

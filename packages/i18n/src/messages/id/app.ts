@@ -184,6 +184,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "Game Anda tidak dapat disimpan karena belum berfungsi. Perbaiki dulu, lalu simpan.",
   "app.gameStudio.limit": "AI Anda perlu istirahat. Game Anda dilanjutkan saat AI siap lagi.",
   "app.gameStudio.limitReset": "AI Anda perlu istirahat. Game Anda dilanjutkan otomatis: {reset}",
+  "app.rail.emailNotice": "Email. Email baru",
   "app.rail.dashboard": "Dasbor",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Pengaturan",

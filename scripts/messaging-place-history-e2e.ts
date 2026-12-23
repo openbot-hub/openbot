@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -26,6 +27,7 @@ import {
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
+import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 
@@ -55,6 +57,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
     "Discord itself: a fake REST client answers, so Discord's own permission checks are not run.",
     "A read of a Slack, Telegram or WhatsApp place: this check connects only Discord. Each platform uses the same check against the adapter's place list, and the same page and message cut.",
     "An agent turn: the check calls the tool as the tool router does, and no provider runs.",
+    "The Slack Web API: a local fake answers users.conversations, and the check reads the Slack list from the adapter, not through the tool.",
   ],
 };
 
@@ -298,7 +301,71 @@ async function call(
   };
 }
 
+async function slackPlaces(channelCount: number) {
+  const cursors: string[] = [];
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      const form = new URLSearchParams(Buffer.concat(chunks).toString());
+      assert.equal(request.url, "/api/users.conversations");
+      cursors.push(form.get("cursor") ?? "");
+      const start = Number(form.get("cursor") ?? "0");
+      const end = Math.min(start + Number(form.get("limit")), channelCount);
+      const channels = Array.from({ length: end - start }, (_, index) => ({
+        id: `C${String(start + index).padStart(5, "0")}`,
+        name: `ch-${start + index}`,
+      }));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          ok: true,
+          channels,
+          response_metadata: { next_cursor: end < channelCount ? String(end) : "" },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The fake Slack API has no port.");
+  try {
+    const adapter = slackDriver({ origin: `http://127.0.0.1:${address.port}` }).createAdapter(
+      { botToken: "xoxb-e2e" },
+      { connectionId: "slack-e2e", rateLimited: () => {} },
+    );
+    return { listed: await runCauseEffect(adapter.places()), cursors };
+  } finally {
+    await new Promise<void>((closed) => server.close(() => closed()));
+  }
+}
+
 try {
+  await step("a Slack list that stops at 500 channels tells the agent that more exist", async () => {
+    const results = [];
+    for (const channelCount of [600, 700]) {
+      const { listed, cursors } = await slackPlaces(channelCount);
+      assert.equal(listed.places.length, 500);
+      assert.equal(listed.places.at(-1)?.id, "C00499");
+      assert.match(String(listed.note), /only the first 500 channels/u);
+      assert.match(String(listed.note), /do not say that it does not exist/u);
+      assert.deepEqual(cursors, ["", "200", "400"]);
+      results.push({ channelCount, places: listed.places.length, note: listed.note });
+    }
+    return results;
+  });
+
+  await step("a Slack list with all channels has no note", async () => {
+    const results = [];
+    for (const channelCount of [450, 500]) {
+      const { listed } = await slackPlaces(channelCount);
+      assert.equal(listed.places.length, channelCount);
+      assert.equal(listed.note, undefined);
+      results.push({ channelCount, places: listed.places.length });
+    }
+    return results;
+  });
+
   await boot(async (threads) => {
     const connection = threads.store.ensureConnection("discord", GUILD, "Nightly");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
@@ -513,6 +580,78 @@ try {
       const routine = await call(threads, "messaging_history", { connection, place: CHANNEL, limit: 1 });
       assert.equal(routine.success, true, JSON.stringify(routine.result));
       return read.result;
+    });
+
+    await step("a teammate's later answer to its own answer goes back to the external chat", async () => {
+      const link = threads.store.linkByKey(connection, CHANNEL, "external-conversation");
+      assert.ok(link, "The external conversation has no link.");
+      const origin = { linkId: link.linkId, authorId: "U2", authorName: "Guest", platformMessageId: "m2" };
+      const send = (input: Parameters<MailboxStore["enqueue"]>[0]) => runCauseEffect(mailbox.enqueue(input));
+      const originOf = (receipt: Awaited<ReturnType<typeof send>>) => {
+        const delivery = receipt.deliveries[0];
+        assert.ok(delivery, "The message made no delivery.");
+        return { origin: mailbox.messagingOrigin(delivery.id), thread: threads.threadForDelivery(delivery.id) };
+      };
+      const request = await send({
+        sender: { kind: "agent", agentId: AGENT },
+        recipientAgentIds: [SECOND_AGENT],
+        text: "Check the build.",
+        messagingReturn: origin,
+      });
+      const answer = await send({
+        sender: { kind: "agent", agentId: SECOND_AGENT },
+        recipientAgentIds: [AGENT],
+        text: "Status: partial. The build runs.",
+        replyToMessageId: request.messageId,
+        expectsReply: false,
+      });
+      assert.deepEqual(originOf(answer), { origin, thread: link.threadId }, "The first answer left the chat.");
+      const followUp = await send({
+        sender: { kind: "agent", agentId: SECOND_AGENT },
+        recipientAgentIds: [AGENT],
+        text: "Status: done. The build passed.",
+        replyToMessageId: answer.messageId,
+        expectsReply: false,
+      });
+      assert.deepEqual(originOf(followUp), { origin, thread: link.threadId }, "The later answer left the chat.");
+      const unreferenced = await send({
+        sender: { kind: "agent", agentId: SECOND_AGENT },
+        recipientAgentIds: [AGENT],
+        text: "One more note.",
+        expectsReply: false,
+      });
+      assert.deepEqual(originOf(unreferenced), { origin: null, thread: null }, "A message with no reply ID moved.");
+      const otherRequest = await send({
+        sender: { kind: "agent", agentId: AGENT },
+        recipientAgentIds: ["agent-orchestrator-e2e"],
+        text: "Check the logs.",
+        messagingReturn: origin,
+      });
+      const otherAnswer = await send({
+        sender: { kind: "agent", agentId: "agent-orchestrator-e2e" },
+        recipientAgentIds: [AGENT],
+        text: "Status: done. The logs are clean.",
+        replyToMessageId: otherRequest.messageId,
+        expectsReply: false,
+      });
+      const unrelated = await send({
+        sender: { kind: "agent", agentId: SECOND_AGENT },
+        recipientAgentIds: [AGENT],
+        text: "About that other answer.",
+        replyToMessageId: otherAnswer.messageId,
+        expectsReply: false,
+      });
+      assert.deepEqual(originOf(unrelated), { origin: null, thread: null }, "Another agent's answer gave its origin.");
+      const post = await call(
+        threads,
+        "messaging_post",
+        { connection, place: CHANNEL, text: "Done.", replyTo: ` "${answer.messageId}" ` },
+        { threadId: "thread-own-chat-e2e", turnId: "turn-own-chat-e2e" },
+      );
+      assert.equal(post.success, false, "A post with an OpenBot message ID as replyTo was sent.");
+      assert.match(String(post.result.error), /OpenBot message ID/u);
+      assert.deepEqual(post.requests, [], "The refused post reached Discord.");
+      return { followUp: originOf(followUp), refusedPost: post.result };
     });
 
     await step("a named place accepts the channel scope", async () => {

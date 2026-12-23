@@ -134,6 +134,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     studioHistory: (input) => mock.api.gameStudio.history(input),
     studioShare: (input) => mock.api.gameStudio.share(input),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),
+    findWorkspacePath: (agentId, path) => agent.findWorkspacePath({ agentId, path }),
     readSpreadsheetCell: (input) => agent.readSpreadsheetCell(input),
     editSpreadsheetCell: (input) => agent.editSpreadsheetCell(input),
     react: (input) => agent.setMessageReaction(input),

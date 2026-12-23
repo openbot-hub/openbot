@@ -150,8 +150,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Este host no admite habilidades. Actualiza OpenBot en el host.",
   "mobile.agent.info.noSkills": "Aún no hay habilidades.",
   "mobile.agent.info.skillsManaged": "Las habilidades de este agente se gestionan en el host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Usa + para crear una habilidad con este agente. Añade habilidades del marketplace en OpenBot en un equipo o en la app web.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Usa + para crear una habilidad con este agente. Añade otras habilidades desde el Marketplace.",
   "mobile.agent.info.filesUnsupported": "Este host no admite la gestión de archivos. Actualiza OpenBot en el host.",
   "mobile.agent.info.memoryGone": "Este recuerdo ya no está disponible.",
   "mobile.agent.info.routineGone": "Esta rutina ya no está disponible.",
@@ -415,7 +415,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Cuando {model} alcanza su límite de uso antes de que {name} empiece a escribir, {name} te pregunta qué modelo usar.",
   "mobile.agent.backupModels.introAutomatic":
-    "Cuando {model} alcanza su límite de uso o de gasto, {name} cambia al primer modelo disponible del orden. {name} también cambia cuando {model} falla con un error del proveedor antes de que {name} empiece a escribir.",
+    "Cuando {model} alcanza su límite de uso o de gasto, {name} cambia al primer modelo disponible del orden. {name} también puede cambiar cuando {model} falla con un error del proveedor.",
   "mobile.agent.backupModels.ask": "Preguntar antes de cambiar",
   "mobile.agent.backupModels.order": "Orden",
   "mobile.agent.backupModels.empty": "Sin orden definido. {name} ofrece cada modelo disponible.",

@@ -625,7 +625,7 @@ export class HostedServerService {
   readonly #readList = Effect.fn("HostedServerService.readList")(function* (ownerId: string) {
     const dependencies = yield* HostedServerDependencies;
     const rows = yield* hostedCall(() =>
-      dependencies.hosts
+      replicaD1(dependencies.hosts)
         .prepare(
           `SELECT ${ROW_COLUMNS} FROM hosted_servers
          WHERE owner_user_id = ? AND desired_state != 'deleted' ORDER BY created_at`,
@@ -937,6 +937,7 @@ export class HostedServerService {
             serverId,
             input.action !== "keep",
             input.action === "delete" ? input.expectedPeriodEnd : undefined,
+            input.feedback,
           )
           .pipe(Effect.mapError(hostedFailure));
         if (

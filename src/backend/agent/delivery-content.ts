@@ -6,6 +6,7 @@ import { chatTagReferences, expandChatTagReferences } from "@openbot/contracts/c
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentProviderId,
   AgentSummary,
   AgentTaskHold,
   AgentWait,
@@ -26,8 +27,9 @@ import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
-import type { DeliveryContext } from "../mailbox-store";
+import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { QUIET_ANSWER } from "../messaging/messaging-prompt";
+import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -123,7 +125,7 @@ const WORKFLOW_RUN_KINDS: Record<WorkflowRunSource, string> = {
 };
 
 export type DeliveryInputItem =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; command?: true }
   | { type: "localImage"; path: string }
   | { type: "mention"; name: string; path: string; voice?: true };
 
@@ -145,6 +147,7 @@ export interface DeliveryPromptSources {
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
   sendsVoiceAudio?: boolean;
+  provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
@@ -160,9 +163,11 @@ export interface DeliveryPromptSources {
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
   skippableTaskReport?: boolean;
+  shownTaskReport?: boolean;
   openThreads?: readonly OpenThreadNote[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
+  separatesCommand?: boolean;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -306,10 +311,23 @@ const TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "The sender does not want an answer. This message passes information to you.";
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
+const SHOWN_TASK_REPORT_LINE =
+  "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours is not finished, also work that did not wait for this answer, continue it now.";
+const SHOWN_TASK_REPORT_QUIET_LINE = `If no work is left, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
+const READ_PDF_FALLBACK_NOTE =
+  "If your own file reader cannot open an attached PDF, read its text with openbot.read_document.";
+const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = new Set<AgentProviderId>([
+  "codex",
+  "pi",
+  "inception",
+  "deepseek",
+  "openrouter",
+]);
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
@@ -406,10 +424,24 @@ export function restartedResultInput(
     restarted.emptyAnswer ? EMPTY_ANSWER_RESULT_NOTE : "",
   ];
   const note = `${HANDOFF_START}\n\n${notes.filter(Boolean).join("\n\n")}\n\n${HANDOFF_END}${CURRENT_MESSAGE_SEPARATOR}`;
-  return input.map((item, index) =>
-    index === 0 && item.type === "text" ? { ...item, text: `${note}${item.text}` } : item,
-  );
+  return prependPromptText(input, note);
 }
+
+export function prependPromptText(input: readonly DeliveryInputItem[], note: string): DeliveryInputItem[] {
+  const [first, ...rest] = input;
+  if (first?.type !== "text") return [...input];
+  return first.command
+    ? [{ type: "text", text: note.trimEnd() }, ...input]
+    : [{ ...first, text: `${note}${first.text}` }, ...rest];
+}
+
+export function joinCompactCommand(input: readonly DeliveryInputItem[]): readonly DeliveryInputItem[] {
+  const command = input.find((item) => item.type === "text" && item.command);
+  if (command?.type !== "text" || !isCompactCommand(command.text)) return input;
+  const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
+  return [{ type: "text", text }, ...input.filter((item) => item.type !== "text")];
+}
+
 const TEAMMATE_PROMPT = new RegExp(
   `^${TEAMMATE_HEADER} [^\\n]* \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)\\n(?:This replies to message: (\\S+)\\n)?`,
   "gm",
@@ -559,6 +591,7 @@ function taskReportFraming(
   report: TaskReportState | null,
   waiting: readonly string[],
   skippable: boolean,
+  shown: boolean,
 ): string[] {
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
   const status =
@@ -587,14 +620,40 @@ function taskReportFraming(
       : []),
     ...running,
     ...queued,
-    "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
-    ...(skippable ? [TASK_REPORT_QUIET_LINE] : []),
+    ...(shown
+      ? [SHOWN_TASK_REPORT_LINE]
+      : [
+          "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
+        ]),
+    "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    ...(skippable ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
     ...(waiting.length === 0
       ? []
       : [
           `${waiting.join(", ")} wait for the result of the request that you started this task for. OpenBot sends your final answer of this turn to them as your reply, so write it for them. ${RESULT_FORMAT} Do not send it with openbot.send_message.`,
         ]),
   ];
+}
+
+const WORKFLOW_RUN_NEXT = {
+  done: "Read its output one time with openbot.read_workflow_runs, then give the user the result now.",
+  failed:
+    "Read it one time with openbot.read_workflow_runs. Tell the user which step failed, why, and what they can do. Do not run the workflow again unless the user asks.",
+  stopped:
+    "It was stopped before it finished. Tell the user in one sentence. Do not run the workflow again unless the user asks.",
+} as const satisfies Record<WorkflowRunReport["status"], string>;
+
+function workflowRunReportPrompt(run: WorkflowRunReport, skippable: boolean): string {
+  return [
+    `Workflow report from OpenBot, not a message from the user: run ${run.number} of workflow ${JSON.stringify(run.title)} (workflowId ${run.workflowId}, runId ${run.runId}), which you started with openbot.run_workflow, ended. Status: ${run.status}.`,
+    WORKFLOW_RUN_NEXT[run.status],
+    ...(skippable
+      ? [
+          `When you already gave the user the result of this run, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
+        ]
+      : []),
+    USER_LANGUAGE_LINE,
+  ].join("\n");
 }
 
 export const TASK_REPORT_CUT_MARK = "[…]";
@@ -616,9 +675,22 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     fileHeadings: true,
     tags: fromTeammate ? undefined : sources.tags,
   });
+  const voice = sources.liveVoice;
+  const relayedVoice = delivery.sender.kind === "user" && voice && delivery.text === voice.shown ? voice : null;
+  const command =
+    sources.separatesCommand &&
+    delivery.sender.kind === "user" &&
+    sources.executionText === undefined &&
+    !voiceMessage &&
+    !relayedVoice &&
+    isSlashCommand(displayText)
+      ? displayText
+      : null;
   let text =
-    sources.executionText ??
-    (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
+    command === null
+      ? (sources.executionText ??
+        (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files."))
+      : "";
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
@@ -627,11 +699,10 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
-      displayText || "(The reply contains attachments only.)",
+      command === null ? displayText || "(The reply contains attachments only.)" : "",
     ].join("\n");
   }
-  const voice = sources.liveVoice;
-  if (delivery.sender.kind === "user" && voice && delivery.text === voice.shown) text = liveVoicePrompt(voice);
+  if (relayedVoice) text = liveVoicePrompt(relayedVoice);
   if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
@@ -643,10 +714,13 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         sources.taskReport ?? null,
         (sources.taskReportWaiting ?? []).map((agentId) => agentNames.get(agentId) ?? agentId),
         sources.skippableTaskReport === true,
+        sources.shownTaskReport === true,
       ),
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
+  } else if (context.workflowRunReport) {
+    text = workflowRunReportPrompt(context.workflowRunReport, sources.skippableTaskReport === true);
   } else if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
@@ -797,14 +871,14 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
       `A request to a teammate is not a failure: finish the parts that do not need its reply, then end this turn. The reply starts a turn that continues this task. Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. OpenBot shows your final answer to the user in this chat. openbot.send_message sends to other agents, not to the user.",
+      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. OpenBot shows only your final answer to the user in this chat: the text after your last tool call. Text that you write before a tool call is hidden, so put the whole report after it, and do not say that the report is already in the chat. openbot.send_message sends to other agents, not to the user.",
       testRun
         ? "This is a manual Test run. Report the action and result even when a normal scheduled run would suppress a notification because there is no change."
         : sources.workflowStepFeedsWork
           ? `This is a ${runKind}. A later workflow step reads your answer: always write your full result as your final answer, also when it has nothing new, and do not call the ${ROUTINE_NO_UPDATE_TOOL} tool.`
           : sources.skippedRoutineRuns
             ? `This is a ${runKind}. Report the skipped runs also when the task has nothing new: do not call the ${ROUTINE_NO_UPDATE_TOOL} tool in this run.`
-            : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing.`,
+            : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call: the user then sees a failed run.`,
       ...(testRun || run?.source === "script" || sources.workflowStepFeedsWork
         ? []
         : [
@@ -839,6 +913,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
+    if (managedAttachments.some((item) => item.previewKind === "pdf"))
+      text += `\n${PROVIDERS_WITHOUT_PDF_READER.has(sources.provider) ? READ_PDF_NOTE : READ_PDF_FALLBACK_NOTE}`;
     text += pastedTextBlocks(context, sources);
   }
   const interrupted = context.resumeAfterUsageLimit;
@@ -919,8 +995,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
+  const notesBeforeCommand = text.trim();
+  const prompt: DeliveryInputItem[] =
+    command === null
+      ? [{ type: "text", text }]
+      : [
+          ...(notesBeforeCommand ? [{ type: "text" as const, text: notesBeforeCommand }] : []),
+          { type: "text", text: command, command: true },
+        ];
   return [
-    { type: "text", text },
+    ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
         attachment.kind === "image"
@@ -1057,16 +1141,20 @@ export function nextStepContinuationPrompt(position: ContinuationPosition, brief
 const SHOWN_ANSWER_LINE =
   "The user already sees your last answer. Do not write it again, also not in different words. At the end, write only what this work found or changed. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong. If this work confirms your last answer, or the request is already done, tell the user in one short line that you checked again and your last answer stays correct, and end your turn.";
 
+const NO_ANSWER_SHOWN_LINE =
+  "Your last turn gave the user no answer, so the user has not seen what it did. At the end, give the user the result of the request. Do not write an earlier answer again. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong.";
+
 export function finishCheckContinuationPrompt(
   gap: string,
   position: ContinuationPosition,
   briefedThread: boolean,
+  answerShown: boolean,
 ): string {
   return [
     "OpenBot note, not a message from the user. A check of your last turn found that the request is not finished yet:",
     gap,
     "Do this work now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. Before you say that the request is done, check the result. This note does not approve a risky action.",
-    briefedThread ? BRIEFED_THREAD_ANSWER_LINE : SHOWN_ANSWER_LINE,
+    briefedThread ? BRIEFED_THREAD_ANSWER_LINE : answerShown ? SHOWN_ANSWER_LINE : NO_ANSWER_SHOWN_LINE,
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
@@ -1119,10 +1207,10 @@ export function combinedPromptInput(
 export function requestPreview(
   text: string,
   attachments: Array<{ id: string; name: string }>,
-  agents: AgentSummary[],
+  agentNames: ReadonlyMap<string, string>,
 ): string {
   return (
-    displayMessageReferences(text, attachments, agentNamesById(agents), { fileHeadings: false }) ||
+    displayMessageReferences(text, attachments, agentNames, { fileHeadings: false }) ||
     attachments.map((item) => item.name).join(", ")
   );
 }

@@ -56,6 +56,7 @@ import type {
   DuplicateAgentResult,
   EditQueuedMessageInput,
   EditSpreadsheetCellInput,
+  FoundWorkspacePath,
   HiddenAgentsSnapshot,
   InvitePreview,
   LocalBrowserSecretResponse,
@@ -105,6 +106,7 @@ import {
   decodeAgentModelListings,
   decodeAgentSteeringModels,
   decodeCreditsAskMuted,
+  decodeFoundWorkspacePath,
   decodeProviderModelSources,
   decodeSpreadsheetCellValue,
   decodeUsageCredits,
@@ -159,6 +161,7 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
   pendingRuntimeUpdateBody,
 } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -317,6 +320,10 @@ import {
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@openbot/contracts/team-protocol/workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
+import {
+  WORKSPACE_PATH_FIND_CAPABILITY,
+  WORKSPACE_PATH_FIND_ROUTE,
+} from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
 import { bytesToBase64 } from "@openbot/team-client/base64";
@@ -488,7 +495,7 @@ export interface WebWorkspaceRuntime {
   acceptInvite(url: string): Promise<RemoteTeamHost>;
   connect(host: RemoteTeamHost, options?: WebConnectOptions): Promise<string[]>;
   disconnect(): Promise<void>;
-  listAgents(): Promise<ClientAgentSummary[]>;
+  listAgents(fromHost?: boolean): Promise<ClientAgentSummary[]>;
   conversation(
     agentId: string,
     before?: string,
@@ -554,6 +561,7 @@ export interface WebWorkspaceRuntime {
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
+  findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
   editSpreadsheetCell(input: EditSpreadsheetCellInput): Promise<void>;
   listHiddenAgents?: () => Promise<HiddenAgentsSnapshot>;
@@ -1237,7 +1245,10 @@ export function createWebWorkspaceRuntime(
           isString(value.base64)
             ? `data:${value.mimeType};base64,${value.base64}`
             : null,
-        () => null,
+        () => {
+          if (channelPictures.get(channelId) === picture) channelPictures.delete(channelId);
+          return null;
+        },
       ),
     };
     void picture.read.then((url) => {
@@ -1741,8 +1752,8 @@ export function createWebWorkspaceRuntime(
         void hosts?.select(null);
       }
     },
-    async listAgents() {
-      return syncedRead((state) => state.agents()) ?? readAgents();
+    async listAgents(fromHost) {
+      return (fromHost ? null : syncedRead((state) => state.agents())) ?? readAgents();
     },
     async conversation(id, before, fromHost, openingChat = false, limit = 50) {
       const synced = before || fromHost ? null : await syncedRead((state) => state.conversationPage(id));
@@ -2086,6 +2097,10 @@ export function createWebWorkspaceRuntime(
         throw new Error(currentText().t("error.team.workspaceDirectoryUnsupported"));
       return decodeWorkspaceDirectory(await request("POST", WORKSPACE_DIRECTORY_ROUTES.list, { agentId, path }));
     },
+    async findWorkspacePath(agentId, path) {
+      if (!capabilities.includes(WORKSPACE_PATH_FIND_CAPABILITY)) return { path: null };
+      return decodeFoundWorkspacePath(await request("POST", WORKSPACE_PATH_FIND_ROUTE, { agentId, path }));
+    },
     async readSpreadsheetCell(input) {
       if (!capabilities.includes(SPREADSHEET_CELLS_CAPABILITY))
         throw new Error(currentText().t("error.team.spreadsheetCellsUnsupported"));
@@ -2296,7 +2311,9 @@ export function createWebWorkspaceRuntime(
     async createAgent(input) {
       if (input.firstRequest && !capabilities.includes(AGENT_FIRST_REQUEST_CAPABILITY))
         throw new Error(currentText().t("error.team.agentInstallUnsupported"));
-      const { avatarColor, providerAccountId, ...profile } = input;
+      const { avatarColor, providerAccountId, quietStart, ...draft } = input;
+      const profile =
+        quietStart && capabilities.includes(AGENT_QUIET_START_CAPABILITY) ? { ...draft, quietStart } : draft;
       const operation = capabilities.includes(AGENT_CREATE_OPERATION_CAPABILITY)
         ? createOperationId([lockedHostId, profile])
         : null;

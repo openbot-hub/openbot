@@ -184,6 +184,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "לא ניתן לשמור את המשחק כי הוא עדיין לא עובד. קודם צריך לתקן אותו.",
   "app.gameStudio.limit": "הבינה המלאכותית צריכה הפסקה. העבודה על המשחק תמשיך כשהיא תהיה מוכנה שוב.",
   "app.gameStudio.limitReset": "הבינה המלאכותית צריכה הפסקה. העבודה על המשחק תמשיך לבד: {reset}",
+  "app.rail.emailNotice": "דואר. דואר חדש",
   "app.rail.dashboard": "לוח מחוונים",
   "app.rail.marketplace": "חנות",
   "app.rail.settings": "הגדרות",

@@ -7,6 +7,7 @@ import {
   agentProviderName,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONVERSATION_TRACE_TEXT_LIMIT,
+  type ConversationMessage,
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
@@ -41,6 +42,7 @@ import {
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
+  isMediaUnreadableDiagnostic,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -139,6 +141,10 @@ function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean 
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
 }
 
+function isCodexUnmatchedToolOutput(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /\bNo tool call found for (?:custom tool|function) call output\b/i.test(message);
+}
+
 function isCodexBareBadRequest(provider: AgentProvider, message: string): boolean {
   return (
     provider === "codex" &&
@@ -217,6 +223,13 @@ function isUnsendableOpenCodeMedia(provider: AgentProvider, message: string): bo
   );
 }
 
+export function cancelledImageRequestFailure(provider: AgentProvider, message: string): string | null {
+  return provider === "opencode" &&
+    /\bProvider request failed with HTTP 499\b|\bThe operation was cancelled\./u.test(message)
+    ? sourceText("error.provider.opencodeImageRequestCancelled")
+    : null;
+}
+
 function isMuseMcpStartupFault(provider: AgentProvider, message: string): boolean {
   return provider === "muse" && /\bMCP startup audit failed\b/i.test(message);
 }
@@ -238,6 +251,10 @@ function isMissingOpenCodeSession(provider: AgentProvider, message: string): boo
 
 function reachedSessionTurnLimit(message: string): boolean {
   return /\bsession_turn_limit_exceeded\b|\bhas reached \d+ model turns\b/iu.test(message);
+}
+
+function isClaudeCompactionStop(provider: AgentProvider, message: string): boolean {
+  return provider === "claude" && /^Autocompact is thrashing\b/u.test(message);
 }
 
 function isClaudeContextOverflow(provider: AgentProvider, message: string): boolean {
@@ -296,6 +313,7 @@ export function refusedSessionFailure(
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: providerLabel(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
+  if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
@@ -310,6 +328,8 @@ export function refusedSessionFailure(
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
   if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
+  if (isMediaUnreadableDiagnostic(message))
+    return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
   if (isRequestBodyLimitDiagnostic(message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
@@ -332,6 +352,7 @@ export function refusedSessionFailure(
   if (isMissingClaudeSession(provider, message)) return sourceText("error.provider.claudeSessionMissing");
   if (isRefusedClaudeMcpHistory(provider, message)) return sourceText("error.provider.claudeMcpHistoryRefused");
   if (isMissingOpenCodeSession(provider, message)) return sourceText("error.provider.opencodeSessionMissing");
+  if (isClaudeCompactionStop(provider, message)) return sourceText("error.provider.claudeCompactionStopped");
   if (isClaudeContextOverflow(provider, message)) return sourceText("error.provider.claudeContextFull");
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
@@ -548,6 +569,32 @@ function acpBridgedTool(item: ThreadItem) {
     : BUILTIN_TOOL_CATALOG.find((entry) => `${entry.namespace}_${entry.tool}` === named);
 }
 
+function acpMcpToolName(item: ThreadItem): string | null {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
+  const args = getRecord(item, "arguments");
+  const argsServer = getString(args, "ServerName");
+  const argsTool = getString(args, "ToolName");
+  if (argsServer && argsTool) return `${argsServer}.${argsTool}`;
+  const title = getString(item, "name")?.trim() ?? "";
+  const run = ACP_MCP_TITLE.exec(title)?.[1];
+  if (run) return run;
+  const mcp = /^mcp__(.+?)__(.+)$/u.exec(title);
+  if (mcp?.[1] && mcp[2]) return `${mcp[1]}.${mcp[2]}`;
+  const separator = title.lastIndexOf(": ");
+  if (separator < 0) return null;
+  const titleTool = title.slice(separator + 2);
+  const name = title.slice(0, separator);
+  if (!titleTool || !name.endsWith(`-${titleTool}`)) return null;
+  const titleServer = name.slice(0, -(titleTool.length + 1));
+  return titleServer ? `${titleServer}.${titleTool}` : null;
+}
+
+function toolTraceName(item: ThreadItem): string | null {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return toolCallName(item);
+  const usage = toolUsage(item);
+  return usage?.server && usage.tool ? `${usage.server}.${usage.tool}` : (acpMcpToolName(item) ?? toolCallName(item));
+}
+
 function bridgedTool(item: ThreadItem) {
   const name = bridgedToolName(item);
   return name ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === name) : acpBridgedTool(item);
@@ -581,7 +628,7 @@ export function openBotTool(item: ThreadItem): string | null {
 
 const TOOL_LOADING_NAMES: ReadonlySet<string> = new Set(["toolsearch", "tool_search", "tool_describe"]);
 
-function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
+export function isToolLoading(item: ThreadItem, openBot: string | null): boolean {
   const name = (getString(item, "name") ?? getString(item, "tool") ?? "").toLowerCase();
   return TOOL_LOADING_NAMES.has(name) || (openBot !== null && TOOL_LOADING_NAMES.has(openBot));
 }
@@ -635,10 +682,12 @@ function messageRecipients(item: ThreadItem): string[] {
     .slice(0, INPUT_LIMITS.messageRecipients);
 }
 
-export function toolTraceDetail(item: ThreadItem): { command: string | null; recipientAgentIds: string[] | null } {
+export function toolTraceDetail(item: ThreadItem, redact: (text: string) => string) {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  return { command, recipientAgentIds: recipients.length > 0 ? recipients : null };
+  const name = toolTraceName(item);
+  const toolName = name && /^[\p{L}\p{N}_.:-]+$/u.test(name) ? redactText(redact(name)) : null;
+  return { command, toolName, recipientAgentIds: recipients.length > 0 ? recipients : null };
 }
 
 export function toolFailed(item: ThreadItem): boolean {
@@ -893,6 +942,14 @@ export function toolActivity(item: ThreadItem, completed: boolean): AgentStepAct
 export function agentProviderAccount(agent: { providerAccountId?: string | undefined }): string | null {
   const accountId = agent.providerAccountId;
   return accountId && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID ? accountId : null;
+}
+
+export const TEXT_BEFORE_WAKE_ITEM_TYPE = "agentMessage";
+
+export function isTextBeforeWake(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" && message.itemType === TEXT_BEFORE_WAKE_ITEM_TYPE && message.status === "completed"
+  );
 }
 
 export function providerForAgent(agent: { provider: AgentProvider }): AgentProvider {

@@ -184,6 +184,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "ゲームがまだ動かないため、保存できませんでした。先に直してから保存してください。",
   "app.gameStudio.limit": "AI は休憩中です。準備ができたら、ゲーム作りを続けます。",
   "app.gameStudio.limitReset": "AI は休憩中です。ゲーム作りは自動で続きます: {reset}",
+  "app.rail.emailNotice": "メール。新着メール",
   "app.rail.dashboard": "ダッシュボード",
   "app.rail.marketplace": "マーケットプレイス",
   "app.rail.settings": "設定",

@@ -190,6 +190,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "تعذر حفظ لعبتك لأنها لا تعمل بعد. أصلحها أولًا، ثم احفظها.",
   "app.gameStudio.limit": "يحتاج الذكاء الاصطناعي إلى استراحة. سيستمر العمل على لعبتك عندما يصبح جاهزًا.",
   "app.gameStudio.limitReset": "يحتاج الذكاء الاصطناعي إلى استراحة. سيستمر العمل على لعبتك تلقائيًا: {reset}",
+  "app.rail.emailNotice": "البريد. بريد جديد",
   "app.rail.dashboard": "لوحة المعلومات",
   "app.rail.marketplace": "المتجر",
   "app.rail.settings": "الإعدادات",

@@ -177,6 +177,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "บันทึกเกมไม่ได้เพราะเกมยังใช้งานไม่ได้ แก้ไขก่อนแล้วค่อยบันทึก",
   "app.gameStudio.limit": "AI ของคุณต้องพักสักครู่ จะทำเกมต่อเมื่อพร้อมอีกครั้ง",
   "app.gameStudio.limitReset": "AI ของคุณต้องพักสักครู่ เกมจะทำต่อเอง: {reset}",
+  "app.rail.emailNotice": "อีเมล มีอีเมลใหม่",
   "app.rail.dashboard": "แดชบอร์ด",
   "app.rail.marketplace": "มาร์เก็ตเพลส",
   "app.rail.settings": "การตั้งค่า",

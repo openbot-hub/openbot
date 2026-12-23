@@ -150,9 +150,12 @@ When a direct sync or an outbox try fails, the Worker also calls `sessionTruthSt
 ## Backfill
 
 - Lazy: when a touch or a compare finds no table in the object, the Worker syncs that user.
-- Sweep: the `*/5` cron syncs `SESSION_TRUTH_SWEEP_USERS` users (by user ID order) in each run,
-  and keeps its cursor in `session_truth_progress`. With 148k users and 100 users each 5 minutes,
-  a full sweep takes about 5 days. After it completes, it starts again 7 days after the last start.
+- Sweep: the `*/1` cron syncs `SESSION_TRUTH_SWEEP_USERS` users (by user ID order) in each run,
+  and keeps its cursor in `session_truth_progress`. It reads the D1 snapshots of 50 users in one
+  batch of 3 queries. It reads a user alone when the user has more than 500 sessions or 50 watch
+  sessions, and it reads each user of a batch alone when the batch has more than 2,000 rows of one
+  kind. With 300 users each minute, a sweep of 2.5 million users takes about 6 days. After it
+  completes, it starts again 7 days after the last start.
 
 ## Prune and user delete
 
@@ -265,6 +268,23 @@ A revoke reaches the object before the response: the auth repository, sign-out, 
 a hosted server claim or delete, and a company sign-in all wait for the sync. When the sync fails,
 the Worker marks the user stale, and the outbox and the change-list cron repair it. So a revoke
 takes effect in at most 120 s (the change list bound of the session cache), and the existing auth-event path tells the clients.
+
+### Read of the own account
+
+`GET /v1/me`, `GET /v1/mobile-auth/session` and `GET /api/browser/session` give a client its own name,
+picture, chat color and Proactivity settings. A client reads them when the `profile` event of the
+[live connection](account-live.md) says that they changed. With an open live connection, its next
+read comes up to 60 minutes later. An answer from a Worker instance that has not loaded the change
+yet would thus keep the old settings on that client for up to 60 minutes.
+
+These three reads use the mode `fresh`. The Worker skips step 1 and the `linked` answer of step 2, and makes its own
+object read, never a shared one. The object has the change before the event leaves, because each
+write waits for the sync. The answer goes into the cache for the other routes. When the object does
+not answer, step 5 applies as for every other read. The counter is `answer.auth.fresh`.
+
+The cost is one object read for each of these requests: at the start of a client, at a `profile`
+event, and at the check of 15 minutes (60 minutes with a live connection). With
+`SESSION_TRUTH_SOURCE` `d1`, `fresh` reads as `primary` does, so the 120 s limit applies.
 
 ### Fewer object reads
 

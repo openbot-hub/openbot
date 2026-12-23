@@ -191,6 +191,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "Не удалось сохранить игру: она пока не работает. Сначала исправь её.",
   "app.gameStudio.limit": "Твоему ИИ нужен перерыв. Работа над игрой продолжится, когда он снова будет готов.",
   "app.gameStudio.limitReset": "Твоему ИИ нужен перерыв. Работа над игрой продолжится сама: {reset}",
+  "app.rail.emailNotice": "Почта. Новое письмо",
   "app.rail.dashboard": "Панель",
   "app.rail.marketplace": "Маркетплейс",
   "app.rail.settings": "Настройки",

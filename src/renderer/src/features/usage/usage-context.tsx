@@ -1,12 +1,11 @@
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
+import { createHostSwitch } from "../../host-switch";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
-import { createCrmEnabled } from "../crm/crm-enabled";
 import { desktopCrmHost } from "../crm/crm-port";
 import { serverHasEmail } from "../email/email-access";
-import { createEmailEnabled } from "../email/email-enabled";
 import { desktopEmailHost } from "../email/email-port";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { serverHasGameStudio } from "../game-studio/game-studio-access";
@@ -61,7 +60,7 @@ const context = createSimpleContext({
       const server = activeServer();
       return serverCanAdminister(server, CRM_CAPABILITY) ? server.id : undefined;
     });
-    const crm = createCrmEnabled(
+    const crm = createHostSwitch(
       createMemo(() => {
         const serverId = crmServerId();
         return serverId === undefined ? undefined : desktopCrmHost(serverId);
@@ -71,7 +70,7 @@ const context = createSimpleContext({
       const server = activeServer();
       return serverHasEmail(server) ? server.id : undefined;
     });
-    const email = createEmailEnabled(
+    const email = createHostSwitch(
       createMemo(() => {
         const serverId = emailServerId();
         return serverId === undefined ? undefined : desktopEmailHost(serverId);

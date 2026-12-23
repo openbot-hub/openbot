@@ -32,6 +32,24 @@ operation with `missing` while the switch is off, so that no request fills the s
 writes `email-cache.bin` or `email-threads.bin` again. A change sends `email-changed`, so each client reads the switch
 again.
 
+## New mail dot
+
+The Email button of the page rail shows a dot when an inbox has unread mail that arrived after the user
+last had the Email page open ([`email-notice.ts`](../../src/renderer/src/features/email/email-notice.ts),
+desktop and web client). At start, after `email-changed` and after a reconnect, the client reads the
+overview and the first page of each inbox. The dot shows when the highest unread UID is more than the
+last seen UID of that mailbox.
+
+- The open Email page moves the last seen UID to the newest mail. Reading the mail in another client
+  also removes the dot.
+- `localStorage` (`openbot:email-seen`) keeps the last seen UID for each server and mailbox, so each
+  device has its own state. A mailbox with no saved UID starts at its newest mail, so old unread mail
+  does not show the dot.
+- Mail that a sender rule moves to a different folder does not show the dot.
+- When Email is pinned but the rail has no room for it, the More button shows the dot. When the user
+  unpins Email, the rail shows no dot.
+- A read makes the host sync the mailbox as active for 5 minutes (see [Sync](#sync)).
+
 ## Data
 
 A server has up to `EMAIL_LIMITS.accounts` (10) mailboxes. Each mailbox is one account in
@@ -108,17 +126,21 @@ No SQLite table and no migration.
 
 ## Settings detection
 
-`detect` tries these sources in order and stops at the first result:
+`detect` first checks the built-in presets by domain (`email-detect.ts`). If there is no preset,
+it looks up MX records and requests the three settings files in parallel. Only MX records with
+the lowest numeric priority count. The first known provider among them wins the MX lookup.
 
-1. Built-in presets by domain (`email-detect.ts`).
-2. The domain's autoconfig file: `https://autoconfig.<domain>/mail/config-v1.1.xml` and
+OpenBot selects the first available settings in this order.
+
+1. The Gmail preset if the MX lookup identifies Google Workspace. A web host can publish default
+   mail settings even when Google hosts the mailbox.
+2. The domain's autoconfig files at `https://autoconfig.<domain>/mail/config-v1.1.xml` and
    `https://<domain>/.well-known/autoconfig/mail/config-v1.1.xml`.
-3. Mozilla ISPDB: `https://autoconfig.thunderbird.net/v1.1/<domain>`, with the domain only.
-4. MX records mapped to known providers. Google Workspace on a custom domain gets the Gmail settings.
-   Only the records with the lowest priority count; among them the first known provider wins, so a
-   forwarding host at the same priority does not hide it.
+3. Mozilla ISPDB at `https://autoconfig.thunderbird.net/v1.1/<domain>`, with the domain only.
+4. The preset for another known MX provider, or Mozilla ISPDB for the base domain of the first
+   preferred MX host if it differs from the email domain.
 5. SRV records (RFC 6186 and RFC 8314).
-6. No result: the connect form opens the server fields.
+6. If no settings are available, the connect form opens the server fields.
 
 Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes only `imap` and
 `smtp` servers with SSL or STARTTLS.
@@ -819,6 +841,9 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 - `scripts/email-optimistic-smoke.ts` drives the running dev app (`CDP_PORT`): send, undo send,
   the unread count, archive and undo archive. It measures each reaction against a 400 ms limit and
   writes `.openbot-build/email-optimistic-smoke/report.json`.
+- `scripts/email-rail-notice-e2e.ts` drives the `App` story (`--storybook=<url>`): the new mail dot
+  for new, read and old mail, an open Email page, a second window, and the More button. It writes
+  `.openbot-build/email-rail-notice-e2e/report.json`.
 - `scripts/email-suggest-smoke.ts` sends a smoke mail to the smoke mailbox, opens it in the running
   dev app (`CDP_PORT`) and drives the wand chips: 3 replies, the preview, Escape, the saved replies,
   a pick, a rewrite, Undo, the instruction field, Cancel and an instruction. It uses a real model turn of the gear menu model and writes

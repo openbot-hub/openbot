@@ -177,6 +177,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "遊戲還不能玩，所以無法儲存。請先修復再儲存。",
   "app.gameStudio.limit": "你的 AI 需要休息一下。準備好後會繼續製作遊戲。",
   "app.gameStudio.limitReset": "你的 AI 需要休息一下。遊戲會自動繼續製作：{reset}",
+  "app.rail.emailNotice": "郵件，有新郵件",
   "app.rail.dashboard": "儀表板",
   "app.rail.marketplace": "市場",
   "app.rail.settings": "設定",

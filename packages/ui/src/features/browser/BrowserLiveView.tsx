@@ -13,6 +13,7 @@ const ALT = 1;
 const CONTROL = 2;
 const META = 4;
 const SHIFT = 8;
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 
 export type BrowserViewRuntime = Pick<
   BrowserDesktopApi,
@@ -35,6 +36,8 @@ interface BrowserLiveViewProps {
   onFocused?: (() => void) | undefined;
   site?: string | undefined;
   onFrameSize?: (size: { width: number; height: number }) => void;
+  onPersonPress?: (() => void) | undefined;
+  onPersonLeave?: (() => void) | undefined;
 }
 
 export function browserPageSite(url: string | undefined): string | undefined {
@@ -220,6 +223,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       clickCount: Math.min(Math.max(event.detail, 1), 3),
       modifiers: modifiers(event),
     });
+    if (action === "down") props.onPersonPress?.();
   };
 
   const copy = (cut: boolean) => {
@@ -261,6 +265,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     if (action === "down" && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
       send({ type: "key", action: "char", key: event.key, code: event.code, text: event.key });
     }
+    if (action === "down" && !MODIFIER_KEYS.has(event.key)) props.onPersonPress?.();
   };
 
   const paste = (event: ClipboardEvent) => {
@@ -344,6 +349,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
         }}
         onKeyDown={(event) => key(event, "down")}
         onKeyUp={(event) => key(event, "up")}
+        onBlur={() => props.onPersonLeave?.()}
       />
       <Show when={!state.live}>
         <div class="browser-empty-state">

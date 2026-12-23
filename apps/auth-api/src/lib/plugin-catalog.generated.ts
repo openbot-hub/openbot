@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "92d4cd3ad1bc85a4c22293bfd0e825f35e1f7582afef5c6994516e8dd6dd383d",
+  catalogSha256: "14caeb72f4f609dc848c2801fcdc93fdfcc5b04aa73e3440ad291e68b356a09c",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -142,9 +142,15 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "paper",
-      version: "1.0.1",
+      version: "1.0.2",
       featured: false,
-      detailSha256: "d15a140eec6ab0a0a6e79e354ccaba88d035435112bdb7a044528b2a4c7a1548",
+      detailSha256: "8982507cf6fe3b683ef9c049162836c543f2ad6fef35a2f49e4d983fa04b75d7",
+    },
+    {
+      slug: "paper-cloud",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "1e2a727ba457d640bc1641fd310beb7c3d28d2b12559d40cd0553ed16671156e",
     },
     {
       slug: "higgsfield",
@@ -337,6 +343,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.2.1",
       featured: false,
       detailSha256: "b761fa5bef187d0d50ec71116357e87ab4285b013d307daac723290e24cd6fff",
+    },
+    {
+      slug: "plugent",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "e2ef252c126913d8022fbff2584a9a8dc65f1d0d1ebeb8096f349f5c870df9bc",
     },
     {
       slug: "clickup",
@@ -2422,13 +2434,13 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
   paper: {
     slug: "paper",
     name: "Paper",
-    tagline: "Design canvas built on HTML and CSS",
+    tagline: "Uses Paper Desktop",
     description:
       "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
     category: "design",
     creatorName: "Paper",
     iconUrl: "https://paper.design/apple-touch-icon.png",
-    version: "1.0.1",
+    version: "1.0.2",
     prompts: [
       {
         id: "prompt-implement",
@@ -2445,6 +2457,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
           "Reads and writes the open Paper Desktop file, over the local MCP server that the Paper CLI relays. Needs Paper Desktop with a file open.",
         iconUrl: "https://paper.design/apple-touch-icon.png",
         server: { name: "paper", transport: "stdio", command: "~/.paper/bin/paper", args: ["mcp"] },
+      },
+    ],
+    websiteUrl: "https://paper.design",
+    privacyPolicyUrl: "https://paper.design/legal/privacy",
+    termsUrl: "https://paper.design/legal/tos",
+    skills: [],
+  },
+  "paper-cloud": {
+    slug: "paper-cloud",
+    name: "Paper Cloud",
+    tagline: "No Paper Desktop needed",
+    description:
+      "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
+    category: "design",
+    creatorName: "Paper",
+    iconUrl: "https://paper.design/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+      { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
+    ],
+    apps: [
+      {
+        id: "app-paper-cloud-mcp",
+        name: "Paper Cloud",
+        description:
+          "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
+        iconUrl: "https://paper.design/apple-touch-icon.png",
+        server: {
+          name: "paper-cloud",
+          transport: "http",
+          url: "https://mcp.paper.design",
+          auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
+        },
       },
     ],
     websiteUrl: "https://paper.design",
@@ -3735,6 +3781,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://composio.dev",
     privacyPolicyUrl: "https://composio.dev/privacy-policy",
     termsUrl: "https://composio.dev/terms-of-service",
+    skills: [],
+  },
+  plugent: {
+    slug: "plugent",
+    name: "Plugent",
+    tagline: "Analytics, ads, shops and Polish e-invoices",
+    description:
+      "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
+    category: "automation",
+    creatorName: "Plugent",
+    iconUrl: "https://plugent.eu/icon-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-traffic", text: "Compare our website traffic by channel for this week and last week." },
+      { id: "prompt-orders", text: "List the shop orders that are paid but not shipped." },
+      { id: "prompt-invoices", text: "Summarize last month's purchase invoices from KSeF by seller." },
+    ],
+    apps: [
+      {
+        id: "app-plugent-mcp",
+        name: "Plugent",
+        description: "The business apps that you connect in your Plugent account.",
+        iconUrl: "https://plugent.eu/icon-512.png",
+        server: {
+          name: "plugent",
+          transport: "http",
+          url: "https://app.plugent.eu/mcp",
+          auth: [{ id: "plugent-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://plugent.eu/en",
+    privacyPolicyUrl: "https://plugent.eu/en/privacy",
+    termsUrl: "https://plugent.eu/en/terms",
     skills: [],
   },
   clickup: {

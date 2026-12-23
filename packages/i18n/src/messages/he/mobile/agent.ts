@@ -148,8 +148,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "המארח הזה לא תומך במיומנויות. יש לעדכן את OpenBot במארח.",
   "mobile.agent.info.noSkills": "אין מיומנויות עדיין.",
   "mobile.agent.info.skillsManaged": "המיומנויות של הסוכן הזה מנוהלות במארח.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "אפשר ללחוץ על + כדי ליצור מיומנות עם הסוכן הזה. מיומנויות מהחנות מוסיפים ב-OpenBot במחשב או באפליקציית האינטרנט.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "אפשר ללחוץ על + כדי ליצור מיומנות עם הסוכן הזה. מיומנויות אחרות מוסיפים מהחנות.",
   "mobile.agent.info.filesUnsupported": "המארח הזה לא תומך בניהול קבצים. יש לעדכן את OpenBot במארח.",
   "mobile.agent.info.memoryGone": "הזיכרון הזה כבר לא זמין.",
   "mobile.agent.info.routineGone": "השגרה הזאת כבר לא זמינה.",
@@ -410,7 +410,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "כש-{model} מגיע למגבלת השימוש לפני ש-{name} מתחיל לכתוב, {name} שואל אותך באיזה מודל להשתמש.",
   "mobile.agent.backupModels.introAutomatic":
-    "כש-{model} מגיע למגבלת השימוש או ההוצאות, {name} עובר למודל הזמין הראשון לפי הסדר. {name} עובר גם כש-{model} נכשל בשגיאת ספק לפני ש-{name} מתחיל לכתוב.",
+    "כש-{model} מגיע למגבלת השימוש או ההוצאות, {name} עובר למודל הזמין הראשון לפי הסדר. {name} יכול לעבור גם כש-{model} נכשל בשגיאת ספק.",
   "mobile.agent.backupModels.ask": "לשאול לפני המעבר",
   "mobile.agent.backupModels.order": "סדר",
   "mobile.agent.backupModels.empty": "לא נקבע סדר. {name} מציע כל מודל זמין.",

@@ -30,6 +30,7 @@ import {
   HostedSiteEventLog,
   type PendingHostedSiteTerminalEvent,
 } from "./database/hosted-site-event-log";
+import { type FindDamagedIndexes, IndexRepair } from "./database/index-repair";
 import {
   MailboxProjection,
   type MailboxProjectionChanges,
@@ -47,6 +48,7 @@ import {
 import {
   type ProviderHistoryCompactionBatch,
   type ProviderHistoryImportState,
+  type ProviderHistoryItemCursor,
   type ProviderHistorySessionInput,
   type ProviderHistoryStagedItem,
   type ProviderHistoryStagedTurn,
@@ -123,12 +125,15 @@ export class OpenBotDatabase {
   readonly #providerHistory: ProviderHistoryStore;
   readonly #summaries: ThreadSummaries;
   readonly #threadEvents: ThreadEventCompaction;
+  readonly #indexRepair: IndexRepair;
 
   constructor(
     readonly userDataPath: string,
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
+    findDamagedIndexes?: FindDamagedIndexes,
   ) {
     this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
+    this.#indexRepair = new IndexRepair({ core: this.#core, findDamagedIndexes });
     this.usage = new AgentUsage(this.#core);
     this.#conversations = new ConversationQueries({ core: this.#core });
     this.#roster = new AgentRoster({ core: this.#core });
@@ -153,6 +158,10 @@ export class OpenBotDatabase {
 
   close(): void {
     this.#core.close();
+  }
+
+  repairIndexesOnce() {
+    return this.#indexRepair.repairOnce();
   }
 
   get connection(): DatabaseSync {
@@ -290,6 +299,10 @@ export class OpenBotDatabase {
 
   readTurnTrace(threadId: string, turnId: string) {
     return this.#agentHistory.turnTrace(threadId, turnId);
+  }
+
+  readTurnProgressNotes(threadId: string, turnId: string) {
+    return this.#agentHistory.turnProgressNotes(threadId, turnId);
   }
 
   findLastConversationMessage(
@@ -550,7 +563,6 @@ export class OpenBotDatabase {
     messages: readonly ConversationMessage[];
     throughItemIndex?: number;
     complete: boolean;
-    compact?: boolean;
     detail?: unknown;
   }): void {
     withTransaction(this.connection, () => {
@@ -566,10 +578,7 @@ export class OpenBotDatabase {
       if (input.throughItemIndex !== undefined) {
         this.#providerHistory.markItemsImportedThrough(input.sessionId, input.turnId, input.throughItemIndex);
       }
-      if (input.complete) {
-        this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
-        if (input.compact) this.#providerHistory.compactImportedTurn(input.sessionId, input.turnId);
-      }
+      if (input.complete) this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
     });
   }
 
@@ -665,6 +674,10 @@ export class OpenBotDatabase {
     return this.#sessions.listExternalSessionIds();
   }
 
+  agentOwnedProviderSessions(agentId: string): Array<Pick<ProviderSession, "provider" | "externalSessionId">> {
+    return this.#sessions.agentOwnedProviderSessions(agentId);
+  }
+
   activeProviderSessionThreads(agentId: string): string[] {
     return this.#sessions.activeProviderSessionThreads(agentId);
   }
@@ -725,6 +738,14 @@ export class OpenBotDatabase {
     return this.#providerHistory.readStagedItems(input);
   }
 
+  compactImportedProviderHistoryTurn(
+    sessionId: string,
+    turnId: string,
+    after?: ProviderHistoryItemCursor,
+  ): ProviderHistoryItemCursor | null {
+    return this.#providerHistory.compactImportedTurn(sessionId, turnId, after);
+  }
+
   compactImportedProviderHistory(afterRowId: number): ProviderHistoryCompactionBatch {
     return this.#providerHistory.compactImportedItems(afterRowId);
   }
@@ -771,9 +792,8 @@ export class OpenBotDatabase {
     state: MailboxProjectionState,
     eventType: string,
     fileDeletions: string[] = [],
-    rebaseHistory = false,
   ): boolean {
-    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions, rebaseHistory);
+    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions);
   }
 
   applyMailboxChanges(

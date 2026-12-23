@@ -192,6 +192,7 @@ export const messages = {
     "Impossible d’enregistrer ton jeu, car il ne fonctionne pas encore. Répare-le d’abord.",
   "app.gameStudio.limit": "Ton IA a besoin d’une pause. Ton jeu continuera quand elle sera de nouveau prête.",
   "app.gameStudio.limitReset": "Ton IA a besoin d’une pause. Ton jeu continuera tout seul : {reset}",
+  "app.rail.emailNotice": "E-mail. Nouveau message",
   "app.rail.dashboard": "Tableau de bord",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Réglages",

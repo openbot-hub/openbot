@@ -6,6 +6,10 @@ export const messages = {
     "OpenBot이 Codex 구성에 MCP 서버를 등록할 수 없었어요. Codex config.toml이 올바르고 쓰기 가능한지 확인한 후 OpenBot을 다시 시작하세요.",
   "error.provider.computerUseConfig":
     "OpenBot이 Codex 구성에 컴퓨터 제어를 등록할 수 없었어요. Codex config.toml이 올바르고 쓰기 가능한지 확인한 후 OpenBot을 다시 시작하세요. 에이전트 설정에서 컴퓨터 제어를 끄면 그 기능 없이 계속할 수 있어요.",
+  "error.provider.codexSettingsRefused":
+    "Codex가 설정을 받아들이지 않았어요. 아래 문제를 고친 후 메시지를 다시 보내세요.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex가 설정을 받아들이지 않았어요. 아래 문제를 고친 후 메시지를 다시 보내세요.\n{detail}\n에이전트 설정에서 컴퓨터 제어를 끄면 그 기능 없이 계속할 수 있어요.",
   "error.provider.codexUnresponsive": "Codex가 응답하지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpUnresponsive": "{provider}가 제시간에 응답하지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpSignInLost":
@@ -14,6 +18,9 @@ export const messages = {
     "{provider}이(가) 메시지를 거부하여 OpenBot이 프로세스를 종료했습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLost": "{provider}의 연결이 끊겼습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLostEnded": "{provider}의 연결이 끊겨 OpenBot이 프로세스를 종료했습니다.",
+  "error.provider.acpModelLimited":
+    "{provider}에서 지금 이 모델을 실행할 수 없습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.",
+  "error.provider.acpStopUnfinished": "{provider}가 중지된 턴을 끝내지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpSettingsTimedOut": "{provider}가 제시간에 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
   "error.provider.acpPlanUsedUp":
     "{provider} 요금제 사용량을 모두 사용했습니다. 다른 모델을 선택하거나 {provider} 요금제를 업그레이드하세요.",
@@ -21,6 +28,8 @@ export const messages = {
     "{provider}가 OpenBot 도구를 불러오지 않아 이 에이전트는 도구를 사용하거나 팀원에게 연락할 수 없습니다. {provider} 팀 정책이 로컬 MCP 서버를 차단할 수 있습니다. 팀 관리자에게 허용을 요청한 다음 다시 시도하세요.",
   "error.provider.acpToolsNotLoaded":
     "{provider}가 OpenBot 도구 없이 이 메시지를 실행해서 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없었습니다. 다시 시도하세요.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}가 MCP 서버 {name}을(를) 시작하지 못해 응답이 중단되었습니다. 이 서버는 OpenBot이 아니라 사용자의 {provider} 설정에 있습니다. 그곳에서 서버를 제거하거나 고친 다음 새 채팅을 시작하세요.",
   "error.provider.endpointsReadOnly":
@@ -222,12 +231,15 @@ export const messages = {
     "Claude가 Mac에 로그인 정보를 저장하지 못했어요. OpenBot이 실행 중인 Mac을 재시동한 다음 Claude를 다시 연결하세요.",
   "error.provider.cliBusyRetry": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 다시 시도해 주세요.",
   "error.provider.cliSigningIn": "{provider} CLI가 로그인하는 중이에요. 로그인을 마치거나 취소한 후 업데이트하세요.",
-  "error.provider.cliBusyUpdate": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 업데이트하세요.",
   "error.provider.cliSelectFailed": "OpenBot이 설치된 관리형 CLI를 선택할 수 없었어요.",
   "error.provider.noAuthenticatedAccount": "{provider}이(가) 인증된 계정을 반환하지 않았어요.",
   "error.provider.codexModelProvider":
     "이 컴퓨터의 Codex는 다른 모델 제공자를 사용하고, 이 제공자는 ChatGPT 로그인이나 OpenAI API 키를 사용하지 않아요. ChatGPT 에이전트는 지금 이 제공자를 사용할 수 있어요. ChatGPT 계정을 사용하려면 Codex의 모델 제공자를 OpenAI로 다시 설정하세요.",
   "error.provider.signInExpired": "{provider} 로그인이 만료되었어요. 계속하려면 다시 로그인하세요.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude 폴더 {path}을(를) 사용할 수 없어서 Claude가 로그인을 갱신할 수 없습니다. 이 폴더가 있는 드라이브를 연결하거나, Claude가 새 폴더를 만들 수 있도록 링크 이름을 바꾼 다음 다시 시도하세요.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude 폴더 {path}에 쓸 수 없어서 Claude가 로그인을 갱신할 수 없습니다. 사용자 계정에 이 폴더의 쓰기 권한을 준 다음 메시지를 다시 보내세요.",
   "error.provider.cliActivateFailed": "OpenBot이 관리형 CLI를 활성화할 수 없었어요.",
   "error.provider.noMainlandChinaSignIn": "{provider}에는 중국 본토용 로그인이 없습니다.",
   "error.provider.cliNewVersionNotStarted": "새 버전이 시작되지 않았어요.",
@@ -313,6 +325,8 @@ export const messages = {
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":
     "모델 제공자가 지금 이 모델을 계정에 제공하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeToolFormatRefused":
+    "이 모델이 앱 중 하나에 있는 도구의 입력 형식을 읽을 수 없어 이 에이전트가 답하지 않았어요. 다른 모델을 선택하거나, 마켓플레이스의 앱에서 앱을 하나씩 끄고 메시지를 다시 보내 주세요. 내 OpenCode 설정에 있는 MCP 서버의 도구일 수도 있어요.",
   "error.provider.opencodeSafetyBlocked":
     "모델 제공자가 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. 다음 메시지도 차단되면 새 채팅을 시작하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeNetwork":
@@ -333,6 +347,8 @@ export const messages = {
     "이 제공자에는 IPv6가 필요한데, 이 컴퓨터에서 IPv6가 꺼져 있어요. IPv6를 켠 다음 다시 시도해 주세요. WSL에서는 .wslconfig에서 ipv6.disable=1을 지우고 wsl --shutdown을 실행해 주세요.",
   "error.provider.windowsBlocked":
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
     "더 새로운 OpenCode 버전이 데이터베이스를 변경해서 OpenCode가 데이터베이스를 열 수 없었어요. OpenCode를 버전 2 이상으로 업데이트한 후 다시 시도해 주세요.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -350,9 +366,13 @@ export const messages = {
     "{provider}이(가) 몇 가지 단계를 실행한 뒤 답변 없이 턴을 끝냈어요. 같은 요청을 다시 보내기 전에 에이전트에게 무엇을 했는지 물어보세요.",
   "error.provider.stepsWithoutAnswer":
     "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. 다시 시도하기 전에 에이전트에게 무엇을 했는지 물어보세요.",
+  "error.provider.routineNoReport":
+    "{provider}이(가) 몇 가지 단계를 실행했지만 보고서를 보내지 않았어요. 루틴을 다시 실행하기 전에 이 실행을 열어 에이전트가 무엇을 했는지 확인하세요.",
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. '계속'을 누르면 이 단계들이 반복될 수 있어요.",
   "error.provider.acpProcessStopped": "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요. 출력: {detail}",
@@ -431,6 +451,10 @@ export const messages = {
     "Cursor가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Cursor에 다시 로그인하세요. 이 메시지가 계속 표시되면 Cursor 요금제에 모델이 포함되어 있는지 확인하세요.",
   "error.provider.geminiNoModels":
     "Gemini가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Google로 다시 로그인하세요. 이 메시지가 계속 표시되면 Google 계정에서 Gemini를 사용할 수 있는지 확인하세요.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 이 계정으로 Google Antigravity 앱에 로그인하고 확인 단계를 완료하세요. 그런 다음 '연결'을 선택하세요.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 이 계정으로 다시 로그인해도 해결되지 않아요. '연결'을 선택하고 다른 Google 계정으로 로그인하세요.",
   "error.provider.clineArchivePath": "Cline 아카이브에 예상하지 못한 경로가 있어요.",
   "error.provider.clinePackageMismatch": "Cline 패키지가 런타임 카탈로그와 일치하지 않아요.",
   "error.provider.clineChecksum": "Cline 런타임 체크섬이 일치하지 않아요.",
@@ -482,6 +506,8 @@ export const messages = {
   "error.provider.usageLimitReached": "계정이 사용 한도에 도달했어요.",
   "error.provider.claudeContextFull":
     "이 채팅이 Claude가 처리하기에 너무 길어졌어요. OpenBot이 채팅 기록으로 새 Claude Code 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.claudeCompactionStopped":
+    "Claude가 이 채팅을 계속 압축했지만 여전히 너무 가득 차 있었어요. 다음 메시지는 여기에서 새 Claude 세션을 시작해요. 에이전트가 세부 정보를 잊을 수 있으니 중요한 내용은 다시 알려 주세요. 다시 발생하고 모델이 지원한다면 서버 설정 → 제공자의 “채팅 압축 크기”에서 더 큰 크기를 선택하세요.",
   "error.provider.codexContextFull":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
   "error.provider.codexContextRestarted":
@@ -490,6 +516,10 @@ export const messages = {
     "Anthropic API 키에 API 크레딧이 없어요. Claude 플랜은 API 키로 보낸 요청에 사용되지 않아요. Anthropic Console에서 크레딧을 추가하거나, 설정에서 Claude에 로그인한 다음 에이전트의 모델 메뉴에서 Claude 계정을 선택하세요.",
   "error.provider.claudeAccountNoCredit":
     "Claude 계정의 크레딧 잔액이 너무 적어요. 빠른 모드 같은 일부 요청은 Claude 플랜에 사용량이 남아 있어도 사용 크레딧을 써요. Claude 계정에서 사용 크레딧을 추가하거나, 에이전트의 모델 메뉴에서 다른 모델을 선택하세요.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude가 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. OpenBot을 실행하는 컴퓨터의 환경 또는 Claude Code 설정에서 변수를 제거하거나 바꾼 다음 OpenBot을 다시 시작하세요.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude가 Claude 설정의 환경 섹션에 있는 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. 그곳에서 변수를 제거하거나 바꾼 다음 메시지를 다시 보내세요.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code가 Claude 플랜 대신 유효하지 않은 Anthropic API 키를 사용하고 있습니다. Claude Code 설정 또는 환경 변수에서 키를 제거한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.claudeCustomEndpointBilling":
@@ -504,6 +534,8 @@ export const messages = {
     "저장된 기록에 한 도구 호출의 결과가 두 개 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexHistoryItemMissing":
     "저장된 기록의 항목이 없어서 Codex가 이 채팅을 계속할 수 없었어요. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.codexHistoryStepIncomplete":
+    "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.codexSafetyBlocked":
@@ -520,6 +552,14 @@ export const messages = {
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트는 더 이상 이 메시지를 볼 수 없습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexAudioRefused":
     "이 모델은 오디오를 들을 수 없어서 이 채팅의 소리를 받지 않았습니다. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했습니다. 계속하려면 요청을 다시 보내고 에이전트에게 소리 없이 작업하라고 요청하세요. 소리를 확인하려면 에이전트의 모델 메뉴에서 오디오를 들을 수 있는 모델을 선택하세요.",
   "error.provider.codexAudioUnreadable":
@@ -536,12 +576,16 @@ export const messages = {
     "이미지가 너무 많아서 모델이 이 채팅을 다시 받지 않았습니다. 한 작업이 이 모델이 받는 것보다 많은 이미지를 열기 때문에 새 세션으로는 해결되지 않습니다. 새 채팅을 선택하고 에이전트에게 각 단계에서 이미지를 더 적게 열라고 요청하거나, 이미지를 더 많이 받는 모델을 선택하세요.",
   "error.provider.imageUnreadable":
     "모델이 이 채팅의 이미지를 읽지 못했습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요. 이미지를 보냈다면 다른 이미지를 보내세요.",
+  "error.provider.mediaUnreadable":
+    "모델이 이 채팅의 파일을 읽지 못했어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요. 이미지나 파일을 보냈다면 다른 파일을 보내 주세요. 오류가 계속되면 다른 모델을 선택해 주세요.",
   "error.provider.requestTooLarge":
     "이 채팅이 너무 커져서 모델에 보낼 수 없습니다. 채팅의 이미지가 원인인 경우가 많습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.opencodeSessionRejected":
     "OpenCode가 원인을 알리지 않고 요청을 거부했어요. 긴 채팅이나 모델 변경 후에 발생할 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델이나 낮은 강도를 선택하세요.",
   "error.provider.opencodeInputRefused":
     "모델이 원인을 알리지 않고 이 채팅의 내용을 거부했어요. PDF나 이미지 같은 채팅 속 파일 때문일 수 있어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 파일 없이 메시지를 다시 보내거나 다른 모델을 선택하세요.",
+  "error.provider.opencodeImageRequestCancelled":
+    "모델 제공업체가 원인을 알리지 않고 이미지가 포함된 요청을 중단했어요. OpenBot이 이미지 없이 이 채팅을 이어 가요. 이미지 없이 메시지를 다시 보내거나 이미지를 읽을 수 있는 모델을 선택하세요.",
   "error.provider.opencodeCompactionFailed":
     "모델이 이 긴 채팅을 요약하지 못해 컨텍스트 창에 공간을 만들지 못했어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 더 강력한 모델을 선택하세요.",
   "error.provider.museMcpStartupFault":
@@ -594,6 +638,8 @@ export const messages = {
     "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 브라우저의 첫 번째 Antigravity 탭에서 ‘Verify’를 클릭하고 Google 단계를 완료하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInAccountRefused":
     "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 브라우저의 첫 번째 Antigravity 탭에 이유가 표시돼요. 그 페이지에서 문제를 해결하거나 다른 Google 계정을 사용하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini가 Google에 연결하지 못해 로그인을 확인할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, VPN이나 프록시를 사용한다면 그것도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google에서 로그인을 승인했지만, 그 후 Gemini가 Google에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, 프록시를 사용한다면 프록시도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInSetupFailed":
@@ -608,6 +654,10 @@ export const messages = {
     "모델 서비스가 요청을 거부했어요. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
   "error.provider.modelServiceRefusedReason":
     "모델 서비스가 요청을 거부했어요: {reason}. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
+  "error.provider.openrouterGuardrailBlocked":
+    "OpenRouter의 프롬프트 인젝션 방지 기능이 이 요청을 차단했습니다. 키는 정상입니다. openrouter.ai에서 Prompt injection detection을 Flag 또는 Off로 설정하세요. 이 채팅이나 스레드에는 차단된 텍스트가 남아 있습니다. 이 설정을 바꿀 수 없으면 새 채팅이나 스레드에서 계속하세요.",
+  "error.provider.openrouterGuardrailBlockedPatterns":
+    "OpenRouter의 프롬프트 인젝션 방지 기능이 이 요청을 차단했습니다. 키는 정상입니다. openrouter.ai에서 Prompt injection detection을 Flag 또는 Off로 설정하세요. 이 채팅이나 스레드에는 차단된 텍스트가 남아 있습니다. 이 설정을 바꿀 수 없으면 새 채팅이나 스레드에서 계속하세요.\n패턴: {patterns}",
   "error.provider.messageTooLarge":
     "{provider}이(가) {limit}MB보다 큰 메시지를 보내서 OpenBot이 {provider}을(를) 중지했어요.",
   "error.provider.customAgentIdInvalid":
@@ -620,6 +670,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     ".cmd 또는 .bat 명령의 인수에는 문자, 숫자, - _ . , : = @ + / \\ 만 사용할 수 있어요.",
   "error.provider.customAgentNotFound": "OpenBot이 {command}을(를) 찾을 수 없어요. 명령의 전체 경로를 입력하세요.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot이 {agent}의 프로그램을 찾을 수 없어요. 서버 설정 → 제공자에서 ACP 레지스트리로 다시 설치하거나, 사용자 지정 에이전트에서 명령을 바꿔 주세요.",
   "error.provider.customAgentCheckTimedOut": "에이전트가 20초 안에 응답하지 않았어요.",
   "error.provider.customAgentCheckStopped": "에이전트가 응답하기 전에 중지되었어요.",
   "error.provider.customAgentProtocolVersion":
@@ -658,6 +710,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "이 {provider} 계정은 이미 연결되어 있어요.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google이 이미 연결된 {provider} 계정으로 로그인했어요. Google은 웹 브라우저에 로그인된 계정을 사용해요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
+  "error.provider.accountNeedsSignIn":
+    "이 {provider} 계정은 이미 목록에 있지만({account}) 다시 로그인해야 해요. 서버 설정 → 제공자에서 이 계정의 다시 로그인을 선택하세요.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google이 이미 목록에 있는 {provider} 계정({account})으로 로그인했지만, 이 계정은 다시 로그인해야 해요. 이 계정의 다시 로그인을 선택하세요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
   "error.provider.accountDefault": "첫 번째 {provider} 계정은 제거할 수 없어요.",
   "error.provider.accountUsesKey":
     "이 {provider} 계정은 저장된 API 키를 사용하므로 로그인이 없어요. 키는 서버 설정 → 제공자에서 변경하세요.",
@@ -672,6 +728,18 @@ export const messages = {
   "error.provider.accountInUse": "이 계정을 사용하는 에이전트가 작업 중이에요. 에이전트가 멈춘 후 다시 시도해 주세요.",
   "error.provider.accountsReadOnly": "저장된 제공자 계정을 읽을 수 없어요. 변경하기 전에 OpenBot을 업데이트하세요.",
   "error.provider.accountSignedOut": "이 {provider} 계정은 로그아웃되었어요. 다시 로그인하세요.",
+  "error.provider.poolSignedOut": "{provider} 계정 1이 로그아웃되었어요. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} 계정 "{account}"이(가) 로그아웃되었어요. {reason}',
+  "error.provider.poolLeftOut":
+    "다른 계정은 모두 풀에서 제외되어 있어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolLimited":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 한도가 초기화된 후 메시지를 다시 보내세요.",
+  "error.provider.poolLimitedUntil":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 {time} 이후에 메시지를 다시 보내세요.",
+  "error.provider.poolLeftOutOrLimited":
+    "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolNoneReady":
+    "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",
@@ -700,6 +768,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi가 다른 세션을 반환했어요. 저장된 세션은 교체되지 않았어요.",
   "error.provider.piExtensionFailed":
     "확장 프로그램을 불러올 수 없어 Pi가 중지되었습니다. 이 확장 프로그램을 제거하거나 업데이트한 후 다시 시도하세요. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "'워크스페이스만'이 Pi가 사용하는 파일을 막아 Pi가 중지되었어요. '전체 접근'을 사용해 보세요.",
   "error.provider.piThreadStopped":
     "Pi가 이 턴을 마치기 전에 예기치 않게 중지되었습니다. 계속하려면 메시지를 보내세요.",
   "error.provider.piModelInvalid": "제공자가 포함된 Pi 모델을 선택하세요.",

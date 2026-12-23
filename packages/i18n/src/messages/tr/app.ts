@@ -183,6 +183,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "Oyunun henüz çalışmadığı için kaydedilemedi. Önce düzelt, sonra kaydet.",
   "app.gameStudio.limit": "Yapay zekânın molaya ihtiyacı var. Yeniden hazır olunca oyunun devam eder.",
   "app.gameStudio.limitReset": "Yapay zekânın molaya ihtiyacı var. Oyunun kendiliğinden devam eder: {reset}",
+  "app.rail.emailNotice": "E-posta. Yeni ileti",
   "app.rail.dashboard": "Pano",
   "app.rail.marketplace": "Pazar yeri",
   "app.rail.settings": "Ayarlar",

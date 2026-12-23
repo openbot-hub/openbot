@@ -13,7 +13,9 @@ import { X } from "../../icons";
 import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AppLoadingScreen } from "../account/AppLoadingScreen";
+import type { AppWindowView } from "../account/window-drawing";
 import { ServerStatusDialog } from "./ServerStatusDialog";
+import { formatElapsed } from "./server-steps";
 
 const START_STEP_TEXT = {
   machine: "server.hosted.detail.start.boot",
@@ -75,11 +77,13 @@ export interface ServerConnectionNoticeProps {
   onExited?: (() => void) | undefined;
   onMountViews?: (() => void) | undefined;
   screen?: boolean;
-  loadingScene?: "pile" | "quiet";
+  loadingScene?: "layers" | "pile" | "quiet";
+  appWindow?: AppWindowView | undefined;
   hideDetails?: boolean;
   onRetry: () => void;
   onWaitedLong?: ((waited: boolean) => void) | undefined;
   onManage?: () => void;
+  onSwitchAccount?: (() => void) | undefined;
   upsell?: { onSeePlans: () => void } | null | undefined;
   otherServer?: { name: string; onOpen: () => void } | null | undefined;
 }
@@ -196,6 +200,15 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       </Button>
     </Show>
   );
+  const switchAccountButton = (size: "default" | "sm") => (
+    <Show when={props.onSwitchAccount}>
+      {(onSwitchAccount) => (
+        <Button variant="outline" size={size} onClick={() => onSwitchAccount()()}>
+          {t("server.connection.switchAccount")}
+        </Button>
+      )}
+    </Show>
+  );
   const detailsButton = (size: "default" | "sm") => (
     <Show when={!props.hideDetails}>
       <Button variant="ghost" size={size} onClick={() => setDetailsOpen(true)}>
@@ -219,6 +232,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       </Button>
       {otherServerButton("default")}
       {manageButton("default")}
+      {switchAccountButton("default")}
       {detailsButton("default")}
     </>
   );
@@ -273,6 +287,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
           {detailsButton("sm")}
           {manageButton("sm")}
           {otherServerButton("sm")}
+          {switchAccountButton("sm")}
           <Button variant="default" size="sm" onClick={retry}>
             {t("server.connection.retry")}
           </Button>
@@ -339,6 +354,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
                 label={title()}
                 title={title()}
                 scene={props.loadingScene ?? "pile"}
+                appWindow={props.appWindow}
                 ready={props.ready}
                 onExited={props.onExited}
                 onMountViews={props.onMountViews}
@@ -360,10 +376,6 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       {statusDialog()}
     </>
   );
-}
-
-function formatElapsed(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 const CONVERSATION_LOADING_DELAY_MS = 150;

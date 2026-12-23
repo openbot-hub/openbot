@@ -185,6 +185,7 @@ export const messages = {
     "No se pudo guardar tu juego porque todavía no funciona. Arréglalo primero y luego guárdalo.",
   "app.gameStudio.limit": "Tu IA necesita un descanso. Tu juego seguirá cuando esté lista otra vez.",
   "app.gameStudio.limitReset": "Tu IA necesita un descanso. Tu juego seguirá solo: {reset}",
+  "app.rail.emailNotice": "Correo. Correo nuevo",
   "app.rail.dashboard": "Panel",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Ajustes",

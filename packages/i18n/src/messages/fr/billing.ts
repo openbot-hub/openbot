@@ -86,15 +86,10 @@ export const messages = {
   "billing.storage.failed": "Impossible d’ajouter du stockage.",
   "billing.lifecycle.cancelRenewal": "Annuler le renouvellement",
   "billing.lifecycle.cancelTitle": "Annuler le renouvellement de {name} ?",
-  "billing.lifecycle.cancelDescription":
-    "Ce serveur fonctionne jusqu’à la fin de la période payée. Ensuite, il s’arrête. Ses agents, conversations et fichiers sont conservés. Les autres serveurs ne sont pas concernés.",
   "billing.lifecycle.resumeDescription":
     "Le renouvellement automatique reprendra pour ce serveur. Ses agents, conversations et fichiers sont conservés.",
   "billing.lifecycle.dataStays": "Le renouvellement est désactivé. Vos données sont conservées à la fin de l’offre.",
   "billing.lifecycle.deleteServer": "Supprimer le serveur…",
-  "billing.lifecycle.planEndsLabel": "Fin de l’offre",
-  "billing.lifecycle.plansDescription":
-    "Gérez chaque serveur séparément. Annuler le renouvellement conserve ses données.",
   "billing.lifecycle.actions": "Actions pour {name}",
   "billing.lifecycle.serverLabel": "Serveur",
   "billing.lifecycle.renewalLabel": "Prochain renouvellement",
@@ -117,8 +112,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Supprimer {name} ?",
   "billing.lifecycle.saving": "Enregistrement…",
   "billing.lifecycle.failed": "La modification n’a pas pu être confirmée. Actualisez la facturation et réessayez.",
-  "billing.lifecycle.label": "Aperçu de conception · Actions fictives uniquement",
-  "billing.lifecycle.reset": "Réinitialiser l’aperçu",
   "billing.license.title": "Licence",
   "billing.license.description": "Pour le travail en entreprise. Elle n’inclut pas de serveur.",
   "billing.license.loadFailed": "Impossible de charger la licence.",
@@ -290,6 +283,13 @@ export const messages = {
   "billing.license.invite.description":
     "Cette invitation ajoute 1 utilisateur à votre licence : {price} de plus par mois.",
   "billing.license.invite.confirm": "Ajouter et inviter",
+  "billing.license.invite.linkDescription":
+    "Pour qu'une nouvelle personne rejoigne avec ce lien, ajoutez 1 utilisateur à votre licence : {price} de plus par mois.",
+  "billing.license.invite.linkOneUser":
+    "Votre licence est prévue pour 1 utilisateur. Pour qu'une nouvelle personne rejoigne avec ce lien, passez à Team pour {users} utilisateurs : {price} de plus par mois.",
+  "billing.license.invite.linkNote":
+    "Les personnes qui utilisent déjà vos serveurs peuvent rejoindre avec le lien sans frais en plus. Tant que votre licence est pleine, une nouvelle personne ne peut pas rejoindre avec.",
+  "billing.license.invite.linkOnly": "Créer le lien seul",
   "billing.license.invite.oneUser":
     "Votre licence est prévue pour 1 utilisateur. Cette invitation la fait passer à Team pour {users} utilisateurs : {price} de plus par mois.",
   "billing.license.invite.confirmTeam": "Passer à Team et inviter",
@@ -350,4 +350,24 @@ export const messages = {
   "billing.credits.explainer.next": "Suivant",
   "billing.credits.explainer.gotIt": "Compris",
   "billing.credits.explainer.place": "OpenBot",
+  "billing.lifecycle.cancelUntil":
+    "Le serveur fonctionne jusqu’au {date}. Ensuite, il s’arrête. Ses agents, conversations et fichiers sont conservés.",
+  "billing.cancelReason.title": "Dites à l’équipe OpenBot pourquoi",
+  "billing.cancelReason.optional": "(facultatif)",
+  "billing.cancelReason.price": "C’est trop cher",
+  "billing.cancelReason.priceQuestion": "Quel prix vous conviendrait ?",
+  "billing.cancelReason.unused": "Je ne l’utilise pas assez",
+  "billing.cancelReason.unusedQuestion": "Pour quoi vouliez-vous l’utiliser ?",
+  "billing.cancelReason.missing": "Il manque une fonctionnalité dont j’ai besoin",
+  "billing.cancelReason.missingQuestion": "De quelle fonctionnalité avez-vous besoin ?",
+  "billing.cancelReason.quality": "C’était lent ou cela ne fonctionnait pas bien",
+  "billing.cancelReason.qualityQuestion": "Qu’est-ce qui n’a pas fonctionné ?",
+  "billing.cancelReason.complex": "C’est trop difficile à utiliser",
+  "billing.cancelReason.complexQuestion": "Qu’est-ce qui était difficile ?",
+  "billing.cancelReason.switched": "J’utilise maintenant un autre outil",
+  "billing.cancelReason.switchedQuestion": "Quel outil utilisez-vous maintenant ?",
+  "billing.cancelReason.other": "Une autre raison",
+  "billing.cancelReason.otherQuestion": "Quelle est la raison ?",
+  "billing.cancelReason.thanks": "Renouvellement annulé. Merci pour votre réponse.",
+  "billing.cancelReason.cancelled": "Renouvellement annulé.",
 } as const satisfies PartialTranslation<typeof source>;

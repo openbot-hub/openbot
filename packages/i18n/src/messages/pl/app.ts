@@ -190,6 +190,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "Nie można zapisać gry, bo jeszcze nie działa. Najpierw ją napraw.",
   "app.gameStudio.limit": "Twoja AI potrzebuje przerwy. Wrócę do gry, gdy będzie znowu gotowa.",
   "app.gameStudio.limitReset": "Twoja AI potrzebuje przerwy. Praca nad grą ruszy sama: {reset}",
+  "app.rail.emailNotice": "Poczta. Nowa wiadomość",
   "app.rail.dashboard": "Pulpit",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Ustawienia",

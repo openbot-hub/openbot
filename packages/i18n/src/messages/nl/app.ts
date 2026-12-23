@@ -186,6 +186,7 @@ export const messages = {
   "app.gameStudio.saveAppBroken": "Kan je spel niet opslaan, omdat het nog niet werkt. Repareer het eerst.",
   "app.gameStudio.limit": "Je AI heeft even pauze nodig. Je spel gaat verder als de AI weer klaar is.",
   "app.gameStudio.limitReset": "Je AI heeft even pauze nodig. Je spel gaat vanzelf verder: {reset}",
+  "app.rail.emailNotice": "E-mail. Nieuw bericht",
   "app.rail.dashboard": "Dashboard",
   "app.rail.marketplace": "Marktplaats",
   "app.rail.settings": "Instellingen",
