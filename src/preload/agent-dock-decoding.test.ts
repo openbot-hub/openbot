@@ -182,6 +182,11 @@ describe("agent dock decoding", () => {
     expect(() => decodeAgentDockPresentation({ ...PRESENTATION, display: { kind: "each" } })).toThrow(
       "Invalid agent dock presentation.",
     );
+    const pages: AgentDockPresentation = { ...PRESENTATION, canOpenDashboardPages: true };
+    expect(decodeAgentDockPresentation(pages)).toEqual(pages);
+    expect(() => decodeAgentDockPresentation({ ...PRESENTATION, canOpenDashboardPages: "yes" })).toThrow(
+      "Invalid agent dock presentation.",
+    );
   });
 
   it("accepts a chosen display with its screen bounds and rejects wrong bounds", () => {
@@ -503,6 +508,12 @@ describe("agent dock decoding", () => {
       expect(() => decodeAgentDockAction({ ...openTakeover, tabId })).toThrow("Invalid agent dock action.");
     }
     expect(() => decodeAgentDockAction({ ...openTakeover, agentId: "" })).toThrow("Invalid agent dock action.");
+    const openDashboardPage = { type: "open-dashboard-page", serverId: "local", pageId: "page-1" };
+    expect(decodeAgentDockAction(openDashboardPage)).toEqual(openDashboardPage);
+    for (const pageId of [undefined, "", "p".repeat(INPUT_LIMITS.identifier + 1)]) {
+      expect(() => decodeAgentDockAction({ ...openDashboardPage, pageId })).toThrow("Invalid agent dock action.");
+    }
+    expect(() => decodeAgentDockAction({ ...openDashboardPage, serverId: "" })).toThrow("Invalid agent dock action.");
     expect(() => decodeAgentDockAction({ type: "open-link", url: "" })).toThrow("Invalid agent dock action.");
     expect(() => decodeAgentDockAction({ type: "add", serverId: "", seat: { kind: "agent", id: "agent-1" } })).toThrow(
       "Invalid agent dock action.",

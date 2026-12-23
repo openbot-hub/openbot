@@ -91,6 +91,7 @@ import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { withQuestionContext } from "../conversation/stores/scroll-store";
 import { createTurnStreamHold, heldWhileWritten } from "../conversation/turn-stream-hold";
 import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
+import { type DashboardPageOpener, useDashboardPageOpener } from "../dashboard/dashboard-page-opener";
 import { openScreenAsk, screenAskAvailable } from "../screen-ask/screen-ask-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
@@ -120,6 +121,14 @@ export function useAgentDockPlacement(): () => AgentDockPlacement | null {
     const placement = preference().placement;
     return placement === "screen" && info.aboveAppsSupport ? "window" : placement;
   };
+}
+
+function useDockDashboardPageOpener(serverId: string) {
+  const { activeServer } = useServers();
+  return useDashboardPageOpener(() => {
+    const server = activeServer();
+    return server?.id === serverId ? server : undefined;
+  });
 }
 
 function useTakeoverPageOpener(mainTabOf: (agentId: string) => string | undefined) {
@@ -914,6 +923,7 @@ function WindowAgentDock(props: { serverId: string }) {
   const media = useDesktopMediaApproval();
   const voice = createAgentDockVoice(() => props.serverId);
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
+  const dashboardPageOpener = useDockDashboardPageOpener(props.serverId);
   const answers: AgentDockChatAnswers = {
     approval: (approval, decision) => dock.respondToApproval(approval.agentId, approval.requestId, decision),
     prompt: (prompt, values) => dock.answerPrompt(prompt.agentId, prompt.threadId, prompt.requestId, values),
@@ -959,6 +969,7 @@ function WindowAgentDock(props: { serverId: string }) {
       agents={dock.agents()}
       onSelectAgent={(agentId) => selectAgent(agentId)}
       onOpenLink={(url) => void appPort().openUrl(withOpenBotSource(url))}
+      onOpenDashboardPage={withPageId(dashboardPageOpener())}
       onOpenSettings={() => openAppSettings(null, "agent-dock")}
       onHide={() => setAgentDockPreference({ shown: false })}
       results={dock.results()}
@@ -976,6 +987,7 @@ function ScreenAgentDock(props: { serverId: string }) {
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
   const tuckedOverMainWindow = () => appFocused() && preference().display.kind === "window";
   const autoHide = () => preference().autoHide || tuckedOverMainWindow();
+  const dashboardPageOpener = useDockDashboardPageOpener(props.serverId);
 
   const presentation = createMemo(
     (): AgentDockPresentation => ({
@@ -985,6 +997,7 @@ function ScreenAgentDock(props: { serverId: string }) {
       autoHide: autoHide(),
       edgeStrip: preference().edgeStrip,
       canAskScreen: screenAskAvailable(),
+      canOpenDashboardPages: dashboardPageOpener() !== undefined,
       sizePercent: preference().sizePercent,
       offsets: preference().offsets.map((item) => ({ ...item })),
       seats: dock
@@ -1090,6 +1103,9 @@ function ScreenAgentDock(props: { serverId: string }) {
         case "open-channel":
           void channels.open(action.channelId);
           return;
+        case "open-dashboard-page":
+          dashboardPageOpener()?.(action.pageId, null);
+          return;
         case "open-window":
           void appPort().openChatWindow({ serverId: action.serverId, agentId: action.agentId });
           return;
@@ -1130,6 +1146,10 @@ function ScreenAgentDock(props: { serverId: string }) {
   });
 
   return null;
+}
+
+function withPageId(opener: DashboardPageOpener | undefined): ((pageId: string) => void) | undefined {
+  return opener ? (pageId) => opener(pageId, null) : undefined;
 }
 
 function dockChannel(channel: ChannelSummary): AgentDockUiChannel {
