@@ -162,7 +162,7 @@ export class HostedSiteService {
       const uploadExpiresAt = now + HOSTED_SITE_LIMITS.uploadLifetimeMs;
       const totalBytes = request.files.reduce((sum, file) => sum + file.size, 0);
       if (request.siteId) {
-        const site = yield* this.requireOwnedSiteEffect(userId, request.siteId, true);
+        const site = yield* this.requireOwnedSiteEffect(userId, request.siteId);
         yield* siteDecode(() => requireSiteInBucket(site, serverId));
         if (site.status !== "active") return yield* inactiveSiteError(site.status);
         if (!site.expires_at || site.expires_at <= now) return yield* inactiveSiteError("expired");
@@ -225,7 +225,7 @@ export class HostedSiteService {
         }
         const insert = operation1.success;
         if (insert.results.length !== 1) {
-          const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id, true);
+          const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id);
           if (currentSite.status !== "active") return yield* inactiveSiteError(currentSite.status);
           if (!currentSite.expires_at || currentSite.expires_at <= now) return yield* inactiveSiteError("expired");
           if (currentSite.current_deployment_id !== site.current_deployment_id) {
@@ -566,7 +566,7 @@ export class HostedSiteService {
         () =>
           Effect.gen({ self: this }, function* () {
             const now = this.now();
-            const site = yield* this.requireOwnedSiteEffect(userId, deployment.site_id, true);
+            const site = yield* this.requireOwnedSiteEffect(userId, deployment.site_id);
             if (site.status !== "uploading" && site.status !== "active") {
               yield* this.abandonDeploymentEffect(deployment);
               return yield* inactiveSiteError(site.status);
@@ -664,7 +664,7 @@ export class HostedSiteService {
       const { database } = yield* HostedSiteStorage;
 
       const userId = scope.userId;
-      const site = yield* this.requireOwnedSiteEffect(userId, siteId, true);
+      const site = yield* this.requireOwnedSiteEffect(userId, siteId);
       if (scope.kind !== "account") yield* siteDecode(() => requireSiteInBucket(site, scopeServerId(scope)));
       if (site.status === "deleted" && (yield* this.completedDeletionEffect(userId, site.id))) return;
       return yield* this.runClaimedOperationEffect(
@@ -1122,7 +1122,7 @@ export class HostedSiteService {
         ]),
       );
       if ((yield* siteDecode(() => batchResult(results[3]))).results.length !== 1) {
-        const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id, true);
+        const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id);
         const currentDeployment = yield* this.requireDeploymentEffect(userId, deployment.id);
         const alreadyActive =
           currentSite.status === "active" &&
@@ -1487,11 +1487,7 @@ export class HostedSiteService {
 
   private readonly requireOwnedSiteEffect = Effect.fn("HostedSites.requireOwnedSite")(
     { self: this },
-    function* (
-      userId: string,
-      siteId: string,
-      allowInactive = false,
-    ): Effect.fn.Return<SiteRow, HostedSiteFailure, HostedSiteStorage> {
+    function* (userId: string, siteId: string): Effect.fn.Return<SiteRow, HostedSiteFailure, HostedSiteStorage> {
       const { database } = yield* HostedSiteStorage;
 
       const site = yield* siteCall(() =>
@@ -1500,7 +1496,7 @@ export class HostedSiteService {
           .bind(siteId, userId)
           .first<SiteRow>(),
       );
-      if (!site || (!allowInactive && site.status !== "active")) {
+      if (!site) {
         return yield* new HostedSiteInputError(409, "site_not_found", "The site was not found.");
       }
       return site;

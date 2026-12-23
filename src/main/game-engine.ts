@@ -163,7 +163,8 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   }).bind(this);
 
   readonly remove = Effect.fn("GameEngine.remove")(function* (this: GameEngine) {
-    if (!this.#busy()) yield* engineIO(() => rm(this.#directory, { recursive: true, force: true }));
+    if (this.#busy()) return yield* new GameEngineFailed({ cause: new Error("The game engine is in use.") });
+    yield* engineIO(() => rm(this.#directory, { recursive: true, force: true }));
     return yield* this.size();
   }).bind(this);
 
@@ -369,20 +370,22 @@ async function checkFile(path: string, sha512: string, signal: AbortSignal): Pro
 
 async function inflateTemplate(template: GameTemplate, from: string, to: string, signal: AbortSignal): Promise<void> {
   const digest = createHash("sha256");
-  const output = createWriteStream(to, { mode: 0o600 });
+  let bytes = 0;
   await pipeline(
     createReadStream(from),
-    createInflateRaw({ maxOutputLength: template.bytes }),
+    createInflateRaw(),
     new Transform({
       transform(chunk: Buffer, _encoding, done) {
+        bytes += chunk.length;
+        if (bytes > template.bytes) return done(new Error(INVALID));
         digest.update(chunk);
         done(null, chunk);
       },
     }),
-    output,
+    createWriteStream(to, { mode: 0o600 }),
     { signal },
   );
-  if (output.bytesWritten !== template.bytes || digest.digest("hex") !== template.sha256) throw new Error(INVALID);
+  if (bytes !== template.bytes || digest.digest("hex") !== template.sha256) throw new Error(INVALID);
 }
 
 async function* chunks(body: NonNullable<Response["body"]>) {

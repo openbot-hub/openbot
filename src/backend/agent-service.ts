@@ -7536,6 +7536,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
+      Effect.andThen(this.#removeSharedStudioApp(agentId)),
+    );
+  }
+
+  #removeSharedStudioApp(agentId: string): Effect.Effect<void> {
+    return Effect.suspend(() => this.#studioShare?.removeAgent(agentId) ?? Effect.void).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not remove the shared app of a deleted agent.", { agentId, error: failure.cause }),
+        ),
+      ),
     );
   }
 
@@ -7572,7 +7583,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#dashboard?.removeAgent(agentId) ?? Effect.void,
           this.#dashboardPages?.removeAgent(agentId) ?? Effect.void,
           this.#customWidgets?.removeAgent(agentId) ?? Effect.void,
-          this.#studioShare?.removeAgent(agentId) ?? Effect.void,
         ]).pipe(
           Effect.catch((failure) =>
             Effect.sync(() =>

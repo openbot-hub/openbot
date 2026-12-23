@@ -1726,7 +1726,7 @@ export function createWebWorkspace(
         const recent = recentAgentIds.filter((id) => id !== first?.id && agents.some((agent) => agent.id === id));
         void preloadRecent(recent, current);
       }
-      loadQueues(agents.flatMap((agent) => (agent.id === first?.id ? [] : [agent.id])));
+      loadQueues([...agents, ...studioProjects].flatMap((agent) => (agent.id === first?.id ? [] : [agent.id])));
     } catch (error) {
       if (disposed || current !== generation) return;
       setState((draft) => {

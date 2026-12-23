@@ -62,7 +62,8 @@ export async function gameSources({ workspace, excludedFolders }: GameProject): 
     if (count > MAX_ENTRIES) throw new Error("Too many project files.");
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const path = folder + entry.name;
-      if (!validName(entry.name) || excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
+      if (!validName(entry.name, entry.isDirectory())) continue;
+      if (excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
       if (entry.isDirectory() && !skipFolder(path)) await visit(`${path}/`);
       if (!entry.isFile() || !isGameFile(path) || path === WEB_GAME_FILE || path === EXPORT_FILE) continue;
       const bytes = await readGameFile(join(root, path), MAX_FILE_BYTES);

@@ -206,10 +206,10 @@ export function GamePlayPanel(props: {
       : play();
   }
 
-  async function openWindow(gameWindow: GameWindowPort) {
+  async function openWindow(gameWindow: GameWindowPort, open = () => gameWindow.open(agentId)) {
     stopWeb();
     try {
-      await gameWindow.open(agentId);
+      await open();
     } catch {
       actionToast.error(t("app.error.actionFailed"));
     }
@@ -220,10 +220,12 @@ export function GamePlayPanel(props: {
     const current = phase();
     if (gameWindow && current === "window") return openWindow(gameWindow);
     if (gameWindow && (current === "ready" || current === "windowUpdated"))
-      return trackedStudioAction("play", props.serverKind, async () => {
-        if (current === "windowUpdated") gameWindow.reload(agentId);
-        await openWindow(gameWindow);
-      });
+      return openWindow(gameWindow, () =>
+        trackedStudioAction("play", props.serverKind, async () => {
+          if (current === "windowUpdated") gameWindow.reload(agentId);
+          await gameWindow.open(agentId);
+        }),
+      );
     return playInPage();
   }
 

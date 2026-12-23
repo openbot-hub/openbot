@@ -302,16 +302,14 @@ export function GameStudio(props: {
           focusRequest={props.focusRequest}
           sendShortcut={props.sendShortcut}
           modelLocked={busy()}
-          sending={busy()}
+          sending={props.sending}
           disabled={props.sending}
           files={props.files}
           dropping={drop.dropping()}
           voice={props.voice}
           modelPicker={props.modelPicker}
           onDraftChange={props.onDraftChange}
-          onSend={() => {
-            if (!busy()) props.onSend();
-          }}
+          onSend={props.onSend}
         />
         <h2>{t("app.gameStudio.starters")}</h2>
         <StudioStarters disabled={busy()} onOpen={props.onOpenStarter} />

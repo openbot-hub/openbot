@@ -1,6 +1,6 @@
 import { promises } from "node:fs";
 import { lstat, readdir, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import ignore from "ignore";
 import git, { type TreeEntry } from "isomorphic-git";
@@ -55,7 +55,7 @@ export async function buildTree(request: StudioHistoryRequest, previous: string 
     const tree: TreeEntry[] = [];
     for (const file of files) {
       const { name } = file;
-      if (!validName(name)) continue;
+      if (!validName(name, file.isDirectory())) continue;
       const path = folder + name;
       if (excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
       const old = prior.get(name);
@@ -76,27 +76,34 @@ export async function buildTree(request: StudioHistoryRequest, previous: string 
   return visit("", previous, () => false);
 }
 
+export function isSameName(actual: string, expected: string) {
+  return actual.toLowerCase() === expected.toLowerCase();
+}
+
 export async function checkVersionPath(request: StudioHistoryRequest, file: string) {
   const { workspace, excludedFolders } = request;
-  if (excludedFolders.some((dir) => isPathInside(dir, join(workspace, file)))) throw new Error("File excluded.");
+  const isExcluded = (path: string) => excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)));
+  if (isExcluded(file)) throw new Error("File excluded.");
   const root = await realpath(workspace);
   let skip: Exclude = () => false;
   let folder = "";
   for (const part of file.split("/")) {
-    if (!validName(part)) throw new Error("Invalid file name.");
+    const path = folder + part;
+    if (!validName(part, path !== file)) throw new Error("Invalid file name.");
     const directory = resolve(root, folder);
     const info = await lstat(directory).catch((cause) => {
       if (isMissingFileError(cause)) return undefined;
       throw cause;
     });
     if (info) {
-      if (!info.isDirectory() || (await realpath(directory)) !== directory) throw new Error("Invalid project folder.");
+      const actual = await realpath(directory);
+      if (!info.isDirectory() || !isSameName(actual, directory) || isExcluded(relative(root, actual)))
+        throw new Error("Invalid project folder.");
       skip = await ignoreRules(directory, folder, skip).catch((cause) => {
         if (isMissingFileError(cause)) return skip;
         throw cause;
       });
     }
-    const path = folder + part;
     if (path === file ? skip(path) : skipFolder(path) || skip(`${path}/`)) throw new Error("File excluded.");
     folder = `${path}/`;
   }
@@ -109,7 +116,8 @@ export async function versionFiles(gitdir: string, tree: string) {
   let count = 0;
   async function visit(oid: string, folder: string) {
     for (const entry of (await git.readTree({ ...storage, oid })).tree) {
-      if (++count > MAX_ENTRIES || !validName(entry.path)) throw new Error("Invalid game version.");
+      if (++count > MAX_ENTRIES || !validName(entry.path, entry.type === "tree"))
+        throw new Error("Invalid game version.");
       const path = folder + entry.path;
       if (entry.type === "tree" && entry.mode === "040000" && !skipFolder(path)) {
         await visit(entry.oid, `${path}/`);

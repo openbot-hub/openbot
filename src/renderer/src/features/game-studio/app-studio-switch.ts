@@ -31,17 +31,22 @@ export function createAppStudioSwitch(props: {
     (serverId) => {
       if (serverId === undefined) return;
       let current = true;
-      props
-        .calls()
-        .getAppStudio(serverId)
-        .then(
-          ({ enabled }) => {
-            if (current) show(serverId, enabled);
-          },
-          () => undefined,
-        );
+      const read = () => {
+        props
+          .calls()
+          .getAppStudio(serverId)
+          .then(
+            ({ enabled }) => {
+              if (current) show(serverId, enabled);
+            },
+            () => undefined,
+          );
+      };
+      read();
+      window.addEventListener("focus", read);
       return () => {
         current = false;
+        window.removeEventListener("focus", read);
       };
     },
   );
@@ -56,7 +61,11 @@ export function createAppStudioSwitch(props: {
   );
 
   const setting: HostAppStudioCalls = {
-    getAppStudio: (serverId) => props.calls().getAppStudio(serverId),
+    async getAppStudio(serverId) {
+      const saved = await props.calls().getAppStudio(serverId);
+      show(serverId, saved.enabled);
+      return saved;
+    },
     async setAppStudio(enabled, serverId) {
       const saved = await props.calls().setAppStudio(enabled, serverId);
       show(serverId, saved.enabled);

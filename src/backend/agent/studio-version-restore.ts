@@ -1,5 +1,5 @@
-import { realpath, unlink } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { realpath, rename, unlink } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 import { isStudioVersionId } from "@openbot/contracts/game-studio";
 import { Effect } from "effect";
 import git from "isomorphic-git";
@@ -7,7 +7,7 @@ import { writeFileAtomically } from "../atomic-json-file";
 import { isMissingFileError } from "../file-errors";
 import { MAX_FILE_BYTES, readFile } from "./game-source-files";
 import type { StudioHistoryRequest } from "./studio-history";
-import { buildTree, checkVersionPath, historyStorage, REF, versionFiles } from "./studio-version-files";
+import { buildTree, checkVersionPath, historyStorage, isSameName, REF, versionFiles } from "./studio-version-files";
 
 const MARKER = "pending-restore";
 type Files = Map<string, string>;
@@ -29,7 +29,7 @@ async function blob(gitdir: string, oid: string) {
 async function hasOtherCaseName(workspace: string, path: string, known: (file: string) => boolean) {
   const actual = await realpath(path);
   const file = relative(await realpath(workspace), actual).replaceAll("\\", "/");
-  return actual !== path && actual.toLowerCase() === path.toLowerCase() && known(file);
+  return actual !== path && isSameName(actual, path) && known(file);
 }
 
 async function currentFile(request: StudioHistoryRequest, file: string, known: (file: string) => boolean) {
@@ -38,6 +38,16 @@ async function currentFile(request: StudioHistoryRequest, file: string, known: (
   if (bytes === null && !(await hasOtherCaseName(request.workspace, path, known)))
     throw new Error("Invalid project file.");
   return { path, oid: bytes ? (await git.hashBlob({ object: bytes })).oid : undefined };
+}
+
+async function matchFolderNames(workspace: string, file: string) {
+  let folder = await realpath(workspace);
+  for (const name of dirname(file).split("/")) {
+    folder = join(folder, name);
+    const actual = await optional(realpath(folder));
+    if (actual === undefined) return;
+    if (actual !== folder) await rename(actual, folder);
+  }
 }
 
 async function applyFiles(
@@ -58,8 +68,10 @@ async function applyFiles(
       throw new Error("Project changed.");
     }
     if (phase === "check") continue;
-    if (bytes) await Effect.runPromise(writeFileAtomically(path, bytes, { createDirectory: true }));
-    else await unlink(path);
+    if (bytes) {
+      await matchFolderNames(request.workspace, file);
+      await Effect.runPromise(writeFileAtomically(path, bytes, { createDirectory: true }));
+    } else await unlink(path);
   }
 }
 

@@ -69,13 +69,13 @@ export function isGameFile(name: string) {
   return GAME_EXTENSIONS.has(extname(name).toLowerCase());
 }
 
-function isPrivateName(name: string) {
-  if (ART_FILE.test(name)) return false;
-  return (SCENE_FILE.test(name) ? PRIVATE_SCENE_NAME : PRIVATE_NAME).test(name);
+function isPrivateName(name: string, folder: boolean) {
+  if (!folder && ART_FILE.test(name)) return false;
+  return (folder || SCENE_FILE.test(name) ? PRIVATE_SCENE_NAME : PRIVATE_NAME).test(name);
 }
 
-export function validName(name: string) {
-  return !!name && !name.startsWith(".") && !/[\\/:\p{Cc}]/u.test(name) && !isPrivateName(name);
+export function validName(name: string, folder: boolean) {
+  return !!name && !name.startsWith(".") && !/[\\/:\p{Cc}]/u.test(name) && !isPrivateName(name, folder);
 }
 
 export async function readFile(path: string, maximum: number) {

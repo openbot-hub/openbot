@@ -903,9 +903,11 @@
 .studio-resizer:is(:hover, :focus-visible, .panel-resizer-active)::before {
   background: var(--openbot-text-secondary);
 }
-.studio-project:has(.panel-resizer-active) .studio-stage iframe,
-.studio-project:has(.provider-model-trigger[aria-expanded="true"]) .studio-stage iframe,
-.studio-page:has(.studio-project-actions [aria-haspopup="true"][aria-expanded="true"]) .studio-stage iframe {
+.studio-project:has(.panel-resizer-active) :is(.studio-stage, .studio-version-stage) iframe,
+.studio-project:has(.provider-model-trigger[aria-expanded="true"]) :is(.studio-stage, .studio-version-stage) iframe,
+.studio-page:has(.studio-project-actions [aria-haspopup="true"][aria-expanded="true"])
+  :is(.studio-stage, .studio-version-stage)
+  iframe {
   pointer-events: none;
 }
 .studio-stage[hidden] {
