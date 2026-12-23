@@ -3067,13 +3067,19 @@ export class MailboxStore {
     while (turnId && !seen.has(turnId)) {
       const current = turnId;
       seen.add(current);
-      const started = this.#deliveriesFor(agentId).filter(
+      const deliveries = this.#deliveriesFor(agentId);
+      const started = deliveries.filter(
         (delivery) =>
           delivery.turnId === current ||
           delivery.planContinuation?.turnIds.includes(current) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
       );
-      if (startsAtReport && started.some((delivery) => delivery.status === "interrupted")) return [];
+      const stopped = deliveries.some(
+        (delivery) =>
+          delivery.status === "interrupted" &&
+          (started.includes(delivery) || turnBehind(delivery.messageId) === current),
+      );
+      if (startsAtReport && stopped) return [];
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));

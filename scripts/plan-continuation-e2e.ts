@@ -2299,6 +2299,52 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
+  await check("a second task report does not continue a request whose first report turn the user stopped", async () => {
+    const lead = await createAgent("Pauser");
+    const release = join(root, "stopped-report-task-turn");
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const summary = "Part 2 moved 40 tables and checked each row count. ".repeat(24).trim();
+    const first = `Part 1 is complete. ${plan({ steps: [], delayMs: 30_000 })}`;
+    const second = `Part 2 is complete. ${plan({ steps: [], answer: summary }, { steps: [], answer: "Part 3 is done." })}`;
+    const id = await send(
+      lead.id,
+      `Move all parts. ${verdicts({ verdict: "continue", missing: "Start part 3." })} ${plan({
+        steps: [],
+        answer: "Two parts run as tasks.",
+        calls: [
+          { tool: "start_task", arguments: { title: "Part 1", brief: plan({ steps: [], answer: first }) } },
+          {
+            tool: "start_task",
+            arguments: { title: "Part 2", brief: plan({ steps: [], answer: second, holdUntil: release }) },
+          },
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Move all parts."))?.threadId;
+    const reportTurn = await waitFor("the first report turn", () =>
+      turnsSince(mark).find(
+        (turn) =>
+          turn.threadId === leadThread &&
+          turn.text.includes("Part 1 is complete.") &&
+          turn.turnId !== turnsSince(mark)[0]?.turnId,
+      ),
+    );
+    await runCauseEffect(current.service.interrupt(lead.id, reportTurn.turnId));
+    const leadSettled = () => current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status));
+    await waitFor("the stopped report turn to settle", leadSettled);
+    await writeFile(release, "");
+    await waitFor("the second report turn", () => chatMessages(lead.id).some((message) => message.text === summary));
+    await waitFor("the second report turn to settle", leadSettled);
+    const stoppedChecks = loggedChecks()
+      .slice(checks)
+      .filter((entry) => entry.text.includes("Move all parts."));
+    assert.equal(stoppedChecks.length, 0, "No finish check judges the stopped request.");
+    assert.equal(turnsSince(mark).filter((turn) => turn.note).length, 0, "The agent does not continue.");
+    return { turns: turnsSince(mark).length };
+  });
+
   await check("a request with no plan and no tool step continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;
