@@ -372,6 +372,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} se detuvo sin respuesta. Envía el mensaje de nuevo.",
   "error.provider.channelNoAnswer":
     "{provider} terminó el turno sin respuesta. En el canal, haz clic en Continuar para ejecutar la tarea de nuevo, o en Reasignar para dársela a otro miembro.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} hizo algunos pasos, pero no respondió. Con Continuar, estos pasos pueden repetirse.",
   "error.provider.acpProcessStopped": "{provider} se detuvo antes de responder. Envía el mensaje de nuevo.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} se detuvo antes de responder. Envía el mensaje de nuevo. Escribió: {detail}",
@@ -506,6 +508,8 @@ export const messages = {
   "error.provider.usageLimitReached": "La cuenta alcanzó su límite de uso.",
   "error.provider.claudeContextFull":
     "Este chat se volvió demasiado largo para Claude. OpenBot inició una nueva sesión de Claude Code con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.claudeCompactionStopped":
+    "Claude compactó este chat varias veces, pero siguió demasiado lleno. Tu próximo mensaje inicia aquí una nueva sesión de Claude. El agente puede olvidar detalles: repite lo importante. Si se repite y el modelo lo permite, aumenta «Compactar chats en» en Ajustes del servidor → Proveedores.",
   "error.provider.codexContextFull":
     "Este chat se ha vuelto demasiado largo para {provider}. OpenBot ha iniciado una nueva sesión de {provider} con el historial reciente del chat. Envía tu mensaje de nuevo. Si este mensaje vuelve a aparecer, abre los ajustes del agente e inicia un chat nuevo.",
   "error.provider.codexContextRestarted":
@@ -725,6 +729,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "No se pueden leer las cuentas guardadas del proveedor. Actualiza OpenBot antes de cambiarlas.",
   "error.provider.accountSignedOut": "Se cerró la sesión de esta cuenta de {provider}. Inicia sesión de nuevo.",
+  "error.provider.poolSignedOut": "La cuenta 1 de {provider} no tiene la sesión iniciada. {reason}",
+  "error.provider.poolSignedOutNamed": "La cuenta de {provider} «{account}» no tiene la sesión iniciada. {reason}",
+  "error.provider.poolLeftOut":
+    "Todas las demás cuentas están fuera del grupo. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolLimited":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo cuando se restablezca un límite.",
+  "error.provider.poolLimitedUntil":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo después de esta hora: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Las demás cuentas están fuera del grupo o alcanzaron su límite de uso. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolNoneReady":
+    "No hay otra cuenta lista en el grupo. Vuelve a iniciar sesión o revisa las cuentas en Ajustes del servidor > Proveedores.",
   "error.provider.sessionSettingUnavailable": "Este ajuste no está disponible en la sesión actual del proveedor.",
   "error.provider.sessionSettingInvalid": "Este valor no está disponible para el ajuste.",
   "error.provider.sessionSettingsBusy": "Espera a que termine el turno actual antes de cambiar un ajuste de la sesión.",

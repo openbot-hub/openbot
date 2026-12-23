@@ -378,6 +378,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} si è fermato senza risposta. Invia di nuovo il messaggio.",
   "error.provider.channelNoAnswer":
     "{provider} ha terminato il turno senza risposta. Nel canale, fai clic su Continua per eseguire di nuovo l'attività, o su Riassegna per darla a un altro membro.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} ha eseguito alcuni passaggi, ma non ha risposto. Con Continua questi passaggi possono ripetersi.",
   "error.provider.acpProcessStopped": "{provider} si è fermato prima di rispondere. Invia di nuovo il messaggio.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} si è fermato prima di rispondere. Invia di nuovo il messaggio. Ha scritto: {detail}",
@@ -513,6 +515,8 @@ export const messages = {
   "error.provider.usageLimitReached": "L'account ha raggiunto il suo limite di utilizzo.",
   "error.provider.claudeContextFull":
     "Questa chat è diventata troppo lunga per Claude. OpenBot ha avviato una nuova sessione di Claude Code con la cronologia della chat. Riprova.",
+  "error.provider.claudeCompactionStopped":
+    "Claude ha compattato questa chat più volte, ma è rimasta troppo piena. Il prossimo messaggio avvia una nuova sessione di Claude. L'agente può dimenticare dettagli: ripeti le cose importanti. Se succede ancora e il modello lo consente, aumenta “Compatta le chat a” in Impostazioni server → Provider.",
   "error.provider.codexContextFull":
     "Questa chat è diventata troppo lunga per {provider}. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat. Invia di nuovo il messaggio. Se questo avviso ricompare, apri le impostazioni dell'agente e avvia una nuova chat.",
   "error.provider.codexContextRestarted":
@@ -731,6 +735,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Gli account salvati dei provider non sono leggibili. Aggiorna OpenBot prima di modificarli.",
   "error.provider.accountSignedOut": "Hai effettuato l'uscita da questo account {provider}. Accedi di nuovo.",
+  "error.provider.poolSignedOut": "L'account 1 di {provider} è disconnesso. {reason}",
+  "error.provider.poolSignedOutNamed": "L'account {provider} «{account}» è disconnesso. {reason}",
+  "error.provider.poolLeftOut":
+    "Tutti gli altri account sono fuori dal pool. Accedi di nuovo o rimetti un account nel pool in Impostazioni server > Provider.",
+  "error.provider.poolLimited":
+    "Tutti gli altri account hanno raggiunto il limite di utilizzo. Accedi di nuovo in Impostazioni server > Provider o invia di nuovo il messaggio dopo il ripristino di un limite.",
+  "error.provider.poolLimitedUntil":
+    "Tutti gli altri account hanno raggiunto il limite di utilizzo. Accedi di nuovo in Impostazioni server > Provider o invia di nuovo il messaggio dopo questo orario: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Gli altri account sono fuori dal pool o hanno raggiunto il limite di utilizzo. Accedi di nuovo o rimetti un account nel pool in Impostazioni server > Provider.",
+  "error.provider.poolNoneReady":
+    "Nessun altro account del pool è pronto. Accedi di nuovo o controlla gli account in Impostazioni server > Provider.",
   "error.provider.sessionSettingUnavailable": "Questa impostazione non esiste nella sessione corrente del provider.",
   "error.provider.sessionSettingInvalid": "Questo valore non è disponibile per l’impostazione.",
   "error.provider.sessionSettingsBusy":

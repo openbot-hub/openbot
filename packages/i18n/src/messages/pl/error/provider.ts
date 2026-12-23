@@ -361,6 +361,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} zatrzymał się bez odpowiedzi. Wyślij wiadomość ponownie.",
   "error.provider.channelNoAnswer":
     "{provider} zakończył turę bez odpowiedzi. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie, albo Przekaż, aby dać je innemu członkowi.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} wykonał kilka kroków, ale nie odpowiedział. Kliknięcie Dalej może powtórzyć te kroki.",
   "error.provider.acpProcessStopped": "{provider} zatrzymał się przed odpowiedzią. Wyślij wiadomość ponownie.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} zatrzymał się przed odpowiedzią. Wyślij wiadomość ponownie. Napisał: {detail}",
@@ -494,6 +496,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Konto osiągnęło limit użycia.",
   "error.provider.claudeContextFull":
     "Ten czat stał się za długi dla Claude. OpenBot rozpoczął nową sesję Claude Code z historią czatu. Spróbuj ponownie.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kompaktował ten czat wielokrotnie, ale nadal był on zbyt pełny. Twoja następna wiadomość rozpocznie nową sesję Claude. Agent może zapomnieć szczegóły, więc powtórz to, co ważne. Jeśli to się powtórzy, a model na to pozwala, zwiększ „Kompaktuj czaty przy” w: Ustawienia serwera → Dostawcy.",
   "error.provider.codexContextFull":
     "Ten czat stał się za długi dla {provider}. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu. Wyślij wiadomość ponownie. Jeśli ten komunikat pojawi się znowu, otwórz ustawienia agenta i rozpocznij nowy czat.",
   "error.provider.codexContextRestarted":
@@ -711,6 +715,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Nie można odczytać zapisanych kont dostawców. Zaktualizuj OpenBot, zanim je zmienisz.",
   "error.provider.accountSignedOut": "To konto {provider} jest wylogowane. Zaloguj się ponownie.",
+  "error.provider.poolSignedOut": "Konto 1 {provider} jest wylogowane. {reason}",
+  "error.provider.poolSignedOutNamed": "Konto {provider} „{account}” jest wylogowane. {reason}",
+  "error.provider.poolLeftOut":
+    "Wszystkie inne konta są poza pulą. Zaloguj się ponownie lub przywróć konto do puli: Ustawienia serwera > Dostawcy.",
+  "error.provider.poolLimited":
+    "Wszystkie inne konta osiągnęły limit użycia. Zaloguj się ponownie (Ustawienia serwera > Dostawcy) lub wyślij wiadomość jeszcze raz po odnowieniu limitu.",
+  "error.provider.poolLimitedUntil":
+    "Wszystkie inne konta osiągnęły limit użycia. Zaloguj się ponownie (Ustawienia serwera > Dostawcy) lub wyślij wiadomość jeszcze raz po tym czasie: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Inne konta są poza pulą lub osiągnęły limit użycia. Zaloguj się ponownie lub przywróć konto do puli: Ustawienia serwera > Dostawcy.",
+  "error.provider.poolNoneReady":
+    "Żadne inne konto w puli nie jest gotowe. Zaloguj się ponownie lub sprawdź konta: Ustawienia serwera > Dostawcy.",
   "error.provider.sessionSettingUnavailable": "To ustawienie nie jest dostępne w bieżącej sesji dostawcy.",
   "error.provider.sessionSettingInvalid": "Ta wartość nie jest dostępna dla tego ustawienia.",
   "error.provider.sessionSettingsBusy": "Zaczekaj na zakończenie bieżącej tury, zanim zmienisz ustawienie sesji.",

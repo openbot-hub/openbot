@@ -420,6 +420,7 @@ export interface ProviderHooks {
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
+  poolSignInText?(agent: AgentSummary): string | null;
   onProvidersUnready?(): void;
   captureConfigRevision(): number;
   endpointsPending?(harness: CustomProviderHarness): boolean;
@@ -3321,7 +3322,9 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.ensureProvider(provider);
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
-        cause: new ProviderSignInError({ message: this.#ownSignedOutMessage(provider) }),
+        cause: new ProviderSignInError({
+          message: this.#hooks.poolSignInText?.(agent) ?? this.#ownSignedOutMessage(provider),
+        }),
       });
     for (;;) {
       yield* this.#awaitConfinedStart(agent.id);

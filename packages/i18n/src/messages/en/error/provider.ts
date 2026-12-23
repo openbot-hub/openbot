@@ -356,6 +356,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpRefusedNoReason": "{provider} stopped without an answer. Send the message again.",
   "error.provider.channelNoAnswer":
     "{provider} ended the turn with no answer. In the channel, click Continue to run the task again, or Reassign to give it to another member.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} did some steps but did not answer. Continue can repeat these steps.",
   "error.provider.acpProcessStopped": "{provider} stopped before it answered. Send the message again.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} stopped before it answered. Send the message again. It wrote: {detail}",
@@ -487,6 +489,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.usageLimitReached": "The account reached its usage limit.",
   "error.provider.claudeContextFull":
     "This chat became too long for Claude. OpenBot started a new Claude Code session with the chat history. Try again.",
+  "error.provider.claudeCompactionStopped":
+    "Claude kept compacting this chat, but it stayed too full. Your next message starts a fresh Claude session here. The agent can forget details, so repeat what is important. If this happens again and the model allows it, choose a larger “Compact chats at” size in Server settings → Providers.",
   "error.provider.codexContextFull":
     "This chat became too long for {provider}. OpenBot started a new {provider} session with the recent chat history. Send your message again. If this message comes back, open the agent's settings and start a new chat.",
   "error.provider.codexContextRestarted":
@@ -700,6 +704,18 @@ export const messages = defineMessages("error.provider", {
   "error.provider.accountsReadOnly":
     "The saved provider accounts cannot be read. Update OpenBot before you change them.",
   "error.provider.accountSignedOut": "This {provider} account is signed out. Sign in again.",
+  "error.provider.poolSignedOut": "Account 1 of {provider} is signed out. {reason}",
+  "error.provider.poolSignedOutNamed": 'The {provider} account "{account}" is signed out. {reason}',
+  "error.provider.poolLeftOut":
+    "Every other account is left out of the pool. Sign in again, or put an account back in the pool, in Server settings > Providers.",
+  "error.provider.poolLimited":
+    "Every other account is at its usage limit. Sign in again in Server settings > Providers, or wait for a limit to reset and send the message again.",
+  "error.provider.poolLimitedUntil":
+    "Every other account is at its usage limit. Sign in again in Server settings > Providers, or send the message again after {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "The other accounts are left out of the pool or at their usage limit. Sign in again, or put an account back in the pool, in Server settings > Providers.",
+  "error.provider.poolNoneReady":
+    "No other account in the pool is ready. Sign in again, or check the accounts, in Server settings > Providers.",
   "error.provider.sessionSettingUnavailable": "This setting is not available in the current provider session.",
   "error.provider.sessionSettingInvalid": "This value is not available for the setting.",
   "error.provider.sessionSettingsBusy": "Wait for the current turn to finish before changing a session setting.",

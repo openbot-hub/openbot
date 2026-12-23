@@ -383,6 +383,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} s’est arrêté sans réponse. Renvoyez le message.",
   "error.provider.channelNoAnswer":
     "{provider} a terminé le tour sans réponse. Dans le canal, cliquez sur Continuer pour relancer la tâche, ou sur Réattribuer pour la confier à un autre membre.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} a effectué quelques étapes, mais n'a pas répondu. Avec Continuer, ces étapes peuvent se répéter.",
   "error.provider.acpProcessStopped": "{provider} s’est arrêté avant de répondre. Renvoyez le message.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} s’est arrêté avant de répondre. Renvoyez le message. Il a écrit : {detail}",
@@ -521,6 +523,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Le compte a atteint sa limite d’utilisation.",
   "error.provider.claudeContextFull":
     "Cette conversation est devenue trop longue pour Claude. OpenBot a ouvert une nouvelle session Claude Code avec l’historique de la conversation. Réessayez.",
+  "error.provider.claudeCompactionStopped":
+    "Claude a compacté ce chat sans cesse, mais il reste trop plein. Votre prochain message ouvre une nouvelle session Claude. L’agent peut oublier des détails : répétez l’essentiel. Si cela se répète et si le modèle le permet, augmentez « Compacter les chats à » dans Réglages du serveur → Fournisseurs.",
   "error.provider.codexContextFull":
     "Cette discussion est devenue trop longue pour {provider}. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion. Envoyez à nouveau votre message. Si ce message réapparaît, ouvrez les paramètres de l'agent et démarrez une nouvelle discussion.",
   "error.provider.codexContextRestarted":
@@ -738,6 +742,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Les comptes enregistrés du fournisseur sont illisibles. Mettez à jour OpenBot avant de les modifier.",
   "error.provider.accountSignedOut": "Ce compte {provider} est déconnecté. Reconnectez-vous.",
+  "error.provider.poolSignedOut": "Le compte 1 de {provider} est déconnecté. {reason}",
+  "error.provider.poolSignedOutNamed": "Le compte {provider} « {account} » est déconnecté. {reason}",
+  "error.provider.poolLeftOut":
+    "Tous les autres comptes sont hors du groupe. Reconnectez-vous ou remettez un compte dans le groupe dans Réglages du serveur > Fournisseurs.",
+  "error.provider.poolLimited":
+    "Tous les autres comptes ont atteint leur limite d’utilisation. Reconnectez-vous dans Réglages du serveur > Fournisseurs, ou renvoyez le message après la réinitialisation d’une limite.",
+  "error.provider.poolLimitedUntil":
+    "Tous les autres comptes ont atteint leur limite d’utilisation. Reconnectez-vous dans Réglages du serveur > Fournisseurs, ou renvoyez le message après cette heure : {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Les autres comptes sont hors du groupe ou ont atteint leur limite d’utilisation. Reconnectez-vous ou remettez un compte dans le groupe dans Réglages du serveur > Fournisseurs.",
+  "error.provider.poolNoneReady":
+    "Aucun autre compte du groupe n’est prêt. Reconnectez-vous ou vérifiez les comptes dans Réglages du serveur > Fournisseurs.",
   "error.provider.sessionSettingUnavailable":
     "Ce réglage n’est pas disponible dans la session actuelle du fournisseur.",
   "error.provider.sessionSettingInvalid": "Cette valeur n’est pas disponible pour ce réglage.",

@@ -364,6 +364,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. '계속'을 누르면 이 단계들이 반복될 수 있어요.",
   "error.provider.acpProcessStopped": "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider}이(가) 답변하기 전에 멈췄어요. 메시지를 다시 보내 주세요. 출력: {detail}",
@@ -497,6 +499,8 @@ export const messages = {
   "error.provider.usageLimitReached": "계정이 사용 한도에 도달했어요.",
   "error.provider.claudeContextFull":
     "이 채팅이 Claude가 처리하기에 너무 길어졌어요. OpenBot이 채팅 기록으로 새 Claude Code 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.claudeCompactionStopped":
+    "Claude가 이 채팅을 계속 압축했지만 여전히 너무 가득 차 있었어요. 다음 메시지는 여기에서 새 Claude 세션을 시작해요. 에이전트가 세부 정보를 잊을 수 있으니 중요한 내용은 다시 알려 주세요. 다시 발생하고 모델이 지원한다면 서버 설정 → 제공자의 “채팅 압축 크기”에서 더 큰 크기를 선택하세요.",
   "error.provider.codexContextFull":
     "이 채팅이 {provider}에 비해 너무 길어졌습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요. 이 메시지가 다시 표시되면 에이전트 설정을 열고 새 채팅을 시작하세요.",
   "error.provider.codexContextRestarted":
@@ -711,6 +715,18 @@ export const messages = {
   "error.provider.accountInUse": "이 계정을 사용하는 에이전트가 작업 중이에요. 에이전트가 멈춘 후 다시 시도해 주세요.",
   "error.provider.accountsReadOnly": "저장된 제공자 계정을 읽을 수 없어요. 변경하기 전에 OpenBot을 업데이트하세요.",
   "error.provider.accountSignedOut": "이 {provider} 계정은 로그아웃되었어요. 다시 로그인하세요.",
+  "error.provider.poolSignedOut": "{provider} 계정 1이 로그아웃되었어요. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} 계정 "{account}"이(가) 로그아웃되었어요. {reason}',
+  "error.provider.poolLeftOut":
+    "다른 계정은 모두 풀에서 제외되어 있어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolLimited":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 한도가 초기화된 후 메시지를 다시 보내세요.",
+  "error.provider.poolLimitedUntil":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 {time} 이후에 메시지를 다시 보내세요.",
+  "error.provider.poolLeftOutOrLimited":
+    "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolNoneReady":
+    "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",

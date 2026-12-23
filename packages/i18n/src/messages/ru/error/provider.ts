@@ -361,6 +361,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} остановился без ответа. Отправьте сообщение ещё раз.",
   "error.provider.channelNoAnswer":
     "{provider} завершил ход без ответа. В канале нажмите «Продолжить», чтобы снова запустить задачу, или «Переназначить», чтобы передать её другому участнику.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} выполнил несколько шагов, но не ответил. Кнопка «Далее» может повторить эти шаги.",
   "error.provider.acpProcessStopped": "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз. Он написал: {detail}",
@@ -494,6 +496,8 @@ export const messages = {
   "error.provider.usageLimitReached": "Учётная запись достигла лимита использования.",
   "error.provider.claudeContextFull":
     "Этот чат стал слишком длинным для Claude. OpenBot начал новую сессию Claude Code с историей чата. Повторите попытку.",
+  "error.provider.claudeCompactionStopped":
+    "Claude снова и снова сжимал этот чат, но он оставался слишком полным. Следующее сообщение начнёт здесь новый сеанс Claude. Агент может забыть детали, поэтому повторите важное. Если это повторится и модель позволяет, увеличьте «Сжимать чаты при» в разделе Настройки сервера → Провайдеры.",
   "error.provider.codexContextFull":
     "Этот чат стал слишком длинным для {provider}. OpenBot начал новый сеанс {provider} с недавней историей чата. Отправьте сообщение ещё раз. Если это сообщение появится снова, откройте настройки агента и начните новый чат.",
   "error.provider.codexContextRestarted":
@@ -711,6 +715,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Не удаётся прочитать сохранённые аккаунты провайдеров. Обновите OpenBot, прежде чем их менять.",
   "error.provider.accountSignedOut": "Выполнен выход из аккаунта {provider}. Войдите снова.",
+  "error.provider.poolSignedOut": "Выполнен выход из аккаунта 1 {provider}. {reason}",
+  "error.provider.poolSignedOutNamed": "Выполнен выход из аккаунта {provider} «{account}». {reason}",
+  "error.provider.poolLeftOut":
+    "Все остальные аккаунты исключены из пула. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
+  "error.provider.poolLimited":
+    "Все остальные аккаунты достигли лимита использования. Войдите снова (Параметры сервера > Провайдеры) или отправьте сообщение ещё раз после сброса лимита.",
+  "error.provider.poolLimitedUntil":
+    "Все остальные аккаунты достигли лимита использования. Войдите снова (Параметры сервера > Провайдеры) или отправьте сообщение ещё раз после этого времени: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Остальные аккаунты исключены из пула или достигли лимита использования. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
+  "error.provider.poolNoneReady":
+    "В пуле нет другого готового аккаунта. Войдите снова или проверьте аккаунты: Параметры сервера > Провайдеры.",
   "error.provider.sessionSettingUnavailable": "Этот параметр недоступен в текущей сессии провайдера.",
   "error.provider.sessionSettingInvalid": "Это значение недоступно для параметра.",
   "error.provider.sessionSettingsBusy": "Дождитесь окончания текущего хода, прежде чем менять параметр сессии.",
