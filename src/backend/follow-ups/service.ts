@@ -1838,7 +1838,9 @@ export class FollowUps implements RoutineDueSource {
       const state = current();
       const later = iso(this.#now() + HOUR);
       const watches = state?.watches.map((watch) =>
-        watch.repo === pull.repo && watch.number === pull.number ? { ...watch, nextCheck: later } : watch,
+        watch.repo === pull.repo && watch.number === pull.number
+          ? { ...watch, nextCheck: later, lastFailure: null }
+          : watch,
       );
       if (state && watches) this.#save(memberId, { ...state, watches }, false);
       return;

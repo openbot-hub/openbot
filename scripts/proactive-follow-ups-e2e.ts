@@ -486,6 +486,7 @@ try {
   await fire();
   assert.equal(githubCalls, 1);
   assert.equal(snapshot().watches.length, 1);
+  assert.equal(new FollowUpStore(database).read(owner)?.watches[0]?.lastFailure, null);
   githubWithheld = false;
   pass("An agent without GitHub keeps its linked pull requests, and the checks start again with its access");
   pull = { kind: "pending" };
