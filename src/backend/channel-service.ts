@@ -1021,7 +1021,7 @@ export class ChannelService {
           (item, index): ChannelTask => ({
             ...item,
             retry: undefined,
-            dependencies: [],
+            dependencies: candidates.includes(item) ? [] : dependenciesOutside(allTasks, item),
             requestMessageId: heldReply(item) ? item.requestMessageId : id,
             expectedResult: isReplyTask(item) && !heldReply(item) ? TASK_EXPECTED_RESULT : item.expectedResult,
             sourceMessageIds: [...item.sourceMessageIds.slice(-30), id],
@@ -4841,6 +4841,11 @@ function workForRecipient(
   const own = descendants(tasks, item.id).filter((task) => task.ownerAgentId === recipientAgentId);
   const addressed = own.find((task) => task.state === "running") ?? own.at(-1);
   return addressed ? [addressed] : [];
+}
+
+function dependenciesOutside(tasks: readonly ChannelTask[], item: ChannelTask): string[] {
+  const own = new Set(descendants(tasks, item.id).map((task) => task.id));
+  return item.dependencies.filter((id) => !own.has(id));
 }
 
 export function descendants(tasks: readonly ChannelTask[], id: string): ChannelTask[] {

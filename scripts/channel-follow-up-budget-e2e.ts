@@ -403,6 +403,31 @@ try {
   assert.equal(sharedTasks.find((task) => task.id === shared.subtasks[1]?.id)?.error, null);
   settle(shared.channelId);
 
+  const ordered = await withSubtasks("Reply to the lead that names a member who waits", {});
+  const [notes, dateCheck] = ordered.subtasks;
+  assert.ok(notes && dateCheck);
+  service.store.update(service.store.get(ordered.channelId), {
+    tasks: [{ ...notes, dependencies: [dateCheck.id] }],
+  });
+  const orderedTasks = await nameAnotherAgent(
+    "replyToLeadNamesWaitingMember",
+    ordered.channelId,
+    "@Ana make the notes shorter.",
+    ordered.rootMessage.id,
+  );
+  await until(
+    () => service.store.assignments(ordered.channelId).find((item) => item.taskId === dateCheck.id && active(item)),
+    "the first part to start",
+  );
+  assert.equal(orderedTasks.length, 3);
+  assert.deepEqual(orderedTasks.find((task) => task.id === notes.id)?.dependencies, [dateCheck.id]);
+  assert.equal(
+    service.store.assignments(ordered.channelId).some((item) => item.taskId === notes.id),
+    false,
+    "The named member started before the part that it waits for.",
+  );
+  settle(ordered.channelId);
+
   const stopped = await startTask("Reply that moves a stopped task");
   service.store.update(service.store.get(stopped.channelId), {
     tasks: [{ ...stopped.root, state: "paused" }],
