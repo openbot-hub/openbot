@@ -220,6 +220,16 @@ const inCall = "!!document.querySelector('[aria-label=\"Leave call\"]')";
 const waitingForHost =
   "/wait until.{0,30}host|asking to join|let you in|waiting for (?:the |a )?host|request to join has been sent/is.test(document.body.innerText)";
 const connected = `${inCall} && !(${waitingForHost}) && openbotListener.connected()`;
+const joinNotice = `[...document.querySelectorAll('dialog,[role="dialog"],[role="alertdialog"]')].some(dialog =>
+  dialog.clientHeight && /join now|transcri|record/i.test(dialog.innerText)
+)`;
+const admitLimit = Effect.fn("Meet.admitLimit")(function* (page: WebContents, path: string) {
+  const stillWaiting = yield* evaluate(page, path, `${waitingForHost} && !${joinNotice}`).pipe(
+    Effect.timeout(3000),
+    Effect.orElseSucceed(() => false),
+  );
+  return yield* stillWaiting === true ? new MeetAdmitTimeout() : new MeetRequestTimeout();
+});
 const Room = Schema.Struct({
   present: Schema.Boolean,
   people: Schema.NullOr(Schema.Number),
@@ -694,7 +704,7 @@ export class AgentMeet {
           if (yield* evaluate(page, path, waitingForHost))
             yield* progress(sourceText("status.agent.meetStepAdmit", { guest }));
           yield* waitForPage(page, path, connected).pipe(
-            Effect.timeoutOrElse({ duration: 180000, orElse: () => Effect.fail(new MeetAdmitTimeout()) }),
+            Effect.timeoutOrElse({ duration: 180000, orElse: () => admitLimit(page, path) }),
           );
           if ((yield* evaluate(page, path, "openbotListener.silent()")) !== true)
             return yield* browserFailure("Unexpected audio sender");

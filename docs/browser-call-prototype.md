@@ -99,6 +99,9 @@ Open the meeting card to read the last status. OpenBot waits up to 2 minutes for
 It then allows 45 seconds for the guest form and 45 seconds for the request.
 If Meet does not show the form or confirm the request, check the link and the guest access settings.
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
+OpenBot says that nobody admitted the agent only if Meet still shows the waiting screen after 3 minutes.
+If not, it says that Meet did not confirm the request. The host can have admitted the agent in that case.
+Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. Ask the host to stop the transcription or recording, then select **Reconnect**.
 If Meet refuses guest access, ask the host to check the meeting settings before you try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.
 OpenBot uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
@@ -117,6 +120,8 @@ The result is in `.openbot-build/meet-thread-e2e/report.json`.
 Run `bun scripts/meet-slow-page-e2e.ts`. On Linux without a display, put `xvfb-run -a` before the command.
 The test uses a local page instead of Google Meet. It needs no Google account or network and takes about 2.5 minutes.
 It checks pages that load for 50 and 130 seconds, a slow form and request, a loaded page without a guest form, and a slow Meet start page.
+It also checks the status after the admission limit: a guest that nobody admits, an admitted guest without audio, a transcription notice, a page that stops responding, and a guest that joins.
+These pages use a limit of 20 seconds. Add `--admission` to run only them in about 30 seconds.
 The result is in `.openbot-build/meet-slow-page/report.json`.
 
 ## Check agent names in Meet speech

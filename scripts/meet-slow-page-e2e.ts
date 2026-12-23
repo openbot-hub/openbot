@@ -3,7 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
-const pageCount = 5;
+const slowPages = [0, 1, 2, 3, 4];
+const admissionPages = [5, 6, 7, 8, 9];
+const admissionLimit = "duration: 180000";
+const pages = process.argv.includes("--admission") ? admissionPages : [...slowPages, ...admissionPages];
 const project = resolve(import.meta.dirname, "..");
 const output = join(project, ".openbot-build/meet-slow-page");
 const electron = join(project, "node_modules/.bin/electron");
@@ -35,6 +38,11 @@ async function runPage(page: number) {
       `--outfile=${entry}`,
     ]);
     if (built !== 0) throw new Error("Unable to build the slow Meet page test.");
+    if (admissionPages.includes(page)) {
+      const bundle = await readFile(entry, "utf8");
+      if (!bundle.includes(admissionLimit)) throw new Error("Unable to find the admission limit.");
+      await writeFile(entry, bundle.replace(admissionLimit, "duration: 20000"));
+    }
     await run(electron, [
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       entry,
@@ -48,7 +56,7 @@ async function runPage(page: number) {
   }
 }
 
-const results = await Promise.all(Array.from({ length: pageCount }, (_, page) => runPage(page)));
+const results = await Promise.all(pages.map(runPage));
 await writeFile(join(output, "report.json"), `${JSON.stringify(results, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 if (!results.every((result) => result.passed)) process.exitCode = 1;
