@@ -173,6 +173,7 @@ export interface DrainHooks {
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
+  answerRestored(agentId: string, text: string): Effect.Effect<void>;
   newChatBeforeQueued(agentId: string, deliveryIds: readonly string[]): boolean;
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
@@ -1009,14 +1010,16 @@ export class DrainScheduler {
         const taskThreadId = deliveryTaskId === null ? null : this.#tasks.threadId(deliveryTaskId);
         const snapshot =
           deliveryTaskId === null
-            ? this.#conversation.loadedSnapshot(agentId)
+            ? this.#conversation.ensureSnapshot(agentId, null)
             : taskThreadId
               ? this.#conversation.executionSnapshot(taskThreadId)
               : undefined;
         if (!snapshot) continue;
-        showLastNextStepNote(snapshot.messages, this.#mailbox.getDelivery(deliveryId)?.planContinuation?.turnIds ?? []);
+        const turnIds = this.#mailbox.getDelivery(deliveryId)?.planContinuation?.turnIds ?? [];
+        const restored = showLastNextStepNote(snapshot.messages, turnIds);
         this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
         this.#conversation.emitConversation(snapshot);
+        if (restored && deliveryTaskId === null) yield* this.#hooks.answerRestored(agentId, restored.text);
       }
       this.#mailboxSync.emitQueue(agentId);
     },

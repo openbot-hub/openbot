@@ -193,8 +193,9 @@ const STARTS_WITH_ANNOUNCEMENT = new RegExp(
 );
 const RESTATES_REQUEST =
   /^(?:(?:so|ok(?:ay)?|now)[,:]?\s+)*(?:the\s+user|[oa]\s+usuári[oa])\s+(?:(?:now|also|just|only|agora|também|só)\s+)?(?:says?|said|asks?|asked|wants?|wanted|needs?|needed|would\s+like|requests?|requested|diz|disse|pede|pediu|quer|queria|precisa)(?!\p{L})/iu;
-const ACKNOWLEDGES = /^(?:ok(?:ay)?|sure|got it|great|good|alright|perfect|understood|certo|beleza|entendi)$/iu;
-const JOINS_CLAUSES = /[:;–—]|\s-\s/u;
+const ACKNOWLEDGES =
+  /^(?:ok(?:ay)?|sure|got it|great|good|alright|perfect|understood|now|next|first|then|so|certo|beleza|entendi|agora|então|primeiro)$/iu;
+const CLAUSE_BREAK = /[,:;()–—]|\s-\s|\s(?:but|because|since|although|however|while|mas|porque|pois|embora)\s/iu;
 
 export function onlyAnnouncesNextStep(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer) || nextStepTiming(answer) === null)
@@ -202,17 +203,15 @@ export function onlyAnnouncesNextStep(answer: string): boolean {
   return answer
     .replace(/[*_`>#]/g, "")
     .split(/(?<=[.!?…])\s+|\n+/u)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 0)
-    .every((sentence) => {
-      const words = sentence.replace(/[.!…:]+$/u, "");
-      if (JOINS_CLAUSES.test(words)) return false;
-      return (
-        ACKNOWLEDGES.test(words) ||
-        RESTATES_REQUEST.test(words) ||
-        (STARTS_WITH_ANNOUNCEMENT.test(words) && nextStepTiming(sentence) !== null)
-      );
-    });
+    .flatMap((sentence) => sentence.replace(/[.!…:]+\s*$/u, "").split(CLAUSE_BREAK))
+    .map((clause) => clause.trim())
+    .filter((clause) => clause.length > 0)
+    .every(
+      (clause) =>
+        ACKNOWLEDGES.test(clause) ||
+        RESTATES_REQUEST.test(clause) ||
+        (STARTS_WITH_ANNOUNCEMENT.test(clause) && nextStepTiming(clause) !== null),
+    );
 }
 
 const PROMISES_WORK =

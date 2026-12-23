@@ -4944,9 +4944,16 @@ export class TurnLifecycle {
                 step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
               ),
             });
+      const announcement =
+        latestAssistant !== undefined &&
+        canBeNextStepNote(latestAssistant, running?.client.provider) &&
+        deliveries.every(({ delivery }) => this.#mailbox.messagingOrigin(delivery.id) === null)
+          ? latestAssistant
+          : undefined;
       const doneBeforeCheck =
         proposed?.kind === "check" &&
         proposed.replaces !== "plan" &&
+        !(proposed.replaces === "nextStep" && announcement) &&
         checkedAnswer !== undefined &&
         latestAssistant !== undefined &&
         outcome === "completed" &&
@@ -5000,7 +5007,6 @@ export class TurnLifecycle {
           this.#heldNoAnswerNotices.delete(id);
           this.#unshownTraces.delete(id);
         }
-        if (outcome === "completed" && !requestShowsResult) showLastNextStepNote(snapshot.messages, requestTurnIds);
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
@@ -5009,6 +5015,10 @@ export class TurnLifecycle {
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
       }
+      const restoredAnnouncement =
+        continuation || requeued || requestShowsResult
+          ? undefined
+          : showLastNextStepNote(snapshot.messages, requestTurnIds);
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
       if (deliveries.length > 0) {
         const terminal = outcome === "failed" ? "failed" : outcome === "interrupted" ? "interrupted" : "completed";
@@ -5117,26 +5127,22 @@ export class TurnLifecycle {
           else this.#lastResults.delete(resultsKey);
         }
       }
-      const announcement =
-        continuation?.kind === "nextStep" &&
-        latestAssistant !== undefined &&
-        canBeNextStepNote(latestAssistant, running?.client.provider)
-          ? latestAssistant
-          : undefined;
-      if (announcement) {
+      const hidesAnnouncement = continuation?.kind === "nextStep" && announcement !== undefined;
+      if (hidesAnnouncement) {
         announcement.itemType = "commentary";
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
       }
-      if (latestAssistant && !announcement && !markerAnswer) {
+      const shownAnswer = hidesAnnouncement ? undefined : (latestAssistant ?? restoredAnnouncement);
+      if (shownAnswer && !markerAnswer) {
         if (!this.#conversation.isExecutionThread(snapshot.threadId)) {
           yield* this.#store
-            .updatePreview(agentId, withDashboardPageLinkTitles(latestAssistant.text))
+            .updatePreview(agentId, withDashboardPageLinkTitles(shownAnswer.text))
             .pipe(toTurnOperationFailed);
           this.#hooks.emit({ type: "agents-changed", agents: this.#hooks.listAgents() });
         }
         if (!quiet && outcome === "completed") {
-          const paths = answerFilePaths(latestAssistant.text);
-          if (paths.length) yield* this.#hooks.attachAnswerFiles(agentId, snapshot, latestAssistant, paths);
+          const paths = answerFilePaths(shownAnswer.text);
+          if (paths.length) yield* this.#hooks.attachAnswerFiles(agentId, snapshot, shownAnswer, paths);
         }
       }
       const quietRunSteps =

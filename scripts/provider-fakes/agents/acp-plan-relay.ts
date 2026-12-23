@@ -110,11 +110,16 @@ serveFakeAcpAgent({
       });
     const notes = sessionId ? readNotes(peer, sessionId, text) : null;
     if (notes !== null) {
+      const kind = readers.get(sessionId ?? "")?.kind;
+      if (kind === "FAIL" && notes.includes("part 4")) {
+        peer.fail(request, { code: -32603, message: "The relay lost its job." });
+        return;
+      }
       const endTurn = () => {
         if (notes) peer.say(sessionId, notes);
         peer.reply(request, { stopReason: "end_turn" });
       };
-      if (sessionId && readers.get(sessionId)?.kind === "LATER" && !text.includes("READ")) whenReleased(endTurn);
+      if ((kind === "LATER" || kind === "STOP") && !text.includes("READ")) whenReleased(endTurn);
       else endTurn();
       return;
     }

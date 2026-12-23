@@ -34,9 +34,13 @@ export function turnAnswerOrNextStepNote(
   return latestTurnAnswer(messages, turnId) ?? nextStepNote(messages, turnId);
 }
 
-export function showLastNextStepNote(messages: readonly ConversationMessage[], turnIds: readonly string[]): void {
-  if (turnIds.some((turnId) => latestTurnAnswer(messages, turnId) !== undefined)) return;
+export function showLastNextStepNote(
+  messages: readonly ConversationMessage[],
+  turnIds: readonly string[],
+): ConversationMessage | undefined {
+  if (turnIds.some((turnId) => latestTurnAnswer(messages, turnId) !== undefined)) return undefined;
   const notes = new Set(turnIds.map((turnId) => nextStepNote(messages, turnId)));
   const last = messages.findLast((message) => notes.has(message));
   if (last) last.itemType = "final_answer";
+  return last;
 }

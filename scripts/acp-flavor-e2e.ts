@@ -245,6 +245,7 @@ interface RelayPlanContinuation {
   unansweredErrors: string[];
   teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
   nextSteps: NextStepNotes[];
+  chatAppAnswers: (string | null)[];
 }
 
 interface Report {
@@ -398,16 +399,22 @@ async function runRelayPlanContinuation(
       const readerPrompts = (await prompts()).length;
       const text = `READ ${kind}`;
       await runCauseEffect(agents.sendMessage({ agentId: reader.id, text }));
-      if (kind === "LATER") {
-        await waitForProvider("the reader to continue", async () =>
-          (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30"),
+      if (kind === "LATER" || kind === "STOP") {
+        const turnId = await waitForProvider(
+          "the reader to continue",
+          async () =>
+            (await prompts()).at(-1)?.text?.includes("Automatic continuation 1 of 30") &&
+            database.readActiveTurnId(reader.id, readerThread),
         );
-        await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
-        await writeFile(release, "");
+        if (kind === "STOP") await runCauseEffect(agents.interrupt(reader.id, turnId));
+        else {
+          await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "ANSWER this first" }));
+          await writeFile(release, "");
+        }
       }
       await waitForProvider(`the request "${text}" to settle`, () => {
         const found = agents.listQueue(reader.id).deliveries.find((item) => item.text === text);
-        return found?.status === "completed" && idle(reader.id);
+        return found && SETTLED.includes(found.status) && idle(reader.id);
       });
       const messages = () => {
         const page = database.readConversationPage(reader.id, readerThread, { type: "latest" }, 200).messages;
@@ -433,7 +440,40 @@ async function runRelayPlanContinuation(
     };
     const nextSteps: NextStepNotes[] = [];
     if (provider === "acp")
-      for (const kind of ["NOTES", "RESULT", "EMPTY", "LATER"]) nextSteps.push(await readNotesTurns(kind));
+      for (const kind of ["NOTES", "RESULT", "EMPTY", "FAIL", "STOP", "LATER"])
+        nextSteps.push(await readNotesTurns(kind));
+    const readMainChatLinkAnswers = async () => {
+      const reader = await createAgent("Reader CHAT");
+      const answers: (string | null)[] = [];
+      agents.messaging.onActivity((activity) => {
+        if (activity.type === "finished") answers.push(activity.answer);
+      });
+      const { connectionId } = agents.messaging.store.ensureConnection("telegram", "bot-e2e", "OpenBot e2e");
+      const place = {
+        connectionId,
+        agentId: reader.id,
+        platformChannelId: "chat-e2e",
+        threadKey: "chat-e2e",
+        isDirect: true,
+        title: "Relay chat",
+      };
+      const { linkId } = agents.messaging.store.ensureLink(place);
+      database.connection
+        .prepare("UPDATE projection_messaging_threads SET thread_id = ? WHERE link_id = ?")
+        .run(store.list().find((item) => item.id === reader.id)?.threadId ?? "", linkId);
+      await runCauseEffect(
+        agents.messaging.receive({
+          ...place,
+          text: "READ NOTES",
+          sourcePaths: [],
+          origin: { authorId: "author-e2e", authorName: "Author", platformMessageId: "message-1" },
+          idempotencyKey: "messaging:chat-e2e:message-1",
+        }),
+      );
+      await waitForProvider("the chat app to get the result", () => answers.includes("The notes say hello."));
+      return answers;
+    };
+    const chatAppAnswers = provider === "acp" ? await readMainChatLinkAnswers() : [];
     return {
       status: delivery.status,
       prompts: promptCount,
@@ -441,6 +481,7 @@ async function runRelayPlanContinuation(
       unansweredErrors,
       teammateResult,
       nextSteps,
+      chatAppAnswers,
       notes: shown
         .slice(turnStart + 1)
         .filter(
@@ -729,6 +770,8 @@ try {
     ["NOTES", ["The notes say hello."], 4],
     ["RESULT", [...results, "The notes say hello."], 0],
     ["EMPTY", [announced(5)], 4],
+    ["FAIL", [announced(3)], 2],
+    ["STOP", [announced(2)], 1],
     ["LATER", [announced(3), "ANSWER this first", "Done."], 1],
   ] as const) {
     const found = nextSteps.get(kind);
@@ -737,7 +780,7 @@ try {
     assert.deepEqual(rows(found.desktop), rows(shown), `${kind}: the messages of the desktop chat.`);
     assert.deepEqual(rows(found.phone), rows(shown), `${kind}: the messages of the phone chat.`);
     assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages the user did not see.`);
-    assert.ok(kind === "EMPTY" || found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
+    assert.ok(found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
   }
   const announcements = [2, 3, 4, 5].map(announced);
   const kept = nextSteps.get("NOTES");
@@ -750,6 +793,11 @@ try {
     kept?.checked,
     [...announcements, "The notes say hello."],
     "The finish check gets the announcements.",
+  );
+  assert.deepEqual(
+    report.relayPlanContinuation.chatAppAnswers,
+    [...announcements, "The notes say hello."],
+    "A chat app linked to the main chat gets the text of each turn, and no missing answer.",
   );
   for (const note of announcements) assert.ok(kept?.history.includes(note), "The agent can read its announcements.");
 
