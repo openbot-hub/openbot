@@ -104,6 +104,8 @@ export const messages = {
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
   "status.agent.deleteAgentsWithProviderHistory":
     "احذف {agents} مع محادثاتهم وملفاتهم وسجل المزوّد. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد. لا يمكنك التراجع عن ذلك.",
+  "status.agent.skillReplaceEdits": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟ ستفقد تعديلاتك في {files}.",
+  "status.agent.skillRemoveEdits": "هل تريد إزالة المهارة {skill}؟ ستفقد تعديلاتك في {files}.",
   "status.agent.vaultCardFillFrames": "حقول البطاقة موجودة في إطارات من {origins}.",
   "status.agent.linkCardFill":
     "تعبئة بطاقة Link لمرة واحدة {card} في {site}. وافقت على هذا الدفع في Link لصالح {merchant}.",

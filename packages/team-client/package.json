@@ -8,6 +8,7 @@
     "./ed25519": "./src/ed25519.ts",
     "./feedback-approval": "./src/feedback-approval.ts",
     "./approval-tool": "./src/approval-tool.ts",
+    "./skill-edits-approval": "./src/skill-edits-approval.ts",
     "./host-key-handover": "./src/host-key-handover.ts",
     "./remote-directory": "./src/remote-directory.ts",
     "./listed-owner-transfers": "./src/listed-owner-transfers.ts",
