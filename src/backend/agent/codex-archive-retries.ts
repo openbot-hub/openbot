@@ -37,6 +37,7 @@ export class CodexArchiveRetries {
     client: AgentClient,
     threadId: string,
   ) {
+    if (!client.running) return;
     const failure = yield* this.#tryArchive(client, threadId);
     if (failure === null || isMissingProviderSessionError(failure, client.provider))
       return yield* this.forget(threadId);
@@ -91,6 +92,7 @@ export class CodexArchiveRetries {
     const work = yield* Effect.result(client.archiveEndsWork?.(threadId) ?? Effect.succeed(false));
     if (Result.isFailure(work) || work.success) return false;
     if (!(yield* this.#load()).has(threadId)) return true;
+    if (!client.running) return false;
     const failure = yield* this.#tryArchive(client, threadId);
     if (failure === null || isMissingProviderSessionError(failure, client.provider)) return true;
     if (!isCodexThreadInUse(failure)) this.#logFailure(client.provider, failure);

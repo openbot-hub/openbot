@@ -86,6 +86,7 @@ const answer = (message) => {
       loaded.add(params.threadId);
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe":
+      if (control().exitOnRelease === params.threadId) process.exit(1);
       loaded.delete(params.threadId);
       return write({ id: message.id, result: { status: "unsubscribed" } });
     case "thread/unarchive": {
@@ -207,6 +208,7 @@ interface Report {
     archivedAfterTerminal: boolean;
     keptWithSubagent: boolean;
     archivedAfterSubagent: boolean;
+    savedAfterCodexExit: boolean;
     restored: { sameSession: boolean; unarchived: boolean; archivedAgain: boolean };
     restoredAfterRefusedArchive: { sameSession: boolean; archivedAgain: boolean };
     archivedAfterCodexStart: boolean;
@@ -267,6 +269,7 @@ const control = (value: {
   holdTurns?: boolean;
   otherWriter?: boolean;
   subagent?: boolean;
+  exitOnRelease?: string;
 }) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
@@ -439,6 +442,18 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   control({});
   await waitFor("the archive after the subagent ended", () => archives(delegating.thread) === 1);
 
+  const cut = await startThread("Archive while Codex stops.");
+  control({ exitOnRelease: cut.thread });
+  await close(cut);
+  await waitFor("the release that stops Codex", () => count("thread/unsubscribe", cut.thread) === 1);
+  await waitFor("the archive to stay saved", () => pendingArchives().includes(cut.thread));
+  const savedAfterCodexExit = archives(cut.thread) === 0;
+  control({});
+  await waitFor("Codex to be ready after its exit", () => app.agents.getStatus().phase === "ready");
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Work after the exit." }));
+  await waitFor("the archive after the Codex exit", () => archives(cut.thread) === 1);
+  await waitFor("the end of the turn after the exit", () => idle(app, agentId));
+
   const restored = await restore(first);
 
   control({ otherWriter: true });
@@ -484,6 +499,7 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     archivedAfterTerminal: true,
     keptWithSubagent,
     archivedAfterSubagent: true,
+    savedAfterCodexExit,
     restored,
     restoredAfterRefusedArchive,
     archivedAfterCodexStart: true,
@@ -663,6 +679,7 @@ try {
     report.archivedThreads.archivedAfterTerminal &&
     report.archivedThreads.keptWithSubagent &&
     report.archivedThreads.archivedAfterSubagent &&
+    report.archivedThreads.savedAfterCodexExit &&
     report.archivedThreads.restored.sameSession &&
     report.archivedThreads.restored.unarchived &&
     !report.archivedThreads.restored.archivedAgain &&
