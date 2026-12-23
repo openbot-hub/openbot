@@ -17,7 +17,7 @@ import { actionToast } from "../../../action-toast";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps, ConversationThreads } from "../conversation-types";
+import type { ComposerDraft, ConversationProps, ConversationTarget, ConversationThreads } from "../conversation-types";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
 
@@ -34,7 +34,7 @@ export interface ThreadImport {
 export interface ThreadComposerActionsDeps {
   props: ConversationProps;
   imports: Map<string, ThreadImport>;
-  viewIsMounted: () => boolean;
+  sendingDrafts: Set<string>;
   threadDrafts: () => Drafts;
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   pastePreviews: () => readonly PastePreview[];
@@ -45,8 +45,7 @@ export interface ThreadComposerActionsDeps {
 }
 
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
-  const { imports } = deps;
-  const sendingDrafts = new Set<string>();
+  const { imports, sendingDrafts } = deps;
 
   function trackImport(requestId: string, key: string): void {
     let end = () => {};
@@ -71,9 +70,16 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     }
   }
 
-  async function uploadsReady(key: string | undefined): Promise<boolean> {
-    await importsEnded(key);
-    return deps.viewIsMounted() && (key === undefined || !deps.uploadFailed?.(key));
+  async function afterUploads(key: string | undefined, run: () => Promise<boolean>): Promise<boolean> {
+    if (!key) return run();
+    if (sendingDrafts.has(key)) return false;
+    sendingDrafts.add(key);
+    try {
+      await importsEnded(key);
+      return !deps.uploadFailed?.(key) && (await run());
+    } finally {
+      sendingDrafts.delete(key);
+    }
   }
 
   function openDraftKey(): string | undefined {
@@ -254,23 +260,16 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     typed: string,
     key = openDraftKey(),
   ): Promise<boolean> {
-    if (!key) return sendDraft(threads, typed, key);
-    if (sendingDrafts.has(key)) return false;
-    sendingDrafts.add(key);
-    try {
-      return await sendDraft(threads, typed, key);
-    } finally {
-      sendingDrafts.delete(key);
-    }
+    const target = currentConversationTarget(deps.props);
+    return afterUploads(key, () => sendDraft(threads, typed, key, target));
   }
 
   async function sendDraft(
     threads: Pick<ConversationThreads, "onSend">,
     typed: string,
     key: string | undefined,
+    target: ConversationTarget | undefined,
   ): Promise<boolean> {
-    const target = currentConversationTarget(deps.props);
-    if (!(await uploadsReady(key))) return false;
     const images = key ? rowImages(key) : [];
     const typedText = key ? draft(key).text.trim() : typed;
     const text = typedText || images.map((image) => serializeAttachmentReference(image.name, image.id)).join(" ");
@@ -335,7 +334,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     pasteFiles,
     claimImport,
     releaseImport,
-    uploadsReady,
+    afterUploads,
     setText,
     setReply,
     send,

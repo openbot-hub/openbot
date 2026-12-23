@@ -181,7 +181,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     const key = draftKey();
     if (!key) return Promise.resolve(false);
     return threadQueue.editOf(side.task.id)
-      ? threadComposer.uploadsReady(key).then((ready) => ready && threadQueue.save(key))
+      ? threadComposer.afterUploads(key, () => threadQueue.save(key))
       : threadComposer.send(side, text, key);
   }
   const waitsForAnswer = () => {

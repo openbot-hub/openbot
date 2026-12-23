@@ -13,7 +13,6 @@ import {
   type AttachmentImportEvent,
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
-  type DraftAttachment,
   isCustomProviderHarness,
   type McpSignInRelayPage,
   type RetryTurnInput,
@@ -1306,7 +1305,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const threadComposer = createThreadComposerActions({
     props,
     imports: resources.threadImports,
-    viewIsMounted,
+    sendingDrafts: resources.sendingThreadDrafts,
     threadDrafts: controller.threadDrafts,
     setThreadDrafts: controller.setThreadDrafts,
     pastePreviews,
@@ -1372,7 +1371,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const destination = besideId === null ? threads : threads.side.thread(besideId);
         if (!destination || (besideId === null && threadComposer.openDraftKey() !== key)) return;
         if (threadQueue.editsDraft(key)) {
-          if (await threadComposer.uploadsReady(key)) await threadQueue.save(key);
+          await threadComposer.afterUploads(key, () => threadQueue.save(key));
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
@@ -2147,13 +2146,35 @@ export function createConversationViewScope(props: ConversationProps) {
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
     const { agent: importAgent } = conversationRuntime(props);
+    const importView = {};
+    const settleThreadImport = (event: Extract<AttachmentImportEvent, { type: "completed" | "error" }>): boolean => {
+      const key = threadComposer.releaseImport(event.requestId);
+      if (key === undefined) return false;
+      if (event.type === "completed") {
+        attachmentUploads.remove(event.requestId);
+        if (event.attachments.length > 0) importSounds.finished(event.requestId, "success");
+        else importSounds.cancel(event.requestId);
+        threadComposer.addFiles(key, event.serverId, event.attachments);
+        return true;
+      }
+      const { t, errorMessage } = currentText();
+      const message = errorMessage(event.message, t("composer.upload.failed"));
+      if (attachmentUploads.has(event.requestId)) {
+        importSounds.finished(event.requestId, "error");
+        attachmentUploads.fail(event.requestId, message);
+      } else {
+        importSounds.cancel(event.requestId);
+        importAgent.discardAttachmentImport?.(event.requestId);
+        actionToast.error(message);
+      }
+      return true;
+    };
     const settleImport = (event: AttachmentImportEvent) => {
       if (event.type === "progress") {
         attachmentUploads.progress(event.requestId, event.sent);
         return;
       }
       const retried = event.type === "started" ? attachmentUploads.get(event.requestId) : undefined;
-      const threadKey = event.type === "started" ? undefined : threadComposer.releaseImport(event.requestId);
       if (event.type === "started") {
         const threadRetry = retried && retried.draftKey !== composerDraftKey(retried.target) ? retried : undefined;
         if (threadRetry || (!retried && threadComposer.openDraftKey() !== undefined)) {
@@ -2177,24 +2198,8 @@ export function createConversationViewScope(props: ConversationProps) {
         }
         syncAttachmentImports();
         setScopedComposerError(null);
-      } else if (threadKey !== undefined) {
-        if (event.type === "error") {
-          const { t, errorMessage } = currentText();
-          const message = errorMessage(event.message, t("composer.upload.failed"));
-          if (attachmentUploads.has(event.requestId)) {
-            importSounds.finished(event.requestId, "error");
-            attachmentUploads.fail(event.requestId, message);
-          } else {
-            importSounds.cancel(event.requestId);
-            conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
-            actionToast.error(message);
-          }
-        } else {
-          attachmentUploads.remove(event.requestId);
-          if (event.attachments.length > 0) importSounds.finished(event.requestId, "success");
-          else importSounds.cancel(event.requestId);
-          threadComposer.addFiles(threadKey, event.serverId, event.attachments);
-        }
+      } else if (settleThreadImport(event)) {
+        return;
       } else if (event.type === "error") {
         const target = attachmentImports.get(event.requestId);
         attachmentImports.delete(event.requestId);
@@ -2232,19 +2237,9 @@ export function createConversationViewScope(props: ConversationProps) {
       }
     };
     const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
-    const heldFiles = new Map<string, { serverId: string; attachments: DraftAttachment[] }>();
-    for (const event of resources.threadImportHold.take()) {
-      if (event.type === "error") {
-        settleImport(event);
-        continue;
-      }
-      attachmentUploads.remove(event.requestId);
-      const key = threadComposer.releaseImport(event.requestId);
-      if (key === undefined) continue;
-      const attachments = [...(heldFiles.get(key)?.attachments ?? []), ...event.attachments];
-      heldFiles.set(key, { serverId: event.serverId, attachments });
-    }
-    for (const [key, { serverId, attachments }] of heldFiles) threadComposer.addFiles(key, serverId, attachments);
+    resources.stopThreadImports?.();
+    resources.stopThreadImports = undefined;
+    resources.threadImportView = importView;
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
       setOpenReactionMessageId(null);
@@ -2307,7 +2302,10 @@ export function createConversationViewScope(props: ConversationProps) {
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
-      resources.threadImportHold.start((listener) => importAgent.onAttachmentImport(listener));
+      if (resources.threadImportView === importView && resources.threadImports.size > 0)
+        resources.stopThreadImports = importAgent.onAttachmentImport((event) => {
+          if (event.type === "completed" || event.type === "error") settleThreadImport(event);
+        });
       importSounds.dispose();
       window.removeEventListener("pointerdown", closeMessageMenus);
       readerInput?.removeEventListener("wheel", readerWheel);
