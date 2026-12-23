@@ -349,9 +349,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return { identity, messageId };
   });
   const unreadBoundaryMessageId = createMemo(() => {
-    const unreadMessageId = visitUnread().messageId;
-    if (!unreadMessageId) return unreadMessageId;
-    const firstUnreadMessageId = placedPages().replyByPage.get(unreadMessageId) ?? unreadMessageId;
+    const firstUnreadMessageId = visitUnread().messageId;
+    if (!firstUnreadMessageId) return firstUnreadMessageId;
     const start = deps.props.messages.findIndex((message) => message.id === firstUnreadMessageId);
     if (start < 0) return firstUnreadMessageId;
     const rows = listedMessages();
