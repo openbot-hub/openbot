@@ -1270,6 +1270,14 @@ export class ProviderRuntime implements ProviderPort {
     return yield* this.#refreshModelCatalog().pipe(Effect.tap(() => Effect.sync(() => this.#setStatus({}))));
   }).bind(this);
 
+  readonly listModelsBeforeFirstRefresh = Effect.fn("ProviderRuntime.listModelsBeforeFirstRefresh")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.listModels().some((model) => model.provider === provider)) return;
+    if (yield* this.#modelCatalog.relist(provider, { quiet: true })) this.#setStatus({});
+  }).bind(this);
+
   createProfileClient(provider: AgentProvider, accountId?: string): AgentClient {
     return this.#sideClient(provider, accountId, "profile");
   }

@@ -1667,6 +1667,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
                 { role: "inbox", count: 8, tools: ["Gmail"] },
               ],
     }),
+    generateSetupAgents: async () => null,
     saveSetup: async ({ preferredProvider, preferredModel }) => {
       setupState = { completed: true, preferredProvider, preferredModel };
       return clone(setupState);

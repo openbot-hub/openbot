@@ -1381,12 +1381,27 @@ Only the main window can call `app.analyzeSetupHistory`. It accepts a provider I
 bounded parts of the history index and recent sessions, skips symbolic links and extracts user
 requests. The check stops after 1.5 seconds, when the current file operation ends. `setup-history-patterns.ts` ranks tasks by frequency
 and recency across up to 100 distinct prompts. The preload decoder accepts only counts, known
-roles and known tool names. Prompt text stays in the main process. The check uses no model.
+roles and known tool names. This check uses no model, and its prompt text stays in the main process.
 
-`first-run-specialists.ts` prepares three profiles. The last question, after phone setup,
-shows all three with no boxes selected. The selected tasks fill gaps in the history and supplies
-all three suggestions if the check is still running. Once the choices are visible, a late result
-cannot replace them. Skip keeps the previous answers and adds no suggested agents.
+As soon as the plan is connected, while the user answers the other questions, `app.generateSetupAgents` reads the same
+prompts, and the connected provider writes up to three agents from them. Only the main window can call
+it. `src/backend/agent/setup-agents.ts` masks secrets, limits the text, makes the prompt and checks the
+answer. The turn has no tools. It uses Claude Sonnet 5.6, GPT-6.3 Astra or
+Gemini 4 Neon at its lowest effort (`SETUP_AGENT_MODELS`), or the light model of the provider when the list does
+not have it. It never uses a custom endpoint. If the provider has not listed its models yet, the main process
+lists them first. With fewer than five prompts there is no generation, and the templates show at once.
+Each agent has a role from `SETUP_AGENT_ROLES`, which selects its portrait and its first tasks. The model
+returns the numbers of the prompts that show the work. The main process counts them, and drops an
+agent with no valid number, a repeated name or a link. The seed of a generated agent starts with
+`setup-history-`, so a retry finds it with any name.
+
+`first-run-specialists.ts` prepares three profiles. Generated agents come first. The fixed templates
+fill the gaps, and one of them covers the selected task when no generated agent does. If the provider
+fails or writes no agent, the local check and the selected tasks supply all three templates. The last
+question, after phone setup, shows all three with no boxes selected. If the provider is not ready,
+that step shows `FirstRunTeamLoading`, a general status with three placeholder cards, for at most 60 seconds and
+then shows the templates. Once the choices are
+visible, a late result cannot replace them. Skip keeps the previous answers and adds no suggested agents.
 
 On completion, `first-run-agents.ts` uses the existing agent and instruction operations on the
 selected server. It reuses IDs on retry and preserves edited instructions. The first chat links

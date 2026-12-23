@@ -694,6 +694,95 @@ try {
     },
   );
 
+  await run("Write agents from the history of the connected plan", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const calls: string[] = [];
+      const wait = Promise.withResolvers<void>();
+      window.openbot.generateSetupAgents = async (provider) => {
+        calls.push(provider);
+        await wait.promise;
+        return {
+          requests: 20,
+          agents: [
+            {
+              role: "test",
+              name: "Tessa",
+              job: "Login test repair",
+              intro: "I keep your login tests stable.",
+              instruction: "Reproduce each failed login test before a change.",
+              count: 7,
+            },
+            {
+              role: "test",
+              name: "Bruno",
+              job: "Load tests",
+              intro: "I measure your API under load.",
+              instruction: "Compare each load test with the last result.",
+              count: 4,
+            },
+          ],
+        };
+      };
+      return { calls, release: () => wait.resolve() };
+    });
+    const calls = () => generation.evaluate((item) => [...item.calls]);
+    await choice(page, "Claude").waitFor();
+    assert.deepEqual(await calls(), []);
+    await subscription(page);
+    assert.deepEqual(await calls(), ["claude"]);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    const preparing = page
+      .locator(".setup-next")
+      .getByRole("status")
+      .filter({ hasText: t("onboarding.history.preparing") });
+    await preparing.waitFor();
+    assert.equal(await suggestedAgents(page).count(), 0);
+    await page.screenshot({ path: resolve(out, "generating-agents.png") });
+    await generation.evaluate((item) => item.release());
+    const ideas = await uncheckedSuggestions(page);
+    assert.equal(await preparing.count(), 0);
+    await ideas.getByRole("checkbox", { name: /Relay/ }).waitFor();
+    const evidence = { provider: "Claude Code", matches: "7", total: "20" };
+    assert.equal(await ideas.getByTitle(t("onboarding.history.evidence", evidence)).count(), 1);
+    await page.screenshot({ path: resolve(out, "generated-agents.png") });
+    await ideas.getByRole("checkbox", { name: /Tessa/ }).check();
+    assert.equal(await ideas.getByRole("checkbox", { checked: true }).count(), 1);
+    await ideas.getByRole("checkbox", { name: /Bruno/ }).check();
+    await open(page);
+    await checkChat(page, t("onboarding.chat.goals.customers.label"));
+    const agents = (await roster(page)).filter((agent) => agent.name !== "OpenBot");
+    assert.deepEqual(agents.map((agent) => agent.name).toSorted(), ["Bruno", "Tessa"]);
+    assert.equal(new Set(Object.values(await specialistShapes(page))).size, 2);
+    const tessa = agents.find((agent) => agent.name === "Tessa");
+    assert.ok(tessa);
+    const file = await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), tessa.id);
+    assert.ok(file.text.includes("Reproduce each failed login test before a change."));
+    assert.deepEqual(await calls(), ["claude"]);
+  });
+
+  await run("Wait one minute for the agents and then show the fixed ones", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const wait = Promise.withResolvers<null>();
+      window.openbot.generateSetupAgents = () => wait.promise;
+      return { release: () => wait.resolve(null) };
+    });
+    await page.clock.install();
+    await subscription(page);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    const preparing = page.getByRole("status").filter({ hasText: t("onboarding.history.preparing") });
+    await preparing.waitFor();
+    await page.clock.fastForward(50_000);
+    assert.equal(await preparing.count(), 1);
+    assert.equal(await suggestedAgents(page).count(), 0);
+    await page.clock.fastForward(11_000);
+    const ideas = await uncheckedSuggestions(page);
+    assert.equal(await preparing.count(), 0);
+    assert.equal(await ideas.getByRole("checkbox").count(), 3);
+    await generation.evaluate((item) => item.release());
+  });
+
   await run("Use the goal and a related Python agent when Codex has one common task", "new-workspace", async (page) => {
     await page.evaluate(() => {
       window.openbot.analyzeSetupHistory = async () => ({
@@ -1285,6 +1374,14 @@ try {
 
   await run("Show the connect card for a typed plan and fall back to a free model", "new-workspace", async (page) => {
     const calls = await observeHistory(page);
+    const generations = await page.evaluateHandle(() => {
+      const providers: string[] = [];
+      window.openbot.generateSetupAgents = async (provider) => {
+        providers.push(provider);
+        return null;
+      };
+      return providers;
+    });
     const planAnswer = customAnswer(page, t("onboarding.chat.plan"));
     const gemini = async () => {
       await planAnswer.fill("I pay for Gemini Pro");
@@ -1306,8 +1403,10 @@ try {
     await page.getByRole("radio", { name: /ChatGPT/ }).waitFor();
     assert.equal(await page.getByRole("radio", { checked: true }).count(), 0);
     assert.deepEqual(await calls.jsonValue(), []);
+    assert.deepEqual(await generations.jsonValue(), []);
     await page.getByRole("radio", { name: /ChatGPT/ }).click();
     await page.getByText(t("onboarding.chat.connected", { provider: "ChatGPT" }), { exact: true }).waitFor();
+    assert.deepEqual(await generations.jsonValue(), ["codex"]);
     await button(page, t("common.back")).click();
     await gemini();
     await button(page, t("onboarding.choice.startFreeInstead")).click();

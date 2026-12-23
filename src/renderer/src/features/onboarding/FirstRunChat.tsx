@@ -44,6 +44,7 @@ import { createFirstRunPhone, FirstRunPhone } from "./FirstRunPhone";
 import { FirstRunProgress } from "./FirstRunProgress";
 import { FirstRunScene } from "./FirstRunScene";
 import { createFirstRunSuggestions } from "./FirstRunSuggestions";
+import { FirstRunTeamLoading } from "./FirstRunTeamLoading";
 import { GUIDE_NAME } from "./first-run-agents";
 import {
   type FirstRunAnswers,
@@ -198,11 +199,14 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (props.plan && planChoice() === "free") return null;
     return connected() || state.step === "work" || previous === undefined ? (props.historyProvider ?? null) : previous;
   });
+  const planSettled = () => !props.plan || (state.step !== "plan" && state.step !== "connect");
   const suggestions = createFirstRunSuggestions(
     historyProvider,
     focuses,
     () => state.step === "agents" && !state.typing && !props.hidden,
+    planSettled,
   );
+  const preparingAgents = () => state.step === "agents" && suggestions.preparing();
   const [answerPending, setAnswerPending] = createSignal(false);
   const phone = createFirstRunPhone(() => props.mobileConnect, finishPhone);
   const skipDisabled = () => props.busy || answerPending();
@@ -210,7 +214,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const questions = () => {
     const current = state.step;
     if (props.hidden || state.detail || current === "name" || current === "connect") return;
-    if (current === "agents") return suggestions.questions();
+    if (current === "agents") return preparingAgents() ? undefined : suggestions.questions();
     if (current === "work") return workQuestion();
     return interview()[current];
   };
@@ -431,7 +435,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
   createEffect(
     () => ({
       step: state.step,
-      waiting: state.typing,
+      waiting: state.typing || preparingAgents(),
       introducing: state.step === firstStep() && !state.typing && !state.detail && !props.error,
       detail: state.detail,
       phone: phoneSetup(),
@@ -593,7 +597,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
           step={state.step}
           name={name()}
           focus={focuses()[0]}
-          crew={suggestions.crew()}
+          crew={preparingAgents() ? [] : suggestions.crew()}
           joined={suggestions.joined}
         />
       </div>
@@ -737,6 +741,9 @@ export function FirstRunChat(props: FirstRunChatProps) {
                     }}
                   />
                 )}
+              </Show>
+              <Show when={preparingAgents()}>
+                <FirstRunTeamLoading />
               </Show>
               <Show when={state.step === "agents" && suggestions.failed()}>
                 <div class="setup-actions">
