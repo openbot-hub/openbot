@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "59c6a507427f5a7b22fc220939183cf48c9bcc466125c7ca3a38b7883e3eafbc",
+  catalogSha256: "0524bf26edd1fe87a0bb2a9451632b7d2332ac2fdbc440142598f0d73932eea5",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -805,6 +805,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "24a981d12b27a27cb90993dd5f8b39c6d29c0fa4679aeb622d34d1ea8a7f765f",
+    },
+    {
+      slug: "foliyo",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "65aa2375f81f5f58a4e3a63250cb4f093677c3529c877ba11cb40e14cdaf89d1",
     },
     {
       slug: "freee",
@@ -6454,6 +6460,44 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.folk.app",
     privacyPolicyUrl: "https://www.folk.app/privacy-policy",
     termsUrl: "https://www.folk.app/terms-of-use",
+    skills: [],
+  },
+  foliyo: {
+    slug: "foliyo",
+    name: "Foliyo",
+    tagline: "Branded client pages from AI work",
+    description:
+      "Foliyo publishes the reports, proposals and presentations you made with AI as a clean web page in your client's brand. Agents can create a page, protect it with a PIN, update it later at the same link, find earlier pages and check whether a sent link was opened. Each user signs in to their own Foliyo account through the browser. Publishing asks for confirmation first, and notification email is only sent when the user asks for it.",
+    category: "documents",
+    creatorName: "Foliyo",
+    iconUrl: "https://foliyo.io/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-proposal",
+        text: "Create a Foliyo for this client proposal. Use the client's website as the design reference.",
+      },
+      { id: "prompt-update", text: "Update that Foliyo with the revised timeline." },
+      { id: "prompt-read", text: "Which of my Foliyos have been read?" },
+    ],
+    apps: [
+      {
+        id: "app-foliyo-mcp",
+        name: "Foliyo",
+        description:
+          "Create, brand, publish, update, find and report on Foliyo client pages, over Foliyo's hosted MCP server with browser sign-in.",
+        iconUrl: "https://foliyo.io/apple-touch-icon.png",
+        server: {
+          name: "foliyo",
+          transport: "http",
+          url: "https://foliyo.io/mcp",
+          auth: [{ id: "foliyo-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://foliyo.io",
+    privacyPolicyUrl: "https://foliyo.io/privacy",
+    termsUrl: "https://foliyo.io/terms",
     skills: [],
   },
   freee: {

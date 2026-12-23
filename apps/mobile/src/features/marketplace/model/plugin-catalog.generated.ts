@@ -4584,6 +4584,42 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "foliyo",
+    name: "Foliyo",
+    tagline: "Branded client pages from AI work",
+    description:
+      "Foliyo publishes the reports, proposals and presentations you made with AI as a clean web page in your client's brand. Agents can create a page, protect it with a PIN, update it later at the same link, find earlier pages and check whether a sent link was opened. Each user signs in to their own Foliyo account through the browser. Publishing asks for confirmation first, and notification email is only sent when the user asks for it.",
+    category: "documents",
+    creatorName: "Foliyo",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-proposal",
+        text: "Create a Foliyo for this client proposal. Use the client's website as the design reference.",
+      },
+      { id: "prompt-update", text: "Update that Foliyo with the revised timeline." },
+      { id: "prompt-read", text: "Which of my Foliyos have been read?" },
+    ],
+    websiteUrl: "https://foliyo.io",
+    privacyPolicyUrl: "https://foliyo.io/privacy",
+    termsUrl: "https://foliyo.io/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-foliyo-mcp",
+        name: "Foliyo",
+        description:
+          "Create, brand, publish, update, find and report on Foliyo client pages, over Foliyo's hosted MCP server with browser sign-in.",
+        server: {
+          name: "foliyo",
+          transport: "http",
+          url: "https://foliyo.io/mcp",
+          auth: [{ id: "foliyo-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "freee",
     name: "freee",
     tagline: "Accounting, HR, and invoices",

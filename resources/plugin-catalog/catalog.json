@@ -789,6 +789,12 @@
       "detailSha256": "24a981d12b27a27cb90993dd5f8b39c6d29c0fa4679aeb622d34d1ea8a7f765f"
     },
     {
+      "slug": "foliyo",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "65aa2375f81f5f58a4e3a63250cb4f093677c3529c877ba11cb40e14cdaf89d1"
+    },
+    {
       "slug": "freee",
       "version": "1.0.0",
       "featured": false,

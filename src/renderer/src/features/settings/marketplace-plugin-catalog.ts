@@ -5578,6 +5578,50 @@ const FOLK: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/folk",
 };
 
+const FOLIYO: MarketplacePluginDetail = {
+  id: "plugin-foliyo",
+  slug: "foliyo",
+  name: "Foliyo",
+  tagline: "Branded client pages from AI work",
+  description:
+    "Foliyo publishes the reports, proposals and presentations you made with AI as a clean web page in your client's brand. Agents can create a page, protect it with a PIN, update it later at the same link, find earlier pages and check whether a sent link was opened. Each user signs in to their own Foliyo account through the browser. Publishing asks for confirmation first, and notification email is only sent when the user asks for it.",
+  category: "documents",
+  creatorName: "Foliyo",
+  iconUrl: "https://foliyo.io/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-proposal",
+      text: "Create a Foliyo for this client proposal. Use the client's website as the design reference.",
+    },
+    { id: "prompt-update", text: "Update that Foliyo with the revised timeline." },
+    { id: "prompt-read", text: "Which of my Foliyos have been read?" },
+  ],
+  apps: [
+    {
+      id: "app-foliyo-mcp",
+      name: "Foliyo",
+      description:
+        "Create, brand, publish, update, find and report on Foliyo client pages, over Foliyo's hosted MCP server with browser sign-in.",
+      iconUrl: "https://foliyo.io/apple-touch-icon.png",
+      server: {
+        name: "foliyo",
+        transport: "http",
+        url: "https://foliyo.io/mcp",
+        auth: [{ id: "foliyo-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://foliyo.io",
+  privacyPolicyUrl: "https://foliyo.io/privacy",
+  termsUrl: "https://foliyo.io/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/foliyo",
+};
+
 const FREEE: MarketplacePluginDetail = {
   id: "plugin-freee",
   slug: "freee",
@@ -11321,6 +11365,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   FIREFLIES,
   FLOOT,
   FOLK,
+  FOLIYO,
   FREEE,
   FUTU,
   GITBOOK,
