@@ -485,7 +485,9 @@ export class BootRecovery {
         taskId: null,
         deliveryIds,
         plan: messages.find((message) => message.id === `${ownChat.turnId}:plan`)?.plan ?? null,
-        earlierPlan: earlierPlanOf(messages, ownChat.turnId),
+        earlierPlan: earlierPlanOf(messages, ownChat.turnId, (planTurnId) =>
+          this.#mailbox.planWaitedForUser(ownChat.agent.id, planTurnId),
+        ),
       });
     });
     const { terminal, reason } =

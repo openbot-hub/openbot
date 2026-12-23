@@ -1901,6 +1901,9 @@ show the wait. The answer never stops a plan against a "continue" verdict.
 The same check runs before the line "The agent stopped with open steps in its plan" shows, after a continuation
 with no progress and at the continuation limit. When the agent needs the user, the chat shows no line. Each other
 verdict, or no verdict, shows the line and starts no turn.
+Without the stop line, the chat does not show that the plan stopped. Thus the stored request gets the mark
+`planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line: after the user's reply,
+the open steps of that plan can continue again, also after a restart.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the

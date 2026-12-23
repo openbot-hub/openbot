@@ -404,12 +404,17 @@ export function usedToolsInRecentRequests(messages: readonly ConversationMessage
   return false;
 }
 
-export function earlierPlanOf(messages: readonly ConversationMessage[], turnId: string): ConversationPlan | null {
+export function earlierPlanOf(
+  messages: readonly ConversationMessage[],
+  turnId: string,
+  waitedForUser: (planTurnId: string) => boolean,
+): ConversationPlan | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message === undefined || message.turnId === turnId) continue;
     if (isPlanStoppedNotice(message)) return null;
-    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE) return message.plan ?? null;
+    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE)
+      return message.turnId !== undefined && waitedForUser(message.turnId) ? null : (message.plan ?? null);
   }
   return null;
 }
@@ -498,8 +503,8 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     };
-    const stopUnlessUserMustAct = (): typeof STOPPED | FinishCheckPending => {
-      if (input.checkPlan !== true) return STOPPED;
+    const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
+      const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
       this.#keep(key, {
         deliveryIds: new Set(input.deliveryIds),
         count,
@@ -515,12 +520,12 @@ export class PlanContinuation {
         earlierSteps,
         evidence,
         origin: input.origin,
-        replaces: "plan",
-        elseStops: true,
+        ...step,
         ...briefed,
       });
-      return { kind: "check", continuations: count, earlierGaps, replaces: "plan", elseStops: true };
+      return { kind: "check", continuations: count, earlierGaps, ...step };
     };
+    const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);
     if (
       chained &&
@@ -565,27 +570,7 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
-    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) {
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: this.#shown(count, idleTurns),
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        failureContinued: chained ? previous.failureContinued : false,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        replaces: kind,
-        ...briefed,
-      });
-      return { kind: "check", continuations: count, earlierGaps, replaces: kind };
-    }
+    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) return checkBefore(kind);
     const shown = this.#shown(count, kind === "plan" ? 0 : idleTurns);
     this.#keep(key, {
       deliveryIds: new Set(input.deliveryIds),

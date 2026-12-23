@@ -598,11 +598,13 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
-type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" };
+type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" | "waitsForUser" };
 
 const CHECK_ENDS: FinishCheckOutcome = { kind: "ends" };
 
 const NO_VERDICT: FinishCheckOutcome = { kind: "noVerdict" };
+
+const WAITS_FOR_USER: FinishCheckOutcome = { kind: "waitsForUser" };
 
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
@@ -1659,7 +1661,7 @@ export class TurnLifecycle {
             turnId,
             verdict: result.verdict,
           });
-          return CHECK_ENDS;
+          return WAITS_FOR_USER;
         }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
@@ -1780,6 +1782,18 @@ export class TurnLifecycle {
     sortConversationMessages(snapshot.messages);
     snapshot.activeTurnId = live.activeTurnId === turnId ? null : live.activeTurnId;
     this.#conversation.emitConversation(snapshot);
+  }
+
+  #rememberPlanWait(agentId: string, deliveries: readonly DeliveryContext[]): Effect.Effect<void> {
+    return this.#mailbox
+      .savePlanWait(deliveries.map(({ delivery }) => delivery.id))
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("OpenBot could not save that a plan waits for the user.", { agentId, error: failure.cause }),
+          ),
+        ),
+      );
   }
 
   #continuationAfterCheck(agentId: string, taskId: string | null, checked: FinishCheckOutcome) {
@@ -4584,7 +4598,9 @@ export class TurnLifecycle {
                 snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
                 planMark,
               ),
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId),
+              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+                this.#mailbox.planWaitedForUser(agentId, planTurnId),
+              ),
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
             })
           : null;
@@ -5009,7 +5025,9 @@ export class TurnLifecycle {
               taskId: laneTaskId,
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId),
+              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+                this.#mailbox.planWaitedForUser(agentId, planTurnId),
+              ),
               answer: judgedAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
@@ -5070,6 +5088,7 @@ export class TurnLifecycle {
               proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
             )
           : NO_VERDICT;
+      if (checked.kind === "waitsForUser") yield* this.#rememberPlanWait(agentId, deliveries);
       const considered =
         proposed?.kind !== "check" ? proposed : this.#continuationAfterCheck(agentId, laneTaskId, checked);
       const continuation =

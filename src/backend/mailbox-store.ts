@@ -233,6 +233,7 @@ interface StoredDelivery extends UsageLimitState {
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
   waitReminders?: string[];
+  planWaits?: true;
 }
 
 export interface FailedTurnEvidence {
@@ -1435,6 +1436,10 @@ export class MailboxStore {
 
   inMessagingLane(agentId: string, linkId: string): boolean {
     return this.#usesMessagingLane(agentId, linkId);
+  }
+
+  planWaitedForUser(agentId: string, turnId: string): boolean {
+    return this.#deliveriesOfTurn(agentId, turnId).some((delivery) => delivery.planWaits === true);
   }
 
   turnEnded(deliveryId: string): boolean {
@@ -4520,6 +4525,23 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  savePlanWait = Effect.fn("MailboxStore.savePlanWait")(function* (
+    this: MailboxStore,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      const deliveries = deliveryIds.flatMap((id) => this.#deliveryById(id) ?? []);
+      if (deliveries.length === 0) return;
+      for (const delivery of deliveries) {
+        delivery.planWaits = true;
+        this.#changes.deliveryIds.add(delivery.id);
+      }
+      this.#persist("delivery.updated");
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
   requeueAfterRestart = Effect.fn("MailboxStore.requeueAfterRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -5177,6 +5199,7 @@ export class MailboxStore {
       planContinuation: _planContinuation,
       turnStarts: _turnStarts,
       waitReminders: _waitReminders,
+      planWaits: _planWaits,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -5920,6 +5943,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
+    (value.planWaits === undefined || value.planWaits === true) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&
