@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Gebruik",
   "settings.externalLinks.fallback.title": "Kan {name} niet openen",
   "settings.externalLinks.fallback.description": "De link is in de standaardbrowser geopend.",
+  "settings.linkSource.title": "Sites laten weten dat je van OpenBot komt",
+  "settings.linkSource.description": "Voegt utm_source=openbot toe aan weblinks die je vanuit een chat opent.",
   "settings.sendShortcut.title": "Sneltoets voor verzenden",
   "settings.sendShortcut.description": "Kies de toetsen die een bericht verzenden op dit apparaat en in deze browser.",
   "settings.chatOrder.description":

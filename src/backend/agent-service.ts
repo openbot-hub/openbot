@@ -2234,7 +2234,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               : model;
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
-          let providerError: { causeCode: CauseCode; message: string } | null = null;
+          let providerError: RoutingFailure | null = null;
           let certificateFailure = false;
           const observe = (notification: AppServerNotification) => {
             const params = notification.params;
@@ -2276,7 +2276,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     false,
                     failure instanceof GenerationUsageLimitError && failure.creditsRefused,
                   );
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
+                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 if (
                   !background &&
                   selected === lead &&
@@ -2324,7 +2324,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 return Effect.void;
               }),
               Effect.mapError((failure) => {
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
+                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 const ended =
                   failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
                 const exited = ended?.message === sourceText("error.agent.profileDisconnected");
@@ -2336,7 +2336,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     ? null
                     : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
                       (exited ? channelLeadFailureText("provider_exited") : null));
-                return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
+                const replaced =
+                  exited ||
+                  ended?.message === sourceText("error.agent.profileFailed") ||
+                  routingStartTimeout(ended) !== null;
+                return shown && ended && replaced
                   ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
                   : failure;
               }),
@@ -3216,6 +3220,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deleteAgent: (agentId) => this.#deleteAgentAndPlaces(agentId).pipe(toToolOperationFailed),
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
+        computerUseArrival: (agentId, threadId, externalThreadId) =>
+          this.#threads.computerUseAwaitsRefresh(agentId, threadId, externalThreadId)
+            ? this.#threads
+                .runtimeRefreshWaitsForBackground(agentId, threadId)
+                .pipe(Effect.map((waits) => (waits ? "after-background-work" : "next-turn")))
+            : Effect.succeed(null),
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         redactMcp: (text) => this.#mcp.redact(text),
         redactMcpForAgent: (text) => this.#mcp.redactForAgent(text),
@@ -11258,6 +11268,19 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
+
+interface RoutingFailure {
+  causeCode: CauseCode;
+  message: string;
+}
+
+const ROUTING_START_METHODS = ["initialize", "config/read", "thread/start"] as const;
+
+function routingStartTimeout(error: unknown): RoutingFailure | null {
+  for (const method of ROUTING_START_METHODS)
+    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message };
+  return null;
+}
 
 function routingCertificateFailure(error: DynamicRecord | null, message?: string): boolean {
   return [message, getString(error, "message"), getString(error, "additionalDetails")].some(

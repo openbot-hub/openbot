@@ -11,6 +11,7 @@ import {
   type ChannelMessage,
   type ChannelTask,
   isChannelHandoff,
+  parseChannelCommand,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
@@ -42,6 +43,11 @@ interface Report {
     ninthAccepted: boolean | null;
     rootState: string;
     rootError: string | null;
+    refusedLimits: number[];
+    raisedLimit: number | null;
+    acceptedAfterRaise: number;
+    refusedAfterRaise: boolean;
+    countAfterRaise: number;
   } | null;
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
@@ -476,9 +482,7 @@ try {
     });
   };
   const sourceMessageId = guarded.root.requestMessageId;
-  let acceptedHandoffs = 0;
-  let ninthAccepted: unknown = null;
-  for (let attempt = 0; attempt <= CHANNEL_ASSIGNMENT_LIMIT; attempt++) {
+  const handOff = async (attempt: number): Promise<boolean> => {
     runLead();
     const answer = await runCauseEffect(
       service.tool(guarded.channelId, lead.id, turnId, randomUUID(), "channel_assign", {
@@ -488,7 +492,12 @@ try {
         sourceMessageIds: [sourceMessageId],
       }),
     );
-    const accepted = typeof answer === "object" && answer !== null && "accepted" in answer ? answer.accepted : null;
+    return typeof answer === "object" && answer !== null && "accepted" in answer && answer.accepted === true;
+  };
+  let acceptedHandoffs = 0;
+  let ninthAccepted: boolean | null = null;
+  for (let attempt = 0; attempt <= CHANNEL_ASSIGNMENT_LIMIT; attempt++) {
+    const accepted = await handOff(attempt);
     if (attempt < CHANNEL_ASSIGNMENT_LIMIT) {
       assert.equal(accepted, true, `Handoff ${attempt + 1} was refused.`);
       acceptedHandoffs += 1;
@@ -502,9 +511,14 @@ try {
     acceptedHandoffs,
     shownHandoffs: handoffs.length,
     handoffsWithQuote: handoffs.filter(({ message }) => message.replyToMessageId).length,
-    ninthAccepted: typeof ninthAccepted === "boolean" ? ninthAccepted : null,
+    ninthAccepted,
     rootState: guardedRoot.state,
     rootError: guardedRoot.error,
+    refusedLimits: [],
+    raisedLimit: null,
+    acceptedAfterRaise: 0,
+    refusedAfterRaise: false,
+    countAfterRaise: 0,
   };
   assert.equal(handoffs.length, acceptedHandoffs, "The chat does not recognize each handoff.");
   assert.deepEqual(
@@ -514,6 +528,70 @@ try {
   assert.equal(ninthAccepted, false, "The handoff after the limit was accepted.");
   assert.equal(guardedRoot.state, "paused");
   assert.equal(guardedRoot.error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+
+  const setLimit = (limit: number) =>
+    parseChannelCommand({
+      type: "set-assignment-limit",
+      channelId: guarded.channelId,
+      operationId: randomUUID(),
+      limit,
+    });
+  for (const limit of [0, 65, 8.5]) {
+    assert.throws(() => setLimit(limit));
+    report.guard.refusedLimits.push(limit);
+  }
+  const storedRoot = () => {
+    const root = service.store.tasks(guarded.channelId).find((task) => task.id === guarded.root.id);
+    assert.ok(root);
+    return root;
+  };
+  const raised = CHANNEL_ASSIGNMENT_LIMIT * 2;
+  await runCauseEffect(service.command(setLimit(raised), PERSON));
+  report.guard.raisedLimit = service.store.get(guarded.channelId).assignmentLimit ?? null;
+  assert.equal(report.guard.raisedLimit, raised);
+  assert.equal(storedRoot().state, "paused", "A higher limit continued the task without a person.");
+  await runCauseEffect(
+    service.command(
+      {
+        type: "resume",
+        operationId: randomUUID(),
+        channelId: guarded.channelId,
+        taskId: guarded.root.id,
+        recipientAgentId: null,
+      },
+      PERSON,
+    ),
+  );
+  assert.equal(storedRoot().assignmentCount, 0);
+  for (let attempt = 0; attempt < raised; attempt++) {
+    assert.equal(await handOff(attempt), true, `Handoff ${attempt + 1} of ${raised} was refused.`);
+    report.guard.acceptedAfterRaise += 1;
+  }
+  report.guard.refusedAfterRaise = !(await handOff(raised));
+  report.guard.countAfterRaise = storedRoot().assignmentCount;
+  assert.ok(report.guard.refusedAfterRaise, "The handoff after the raised limit was accepted.");
+  assert.equal(report.guard.countAfterRaise, raised);
+  assert.equal(storedRoot().error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+  const draft = service.store.get(guarded.channelId);
+  await runCauseEffect(
+    service.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId: guarded.channelId,
+        update: true,
+        draft: {
+          name: "Renamed",
+          title: draft.title,
+          instructions: draft.instructions,
+          members: draft.members,
+          leadAgentId: draft.leadAgentId,
+        },
+      },
+      PERSON,
+    ),
+  );
+  assert.equal(service.store.get(guarded.channelId).assignmentLimit, raised, "A save removed the limit.");
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);

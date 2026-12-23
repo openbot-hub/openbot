@@ -556,10 +556,11 @@ export function parseReadConversationPage(value: unknown): ReadConversationPageI
 }
 
 export function parseOpenMessageLink(value: unknown): OpenMessageLinkInput {
-  if (!isObject(value)) throw new Error("Invalid message link request.");
+  if (!isObject(value) || typeof value.showSource !== "boolean") throw new Error("Invalid message link request.");
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
     url: requireString(value.url, "URL", INPUT_LIMITS.browserUrl),
+    showSource: value.showSource,
   };
 }
 

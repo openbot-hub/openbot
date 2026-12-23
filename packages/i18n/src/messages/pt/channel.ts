@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Modelo de reserva",
   "channel.parallel.label": "Agentes ao mesmo tempo",
   "channel.parallel.default": "{count} (padrão)",
+  "channel.handoffs.label": "Repasses por pedido",
   "channel.retry.when": "Sem resposta do agente",
   "channel.retry.wait": "Aguardar minha ação",
   "channel.retry.backup": "Tentar de novo e usar o modelo reserva",
@@ -34,10 +35,13 @@ export const messages = {
   "channel.stoppedTask.label": "Tarefa interrompida de {name}",
   "channel.stoppedTask.reassignLabel": "Atribuir de novo a tarefa interrompida de {name}",
   "channel.stoppedTask.cancel": "Cancelar tarefa",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Os membros passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",
+  "channel.stoppedTask.handoffs": { one: "Parou após {count} repasse", other: "Parou após {count} repasses" },
+  "channel.stoppedTask.continueLonger": "Continuar por mais tempo",
+  "channel.stoppedTask.handoffMenu": "Repasses antes de este canal parar",
+  "channel.stoppedTask.handoffsNow": {
+    one: "Este canal agora para após {count} repasse.",
+    other: "Este canal agora para após {count} repasses.",
+  },
   "channel.conversation.noMembers": "Para começar o trabalho, adicione agentes nas configurações do canal.",
   "channel.conversation.waitFull": "Aguardando - {name} começa quando uma tarefa em andamento terminar",
   "channel.conversation.waitPlace":

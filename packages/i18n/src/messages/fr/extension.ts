@@ -31,6 +31,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "Demande expirée",
   "extension.signIn.expiredBody": "Personne n’a répondu en 5 minutes. Personne ne s’est connecté.",
   "extension.signIn.rateLimited": "Trop de demandes de connexion. Réessayez dans {minutes} min.",
+  "extension.signIn.appHint":
+    "Seules les apps OpenBot qui utilisent l’e-mail saisi reçoivent la demande. Dans OpenBot, vérifiez l’e-mail dans Réglages → Profil. Si les demandes de connexion y sont suspendues, cliquez sur Réactiver.",
   "extension.obsidian.open": "Ouvrir la discussion",
   "extension.obsidian.ask": "Poser une question sur le texte sélectionné",
   "extension.obsidian.service": "URL du service de comptes",

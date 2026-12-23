@@ -321,6 +321,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.messagePinNotFound": "The message to pin is not in this chat.",
   "error.backend.messagePinLimit": "This chat has 50 pinned messages. Unpin one before you pin another.",
   "error.backend.routineFlowHandoffFailed": "The routine could not pass the work on to this agent.",
+  "error.backend.routineFlowNoReport": "The agent before this one ended without a report, so this agent did not start.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "The agent before this one did not finish its work, so this agent did not start.",
   "error.backend.mcpServerLimit": "OpenBot keeps up to {limit} MCP servers.",
   "error.backend.mcpServerNameTaken": "An MCP server named {name} already exists.",
   "error.backend.mcpServerInvalid": "OpenBot cannot save this MCP server configuration.",

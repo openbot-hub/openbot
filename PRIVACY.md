@@ -2044,7 +2044,9 @@ Network traffic can also occur when:
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the
   system browser or a new browser tab. OpenBot adds `utm_source=openbot` to the address, so the
-  site can see that the visit came from OpenBot. It adds nothing else. It does not change a link that already has a `utm_source`,
+  site can see that the visit came from OpenBot. To stop this, turn off **Tell sites you came from
+  OpenBot** in Settings → General, or in Settings → Preferences in the web client. The choice applies to
+  that device or browser. OpenBot adds nothing else. It does not change a link that already has a `utm_source`,
   a link to a local or private address, or a link with sign-in or signature values such as `state`,
   `code`, `token` or `X-Amz-Signature`;
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and

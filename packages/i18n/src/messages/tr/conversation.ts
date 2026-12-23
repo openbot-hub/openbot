@@ -166,6 +166,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "Bas ve konuş",
   "conversation.voice.holdToTalk": "Konuşmak için tuşu basılı tutun",
   "conversation.voice.downloading": "Hazırlanıyor %{progress}",
+  "conversation.voice.liveCodexMissing.title": "Codex canlı ses başlatılamıyor",
+  "conversation.voice.liveCodexMissing.description":
+    "ChatGPT bu ajanı çalıştıran bilgisayara indirilmemiş. Bu konuşma OpenBot sesini kullanır.",
   "conversation.voice.spaceKey": "Boşluk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

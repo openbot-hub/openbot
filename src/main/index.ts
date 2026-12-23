@@ -1332,7 +1332,7 @@ function registerIpcHandlers({
       messageLinks: new MessageLinkRelay({
         remoteServers,
         relay: signInRelayClient,
-        openUrl: (url) => openMessageLink(url, openLink),
+        openUrl: (url, showSource) => openMessageLink(url, showSource, openLink),
       }),
       openExternal: openLink,
       modelVisibility,

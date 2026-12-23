@@ -38,6 +38,7 @@ import {
   type InstanceTransferSummary,
   isAgentImportKey,
   isAvatarColor,
+  isChannelAssignmentLimit,
   isChannelBrowser,
   isChannelDraft,
   isChannelIcon,
@@ -620,6 +621,7 @@ export class InstanceTransferService {
         ...(channel.browser ? { browser: transferBrowser(channel.browser, (agentId) => keys.get(agentId)) } : {}),
         ...(channel.icon ? { icon: channel.icon } : {}),
         ...(channel.parallelLimit === undefined ? {} : { parallelLimit: channel.parallelLimit }),
+        ...(channel.assignmentLimit === undefined ? {} : { assignmentLimit: channel.assignmentLimit }),
         image,
         archived: channel.archived,
         memories: this.options.agents.listChannelMemories(channel.id).map((memory) => memory.text),
@@ -1718,6 +1720,18 @@ export class InstanceTransferService {
                   operationId: randomUUID(),
                   channelId: channel.id,
                   limit: source.parallelLimit,
+                },
+                actor,
+              )
+              .pipe(Effect.mapError(failure));
+          if (isChannelAssignmentLimit(source.assignmentLimit))
+            yield* port.channels
+              .command(
+                {
+                  type: "set-assignment-limit",
+                  operationId: randomUUID(),
+                  channelId: channel.id,
+                  limit: source.assignmentLimit,
                 },
                 actor,
               )

@@ -409,8 +409,8 @@ export function createWebConversationRuntime(
   const messageLinks = adminRequest
     ? webMessageLinks(adminRequest, () => signInRelayEnabled?.() === true)
     : {
-        openMessageLink: async ({ url }: { url: string }) => {
-          await openWebMessageLink(url);
+        openMessageLink: async ({ url, showSource }: { url: string; showSource: boolean }) => {
+          await openWebMessageLink(url, showSource);
           return null;
         },
       };

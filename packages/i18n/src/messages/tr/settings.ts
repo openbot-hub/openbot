@@ -157,6 +157,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Kullan",
   "settings.externalLinks.fallback.title": "{name} açılamadı",
   "settings.externalLinks.fallback.description": "Bağlantı varsayılan tarayıcıda açıldı.",
+  "settings.linkSource.title": "Sitelere OpenBot'tan geldiğinizi bildir",
+  "settings.linkSource.description": "Sohbetten açtığınız web bağlantılarına utm_source=openbot ekler.",
   "settings.sendShortcut.title": "Gönderme kısayolu",
   "settings.sendShortcut.description": "Bu cihazda ve tarayıcıda mesaj gönderen tuşları seçin.",
   "settings.chatOrder.description":
