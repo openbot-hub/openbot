@@ -55,7 +55,7 @@ interface Report {
   grokVersion?: string;
   cases: CaseReport[];
   handoffs: HandoffReport[];
-  sentAgainAfterLostClient?: number;
+  sentAgainAfterLostClient?: { stoppedMessage: number; retriedMessage: number };
   error?: string;
 }
 
@@ -266,13 +266,17 @@ async function sendAgainAfterLostClient(cli: AgentCliInfo, server: McpServerConf
   assert.equal((await runTurn(first, thread, { text: "Hello.", timeoutMs: 60_000 })).status, "completed");
   await stopClients([first]);
 
-  const text = `Does Notion work? ${randomUUID()}`;
+  const stopped = `Does Notion work? ${randomUUID()}`;
+  const text = `Try again. ${randomUUID()}`;
   const resume = (client: AgentClient) =>
     runCauseEffect(client.request("thread/resume", { threadId: thread, cwd: workspace }, (value) => value));
   mcpDelayMs = 8_000;
   modelRequests.length = 0;
   const lost = connect();
   await resume(lost);
+  const interrupted = stopWhenStarted(lost, thread);
+  assert.equal((await runTurn(lost, thread, { text: stopped, timeoutMs: 60_000 })).status, "interrupted");
+  await interrupted;
   await runCauseEffect(
     lost.request(
       "turn/start",
@@ -287,8 +291,16 @@ async function sendAgainAfterLostClient(cli: AgentCliInfo, server: McpServerConf
   const next = connect();
   await resume(next);
   assert.equal((await runTurn(next, thread, { text, timeoutMs: 60_000 })).status, "completed");
-  report.sentAgainAfterLostClient = (chatRequests()[0]?.body.split(text).length ?? 1) - 1;
-  assert.equal(report.sentAgainAfterLostClient, 1, "A message that the user did not stop is not sent twice.");
+  const body = chatRequests()[0]?.body ?? "";
+  report.sentAgainAfterLostClient = {
+    stoppedMessage: body.split(stopped).length - 1,
+    retriedMessage: body.split(text).length - 1,
+  };
+  assert.deepEqual(
+    report.sentAgainAfterLostClient,
+    { stoppedMessage: 1, retriedMessage: 1 },
+    "The retry carries the stopped message, and no message is sent twice.",
+  );
   await stopClients([next]);
 }
 

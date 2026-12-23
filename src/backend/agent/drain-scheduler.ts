@@ -1535,8 +1535,8 @@ export class DrainScheduler {
         ),
       );
       const unsent = client.unsentPrompt?.(threadId);
-      if (unsent) Effect.runFork(unsent.sent.pipe(Effect.andThen(deleteHandoff)));
-      else yield* deleteHandoff;
+      if (!unsent) yield* deleteHandoff;
+      else if (unsent.sent) Effect.runFork(unsent.sent.pipe(Effect.andThen(deleteHandoff)));
     }).pipe(
       Effect.catchDefect((cause) => Effect.fail(new DeliveryStartFailed({ cause }))),
       Effect.catch((failure) =>

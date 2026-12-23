@@ -47,7 +47,7 @@ export type ThreadMcpTools = readonly string[] | "pending" | "unreadable";
 
 export interface UnsentPrompt {
   readonly handoff: string | undefined;
-  readonly sent: Effect.Effect<void>;
+  readonly sent: Effect.Effect<void> | null;
 }
 
 export interface AgentClient {
