@@ -63,6 +63,7 @@ import {
   cliSpawnTarget,
   forgetLoginPath,
   forgetWindowsLookups,
+  isCompleteCodex,
   isVersion,
   isWindowsBlockedCopy,
   loginShellUnread,
@@ -931,7 +932,7 @@ export class ProviderRuntime implements ProviderPort {
         preferInstalled,
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
-      if (unchanged) return unchanged;
+      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
       this.#wakeClis.delete(provider);
       const { cli, passedOver } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),

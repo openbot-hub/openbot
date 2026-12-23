@@ -822,7 +822,10 @@ downloads the managed copy once per process when an agent uses ChatGPT, the prov
 managed copy is not downloaded, and the user did not choose "Use installed version". It checks
 again at each provider status and each change to the agent list, so a server's first ChatGPT agent
 starts the download without a restart. An explicit
-`OPENBOT_CODEX_PATH` is never `incomplete`. The download replaces the CLI as Download in Settings
+`OPENBOT_CODEX_PATH` is never `incomplete`. An installed Codex can lose this file while it is stopped for
+idleness. The start after an idle stop reuses the CLI that OpenBot found before, so it checks for the
+file again, and a missing file starts the full search (#36610). `bun scripts/codex-wake-missing-host-e2e.ts`
+checks this; CI does not run it. The download replaces the CLI as Download in Settings
 does. `bun run test:server-incomplete-codex` (`test:provider-update-busy` also runs it) checks
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
