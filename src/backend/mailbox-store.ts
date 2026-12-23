@@ -3139,6 +3139,72 @@ export class MailboxStore {
     return stopped ? null : request;
   }
 
+  turnWorksForTeammate(
+    agentId: string,
+    requestTurnId: string,
+    completedTurnId: string,
+    briefs: ReportBriefs,
+    agentExists: (agentId: string) => boolean,
+  ): boolean {
+    return this.#requestsComeFromTeammates(agentId, requestTurnId, briefs, new Set(), (askingAgentId, ownRequest) => {
+      if (!agentExists(askingAgentId)) return false;
+      return ownRequest || this.hasAgentMessageFromTurnTo(agentId, completedTurnId, askingAgentId, new Set());
+    });
+  }
+
+  #requestsComeFromTeammates(
+    agentId: string,
+    turnId: string,
+    briefs: ReportBriefs,
+    checkedTurns: Set<string>,
+    getsResult: (askingAgentId: string, ownRequest: boolean) => boolean,
+  ): boolean {
+    if (checkedTurns.has(turnId)) return true;
+    const ownRequest = checkedTurns.size === 0;
+    checkedTurns.add(turnId);
+    const started = this.#deliveriesOfTurn(agentId, turnId);
+    return (
+      started.length > 0 &&
+      started.every(({ messageId }) => {
+        const message = this.#messageById(messageId);
+        if (message?.sender.kind !== "agent" || message.channelId) return false;
+        if (message.sender.agentId !== agentId && message.expectsReply !== false) {
+          const originAgentId = this.chainOriginAgentId(messageId);
+          return originAgentId !== null && originAgentId !== agentId && getsResult(message.sender.agentId, ownRequest);
+        }
+        const behind = this.#turnBehind(agentId, messageId, briefs);
+        return behind !== null && this.#requestsComeFromTeammates(agentId, behind, briefs, checkedTurns, getsResult);
+      })
+    );
+  }
+
+  attemptTurnIds(agentId: string, turnId: string): string[] {
+    const earlier = this.#deliveriesOfTurn(agentId, turnId).flatMap(({ planContinuation, resumeAfterUsageLimit }) => [
+      ...(planContinuation?.turnIds ?? []),
+      ...(resumeAfterUsageLimit?.previousTurnIds ?? []),
+    ]);
+    return [...new Set([...earlier, turnId])];
+  }
+
+  oldestWaitingMessageAt(agentId: string, exceptTurnIds: readonly string[]): string | null {
+    const messages = this.#messagesById();
+    const sentAt = this.#openDeliveriesOf(agentId).flatMap((delivery) => {
+      const message = messages.get(delivery.messageId);
+      if (!message || message.taskId || message.channelId) return [];
+      return delivery.turnId !== null && exceptTurnIds.includes(delivery.turnId) ? [] : [message.createdAt];
+    });
+    return sentAt.sort()[0] ?? null;
+  }
+
+  #deliveriesOfTurn(agentId: string, turnId: string): StoredDelivery[] {
+    return this.#deliveriesFor(agentId).filter(
+      (delivery) =>
+        delivery.turnId === turnId ||
+        delivery.planContinuation?.turnIds.includes(turnId) === true ||
+        delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
+    );
+  }
+
   #turnBehind(agentId: string, messageId: string, briefs: ReportBriefs | undefined): string | null {
     const message = this.#messageById(messageId);
     if (!message) return null;
@@ -3155,14 +3221,8 @@ export class MailboxStore {
     const seen = new Set<string>();
     let turnId = firstTurnId;
     while (turnId && !seen.has(turnId)) {
-      const current = turnId;
-      seen.add(current);
-      const started = this.#deliveriesFor(agentId).filter(
-        (delivery) =>
-          delivery.turnId === current ||
-          delivery.planContinuation?.turnIds.includes(current) === true ||
-          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
-      );
+      seen.add(turnId);
+      const started = this.#deliveriesOfTurn(agentId, turnId);
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
         .map((delivery) => this.#context(delivery));

@@ -518,6 +518,7 @@ export interface TurnHooks {
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
   reportBriefs(agentId: string): ReportBriefs;
+  keepTurnsRead(agentId: string, turnIds: readonly string[], waitingSince: string | null): void;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -1388,6 +1389,24 @@ export class TurnLifecycle {
     });
     const first = origins[0] ?? null;
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
+  }
+
+  #keepTeammateWorkRead(agentId: string, turnId: string, resultTurnIds: readonly string[]): void {
+    const requestTurnId = resultTurnIds[0] ?? turnId;
+    try {
+      const worksForTeammate = this.#mailbox.turnWorksForTeammate(
+        agentId,
+        requestTurnId,
+        turnId,
+        this.#hooks.reportBriefs(agentId),
+        (id) => this.#store.has(id),
+      );
+      if (!worksForTeammate) return;
+      const turnIds = [...this.#mailbox.attemptTurnIds(agentId, requestTurnId), ...resultTurnIds, turnId];
+      this.#hooks.keepTurnsRead(agentId, turnIds, this.#mailbox.oldestWaitingMessageAt(agentId, turnIds));
+    } catch (error) {
+      logger.warn("The read mark of a teammate's turn did not move.", { agentId, turnId, error });
+    }
   }
 
   #answersUser(agentId: string, outcome: string, deliveries: readonly DeliveryContext[]): boolean {
@@ -5022,6 +5041,7 @@ export class TurnLifecycle {
       if (continuation && latestAssistant && isAnnouncement(latestAssistant, provider))
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
+      let laterResultOf: readonly string[] = [];
       if (deliveries.length > 0) {
         const terminal = outcome === "failed" ? "failed" : outcome === "interrupted" ? "interrupted" : "completed";
         const resulted: DeliveryContext[] = [];
@@ -5117,6 +5137,7 @@ export class TurnLifecycle {
       ) {
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
+          laterResultOf = last.turnIds;
           const kept: DeliveryContext[] = [];
           for (const request of last.requests)
             if (yield* this.#relayLaterResult(agentId, turnId, request, answerText)) kept.push(request);
@@ -5242,6 +5263,8 @@ export class TurnLifecycle {
         if (answer) reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, answer, snapshot);
       }
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
+      if (ownLane && !quiet && outcome === "completed" && (deliveries.length > 0 || laterResultOf.length > 0))
+        this.#keepTeammateWorkRead(agentId, turnId, laterResultOf);
       if (deliveries.length > 0) {
         try {
           this.#mailboxSync.emitQueue(agentId);
