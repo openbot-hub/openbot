@@ -8,11 +8,11 @@ import type {
 } from "@openbot/contracts/game-studio";
 import type {
   AgentApproval,
-  AgentBackupModelChoice,
   AgentEvent,
   AgentFastModeSettings,
   ConversationPage,
   TeamRealtimeEvent,
+  UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
@@ -20,6 +20,8 @@ import type { MediaApprovalControls } from "@openbot/ui/features/conversation/Me
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 
 export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort" | "updatedAt">;
+export type StudioModelChoice = Required<Pick<UpdateAgentInput, "provider" | "model">> &
+  Pick<UpdateAgentInput, "reasoningEffort">;
 type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface StudioEnginePort {
@@ -65,7 +67,7 @@ export interface StudioProjectPort {
   markRead(id: string, through: string): Promise<void>;
   send(id: string, text: string, fileIds: string[], operation: string): Promise<string>;
   stop(id: string, turnId: string): Promise<void>;
-  changeModel(id: string, choice: AgentBackupModelChoice): Promise<void>;
+  changeModel(id: string, choice: StudioModelChoice): Promise<void>;
   speed?: StudioSpeedPort | undefined;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;

@@ -1,7 +1,6 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { GameProblem, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentBackupModelChoice } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import { StudioHistory } from "@openbot/ui/features/game-studio/StudioHistory";
 import { StudioProjectView } from "@openbot/ui/features/game-studio/StudioProjectView";
@@ -21,7 +20,7 @@ import type { StudioScreenProps } from "./GameStudioScreen";
 import { restoreProblem, trackedStudioAction } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
 import { createStudioMessages } from "./studio-messages";
-import type { StudioProject } from "./studio-project-port";
+import type { StudioModelChoice, StudioProject } from "./studio-project-port";
 import { createStudioSpeed } from "./studio-speed";
 import { createStudioVoice } from "./studio-voice";
 
@@ -178,7 +177,7 @@ export function AppStudioProject(
   function build() {
     void port.build?.(id).catch(() => undefined);
   }
-  async function changeModel(choice: AgentBackupModelChoice) {
+  async function changeModel(choice: StudioModelChoice) {
     if (!canSend()) return;
     setChanging(true);
     try {
