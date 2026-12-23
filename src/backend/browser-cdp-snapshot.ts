@@ -106,7 +106,7 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
 
 const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
 
-export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
+export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' && hides(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
 export function elementRules(strict: boolean): string {
   return `const hides = node => {
@@ -237,6 +237,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     documents.push(...frames.map((contextId) => ({ capture, contextId })));
   }
   let hasPageContent = false;
+  let pageElementCount = 0;
   const passes: SnapshotPassKind[] = drawnOnly ? ["drawn"] : ["hidden-overlays", "strict"];
   for (const { capture, contextId } of documents) {
     for (const pass of passes) {
@@ -262,7 +263,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           if (!overlayPass && !capture.sessionId && contextId === undefined) hasRoot = summary.hasRoot;
         }
       }
-      const remainingElements = MAX_SNAPSHOT_ELEMENTS - elements.length;
+      const remainingElements = MAX_SNAPSHOT_ELEMENTS - pageElementCount;
       if (remainingElements <= 0 || !hasOverlays) continue;
       const collected = yield* withinControlBudget(
         (capture.sessionId || contextId !== undefined) && deadline === undefined
@@ -302,6 +303,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           frame: frameId ? { id: frameId, url: redactedMetadataUrl(capture.url) } : null,
         };
         elements.push(element);
+        if (!candidate.hiddenFileInput) pageElementCount += 1;
         targets.set(ref, {
           backendNodeId: candidate.backendNodeId,
           ...(capture.targetId === undefined ? {} : { targetId: capture.targetId }),
@@ -310,7 +312,6 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           ...(pass === "strict" ? {} : { drawnOnly: true as const }),
           ...(contextId === undefined ? {} : { ownFrame: true as const }),
         });
-        if (elements.length >= MAX_SNAPSHOT_ELEMENTS) break;
       }
     }
     if (controlsIncomplete) break;
@@ -321,12 +322,13 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     elements,
     text: text.slice(0, MAX_SNAPSHOT_TEXT),
     truncated:
-      truncated || controlsIncomplete || text.length > MAX_SNAPSHOT_TEXT || elements.length >= MAX_SNAPSHOT_ELEMENTS,
+      truncated || controlsIncomplete || text.length > MAX_SNAPSHOT_TEXT || pageElementCount >= MAX_SNAPSHOT_ELEMENTS,
     controlsIncomplete,
     hasVisualSurface,
     hasFrame,
     hasRoot,
     hasPageContent,
+    pageElementCount,
   };
 });
 
@@ -923,6 +925,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     rangeValue: string | null;
     hiddenFileInput: boolean;
   }> = [];
+  let pageElementCount = 0;
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
   const collection = yield* send(
     "Runtime.evaluate",
@@ -953,7 +956,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
         .filter(Boolean)
         .slice(0, MAX_SNAPSHOT_CANDIDATES),
     );
-    for (let offset = 0; offset < objectIds.length && results.length < limit; offset += batchSize) {
+    for (let offset = 0; offset < objectIds.length && pageElementCount < limit; offset += batchSize) {
       const batch = objectIds.slice(offset, offset + batchSize);
       const resolved = yield* Effect.all(
         batch.map((objectId) =>
@@ -967,9 +970,9 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                   {
                     objectId,
                     functionDeclaration: `function() {
+                      ${elementRules(!drawnOnly)}
                       const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
-                      ${elementRules(!drawnOnly)}
                       const hiddenFileInput = this.localName === 'input' && this.type === 'file' && hides(this);
                       return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenFileInput };
                     }`,
@@ -998,7 +1001,11 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
         ),
         { concurrency: "unbounded" },
       );
-      results.push(...resolved.filter((candidate) => candidate !== null).slice(0, limit - results.length));
+      for (const candidate of resolved) {
+        if (candidate === null || (!candidate.hiddenFileInput && pageElementCount >= limit)) continue;
+        results.push(candidate);
+        if (!candidate.hiddenFileInput) pageElementCount += 1;
+      }
       yield* browserSync(() => assertBeforeDeadline(deadline));
     }
   }).pipe(
