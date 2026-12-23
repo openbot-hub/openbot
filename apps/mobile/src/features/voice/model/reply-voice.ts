@@ -120,6 +120,11 @@ export function replyReadingActive(): boolean {
   return replaceActive !== null;
 }
 
+export function stopActiveReading(): void {
+  speechNative?.stop();
+  replaceActive?.();
+}
+
 export function readReply(markdown: string, handlers: ReplyHandlers, choice?: ReplyVoiceChoice): ReplyReading {
   const reading = streamReply(handlers, choice);
   reading.update(markdown, true);
@@ -208,8 +213,7 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
     queueMicrotask(() => end("not-ready"));
     return { stop, update: () => undefined };
   }
-  native.stop();
-  replaceActive?.();
+  stopActiveReading();
   replaceActive = replace;
   listeners.add(listener);
 
