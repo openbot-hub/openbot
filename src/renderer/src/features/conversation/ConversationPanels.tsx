@@ -140,7 +140,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
   const ownerId = untrack(() => conversationOwnerId(props));
   const usesOwnVoice = createMemo<boolean>(
-    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId)),
+    (was) => was === true || (ownerId !== undefined && controller.voiceSessions.ownVoice(ownerId) !== null),
   );
   const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
@@ -192,9 +192,10 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const ports = untrack(() => paneProps.ports);
   const providers = untrack(() => props.agentStatus.providers);
   const downloadProvider = untrack(() => props.onDownloadProvider);
-  const switchToOwnVoice = () => {
+  const startMuted = untrack(() => controller.voiceSessions.ownVoice(agentId)?.muted === true);
+  const switchToOwnVoice = (muted: boolean) => {
     rememberCodexMissing(serverId, providers, downloadProvider);
-    controller.voiceSessions.switchToOwnVoice(agentId);
+    controller.voiceSessions.switchToOwnVoice(agentId, muted);
   };
   const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const live = {
@@ -210,7 +211,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       );
     if (kind === "gemini-live")
       return createGeminiLiveConversation({ ...live, ...(ports?.gemini ? { port: ports.gemini } : {}) });
-    return startVoiceConversation(agentId);
+    return startVoiceConversation(agentId, startMuted);
   });
   const controls = useVoiceControls(conversation);
   const talkKey = useVoiceTalkKey(() => props.platform);

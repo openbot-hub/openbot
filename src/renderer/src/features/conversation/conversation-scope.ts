@@ -3354,9 +3354,10 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = (agentId: string) =>
+  const startVoiceConversation = (agentId: string, startMuted: boolean) =>
     createVoiceConversation({
       agentId,
+      startMuted,
       serverId: props.server?.id ?? "local",
       voice: conversationRuntime(props).voice,
       agent: conversationRuntime(props).agent,

@@ -16,11 +16,16 @@ interface VoiceSession {
   readonly dispose: () => void;
 }
 
+interface OwnVoice {
+  readonly agentId: string;
+  readonly muted: boolean;
+}
+
 export function createVoiceSessions() {
   const owner = getOwner();
   let session: VoiceSession | undefined;
   const [activeAgentId, setActiveAgentId] = createSignal<string | null>(null);
-  const [ownVoiceAgentId, setOwnVoiceAgentId] = createSignal<string | null>(null);
+  const [ownVoice, setOwnVoice] = createSignal<OwnVoice | null>(null);
 
   function end(ended: VoiceSession | undefined = session): void {
     if (!ended || ended !== session) return;
@@ -35,20 +40,21 @@ export function createVoiceSessions() {
     start(agentId: string): void {
       if (activeAgentId() === agentId) return;
       if (session?.agentId !== agentId) end();
-      setOwnVoiceAgentId(null);
+      setOwnVoice(null);
       setActiveAgentId(agentId);
     },
     stop(agentId: string): void {
       if (activeAgentId() !== agentId) return;
-      setOwnVoiceAgentId(null);
+      setOwnVoice(null);
       setActiveAgentId(null);
       if (session?.agentId === agentId) end();
     },
-    ownVoice(agentId: string): boolean {
-      return ownVoiceAgentId() === agentId;
+    ownVoice(agentId: string): OwnVoice | null {
+      const own = ownVoice();
+      return own?.agentId === agentId ? own : null;
     },
-    switchToOwnVoice(agentId: string): void {
-      if (activeAgentId() === agentId) setOwnVoiceAgentId(agentId);
+    switchToOwnVoice(agentId: string, muted: boolean): void {
+      if (activeAgentId() === agentId) setOwnVoice({ agentId, muted });
     },
     running(agentId: string): VoiceConversationKind | null {
       return session?.agentId === agentId ? session.kind : null;

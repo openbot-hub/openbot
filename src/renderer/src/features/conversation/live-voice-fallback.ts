@@ -7,6 +7,11 @@ import { normalizeMessage } from "@openbot/user-errors/reference";
 type ProviderDownload = (provider: AgentProviderId) => void | Promise<void>;
 
 const codexMissingStatus = new Map<string, string>();
+const openNotices = new Set<string>();
+
+function noticeId(serverId: string): string {
+  return `live-voice-codex-missing-${serverId}`;
+}
 
 function codexStatusKey(providers: readonly AgentProviderStatus[] | undefined): string {
   const codex = providers?.find((provider) => provider.id === "codex");
@@ -31,15 +36,17 @@ export function rememberCodexMissing(
   download: ProviderDownload | undefined,
 ): void {
   codexMissingStatus.set(serverId, codexStatusKey(providers));
+  openNotices.add(serverId);
   const { t } = currentText();
   toast.warning(t("conversation.voice.liveCodexMissing.title"), {
-    id: `live-voice-codex-missing-${serverId}`,
+    id: noticeId(serverId),
     description: t("conversation.voice.liveCodexMissing.description"),
     ...(download
       ? {
           action: {
             label: t("common.download"),
             onClick: () => {
+              if (!openNotices.delete(serverId)) return;
               codexMissingStatus.delete(serverId);
               void Promise.resolve(download("codex")).catch(() => undefined);
             },
@@ -47,4 +54,9 @@ export function rememberCodexMissing(
         }
       : {}),
   });
+}
+
+export function dismissCodexMissingNotices(): void {
+  for (const serverId of openNotices) toast.dismiss(noticeId(serverId));
+  openNotices.clear();
 }

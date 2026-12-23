@@ -25,7 +25,7 @@ function codexLivePort(): CodexLivePort {
 }
 
 export function createCodexLiveConversation(
-  deps: LiveConversationDeps & { port?: CodexLivePort; onCodexMissing?: (() => void) | undefined },
+  deps: LiveConversationDeps & { port?: CodexLivePort; onCodexMissing?: ((muted: boolean) => void) | undefined },
 ) {
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
@@ -238,8 +238,9 @@ export function createCodexLiveConversation(
     } catch (error) {
       if (disposed) return;
       if (deps.onCodexMissing && isCodexMissing(error)) {
+        const wasMuted = muted;
         fail(null);
-        deps.onCodexMissing();
+        deps.onCodexMissing(wasMuted);
         return;
       }
       const { t, errorMessage } = currentText();
