@@ -73,6 +73,7 @@ import {
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
+import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -2348,6 +2349,7 @@ export function createRemoteTeamPeer(
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
+          addUiBlockArchiveThreads(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
@@ -3459,6 +3461,7 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
+    addUiBlockArchiveThreads(decoded, wire);
     addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
@@ -3475,6 +3478,7 @@ function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unkn
     addPromptCloseReasons(decoded, wire);
     addPromptAnsweringAgents(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
+    addUiBlockArchiveThreads(decoded, wire);
     addReplySteps(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);

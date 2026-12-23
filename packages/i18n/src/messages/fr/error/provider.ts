@@ -34,6 +34,10 @@ export const messages = {
     "{provider} n’a pas pu démarrer le serveur MCP {name}, la réponse s’est donc arrêtée. Ce serveur est dans vos propres réglages de {provider}, pas dans OpenBot. Supprimez-le ou réparez-le à cet endroit, puis démarrez une nouvelle conversation.",
   "error.provider.endpointsReadOnly":
     "Les points de terminaison enregistrés ont été écrits par une version plus récente d’OpenBot, ou le fichier est illisible. Mettez à jour OpenBot pour les modifier.",
+  "error.provider.endpointsNewer":
+    "Une version plus récente d’OpenBot a écrit les points de terminaison enregistrés. Mettez à jour OpenBot pour les modifier.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot ne peut pas lire les points de terminaison enregistrés et n’a donc pas enregistré la modification. Dans Réglages du serveur → Fournisseurs → Fournisseur personnalisé, commencez une nouvelle liste. Puis réessayez.",
   "error.provider.endpointNoSecureStorage":
     "Cet ordinateur n’a pas de stockage sécurisé : impossible d’enregistrer une clé d’API ou un en-tête. Supprimez-les, ou utilisez un point de terminaison sans identifiants.",
   "error.provider.endpointDuplicate":

@@ -224,6 +224,12 @@ export const messages = {
     "La conexión se detuvo mientras el agente compactaba su contexto. El agente continúa.",
   "status.agent.providerExitContinues": "El agente se detuvo antes de terminar su respuesta. El agente continúa.",
   "status.agent.branchTitle": "Chat ramificado",
+  "status.agent.archiveThreads.title": {
+    one: "¿Archivar {count} hilo terminado?",
+    other: "¿Archivar {count} hilos terminados?",
+  },
+  "status.agent.archiveThreads.archive": "Archivar",
+  "status.agent.archiveThreads.stillOpen": "Siguen abiertos porque están en uso de nuevo: {threads}",
   "status.agent.gmailSend.title": "¿Enviar este correo?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "Para",

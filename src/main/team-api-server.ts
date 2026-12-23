@@ -506,6 +506,10 @@ import {
   withUiBlockAdminActions,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import {
+  TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
+  withUiBlockArchiveThreads,
+} from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import {
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
   withUiBlockAutoAnswers,
 } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
@@ -2513,9 +2517,12 @@ export class TeamApiServer {
     const withAdminActions = capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)
       ? withUiBlockAdminActions(withHealth, source)
       : withHealth;
-    const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
-      ? withNearPayments(withAdminActions, source)
+    const withArchiveThreads = capabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)
+      ? withUiBlockArchiveThreads(withAdminActions, source)
       : withAdminActions;
+    const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
+      ? withNearPayments(withArchiveThreads, source)
+      : withArchiveThreads;
     const withSkills = capabilities.has(SKILL_LEARNING_CAPABILITY)
       ? withSkillSuggestionNames(withPayments, source)
       : withPayments;
@@ -2931,7 +2938,7 @@ export class TeamApiServer {
           !connection.capabilities.has("hosted-site-event-markers") ||
           event.snapshot.messages.some((message) => !markerSupported(message.itemType, connection.capabilities)))
       ) {
-        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${showsStudioProjects(connection.capabilities)}:${encodingOptions.preserveSemanticTags}`;
+        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${showsStudioProjects(connection.capabilities)}:${encodingOptions.preserveSemanticTags}`;
         let filtered = filteredConversationPayloads.get(key);
         if (!filtered) {
           filtered = encodeEvent(
@@ -4768,6 +4775,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAM_UI_BLOCK_LOCATION_CAPABILITY,
   TEAM_UI_BLOCK_HEALTH_CAPABILITY,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
+  TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
   TEAM_REPLY_STEPS_CAPABILITY,
   TEAM_NEAR_PAYMENT_CAPABILITY,
   SKILL_LEARNING_CAPABILITY,

@@ -46,6 +46,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.backend.recipientHidden",
   "error.provider.customEndpointKeyRefused",
   "error.provider.endpointSecretUnreadable",
+  "error.provider.endpointsReadOnly",
   "error.provider.noAnswerAfterSteps",
   "error.connector.protonPassPlan",
   "error.remote.fileSetTooLarge",

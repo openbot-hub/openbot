@@ -1531,6 +1531,13 @@ export const messages = {
     "O OpenBot não consegue ler este endpoint salvo, então os agentes não podem usar os modelos dele. Remova-o e adicione-o de novo.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "O endereço, os modelos e a chave de API salvos são excluídos. Você não pode desfazer isso.",
+  "mobile.server.customProviders.unreadableList":
+    "O OpenBot não consegue ler o arquivo com seus endpoints salvos, então os agentes não podem usar os modelos deles. Comece uma nova lista e adicione seus endpoints de novo. O OpenBot mantém o arquivo antigo.",
+  "mobile.server.customProviders.newList": "Começar uma nova lista",
+  "mobile.server.customProviders.newListTitle": "Começar uma nova lista?",
+  "mobile.server.customProviders.newListBody":
+    "A nova lista fica vazia, então você precisa adicionar de novo seus endpoints e as chaves de API deles. O OpenBot mantém o arquivo antigo.",
+  "mobile.server.customProviders.newListFailed": "Não foi possível começar uma nova lista.",
   "mobile.server.mcp.unsupported": "Atualize o OpenBot neste servidor para gerenciar os servidores MCP dele aqui.",
   "mobile.server.mcp.accessUnsupported":
     "Atualize o OpenBot neste servidor para escolher quem recebe os servidores MCP dele.",

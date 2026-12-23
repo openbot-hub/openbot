@@ -231,6 +231,12 @@ export const messages = {
   "status.agent.providerExitContinues":
     "Der Agent hat aufgehört, bevor seine Antwort fertig war. Der Agent macht weiter.",
   "status.agent.branchTitle": "Abgezweigter Chat",
+  "status.agent.archiveThreads.title": {
+    one: "{count} fertigen Thread archivieren?",
+    other: "{count} fertige Threads archivieren?",
+  },
+  "status.agent.archiveThreads.archive": "Archivieren",
+  "status.agent.archiveThreads.stillOpen": "Noch offen, weil sie wieder verwendet werden: {threads}",
   "status.agent.gmailSend.title": "Diese E-Mail senden?",
   "status.agent.gmailSend.from": "Von",
   "status.agent.gmailSend.to": "An",

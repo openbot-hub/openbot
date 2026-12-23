@@ -639,6 +639,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Этот компьютер не может хранить приложение входа.",
   "error.backend.taskMoveRefused":
     "Задачей можно запустить только сообщение, которое вы отправили одному этому агенту.",
+  "error.backend.archiveThreadsInUse": "Эти ветки снова используются, поэтому остаются открытыми.",
   "error.backend.taskNotFound": "Эта задача недоступна.",
   "error.backend.taskClosed": "Эта задача закрыта. Откройте её снова, чтобы отправить сообщение.",
   "error.backend.taskStillRunning": "Эта задача ещё выполняется. Дождитесь её остановки, затем закройте её.",

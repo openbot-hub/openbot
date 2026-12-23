@@ -101,6 +101,12 @@ export const messages = {
   "conversation.threads.toSide": "Naast de chat openen",
   "conversation.threads.toChat": "In de chat openen",
   "conversation.threads.archive": "Archiveren",
+  "conversation.threads.archiveCard.done": {
+    one: "{count} thread gearchiveerd",
+    other: "{count} threads gearchiveerd",
+  },
+  "conversation.threads.archiveCard.showAll": "Alle {count} tonen",
+  "conversation.threads.archiveCard.undone": "Ongedaan gemaakt",
   "conversation.threads.archived": "Gearchiveerd",
   "conversation.threads.archivedOlder": "Oudere threads tonen",
   "conversation.threads.restore": "Herstellen",

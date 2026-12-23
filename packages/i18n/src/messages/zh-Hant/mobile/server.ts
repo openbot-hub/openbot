@@ -1406,6 +1406,13 @@ export const messages = {
   "mobile.server.customProviders.unreadable":
     "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
   "mobile.server.customProviders.unreadableRemoveBody": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot 無法讀取儲存端點的檔案，因此助手無法使用它們的模型。請新建清單，然後重新新增你的端點。OpenBot 會保留舊檔案。",
+  "mobile.server.customProviders.newList": "新建清單",
+  "mobile.server.customProviders.newListTitle": "要新建清單嗎？",
+  "mobile.server.customProviders.newListBody":
+    "新清單是空的，因此你需要重新新增端點及其 API 金鑰。OpenBot 會保留舊檔案。",
+  "mobile.server.customProviders.newListFailed": "無法新建清單。",
   "mobile.server.mcp.unsupported": "請更新此伺服器上的 OpenBot，才能在這裡管理其 MCP 伺服器。",
   "mobile.server.mcp.accessUnsupported": "請更新該伺服器上的 OpenBot，才能選擇誰獲得其 MCP 伺服器。",
   "mobile.server.mcp.loading": "MCP 伺服器載入中…",

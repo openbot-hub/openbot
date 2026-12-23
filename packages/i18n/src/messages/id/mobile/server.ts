@@ -1924,6 +1924,13 @@ export const messages = {
     "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot tidak dapat membaca file berisi endpoint tersimpan Anda, sehingga agen tidak dapat menggunakan modelnya. Mulai daftar baru, lalu tambahkan lagi endpoint Anda. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newList": "Mulai daftar baru",
+  "mobile.server.customProviders.newListTitle": "Mulai daftar baru?",
+  "mobile.server.customProviders.newListBody":
+    "Daftar baru kosong, jadi Anda harus menambahkan lagi endpoint dan kunci API-nya. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newListFailed": "Tidak dapat memulai daftar baru.",
   "mobile.server.mcp.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola server MCP dari sini.",
   "mobile.server.mcp.accessUnsupported":
     "Perbarui OpenBot di server ini untuk memilih siapa yang mendapat akses ke server MCP.",

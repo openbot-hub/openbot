@@ -586,6 +586,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "บันทึกเซิร์ฟเวอร์ MCP นี้เป็นเซิร์ฟเวอร์แบบ URL ก่อนเพิ่มแอปลงชื่อเข้าใช้",
   "error.backend.mcpSignInAppUnavailable": "คอมพิวเตอร์เครื่องนี้เก็บแอปลงชื่อเข้าใช้ไม่ได้",
   "error.backend.taskMoveRefused": "เฉพาะข้อความที่คุณส่งถึงเอเจนต์นี้เพียงรายเดียวเท่านั้นที่รันเป็นงานได้",
+  "error.backend.archiveThreadsInUse": "เธรดเหล่านี้กำลังถูกใช้งานอีกครั้ง จึงยังเปิดอยู่",
   "error.backend.taskNotFound": "งานนี้ไม่พร้อมใช้งาน",
   "error.backend.taskClosed": "งานนี้ปิดแล้ว เปิดอีกครั้งเพื่อส่งข้อความ",
   "error.backend.taskStillRunning": "งานนี้ยังทำงานอยู่ รอจนกว่าจะหยุด แล้วปิด",

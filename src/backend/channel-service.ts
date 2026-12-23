@@ -1752,7 +1752,15 @@ export class ChannelService {
           );
           const timedOut = Result.isFailure(generated) && routingTimedOut(generated.failure.cause);
           const usedTool = Result.isFailure(generated) && routingUsedTool(generated.failure.cause);
-          const response = timedOut || usedTool ? "" : channelResult(generated);
+          const leadNow = this.hooks.agents().find((agent) => agent.id === lead.id);
+          const unexplained =
+            Result.isFailure(generated) &&
+            routingUnexplained(generated.failure.cause) &&
+            leadNow !== undefined &&
+            sameAgentModelChoice(lead, leadNow) &&
+            !this.hooks.usageLimited?.(lead.id) &&
+            !this.hooks.failedOver?.(lead.id);
+          const response = timedOut || usedTool || unexplained ? "" : channelResult(generated);
           if (this.#deletedChannels.has(channelId)) return;
           if (this.routingState(channelId) !== revision) {
             this.#wakeAgain.add(channelId);
@@ -1770,6 +1778,14 @@ export class ChannelService {
             decision = { agentId: lead.id };
           } else if (usedTool) {
             logger.warn("A routing turn tried to use a tool, so the lead takes the request.", {
+              channelId,
+              provider: lead.provider,
+              model: lead.model,
+            });
+            decision = { agentId: lead.id };
+          } else if (unexplained && Result.isFailure(generated)) {
+            this.hooks.routingFailed?.({ channelId, taskId: task.id, lead, error: generated.failure.cause });
+            logger.warn("A routing turn failed with no known cause, so the lead takes the request.", {
               channelId,
               provider: lead.provider,
               model: lead.model,
@@ -2290,6 +2306,14 @@ export class ChannelService {
     this.#publishWaits(channelId);
   }
 
+  runsRoutine(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    const root = task && this.store.task(task.channelId, task.rootTaskId);
+    const request = root && this.store.message(root.channelId, root.requestMessageId);
+    return request ? isRoutineRequest(request) : false;
+  }
+
   queueDeliveryStarted(deliveryId: string): void {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !this.#heldStartTasks.get(assignment.channelId)?.delete(assignment.taskId)) return;
@@ -2468,9 +2492,7 @@ export class ChannelService {
     if (task?.state !== "running" || task.revision !== assignment.taskRevision) return false;
     if (task.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id))) return false;
     if (this.store.message(channelId, channelResultId(assignment))) return false;
-    const root = this.store.task(channelId, task.rootTaskId);
-    const request = root ? this.store.message(channelId, root.requestMessageId) : null;
-    if (request && isRoutineRequest(request)) return false;
+    if (this.runsRoutine(deliveryId)) return false;
     return assignment.turnId === null || !this.#changedTurns.has(assignment.turnId);
   }
 
@@ -4641,6 +4663,13 @@ function routingTimedOut(error: unknown): boolean {
 
 function routingUsedTool(error: unknown): boolean {
   return error instanceof Error && error.message === sourceText("error.agent.profileToolUse");
+}
+
+function routingUnexplained(error: unknown): boolean {
+  return (
+    routingFailureText(error) === sourceText("error.backend.channelLeadFailed") &&
+    !(error instanceof Error && error.message === sourceText("error.agent.profileEndpointsChanged"))
+  );
 }
 
 const CHANNEL_LEAD_FAILURE_KEYS = [

@@ -159,6 +159,7 @@ import {
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
+  mayBecomeNoResponseRequestedAnswer,
   mayBecomeNoUpdateAnswer,
   mayBecomeRoutineNoUpdateLookalike,
   QUIET_TURN_EMPTY_ANSWER_METHOD,
@@ -2964,8 +2965,10 @@ export class TurnLifecycle {
 
   #mayBecomeQuietAnswer(agentId: string, threadId: string, turnId: string, text: string): boolean {
     const marker = mayBecomeNoUpdateAnswer(text);
-    if (!marker && !mayBecomeRoutineNoUpdateLookalike(text)) return false;
+    const noResponse = mayBecomeNoResponseRequestedAnswer(text);
+    if (!marker && !noResponse && !mayBecomeRoutineNoUpdateLookalike(text)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (noResponse && selfStartedTurn(this.#runningTurns.get(turnId), deliveries)) return true;
     return (
       (marker || routineRunTurn(deliveries)) &&
       this.#quietRoutineTurn(agentId, threadId, deliveries, this.#noUpdateTurns.has(turnId))
@@ -4245,6 +4248,18 @@ export class TurnLifecycle {
     return deliveries.every(({ delivery }) => teammateRequest(delivery) && this.#mailbox.hasOwnReplyFrom(delivery.id));
   }
 
+  #placeholderRule(
+    running: RunningTurn | undefined,
+    deliveries: readonly DeliveryContext[],
+  ): ((text: string) => boolean) | null {
+    if (selfStartedTurn(running, deliveries)) return isNoResponseRequestedAnswer;
+    if (!deliveries.some(({ delivery }) => delivery.sender.kind === "agent")) return null;
+    if (this.#answeredEachTeammateRequest(deliveries)) return (text) => hasNoWords(text) || isFillerAnswer(text);
+    if (deliveries.every(({ delivery }) => teammateUpdate(delivery)))
+      return (text) => hasNoWords(text) || isNoResponseRequestedAnswer(text);
+    return hasNoWords;
+  }
+
   #unaskedTeammateTurn(agentId: string, turnId: string): boolean {
     if (!this.#runningTurns.has(turnId) || this.#reportedFailures.has(turnId)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
@@ -5038,17 +5053,8 @@ export class TurnLifecycle {
         yield* this.#dropFailingSession(agentId, threadId, running.client.provider, failedTurnImages(deliveries));
       if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
       const writtenAnswer = latestTurnAnswer(snapshot.messages, turnId)?.text;
-      if (deliveries.some((delivery) => delivery.delivery.sender.kind === "agent")) {
-        dropPlaceholderAnswers(
-          snapshot,
-          turnId,
-          this.#answeredEachTeammateRequest(deliveries)
-            ? isFillerAnswer
-            : deliveries.every(({ delivery }) => teammateUpdate(delivery))
-              ? isNoResponseRequestedAnswer
-              : () => false,
-        );
-      }
+      const isPlaceholder = this.#placeholderRule(running, deliveries);
+      if (isPlaceholder) dropPlaceholderAnswers(snapshot, turnId, isPlaceholder);
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const resultSent = (delivery: QueueDelivery) =>
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
@@ -5400,19 +5406,21 @@ export class TurnLifecycle {
         outcome === "completed" &&
         !continuation &&
         !noUpdateCalled &&
-        answerText?.trim()
+        (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
+        const stillWorks = hiddenAnswer !== undefined && this.#waitingThreads.has(threadId);
+        const laterResult = answerText?.trim() ? answerText : nothingToAddNote(stillWorks);
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
           laterResultOf = last.turnIds;
           const kept: DeliveryContext[] = [];
           for (const request of last.requests)
-            if (yield* this.#relayLaterResult(agentId, turnId, request, answerText)) kept.push(request);
+            if (yield* this.#relayLaterResult(agentId, turnId, request, laterResult)) kept.push(request);
           if (kept.length > 0)
             this.#lastResults.set(resultsKey, {
               turnIds: [...last.turnIds, turnId],
               requests: kept,
-              ...(running.startedBackgroundWork ? { interim: true as const } : {}),
+              ...(running.startedBackgroundWork || stillWorks ? { interim: true as const } : {}),
             });
           else this.#lastResults.delete(resultsKey);
         }
@@ -5551,6 +5559,13 @@ export class TurnLifecycle {
         !channelTurn &&
         !transientRoutine &&
         this.#answersUser(agentId, outcome, deliveries);
+      const onlyHiddenAnswer =
+        settles &&
+        !continuation &&
+        hiddenAnswer !== undefined &&
+        !turnShowsResult &&
+        selfStartedTurn(running, deliveries) &&
+        !(laneTaskId !== null && this.#hooks.startedThread(agentId, laneTaskId));
       this.#hooks.emit({
         type: "turn-completed",
         agentId,
@@ -5558,7 +5573,7 @@ export class TurnLifecycle {
         turnId,
         status: outcome,
         origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
-        ...(quiet || failedReminder ? { quiet: true as const } : {}),
+        ...(quiet || failedReminder || onlyHiddenAnswer ? { quiet: true as const } : {}),
         ...(continuation ? { continues: true as const } : {}),
         ...(answersUser ? { answersUser: true as const } : {}),
         ...(reportedTo
@@ -6799,10 +6814,18 @@ function routineRunTurn(deliveries: readonly DeliveryContext[]): boolean {
   return deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "routine");
 }
 
+function selfStartedTurn(running: RunningTurn | undefined, deliveries: readonly DeliveryContext[]): boolean {
+  return running?.unprompted === true && deliveries.length === 0;
+}
+
+function hasNoWords(text: string): boolean {
+  return !/[\p{L}\p{N}]/u.test(text);
+}
+
 function dropPlaceholderAnswers(
   snapshot: ConversationSnapshot,
   turnId: string,
-  isDroppedFiller: (text: string) => boolean,
+  isPlaceholder: (text: string) => boolean,
 ): void {
   for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
     const message = snapshot.messages[index];
@@ -6815,8 +6838,7 @@ function dropPlaceholderAnswers(
     )
       continue;
     if (message.attachments?.length || message.imageGeneration || message.videoGeneration) continue;
-    if (!message.text.trim()) continue;
-    if (/[\p{L}\p{N}]/u.test(message.text) && !isDroppedFiller(message.text)) continue;
+    if (!message.text.trim() || !isPlaceholder(message.text)) continue;
     snapshot.messages.splice(index, 1);
   }
 }
@@ -6859,6 +6881,17 @@ const NO_REPLY_NOTE = [
   "Result: OpenBot note, not written by this teammate: the teammate read your message and ended its turn without a reply. Do not send this message again.",
   "Evidence: none",
 ].join("\n");
+
+function nothingToAddNote(stillWorks: boolean): string {
+  return [
+    "Status: nothing to add",
+    "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer.",
+    "Evidence: none",
+    stillWorks
+      ? "Unblock: Other background work of this teammate still runs. Do not send the same request again while it runs. Wait for it, or ask the teammate for its state."
+      : "Unblock: If the earlier answer does not have the result that you need, ask the teammate for the result.",
+  ].join("\n");
+}
 
 function isNoReplyNote(delivery: QueueDelivery): boolean {
   return (

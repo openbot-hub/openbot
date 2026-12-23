@@ -280,4 +280,12 @@ export const messages = {
     "OpenBot kann diesen gespeicherten Endpunkt nicht lesen, daher können Agenten seine Modelle nicht verwenden. Entferne ihn und füge ihn dann erneut hinzu.",
   "customProvider.unreadable.confirmDescription":
     "Dadurch werden die gespeicherte Adresse, die Modelle und der API-Schlüssel gelöscht. Du kannst das nicht rückgängig machen.",
+  "customProvider.unreadableList.title": "Gespeicherte Endpunkte nicht lesbar",
+  "customProvider.unreadableList.description":
+    "OpenBot kann die Datei mit deinen gespeicherten Endpunkten nicht lesen, daher können Agenten deren Modelle nicht verwenden. Beginne eine neue Liste und füge deine Endpunkte dann erneut hinzu. OpenBot behält die alte Datei.",
+  "customProvider.unreadableList.start": "Neue Liste beginnen",
+  "customProvider.unreadableList.confirmTitle": "Neue Liste beginnen?",
+  "customProvider.unreadableList.confirmDescription":
+    "Die neue Liste ist leer, daher musst du deine Endpunkte und ihre API-Schlüssel erneut hinzufügen. OpenBot behält die alte Datei.",
+  "customProvider.unreadableList.failed": "Es konnte keine neue Liste begonnen werden.",
 } as const satisfies PartialTranslation<typeof source>;

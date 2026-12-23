@@ -358,6 +358,7 @@ export interface ConversationMessagePins {
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
+  onRestoreThreads?: ((taskIds: readonly string[]) => void) | undefined;
   header: ThreadHeaderProps;
   side: SideThreads;
   open: AgentTask | null | undefined;

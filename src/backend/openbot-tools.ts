@@ -82,6 +82,8 @@ import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from 
 import { readVideoToolShape } from "./agent/video-reader";
 import { CREATE_WEBHOOK_ROUTINE_TOOL, UPDATE_WEBHOOK_ROUTINE_TOOL } from "./agent/webhook-routine-tool";
 import {
+  ARCHIVE_THREADS_TOOL,
+  archiveThreadsToolSchema,
   CLOSE_TASK_TOOL,
   closeTaskToolSchema,
   MESSAGE_TASK_TOOL,
@@ -842,8 +844,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: CLOSE_TASK_TOOL,
-    description: "Stop a task that you started and archive it. The user can still read it.",
+    description: "Stop and archive your task. Others: archive_threads.",
     shape: closeTaskToolSchema.shape,
+  },
+  {
+    name: ARCHIVE_THREADS_TOOL,
+    description:
+      "When the user asks, archive your finished threads, also user and routine ones, by history_search taskIds. The user approves a card.",
+    shape: archiveThreadsToolSchema.shape,
   },
   ...MEMORY_RECALL_TOOL_DEFINITIONS,
   {
