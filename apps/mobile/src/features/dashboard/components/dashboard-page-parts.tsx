@@ -30,7 +30,7 @@ const PIN_SIZE = 24;
 
 export type PartView = ComponentRef<typeof View>;
 
-export type DashboardPartsDraft = Pick<
+type DashboardPartsDraft = Pick<
   DashboardPageDraft,
   "comments" | "editing" | "placeComment" | "editComment" | "choose" | "choiceState"
 >;

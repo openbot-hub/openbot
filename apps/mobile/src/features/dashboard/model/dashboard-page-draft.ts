@@ -13,7 +13,7 @@ import { dashboardPageRequest } from "./dashboard-page-request";
 
 const WAIT_MS = 180_000;
 
-export interface PageComment {
+interface PageComment {
   id: string;
   part: DashboardPagePartRef;
   text: string;
@@ -21,7 +21,7 @@ export interface PageComment {
   updatedAt: string;
 }
 
-export interface PageChoice {
+interface PageChoice {
   group: string;
   part: DashboardPagePartRef;
   action: string;
@@ -30,7 +30,7 @@ export interface PageChoice {
   updatedAt: string;
 }
 
-export type PageStatusKind = "sending" | "waiting" | "sent" | "failed";
+type PageStatusKind = "sending" | "waiting" | "sent" | "failed";
 
 interface PageStatus {
   kind: PageStatusKind;

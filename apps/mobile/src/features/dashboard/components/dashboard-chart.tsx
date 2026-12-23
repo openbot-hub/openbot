@@ -109,7 +109,7 @@ function ChartDataTable({ spec, source }: { spec: ChatChartSpec; source: string 
   );
 }
 
-export function DashboardChartUnavailable({ height }: { height: number }) {
+function DashboardChartUnavailable({ height }: { height: number }) {
   const { t } = useText();
   return (
     <View className="justify-center" style={{ height }}>
