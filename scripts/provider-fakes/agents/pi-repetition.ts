@@ -56,6 +56,17 @@ function streamLoop(): void {
   }, 5);
 }
 
+function streamAnswer(answer: string): void {
+  let sent = 0;
+  streaming = setInterval(() => {
+    delta(answer.slice(sent, sent + 1_000));
+    sent += 1_000;
+    if (sent < answer.length) return;
+    stopStreaming();
+    finishMessage(answer);
+  }, 5);
+}
+
 function stopStreaming(): boolean {
   if (!streaming) return false;
   clearInterval(streaming);
@@ -96,9 +107,7 @@ function turn(text: string): void {
     streamLoop();
     return;
   }
-  const answer = reply(text);
-  for (let start = 0; start < answer.length; start += 2_000) delta(answer.slice(start, start + 2_000));
-  finishMessage(answer);
+  streamAnswer(reply(text));
 }
 
 const handlers: Record<string, (command: RpcRecord) => void> = {
