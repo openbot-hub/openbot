@@ -16,10 +16,9 @@ import type { AgentProfile } from "../../data";
 import { AgentNewChatDialog } from "./AgentNewChatDialog";
 
 export interface ComposerAddMenuProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
   disabled: boolean;
-  attachDisabled?: boolean | undefined;
   onAttach?: (() => void) | undefined;
   onAskScreen?: (() => void) | undefined;
   onPickSkill?: (() => void) | undefined;
@@ -45,9 +44,9 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
       <div class="composer-add-actions">
         <Show when={hasPromptTools() || hasChatTools()}>
           <DropdownMenu.Root
-            open={props.open}
+            open={props.open ?? false}
             onOpenChange={(open) => {
-              props.onOpenChange(open);
+              props.onOpenChange?.(open);
               const chosen = skillPickerChosen;
               skillPickerChosen = false;
               if (open || !chosen) return;
@@ -134,7 +133,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 type="button"
                 class="composer-button"
                 aria-label={t("composer.add.files")}
-                disabled={props.disabled || (props.attachDisabled ?? false)}
+                disabled={props.disabled}
                 onClick={() => attach()()}
               >
                 <Paperclip aria-hidden="true" />

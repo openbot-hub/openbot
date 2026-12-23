@@ -1118,7 +1118,6 @@ export function ConversationComposer() {
               disabled={
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
-              attachDisabled={attachmentBusy()}
               onAttach={openAttachmentPicker}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
