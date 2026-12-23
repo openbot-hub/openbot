@@ -68,6 +68,8 @@ interface DictatedMessage {
   messageId: string | undefined;
   deliveries: readonly QueueDelivery[];
   deliveryTurnId: string | undefined;
+  continuedTurnId: string | undefined;
+  queued: boolean;
   prepared: UpcomingReading | undefined;
   always: boolean;
   progressUpdate: ((message: ConversationMessage) => boolean) | undefined;
@@ -200,6 +202,8 @@ export function noteDictatedMessage(
     messageId: undefined,
     deliveries: [],
     deliveryTurnId: undefined,
+    continuedTurnId: undefined,
+    queued: false,
     prepared: undefined,
     always: options?.always ?? false,
     progressUpdate: options?.progressUpdate,
@@ -272,24 +276,28 @@ function deliveryOf(message: DictatedMessage): QueueDelivery | undefined {
 
 function followDelivery(agent: SpeechAgent, message: DictatedMessage): void {
   const delivery = deliveryOf(message);
-  if (!delivery) return;
-  if (delivery.turnId) {
+  if (!delivery && !message.queued) return;
+  const status = delivery?.status ?? "cancelled";
+  message.queued = status === "queued";
+  if (delivery?.turnId) {
     message.deliveryTurnId = delivery.turnId;
     if (delivery.turnId === message.startedTurnId) message.turnId = delivery.turnId;
   }
   if (message.turnId && message.turnId === message.deliveryTurnId) return;
-  const stopped = STOPPED_DELIVERY_STATUSES.has(delivery.status);
-  if (!stopped && delivery.status !== "queued") return;
+  const stopped = STOPPED_DELIVERY_STATUSES.has(status);
+  if (!stopped && !message.queued) return;
   message.turnId = undefined;
   message.prepared = undefined;
   if (!stopped) return;
   dictated.delete(agentKey(agent));
-  endAfterReadings(agent, turnReplyEnd(delivery.status));
+  endAfterReadings(agent, turnReplyEnd(status));
 }
 
 function waitsForTurn(message: DictatedMessage, turnId: string): boolean {
   const delivery = deliveryOf(message);
-  if (delivery?.status === "completed" && delivery.turnId !== turnId) return false;
+  const answeredElsewhere =
+    delivery?.status === "completed" && delivery.turnId !== turnId && delivery.turnId !== message.continuedTurnId;
+  if (answeredElsewhere) return false;
   return message.always || Date.now() - message.dictatedAt <= DICTATION_LIFETIME_MS;
 }
 
@@ -388,6 +396,7 @@ export function readDictatedReplies(
   const message = dictated.get(key);
   if (!message || message.turnId !== event.turnId) return;
   if (event.status === "completed" && event.continues) {
+    message.continuedTurnId = event.turnId;
     message.turnId = undefined;
     message.startedTurnId = undefined;
     message.prepared = undefined;
