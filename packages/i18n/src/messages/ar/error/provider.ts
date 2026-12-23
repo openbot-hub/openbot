@@ -340,6 +340,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "توقف {provider} بدون إجابة. أرسل الرسالة مرة أخرى.",
   "error.provider.channelNoAnswer":
     "أنهى {provider} الدور بدون إجابة. في القناة، انقر على «متابعة» لتشغيل المهمة مرة أخرى، أو على «إعادة الإسناد» لإعطائها لعضو آخر.",
+  "error.provider.channelStepsWithoutAnswer":
+    "نفّذ {provider} بعض الخطوات لكنه لم يُجب. في القناة، انقر على «متابعة» لتشغيل المهمة مرة أخرى، وقد يكرّر ذلك هذه الخطوات، أو على «إعادة الإسناد» لإعطائها لعضو آخر.",
   "error.provider.acpProcessStopped": "توقف {provider} قبل أن يجيب. أرسل الرسالة مرة أخرى.",
   "error.provider.acpProcessStoppedWithOutput": "توقف {provider} قبل أن يجيب. أرسل الرسالة مرة أخرى. كتب: {detail}",
   "error.provider.lowMemoryStopped":

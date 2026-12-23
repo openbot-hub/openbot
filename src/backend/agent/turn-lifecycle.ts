@@ -481,6 +481,7 @@ export interface TurnHooks {
   poolMovesOffAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
   channelResultPosted(deliveryId: string): boolean;
+  channelAnswerMissing(deliveryId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
     deliveryId: string,
@@ -1990,6 +1991,7 @@ export class TurnLifecycle {
       return false;
     }
     if (running.acted) {
+      if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
       this.#noteNoAnswerAfterSteps(
         agentId,
         threadId,
@@ -2109,6 +2111,50 @@ export class TurnLifecycle {
       this.#conversation.channelForThread(threadId) !== null ||
       deliveries.some(({ channelId }) => channelId !== undefined)
     );
+  }
+
+  #failChannelTurnAfterSteps(
+    agentId: string,
+    turnId: string,
+    source: AgentClient,
+    deliveries: readonly DeliveryContext[],
+    messages: readonly ConversationMessage[],
+    running: RunningTurn,
+  ): boolean {
+    if (
+      !running.workedBesidesReaction ||
+      this.#noUpdateTurns.has(turnId) ||
+      messages.some(
+        (message) =>
+          message.turnId === turnId &&
+          (showsOutput(message) || (message.id === running.narration && message.text.trim() !== "")),
+      ) ||
+      !deliveries.every(
+        ({ delivery, channelId }) => channelId !== undefined && this.#hooks.channelAnswerMissing(delivery.id),
+      )
+    )
+      return false;
+    logger.info("A channel turn ended with no answer after its steps.", {
+      agentId,
+      turnId,
+      provider: source.provider,
+    });
+    this.#turnErrors.set(
+      turnId,
+      sourceText("error.provider.channelStepsWithoutAnswer", {
+        provider: agentProviderDescriptor(source.provider).displayName,
+      }),
+    );
+    this.#turnCauses.set(turnId, "empty_answer");
+    this.#hooks.emitFailure?.({
+      code: "agent_error",
+      agentId,
+      turnId,
+      provider: source.provider,
+      model: this.#hooks.turnModel(agentId, turnId),
+      causeCode: "empty_answer",
+    });
+    return true;
   }
 
   #noteNoAnswerAfterSteps(

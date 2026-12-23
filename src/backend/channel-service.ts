@@ -2389,6 +2389,25 @@ export class ChannelService {
     return true;
   });
 
+  answerMissing(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
+    const { channelId } = assignment;
+    const task = this.store.task(channelId, assignment.taskId);
+    if (task?.state !== "running" || task.revision !== assignment.taskRevision) return false;
+    if (task.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id))) return false;
+    if (this.store.message(channelId, channelResultId(assignment))) return false;
+    const root = this.store.task(channelId, task.rootTaskId);
+    const request = root ? this.store.message(channelId, root.requestMessageId) : null;
+    if (request && isRoutineRequest(request)) return false;
+    return !this.store
+      .messagesAfter(channelId, assignment.throughSequence)
+      .some(
+        ({ taskId, author, message }) =>
+          taskId === task.id && author.id === assignment.agentId && message.itemType === CHANNEL_CHANGE_ITEM_TYPE,
+      );
+  }
+
   readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
     this: ChannelService,
     deliveryId: string,
@@ -3611,7 +3630,7 @@ export class ChannelService {
     const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
     const root = tasks.find((item) => item.id === task.rootTaskId);
     const request = root ? yield* channelSync(() => this.store.message(channelId, root.requestMessageId)) : null;
-    if (!root || request?.author.kind !== "member" || !request.author.id.startsWith("routine:")) return null;
+    if (!root || !request || !isRoutineRequest(request)) return null;
     return {
       part: task.parentTaskId === null ? ("owner" as const) : ("member" as const),
       quiet: this.hooks.quietRoutineRequest?.(root.requestMessageId) === true,
@@ -4597,6 +4616,10 @@ function holdsKeyToken(text: string, value: string): boolean {
       return true;
   }
   return false;
+}
+
+function isRoutineRequest({ author }: ChannelMessage): boolean {
+  return author.kind === "member" && author.id.startsWith("routine:");
 }
 
 export function channelResultId(assignment: ChannelAssignment): string {

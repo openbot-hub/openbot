@@ -359,6 +359,8 @@ export const messages = {
   "error.provider.acpRefusedNoReason": "{provider} остановился без ответа. Отправьте сообщение ещё раз.",
   "error.provider.channelNoAnswer":
     "{provider} завершил ход без ответа. В канале нажмите «Продолжить», чтобы снова запустить задачу, или «Переназначить», чтобы передать её другому участнику.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} выполнил несколько шагов, но не ответил. В канале нажмите «Далее», чтобы снова запустить задачу (эти шаги могут повториться), или «Переназначить», чтобы передать её другому участнику.",
   "error.provider.acpProcessStopped": "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз. Он написал: {detail}",
