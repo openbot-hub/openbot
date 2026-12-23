@@ -1294,6 +1294,8 @@ export function ApprovalContent(props: {
   );
 }
 
+const ROWS_THAT_FILL_THE_QUESTION_CARD = 3;
+
 function QuestionContent(props: {
   item: DynamicIslandPromptItem;
   serverId: string;
@@ -1350,6 +1352,11 @@ function QuestionContent(props: {
       : undefined;
   };
   const questionText = () => currentQuestion()?.question ?? props.item.detail ?? props.item.title;
+  const hasRoomForLongQuestion = () => {
+    const question = currentQuestion();
+    const optionRows = directAnswerAvailable() ? (question?.options?.length ?? 0) : 0;
+    return optionRows + (question?.detail ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
+  };
   const choosingSeveral = () => directAnswerAvailable() && currentQuestion()?.multiSelect === true;
   const pickedLabels = (question: DynamicIslandQuestionItem): string[] => {
     const picked = picks()[question.id] ?? [];
@@ -1458,11 +1465,22 @@ function QuestionContent(props: {
   }
 
   return (
-    <div class="dynamic-island-surface-panel dynamic-island-surface-question-panel">
+    <div
+      class="dynamic-island-surface-panel dynamic-island-surface-question-panel"
+      data-long-question={hasRoomForLongQuestion() ? "" : undefined}
+    >
       <DynamicIslandIdentity
         name={props.item.agent.name}
         status={t("island.status.asks")}
-        description={questionText()}
+        description={
+          <Show keyed when={answerFieldKey()} fallback={questionText()}>
+            {(_questionId) => (
+              <ScrollEdges axis="y" class="dynamic-island-surface-question-text">
+                <p>{questionText()}</p>
+              </ScrollEdges>
+            )}
+          </Show>
+        }
         descriptionRef={(element) => {
           questionPrompt = element;
         }}
