@@ -338,7 +338,7 @@ export class McpGateway {
     this.#unsignedChecks.set(key, check);
     check.addObserver((exit) => {
       this.#unsignedChecks.delete(key);
-      if (!Exit.isSuccess(exit)) return;
+      if (!Exit.isSuccess(exit) || this.#proxied(config)) return;
       const { error, needs, refusedUnsigned } = exit.value;
       if (error === null || (needs !== null && !refusedUnsigned)) this.#unsignedChecked.add(key);
     });

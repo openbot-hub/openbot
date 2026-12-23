@@ -653,6 +653,9 @@ async function runUnsigned(): Promise<UnsignedCase> {
     check(entry, !agent.direct && agent.sent === 0, "the agent sent an unsigned request after the sign-in");
     check(entry, agent.reply?.result !== undefined, "the agent did not reach the server after the sign-in");
     check(entry, host.gateway.proxiedServerIds([saved()]).length === 1, "open chats would not get the tools");
+    notice = Promise.withResolvers<void>();
+    host.gateway.reportSignInFailure("pi", saved().name, "sign-in notice");
+    await notice.promise;
 
     await runCauseEffect(host.gateway.signOut({ mcpServerId: saved().id }));
     const signedOut = server.unsignedRequests;
