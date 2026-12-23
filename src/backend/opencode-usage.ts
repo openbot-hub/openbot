@@ -2,9 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
+import { unreadableContentDiagnostic } from "./agent/provider-diagnostics";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
@@ -291,6 +293,65 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
     reason: message ?? null,
     body: getString(response, "body"),
   } satisfies AcpProviderRefusal;
+});
+
+const RefusedRequest = Schema.Struct({
+  error: Schema.Struct({
+    name: Schema.Literal("APIError"),
+    data: Schema.Struct({
+      message: Schema.String,
+      statusCode: Schema.Finite,
+      responseBody: Schema.optionalKey(Schema.String),
+    }),
+  }),
+});
+
+const ACCOUNT_OR_RETRY_STATUSES: ReadonlySet<number> = new Set([401, 402, 403, 407, 408, 429]);
+
+function refusesContent(status: number): boolean {
+  return status >= 400 && status < 500 && !ACCOUNT_OR_RETRY_STATUSES.has(status);
+}
+
+const REFUSED_IMAGE_QUERY = `WITH newest AS (
+    SELECT
+      (SELECT max(message.time_created) FROM message JOIN part ON part.message_id = message.id
+        WHERE message.session_id = $session AND part.data LIKE '%"mime":"image/%') AS image,
+      (SELECT max(time_created) FROM message WHERE session_id = $session
+        AND json_extract(data, '$.role') = 'assistant' AND json_extract(data, '$.error') IS NULL) AS answer,
+      (SELECT max(time_created) FROM message WHERE session_id = $session
+        AND json_extract(data, '$.role') = 'user') AS request
+  )
+  SELECT request > image AS sentAgain FROM newest WHERE image IS NOT NULL AND coalesce(answer, 0) <= image`;
+
+export const readOpenCodeRefusedImage = Effect.fn("OpenCode.readRefusedImage")(function* (
+  sessionId: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  return yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) => {
+        const newest = database
+          .prepare("SELECT data FROM message WHERE session_id = ? ORDER BY time_created DESC, id DESC LIMIT 1")
+          .get(sessionId);
+        const refused = Schema.decodeUnknownOption(Schema.fromJsonString(RefusedRequest))(newest?.data);
+        if (Option.isNone(refused)) return null;
+        const { message, statusCode, responseBody } = refused.value.error.data;
+        if (!refusesContent(statusCode)) return null;
+        const image = database.prepare(REFUSED_IMAGE_QUERY).get({ session: sessionId });
+        if (!image) return null;
+        const bodyReason = unreadableContentDiagnostic(message)
+          ? null
+          : unreadableContentDiagnostic(responseBody ?? "");
+        return new RequestError(-32603, `Internal error: ${bodyReason ?? message}`, {
+          errorName: "provider.invalid-request",
+          status: statusCode,
+          imageSentAgain: image.sentAgain === 1,
+        });
+      }),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => null));
 });
 
 const TruncatedReply = Schema.Struct({

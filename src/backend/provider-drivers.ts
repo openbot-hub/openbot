@@ -131,6 +131,7 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { openCodeGoKeyPlugin, openCodeKeepsOwnGoKey } from "./opencode-go-key-plugin";
+import { openCodeDefaultInputs, withOpenCodeDefaultInputs } from "./opencode-model-inputs";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -138,6 +139,7 @@ import {
   readOpenCodeGoUsage,
   readOpenCodeMediaProviders,
   readOpenCodeRefusal,
+  readOpenCodeRefusedImage,
   readOpenCodeStoredKey,
   readOpenCodeTruncatedReplyTokens,
 } from "./opencode-usage";
@@ -1121,19 +1123,24 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             hasCustomProviderMediaKey(openCodeEndpoints(context)(), media.paysForMedia) ||
             openCodeUserConfigHasMediaSetup(processEnv, media.paysForMedia) ||
             Effect.runSync(hasOpenCodeMediaSignIn(processEnv, media));
+          const defaultInputs = openCodeDefaultInputs(openCodeEndpoints(context), cli.version, processEnv);
+          const defaultsEnv = openCodeAgentDefaultsEnv(
+            context.providerStateDirectory,
+            { ...process.env, ...agentEnvironment },
+            cli.version,
+            confinement ? "confined" : "provider-asks",
+            defaultInputs,
+          );
           return {
             ...agentEnvironment,
             ...opencodeEnv(cli),
             ...openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
-            ...openCodeAgentDefaultsEnv(
-              context.providerStateDirectory,
-              { ...process.env, ...agentEnvironment },
-              cli.version,
-              confinement ? "confined" : "provider-asks",
-            ),
+            ...defaultsEnv,
             ...openCodeConfigEnv(
               openCodeAgentConfig(mediaSignIn, openCodeUserExperimental(processEnv)),
-              openCodeEndpoints(context),
+              defaultsEnv.OPENCODE_CONFIG
+                ? openCodeEndpoints(context)
+                : withOpenCodeDefaultInputs(openCodeEndpoints(context), defaultInputs),
               openCodeGoKey(context),
               savedGoKeyPlugin(cli, context),
             ),
@@ -1169,6 +1176,14 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           Effect.runSync(hasOpenCodeProviderKey(provider, { ...process.env, ...context.agentEnvironment?.() })),
         providerRefusal: (sessionId) =>
           Effect.runSync(readOpenCodeRefusal(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
+        ...(Number.parseInt(cli.version, 10) < 2
+          ? {
+              unreportedFailure: (sessionId: string) =>
+                Effect.runSync(
+                  readOpenCodeRefusedImage(sessionId, { ...process.env, ...context.agentEnvironment?.() }),
+                ),
+            }
+          : {}),
         truncatedReplyTokens: (sessionId) =>
           Effect.runSync(
             readOpenCodeTruncatedReplyTokens(sessionId, { ...process.env, ...context.agentEnvironment?.() }),

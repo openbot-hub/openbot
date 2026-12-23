@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Option, Schema } from "effect";
+import type { OpenCodeDefaultInputs } from "./opencode-model-inputs";
 import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 
 const logger = createOpenBotLogger("opencode-agent-defaults");
@@ -237,6 +238,39 @@ export function openCodeUserConfigHasMediaSetup(
   });
 }
 
+const InputList = Schema.optional(Schema.Struct({ input: Schema.optional(Schema.Array(Schema.String)) }));
+const UserModels = Schema.optional(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      models: Schema.optional(
+        Schema.Record(Schema.String, Schema.Struct({ modalities: InputList, capabilities: InputList })),
+      ),
+    }),
+  ),
+);
+const decodeUserModels = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ provider: UserModels, providers: UserModels })),
+);
+
+export function openCodeUserModelInputs(
+  env: NodeJS.ProcessEnv,
+  home = homedir(),
+): (provider: string, model: string) => readonly string[] | undefined {
+  const homeFiles = OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(home, ".opencode", name));
+  const configs = [...openCodeUserConfigFiles(env, home), ...homeFiles].flatMap((file) => {
+    const text = readTextOrNull(file);
+    return text === null ? [] : Option.toArray(decodeUserModels(stripJsonc(text)));
+  });
+  return (provider, model) =>
+    configs
+      .flatMap((config) => [
+        config.provider?.[provider]?.models?.[model]?.modalities?.input,
+        config.providers?.[provider]?.models?.[model]?.capabilities?.input,
+      ])
+      .findLast((input) => input !== undefined);
+}
+
 const OPENCODE_SECOND_MAJOR_CONFIG_FILES = ["opencode.json", "opencode.jsonc"] as const;
 
 const UserExperimental = Schema.Struct({ experimental: Schema.optional(Schema.JsonObject) });
@@ -332,11 +366,28 @@ function defaultsLayer(rules: UserRules, webSearch: boolean, asksBeforeChanges: 
   };
 }
 
+function defaultInputsLayer(defaults: readonly OpenCodeDefaultInputs[]) {
+  const providers = [...new Set(defaults.map(({ provider }) => provider))];
+  return Object.fromEntries(
+    providers.map((id) => [
+      id,
+      {
+        models: Object.fromEntries(
+          defaults
+            .filter(({ provider }) => provider === id)
+            .map(({ model, inputs }) => [model, { modalities: { input: ["text", ...inputs], output: ["text"] } }]),
+        ),
+      },
+    ]),
+  );
+}
+
 export function openCodeAgentDefaultsEnv(
   stateDirectory: string | undefined,
   env: NodeJS.ProcessEnv,
   cliVersion: string,
   approvals: "provider-asks" | "confined",
+  defaultInputs: readonly OpenCodeDefaultInputs[],
   home = homedir(),
 ): Record<string, string> {
   if (!stateDirectory || env.OPENCODE_CONFIG?.trim()) return {};
@@ -349,7 +400,7 @@ export function openCodeAgentDefaultsEnv(
     isVersion(cliVersion) &&
     compareReleases(cliVersion, IDLE_FOLDER_UNLOAD_SINCE) >= 0;
   const ruleLayer = rules && defaultsLayer(rules, webSearch, asksBeforeChanges);
-  const layer =
+  const settingsLayer =
     rules && secondMajor
       ? {
           ...ruleLayer,
@@ -360,7 +411,11 @@ export function openCodeAgentDefaultsEnv(
           },
         }
       : ruleLayer;
-  if (!layer) return {};
+  if (!settingsLayer && defaultInputs.length === 0) return {};
+  const layer = {
+    ...settingsLayer,
+    ...(defaultInputs.length > 0 ? { provider: defaultInputsLayer(defaultInputs) } : {}),
+  };
   const folder = join(stateDirectory, "opencode");
   const name = asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE;
   const content = `${JSON.stringify(layer, null, 2)}\n`;

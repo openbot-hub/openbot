@@ -750,6 +750,7 @@ export interface AcpProviderOptions {
   savedKey?: (modelId: string | null) => boolean;
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
+  unreportedFailure?: (sessionId: string) => Error | null;
   truncatedReplyTokens?: (sessionId: string) => number | null;
   savedKeyShadowed?: () => boolean;
   redactValues?: () => readonly string[];
@@ -3832,6 +3833,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#compacted(thread);
         }
         yield* this.#completeTurn(thread, turn, compacted ? "completed" : "failed", null);
+        return;
+      }
+      const unreportedFailure =
+        response.stopReason === "end_turn" && !turn.stopped
+          ? (this.options.unreportedFailure?.(thread.id) ?? null)
+          : null;
+      if (unreportedFailure !== null) {
+        yield* this.#completeTurn(thread, turn, "failed", unreportedFailure);
         return;
       }
       const emptyAnswerFailure =

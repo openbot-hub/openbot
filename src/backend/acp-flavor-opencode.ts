@@ -25,6 +25,7 @@ import {
   requestOverTokensPerMinute,
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
+import { refusedSessionFailure } from "./agent/thread-items";
 import { isRecord, type ThreadItem } from "./protocol";
 
 const logger = createOpenBotLogger("acp-client");
@@ -332,6 +333,17 @@ function savedContentRefusal(error: RequestError, refusal: () => AcpProviderRefu
   return body ? unreadableContentDiagnostic(body) : null;
 }
 
+const OPENCODE_REFUSED_INPUT = "Internal error: Invalid input";
+
+function refusesEarlierImage(error: unknown): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.imageSentAgain === true &&
+    error.data.status !== 404
+  );
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
@@ -518,7 +530,10 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
-    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal);
+    const failure = openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal);
+    if (failure !== detail || !refusesEarlierImage(error) || refusedSessionFailure("opencode", detail)) return failure;
+    logger.warn("An OpenCode model refused a chat that holds an earlier image.", { reason: redact(detail) });
+    return OPENCODE_REFUSED_INPUT;
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
