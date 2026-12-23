@@ -28,6 +28,7 @@ export class TurnContext {
   readonly #styleReminders = new Set<string>();
   readonly #memoryOff = new Set<string>();
   readonly #stopNotes = new Map<string, string>();
+  readonly #lostWorkNotes = new Map<string, string>();
   readonly #compacted = new Set<string>();
   readonly #reminded = new Set<string>();
   readonly #restored = new Map<string, InstructionsFileText | null>();
@@ -70,6 +71,10 @@ export class TurnContext {
     else this.#teammates.set(threadId, { current: section, delivered: resume ? undefined : null });
   }
 
+  noteLostWork(threadId: string, note: string): void {
+    this.#lostWorkNotes.set(threadId, note);
+  }
+
   take(threadId: string, params: unknown, command = false): string[] {
     if (isDynamicRecord(params) && isString(params.openBotStopNote))
       this.#stopNotes.set(threadId, params.openBotStopNote);
@@ -82,6 +87,8 @@ export class TurnContext {
       this.#userLanguageSamples.set(threadId, params.userLanguageSample);
     const stopNote = command ? undefined : this.#stopNotes.get(threadId);
     if (stopNote !== undefined) this.#stopNotes.delete(threadId);
+    const lostWorkNote = command ? undefined : this.#lostWorkNotes.get(threadId);
+    if (lostWorkNote !== undefined) this.#lostWorkNotes.delete(threadId);
     this.#restored.delete(threadId);
     const memory = this.#memories.get(threadId);
     const teammates = this.#teammates.get(threadId);
@@ -92,6 +99,7 @@ export class TurnContext {
       ? []
       : [
           stopNote ?? null,
+          lostWorkNote ?? null,
           context ? agentContextUpdate(context.delivered, context.current) : null,
           memory ? memoryContextUpdate(memory.delivered, memory.current) : null,
           this.#memoryOff.has(threadId) ? MEMORY_OFF_UPDATE : null,
@@ -171,6 +179,7 @@ export class TurnContext {
     this.#styleReminders.delete(threadId);
     this.#memoryOff.delete(threadId);
     this.#stopNotes.delete(threadId);
+    this.#lostWorkNotes.delete(threadId);
     this.#compacted.delete(threadId);
     this.#reminded.delete(threadId);
     this.#restored.delete(threadId);

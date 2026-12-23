@@ -114,6 +114,7 @@ export interface AgentClient {
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  handOverLostWork?(next: AgentClient, wakes: (externalThreadId: string) => boolean): readonly string[];
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteSessionHistory?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;

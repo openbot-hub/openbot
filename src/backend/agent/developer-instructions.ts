@@ -501,7 +501,8 @@ export const REPEATED_REQUEST_NOTE = [
   "</openbot_repeated_request>",
 ].join("\n");
 
-const OPENBOT_STOP_START = "<openbot_stop>";
+export const OPENBOT_STOP_TAG = "openbot_stop";
+const OPENBOT_STOP_START = `<${OPENBOT_STOP_TAG}>`;
 
 export type OpenBotStop = "stalled" | "toolLoop" | "compaction" | "capacity" | "quiet" | "agent";
 

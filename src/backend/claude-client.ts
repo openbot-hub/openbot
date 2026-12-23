@@ -47,7 +47,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
-import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
+import { BASH_STEER_NOTE, isTurnContextBlock, OPENBOT_STOP_TAG } from "./agent/developer-instructions";
 import { fileChangeTarget } from "./agent/file-change-targets";
 import { backgroundTaskLanguageReminder, USER_LANGUAGE_LINE } from "./agent/openbot-personality";
 import {
@@ -93,6 +93,7 @@ import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefi
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
+  type AgentClient,
   type AgentProvider,
   type AppliedCompaction,
   CLAUDE_CONTEXT_COMPACTION,
@@ -486,6 +487,8 @@ interface ActiveTurn {
   retryAttempts: number;
   sandboxBlockedWarned: boolean;
   unprompted: boolean;
+  wakeTasks: ClaudeBackgroundTask[];
+  wakeOrigins: (string | null)[];
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
   messageIds: Set<string>;
   untakenSteerIds: Set<string>;
@@ -559,6 +562,7 @@ interface ThreadRuntime {
   backgroundTasks: number;
   backgroundRoster: ClaudeBackgroundTask[];
   unreportedTasks: ClaudeBackgroundTask[];
+  tasksStoppedByUser: Set<string>;
   awaitsResultTurn: boolean;
   taskTurns: Map<string, string | typeof SUBAGENT_OWNED_TASK>;
   endedTaskTurns: (string | null)[];
@@ -711,10 +715,18 @@ interface ClaudeBackgroundTask {
   description: string;
 }
 
+type LostWorkCause = "exited" | "updated";
+
 interface LostBackgroundWork {
   tasks: ClaudeBackgroundTask[];
   origins: (string | null)[];
+  cause: LostWorkCause;
 }
+
+const LOST_WORK_CAUSE_LINES: Record<LostWorkCause, string> = {
+  exited: "Your Claude Code process exited unexpectedly while this chat was idle.",
+  updated: "OpenBot restarted your Claude Code process to update it while this chat was idle.",
+};
 
 const LOST_TASK_LABEL_LENGTH = 160;
 
@@ -739,22 +751,37 @@ function claudeReleasePolicy(runtime: ThreadRuntime): "keep" | "idle" | "quiet-b
   return runtime.backgroundTasks === 0 ? "idle" : "quiet-background";
 }
 
-function lostBackgroundWork(runtime: ThreadRuntime): LostBackgroundWork | null {
-  const { config } = runtime;
-  if (runtime.activeTurn || !config.persistSession || config.profileGeneration) return null;
+function lostBackgroundWork(runtime: ThreadRuntime, cause: LostWorkCause): LostBackgroundWork | null {
+  if (runtime.activeTurn) return null;
+  return unfinishedBackgroundWork(runtime, runtime.unreportedTasks, runtime.endedTaskTurns, cause);
+}
+
+function interruptedWakeWork(runtime: ThreadRuntime): LostBackgroundWork | null {
+  const turn = runtime.activeTurn;
+  if (!turn?.unprompted || turn.stopRequested) return null;
+  return unfinishedBackgroundWork(runtime, turn.wakeTasks, turn.wakeOrigins, "updated");
+}
+
+function unfinishedBackgroundWork(
+  { config, backgroundRoster, taskTurns, tasksStoppedByUser }: ThreadRuntime,
+  endedTasks: readonly ClaudeBackgroundTask[],
+  endedOrigins: readonly (string | null)[],
+  cause: LostWorkCause,
+): LostBackgroundWork | null {
+  if (!config.persistSession || config.profileGeneration) return null;
   const tasks = [
-    ...runtime.backgroundRoster,
-    ...runtime.unreportedTasks.filter((task) => !runtime.backgroundRoster.some(({ id }) => id === task.id)),
-  ];
+    ...backgroundRoster,
+    ...endedTasks.filter((task) => !backgroundRoster.some(({ id }) => id === task.id)),
+  ].filter((task) => !tasksStoppedByUser.has(task.id));
   if (tasks.length === 0) return null;
   const origins = [
-    ...runtime.endedTaskTurns,
+    ...endedOrigins,
     ...tasks.flatMap((task) => {
-      const origin = runtime.taskTurns.get(task.id);
+      const origin = taskTurns.get(task.id);
       return isString(origin) ? [origin] : [];
     }),
   ];
-  return { tasks, origins };
+  return { tasks, origins, cause };
 }
 
 function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
@@ -764,14 +791,14 @@ function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
   return `- Background task "${label}" (task ${task.id}).`;
 }
 
-function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[]): string {
+function lostBackgroundWorkNote({ tasks, cause }: LostBackgroundWork, tag = LOST_BACKGROUND_WORK_TAG): string {
   return [
-    `<${LOST_BACKGROUND_WORK_TAG}>`,
-    "OpenBot note, not a message from the user. Your Claude Code process exited unexpectedly while this chat was idle. This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:",
+    `<${tag}>`,
+    `OpenBot note, not a message from the user. ${LOST_WORK_CAUSE_LINES[cause]} This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:`,
     ...tasks.map(lostBackgroundTaskLine),
     "Tell the user in one short line what stopped. Then resume or restart only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
     USER_LANGUAGE_LINE,
-    `</${LOST_BACKGROUND_WORK_TAG}>`,
+    `</${tag}>`,
   ].join("\n");
 }
 
@@ -1067,7 +1094,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
-  readonly #lostWork = new Map<string, { runtime: ThreadRuntime; work: LostBackgroundWork }>();
+  readonly #lostWork = new Map<string, { runtime: ThreadRuntime | null; work: LostBackgroundWork }>();
   readonly #missingSessions = new Set<string>();
   readonly #sandboxlessThreads = new Set<string>();
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
@@ -1272,6 +1299,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!runtime || runtime.activeTurn || runtime.backgroundTasks === 0) return;
     const { query } = runtime;
     const taskIds = runtime.backgroundRoster.map((task) => task.id);
+    for (const taskId of taskIds) runtime.tasksStoppedByUser.add(taskId);
     if (query.stopTask)
       yield* Effect.promise(() =>
         Promise.allSettled(taskIds.map((taskId) => Promise.resolve().then(() => query.stopTask?.(taskId)))),
@@ -1289,7 +1317,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   runsBackgroundWork(): boolean {
-    return [...this.#threads.ids()].some((id) => Boolean(this.#threads.get(id)?.backgroundTasks));
+    return [...this.#threads.ids()].some((id) => {
+      const thread = this.#threads.get(id);
+      return thread !== undefined && (thread.backgroundTasks > 0 || thread.awaitsResultTurn);
+    });
+  }
+
+  handOverLostWork(next: AgentClient, wakes: (threadId: string) => boolean): string[] {
+    if (!(next instanceof ClaudeAgentClient) || next === this) return [];
+    const handedOver: string[] = [];
+    for (const threadId of this.#threads.ids()) {
+      const runtime = this.#threads.get(threadId);
+      const work = runtime && (lostBackgroundWork(runtime, "updated") ?? interruptedWakeWork(runtime));
+      if (!work || !wakes(threadId)) continue;
+      next.#lostWork.set(threadId, { runtime: null, work });
+      handedOver.push(threadId);
+    }
+    return handedOver;
   }
 
   holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -1386,10 +1430,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     threadId: string,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const lost = this.#lostWork.get(threadId);
-    this.#lostWork.delete(threadId);
-    if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return;
+    const handedOver = lost?.runtime === null;
+    if (!handedOver) this.#lostWork.delete(threadId);
+    const reopened = handedOver && this.#threads.has(threadId);
+    if (!lost || !this.#running || !(this.#threads.isReleased(threadId) || reopened)) return;
     yield* this.#threads
-      .keepOpen(threadId, () => this.#openLostWorkTurn(threadId, lost.work))
+      .keepOpen(threadId, () => this.#openLostWorkTurn(threadId, lost.work, handedOver))
       .pipe(toProviderClientOperationError);
   });
 
@@ -1397,17 +1443,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     threadId: string,
     lost: LostBackgroundWork,
+    handedOver: boolean,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     const runtime = this.#threads.get(threadId);
     if (!runtime || runtime.activeTurn) return;
+    if (handedOver && this.#lostWork.get(threadId)?.work !== lost) return;
+    this.#lostWork.delete(threadId);
     runtime.endedTaskTurns = [...runtime.endedTaskTurns, ...lost.origins];
+    runtime.unreportedTasks = [...runtime.unreportedTasks, ...lost.tasks];
     const turnId = randomUUID();
     const turn = this.#beginTurn(runtime, turnId, true);
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: lostBackgroundWorkNote(lost.tasks) },
+      message: { role: "user", content: lostBackgroundWorkNote(lost) },
       parent_tool_use_id: null,
       uuid: turnId,
       session_id: threadId,
@@ -2524,6 +2574,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       backgroundTasks: 0,
       backgroundRoster: [],
       unreportedTasks: [],
+      tasksStoppedByUser: new Set(),
       awaitsResultTurn: false,
       taskTurns: new Map(),
       endedTaskTurns: [],
@@ -2843,7 +2894,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     threadId: string,
     params: unknown,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
+    const lost = this.#lostWork.get(threadId);
     this.#lostWork.delete(threadId);
+    if (lost?.runtime === null)
+      this.#turnContext.noteLostWork(threadId, lostBackgroundWorkNote(lost.work, OPENBOT_STOP_TAG));
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.starting) {
@@ -3331,6 +3385,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       retryAttempts: 0,
       sandboxBlockedWarned: false,
       unprompted,
+      wakeTasks: unprompted ? runtime.unreportedTasks : [],
+      wakeOrigins: unprompted ? runtime.endedTaskTurns : [],
       prompt: null,
       messageIds: new Set<string>(),
       untakenSteerIds: new Set<string>(),
@@ -3382,11 +3438,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           taskId,
           message.run_id,
         );
-    } else if (turn.unprompted && origin !== turn.id)
+    } else if (turn.unprompted && origin !== turn.id) {
+      turn.wakeOrigins.push(origin);
       this.emit("notification", {
         method: "openbot/turn-continues",
         params: { threadId: runtime.id, turnId: turn.id, continues: origin, ...(report ? { report } : {}) },
       });
+    }
   }
 
   #holdSubagentLimit(runtime: ThreadRuntime, message: ClaudeStreamMessage): void {
@@ -3609,7 +3667,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       noSandbox ? "Claude cannot start its sandbox for a Workspace only thread." : "A Claude query failed.",
       { threadId: runtime.id, error: redactText(String(error)) },
     );
-    const lost = lostBackgroundWork(runtime);
+    const lost = lostBackgroundWork(runtime, "exited");
     if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost });
     if (noSandbox && !runtime.config.persistSession && !runtime.activeTurn) this.#sandboxlessThreads.add(runtime.id);
     yield* runtime.config.persistSession
