@@ -1,7 +1,11 @@
 import { prefersReducedMotion } from "@openbot/ui/utils";
 
 const SWEEP_TYPE = "theme-sweep";
+const HELD_TYPE = "theme-sweep-held";
 const SWEEP_MS = 1200;
+const LONGEST_STEP_MS = 32;
+const CALM_FRAME_MS = 24;
+const CALM_FRAMES = 3;
 const AHEAD = 0.14;
 const BEHIND = 0.32;
 const REVEAL_LAG = 0.1;
@@ -401,7 +405,14 @@ function canAnimate(): boolean {
 
 let stopCurrent: (() => void) | undefined;
 
-export function sweepTheme(apply: () => void): void {
+interface SweepHold {
+  type: string;
+  ready: () => boolean;
+  limitMs: number;
+  onWave: (running: boolean) => void;
+}
+
+export function sweepTheme(apply: () => void, durationMs = SWEEP_MS, hold?: SweepHold): void {
   stopCurrent?.();
   if (typeof document.startViewTransition !== "function" || !canAnimate()) {
     apply();
@@ -418,6 +429,7 @@ export function sweepTheme(apply: () => void): void {
   let frame = 0;
   let stopped = false;
   let transition: ViewTransition | undefined;
+  const clips: Animation[] = [];
   const before = root.dataset.openbotColorScheme;
   let down = false;
   const stop = () => {
@@ -425,15 +437,17 @@ export function sweepTheme(apply: () => void): void {
     stopped = true;
     transition?.skipTransition();
     cancelAnimationFrame(frame);
+    for (const clip of clips) clip.cancel();
     band.dispose();
     ripple.element.remove();
     if (stopCurrent === stop) stopCurrent = undefined;
+    hold?.onWave(false);
   };
   stopCurrent = stop;
   const radiusAt = (progress: number) => Math.max(0.001, END_RADIUS * easeInOut(progress));
 
   transition = document.startViewTransition({
-    types: [SWEEP_TYPE],
+    types: hold ? [SWEEP_TYPE, HELD_TYPE, hold.type] : [SWEEP_TYPE],
     update: () => {
       apply();
       if (stopped) return;
@@ -450,29 +464,57 @@ export function sweepTheme(apply: () => void): void {
       if (stopped) return;
       const startClip = (previous: boolean) => {
         const initial = sweepClip(radiusAt(0), down, previous);
-        return root.animate([initial, initial], {
-          duration: SWEEP_MS,
+        const animation = root.animate([initial, initial], {
+          duration: durationMs,
           pseudoElement: previous ? "::view-transition-old(root)" : "::view-transition-new(root)",
         });
+        animation.pause();
+        clips.push(animation);
+        return animation;
       };
-      const clock = startClip(false);
+      const current = startClip(false);
       const old = root.hasAttribute("data-openbot-window-glass") ? startClip(true) : undefined;
-      const tick = () => {
+      let elapsed = 0;
+      let lastFrame = performance.now();
+      const sweep = (now: number) => {
         if (stopped) return;
-        const elapsed = Number(clock.currentTime ?? 0);
-        const progress = Math.min(1, elapsed / SWEEP_MS);
+        elapsed += Math.min(LONGEST_STEP_MS, Math.max(0, now - lastFrame));
+        lastFrame = now;
+        const progress = Math.min(1, elapsed / durationMs);
         const radius = radiusAt(progress);
         const clip = sweepClip(radius, down, false);
-        if (clock.effect instanceof KeyframeEffect) clock.effect.setKeyframes([clip, clip]);
+        if (current.effect instanceof KeyframeEffect) current.effect.setKeyframes([clip, clip]);
         if (old?.effect instanceof KeyframeEffect) {
           const outside = sweepClip(radius, down, true);
           old.effect.setKeyframes([outside, outside]);
         }
         band.draw(radius, progress, elapsed / 1000, sweepAlpha(progress));
         ripple.draw(radius, progress);
-        if (progress < 1) frame = requestAnimationFrame(tick);
+        if (progress < 1) {
+          frame = requestAnimationFrame(sweep);
+          return;
+        }
+        for (const clip of clips) clip.finish();
       };
-      tick();
+      if (!hold) {
+        sweep(lastFrame);
+        return;
+      }
+      const heldAt = lastFrame;
+      let calmFrames = 0;
+      const wait = (now: number) => {
+        if (stopped) return;
+        calmFrames = hold.ready() && now - lastFrame < CALM_FRAME_MS ? calmFrames + 1 : 0;
+        lastFrame = now;
+        if (calmFrames < CALM_FRAMES && now - heldAt < hold.limitMs) {
+          frame = requestAnimationFrame(wait);
+          return;
+        }
+        transition?.types?.delete(HELD_TYPE);
+        hold.onWave(true);
+        sweep(now);
+      };
+      frame = requestAnimationFrame(wait);
     })
     .catch(stop);
   void transition.finished.finally(stop);
