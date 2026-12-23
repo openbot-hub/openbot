@@ -9,6 +9,7 @@ export interface FollowedReply {
   loaded: boolean;
   replyExpected: boolean;
   runningTurnId: string | null;
+  runningTurnMayBeOld: boolean;
   replyMessages: readonly ConversationMessage[];
 }
 
@@ -20,7 +21,9 @@ export function useFollowedTurnId(conversation: FollowedReply, openedTurnId: str
     previous === undefined || conversation.replyExpected
       ? null
       : latestTurnIdAfter(conversation.replyMessages, previous);
-  const next = conversation.runningTurnId ?? endedTurnId;
+  const mayBePrevious =
+    conversation.runningTurnMayBeOld && (previous === undefined || conversation.runningTurnId === previous);
+  const next = (mayBePrevious ? null : conversation.runningTurnId) ?? endedTurnId;
   if (next !== null) setFollowed(next);
   else if (previous === undefined) setPrevious(latestTurnId(conversation.replyMessages));
   return next;

@@ -304,6 +304,7 @@ function useChannelTurnConversation(
       loaded: page !== undefined,
       replyExpected: memberActivity(page?.startingTaskIds) !== undefined,
       runningTurnId: activity?.turnId ?? null,
+      runningTurnMayBeOld: replyMessages.findLast((message) => message.turnId)?.status !== "streaming",
       replyMessages,
     };
   }, [channelId, page, leadAgentId, openedTurnId, memberAgentId, older, loadOlder]);
@@ -346,6 +347,7 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
       loaded: conversation !== undefined,
       replyExpected: liveActivity !== undefined && !otherThread,
       runningTurnId: liveActivity?.turnId === activeTurnId ? activeTurnId : null,
+      runningTurnMayBeOld: false,
       replyMessages: messages,
     };
   }
@@ -362,6 +364,7 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
     loaded: taskOlder.messages !== undefined,
     replyExpected: task?.state === "running",
     runningTurnId: activeTurnId,
+    runningTurnMayBeOld: false,
     replyMessages: messages,
   };
 }
