@@ -318,6 +318,10 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     drawnMessages,
     untrack(() => conversationRuntime(deps.props).visualPage),
   );
+  const listedMessages = createMemo(() => {
+    const { replyByPage } = placedPages();
+    return replyByPage.size ? drawnMessages().filter((message) => !replyByPage.has(message.id)) : drawnMessages();
+  });
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
     const key = routineRunToggleKey(marker);
     setOpenRoutineRuns((open) => new Map(open).set(key, marker.expanded !== true));
@@ -345,11 +349,12 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return { identity, messageId };
   });
   const unreadBoundaryMessageId = createMemo(() => {
-    const firstUnreadMessageId = visitUnread().messageId;
-    if (!firstUnreadMessageId) return firstUnreadMessageId;
+    const unreadMessageId = visitUnread().messageId;
+    if (!unreadMessageId) return unreadMessageId;
+    const firstUnreadMessageId = placedPages().replyByPage.get(unreadMessageId) ?? unreadMessageId;
     const start = deps.props.messages.findIndex((message) => message.id === firstUnreadMessageId);
     if (start < 0) return firstUnreadMessageId;
-    const rows = drawnMessages();
+    const rows = listedMessages();
     const meeting = rows.find((row) => row.meetTranscript?.ids.includes(firstUnreadMessageId));
     if (meeting) return meeting.id;
     const index = rows.findIndex((row) => row.id === firstUnreadMessageId);
@@ -380,11 +385,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const { replyByPage } = placedPages();
-    const drawn = replyByPage.size
-      ? drawnMessages().filter((message) => !replyByPage.has(message.id))
-      : drawnMessages();
-    const messages = markOpenAgentMessages(drawn, openAgentMessages(), updateAnswers());
+    const messages = markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers());
     const boundary =
       startedAt === undefined
         ? -1

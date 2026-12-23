@@ -161,7 +161,7 @@ import {
 } from "../model/message-file-target";
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
-import { placedPagesOf } from "../model/placed-pages";
+import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
 import { isStreamingReply } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
@@ -469,7 +469,7 @@ interface MessageRowShared {
   turnAttachments: (turnId: string, speakerId: string | undefined) => AttachmentSummary[];
   chatAttachments: () => AttachmentSummary[];
   placedPages: PlacedChatPages;
-  pageMessage: (messageId: string) => ChatBubbleMessage | undefined;
+  placedPageMessages: ReadonlyMap<string, ChatBubbleMessage>;
   openSubagents: ((messageId: string) => void) | undefined;
   openMemoryChanges: ((messageId: string) => void) | undefined;
   loadPrompt: ((byUser: boolean) => Promise<void>) | undefined;
@@ -817,16 +817,16 @@ const MessageRow = memo(function MessageRow({
     [fileBody, finishedBody, looseTables],
   );
   const pageIds = shared.placedPages.pagesByReply.get(message.id);
-  const pageMessage = shared.pageMessage;
+  const placedPageMessages = shared.placedPageMessages;
   const drawPage = useCallback(
     (messageId: string) => {
-      const page = pageMessage(messageId);
+      const page = placedPageMessages.get(messageId);
       const attachment = page?.attachments?.[0];
       return page && attachment ? (
         <ChatAttachmentView attachment={attachment} serverId={serverId} alignment="left" visual={page.visual} />
       ) : null;
     },
-    [pageMessage, serverId],
+    [placedPageMessages, serverId],
   );
   const openFile = shared.openFile;
   const turnAttachments = shared.turnAttachments;
@@ -1588,6 +1588,28 @@ function usePlacedPages(messages: ChatMessage[]): PlacedChatPages {
   return useKeptValue(placed, samePlacedPages);
 }
 
+function samePageMessages(
+  kept: ReadonlyMap<string, ChatBubbleMessage>,
+  next: ReadonlyMap<string, ChatBubbleMessage>,
+): boolean {
+  return kept.size === next.size && [...next].every(([id, message]) => kept.get(id) === message);
+}
+
+function usePlacedPageMessages(messages: ChatMessage[], placed: PlacedChatPages) {
+  const pages = useMemo(
+    () =>
+      new Map(
+        placed.replyByPage.size
+          ? messages.flatMap((row) =>
+              row.kind === "message" && placed.replyByPage.has(row.id) ? [[row.id, row] as const] : [],
+            )
+          : [],
+      ),
+    [messages, placed],
+  );
+  return useKeptValue<ReadonlyMap<string, ChatBubbleMessage>>(pages, samePageMessages);
+}
+
 function onlyAttachmentNamed(attachments: readonly AttachmentSummary[], name: string) {
   const matches = new Map(
     attachments
@@ -2011,7 +2033,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   online,
   appActive,
   activeTurnId,
-  turnSummaries,
+  turnSummaries: givenTurnSummaries,
   onOpenTurn,
   onOpenSubagents,
   onOpenMemoryChanges,
@@ -2203,6 +2225,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     [messages, placedPages],
   );
   const focusMessageId = requestedFocusId && (placedPages.replyByPage.get(requestedFocusId) ?? requestedFocusId);
+  const turnSummaries = useMemo(
+    () => summariesOnReplies(givenTurnSummaries, placedPages),
+    [givenTurnSummaries, placedPages],
+  );
+  const placedPageMessages = usePlacedPageMessages(messages, placedPages);
   const rowShown = useChatRowShown(turnSummaries);
   const listView = useMemo(
     () =>
@@ -2387,13 +2414,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       ),
     [latestMessages],
   );
-  const pageMessage = useCallback(
-    (messageId: string) =>
-      latestMessages.current.find(
-        (row): row is ChatBubbleMessage => row.kind === "message" && row.id === messageId && row.visual !== undefined,
-      ),
-    [latestMessages],
-  );
   const remoteContent = useRemoteChatContent(target.serverId);
   const playbackActive = animationActive && textReveal && !screenReaderEnabled;
   const playbackResumes = playbackShown && textReveal && !screenReaderEnabled;
@@ -2433,7 +2453,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       turnAttachments,
       chatAttachments,
       placedPages,
-      pageMessage,
+      placedPageMessages,
       openSubagents: onOpenSubagents,
       openMemoryChanges: onOpenMemoryChanges,
       loadPrompt: onLoadPrompt,
@@ -2476,7 +2496,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       turnAttachments,
       chatAttachments,
       placedPages,
-      pageMessage,
+      placedPageMessages,
       onOpenSubagents,
       onOpenMemoryChanges,
       onLoadPrompt,

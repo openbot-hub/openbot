@@ -13,7 +13,7 @@ import {
 import { translateFor } from "@openbot/i18n";
 import { Marked } from "marked";
 import type { Locator, Page } from "playwright-core";
-import { argument, ChannelClient, connectChannelE2e, waitFor, writeReport } from "./channel-e2e-support";
+import { argument, ChannelClient, connectChannelE2e, SHORT_PROMPT, waitFor, writeReport } from "./channel-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-page-placement-e2e");
 const UI_WAIT_MS = 30_000;
@@ -67,23 +67,38 @@ const PROMPT = `Do these steps exactly.
 
 interface Report {
   placement: string[];
-  desktop?: { order: string[]; iframes: number; clicked: string; fullScreen: boolean };
+  desktop?: { order: string[]; iframes: number; unreadDivider: boolean; clicked: string; fullScreen: boolean };
   screenshots: string[];
   pageErrors: string[];
   passed: boolean;
 }
 
 async function clickInPage(target: Page, frame: Locator, button: Locator): Promise<void> {
-  await frame.scrollIntoViewIfNeeded();
   const inner = await button.evaluate((element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
     return { x: x + width / 2, y: y + height / 2 };
   });
-  const outer = await frame.evaluate((element) => {
-    const { x, y } = element.getBoundingClientRect();
-    return { x, y };
-  });
-  await target.mouse.click(outer.x + inner.x, outer.y + inner.y);
+  let last = "";
+  const point = await waitFor(
+    target,
+    "the page is still and nothing covers it",
+    () =>
+      frame.evaluate((element, offset) => {
+        const { x, y } = element.getBoundingClientRect();
+        const at = { x: x + offset.x, y: y + offset.y };
+        const open = document.elementFromPoint(at.x, at.y) === element;
+        if (!open) element.scrollIntoView({ block: "center", behavior: "instant" });
+        return { ...at, open };
+      }, inner),
+    (value) => {
+      const key = JSON.stringify(value);
+      const still = key === last;
+      last = key;
+      return value.open && still;
+    },
+    UI_WAIT_MS,
+  );
+  await target.mouse.click(point.x, point.y);
 }
 
 async function drawnOrder(target: Page): Promise<{ order: string[]; iframes: number }> {
@@ -122,13 +137,17 @@ if (process.argv.includes("--placement-only")) {
     const agent = agents.find((candidate) => candidate.id === argument("agent")) ?? agents[0];
     assert.ok(agent, "This check needs one visible agent.");
     const channel = await client.create(name, [agent.id], agent.id);
-    await client.send(channel.id, PROMPT, agent.id);
-    await waitFor(
-      desktop,
-      "the turn ends",
-      () => client.read(channel.id),
-      (state) => ["completed", "failed", "paused", "cancelled"].includes(state.tasks.at(-1)?.state ?? ""),
-    );
+    for (const [index, prompt] of [SHORT_PROMPT, PROMPT].entries()) {
+      await client.send(channel.id, prompt, agent.id);
+      await waitFor(
+        desktop,
+        `turn ${index + 1} ends`,
+        () => client.read(channel.id),
+        (state) =>
+          state.tasks.length > index &&
+          ["completed", "failed", "paused", "cancelled"].includes(state.tasks.at(-1)?.state ?? ""),
+      );
+    }
     await desktop
       .getByRole("navigation", { name: english("sidebar.nav.label") })
       .getByRole("button", { name: new RegExp(`^${name}[,.]`, "u") })
@@ -143,6 +162,8 @@ if (process.argv.includes("--placement-only")) {
       UI_WAIT_MS,
     );
     assert.equal(drawn.iframes, 2, "A page also shows above the reply.");
+    const divider = desktop.getByRole("separator", { name: english("chat.unread.dividerLabel"), exact: true });
+    await divider.waitFor({ state: "attached", timeout: UI_WAIT_MS });
     const frame = desktop.locator('iframe[title="First page"]');
     const button = frame.contentFrame().getByRole("button");
     await button.waitFor({ timeout: UI_WAIT_MS });
@@ -175,7 +196,7 @@ if (process.argv.includes("--placement-only")) {
     await shot("full-screen");
     assert.equal(await button.innerText(), clicked, "The page loaded again in full screen.");
     await desktop.keyboard.press("Escape");
-    report.desktop = { ...drawn, clicked, fullScreen };
+    report.desktop = { ...drawn, unreadDivider: true, clicked, fullScreen };
     assert.deepEqual(report.pageErrors, []);
     report.passed = true;
   } finally {

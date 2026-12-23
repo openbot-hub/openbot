@@ -3802,10 +3802,13 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
+    const servesExternalChat =
+      Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
+      this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
     const shown = {
       status: "shown",
       messageId,
-      ...(this.#messaging.store.linkForThread(executionThreadId) ? {} : { link: chatPageLink(args.title, messageId) }),
+      ...(servesExternalChat ? {} : { link: chatPageLink(args.title, messageId) }),
       ...(this.#remoteChatContent() ? {} : { static: true, note: STATIC_PAGE_NOTE }),
     };
     if (

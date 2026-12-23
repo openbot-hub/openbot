@@ -376,7 +376,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
   }
   function firstMessageInView(element: HTMLElement): HTMLElement | undefined {
-    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]");
+    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]:not(.message-markdown-page *)");
     const viewTop = element.getBoundingClientRect().top;
     let low = 0;
     let high = messages.length;

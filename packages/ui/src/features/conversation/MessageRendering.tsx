@@ -323,7 +323,11 @@ export function MessageBody(props: {
   const fullText = () =>
     props.message.author === "agent" ? streamedBody() : (selectionInstruction()?.instruction ?? props.message.body);
   const longMessage = createMemo(
-    () => props.message.streaming !== true && !streamingBody.revealing() && fullText().length > LONG_MESSAGE_CHARACTERS,
+    () =>
+      props.message.streaming !== true &&
+      !streamingBody.revealing() &&
+      !props.pages?.ids.size &&
+      fullText().length > LONG_MESSAGE_CHARACTERS,
   );
   untrack(() => {
     if (props.message.streaming === true || streamingBody.revealing()) expandedLongMessages.add(props.message.id);
