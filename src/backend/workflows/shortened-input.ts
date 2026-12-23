@@ -1,7 +1,7 @@
 import { EXTERNAL_EVENT_END, EXTERNAL_EVENT_START } from "../webhook-trigger";
 
 const MARKER_ROOM = 128;
-const EVENT_FRAME_END = `\n${EXTERNAL_EVENT_END}`;
+export const EVENT_FRAME_END = `\n${EXTERNAL_EVENT_END}`;
 const MARKER_END = " characters were removed here because the text was too long.]";
 const SHORTENED_MARKER = /\[\d[\d,]* characters were removed here because the text was too long\.\]/u;
 
