@@ -1,6 +1,6 @@
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { useEffect, useRef, useState } from "react";
-import { latestTurnId, latestTurnIdAfter } from "../model/turn-thinking";
+import { latestTurnId } from "../model/turn-thinking";
 
 const REPLY_START_WAIT_MS = 10_000;
 const REPLY_ENDED_WAIT_MS = 1_500;
@@ -15,17 +15,16 @@ export interface FollowedReply {
 
 export function useFollowedTurnId(conversation: FollowedReply, openedTurnId: string): string | null {
   const [followed, setFollowed] = useState<string | null>(openedTurnId || null);
-  const [previous, setPrevious] = useState<string | null | undefined>(undefined);
+  const [knownTurnIds, setKnownTurnIds] = useState<ReadonlySet<string> | null>(null);
   if (followed !== null || !conversation.loaded) return followed;
-  const endedTurnId =
-    previous === undefined || conversation.replyExpected
-      ? null
-      : latestTurnIdAfter(conversation.replyMessages, previous);
-  const mayBePrevious =
-    conversation.runningTurnMayBeOld && (previous === undefined || conversation.runningTurnId === previous);
-  const next = (mayBePrevious ? null : conversation.runningTurnId) ?? endedTurnId;
+  const { runningTurnId, replyMessages } = conversation;
+  const isNew = (turnId: string | null) => turnId !== null && knownTurnIds !== null && !knownTurnIds.has(turnId);
+  const latest = conversation.replyExpected ? null : latestTurnId(replyMessages);
+  const running = !conversation.runningTurnMayBeOld || isNew(runningTurnId) ? runningTurnId : null;
+  const next = running ?? (isNew(latest) ? latest : null);
   if (next !== null) setFollowed(next);
-  else if (previous === undefined) setPrevious(latestTurnId(conversation.replyMessages));
+  else if (knownTurnIds === null)
+    setKnownTurnIds(new Set(replyMessages.flatMap((message) => (message.turnId ? [message.turnId] : []))));
   return next;
 }
 

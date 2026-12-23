@@ -45,15 +45,6 @@ export function latestTurnId(messages: readonly ConversationMessage[]): string |
   return messages.findLast((message) => message.turnId)?.turnId ?? null;
 }
 
-export function latestTurnIdAfter(
-  messages: readonly ConversationMessage[],
-  previousTurnId: string | null,
-): string | null {
-  const latest = latestTurnId(messages);
-  const previousLoaded = previousTurnId === null || messages.some((message) => message.turnId === previousTurnId);
-  return previousLoaded && latest !== previousTurnId ? latest : null;
-}
-
 interface TurnClock {
   startedAt?: number;
   measuredStartedAt?: number;
