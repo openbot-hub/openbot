@@ -164,7 +164,7 @@ import { isStreamingReply } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
-import { useChatBackdropBase } from "./chat-backdrop-layer";
+import { useBackdropReplyFill, useChatBackdropBase } from "./chat-backdrop-layer";
 import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
 import { ChatFileActionsContext, type OpenMessageFile, useMessageFileOpener } from "./chat-file-actions";
 import { ChatImageGallery } from "./chat-image-gallery";
@@ -446,6 +446,7 @@ interface MessageRowShared {
   attachmentTint: AttachmentTint | undefined;
   bubbleTone: BubbleTone | undefined;
   plainBubbleFill: string | undefined;
+  replyBubbleFill: string | undefined;
   solidBubbleSurface: string | undefined;
   firstMessageStyle: ComponentProps<typeof Animated.View>["style"];
   screenReaderEnabled: boolean;
@@ -758,6 +759,7 @@ const MessageRow = memo(function MessageRow({
     userForeground,
     userBubbleStyle,
     plainBubbleFill,
+    replyBubbleFill,
     solidBubbleSurface,
     firstMessageStyle,
     replySession,
@@ -914,7 +916,7 @@ const MessageRow = memo(function MessageRow({
         <ChatBubble
           key={key}
           agent={message.author === "agent"}
-          fill={plainBubbleFill}
+          fill={replyBubbleFill}
           collapsed={waiting}
           className={
             message.author === "user"
@@ -940,7 +942,16 @@ const MessageRow = memo(function MessageRow({
           {children}
         </ChatBubble>
       ) : null,
-    [message, waiting, shared.listWidth, userBubbleStyle, memberColor, plainBubbleFill, solidBubbleSurface],
+    [
+      message,
+      waiting,
+      shared.listWidth,
+      userBubbleStyle,
+      memberColor,
+      plainBubbleFill,
+      replyBubbleFill,
+      solidBubbleSurface,
+    ],
   );
   const sentTable = useCallback(
     (table: ReactNode, key: string) => (
@@ -2142,6 +2153,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const plainBubbleFill = seeThrough
     ? undefined
     : (mixColor(bubbleSurface, String(controlFill), PLAIN_BUBBLE_SHARE) ?? String(controlFill));
+  const replyBubbleFill = useBackdropReplyFill() ?? plainBubbleFill;
   const dark = useUniwind().theme === "dark";
   const solidBubbleColor =
     backdropBubbleColor ??
@@ -2369,6 +2381,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userForeground,
       userBubbleStyle: coloredMessages ? userBubbleStyle : undefined,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       attachmentTint: coloredMessages ? { color: userBubbleColor, foreground: userForeground } : undefined,
       bubbleTone: coloredMessages ? bubbleTone(userForeground) : undefined,
@@ -2412,6 +2425,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userBubbleColor,
       coloredMessages,
       plainBubbleFill,
+      replyBubbleFill,
       solidBubbleSurface,
       motion.firstMessageStyle,
       screenReaderEnabled,
