@@ -14,6 +14,7 @@ const BLOCK_TAGS = new Set([...HEADING_TAGS, "p", "div", "ul", "ol", "li", "bloc
 const INLINE_TAGS = new Set(["span", "br", "b", "strong", "i", "em", "s", "del", "code", "a"]);
 const BLOCK_CONTAINERS = new Set(["", "div", "li", "blockquote"]);
 const LIST_TAGS = new Set(["ul", "ol"]);
+const LINKLESS_TAGS = new Set(["a", "code", "pre"]);
 const VOID_TAGS = new Set(["br", "hr"]);
 const SHARED_ATTRIBUTES = new Set(["style", "dir"]);
 const TAG = /^<(\/?)([a-z][a-z0-9]*)((?:\s+[a-z][a-z0-9-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/iu;
@@ -30,7 +31,8 @@ function elementFrom(tag: string, attributes: string): HtmlElement | undefined {
     const key = name.toLowerCase();
     if (tag === "a" && key === "href") {
       const href = decodeHtmlEntities(doubleQuoted ?? singleQuoted ?? bare ?? "").trim();
-      element.href = WEB_HREF.test(href) ? href : undefined;
+      if (!WEB_HREF.test(href)) return undefined;
+      element.href = href;
     } else if (!SHARED_ATTRIBUTES.has(key)) return undefined;
   }
   return element;
@@ -69,7 +71,7 @@ function parseHtml(source: string): HtmlElement | undefined {
     }
     const element = elementFrom(tag, attributes);
     if (!element || !acceptsChild(parent, tag)) return undefined;
-    if (tag === "a" && open.some((ancestor) => ancestor.tag === "a")) return undefined;
+    if (tag === "a" && open.some((ancestor) => LINKLESS_TAGS.has(ancestor.tag))) return undefined;
     parent.children.push(element);
     if (!selfClosing && !VOID_TAGS.has(tag)) open.push(element);
     if (open.length > MAX_DEPTH) return undefined;
@@ -98,9 +100,13 @@ function linkToken(href: string, tokens: Token[]): Tokens.Link {
 
 function bareUrl(match: string): string {
   let end = match.length;
-  while (end > 0 && URL_END_PUNCTUATION.has(match.charAt(end - 1))) end -= 1;
-  const url = match.slice(0, end);
-  return url.endsWith(")") && !url.includes("(") ? url.slice(0, -1) : url;
+  let unmatchedParentheses = match.split(")").length - match.split("(").length;
+  for (; end > 0; end -= 1) {
+    const last = match.charAt(end - 1);
+    if (last === ")" && unmatchedParentheses > 0) unmatchedParentheses -= 1;
+    else if (!URL_END_PUNCTUATION.has(last)) break;
+  }
+  return match.slice(0, end);
 }
 
 function textTokens(text: string, inLink: boolean): Token[] {

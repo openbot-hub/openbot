@@ -62,6 +62,10 @@ try {
     report.links.some((link) => link.text === bareUrl && link.href === bareUrl),
     "A web address in the text must open the same address.",
   );
+  assert.ok(
+    report.links.some((link) => link.href === "https://example.com/A_(b)"),
+    "A web address in parentheses must keep only its own parentheses.",
+  );
   assert.ok(report.text.includes(`[Draft] OneTwo ${bareUrl}`), "Brackets and Markdown marks must stay plain text.");
   assert.ok(report.text.includes("Fix the login page & signup."), "The paragraph text must read as plain text.");
   const convertedText = report.rawBlocks.reduce((text, raw) => text.replace(raw, ""), report.text);
@@ -71,11 +75,12 @@ try {
   assert.deepEqual(
     report.rawBlocks,
     [
+      '<p><a href="mailto:ann@example.com">Mail Ann</a></p>',
       '<div class="card"><p>Styled sample</p></div>',
       '<img src="https://example.com/diagram.png">',
       "<div><script>alert(1)</script></div>",
     ],
-    "HTML with a class attribute, an image or a script must stay raw text.",
+    "HTML with another link target, a class attribute, an image or a script must stay raw text.",
   );
   assert.equal(report.scriptElements, 0, "No script element may reach the page.");
   await body.screenshot({ path: resolve(OUT, "html-blocks.png") });
