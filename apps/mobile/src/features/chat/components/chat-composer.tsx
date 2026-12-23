@@ -137,6 +137,8 @@ const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
 
 export interface ChatComposerProps {
   sendLabel?: string;
+  fieldLabel?: string;
+  sendsEmpty?: boolean;
   action: ViewStyle["backgroundColor"];
   actionForeground: ViewStyle["backgroundColor"];
   agentName: string;
@@ -233,6 +235,8 @@ function useDictationSend() {
 
 export const ChatComposer = memo(function ChatComposer({
   sendLabel,
+  fieldLabel,
+  sendsEmpty = false,
   action,
   actionForeground,
   agentName,
@@ -712,7 +716,7 @@ export const ChatComposer = memo(function ChatComposer({
   }, [attachments, cameraRequest]);
   const control = composerAction({
     disabled,
-    hasDraft: hasDraft || dictationBusy,
+    hasDraft: hasDraft || dictationBusy || sendsEmpty,
     busy,
     canStop: Boolean(onStop),
     stopping,
@@ -1103,7 +1107,7 @@ export const ChatComposer = memo(function ChatComposer({
                     <TextInput
                       ref={inputRef}
                       nativeID="chat-composer-input"
-                      accessibilityLabel={t("mobile.chat.composer.messageAgent", { name: agentName })}
+                      accessibilityLabel={fieldLabel ?? t("mobile.chat.composer.messageAgent", { name: agentName })}
                       accessibilityHint={
                         shownSuggestion
                           ? t("mobile.chat.composer.suggestionHint", { text: shownSuggestion })

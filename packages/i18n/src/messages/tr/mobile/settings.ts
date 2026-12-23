@@ -622,6 +622,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Otomatik",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI bir sonraki sesli konuşmanızda bu sesle konuşur. Otomatik seçeneğinde sesi OpenAI seçer. Sesli konuşma ayarında kendi sesi olan bir ajan o sesi kullanır.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Otomatik",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Bir sonraki sesli konuşmanızda geçerli olur. Otomatik, standart modeli korur. Daha eski bir OpenBot sürümü kullanan sunucu da standart modeli kullanır.",
   "mobile.settings.voice.gptLive.serversTitle": "Sunucular",
   "mobile.settings.voice.gptLive.serversFooter":
     "Codex'i bir ChatGPT hesabına bağlamak için oturum açması gereken bir sunucuya dokunun. Bir sunucunun oturumunu yalnızca sahip veya yönetici görür.",

@@ -2495,6 +2495,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Perbarui kartu Dasbor “{title}” (ID {id}) dengan data terkini.",
   "mobile.server.dashboard.changeFailed": "Perubahan Dasbor tidak tersimpan.",
   "mobile.server.dashboard.tryAgain": "Coba lagi.",
+  "mobile.server.dashboard.dataTable": "Tabel data",
+  "mobile.server.dashboard.pageStatic":
+    "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
+  "mobile.server.dashboard.quote": "Kutip",
   "mobile.server.providers.updateAllFailedTitle": "Beberapa pembaruan gagal dimulai",
   "mobile.server.route.googleApps": "Aplikasi Google",
   "mobile.server.googleApps.unsupported":

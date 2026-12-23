@@ -2250,7 +2250,11 @@ and Bash commands to the background with `backgroundTasks(toolUseId)`. It waits 
 reach Claude in order. A task keeps running after its tool call returns. Claude can answer the
 message at its next step and gets the task result later. For Bash, a separate `<openbot_steer>` block
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
-when the command has no output yet. Slash commands get no such block.
+when the command has no output yet. Claude Code reports each `backgroundTasks` move as "manually
+backgrounded by user", so the block also says that OpenBot moved the command, why the Bash result is
+wrong, and what to tell a user who asks. A note that only denies the Bash result is not sufficient:
+Claude Haiku then told users that it could not tell who moved the command. Slash commands get no such
+block.
 
 Claude Code runs a typed command only when the last text block of the message starts with `/`. For
 `/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the

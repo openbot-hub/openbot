@@ -256,6 +256,7 @@ import {
   retainLocationAlwaysAllowed,
 } from "@/features/chat/model/location-always-allowed";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard/model/dashboard-selection";
 import { publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
@@ -913,6 +914,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetSignalHomes(serverIds);
       forgetMcpSignInReturns(serverIds);
       forgetSavedPlanLimits(serverIds);
+      forgetDashboardViews(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
@@ -959,6 +961,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainSignalHomes,
           retainMcpSignInReturns,
           retainSavedPlanLimits,
+          retainDashboardViews,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);

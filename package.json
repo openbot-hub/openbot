@@ -385,6 +385,7 @@
     "test:mcp-catalog": "bun scripts/mcp-catalog-smoke.ts",
     "test:plugin-catalog": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/plugin-catalog-e2e.ts",
     "test:mobile-chart-view": "bun scripts/mobile-chart-view-e2e.ts",
+    "test:mobile-dashboard-pages": "bun scripts/mobile-dashboard-pages-e2e.ts",
     "test:mobile-email-reader": "bun scripts/mobile-email-reader-e2e.ts",
     "test:mcp-oauth": "bun scripts/mcp-oauth-e2e.ts",
     "test:mcp-google-broker": "bun scripts/mcp-google-broker-e2e.ts",
