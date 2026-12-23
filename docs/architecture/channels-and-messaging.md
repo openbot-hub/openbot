@@ -569,7 +569,9 @@ run or an agent message can carry text from outside, and the Team API checks a p
 access. Inside a channel task, they need a task whose request a person wrote
 (`ChannelService.requestedByPerson`): the same `channelRequester` check as the channel tools, which
 refuses a routine run, an agent's request and a member reply. Each person who wrote a part of that
-request (`ChannelService.remoteRequesterIds`) must be the owner or an admin. Each refusal names its
+request (`ChannelService.remoteRequesterIds`) must be the owner or an admin. That includes the people
+behind the tasks above it: `channel_assign` keeps only the source messages that the agent names, so the
+check reads each parent task, and `channel_transfer` keeps the source messages that people wrote. Each refusal names its
 cause and the next step (#37020). There, `update_channel` does not change the
 task's own channel: the channel tools change it, write the note, and keep the caller's work from
 stopping. Webhook routines still need the agent's own chat.

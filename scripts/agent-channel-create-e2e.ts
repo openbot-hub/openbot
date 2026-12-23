@@ -17,7 +17,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
-const steerRecorded = join(root, "steer-recorded-");
+const heldRelease = join(root, "held-release-");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -57,6 +57,8 @@ let threads = 0;
 let turns = 0;
 const waiting = new Map();
 const held = new Set();
+const steered = new Map();
+const delegations = new Map();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -71,6 +73,14 @@ const finish = (threadId, turnId) => {
 const callTool = (threadId, turnId, text) => {
   const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
   const match = calls.at(-1);
+  const delegated = match && match[1].match(/DELEGATE-([a-z-]+)-(agent-[0-9a-f-]+)/);
+  if (delegated) {
+    const turn = (delegations.get(delegated[1]) || 0) + 1;
+    delegations.set(delegated[1], turn);
+    if (turn === 2)
+      match[1] = JSON.stringify({ __tool: "create_channel", name: delegated[1], memberAgentIds: [delegated[2]] });
+    if (turn > 2) return setTimeout(() => finish(threadId, turnId), 20);
+  }
   if (!match) return setTimeout(() => finish(threadId, turnId), 20);
   const id = "tool-" + turnId;
   waiting.set(id, { threadId, turnId });
@@ -112,21 +122,22 @@ const answer = (message) => {
       const hold = (text.match(/HOLD-TURN-\\w+/g) || []).find((mark) => !held.has(mark));
       if (hold) {
         held.add(hold);
+        const timer = setInterval(() => {
+          if (!existsSync(${JSON.stringify(heldRelease)} + turnId)) return;
+          clearInterval(timer);
+          const input = steered.get(turnId);
+          if (!input) return finish(params.threadId, turnId);
+          const item = { type: "userMessage", id: "user-" + turnId, content: input };
+          write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+          callTool(params.threadId, turnId, input.map((part) => part.text || "").join("\\n"));
+        }, 10);
         return log({ held: turnId });
       }
       return callTool(params.threadId, turnId, text);
     }
     case "turn/steer": {
-      write({ id: message.id, result: { turnId: params.expectedTurnId } });
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const timer = setInterval(() => {
-        if (!existsSync(${JSON.stringify(steerRecorded)} + params.expectedTurnId)) return;
-        clearInterval(timer);
-        const item = { type: "userMessage", id: "user-" + params.expectedTurnId, content: params.input };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
-        callTool(params.threadId, params.expectedTurnId, text);
-      }, 10);
-      return;
+      steered.set(params.expectedTurnId, params.input || []);
+      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -159,6 +170,10 @@ process.stdin.on("data", (chunk) => {
 `;
 
 interface ChannelToolArgs {
+  task?: string;
+  expectedResult?: string;
+  recipientAgentId?: string;
+  sourceMessageIds?: string[];
   brief?: string;
   channelId?: string;
   name?: string;
@@ -236,7 +251,7 @@ function fakeLogs(): ToolLog[] {
 
 const toolLogs = () => fakeLogs().filter((entry) => !entry.held);
 const heldTurns = () => fakeLogs().flatMap((entry) => (entry.held ? [entry.held] : []));
-const releaseSteer = () => writeFile(`${steerRecorded}${heldTurns().at(-1)}`, "");
+const releaseHeldTurn = () => writeFile(`${heldRelease}${heldTurns().at(-1)}`, "");
 
 function pass(name: string, condition: boolean, detail?: string) {
   report.checks.push({ name, passed: condition });
@@ -653,7 +668,6 @@ try {
       channelOf(trainingId).name === "training-admin",
     `${adminInTask.text} ${adminUpdateInTask.text}`,
   );
-  const heldBeforeTask = heldTurns().length;
   const beforeMixedTask = toolLogs().length;
   const sendToChannel = (text: string, sender: { id: string; name: string }) =>
     runCauseEffect(
@@ -670,21 +684,30 @@ try {
         sender,
       ),
     );
-  await sendToChannel("Plan the week. HOLD-TURN-task", MEMBER);
-  await waitFor("the member's channel turn", () => heldTurns().length > heldBeforeTask, 5_000);
-  await sendToChannel(
-    `also ${callText("create_channel", { name: "from-mixed-task", memberAgentIds: [lead.id] })}`,
-    ADMIN,
-  );
-  await waitFor(
-    "both messages in one channel task",
-    () =>
+  const startMixedTask = async (hold: string, tool: string, args: ChannelToolArgs) => {
+    const heldBefore = heldTurns().length;
+    await sendToChannel(`Plan the week. ${hold}`, MEMBER);
+    await waitFor("the member's channel turn", () => heldTurns().length > heldBefore);
+    const memberTask = channels().store.tasks(channelId).at(-1);
+    assert.ok(memberTask);
+    await runCauseEffect(
+      channels().command(
+        { type: "stop", operationId: randomUUID(), channelId, taskId: memberTask.id, recipientAgentId: null },
+        MEMBER,
+      ),
+    );
+    await waitFor("the member's task to stop", () =>
       channels()
-        .store.tasks(channelId)
-        .some((task) => task.state === "running" && task.sourceMessageIds.length === 2),
-    5_000,
-  );
-  await releaseSteer();
+        .store.assignments(channelId)
+        .every((item) => !["queued", "starting", "running"].includes(item.state)),
+    );
+    await sendToChannel(`continue ${callText(tool, args)}`, ADMIN);
+    const mixed = channels()
+      .store.tasks(channelId)
+      .find((task) => task.id === memberTask.id);
+    assert.equal(mixed?.sourceMessageIds.length, 2, "the admin's message did not join the member's task");
+  };
+  await startMixedTask("HOLD-TURN-task", "create_channel", { name: "from-mixed-task", memberAgentIds: [lead.id] });
   const mixedTask = await logged("create from a request of a member and an admin", beforeMixedTask);
   await waitFor("the mixed channel task to end", () =>
     channels()
@@ -692,9 +715,55 @@ try {
       .every((task) => !["queued", "running", "waiting"].includes(task.state)),
   );
   pass(
-    "A channel request that a member started cannot use create_channel, also after an admin adds to it",
+    "A channel request that a member started cannot use create_channel, also after an admin continues it",
     refusesMember(mixedTask) && channelCount() === countBeforeTask + 2,
     mixedTask.text,
+  );
+
+  const channelTasksEnd = () =>
+    waitFor("the channel tasks to end", () =>
+      channels()
+        .store.tasks(channelId)
+        .every((task) => !["queued", "running", "waiting"].includes(task.state)),
+    );
+  const ownerMessageId = channels()
+    .store.tasks(channelId)
+    .flatMap((task) => task.sourceMessageIds)
+    .find((id) => channels().store.message(channelId, id)?.author.id === PERSON.id);
+  assert.ok(ownerMessageId, "the channel has no message of the owner");
+  const addTester = await callFromChat("add the second agent", lead.id, "update_channel", {
+    channelId,
+    addMemberAgentIds: [tester.id],
+  });
+  assert.ok(addTester.success, addTester.text);
+  const delegation = (name: string): ChannelToolArgs => ({
+    recipientAgentId: tester.id,
+    task: `DELEGATE-${name}-${tester.id}`,
+    expectedResult: "The channel.",
+    sourceMessageIds: [ownerMessageId],
+  });
+  for (const tool of ["channel_assign", "channel_transfer"]) {
+    const name = tool === "channel_assign" ? "assigned-mixed" : "transferred-mixed";
+    const beforeDelegation = toolLogs().length;
+    await startMixedTask(`HOLD-TURN-${tool}`, tool, delegation(name));
+    const passedOn = await logged(`${tool} of a mixed request`, beforeDelegation);
+    const delegated = await logged(`create after ${tool} of a mixed request`, beforeDelegation + 1);
+    await channelTasksEnd();
+    pass(
+      `A member's request stays refused after ${tool} gives it to another agent`,
+      passedOn.success && refusesMember(delegated) && channelCount() === countBeforeTask + 2,
+      `${passedOn.text} ${delegated.text}`,
+    );
+  }
+  const beforeAdminDelegation = toolLogs().length;
+  await sendToChannel(callText("channel_assign", delegation("assigned-admin")), ADMIN);
+  await logged("channel_assign of an admin's request", beforeAdminDelegation);
+  const adminDelegated = await logged("create after an admin's request is assigned", beforeAdminDelegation + 1);
+  await channelTasksEnd();
+  pass(
+    "An admin's request still creates a channel after the lead assigns it",
+    adminDelegated.success && channelCount() === countBeforeTask + 3,
+    adminDelegated.text,
   );
 
   const vaultKey = (name: string) => vault.items.apiKeys(lead.id).find((key) => key.name === name)?.value;
@@ -955,25 +1024,23 @@ try {
 
   const heldBeforeChat = heldTurns().length;
   const beforeMixedChat = toolLogs().length;
-  await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Plan the week. HOLD-TURN-chat" }, MEMBER));
-  await waitFor("the member's held turn", () => heldTurns().length > heldBeforeChat, 5_000);
+  await runCauseEffect(agents.sendMessage({ agentId: writer.id, text: "Plan the week. HOLD-TURN-chat" }, MEMBER));
+  await waitFor("the member's held turn", () => heldTurns().length > heldBeforeChat);
+  while ((await runCauseEffect(agents.readConversation(writer.id))).activeTurnId !== heldTurns().at(-1))
+    await new Promise((done) => setTimeout(done, 25));
   await runCauseEffect(
     agents.sendMessage(
-      { agentId: lead.id, text: callText("create_channel", { name: "from-mixed", memberAgentIds: [lead.id] }) },
+      { agentId: writer.id, text: callText("create_channel", { name: "from-mixed", memberAgentIds: [writer.id] }) },
       ADMIN,
     ),
   );
-  await waitFor(
-    "both messages in one turn",
-    () => {
-      const [first, second] = agents.listQueue(lead.id).deliveries.slice(-2);
-      return first?.status === "running" && second?.status === "running" && first.turnId === second.turnId;
-    },
-    5_000,
-  );
-  await releaseSteer();
+  await waitFor("both messages in one turn", () => {
+    const [first, second] = agents.listQueue(writer.id).deliveries.slice(-2);
+    return first?.status === "running" && second?.status === "running" && first.turnId === second.turnId;
+  });
+  await releaseHeldTurn();
   const mixedChat = await logged("create from a turn of a member and an admin", beforeMixedChat);
-  await idle(lead.id);
+  await idle(writer.id);
   pass(
     "A turn with a member's and an admin's message cannot use create_channel",
     refusesMember(mixedChat) && channelCount() === countBeforeRun + 2,
