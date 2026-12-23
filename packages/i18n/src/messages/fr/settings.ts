@@ -1034,6 +1034,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automatique",
   "settings.voice.live.accountDescription":
     "Le compte ChatGPT qu'utilise la voix en direct. Choisissez un compte dont l'abonnement inclut la voix.",
+  "settings.voice.live.model": "Modèle",
+  "settings.voice.live.modelAutomatic": "Automatique",
+  "settings.voice.live.modelDescription":
+    "S'applique à votre prochaine conversation vocale. Automatique conserve le modèle standard. Un serveur doté d'une ancienne version d'OpenBot utilise aussi le modèle standard.",
   "settings.voice.recognition.title": "Reconnaissance vocale",
   "settings.voice.recognition.changeLabel": "Modifier le modèle de reconnaissance vocale",
   "settings.voice.replyVoice.title": "Voix des réponses",
@@ -1207,6 +1211,12 @@ export const messages = {
     "{server} a déjà des agents avec ces noms : {names}. La copie ajoute un deuxième agent pour chacun. Chaque copie est un agent distinct, avec ses propres discussions, fichiers et souvenirs.",
   "settings.transfer.copy.duplicatesConfirm": "Copier les doublons",
   "settings.transfer.copy.copying": "Copie…",
+  "settings.transfer.copy.preparing": "Préparation des agents sur {server}…",
+  "settings.transfer.copy.downloading": "Réception des agents depuis {server}…",
+  "settings.transfer.copy.uploading": "Envoi des agents vers {server}…",
+  "settings.transfer.copy.installing": "Ajout des agents à {server}…",
+  "settings.transfer.copy.stalled":
+    "Aucune donnée depuis 30 secondes. OpenBot réessaie. Si le serveur ne répond pas, la copie s'arrête et affiche une erreur.",
   "settings.transfer.copy.done": {
     one: "{count} agent copié vers {server}.",
     other: "{count} agents copiés vers {server}.",

@@ -34,6 +34,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
+  "status.agent.modelSwitchedForNoAnswer":
+    "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
   "status.agent.modelSwitchedForNoLicense":
@@ -201,6 +203,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "De MCP-server {name} vraagt om in te loggen. Log in via Marktplaats, Apps, {name}.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
+  "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",

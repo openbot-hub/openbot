@@ -44,6 +44,14 @@ export const messages = {
   "error.import.entryDamaged": "File dalam ekspor rusak.",
   "error.import.foldersSkipped":
     "Sebanyak {number} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  "error.import.fullPathsSkipped": {
+    other: "Sebanyak {count} file tidak disertakan karena namanya berupa path lengkap komputer.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
+  },
+  "error.import.onlyFullPaths":
+    "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
   "error.import.empty": "Ekspor kosong.",
   "error.import.remoteZipTooLarge":
     "Untuk mengimpor ke server yang Anda ikuti, gunakan file ekspor .zip berukuran kurang dari 100 MB.",

@@ -30,6 +30,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
   "status.agent.modelSwitchedForNoLicense":
@@ -196,6 +197,7 @@ export const messages = {
   "status.agent.mcpToolCall": "تشغيل الأداة {tool} من خادم MCP {name}.",
   "status.agent.mcpSignInRequested": "يحتاج خادم MCP {name} إلى تسجيل الدخول. سجّل الدخول من المتجر، التطبيقات، {name}.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",
+  "status.agent.emailClosedByMessage": "لم تُرسل الرسالة الإلكترونية. أُغلق برسالة جديدة.",
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",

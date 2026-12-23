@@ -96,6 +96,16 @@ export const messages = {
     "Das Modell ist ausgelastet. Der Anbieter versucht es in einigen Minuten erneut. Um sofort weiterzumachen, stoppe den Durchlauf und wähle ein anderes Modell.",
   "error.backend.providerRetrying":
     "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingNetwork":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal ist die Verbindung zum Anbieter fehlgeschlagen. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingTimeout":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal hat der Anbieter nicht rechtzeitig geantwortet. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingRateLimited":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Der Anbieter begrenzt gerade die Anzahl der Anfragen, daher kann das einige Minuten dauern. Um sofort weiterzumachen, stoppe den Durchlauf und wähle ein anderes Modell.",
+  "error.backend.providerRetryingServerError":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal war der Server des Anbieters ausgelastet oder hatte einen Fehler. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
+  "error.backend.providerRetryingSignIn":
+    "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Beim letzten Mal hat der Anbieter die Anmeldung nicht akzeptiert. Wenn der Agent nicht weitermacht, stoppe den Durchlauf.",
   "error.backend.providerRetryingLargeContext":
     "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Dieser Chat nutzt {percent}% des Kontextfensters des Modells. Wenn der Agent nicht weitermacht, stoppe den Durchlauf: OpenBot komprimiert den Chat dann vor der nächsten Nachricht.",
   "error.backend.sharedDataUnavailable": "Geteilte Daten sind nicht verfügbar.",
@@ -161,6 +171,8 @@ export const messages = {
     "Das Modell der Kanalleitung hat sein Nutzungslimit erreicht. Wähle ein Mitglied, oder wähle ein anderes Modell für die Kanalleitung.",
   "error.backend.channelLeadBlocked":
     "Der Anbieter der Kanalleitung hat diese Anfrage blockiert. Ändere die Anfrage, oder wähle ein Mitglied.",
+  "error.backend.channelLeadSafetyBlocked":
+    "Das Modell der Kanalleitung hat diese Anfrage wegen seiner Sicherheitsregeln blockiert. Auch frühere Nachrichten in diesem Kanal können das auslösen. Weise diese Aufgabe einem Mitglied neu zu. Oder wähle Aufgabe abbrechen, starte in den Kanaleinstellungen eine neue Unterhaltung und sende die Anfrage mit anderen Worten erneut.",
   "error.backend.channelLeadNoAnswer":
     "Das Modell der Kanalleitung hat keine Antwort gegeben. Versuche es erneut, oder wähle ein Mitglied.",
   "error.backend.channelLeadProviderError":
@@ -413,6 +425,10 @@ export const messages = {
   "error.backend.mcpServerExited":
     "Der Server wurde beendet, bevor er geantwortet hat. Führe den Befehl in einem Terminal aus, um seinen Fehler zu sehen.",
   "error.backend.mcpServerExitedWithOutput": "Der Server wurde beendet, bevor er geantwortet hat. Er schrieb: {detail}",
+  "error.backend.mcpServerExitedWithCode":
+    "Der Server wurde mit Exitcode {code} beendet, bevor er geantwortet hat. Er schrieb: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "Der Server wurde mit Exitcode {code} beendet, bevor er geantwortet hat, und schrieb keinen Fehlertext. OpenBot startet ihn mit weniger Umgebungsvariablen als ein Terminal und nicht im Ordner des Terminals. Wenn er eine Variable braucht, etwa einen API-Schlüssel, füge ihren Namen unter Weitergabe von Umgebungsvariablen hinzu: Der Server erhält den Wert dann von dem Computer, auf dem OpenBot läuft. Wenn er Dateien aus einem Ordner liest, setze Arbeitsverzeichnis auf diesen Ordner: Dann erhalten nur Claude- und Codex-Agenten diesen Server.",
   "error.backend.mcpServerDownloadFailed":
     "Der Server ist nicht gestartet, weil sein Download fehlgeschlagen ist. Prüfe die Internetverbindung und versuche es dann erneut.",
   "error.backend.mcpServerFailedToStart": "Der Server ist nicht gestartet: {reason}",
@@ -430,6 +446,8 @@ export const messages = {
     "Der MCP-Server hat angehalten, bevor er auf diesen Aufruf geantwortet hat.",
   "error.backend.mcpToolSchemaRefused":
     "Sein Tool {tool} hat ein Eingabeformat, das dieser Anbieter nicht lesen kann. Agenten mit anderen Anbietern erhalten den Server weiterhin.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Das Modell eines OpenCode-Agenten kann das Eingabeformat des Tools {tool} von {name} nicht lesen, daher arbeitet der Agent in diesem Chat ohne {name}. Um {name} zu verwenden, wähle ein anderes Modell und starte einen neuen Chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} konnte den MCP-Server {name} nicht verwenden, weil der Server eine Anmeldung verlangt. Öffne {name} unter Marketplace, Apps und wähle Anmelden.",
   "error.backend.mcpServerKeyForProvider":

@@ -138,6 +138,8 @@ export const messages = {
     "{provider} が失敗した手順を何度も繰り返したため、OpenBot はこのターンを停止しました。メッセージをもう一度送信するか、別のモデルを選択してください。",
   "error.agent.repeatedStepStopped":
     "{provider} が同じ手順を何度も繰り返したため、OpenBot はこのターンを停止しました。メッセージをもう一度送信するか、別のモデルを選択してください。",
+  "error.agent.repetitionStopped":
+    "{provider} が同じテキストを何度も書き続けたため、OpenBot はこのターンを停止しました。メッセージをもう一度送信するか、別のモデルを選択してください。",
   "error.agent.answerCutOff":
     "エージェントが回答を終える前に停止したため、回答は完全ではありません。メッセージをもう一度送信してください。",
   "error.agent.compactionConnectionLost":
@@ -166,6 +168,10 @@ export const messages = {
   "error.agent.setupGuideProtected": "OpenBot エージェントは非表示にしたり移動したりできます。削除はできません。",
   "error.agent.deleteIncomplete":
     "エージェントのデータを完全には削除できませんでした。エージェントの削除を再試行してください。",
+  "error.agent.deleteDataDamaged":
+    "このエージェントが動いているコンピューターの OpenBot のデータが破損しているため、エージェントを削除できませんでした。もう一度試しても解決しません。このエージェントの一部のファイルはすでに削除されている可能性があります。そのコンピューターの OpenBot のデータフォルダーのコピーを保管してください。",
+  "error.agent.deleteRepairLater":
+    "このエージェントが動いているコンピューターの OpenBot のデータが破損しており、OpenBot は今それを修復できませんでした。エージェントは削除されていませんが、一部のファイルはすでに削除されている可能性があります。そのコンピューターのディスクに空き容量があり、負荷が高くないことを確認してから、後でもう一度エージェントを削除してください。",
   "error.agent.deleteFolderInUse":
     "別のエージェントの作業がまだこのエージェントのフォルダを使っています。その作業が終わったとき、または OpenBot を再起動したあとに、もう一度削除してください。",
   "error.agent.deleteFolderLocked":
@@ -221,6 +227,10 @@ export const messages = {
     "「ワークスペースのみ」には {tool} が必要ですが、OpenBot は見つけられませんでした。インストールするか、エージェントの設定で「フルアクセス」を選んでください。",
   "error.agent.codexSandboxUnavailable":
     "「ワークスペースのみ」には Codex のサンドボックスが必要ですが、このコンピューターでは Codex がサンドボックスを開始できないため、エージェントのコマンドが失敗します。エージェントの設定で「事前に確認」か「フルアクセス」を選んでください。",
+  "error.agent.codexSandboxFolderRefused":
+    "「ワークスペースのみ」ではフォルダー「{folder}」を使えません。Windows が Codex による保護を許可しませんでした。OpenBot が除外したので、メッセージをもう一度送ってください。エージェントがそこでファイルを変更できるようにするには、エージェントの設定で「事前に確認」か「フルアクセス」を選んでください。",
+  "error.agent.codexSandboxFoldersFailed":
+    "「ワークスペースのみ」でこのエージェントのフォルダーを準備できなかったため、コマンドが失敗します。エージェントの設定で、このコンピューターのディスクにないフォルダーを削除するか、「事前に確認」か「フルアクセス」を選んでください。",
   "error.agent.codexSandboxLinkRefused":
     "このエージェントのフォルダーの1つは、「ワークスペースのみ」のエージェントが変更できるリンクを経由しているため、「ワークスペースのみ」では使えません。そのリンクを削除するか、エージェント設定で「事前に確認」または「フルアクセス」を選んでください。",
   "error.agent.claudeSandboxUnavailable":
@@ -231,6 +241,8 @@ export const messages = {
     "「ワークスペースのみ」には Claude のサンドボックスが必要ですが、このコンピューターでは Claude がサンドボックスを開始できないため、エージェントのコマンドが失敗します。エージェントの設定で「フルアクセス」か別のプロバイダーを選んでください。",
   "error.agent.claudeModelRestricted":
     "組織で {requested} が許可されていないため、Claude は {effective} を使用します。",
+  "error.agent.claudeSkillsBlocked":
+    "組織の Claude 設定により、このコンピューターではこのエージェントのスキルを使えません。エージェントはチャットとほかのツールを引き続き使えます。",
   "error.agent.screenCaptureOff":
     "このエージェントでは画面キャプチャがオフです。ユーザーはエージェントの設定で Computer Use をオンにできます。",
   "error.agent.screenCaptureUnavailable": "このコンピューターでは画面キャプチャを利用できません。",

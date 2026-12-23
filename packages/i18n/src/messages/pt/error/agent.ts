@@ -130,6 +130,8 @@ export const messages = {
     "{provider} repetiu muitas vezes uma etapa que falhou, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
   "error.agent.repeatedStepStopped":
     "{provider} repetiu muitas vezes a mesma etapa, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
+  "error.agent.repetitionStopped":
+    "{provider} escreveu o mesmo texto várias vezes seguidas, então o OpenBot parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
   "error.agent.answerCutOff":
     "O agente parou antes de terminar a resposta, então a resposta não está completa. Envie a mensagem de novo.",
   "error.agent.compactionConnectionLost":
@@ -158,6 +160,10 @@ export const messages = {
   "error.agent.setupGuideProtected": "Você pode ocultar ou mover o agente do OpenBot. Não é possível excluí-lo.",
   "error.agent.deleteIncomplete":
     "Não foi possível remover completamente os dados do agente. Tente excluir o agente de novo.",
+  "error.agent.deleteDataDamaged":
+    "Os dados do OpenBot no computador em que este agente roda estão danificados, por isso não foi possível excluir o agente. Tentar de novo não vai adiantar. Alguns arquivos deste agente talvez já tenham sido removidos. Guarde uma cópia da pasta de dados do OpenBot desse computador.",
+  "error.agent.deleteRepairLater":
+    "Os dados do OpenBot no computador em que este agente roda estão danificados, e o OpenBot não conseguiu repará-los agora. O agente não foi excluído, mas alguns dos seus arquivos talvez já tenham sido removidos. Verifique se o computador tem espaço livre em disco e não está sobrecarregado, e exclua o agente novamente mais tarde.",
   "error.agent.deleteFolderInUse":
     "O trabalho de outro agente ainda usa a pasta deste agente. Exclua este agente de novo quando esse trabalho terminar ou depois de reiniciar o OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -210,6 +216,10 @@ export const messages = {
     "Somente o espaço de trabalho precisa de {tool}, que o OpenBot não encontrou. Instale-o ou escolha Acesso completo nas configurações do agente.",
   "error.agent.codexSandboxUnavailable":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Codex, que o Codex não consegue iniciar neste computador, então os comandos do agente falham. Escolha Perguntar antes ou Acesso completo nas configurações do agente.",
+  "error.agent.codexSandboxFolderRefused":
+    "«Espaço de trabalho» não pode usar a pasta «{folder}»: o Windows não deixou o Codex protegê-la. O OpenBot a deixou de fora, então envie sua mensagem de novo. Para que o agente altere arquivos nela, escolha «Perguntar antes» ou «Acesso total» nas configurações do agente.",
+  "error.agent.codexSandboxFoldersFailed":
+    "«Espaço de trabalho» não conseguiu preparar as pastas deste agente, então os comandos dele falham. Nas configurações do agente, remova as pastas que não estão no disco deste computador ou escolha «Perguntar antes» ou «Acesso total».",
   "error.agent.codexSandboxLinkRefused":
     "«Espaço de trabalho» não pode usar uma pasta deste agente, porque o caminho passa por um link que um agente com «Espaço de trabalho» pode alterar. Remova esse link ou escolha «Perguntar antes» ou «Acesso completo» nas configurações do agente.",
   "error.agent.claudeSandboxUnavailable":
@@ -219,6 +229,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Claude, que o Claude não consegue iniciar neste computador, então os comandos do agente falham. Escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeModelRestricted": "Sua organização não permite {requested}, então o Claude usa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "As definições do Claude da sua organização não permitem que este agente use as suas habilidades neste computador. O agente ainda pode conversar e usar as outras ferramentas.",
   "error.agent.screenCaptureOff":
     "A captura de tela está desativada para este agente. O usuário pode ativar o Uso do computador nas configurações do agente.",
   "error.agent.screenCaptureUnavailable": "A captura de tela não está disponível neste computador.",

@@ -30,6 +30,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
   "status.agent.modelSwitchedForError": "제공자 오류가 발생했어요. {model}(으)로 전환했어요.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous}이(가) 답변 없이 턴을 끝냈어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous}의 크레딧이 모두 소진되었습니다. {model}(으)로 전환했습니다. 다시 사용하려면 크레딧을 추가한 후 선택하세요.",
   "status.agent.modelSwitchedForNoLicense":
@@ -192,6 +193,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "MCP 서버 {name}에 로그인이 필요해요. 마켓플레이스, 앱, {name}에서 로그인해 주세요.",
   "status.agent.uiBlockClosedByMessage": "새 메시지로 종료되었어요",
+  "status.agent.emailClosedByMessage": "이메일이 전송되지 않았어요. 새 메시지로 종료되었어요.",
   "status.agent.apiKeyScope.label": "저장 대상",
   "status.agent.apiKeyScope.vault": "모든 에이전트 (Vault)",
   "status.agent.apiKeyScope.agent": "이 에이전트만",

@@ -1003,6 +1003,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automatisch",
   "settings.voice.live.accountDescription":
     "Het ChatGPT-account dat live spraak gebruikt. Kies een account waarvan het abonnement spraak bevat.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Automatisch",
+  "settings.voice.live.modelDescription":
+    "Geldt voor je volgende spraakgesprek. Automatisch behoudt het standaardmodel. Een server met een oudere OpenBot-versie gebruikt ook het standaardmodel.",
   "settings.voice.recognition.title": "Spraakherkenning",
   "settings.voice.recognition.changeLabel": "Spraakherkenningsmodel wijzigen",
   "settings.voice.replyVoice.title": "Antwoordstem",
@@ -1174,6 +1178,12 @@ export const messages = {
     "{server} heeft al agents met deze namen: {names}. De kopie voegt voor elk een tweede agent toe. Elke kopie is een aparte agent met eigen chats, bestanden en herinneringen.",
   "settings.transfer.copy.duplicatesConfirm": "Dubbele kopiëren",
   "settings.transfer.copy.copying": "Kopiëren…",
+  "settings.transfer.copy.preparing": "Agents voorbereiden op {server}…",
+  "settings.transfer.copy.downloading": "Agents ontvangen van {server}…",
+  "settings.transfer.copy.uploading": "Agents verzenden naar {server}…",
+  "settings.transfer.copy.installing": "Agents toevoegen aan {server}…",
+  "settings.transfer.copy.stalled":
+    "Al 30 seconden komen er geen gegevens. OpenBot probeert het opnieuw. Als de server niet antwoordt, stopt de kopie met een fout.",
   "settings.transfer.copy.done": {
     one: "{count} agent gekopieerd naar {server}.",
     other: "{count} agents gekopieerd naar {server}.",

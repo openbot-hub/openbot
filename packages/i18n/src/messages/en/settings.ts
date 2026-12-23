@@ -1007,6 +1007,10 @@ export const messages = defineMessages("settings", {
   "settings.voice.live.accountAutomatic": "Automatic",
   "settings.voice.live.accountDescription":
     "The ChatGPT account that live voice uses. Choose an account whose plan includes voice.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Automatic",
+  "settings.voice.live.modelDescription":
+    "Applies to your next voice conversation. Automatic keeps the standard model. A server on an older OpenBot version also uses the standard model.",
   "settings.voice.server.section": "Voice server",
   "settings.voice.server.title": "OpenAI-compatible server",
   "settings.voice.server.notSetUp": "Not set up",
@@ -1027,6 +1031,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.server.route.speechModel": "Spoken replies model",
   "settings.voice.server.route.voice": "Voice",
   "settings.voice.server.route.missing": "Not on this server",
+  "settings.voice.server.route.other": "Other models on this server",
   "settings.voice.server.connect": "Connect",
   "settings.voice.server.connecting": "Connecting…",
   "settings.voice.server.probeFailed": "Could not connect to the voice server.",
@@ -1206,6 +1211,12 @@ export const messages = defineMessages("settings", {
     "{server} already has agents with these names: {names}. The copy adds a second agent for each one. Each copy is a separate agent with its own chats, files, and memories.",
   "settings.transfer.copy.duplicatesConfirm": "Copy duplicates",
   "settings.transfer.copy.copying": "Copying…",
+  "settings.transfer.copy.preparing": "Preparing the agents on {server}…",
+  "settings.transfer.copy.downloading": "Receiving the agents from {server}…",
+  "settings.transfer.copy.uploading": "Sending the agents to {server}…",
+  "settings.transfer.copy.installing": "Adding the agents to {server}…",
+  "settings.transfer.copy.stalled":
+    "No data came for 30 seconds. OpenBot tries again. If the server does not answer, the copy stops and shows an error.",
   "settings.transfer.copy.done": {
     one: "{count} agent copied to {server}.",
     other: "{count} agents copied to {server}.",

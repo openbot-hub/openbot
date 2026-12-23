@@ -31,6 +31,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
   "status.agent.modelSwitchedForError": "Erro do provedor. O modelo mudou para {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",
   "status.agent.modelSwitchedForNoLicense":
@@ -188,6 +189,7 @@ export const messages = {
     "Memórias: {saved} salvas, {updated} atualizadas, {forgotten} esquecidas, {notChanged} não alteradas porque outro tópico as alterou antes.",
   "status.agent.mcpToolCall": "Executar a ferramenta {tool} do servidor MCP {name}.",
   "status.agent.uiBlockClosedByMessage": "Fechado por uma nova mensagem",
+  "status.agent.emailClosedByMessage": "O e-mail não foi enviado. Fechado por uma nova mensagem.",
   "status.agent.apiKeyScope.label": "Salvar para",
   "status.agent.apiKeyScope.vault": "Todos os agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Apenas este agente",

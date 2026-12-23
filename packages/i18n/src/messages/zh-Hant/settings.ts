@@ -932,6 +932,10 @@ export const messages = {
   "settings.voice.live.account": "帳號",
   "settings.voice.live.accountAutomatic": "自動",
   "settings.voice.live.accountDescription": "即時語音使用的 ChatGPT 帳號。請選擇方案包含語音的帳號。",
+  "settings.voice.live.model": "模型",
+  "settings.voice.live.modelAutomatic": "自動",
+  "settings.voice.live.modelDescription":
+    "從下一次語音對話開始生效。「自動」會保留標準模型。使用舊版 OpenBot 的伺服器也會使用標準模型。",
   "settings.voice.recognition.title": "語音識別",
   "settings.voice.recognition.changeLabel": "更改語音識別模型",
   "settings.voice.replyVoice.title": "回覆語音",
@@ -1100,6 +1104,11 @@ export const messages = {
     "{server} 上已有這些名稱的助手：{names}。複製會為每個再新增一個助手，每份都是獨立助手，擁有各自的對話、檔案和記憶。",
   "settings.transfer.copy.duplicatesConfirm": "複製副本",
   "settings.transfer.copy.copying": "正在複製…",
+  "settings.transfer.copy.preparing": "正在 {server} 上準備助手…",
+  "settings.transfer.copy.downloading": "正在從 {server} 接收助手…",
+  "settings.transfer.copy.uploading": "正在向 {server} 傳送助手…",
+  "settings.transfer.copy.installing": "正在將助手新增到 {server}…",
+  "settings.transfer.copy.stalled": "30 秒內沒有收到資料。OpenBot 正在重試。如果伺服器沒有響應，複製會停止並顯示錯誤。",
   "settings.transfer.copy.done": {
     one: "已將 {count} 個助手複製到 {server}。",
     other: "已將 {count} 個助手複製到 {server}。",

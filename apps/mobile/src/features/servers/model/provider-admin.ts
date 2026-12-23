@@ -50,6 +50,7 @@ import {
   type SaveCustomAgentInput,
   type SaveCustomProviderInput,
   type SignInRelayStatus,
+  type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
@@ -75,6 +76,7 @@ import {
   CUSTOM_PROVIDER_HARNESS_CAPABILITY,
   CUSTOM_PROVIDER_HARNESS_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
+import { CUSTOM_PROVIDER_UNREADABLE_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
 import { LIVE_VOICE_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -151,9 +153,11 @@ import {
   listCustomAgents,
   listCustomProviders,
   listProviderAccountsWithModels,
+  listUnreadableCustomProviders,
   providerAccountCodeLoginStatus,
   providerUsageResets,
   removeProviderAccount,
+  removeUnreadableCustomProvider,
   renameProviderAccount,
   resetProviderUsage,
   saveCustomAgent,
@@ -499,6 +503,13 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
         : null,
     deleteCustom: (id: string): Promise<CustomProviderResult> =>
       runTeamRequest(deleteCustomProvider(request, { id }, customRoutes)),
+    unreadableCustom: has(CUSTOM_PROVIDER_UNREADABLE_CAPABILITY)
+      ? {
+          list: (): Promise<UnreadableCustomProvider[]> => runTeamRequest(listUnreadableCustomProviders(request)),
+          remove: (key: string): Promise<UnreadableCustomProvider[]> =>
+            runTeamRequest(removeUnreadableCustomProvider(request, { key })),
+        }
+      : null,
     accounts: has(PROVIDER_ACCOUNTS_CAPABILITY)
       ? {
           list: (): Promise<HostProviderAccounts> =>

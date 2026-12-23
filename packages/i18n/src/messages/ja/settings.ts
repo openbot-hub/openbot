@@ -986,6 +986,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "自動",
   "settings.voice.live.accountDescription":
     "ライブ音声が使う ChatGPT アカウントです。プランに音声が含まれるアカウントを選んでください。",
+  "settings.voice.live.model": "モデル",
+  "settings.voice.live.modelAutomatic": "自動",
+  "settings.voice.live.modelDescription":
+    "次の音声会話から適用されます。「自動」では標準モデルのままです。古いバージョンの OpenBot のサーバーも標準モデルを使います。",
   "settings.voice.recognition.title": "音声認識",
   "settings.voice.recognition.changeLabel": "音声認識モデルを変更",
   "settings.voice.replyVoice.title": "返信の声",
@@ -1157,6 +1161,12 @@ export const messages = {
     "{server} には次の名前のエージェントがすでにあります: {names}。コピーすると、それぞれ 2 つ目のエージェントが追加されます。各コピーは別のエージェントで、チャット、ファイル、メモリーはそれぞれ独立しています。",
   "settings.transfer.copy.duplicatesConfirm": "重複をコピー",
   "settings.transfer.copy.copying": "コピー中…",
+  "settings.transfer.copy.preparing": "{server} でエージェントを準備しています…",
+  "settings.transfer.copy.downloading": "{server} からエージェントを受信しています…",
+  "settings.transfer.copy.uploading": "{server} へエージェントを送信しています…",
+  "settings.transfer.copy.installing": "{server} にエージェントを追加しています…",
+  "settings.transfer.copy.stalled":
+    "30 秒間データが届いていません。OpenBot が再試行します。サーバーが応答しない場合、コピーは停止してエラーを表示します。",
   "settings.transfer.copy.done": { other: "エージェント {count} 件を {server} にコピーしました。" },
   "settings.transfer.copy.open": "{server} を開く",
   "settings.transfer.copy.loadFailed": "エージェントを読み込めませんでした",

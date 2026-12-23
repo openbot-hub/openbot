@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, DEFAULT_PROVIDER_ACCOUNT_ID, defaultProviderModel } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  defaultProviderModel,
+  TURN_FAILURE_NOTICE_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
@@ -224,6 +230,10 @@ async function openService(name: string, startKey: string | null, startVariables
     });
     return { status: delivery.status, error: delivery.error ?? null, turns: turnsWith(text) };
   };
+  const lastNotice = async (agentId: string) =>
+    (await runCauseEffect(agents.readConversation(agentId))).messages.findLast(
+      (message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE,
+    )?.text;
   const create = async (agentName: string, firstMessage: string) => {
     const agent = await runCauseEffect(
       agents.createAgent({
@@ -250,6 +260,7 @@ async function openService(name: string, startKey: string | null, startVariables
     claude,
     account,
     send,
+    lastNotice,
     create,
     saveKey: (value: string) =>
       runCauseEffect(
@@ -336,6 +347,64 @@ async function endedPlan() {
       "After Disconnect, the agent on the default account uses the key",
       back.status === "completed" && back.turns.length > 0 && back.turns.every((turn) => turn.key === "saved"),
       back,
+    );
+  } finally {
+    await service.close();
+  }
+}
+
+async function scriptMessagesWaitForSignIn() {
+  writeSignIn("rt-script");
+  let service = await openService("script-messages", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agentId = await service.create("Bridge", "BRIDGE-FIRST");
+    const post = (text: string) =>
+      runCauseEffect(service.agents.sendQueuedMessage({ agentId, text, clientMessageId: `automation:${text}` }));
+    const statuses = (text: string) =>
+      service.agents
+        .listQueue(agentId)
+        .deliveries.filter((delivery) => delivery.text === text)
+        .map((delivery) => delivery.status);
+
+    await service.close();
+    writeSignIn("");
+    service = await openService("script-messages", null);
+    const notices: string[] = [];
+    service.agents.signInWaits.on("signInWait", (wait) => notices.push(wait.provider));
+    await runCauseEffect(service.agents.initialize());
+    const first = await post("SCRIPT-ONE");
+    const again = await post("SCRIPT-ONE");
+    await post("SCRIPT-TWO");
+    const chat = await runCauseEffect(service.agents.sendMessage({ agentId, text: "CHAT-SIGNED-OUT" })).then(
+      () => "accepted",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    const { hold } = service.agents.listQueue(agentId);
+    pass(
+      "Script messages wait for the only provider's sign-in with one notice, and a chat message gets the reason",
+      first.messageId === again.messageId &&
+        hold?.reason === "sign-in" &&
+        notices.join() === "claude" &&
+        chat === service.claude()?.message &&
+        statuses("CHAT-SIGNED-OUT").length === 0,
+      { hold, notices, chat },
+    );
+
+    await service.close();
+    service = await openService("script-messages", null);
+    await runCauseEffect(service.agents.initialize());
+    const kept = [statuses("SCRIPT-ONE"), statuses("SCRIPT-TWO")];
+    writeSignIn("rt-script-back");
+    await runCauseEffect(service.agents.refreshProvider("claude"));
+    await waitFor("the script messages to end", () =>
+      ["SCRIPT-ONE", "SCRIPT-TWO"].every((text) => statuses(text).join() === "completed"),
+    );
+    const turns = [turnsWith("SCRIPT-ONE").length, turnsWith("SCRIPT-TWO").length];
+    pass(
+      "After a restart and a sign-in, each script message runs once",
+      kept.flat().join() === "queued,queued" && turns.join() === "1,1",
+      { kept, turns },
     );
   } finally {
     await service.close();
@@ -495,6 +564,77 @@ async function refusedPlan() {
   }
 }
 
+function claudeFolderPathsInTheChat() {
+  for (const path of ["~/.claude", "/home/ana/claude", "/Volumes/Work/claude", "C:\\Users\\ana\\.claude"])
+    for (const key of ["error.provider.claudeFolderUnavailable", "error.provider.claudeFolderReadOnly"] as const) {
+      const shown = userErrorMessage(sourceText(key, { path }), "no reason");
+      pass(`The chat shows the full text of ${key} for ${path}`, shown === sourceText(key, { path }), shown);
+    }
+  const raw = userErrorMessage("Claude failed at C:\\Users\\ana\\.claude", "no reason");
+  pass("The chat still hides other text with a path", raw === "no reason", raw);
+}
+
+async function brokenClaudeFolder() {
+  writeSignIn("rt-folder");
+  const service = await openService("broken-folder", null);
+  const away = `${claudeHome}-away`;
+  const path = { path: claudeHome };
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Folder", "FOLDER-FIRST");
+    for (const [variant, refusal] of [
+      ["TOKEN", TOKEN_REFUSED],
+      ["NOT-LOGGED-IN", "Not logged in · Please run /login"],
+    ] as const) {
+      await rename(claudeHome, away);
+      await symlink(join(root, "drive-not-connected"), claudeHome);
+      writeFileSync(refusalFile, refusal);
+      const unavailable = await service.send(agent, `FOLDER-UNAVAILABLE-${variant}`);
+      const reason = sourceText("error.provider.claudeFolderUnavailable", path);
+      pass(
+        `A Claude folder on a drive that is not connected is named in the chat and in the account (${variant})`,
+        unavailable.status === "failed" &&
+          unavailable.error === reason &&
+          (await service.lastNotice(agent)) === reason &&
+          showsRefusal(service, reason),
+        { unavailable, notice: await service.lastNotice(agent), row: ownRow(service) },
+      );
+      await rm(claudeHome);
+      await rename(away, claudeHome);
+    }
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await chmod(claudeHome, 0o555);
+    const readOnly = await service.send(agent, "FOLDER-READ-ONLY");
+    await chmod(claudeHome, 0o755);
+    const readOnlyReason = sourceText("error.provider.claudeFolderReadOnly", path);
+    pass(
+      "A read-only Claude folder is named in the chat and in the account",
+      readOnly.error === readOnlyReason &&
+        (await service.lastNotice(agent)) === readOnlyReason &&
+        showsRefusal(service, readOnlyReason),
+      { readOnly, notice: await service.lastNotice(agent), row: ownRow(service) },
+    );
+
+    const refused = await service.send(agent, "FOLDER-WORKS-REFUSED");
+    pass(
+      "With a folder that works, a refused sign-in gives the sign-in reason again",
+      refused.error === EXPIRED && showsRefusal(service, EXPIRED),
+      { refused, row: ownRow(service) },
+    );
+    await rm(refusalFile);
+    const works = await service.send(agent, "FOLDER-WORKS");
+    pass(
+      "A turn that works ends the mark of the folder",
+      works.status === "completed" && ownRow(service).state === "connected",
+      { works, row: ownRow(service) },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
 async function refusedSavedKey() {
   await rm(claudeHome, { recursive: true, force: true });
   mkdirSync(claudeHome, { recursive: true });
@@ -641,9 +781,12 @@ async function otherRefusals() {
 await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
+  await scriptMessagesWaitForSignIn();
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  claudeFolderPathsInTheChat();
+  await brokenClaudeFolder();
   await refusedSavedKey();
   await refusedCredential(
     "host-token",

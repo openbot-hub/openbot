@@ -18,6 +18,9 @@ export const messages = {
     "{provider} דחה הודעה, ולכן OpenBot סיים את התהליך שלו. יש לשלוח את ההודעה שוב.",
   "error.provider.acpServerLost": "{provider} איבד את החיבור שלו. יש לשלוח את ההודעה שוב.",
   "error.provider.acpServerLostEnded": "{provider} איבד את החיבור שלו, ולכן OpenBot סיים את התהליך שלו.",
+  "error.provider.acpModelLimited":
+    "{provider} לא יכול להפעיל את המודל הזה כרגע. יש לנסות שוב בעוד רגע, או לבחור מודל אחר.",
+  "error.provider.acpStopUnfinished": "{provider} לא סיים תור שנעצר, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpSettingsTimedOut": "{provider} לא הגיב בזמן. יש לנסות שוב בעוד רגע.",
   "error.provider.acpPlanUsedUp":
     "{provider} מדווח שהתוכנית שלך נוצלה במלואה. יש לבחור מודל אחר או לשדרג את התוכנית של {provider}.",
@@ -217,6 +220,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Codex במחשב הזה משתמש בספק מודלים אחר, והספק הזה לא משתמש בהתחברות ל-ChatGPT או במפתח API של OpenAI. סוכני ChatGPT יכולים להשתמש בספק הזה כבר עכשיו. כדי להשתמש בחשבון ChatGPT שלך, יש להחזיר את ספק המודלים של Codex ל-OpenAI.",
   "error.provider.signInExpired": "ההתחברות שלך אל {provider} פגה. יש להתחבר שוב כדי להמשיך.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude לא יכול לחדש את הכניסה שלו כי התיקייה שלו {path} לא זמינה. חבר את הכונן שמכיל את התיקייה, או שנה את שם הקישור כדי ש-Claude יוכל ליצור תיקייה חדשה. לאחר מכן נסה שוב.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude לא יכול לחדש את הכניסה שלו כי הוא לא יכול לכתוב לתיקייה שלו {path}. תן לחשבון המשתמש שלך הרשאת כתיבה לתיקייה הזו, ולאחר מכן שלח את ההודעה שוב.",
   "error.provider.cliActivateFailed": "OpenBot לא הצליח להפעיל את ה-CLI המנוהל.",
   "error.provider.noMainlandChinaSignIn": "ל-{provider} אין התחברות עבור סין היבשתית.",
   "error.provider.cliNewVersionNotStarted": "הגרסה החדשה לא התחילה.",
@@ -300,6 +307,8 @@ export const messages = {
     "OpenCode לא הצליח לקרוא את החשיבה של המודל הזה ברמת המאמץ הזו. יש לבחור רמת מאמץ נמוכה יותר או מודל אחר, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeModelNotServed":
     "ספק המודל לא מציע כרגע את המודל הזה לחשבון שלך. יש לבחור מודל אחר ולשלוח את ההודעה שוב.",
+  "error.provider.opencodeToolFormatRefused":
+    "המודל הזה לא יכול לקרוא את פורמט הקלט של כלי מאחת האפליקציות שלך, ולכן הסוכן הזה לא ענה. יש לבחור מודל אחר, או לכבות אפליקציה אחת בכל פעם בחנות, אפליקציות, ולשלוח את ההודעה שוב. הכלי יכול להגיע גם משרת MCP בהגדרות OpenCode שלך.",
   "error.provider.opencodeSafetyBlocked":
     "ספק המודל חסם את ההודעה הזאת בגלל כללי הבטיחות שלו. יש לשלוח את הבקשה שוב במילים אחרות. אם הוא חוסם גם את ההודעות הבאות, יש להתחיל צ'אט חדש או לבחור מודל אחר.",
   "error.provider.opencodeNetwork":
@@ -337,9 +346,13 @@ export const messages = {
     "{provider} ביצע כמה צעדים ואז סיים את התור בלי תשובה. יש לשאול את הסוכן מה הוא עשה לפני שליחת אותה בקשה שוב.",
   "error.provider.stepsWithoutAnswer":
     "{provider} ביצע כמה צעדים אבל לא ענה. יש לשאול את הסוכן מה הוא עשה לפני שמנסים שוב.",
+  "error.provider.routineNoReport":
+    "{provider} ביצע כמה צעדים אבל לא שלח דוח. פתחו את ההרצה כדי לראות מה הסוכן עשה לפני שמריצים שוב את השגרה.",
   "error.provider.acpRefusedNoReason": "{provider} עצר בלי תשובה. יש לשלוח את ההודעה שוב.",
   "error.provider.channelNoAnswer":
     "{provider} סיים את התור בלי תשובה. בערוץ, יש ללחוץ על המשך כדי להריץ את המשימה שוב, או על הקצאה מחדש כדי לתת אותה לחבר אחר.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} ביצע כמה צעדים אבל לא ענה. לחיצה על המשך עלולה לחזור על הצעדים האלה.",
   "error.provider.acpProcessStopped": "{provider} נעצר לפני שענה. יש לשלוח את ההודעה שוב.",
   "error.provider.acpProcessStoppedWithOutput": "{provider} נעצר לפני שענה. יש לשלוח את ההודעה שוב. הוא כתב: {detail}",
   "error.provider.lowMemoryStopped":
@@ -416,6 +429,10 @@ export const messages = {
     'Cursor לא שלח את רשימת המודלים שלו. בחרו "חיבור" כדי להתחבר שוב ל-Cursor. אם ההודעה הזו נשארת, בדקו שהתוכנית שלכם ב-Cursor כוללת מודלים.',
   "error.provider.geminiNoModels":
     'Gemini לא שלח את רשימת המודלים שלו. בחרו "חיבור" כדי להתחבר שוב עם Google. אם ההודעה הזו נשארת, בדקו שחשבון Google שלכם יכול להשתמש ב-Gemini.',
+  "error.provider.geminiModelsVerifyAccount":
+    'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. התחברו לאפליקציה Google Antigravity עם החשבון הזה והשלימו את שלבי האימות. לאחר מכן בחרו "חיבור".',
+  "error.provider.geminiModelsAccountRefused":
+    'חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. התחברות חוזרת עם החשבון הזה לא תעזור. בחרו "חיבור" והתחברו עם חשבון Google אחר.',
   "error.provider.clineArchivePath": "בארכיון של Cline יש נתיב לא צפוי.",
   "error.provider.clinePackageMismatch": "החבילה של Cline אינה תואמת לקטלוג סביבות ההרצה.",
   "error.provider.clineChecksum": "סכום הביקורת של סביבת ההרצה של Cline אינו תואם.",
@@ -464,6 +481,8 @@ export const messages = {
   "error.provider.usageLimitReached": "החשבון הגיע למגבלת השימוש שלו.",
   "error.provider.claudeContextFull":
     "הצ'אט הזה נעשה ארוך מדי עבור Claude. OpenBot התחיל סשן חדש של Claude Code עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.claudeCompactionStopped":
+    "Claude דחס את הצ'אט הזה שוב ושוב, אך הוא נשאר מלא מדי. ההודעה הבאה שלך תתחיל כאן סשן Claude חדש. הסוכן עלול לשכוח פרטים, לכן כדאי לחזור על מה שחשוב. אם זה קורה שוב והמודל מאפשר, יש לבחור גודל גדול יותר עבור ”כיווץ צ׳אטים ב־“ בהגדרות השרת ← ספקים.",
   "error.provider.codexContextFull":
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, פתח את הגדרות הסוכן והתחל צ'אט חדש.",
   "error.provider.codexContextRestarted":
@@ -484,6 +503,8 @@ export const messages = {
     "השירות של Claude חסם את הבקשה הזו. בדרך כלל זו תקלה קצרה אצל Claude, ולא בעיה בחשבון שלך. אפשר לשלוח את ההודעה שוב בעוד כמה דקות.",
   "error.provider.foreignReasoning":
     "{provider} לא קיבל את החשיבה הקודמת בצ'אט הזה, כי חשבון או מפתח API אחר קיבל אותה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.pinnedReasoning":
+    "{provider} לא הצליח לשלוח את הצ'אט הזה לספק מודלים שההגדרות של {provider} מתירות, כי רק הספק שיצר את החשיבה הקודמת בצ'אט הזה יכול לקרוא אותה. יש לשלוח את ההודעה שוב כדי להתחיל סשן חדש של {provider} עם היסטוריית הצ'אט.",
   "error.provider.blankHistoryText":
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש הודעה ריקה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.duplicateToolResult":
@@ -540,6 +561,8 @@ export const messages = {
     "OpenCode דחה את הבקשה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך או אחרי החלפת מודל. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר או רמת מאמץ נמוכה יותר.",
   "error.provider.opencodeInputRefused":
     "המודל דחה את התוכן של הצ'אט הזה ולא מסר את הסיבה. קובץ בצ'אט, כמו PDF או תמונה, יכול לגרום לזה. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב בלי הקובץ, או לבחור מודל אחר.",
+  "error.provider.opencodeImageRequestCancelled":
+    "ספק המודל עצר את הבקשה עם התמונה שלך ולא מסר את הסיבה. OpenBot ממשיך את הצ'אט הזה בלי התמונה. יש לשלוח את ההודעה שוב בלי התמונה, או לבחור מודל שיכול לקרוא תמונות.",
   "error.provider.opencodeCompactionFailed":
     "המודל לא הצליח לסכם את הצ'אט הארוך הזה כדי לפנות מקום בחלון ההקשר. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל חזק יותר.",
   "error.provider.museMcpStartupFault":
@@ -591,6 +614,8 @@ export const messages = {
     'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. בכרטיסייה הראשונה של Antigravity בדפדפן יש ללחוץ על "Verify" ולהשלים את השלבים של Google, ואז לנסות שוב.',
   "error.provider.geminiSignInAccountRefused":
     "חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. הכרטיסייה הראשונה של Antigravity בדפדפן מציגה את הסיבה. יש לתקן את הבעיה בדף הזה, או להשתמש בחשבון Google אחר, ואז לנסות שוב.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini לא הצליח להגיע אל Google כדי לבדוק את ההתחברות. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת ה-VPN או שרת ה-Proxy אם הוא משתמש בהם, ואז נסו שוב.",
   "error.provider.geminiSignInGoogleUnreachable":
     "חברת Google אישרה את ההתחברות, אבל לאחר מכן Gemini לא הצליח להגיע אל Google. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת שרת ה-Proxy אם הוא משתמש בו, ואז נסו שוב.",
   "error.provider.geminiSignInSetupFailed":
@@ -605,6 +630,10 @@ export const messages = {
     "שירות המודל דחה את הבקשה. יש לבחור מודל אחר, או לבדוק את הגישה שלך למודל הזה בשירות.",
   "error.provider.modelServiceRefusedReason":
     "שירות המודל דחה את הבקשה: {reason}. יש לבחור מודל אחר, או לבדוק את הגישה שלך למודל הזה בשירות.",
+  "error.provider.openrouterGuardrailBlocked":
+    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט או השרשור הזה שומר את הטקסט החסום. אם אי אפשר לשנות את ההגדרה הזו, המשך בצ'אט או בשרשור חדש.",
+  "error.provider.openrouterGuardrailBlockedPatterns":
+    "ההגנה של OpenRouter מפני הזרקת הנחיות חסמה את הבקשה. המפתח שלך תקין. ב-openrouter.ai, הגדר את Prompt injection detection ל-Flag או Off. הצ'אט או השרשור הזה שומר את הטקסט החסום. אם אי אפשר לשנות את ההגדרה הזו, המשך בצ'אט או בשרשור חדש.\nדפוסים: {patterns}",
   "error.provider.messageTooLarge": "OpenBot עצר את {provider} כי הוא שלח הודעה גדולה מ-{limit} MB.",
   "error.provider.customAgentIdInvalid":
     "מזהה סוכן חייב להכיל אותיות קטנות באנגלית, ספרות או `-`, ולא יכול להיות המזהה של ספק מובנה.",
@@ -652,6 +681,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "חשבון {provider} הזה כבר מחובר.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google התחבר עם חשבון {provider} שכבר מחובר. Google משתמש בחשבון שמחובר בדפדפן האינטרנט. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
+  "error.provider.accountNeedsSignIn":
+    "חשבון {provider} הזה כבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה בהגדרות שרת ← ספקים.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google התחבר עם חשבון {provider} שכבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
   "error.provider.accountDefault": "לא ניתן להסיר את חשבון {provider} הראשון.",
   "error.provider.accountUsesKey":
     "חשבון {provider} הזה משתמש במפתח ה-API השמור ואין לו התחברות. יש לשנות את המפתח בהגדרות שרת ← ספקים.",
@@ -664,6 +697,17 @@ export const messages = {
   "error.provider.accountInUse": "סוכן בחשבון הזה עובד. יש לנסות שוב כשהסוכן יעצור.",
   "error.provider.accountsReadOnly": "לא ניתן לקרוא את חשבונות הספקים השמורים. יש לעדכן את OpenBot לפני שינוי שלהם.",
   "error.provider.accountSignedOut": "חשבון {provider} הזה מנותק. יש להתחבר שוב.",
+  "error.provider.poolSignedOut": "חשבון 1 של {provider} מנותק. {reason}",
+  "error.provider.poolSignedOutNamed": 'חשבון {provider} "{account}" מנותק. {reason}',
+  "error.provider.poolLeftOut":
+    "כל שאר החשבונות מחוץ למאגר. יש להתחבר מחדש או להחזיר חשבון למאגר בהגדרות השרת > ספקים.",
+  "error.provider.poolLimited":
+    "כל שאר החשבונות הגיעו למגבלת השימוש. יש להתחבר מחדש בהגדרות השרת > ספקים, או לשלוח שוב את ההודעה אחרי איפוס של מגבלה.",
+  "error.provider.poolLimitedUntil":
+    "כל שאר החשבונות הגיעו למגבלת השימוש. יש להתחבר מחדש בהגדרות השרת > ספקים, או לשלוח שוב את ההודעה אחרי {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "שאר החשבונות מחוץ למאגר או הגיעו למגבלת השימוש. יש להתחבר מחדש או להחזיר חשבון למאגר בהגדרות השרת > ספקים.",
+  "error.provider.poolNoneReady": "אין חשבון אחר מוכן במאגר. יש להתחבר מחדש או לבדוק את החשבונות בהגדרות השרת > ספקים.",
   "error.provider.sessionSettingUnavailable": "ההגדרה הזו אינה זמינה בסשן הנוכחי של הספק.",
   "error.provider.sessionSettingInvalid": "הערך הזה אינו זמין עבור ההגדרה.",
   "error.provider.sessionSettingsBusy": "יש להמתין לסיום הפעולה הנוכחית לפני שינוי הגדרת סשן.",

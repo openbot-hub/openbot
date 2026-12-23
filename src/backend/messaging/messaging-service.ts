@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DISCORD_ORCHESTRATOR_AVATAR } from "@openbot/contracts/discord-app";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -95,13 +95,16 @@ import {
   type MessagingDriver,
   type MessagingIngress,
   type MessagingTransport,
+  type MessagingUploadSkip,
   type PostChange,
   PostTagsRefused,
   type RecentMessages,
+  type SkippedUpload,
   type StatusReaction,
   TelegramCallError,
   WhatsAppAnswerPartlySent,
   WhatsAppFailureSend,
+  WhatsAppNoDeviceList,
   WhatsAppPostNeedsConfirmation,
   WhatsAppPostUnconfirmed,
   WhatsAppRefusedError,
@@ -2045,6 +2048,12 @@ export class MessagingService {
         error: "A Telegram connection posts only in its own chat. Use the connection of that chat.",
         failure: "refused" as const,
       };
+    const oversize = yield* filesOverLimit(live.adapter, files);
+    if (oversize.length)
+      return {
+        error: `Nothing was posted. ${oversize.map(({ name, skip }) => `${name}: ${uploadSkipText(skip)}`).join(" ")} Make the file smaller or split it, or post a link to it.`,
+        failure: "refused" as const,
+      };
     const guildId = live.record.platform === "discord" ? live.identity.workspaceId : null;
     const text = redactPostText(markdown);
     const botUserId = live.identity.botUserId;
@@ -2072,18 +2081,23 @@ export class MessagingService {
           failure: "unknown" as const,
         };
       const uploaded = result.success;
-      const sentFiles = files.map((file) => file.name).filter((name) => !uploaded.skipped.includes(name));
+      logUploadSkips(uploaded.skipReasons);
+      const reasons = skippedReasons(uploaded.skipReasons);
+      const sentFiles = sentFileNames(files, uploaded.skipped);
       if (!sentFiles.length)
         return {
-          error:
-            "No file was sent: a file can be empty, too large for the platform or not readable, or its send failed on the way. A file can be in the place already. Do not post it again only because of this error.",
+          error: reasons.skippedReasons
+            ? `No file was sent. ${Object.entries(reasons.skippedReasons)
+                .map(([name, text]) => `${name}: ${text}`)
+                .join(" ")}`
+            : "No file was sent: a file can be empty, too large for the platform or not readable, or its send failed on the way. A file can be in the place already. Do not post it again only because of this error.",
           failure: "unknown" as const,
         };
       if (uploaded.firstId) live.adapter.rememberPost?.(target, uploaded.firstId, `Files: ${sentFiles.join(", ")}`);
       return {
         posted: true as const,
         ...(uploaded.firstId ? { messageId: uploaded.firstId } : {}),
-        ...(uploaded.skipped.length ? { skippedFiles: uploaded.skipped } : {}),
+        ...(uploaded.skipped.length ? { skippedFiles: uploaded.skipped, ...reasons } : {}),
         ...directPing(`Files: ${sentFiles.join(", ")}`),
       };
     }
@@ -2116,15 +2130,22 @@ export class MessagingService {
     const uploadFiles: Effect.Effect<PostFileUpload> = files.length
       ? live.adapter.upload(target, files).pipe(
           Effect.provideService(WhatsAppPostNeedsConfirmation, false),
-          Effect.map((uploaded) => ({ skipped: uploaded.skipped, reason: null })),
+          Effect.map((uploaded) => {
+            logUploadSkips(uploaded.skipReasons);
+            return { skipped: uploaded.skipped, reasons: skippedReasons(uploaded.skipReasons) };
+          }),
           Effect.catch((failure) =>
             Effect.sync(() => {
               this.#warn(failure.cause);
-              return { skipped: files.map((file) => file.name), reason: refusal(failure) };
+              const reason = refusal(failure);
+              return {
+                skipped: files.map((file) => file.name),
+                reasons: { skippedReasons: Object.fromEntries(files.map((file) => [file.name, reason])) },
+              };
             }),
           ),
         )
-      : Effect.succeed({ skipped: [], reason: null });
+      : Effect.succeed({ skipped: [], reasons: {} });
     const posted = yield* (
       postEmbeds && embeds.length
         ? postEmbeds.call(live.adapter, target, text, embeds.map(redactEmbed))
@@ -2139,7 +2160,11 @@ export class MessagingService {
       Effect.catch((failure) => {
         const error = `${refusal(failure)} A long text goes in more than one post, so a part of it can be posted already. Do not post it again only because of this error.`;
         if (!(failure.cause instanceof WhatsAppPostUnconfirmed))
-          return Effect.succeed({ error, failure: "unknown" as const });
+          return Effect.succeed(
+            failure.cause instanceof WhatsAppNoDeviceList
+              ? { error: refusal(failure), failure: "not-running" as const }
+              : { error, failure: "unknown" as const },
+          );
         return uploadFiles.pipe(
           Effect.map((upload) => ({
             error: `${error}${unconfirmedPostFilesNote(files, upload.skipped)}`,
@@ -2152,17 +2177,13 @@ export class MessagingService {
     if (!("posted" in posted)) return posted;
     const upload = yield* uploadFiles;
     const skippedFiles = upload.skipped;
-    const sentFiles = files.map((file) => file.name).filter((name) => !skippedFiles.includes(name));
+    const sentFiles = sentFileNames(files, skippedFiles);
     live.adapter.rememberPost?.(
       target,
       posted.messageId,
       sentFiles.length ? `${text}\nFiles: ${sentFiles.join(", ")}` : text,
     );
-    if (!skippedFiles.length) return posted;
-    const { reason } = upload;
-    return reason
-      ? { ...posted, skippedFiles, skippedReasons: Object.fromEntries(skippedFiles.map((name) => [name, reason])) }
-      : { ...posted, skippedFiles };
+    return skippedFiles.length ? { ...posted, skippedFiles, ...upload.reasons } : posted;
   });
 
   readonly #outboundChangePost = Effect.fn("MessagingService.outboundChangePost")(function* (
@@ -2395,19 +2416,31 @@ export class MessagingService {
     this.#status.restored.delete(key);
     yield* this.#status.save();
     if (!live) return;
-    yield* this.#deliverFinal(live, key, ended);
-    if (activity.type === "finished" && activity.status === "completed" && activity.files.length) {
-      const { adapter } = live;
-      const { skipped, firstId } = yield* adapter.upload(target, activity.files).pipe(toMessagingOperationFailed);
-      const sentFiles = activity.files.map((file) => file.name).filter((name) => !skipped.includes(name));
-      if (firstId && sentFiles.length) adapter.rememberPost?.(target, firstId, `Files: ${sentFiles.join(", ")}`);
-      if (skipped.length)
-        yield* adapter
-          .post(target, {
-            text: this.#translate("status.messaging.filesSkipped", { names: skipped.join(", ") }),
-          })
-          .pipe(toMessagingOperationFailed);
-    }
+    const files = activity.type === "finished" && activity.status === "completed" ? activity.files : [];
+    yield* this.#deliverFinal(live, key, ended, files);
+    yield* this.#uploadAnswerFiles(live, target, files);
+  });
+
+  readonly #uploadAnswerFiles = Effect.fn("MessagingService.uploadAnswerFiles")(function* (
+    this: MessagingService,
+    live: LiveConnection,
+    target: MessageTarget,
+    files: readonly MessagingAnswerFile[],
+  ) {
+    if (!files.length) return;
+    const { adapter } = live;
+    const { skipped, firstId, skipReasons } = yield* adapter
+      .upload(target, [...files])
+      .pipe(toMessagingOperationFailed);
+    const sentFiles = sentFileNames(files, skipped);
+    if (firstId && sentFiles.length) adapter.rememberPost?.(target, firstId, `Files: ${sentFiles.join(", ")}`);
+    logUploadSkips(skipReasons);
+    if (skipped.length)
+      yield* adapter
+        .post(target, {
+          text: this.#translate("status.messaging.filesSkipped", { names: skipped.join(", ") }),
+        })
+        .pipe(toMessagingOperationFailed);
   });
 
   readonly #deliverFinal = Effect.fn("MessagingService.deliverFinal")(function* (
@@ -2415,6 +2448,7 @@ export class MessagingService {
     live: LiveConnection,
     key: string,
     stored: StatusPost,
+    unsentFiles: readonly MessagingAnswerFile[] = [],
   ): Effect.fn.Return<void, MessagingOperationFailed> {
     if (!stored.final || this.#posts.get(key) !== stored) return;
     const whatsapp = live.record.platform === "whatsapp" ? this.#whatsapp : null;
@@ -2489,7 +2523,10 @@ export class MessagingService {
         Effect.gen({ self: this }, function* () {
           const cause = failure instanceof MessagingOperationFailed ? failure.cause : null;
           const partlySent = cause instanceof WhatsAppAnswerPartlySent;
-          if ((partlySent ? cause.cause : cause) instanceof WhatsAppRefusedError) {
+          const reason = partlySent ? cause.cause : cause;
+          const noDeviceList = reason instanceof WhatsAppNoDeviceList;
+          const lastAttempt = (this.#finalFailures.get(key) ?? 0) + 1 >= FINAL_POST_ATTEMPTS;
+          if (reason instanceof WhatsAppRefusedError || (noDeviceList && (partlySent || lastAttempt))) {
             if (final.answer || final.replacesAnswer)
               this.#noteUndelivered(
                 key.slice(0, key.indexOf(":")),
@@ -2506,7 +2543,7 @@ export class MessagingService {
           const failures = (this.#finalFailures.get(key) ?? 0) + 1;
           this.#finalFailures.set(key, failures);
           let current = post;
-          if (final.answer) {
+          if (final.answer && !noDeviceList) {
             current = {
               ...post,
               final: {
@@ -2527,6 +2564,10 @@ export class MessagingService {
             };
             this.#posts.set(key, current);
             yield* this.#status.save();
+          } else if (noDeviceList && unsentFiles.length) {
+            current = { ...post, final: { ...final, files: unsentFiles } };
+            this.#posts.set(key, current);
+            yield* this.#status.save();
           }
           if (failures < FINAL_POST_ATTEMPTS) return this.#settleLater(live.record.connectionId);
           yield* this.#forgetPost(key, current);
@@ -2540,6 +2581,7 @@ export class MessagingService {
       return yield* this.#deliverFinal(live, key, moved);
     }
     yield* this.#forgetPost(key, post);
+    yield* this.#uploadAnswerFiles(live, post.target, final.files ?? []);
   });
 
   #noteUndelivered(linkId: string, text: string, destination?: "linked" | "main"): void {
@@ -2971,17 +3013,42 @@ const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
 const WHATSAPP_NOT_CONNECTED =
   "WhatsApp is not connected on this number now. Tell the user to open Marketplace, then Apps, then WhatsApp, and to use Reconnect or Link again for this number.";
 
+interface SkippedReasons {
+  skippedReasons?: Record<string, string>;
+}
+
 interface PostFileUpload {
   skipped: string[];
-  reason: string | null;
+  reasons: SkippedReasons;
 }
+
+const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
+  const oversize: SkippedUpload[] = [];
+  for (const file of files) {
+    const limit = adapter.fileBytesLimit?.(file) ?? ATTACHMENT_LIMITS.fileBytes;
+    const size = yield* Effect.promise(() =>
+      stat(file.path).then(
+        (info) => info.size,
+        () => 0,
+      ),
+    );
+    if (size > limit) oversize.push({ name: file.name, skip: { reason: "too_large", limitBytes: limit } });
+  }
+  return oversize;
+});
 
 function unconfirmedPostFilesNote(files: MessagingAnswerFile[], skipped: string[]): string {
   if (!files.length) return "";
   return skipped.length ? ` These files were not sent: ${skipped.join(", ")}.` : " The files of this post were sent.";
 }
 
+const WHATSAPP_NO_DEVICE_LIST =
+  "OpenBot sent nothing: WhatsApp did not answer when OpenBot asked where to deliver the message. The connection and place ids are not the cause. Tell the user that the message was not sent. You can post it again in a few minutes.";
+const WHATSAPP_NO_DEVICE_LIST_FOR_REST =
+  "WhatsApp did not answer when OpenBot asked where to deliver the rest of the text, so only the first part was sent. Tell the user that the rest is missing.";
+
 const WHATSAPP_LOCAL_REFUSALS = new Map([
+  ["no_device_list", WHATSAPP_NO_DEVICE_LIST],
   [
     "place_unknown",
     "OpenBot sent nothing: this place is not a WhatsApp chat id or phone number. Get the place ids with openbot.messaging_list_places. To answer the conversation that you answer now, give the answer in your normal reply. Do not tell the user to allow a chat because of this error.",
@@ -3057,16 +3124,59 @@ function postChangeRefusal(failure: MessagingAdapterError): string {
   return (cause instanceof DiscordApiError ? POST_CHANGE_REFUSALS.get(cause.code) : undefined) ?? refusal(failure);
 }
 
+const TELEGRAM_RELAY_OFFLINE =
+  "OpenBot on this computer is not connected to the OpenBot service now. Telegram calls go through that service, so Telegram did not refuse this call, and the connection and place ids are not the cause. OpenBot connects again by itself. When a Telegram call fails again in a few minutes, tell the user that OpenBot on this computer cannot connect to its service, and that the computer must be online and signed in to OpenBot.";
+const TELEGRAM_RELAY_TIMEOUT =
+  "The OpenBot service did not answer this Telegram call in time. Telegram did not refuse it, and the connection and place ids are not the cause.";
 const TELEGRAM_RELAY_REFUSALS = new Map([
-  [
-    "telegram_503 relay_unavailable",
-    "OpenBot on this computer is not connected to the OpenBot service now. Telegram calls go through that service, so Telegram did not refuse this call, and the connection and place ids are not the cause. OpenBot connects again by itself. When a Telegram call fails again in a few minutes, tell the user that OpenBot on this computer cannot connect to its service, and that the computer must be online and signed in to OpenBot.",
-  ],
-  [
-    "telegram_504 timeout",
-    "The OpenBot service did not answer this Telegram call in time. Telegram did not refuse it, and the connection and place ids are not the cause.",
-  ],
+  ["telegram_503 relay_unavailable", TELEGRAM_RELAY_OFFLINE],
+  ["telegram_504 timeout", TELEGRAM_RELAY_TIMEOUT],
 ]);
+
+function uploadSkipText(skip: MessagingUploadSkip): string {
+  switch (skip.reason) {
+    case "empty":
+      return "The file is empty.";
+    case "too_large":
+      return `It is larger than ${Math.floor(skip.limitBytes / 1024 / 1024)} MB, the limit for one file on this connection.`;
+    case "unreadable":
+      return "OpenBot could not read the file.";
+    case "offline":
+      return TELEGRAM_RELAY_OFFLINE;
+    case "no_answer":
+      return `${TELEGRAM_RELAY_TIMEOUT} The file can be in the place already: do not post it again only because of this.`;
+    case "no_device_list":
+      return "WhatsApp did not answer when OpenBot asked where to deliver this file, so the file was not sent. You can post the file again in a few minutes.";
+    case "refused":
+      return `The platform refused it: ${skip.code}.`;
+  }
+}
+
+function sentFileNames(files: readonly MessagingAnswerFile[], skipped: readonly string[]): string[] {
+  const left = [...skipped];
+  return files
+    .map((file) => file.name)
+    .filter((name) => {
+      const index = left.indexOf(name);
+      if (index !== -1) left.splice(index, 1);
+      return index === -1;
+    });
+}
+
+function logUploadSkips(uploads: readonly SkippedUpload[] = []): void {
+  for (const { skip } of uploads)
+    logger.warn("A messaging file was not sent.", {
+      reason: skip.reason,
+      ...(skip.reason === "refused" ? { code: skip.code } : {}),
+    });
+}
+
+function skippedReasons(uploads: readonly SkippedUpload[] = []): SkippedReasons {
+  if (!uploads.length) return {};
+  const texts = new Map<string, Set<string>>();
+  for (const { name, skip } of uploads) texts.set(name, (texts.get(name) ?? new Set()).add(uploadSkipText(skip)));
+  return { skippedReasons: Object.fromEntries([...texts].map(([name, reasons]) => [name, [...reasons].join(" ")])) };
+}
 
 function telegramNotReady(state: IngressState, failure: IngressFailure | null): MessagingOperationFailed {
   const text =
@@ -3084,6 +3194,7 @@ function refusal(failure: MessagingAdapterError): string {
   const cause = failure.cause;
   if (cause instanceof WhatsAppRefusedError)
     return `WhatsApp refused the message: ${cause.code}. It was not delivered. Do not post it again: tell the user that WhatsApp did not deliver it.`;
+  if (cause instanceof WhatsAppAnswerPartlySent) return WHATSAPP_NO_DEVICE_LIST_FOR_REST;
   const local = cause instanceof Error ? WHATSAPP_LOCAL_REFUSALS.get(cause.message) : undefined;
   if (local) return local;
   if (cause instanceof DiscordApiError && cause.code === "unknown_guild") return DISCORD_NOT_LINKED;
@@ -3187,7 +3298,7 @@ function finalPost(
   )
     return { answer: false, text: "", reaction };
   if (activity.answer) return { answer: true, text: redactPostText(activity.answer), reaction };
-  if (answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
+  if (quiet || answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
   const delegatedText = activity.followUp ? null : delegated(false);
   if (delegatedText) return { answer: false, text: delegatedText, status: "delegated", reaction };
   if (sendsFiles && activity.files.length) return { answer: false, text: "", reaction };

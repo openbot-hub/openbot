@@ -80,6 +80,16 @@ export const messages = {
     "该模型已满载。提供方会在几分钟后重试。要立即继续，请停止本轮并选择其他模型。",
   "error.backend.providerRetrying":
     "提供方已 {attempts} 次未能完成这个请求，正在重试。如果智能体没有继续，请停止本轮。",
+  "error.backend.providerRetryingNetwork":
+    "服务商已 {attempts} 次未能完成该请求，正在重试。上一次，与服务商的连接失败。如果助手没有继续，请停止本轮。",
+  "error.backend.providerRetryingTimeout":
+    "服务商已 {attempts} 次未能完成该请求，正在重试。上一次，服务商没有及时响应。如果助手没有继续，请停止本轮。",
+  "error.backend.providerRetryingRateLimited":
+    "服务商已 {attempts} 次未能完成该请求，正在重试。服务商目前限制请求次数，因此可能需要几分钟。要立即继续，请停止本轮并选择其他模型。",
+  "error.backend.providerRetryingServerError":
+    "服务商已 {attempts} 次未能完成该请求，正在重试。上一次，服务商的服务器繁忙或出错。如果助手没有继续，请停止本轮。",
+  "error.backend.providerRetryingSignIn":
+    "服务商已 {attempts} 次未能完成该请求，正在重试。上一次，服务商没有接受登录。如果助手没有继续，请停止本轮。",
   "error.backend.providerRetryingLargeContext":
     "提供方已 {attempts} 次未能完成这个请求，正在重试。这个聊天占用模型上下文窗口的 {percent}%。如果智能体没有继续，请停止本轮：OpenBot 会在下一条消息前压缩聊天。",
   "error.backend.sharedDataUnavailable": "暂时无法使用共享数据。",
@@ -123,6 +133,8 @@ export const messages = {
   "error.backend.channelLeadBilling": "频道主责的账户没有余额，或其套餐不包含此模型。请检查套餐，或选择一位成员。",
   "error.backend.channelLeadUsageLimit": "频道主责的模型已达到使用上限。请选择一位成员，或为主责选择其他模型。",
   "error.backend.channelLeadBlocked": "频道主责的提供方拦截了此请求。请修改请求，或选择一位成员。",
+  "error.backend.channelLeadSafetyBlocked":
+    "频道主责的模型因其安全规则拦截了此请求。此频道中较早的消息也可能导致这种情况。要继续，请将此任务重新分配给一位成员。或者选择“取消任务”，在频道设置中开始新对话，然后换一种说法重新发送请求。",
   "error.backend.channelLeadNoAnswer": "频道主责的模型没有给出回答。请重试，或选择一位成员。",
   "error.backend.channelLeadProviderError": "频道主责的提供方出现错误。请几分钟后重试，或选择一位成员。",
   "error.backend.channelLeadStopped": "频道主责的模型在回答前停止了。请重试，或选择一位成员。",
@@ -326,6 +338,9 @@ export const messages = {
     "登录服务器发送了 OpenBot 无法读取的响应。如果该服务为你提供了 API 密钥或令牌，请将其添加到该服务器的设置中，然后重新测试连接。",
   "error.backend.mcpServerExited": "该服务器在响应之前就停止了。请在终端中运行该命令，查看它的错误。",
   "error.backend.mcpServerExitedWithOutput": "服务器在响应之前就停止了。它输出了：{detail}",
+  "error.backend.mcpServerExitedWithCode": "服务器以退出代码 {code} 在响应之前就停止了。它输出了：{detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "服务器以退出代码 {code} 在响应之前就停止了，并且没有输出错误文本。OpenBot 启动它时使用的环境变量比终端少，也不在终端所在的文件夹中启动。如果它需要某个变量（例如 API 密钥），请在“环境变量传递”中添加该变量名：服务器会从运行 OpenBot 的电脑获取其值。如果它从某个文件夹读取文件，请将“工作文件夹”设为该文件夹：这样只有 Claude 和 Codex 智能体能使用此服务器。",
   "error.backend.mcpServerDownloadFailed": "服务器没有启动，因为下载失败。请检查网络连接，然后重试。",
   "error.backend.mcpServerFailedToStart": "服务器没有启动：{reason}",
   "error.backend.mcpServerProgramMissing":
@@ -340,6 +355,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 服务器在响应此次调用前停止了。",
   "error.backend.mcpToolSchemaRefused":
     "它的工具 {tool} 使用了这个提供方无法读取的输入格式。其他提供方的智能体仍会获得这个服务器。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "某个 OpenCode 智能体的模型无法读取 {name} 中工具 {tool} 的输入格式，因此该智能体在那个聊天中不使用 {name}。要使用 {name}，请选择其他模型并开始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为该服务器要求登录。请在 市场、应用 中打开 {name} 并选择“登录”。",
   "error.backend.mcpServerKeyForProvider":

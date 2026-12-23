@@ -90,6 +90,16 @@ export const messages = {
     "모델 용량이 가득 찼습니다. 제공업체가 몇 분 후에 다시 시도합니다. 지금 계속하려면 턴을 중지하고 다른 모델을 선택하세요.",
   "error.backend.providerRetrying":
     "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingNetwork":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자에 연결하지 못했어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingTimeout":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자가 제시간에 응답하지 않았어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingRateLimited":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 지금은 제공자가 요청 수를 제한하고 있어서 몇 분 정도 걸릴 수 있어요. 지금 계속하려면 턴을 중지하고 다른 모델을 선택하세요.",
+  "error.backend.providerRetryingServerError":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자의 서버가 혼잡했거나 오류가 있었어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
+  "error.backend.providerRetryingSignIn":
+    "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 마지막에는 제공자가 로그인을 받아들이지 않았어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
   "error.backend.providerRetryingLargeContext":
     "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 이 채팅은 모델 컨텍스트 창의 {percent}%를 사용해요. 에이전트가 계속하지 않으면 턴을 중지하세요. 그러면 OpenBot이 다음 메시지 전에 채팅을 압축해요.",
   "error.backend.sharedDataUnavailable": "공유 데이터를 사용할 수 없어요.",
@@ -146,6 +156,8 @@ export const messages = {
     "채널 리더의 모델이 사용 한도에 도달했어요. 멤버를 선택하거나 리더에게 다른 모델을 선택해 주세요.",
   "error.backend.channelLeadBlocked":
     "채널 리더의 제공업체가 이 요청을 차단했어요. 요청을 바꾸거나 멤버를 선택해 주세요.",
+  "error.backend.channelLeadSafetyBlocked":
+    "채널 리더의 모델이 안전 규칙 때문에 이 요청을 차단했어요. 이 채널의 이전 메시지 때문일 수도 있어요. 계속하려면 이 작업을 멤버에게 다시 배정해 주세요. 또는 작업 취소를 선택하고 채널 설정에서 새 대화를 시작한 뒤, 다른 말로 요청을 다시 보내 주세요.",
   "error.backend.channelLeadNoAnswer": "채널 리더의 모델이 답하지 않았어요. 다시 시도하거나 멤버를 선택해 주세요.",
   "error.backend.channelLeadProviderError":
     "채널 리더의 제공업체에 오류가 생겼어요. 몇 분 뒤에 다시 시도하거나 멤버를 선택해 주세요.",
@@ -368,6 +380,9 @@ export const messages = {
     "로그인 서버가 OpenBot이 읽을 수 없는 응답을 보냈어요. 서비스에서 API 키나 토큰을 제공한다면 이 서버의 설정에 추가한 후 다시 연결을 테스트해 주세요.",
   "error.backend.mcpServerExited": "서버가 응답하기 전에 중지되었어요. 터미널에서 명령을 실행해 오류를 확인하세요.",
   "error.backend.mcpServerExitedWithOutput": "서버가 응답하기 전에 중지되었어요. 출력: {detail}",
+  "error.backend.mcpServerExitedWithCode": "서버가 종료 코드 {code}(으)로 응답하기 전에 중지되었어요. 출력: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "서버가 종료 코드 {code}(으)로 응답하기 전에 중지되었고 오류 텍스트를 출력하지 않았어요. OpenBot은 터미널보다 적은 환경 변수로, 터미널의 폴더가 아닌 곳에서 서버를 시작해요. API 키 같은 변수가 필요하면 환경 변수 전달에 그 이름을 추가하세요. 그러면 서버는 OpenBot을 실행하는 컴퓨터에서 값을 받아요. 폴더의 파일을 읽는다면 작업 디렉터리를 그 폴더로 설정하세요. 그러면 Claude와 Codex 에이전트만 이 서버를 사용해요.",
   "error.backend.mcpServerDownloadFailed":
     "다운로드에 실패해서 서버가 시작되지 않았어요. 인터넷 연결을 확인한 다음 다시 시도하세요.",
   "error.backend.mcpServerFailedToStart": "서버가 시작되지 않았어요: {reason}",
@@ -384,6 +399,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 서버가 이 호출에 응답하기 전에 멈췄어요.",
   "error.backend.mcpToolSchemaRefused":
     "이 서버의 도구 {tool}의 입력 형식을 이 제공자가 읽을 수 없어요. 다른 제공자의 에이전트는 계속 이 서버를 받아요.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "OpenCode 에이전트의 모델이 {name}의 도구 {tool} 입력 형식을 읽을 수 없어, 에이전트가 그 채팅에서 {name} 없이 작동해요. {name}을(를) 사용하려면 다른 모델을 선택하고 새 채팅을 시작해 주세요.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버가 로그인을 요청해요. 마켓플레이스, 앱에서 {name}을(를) 열고 로그인을 선택해 주세요.",
   "error.backend.mcpServerKeyForProvider":

@@ -29,6 +29,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",
   "status.agent.modelSwitchedForNoLicense":
@@ -187,6 +188,7 @@ export const messages = {
   "status.agent.mcpToolCall": "הפעלת הכלי {tool} של שרת MCP {name}.",
   "status.agent.mcpSignInRequested": "שרת MCP {name} דורש התחברות. אפשר להתחבר מהחנות, אפליקציות, {name}.",
   "status.agent.uiBlockClosedByMessage": "נסגר בגלל הודעה חדשה",
+  "status.agent.emailClosedByMessage": "האימייל לא נשלח. נסגר בגלל הודעה חדשה.",
   "status.agent.vaultAdded": "נשמר בכספת: {name}",
   "status.agent.vaultUpdated": "שונה בכספת: {name}",
   "status.agent.vaultDeleted": "נמחק מהכספת: {name}",

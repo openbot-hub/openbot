@@ -389,7 +389,9 @@ import type {
   CustomProviderResult,
   CustomProviderSummary,
   DeleteCustomProviderInput,
+  RemoveUnreadableCustomProviderInput,
   SaveCustomProviderInput,
+  UnreadableCustomProvider,
   UpdateCustomProviderInput,
 } from "./ipc-custom-providers";
 import type {
@@ -653,6 +655,7 @@ import type {
   RemoteNetworkRouteState,
   RemoteSessionReusePreference,
 } from "./ipc-remote-sessions";
+import type { RetentionPolicy, RetentionPreview } from "./ipc-retention";
 import type {
   ResendRoutineResultInput,
   RoutineResultConnectionOption,
@@ -1235,6 +1238,10 @@ export const IPC_ENDPOINTS = {
     save: request<SaveCustomProviderInput, CustomProviderResult>()("custom-providers:save"),
     delete: request<DeleteCustomProviderInput, CustomProviderResult>()("custom-providers:delete"),
     update: request<UpdateCustomProviderInput, CustomProviderResult>()("custom-providers:update"),
+    listUnreadable: request<undefined, UnreadableCustomProvider[]>()("custom-providers:list-unreadable"),
+    removeUnreadable: request<RemoveUnreadableCustomProviderInput, UnreadableCustomProvider[]>()(
+      "custom-providers:remove-unreadable",
+    ),
   },
   providerDetection: {
     scanModelServers: scopedQuery<DetectedModelServer[], "required">()("provider-detection:scan-model-servers"),
@@ -1349,6 +1356,14 @@ export const IPC_ENDPOINTS = {
     deleteCustomProvider: scopedRequest<DeleteCustomProviderInput, CustomProviderResult, "required">()(
       "provider-admin:delete-custom-provider",
     ),
+    listUnreadableCustomProviders: scopedQuery<UnreadableCustomProvider[], "required">()(
+      "provider-admin:list-unreadable-custom-providers",
+    ),
+    removeUnreadableCustomProvider: scopedRequest<
+      RemoveUnreadableCustomProviderInput,
+      UnreadableCustomProvider[],
+      "required"
+    >()("provider-admin:remove-unreadable-custom-provider"),
     providerUse: scopedQuery<AgentProviderId[], "required">()("provider-admin:provider-use"),
     setProviderUse: scopedRequest<{ provider: AgentProviderId; on: boolean }, AgentProviderId[], "required">()(
       "provider-admin:set-provider-use",
@@ -1531,6 +1546,9 @@ export const IPC_ENDPOINTS = {
     ),
     getAgentMemoryLimit: scopedQuery<HostAgentMemoryLimit, "required">()("host-admin:get-agent-memory-limit"),
     setAgentMemoryLimit: scopedRequest<number, HostAgentMemoryLimit, "required">()("host-admin:set-agent-memory-limit"),
+    getRetention: scopedQuery<RetentionPolicy, "required">()("host-admin:get-retention"),
+    setRetention: scopedRequest<RetentionPolicy, RetentionPolicy, "required">()("host-admin:set-retention"),
+    previewRetention: scopedRequest<RetentionPolicy, RetentionPreview, "required">()("host-admin:preview-retention"),
     getMemoryReview: scopedQuery<HostMemoryReview, "required">()("host-admin:get-memory-review"),
     setMemoryReview: scopedRequest<number, HostMemoryReview, "required">()("host-admin:set-memory-review"),
     getSkillLearning: scopedQuery<HostSkillLearning, "required">()("host-admin:get-skill-learning"),

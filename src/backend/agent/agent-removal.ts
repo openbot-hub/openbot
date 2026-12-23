@@ -6,6 +6,8 @@ import type { AgentApiKeys } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
+import { isDamagedDatabaseCode } from "../database/database-check-worker";
+import type { IndexRepairResult } from "../database/index-repair";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -296,18 +298,50 @@ export class AgentRemoval {
     providerHistory: ProviderHistoryChoice = "delete",
   ) {
     if (reason === "delete") yield* removalStep(() => this.#store.agentForDeletion(agent.id));
+    const remove = () => this.#removeAgentDataEffect(agent, reason, providerHistory);
     yield* this.#deleteWithRevokedApproval(agent.id, () =>
-      this.#removeAgentDataEffect(agent, reason, providerHistory),
-    ).pipe(
-      Effect.mapError((failure) =>
-        failure.cause instanceof AgentFolderInUse ||
-        failure.cause instanceof AgentFolderLocked ||
-        failure.cause instanceof AgentFolderNotPermitted
-          ? failure
-          : new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) }),
+      remove().pipe(
+        Effect.catchIf(isDamagedIndex, (failure) =>
+          this.#repairIndexes().pipe(
+            Effect.flatMap(({ repaired, final }) => {
+              if (repaired) return remove();
+              return Effect.fail(
+                final
+                  ? failure
+                  : new AgentRemovalFailed({
+                      cause: new AgentRepairPostponed(sourceText("error.agent.deleteRepairLater")),
+                    }),
+              );
+            }),
+          ),
+        ),
       ),
+    ).pipe(
+      Effect.mapError((failure) => {
+        if (isDamagedDatabaseCode(removalErrorCode(failure).errcode))
+          return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteDataDamaged")) });
+        return failure.cause instanceof AgentFolderInUse ||
+          failure.cause instanceof AgentFolderLocked ||
+          failure.cause instanceof AgentFolderNotPermitted ||
+          failure.cause instanceof AgentRepairPostponed
+          ? failure
+          : new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
+      }),
     );
   }, Effect.uninterruptible);
+
+  #repairIndexes(): Effect.Effect<IndexRepairResult> {
+    return this.#store.database.repairIndexesOnce().pipe(
+      Effect.tap(({ repaired, earlier, indexes, estimatedMs, durationMs, failure }) =>
+        Effect.sync(() => {
+          if (earlier) return;
+          const details = { indexes: indexes.join(", "), estimatedMs, durationMs, ...removalErrorCode(failure) };
+          if (repaired) this.#logger.info("Built the damaged database indexes again.", details);
+          else this.#logger.warn("Could not repair the damaged database.", details);
+        }),
+      ),
+    );
+  }
 
   readonly #removeAgentDataEffect = Effect.fn("AgentRemoval.removeData")(function* (
     this: AgentRemoval,
@@ -411,6 +445,7 @@ export class AgentRemoval {
             return new AgentRemovalFailed({
               cause: new AgentFolderNotPermitted(sourceText("error.agent.deleteFolderNoPermission")),
             });
+          if (isDamagedDatabaseCode(code.errcode)) return failure;
           return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
         }),
       ),
@@ -498,6 +533,13 @@ export const isAgentDeleteScheduled = (cause: unknown): boolean => cause instanc
 class AgentFolderLocked extends Error {}
 
 class AgentFolderNotPermitted extends Error {}
+
+class AgentRepairPostponed extends Error {}
+
+const SQLITE_CORRUPT_INDEX = 779;
+
+const isDamagedIndex = (failure: AgentRemovalFailed): boolean =>
+  removalErrorCode(failure).errcode === SQLITE_CORRUPT_INDEX;
 
 const isPermissionRefusal = (code: string | undefined): boolean => code === "EACCES" || code === "EPERM";
 

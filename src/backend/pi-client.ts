@@ -16,6 +16,7 @@ import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
+import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
 import { toolActivity, toolProgressText } from "./agent/thread-items";
 import { TurnContext } from "./agent/turn-context";
 import {
@@ -57,12 +58,14 @@ import { createPiKeyExtension, writePiServiceTier } from "./pi-key-providers";
 import {
   createPiMcpExtension,
   PI_PREPARED_COMPACTION_COMMAND,
+  PI_STOP_RESTORE_WAIT_COMMAND,
   type PiMcpExtension,
   piMcpServerKeys,
   piMcpStartFailures,
 } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
+import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
 import { piAgentDirectory, type SpawnTarget } from "./process-confinement";
 import {
@@ -240,6 +243,10 @@ const PiContextUsage = Schema.Struct({
   contextWindow: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
 
+function exceedsWindow(usage: typeof PiContextUsage.Type): boolean {
+  return usage.tokens > usage.contextWindow;
+}
+
 export interface PiProviderOptions {
   requestTimeoutMs?: number;
   discoveryCwd?: () => string;
@@ -278,6 +285,9 @@ interface PiTurn {
   waitingOnUser: number;
   compacting: boolean;
   stalled: string | null;
+  repeating: boolean;
+  textWatch: RunawayRepetitionWatch;
+  thinkingWatch: RunawayRepetitionWatch;
   unprompted: boolean;
 }
 interface PiThread {
@@ -373,7 +383,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     const refused = message === null ? null : /^403\b:?\s*([\s\S]*)$/u.exec(message);
     if (refused) {
-      const reason = piRefusalReason(this.#redact(refused[1] ?? ""));
+      const body = this.#redact(refused[1] ?? "");
+      const guardrail = openRouterGuardrailPatterns(body);
+      if (guardrail !== null) {
+        return guardrail
+          ? sourceText("error.provider.openrouterGuardrailBlockedPatterns", { patterns: guardrail })
+          : sourceText("error.provider.openrouterGuardrailBlocked");
+      }
+      const reason = piRefusalReason(body);
       return reason
         ? sourceText("error.provider.modelServiceRefusedReason", { reason })
         : sourceText("error.provider.modelServiceRefused");
@@ -391,18 +408,16 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!noOp && !tooSmall) return yield* failure;
-    const usedShare = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
-      Effect.map((stats) =>
-        Option.map(
-          Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage")),
-          (usage) => usage.tokens / usage.contextWindow,
-        ),
-      ),
-      Effect.orElseSucceed(() => Option.none<number>()),
+    const usage = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
+      Effect.map((stats) => Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"))),
+      Effect.orElseSucceed(() => Option.none<typeof PiContextUsage.Type>()),
     );
-    const full = Option.exists(usedShare, (share) => share >= CONTEXT_COMPACTION_THRESHOLD);
+    const full = Option.exists(
+      usage,
+      (value) => value.tokens / value.contextWindow >= CONTEXT_COMPACTION_THRESHOLD && !(noOp && exceedsWindow(value)),
+    );
     if (full && tooSmall) return yield* providerFailure(new Error(this.#contextTooSmall(message)));
-    if (!noOp || full || Option.isNone(usedShare)) return yield* failure;
+    if (!noOp || full || Option.isNone(usage)) return yield* failure;
     logger.info("Pi has nothing to compact, so the session is already compact.", { provider: this.provider });
   });
 
@@ -623,7 +638,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         if (thread?.turn) {
           thread.turn.stopped = true;
           yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
-          yield* thread.rpc.request({ type: "abort" });
+          const stopRestoreWait = thread.deferredMcp
+            ? thread.rpc.request({ type: "prompt", message: `/${PI_STOP_RESTORE_WAIT_COMMAND}` }).pipe(Effect.ignore)
+            : Effect.void;
+          yield* Effect.all([thread.rpc.request({ type: "abort" }), stopRestoreWait], {
+            concurrency: "unbounded",
+            discard: true,
+          });
         }
         response = {};
         break;
@@ -675,12 +696,19 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const catalogRefreshes = this.#catalogRefreshes;
     const fresh = Effect.acquireUseRelease(
       Effect.gen({ self: this }, function* () {
+        const dialogGuard = yield* scopedPiStartupDialogGuard(this.options.providerStateDirectory);
         const keyExtension = yield* this.#keyExtension();
         yield* providerSync(() =>
           this.#spawn(
             rpc,
             this.options.discoveryCwd?.() ?? process.cwd(),
-            ["--no-session", "--no-tools", ...(keyExtension ? ["--extension", keyExtension.path] : [])],
+            [
+              "--no-session",
+              "--no-tools",
+              "--extension",
+              dialogGuard,
+              ...(keyExtension ? ["--extension", keyExtension.path] : []),
+            ],
             keyExtension?.environment ?? {},
           ),
         ).pipe(Effect.onError(() => (keyExtension ? keyExtension.close().pipe(Effect.orDie) : Effect.void)));
@@ -718,6 +746,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           .stop()
           .pipe(Effect.ensuring(keyExtension ? keyExtension.close().pipe(Effect.orDie) : Effect.void), Effect.orDie),
     ).pipe(
+      Effect.scoped,
       Effect.tap((models) =>
         Effect.sync(() => {
           if (models.length > 0) this.#keptModelListing = { inputs, catalogRefreshes, listedAt: Date.now(), models };
@@ -914,10 +943,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const switchesSession = resume && requestedId && !startsOnSession;
       const args = keyExtension ? ["--extension", keyExtension.path] : [];
       const withExtensions = modelKey !== undefined && extensionModels.has(modelKey);
+      const dialogGuard = ["--extension", yield* writePiStartupDialogGuard(dirname(extension.path))];
       args.push(
         ...(this.options.profileGeneration
-          ? ["--no-tools", ...(withExtensions ? [] : ["--no-extensions"]), "--no-mcp"]
-          : ["--extension", extension.path]),
+          ? ["--no-tools", ...(withExtensions ? dialogGuard : ["--no-extensions"]), "--no-mcp"]
+          : [...dialogGuard, "--extension", extension.path]),
       );
       if (!this.options.profileGeneration && process.platform === "win32")
         args.push(...(yield* piWindowsShellArguments(cwd, this.#environment())));
@@ -1225,6 +1255,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       waitingOnUser: 0,
       compacting: false,
       stalled: null,
+      repeating: false,
+      textWatch: new RunawayRepetitionWatch(),
+      thinkingWatch: new RunawayRepetitionWatch(),
       unprompted,
     };
     thread.turn = turn;
@@ -1256,6 +1289,21 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
       yield* this.#finish(thread, "failed", failure, "stalled");
     }
+  });
+
+  readonly #stopRepetition = Effect.fn("PiAgentClient.stopRepetition")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    if (thread.turn !== turn || turn.finishing || turn.stopped || turn.stalled) return;
+    this.emit("diagnostic", `Pi repeated the same output; ending turn ${turn.id}.`);
+    const failure = sourceText("error.agent.repetitionStopped", { provider: agentProviderName(this.provider) });
+    turn.stalled = failure;
+    turn.repeating = true;
+    yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
+    yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
+    yield* this.#finish(thread, "failed", failure, "turn_limit");
   });
 
   readonly #steer = Effect.fn("PiAgentClient.steer")(function* (
@@ -1320,7 +1368,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
     const context = Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"));
-    if (Option.isNone(context)) return;
+    if (Option.isNone(context) || exceedsWindow(context.value)) return;
     this.#notify("thread/tokenUsage/updated", thread, {
       tokenUsage: {
         last: { totalTokens: context.value.tokens },
@@ -1446,7 +1494,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           thread,
           turn.stalled || (!turn.stopped && failure) ? "failed" : turn.stopped ? "interrupted" : "completed",
           failure ?? undefined,
-          turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
+          turn.repeating ? "turn_limit" : turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
         ),
       );
     } else if (record.type === "auto_retry_start") {
@@ -1477,11 +1525,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         delta,
         summaryIndex: 0,
       });
+      if ((kind === "text_delta" ? turn.textWatch : turn.thinkingWatch).feed(delta))
+        this.#background(this.#stopRepetition(thread, turn));
     } else if (record.type === "message_end") {
       const message = getRecord(record, "message");
       if (getString(message, "role") !== "assistant") return;
       this.#observeCacheWrite(thread.id, getRecord(message, "usage"));
       const id = `${turn.id}:message:${turn.messageIndex++}`;
+      turn.textWatch = new RunawayRepetitionWatch();
+      turn.thinkingWatch = new RunawayRepetitionWatch();
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
@@ -1556,6 +1608,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         error: { message: this.#redact(failure) },
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
+        ...(turn.repeating ? { stoppedBy: "openbot", openBotStop: "repetition" } : {}),
       });
     yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.flatMap((stats) => {
@@ -2139,6 +2192,32 @@ const PiErrorBody = Schema.fromJsonString(
 );
 
 const PI_REFUSAL_REASON_LIMIT = 120;
+
+const OPENROUTER_GUARDRAIL_BLOCK = /\bprompt injection patterns detected\b/iu;
+
+const OpenRouterGuardrailMetadata = Schema.Struct({
+  metadata: Schema.Struct({ patterns: Schema.Array(Schema.String) }),
+});
+
+const OpenRouterGuardrailBody = Schema.fromJsonString(
+  Schema.Union([OpenRouterGuardrailMetadata, Schema.Struct({ error: OpenRouterGuardrailMetadata })]),
+);
+
+const GUARDRAIL_PATTERN_LIST_LIMIT = 60;
+
+function openRouterGuardrailPatterns(body: string): string | null {
+  if (!OPENROUTER_GUARDRAIL_BLOCK.test(body)) return null;
+  const decoded = Schema.decodeUnknownOption(OpenRouterGuardrailBody)(body.trim());
+  const metadata = Option.isSome(decoded) ? ("error" in decoded.value ? decoded.value.error : decoded.value) : null;
+  let list = "";
+  for (const pattern of metadata?.metadata.patterns ?? []) {
+    if (!/^[\w -]+$/u.test(pattern)) continue;
+    const next = list ? `${list}, ${pattern}` : pattern;
+    if (next.length > GUARDRAIL_PATTERN_LIST_LIMIT) break;
+    list = next;
+  }
+  return list;
+}
 
 function piRefusalReason(body: string): string | null {
   const decoded = Schema.decodeUnknownOption(PiErrorBody)(body.trim());

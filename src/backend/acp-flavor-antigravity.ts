@@ -1,12 +1,12 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { type AcpFlavor, shownFailureDetail } from "./acp-flavor";
+import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_INVALID_ARGUMENT,
@@ -218,10 +218,6 @@ function geminiRequestFailure(error: unknown, detail: string, log: (text: string
   return geminiRequestFailureText(key, reason);
 }
 
-export function antigravityGeminiHome(env: Readonly<Record<string, string | undefined>>): string {
-  return env.GEMINI_HOME?.trim() || join(homedir(), ".gemini");
-}
-
 export const GEMINI_DIR_FLAG = "--gemini-dir=";
 const APP_DATA_DIR_FLAG = "--app-data-dir=";
 
@@ -320,13 +316,13 @@ export function antigravitySignInRefusal(argv: readonly string[]): () => Promise
   };
 }
 
-function* antigravityRecentLogs(argv: readonly string[], since: number): Generator<string> {
+function* antigravityRecentLogs(argv: readonly string[], since: number, suffix = ".log"): Generator<string> {
   const folder = antigravityLogFolder(argv);
   if (!folder) return;
   let logs: { file: string; size: number; mtimeMs: number }[];
   try {
     logs = readdirSync(folder)
-      .filter((name) => name.endsWith(".log"))
+      .filter((name) => name.endsWith(suffix))
       .flatMap((name) => {
         const file = join(folder, name);
         try {
@@ -345,6 +341,39 @@ function* antigravityRecentLogs(argv: readonly string[], since: number): Generat
       yield logTail(file, size);
     } catch {}
   }
+}
+
+const GEMINI_TOKEN_REFRESH_FAILED =
+  /\btoken refresh failed(?: due to (?<unreachable>network error)\b|: [^\n]*(?<ended>\binvalid_grant\b))/gu;
+
+function antigravitySessionSignInRefusal(argv: readonly string[], pid: number, since: number) {
+  for (const log of antigravityRecentLogs(argv, since, `-${pid}.log`)) {
+    const failure = [...log.matchAll(GEMINI_TOKEN_REFRESH_FAILED)].at(-1)?.groups;
+    if (failure) return failure.ended ? "ended" : "unreachable";
+  }
+  return null;
+}
+
+const GEMINI_MODEL_LOAD_FAILURE = /\bfailed to get model config: [^\n]+/gu;
+const GEMINI_MODEL_LOAD_REFUSED = /\bPERMISSION_DENIED \(code 403\)/u;
+const GEMINI_MODEL_LOAD_TIMED_OUT = /\bTLS handshake timeout\b|\bcontext deadline exceeded\b|: EOF\s*$/u;
+
+function geminiModelLoadUnreachable(failure: string): boolean {
+  return [NETWORK_FAILURE_TEXT, GEMINI_NETWORK_FAILURE, GEMINI_MODEL_LOAD_TIMED_OUT].some((cause) =>
+    cause.test(failure),
+  );
+}
+
+function antigravityNoModels(argv: readonly string[], process: { pid: number | null; startedAt: number }): string {
+  const logs = process.pid === null ? [] : [...antigravityRecentLogs(argv, process.startedAt, `-${process.pid}.log`)];
+  const failures = logs.flatMap((log) => log.match(GEMINI_MODEL_LOAD_FAILURE) ?? []);
+  if (failures.some((failure) => GEMINI_VERIFICATION_REQUIRED.test(failure)))
+    return sourceText("error.provider.geminiModelsVerifyAccount");
+  if (failures.some((failure) => GEMINI_MODEL_LOAD_REFUSED.test(failure)))
+    return sourceText("error.provider.geminiModelsAccountRefused");
+  if (failures.length > 0 && failures.every(geminiModelLoadUnreachable))
+    return sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" });
+  return sourceText("error.provider.geminiNoModels");
 }
 
 function antigravityLastPromptLog(
@@ -541,6 +570,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   },
   turnFailure: (error, detail, _redact, log) => geminiRequestFailure(error, detail, log),
   authRequiredSignsOut: true,
+  sessionSignInRefusal: antigravitySessionSignInRefusal,
   failureCause: (error) => (error === "refusal" ? "usage_limit" : null),
   sdkHarness: {
     failedSession: (stderrLine) => GEMINI_SDK_FAILURE.exec(stderrLine)?.[1],
@@ -596,5 +626,5 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   keepModelsOnRefreshFailure: true,
   modelHearsAudio: (modelId) => modelId.startsWith("gemini-"),
   quietAnswerMarker: true,
-  noModelsAfterRetry: () => sourceText("error.provider.geminiNoModels"),
+  noModelsAfterRetry: antigravityNoModels,
 };

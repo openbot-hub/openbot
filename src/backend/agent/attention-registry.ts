@@ -199,6 +199,7 @@ interface PendingPrompt {
   questions: AgentPromptQuestion[];
   uiBlock?: SurfacedUiBlock;
   saving?: boolean;
+  sendTried?: boolean;
   autoAnswer?: { state: UiBlockAutoAnswer; timer: ReturnType<typeof setTimeout> };
   detach?: { target: LateAnswerTarget; timer?: ReturnType<typeof setTimeout> };
   detached?: LateAnswerTarget;
@@ -246,6 +247,10 @@ function staysOpenForMessage(pending: PendingPrompt): boolean {
   return pending.uiBlock?.vault !== undefined;
 }
 
+function leavesEmailUnsent(pending: PendingPrompt): boolean {
+  return pending.uiBlock?.confirmed?.sendsEmail === true && !pending.sendTried;
+}
+
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
   return pending.uiBlock !== undefined && uiBlockHasPrivilegedAction(pending.uiBlock.spec);
 }
@@ -275,6 +280,8 @@ function providerStopsCall(request: AppServerRequest): boolean {
 
 export type AgentPersonWait = "approval" | "answer" | "browser";
 
+export type LateAnswerKind = "answer" | "takeover";
+
 export interface LateAnswerTarget {
   taskId?: string;
 }
@@ -286,6 +293,7 @@ export interface SurfacedUiBlock {
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
   confirmed?: {
+    sendsEmail: true;
     actionId: string;
     members?: true;
     run: (responder: PromptResponder | undefined) => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
@@ -820,12 +828,15 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
     agentId: string,
     target: LateAnswerTarget,
     text: string,
     sender: ConversationMessageSender | undefined,
+    kind?: LateAnswerKind,
   ): void;
+  takeoverAnswerDelivery?(deliveryId: string): boolean;
   userAnswerLimitMs?: number;
   releasedTakeoverLimitMs?: number;
   takeoverRecoveryLimitMs?: number;
@@ -872,7 +883,9 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
+  readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
   readonly #userAnswerLimitMs: number;
   readonly #releasedTakeoverLimitMs: number;
   readonly #takeoverRecoveryLimitMs: number;
@@ -917,7 +930,9 @@ export class AttentionRegistry {
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
+    this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
+    this.#takeoverAnswerDelivery = options.takeoverAnswerDelivery ?? (() => false);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
     this.#releasedTakeoverLimitMs = options.releasedTakeoverLimitMs ?? RELEASED_TAKEOVER_LIMIT_MS;
     this.#takeoverRecoveryLimitMs = options.takeoverRecoveryLimitMs ?? TAKEOVER_RECOVERY_LIMIT_MS;
@@ -1510,6 +1525,7 @@ export class AttentionRegistry {
       if ((responder && !responder.privileged) || (chosenAlternative && person && !person.privileged))
         throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockActionNotAllowed"));
       pending.saving = true;
+      pending.sendTried = true;
       return { pending, run };
     });
     if (!answer) return null;
@@ -3344,7 +3360,7 @@ export class AttentionRegistry {
       const pendingThreadId = getString(pending.params, "threadId");
       const pendingTurnId = getString(pending.params, "turnId");
       if (pendingThreadId !== threadId || pendingTurnId !== turnId || (completed && outlivesTurn(pending))) continue;
-      this.#expirePrompt(requestId, pending);
+      this.#closeUnansweredPrompt(requestId, pending);
     }
     for (const [requestId, pending] of this.#approvals) {
       const pendingThreadId = getString(pending.params, "threadId") ?? getString(pending.params, "conversationId");
@@ -3457,7 +3473,11 @@ export class AttentionRegistry {
     const uiBlockState = pending.uiBlock
       ? answeredUiBlockState(pending.uiBlock.spec, null, undefined, undefined)
       : undefined;
-    if (uiBlockState) uiBlockState.outcome = sourceText("status.agent.uiBlockClosedByMessage");
+    const emailUnsent = leavesEmailUnsent(pending);
+    if (uiBlockState)
+      uiBlockState.outcome = sourceText(
+        emailUnsent ? "status.agent.emailClosedByMessage" : "status.agent.uiBlockClosedByMessage",
+      );
     this.#closePrompt(
       requestId,
       pending,
@@ -3466,8 +3486,9 @@ export class AttentionRegistry {
         pending.uiBlock?.blockId,
         pending.client.userInputNote,
         pending.uiBlock?.note,
+        emailUnsent,
       ),
-      { status: "cancelled" },
+      { status: "cancelled", closedBy: "message" },
       uiBlockState,
     );
     return true;
@@ -3556,7 +3577,7 @@ export class AttentionRegistry {
   #noteClosedPrompt(pending: PendingPrompt): void {
     if (pending.subagent || pending.responseKind === "mcp-elicitation") return;
     this.noteClosedQuestions(pending.agentId, pending.publicThreadId, [
-      closedQuestionTitle(pending.questions, pending.uiBlock !== undefined),
+      closedQuestionTitle(pending.questions, pending.uiBlock !== undefined, leavesEmailUnsent(pending)),
     ]);
   }
 
@@ -3566,7 +3587,7 @@ export class AttentionRegistry {
     if (prompt?.client === client && !prompt.detached) {
       if (!providerStoppedWaiting || !this.#detachForLateAnswer(requestId, prompt)) {
         this.#routines.markRunningForTurn(prompt.turnId);
-        this.#expirePrompt(requestId, prompt);
+        this.#closeUnansweredPrompt(requestId, prompt);
       }
       changed = true;
     }
@@ -3659,6 +3680,20 @@ export class AttentionRegistry {
     }
     this.#emitRuntimeSnapshot();
     return true;
+  }
+
+  #closeUnansweredPrompt(requestId: RequestId, pending: PendingPrompt): void {
+    if (pending.uiBlock || !this.#userStoppedTurn(pending.agentId, pending.publicThreadId, pending.turnId)) {
+      this.#expirePrompt(requestId, pending);
+      return;
+    }
+    this.#closePrompt(
+      requestId,
+      pending,
+      expiredPromptResult(pending.responseKind),
+      { status: "cancelled" },
+      undefined,
+    );
   }
 
   #expirePrompt(requestId: RequestId, pending: PendingPrompt, persist = true): void {
@@ -3818,7 +3853,7 @@ export class AttentionRegistry {
     this.#scriptSkippedLogins.delete(tabId);
     const withCode = pending.secret.withCode;
     const codeFields =
-      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode" whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. Its name and label have no backup, recovery, mail, phone, SMS, name, label, promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
+      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode" whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label, promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
     if (pending.secret.vaultFillable !== true)
       return skip(
         "field-kind",
@@ -4006,6 +4041,7 @@ export class AttentionRegistry {
         pending.released,
         lateNotes ? `${lateText}\n${lateNotes}` : lateText,
         undefined,
+        "takeover",
       );
     }
     pending.resolve(
@@ -4126,7 +4162,9 @@ export class AttentionRegistry {
     if (!text) return;
     const snapshot = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
     const inTurn = snapshot.messages.filter((message) => message.turnId === pending.turnId);
-    const welcomeTurn = inTurn.some((message) => message.itemType === AGENT_WELCOME_ITEM_TYPE);
+    const welcomeTurn = inTurn.some(
+      (message) => message.itemType === AGENT_WELCOME_ITEM_TYPE && !this.#takeoverAnswerDelivery(message.id),
+    );
     const firstQuestion = inTurn.find((message) => message.questionPrompt)?.id === pending.messageId;
     const id = welcomeAnswerMessageId(pending.turnId, pending.id);
     if (!welcomeTurn || !firstQuestion || inTurn.some((message) => message.id === id)) return;

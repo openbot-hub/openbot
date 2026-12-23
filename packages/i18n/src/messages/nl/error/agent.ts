@@ -138,6 +138,8 @@ export const messages = {
     "{provider} herhaalde een mislukte stap vele keren, dus OpenBot heeft deze beurt gestopt. Stuur het bericht opnieuw of kies een ander model.",
   "error.agent.repeatedStepStopped":
     "{provider} herhaalde dezelfde stap vele keren, dus OpenBot heeft deze beurt gestopt. Stuur het bericht opnieuw of kies een ander model.",
+  "error.agent.repetitionStopped":
+    "{provider} schreef steeds opnieuw dezelfde tekst, dus OpenBot heeft deze beurt gestopt. Stuur het bericht opnieuw of kies een ander model.",
   "error.agent.answerCutOff":
     "De agent stopte voordat het antwoord klaar was, dus het antwoord is niet volledig. Stuur het bericht opnieuw.",
   "error.agent.compactionConnectionLost":
@@ -168,6 +170,10 @@ export const messages = {
     "Je kunt de OpenBot-agent verbergen of verplaatsen. Je kunt deze niet verwijderen.",
   "error.agent.deleteIncomplete":
     "De gegevens van de agent konden niet volledig worden verwijderd. Probeer de agent opnieuw te verwijderen.",
+  "error.agent.deleteDataDamaged":
+    "De OpenBot-gegevens op de computer waarop deze agent draait zijn beschadigd, dus de agent kon niet worden verwijderd. Opnieuw proberen helpt niet. Sommige bestanden van deze agent zijn misschien al verwijderd. Bewaar een kopie van de OpenBot-gegevensmap op die computer.",
+  "error.agent.deleteRepairLater":
+    "De OpenBot-gegevens op de computer waarop deze agent draait zijn beschadigd en OpenBot kon ze nu niet repareren. De agent is niet verwijderd, maar sommige bestanden ervan zijn misschien al weg. Zorg dat de computer vrije schijfruimte heeft en niet druk bezig is, en verwijder de agent later opnieuw.",
   "error.agent.deleteFolderInUse":
     "Werk van een andere agent gebruikt de map van deze agent nog. Verwijder deze agent opnieuw als dat werk klaar is, of nadat je OpenBot opnieuw start.",
   "error.agent.deleteFolderLocked":
@@ -220,6 +226,10 @@ export const messages = {
     "Alleen werkruimte heeft {tool} nodig, maar OpenBot heeft dit niet gevonden. Installeer het, of kies Volledige toegang in de instellingen van de agent.",
   "error.agent.codexSandboxUnavailable":
     "Alleen werkruimte heeft de Codex-sandbox nodig, maar Codex kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
+  "error.agent.codexSandboxFolderRefused":
+    "‘Alleen werkruimte’ kan de map ‘{folder}’ niet gebruiken: Windows liet Codex die niet beveiligen. OpenBot heeft de map weggelaten, dus stuur je bericht opnieuw. Mag de agent daar bestanden wijzigen? Kies dan ‘Eerst vragen’ of ‘Volledige toegang’ in de agentinstellingen.",
+  "error.agent.codexSandboxFoldersFailed":
+    "‘Alleen werkruimte’ kon de mappen van deze agent niet voorbereiden, dus de opdrachten mislukken. Verwijder in de agentinstellingen mappen die niet op de schijf van deze computer staan, of kies ‘Eerst vragen’ of ‘Volledige toegang’.",
   "error.agent.codexSandboxLinkRefused":
     "‘Alleen werkruimte’ kan een map van deze agent niet gebruiken, omdat het pad via een koppeling loopt die een agent met ‘Alleen werkruimte’ kan wijzigen. Verwijder die koppeling of kies ‘Eerst vragen’ of ‘Volledige toegang’ in de agentinstellingen.",
   "error.agent.claudeSandboxUnavailable":
@@ -229,6 +239,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "Alleen werkruimte heeft de Claude-sandbox nodig, maar Claude kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
   "error.agent.claudeModelRestricted": "Je organisatie staat {requested} niet toe, dus Claude gebruikt {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "De Claude-instellingen van je organisatie staan deze agent niet toe zijn vaardigheden op deze computer te gebruiken. De agent kan nog steeds chatten en zijn andere tools gebruiken.",
   "error.agent.screenCaptureOff":
     "Schermopname staat uit voor deze agent. De gebruiker kan Computerbesturing aanzetten in de instellingen van de agent.",
   "error.agent.screenCaptureUnavailable": "Schermopname is niet beschikbaar op deze computer.",

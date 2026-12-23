@@ -45,6 +45,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",
   "status.agent.modelSwitchedForNoLicense":
@@ -305,6 +306,7 @@ export const messages = {
   "status.agent.mcpSignInRequested":
     "Server MCP {name} meminta Anda masuk. Masuk dari Marketplace > Aplikasi > {name}.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",
+  "status.agent.emailClosedByMessage": "Email tidak dikirim. Ditutup oleh pesan baru.",
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
   "status.agent.vaultUpdated": "Diubah di Brankas: {name}",
   "status.agent.vaultDeleted": "Dihapus dari Brankas: {name}",

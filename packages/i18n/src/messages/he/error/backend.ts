@@ -85,6 +85,16 @@ export const messages = {
     "המודל בעומס מלא. הספק ינסה שוב בעוד כמה דקות. כדי להמשיך עכשיו, עצור את התור ובחר מודל אחר.",
   "error.backend.providerRetrying":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. אם הסוכן אינו ממשיך, יש לעצור את התור.",
+  "error.backend.providerRetryingNetwork":
+    "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. בפעם האחרונה, החיבור לספק נכשל. אם הסוכן אינו ממשיך, יש לעצור את התור.",
+  "error.backend.providerRetryingTimeout":
+    "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. בפעם האחרונה, הספק לא ענה בזמן. אם הסוכן אינו ממשיך, יש לעצור את התור.",
+  "error.backend.providerRetryingRateLimited":
+    "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. הספק מגביל כרגע את מספר הבקשות, ולכן זה עשוי להימשך כמה דקות. כדי להמשיך עכשיו, יש לעצור את התור ולבחור מודל אחר.",
+  "error.backend.providerRetryingServerError":
+    "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. בפעם האחרונה, השרת של הספק היה עמוס או שהייתה בו שגיאה. אם הסוכן אינו ממשיך, יש לעצור את התור.",
+  "error.backend.providerRetryingSignIn":
+    "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. בפעם האחרונה, הספק לא קיבל את ההתחברות. אם הסוכן אינו ממשיך, יש לעצור את התור.",
   "error.backend.providerRetryingLargeContext":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. הצ'אט הזה תופס {percent}% מחלון ההקשר של המודל. אם הסוכן אינו ממשיך, יש לעצור את התור: אז OpenBot ידחוס את הצ'אט לפני ההודעה הבאה.",
   "error.backend.sharedDataUnavailable": "הנתונים המשותפים אינם זמינים.",
@@ -134,6 +144,8 @@ export const messages = {
   "error.backend.channelLeadUsageLimit":
     "המודל של מוביל הערוץ הגיע למגבלת השימוש. יש לבחור חבר, או לבחור מודל אחר למוביל.",
   "error.backend.channelLeadBlocked": "הספק של מוביל הערוץ חסם את הבקשה. יש לשנות את הבקשה, או לבחור חבר.",
+  "error.backend.channelLeadSafetyBlocked":
+    "המודל של מוביל הערוץ חסם את הבקשה בגלל כללי הבטיחות שלו. גם הודעות קודמות בערוץ יכולות לגרום לכך. כדי להמשיך, יש להקצות מחדש את המשימה הזו לחבר. או לבחור ביטול המשימה, להתחיל שיחה חדשה בהגדרות ערוץ ולשלוח את הבקשה שוב במילים אחרות.",
   "error.backend.channelLeadNoAnswer": "המודל של מוביל הערוץ לא נתן תשובה. יש לנסות שוב, או לבחור חבר.",
   "error.backend.channelLeadProviderError":
     "אירעה שגיאה אצל הספק של מוביל הערוץ. יש לנסות שוב בעוד כמה דקות, או לבחור חבר.",
@@ -353,6 +365,9 @@ export const messages = {
     "שרת ההתחברות שלח תשובה ש-OpenBot לא יכול לקרוא. אם השירות נותן לך מפתח API או טוקן, יש להוסיף אותו להגדרות של השרת הזה ולבדוק שוב את החיבור.",
   "error.backend.mcpServerExited": "השרת נעצר לפני שענה. יש להריץ את הפקודה במסוף כדי לראות את השגיאה שלו.",
   "error.backend.mcpServerExitedWithOutput": "השרת נעצר לפני שענה. הוא כתב: {detail}",
+  "error.backend.mcpServerExitedWithCode": "השרת נעצר עם קוד יציאה {code} לפני שענה. הוא כתב: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "השרת נעצר עם קוד יציאה {code} לפני שענה ולא כתב טקסט שגיאה. OpenBot מפעיל אותו עם פחות משתני סביבה ממסוף, ולא בתיקייה של המסוף. אם הוא צריך משתנה, כמו מפתח API, יש להוסיף את השם שלו תחת העברת משתני סביבה: השרת יקבל את הערך מהמחשב שמריץ את OpenBot. אם הוא קורא קבצים מתיקייה, יש להגדיר את ספריית עבודה לתיקייה הזו: אז רק סוכני Claude ו-Codex יקבלו את השרת הזה.",
   "error.backend.mcpServerDownloadFailed": "השרת לא התחיל, כי ההורדה שלו נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.",
   "error.backend.mcpServerFailedToStart": "השרת לא התחיל: {reason}",
   "error.backend.mcpServerProgramMissing":
@@ -368,6 +383,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "שרת ה-MCP נעצר לפני שענה לקריאה הזו.",
   "error.backend.mcpToolSchemaRefused":
     "לכלי {tool} שלו יש תבנית קלט שהספק הזה לא יכול לקרוא. סוכנים אצל ספקים אחרים עדיין מקבלים את השרת.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "המודל של סוכן OpenCode לא יכול לקרוא את פורמט הקלט של הכלי {tool} מ-{name}, ולכן הסוכן עובד בלי {name} בצ'אט הזה. כדי להשתמש ב-{name}, יש לבחור מודל אחר ולהתחיל צ'אט חדש.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} לא הצליח להשתמש בשרת ה-MCP {name}, כי השרת דורש התחברות. יש לפתוח את {name} בחנות, אפליקציות, ולבחור Sign in.",
   "error.backend.mcpServerKeyForProvider":

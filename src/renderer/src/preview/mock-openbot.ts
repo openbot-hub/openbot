@@ -137,6 +137,7 @@ import {
   DEFAULT_REMOTE_CHAT_CONTENT_PREFERENCE,
   DEFAULT_REMOTE_NETWORK_ROUTE,
   DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
+  DEFAULT_RETENTION_POLICY,
   DEFAULT_SKILL_LEARNING_MODE,
   DEFAULT_TRANSPARENT_WINDOW,
   DEFAULT_VOICE_MODEL_ID,
@@ -147,6 +148,7 @@ import {
   type DynamicIslandPresentation,
   decodeContextCompactionSizeUpdate,
   decodeMachineAlertSettings,
+  decodeRetentionPolicy,
   defaultProviderModel,
   type ExternalLinkBrowsers,
   type ExternalLinkPreference,
@@ -209,6 +211,7 @@ import {
   type RemoteNetworkRouteState,
   type ReorderQueueInput,
   type RespondToPromptInput,
+  type RetentionPolicy,
   type Routine,
   type RoutineRun,
   type RoutineSchedule,
@@ -230,6 +233,7 @@ import {
   savedCustomModelId,
   type TeamPresenceSnapshot,
   type TerminalOutput,
+  type UnreadableCustomProvider,
   type UpdateAgentInput,
   type UpdatePreference,
   type UpdateQueuedMessageInput,
@@ -317,6 +321,7 @@ import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { createMockReferral } from "./mock-referral";
+import { mockRetentionPreview } from "./mock-retention";
 import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { type MockRoutineResultsOptions, mockRoutineResults } from "./mock-routine-results";
@@ -369,6 +374,7 @@ export interface MockOpenBotOptions
   dashboard?: DashboardSnapshot;
   dashboardPages?: DashboardPageView[];
   customProviders?: CustomProviderSummary[];
+  unreadableCustomProviders?: UnreadableCustomProvider[];
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
   storyForeignAgent?: boolean;
@@ -604,6 +610,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let agentDefaults: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   const emailSendersWithoutAsking = new Set<string>();
   const hostTurnLimits = createMockHostTurnLimits(() => emitAgentEvent({ type: "host-turn-limits-changed" }));
+  let retentionPolicy: RetentionPolicy = structuredClone(DEFAULT_RETENTION_POLICY);
   let agentMemoryLimit: AgentMemoryLimitPreference = { limit: DEFAULT_AGENT_MEMORY_LIMIT };
   let memoryReview: MemoryReviewPreference = { interval: DEFAULT_MEMORY_REVIEW_INTERVAL };
   let skillLearning: SkillLearningPreference = { mode: DEFAULT_SKILL_LEARNING_MODE };
@@ -933,6 +940,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     installedVersion: null,
     customAgentId: null,
   };
+  let unreadableCustomProviders = clone(options.unreadableCustomProviders ?? []);
   let customProviders = clone(
     options.customProviders ?? [
       {
@@ -1810,7 +1818,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setXWayland: async () => undefined,
       onCloseChat: () => () => undefined,
       onScreenChat: () => () => undefined,
-      listDisplays: async () => [{ id: 1, label: "Built-in Retina Display", primary: true, internal: true }],
+      listDisplays: async () => [
+        {
+          id: 1,
+          label: "Built-in Retina Display",
+          primary: true,
+          internal: true,
+          bounds: { x: 0, y: 0, width: 1512, height: 982 },
+        },
+      ],
       drag: async () => undefined,
       onMoved: () => () => undefined,
     },
@@ -2138,6 +2154,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     hostedServers: createMockHostedServers(billingPlans),
     customProviders: {
       list: async () => clone(customProviders),
+      listUnreadable: async () => clone(unreadableCustomProviders),
+      removeUnreadable: async ({ key }) => {
+        unreadableCustomProviders = unreadableCustomProviders.filter((provider) => provider.key !== key);
+        return clone(unreadableCustomProviders);
+      },
       save: async (input) => {
         if (customProviders.some((provider) => provider.id === input.id)) {
           throw new Error("An endpoint with this provider ID is already saved. Remove it first, or use another ID.");
@@ -2356,6 +2377,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       saveCustomProvider: (input) => api.customProviders.save(input),
       updateCustomProvider: (input) => api.customProviders.update(input),
       deleteCustomProvider: (input) => api.customProviders.delete(input),
+      listUnreadableCustomProviders: () => api.customProviders.listUnreadable(),
+      removeUnreadableCustomProvider: (input) => api.customProviders.removeUnreadable(input),
       providerUse: async () => (agentStatus.providers ?? []).filter((row) => row.off).map((row) => row.id),
       setProviderUse: async (input) =>
         ((await api.setProviderOn(input)).providers ?? []).filter((row) => row.off).map((row) => row.id),
@@ -4426,6 +4449,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         for (const listener of agentMemoryLimitListeners) listener(clone(agentMemoryLimit));
         return hostAgentMemoryLimit(agentMemoryLimit);
       },
+      getRetention: async () => clone(retentionPolicy),
+      setRetention: async (policy) => {
+        retentionPolicy = decodeRetentionPolicy(policy);
+        return clone(retentionPolicy);
+      },
+      previewRetention: async (policy) => mockRetentionPreview(decodeRetentionPolicy(policy)),
       getMemoryReview: async () => hostMemoryReview(memoryReview),
       setMemoryReview: async (interval) => {
         if (!isMemoryReviewInterval(interval)) throw new Error("Memory review interval is required.");

@@ -9,6 +9,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
+  AGENT_WELCOME_ITEM_TYPE,
   mergeImageGenerationInfo,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
@@ -198,7 +199,9 @@ export function promptMessage(
           itemType: AGENT_EXCHANGE_ITEM_TYPE,
           exchange: incomingAgentExchange(delivery, delivery.sender.agentId, context?.senderTaskId),
         }
-      : {}),
+      : context?.takeoverAnswer
+        ? { itemType: AGENT_WELCOME_ITEM_TYPE }
+        : {}),
   };
 }
 
@@ -443,6 +446,7 @@ function joinedReplyParts(reply: string, parts: readonly ConversationMessage[]):
     const shown = isQuietLine(joined.at(-1)?.text ?? "") ? joined.slice(0, -1) : joined;
     const separators = joinedReplySeparators(reply, shown);
     if (separators !== null && (separators > 0 || shown.length < joined.length)) return joined;
+    if ((joinedReplySeparators(reply, joined) ?? 0) > 0) return joined;
   }
   return [];
 }

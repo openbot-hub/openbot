@@ -163,7 +163,13 @@ export interface MessagingOutbound {
         skippedReasons?: Record<string, string>;
         ping?: MessagingPostPing;
       }
-    | { posted: true; messageId?: string; skippedFiles?: string[]; ping?: MessagingPostPing }
+    | {
+        posted: true;
+        messageId?: string;
+        skippedFiles?: string[];
+        skippedReasons?: Record<string, string>;
+        ping?: MessagingPostPing;
+      }
     | { error: string; failure: Exclude<MessagingPostFailure, "gone">; ping?: MessagingPostPing }
   >;
   discord(

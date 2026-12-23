@@ -110,6 +110,8 @@ export const messages = {
     "{provider} 多次重複了一個失敗的步驟，因此 OpenBot 停止了該輪次。請重新發送訊息，或選擇其他模型。",
   "error.agent.repeatedStepStopped":
     "{provider} 多次重複了同一個步驟，因此 OpenBot 停止了該輪次。請重新發送訊息，或選擇其他模型。",
+  "error.agent.repetitionStopped":
+    "{provider} 反覆寫出相同的文字，因此 OpenBot 停止了該輪次。請重新發送訊息，或選擇其他模型。",
   "error.agent.answerCutOff": "智慧體在完成回答之前停止了，因此回答不完整。請重新發送訊息。",
   "error.agent.compactionConnectionLost":
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，然後傳送訊息以繼續。",
@@ -135,6 +137,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "請先停止該助手並取消其排隊訊息，再刪除它。",
   "error.agent.setupGuideProtected": "你可以隱藏或移動 OpenBot 助手，但無法將其刪除。",
   "error.agent.deleteIncomplete": "無法完全移除該助手的資料。請重試刪除該助手。",
+  "error.agent.deleteDataDamaged":
+    "執行此助手的電腦上的 OpenBot 資料已損壞，因此無法刪除此助手。重試也沒有用。此助手的部分檔案可能已被刪除。請保留那台電腦上 OpenBot 資料資料夾的副本。",
+  "error.agent.deleteRepairLater":
+    "執行此助手的電腦上的 OpenBot 資料已損壞，OpenBot 現在無法修復。此助手未被刪除，但它的部分檔案可能已被刪除。請確保那台電腦有可用的磁碟空間且不繁忙，稍後再次刪除此助手。",
   "error.agent.deleteFolderInUse":
     "另一個助手的工作仍在使用此助手的資料夾。請在該工作結束後，或重新啟動 OpenBot 後，再次刪除此助手。",
   "error.agent.deleteFolderLocked":
@@ -181,6 +187,10 @@ export const messages = {
     "「僅工作區」需要 {tool}，但 OpenBot 沒有找到它。請安裝它，或在助手設定中選擇「完全訪問」。",
   "error.agent.codexSandboxUnavailable":
     "「僅工作區」需要 Codex 沙盒，但 Codex 無法在這台電腦上啟動它，所以助手的命令會失敗。請在助手設定中選擇先詢問或完全訪問。",
+  "error.agent.codexSandboxFolderRefused":
+    "「僅限工作區」無法使用資料夾「{folder}」：Windows 不允許 Codex 保護它。OpenBot 已排除該資料夾，請重新發送你的訊息。要讓助手更改其中的檔案，請在助手設定中選擇「先詢問」或「完全訪問」。",
+  "error.agent.codexSandboxFoldersFailed":
+    "「僅限工作區」無法準備此助手的資料夾，所以它的命令會失敗。請在助手設定中移除不在這台電腦磁碟上的資料夾，或選擇「先詢問」或「完全訪問」。",
   "error.agent.codexSandboxLinkRefused":
     "此助手的一個資料夾路徑經過一個「僅工作區」助手可以更改的連結，因此「僅工作區」無法使用它。請刪除該連結，或在助手設定中選擇「先詢問」或「完全訪問」。",
   "error.agent.claudeSandboxUnavailable":
@@ -190,6 +200,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "「僅工作區」需要 Claude 沙盒，但 Claude 無法在這台電腦上啟動它，所以助手的命令會失敗。請在助手設定中選擇完全訪問或其他供應商。",
   "error.agent.claudeModelRestricted": "你的組織不允許使用 {requested}，因此 Claude 使用 {effective}。",
+  "error.agent.claudeSkillsBlocked":
+    "你所在組織的 Claude 設定不允許此智慧體在這台電腦上使用其技能。智慧體仍可聊天並使用其他工具。",
   "error.agent.screenCaptureOff": "該助手的螢幕擷取已關閉。使用者可以在助手設定中開啟 Computer Use。",
   "error.agent.screenCaptureUnavailable": "這台電腦無法使用螢幕擷取。",
   "error.agent.screenCaptureShared": "在 Slack、Discord 或 Telegram 對話中無法使用螢幕擷取，因為其他人會拿到它的檔案。",

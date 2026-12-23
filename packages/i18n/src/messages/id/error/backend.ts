@@ -93,6 +93,16 @@ export const messages = {
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingNetwork":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, koneksi ke penyedia gagal. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingTimeout":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menjawab tepat waktu. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingRateLimited":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Penyedia sedang membatasi permintaan, jadi ini bisa memakan waktu beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerRetryingServerError":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, server penyedia sedang sibuk atau mengalami kesalahan. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingSignIn":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menerima proses masuk. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingLargeContext":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Obrolan ini menggunakan {percent}% jendela konteks model. Jika agen tidak melanjutkan, hentikan giliran. OpenBot akan memadatkan obrolan sebelum pesan berikutnya.",
   "error.backend.sharedDataUnavailable": "Data bersama tidak tersedia.",
@@ -153,6 +163,8 @@ export const messages = {
   "error.backend.channelLeadUsageLimit":
     "Model pemimpin mencapai batas penggunaan. Pilih anggota atau pilih model lain untuk pemimpin.",
   "error.backend.channelLeadBlocked": "Penyedia pemimpin memblokir permintaan ini. Ubah permintaan atau pilih anggota.",
+  "error.backend.channelLeadSafetyBlocked":
+    "Model pemimpin memblokir permintaan ini karena aturan keamanannya. Pesan sebelumnya di saluran ini juga dapat menyebabkannya. Untuk melanjutkan, alihkan tugas ini ke anggota. Atau pilih Batalkan tugas, mulai percakapan baru di Pengaturan saluran, lalu kirim lagi permintaan dengan kata-kata lain.",
   "error.backend.channelLeadNoAnswer": "Model pemimpin tidak memberikan jawaban. Coba lagi atau pilih anggota.",
   "error.backend.channelLeadProviderError":
     "Terjadi kesalahan pada penyedia pemimpin. Coba lagi dalam beberapa menit atau pilih anggota.",
@@ -385,6 +397,10 @@ export const messages = {
   "error.backend.mcpServerExited":
     "Server berhenti sebelum merespons. Jalankan perintah di terminal untuk melihat kesalahannya.",
   "error.backend.mcpServerExitedWithOutput": "Server berhenti sebelum merespons. Pesan server: {detail}",
+  "error.backend.mcpServerExitedWithCode":
+    "Server berhenti dengan kode keluar {code} sebelum merespons. Pesan server: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "Server berhenti dengan kode keluar {code} sebelum merespons dan tidak menulis teks kesalahan. OpenBot menjalankannya dengan lebih sedikit variabel lingkungan daripada terminal, dan tidak di folder terminal. Jika server memerlukan variabel, seperti kunci API, tambahkan nama variabel di Variabel lingkungan yang diteruskan: server lalu mendapat nilainya dari komputer yang menjalankan OpenBot. Jika server membaca file dari sebuah folder, atur Direktori kerja ke folder tersebut: maka hanya agen Claude dan Codex yang mendapat server ini.",
   "error.backend.mcpServerDownloadFailed":
     "Server gagal dimulai karena unduhan gagal. Periksa koneksi internet, lalu coba lagi.",
   "error.backend.mcpServerFailedToStart": "Server gagal dimulai: {reason}",
@@ -401,6 +417,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Server MCP berhenti sebelum menjawab panggilan ini.",
   "error.backend.mcpToolSchemaRefused":
     "Format masukan alat {tool} tidak dapat dibaca penyedia ini. Agen dengan penyedia lain tetap mendapatkan akses ke server.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Model agen OpenCode tidak dapat membaca format masukan alat {tool} dari {name} sehingga agen bekerja tanpa {name} di obrolan itu. Untuk menggunakan {name}, pilih model lain dan mulai obrolan baru.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} gagal menggunakan server MCP {name} karena server meminta Anda masuk. Buka {name} di Marketplace > Aplikasi, lalu pilih Masuk.",
   "error.backend.mcpServerKeyForProvider":

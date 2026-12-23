@@ -966,6 +966,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "자동",
   "settings.voice.live.accountDescription":
     "라이브 음성이 사용하는 ChatGPT 계정입니다. 요금제에 음성이 포함된 계정을 선택하세요.",
+  "settings.voice.live.model": "모델",
+  "settings.voice.live.modelAutomatic": "자동",
+  "settings.voice.live.modelDescription":
+    "다음 음성 대화부터 적용됩니다. 자동을 선택하면 표준 모델을 유지합니다. 이전 버전의 OpenBot을 쓰는 서버도 표준 모델을 사용합니다.",
   "settings.voice.recognition.title": "음성 인식",
   "settings.voice.recognition.changeLabel": "음성 인식 모델 변경",
   "settings.voice.replyVoice.title": "답변 음성",
@@ -1136,6 +1140,12 @@ export const messages = {
     "{server}에 이미 같은 이름의 에이전트가 있어요: {names}. 복사하면 각각 에이전트가 하나 더 추가돼요. 사본은 채팅, 파일, 메모리가 따로 있는 별개의 에이전트예요.",
   "settings.transfer.copy.duplicatesConfirm": "중복 복사",
   "settings.transfer.copy.copying": "복사하는 중…",
+  "settings.transfer.copy.preparing": "{server}에서 에이전트를 준비하는 중…",
+  "settings.transfer.copy.downloading": "{server}에서 에이전트를 받는 중…",
+  "settings.transfer.copy.uploading": "{server}(으)로 에이전트를 보내는 중…",
+  "settings.transfer.copy.installing": "{server}에 에이전트를 추가하는 중…",
+  "settings.transfer.copy.stalled":
+    "30초 동안 데이터가 오지 않았습니다. OpenBot이 다시 시도합니다. 서버가 응답하지 않으면 복사가 멈추고 오류를 표시합니다.",
   "settings.transfer.copy.done": { other: "에이전트 {count}개를 {server}에 복사했어요." },
   "settings.transfer.copy.open": "{server} 열기",
   "settings.transfer.copy.loadFailed": "에이전트를 읽지 못했어요",

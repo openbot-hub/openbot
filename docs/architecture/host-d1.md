@@ -268,11 +268,7 @@ that writes a host table, so that it is correct with the capture on and off:
 Checks on statements that write only tables that stay on the main D1 did not change.
 
 The E2E tests use the test D1 adapter `apps/auth-api/scripts/sqlite-d1.ts`. With
-`HOST_D1_CAPTURE=on`, it turns the capture on in each database that it wraps. `bun run
-test:host-d1-capture-writes` (`apps/auth-api/scripts/host-d1-capture-writes-e2e.ts`) runs the E2E
-scripts that write host tables with this switch on, and writes
-`.openbot-build/host-d1-capture-writes/report.json`. It also runs `session-idle-expiry-e2e.ts` and
-`host-list-copy-e2e.ts` (Node) with the capture on in their local D1, and a company sign-in check.
+`HOST_D1_CAPTURE=on`, it turns the capture on in each database that it wraps.
 The changed checks that no E2E path reaches are in [Not confirmed](#not-confirmed).
 
 ## Dual write
@@ -571,7 +567,7 @@ where the `HOST_DB` session starts:
 | New or evicted object, last change less than 5 minutes ago | `first-primary` |
 | New or evicted object, client host bookmark | The client host bookmark |
 | New or evicted object, client with only the main bookmark | `first-primary` |
-| New or evicted object, client with no bookmark | `first-unconstrained` |
+| New or evicted object, client with no bookmark | `first-unconstrained`; an empty list is not read again |
 | New or evicted object, list over the live socket | `first-primary` |
 
 The object keeps the time of a change in SQLite (`host_list_change`, 1 row), so an eviction between a
@@ -1514,9 +1510,13 @@ they read `HOST_DB`:
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
   session is valid.
-- With `HOST_TRUTH_SOURCE` `object`, the `remote_hosts` read of `#objectHost` (host tickets) and
-  `#peerHost` (peer tickets and peer resume claims): first a `HOST_DB` replica, then the `HOST_DB`
-  primary when the replica has no row. The host truth replaces the same values as for `#truthHosts`.
+- With `HOST_TRUTH_SOURCE` `object`, `#objectHost` (host tickets) and `#peerHost` (peer tickets and
+  peer resume claims) use only the host truth and read no `remote_hosts` row, with two exceptions:
+  - `#peerHost` reads the row when the object gives no answer: first a `HOST_DB` replica, then the
+    `HOST_DB` primary. When there is no row, the host is unknown and the answer is 404. When there is
+    a row, the answer is 503. The hosted absence cache keeps an unknown peer host for 60 seconds.
+  - `#signalFailure` reads the last Signal home failure from a `HOST_DB` replica, only when the host
+    does not keep its Signal home.
 - The credentials read of `#truthHosts` (`HOST_COPY_CREDENTIALS_SQL`): a `HOST_DB` replica, as the
   main D1 replica before. The host truth gives the owner, the epoch, the token hash, the device key
   and the Signal home, and these values replace the values of the row.

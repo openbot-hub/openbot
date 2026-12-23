@@ -127,6 +127,8 @@ export const messages = {
     "{provider} başarısız bir adımı birçok kez tekrarladı, bu yüzden OpenBot bu turu durdurdu. Mesajı yeniden gönderin veya başka bir model seçin.",
   "error.agent.repeatedStepStopped":
     "{provider} aynı adımı birçok kez tekrarladı, bu yüzden OpenBot bu turu durdurdu. Mesajı yeniden gönderin veya başka bir model seçin.",
+  "error.agent.repetitionStopped":
+    "{provider} aynı metni tekrar tekrar yazdı, bu yüzden OpenBot bu turu durdurdu. Mesajı yeniden gönderin veya başka bir model seçin.",
   "error.agent.answerCutOff": "Ajan yanıtını bitirmeden durdu, bu yüzden yanıt eksik. Mesajı yeniden gönderin.",
   "error.agent.compactionConnectionLost":
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin, ardından devam etmek için bir mesaj gönderin.",
@@ -153,6 +155,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "Silmeden önce ajanı durdurun ve sıradaki mesajlarını iptal edin.",
   "error.agent.setupGuideProtected": "OpenBot ajanını gizleyebilir veya taşıyabilirsiniz. Silemezsiniz.",
   "error.agent.deleteIncomplete": "Ajan verileri tamamen kaldırılamadı. Ajanı silmeyi yeniden deneyin.",
+  "error.agent.deleteDataDamaged":
+    "Bu ajanın çalıştığı bilgisayardaki OpenBot verileri hasarlı, bu yüzden ajan silinemedi. Yeniden denemek işe yaramaz. Bu ajanın bazı dosyaları zaten silinmiş olabilir. O bilgisayardaki OpenBot veri klasörünün bir kopyasını saklayın.",
+  "error.agent.deleteRepairLater":
+    "Bu ajanın çalıştığı bilgisayardaki OpenBot verileri hasarlı ve OpenBot bunları şu anda onaramadı. Ajan silinmedi, ancak bazı dosyaları zaten silinmiş olabilir. Bilgisayarda boş disk alanı olduğundan ve bilgisayarın yoğun olmadığından emin olun, sonra ajanı daha sonra tekrar silin.",
   "error.agent.deleteFolderInUse":
     "Başka bir ajanın işi bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde veya OpenBot'u yeniden başlattıktan sonra ajanı tekrar silin.",
   "error.agent.deleteFolderLocked":
@@ -205,6 +211,10 @@ export const messages = {
     "Yalnızca çalışma alanı seçeneği için OpenBot'un bulamadığı {tool} gerekiyor. Onu yükleyin veya ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.codexSandboxUnavailable":
     "“Yalnızca çalışma alanı” Codex korumalı alanına ihtiyaç duyar, ancak Codex bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Önce sor'u veya Tam erişim'i seçin.",
+  "error.agent.codexSandboxFolderRefused":
+    "“Sadece çalışma alanı”, “{folder}” klasörünü kullanamıyor: Windows, Codex'in onu korumasına izin vermedi. OpenBot klasörü dışarıda bıraktı, bu yüzden mesajınızı yeniden gönderin. Ajanın orada dosya değiştirmesi için ajan ayarlarında “Önce sor” veya “Tam erişim” seçin.",
+  "error.agent.codexSandboxFoldersFailed":
+    "“Sadece çalışma alanı” bu ajanın klasörlerini hazırlayamadı, bu yüzden komutları başarısız oluyor. Ajan ayarlarında bu bilgisayarın diskinde olmayan klasörleri kaldırın veya “Önce sor” ya da “Tam erişim” seçin.",
   "error.agent.codexSandboxLinkRefused":
     '"Yalnızca çalışma alanı" bu ajanın klasörlerinden birini kullanamıyor, çünkü yolu "Yalnızca çalışma alanı" olan bir ajanın değiştirebileceği bir bağlantıdan geçiyor. Bu bağlantıyı kaldırın veya ajan ayarlarında "Önce sor" ya da "Tam erişim" seçin.',
   "error.agent.claudeSandboxUnavailable":
@@ -215,6 +225,8 @@ export const messages = {
     "“Yalnızca çalışma alanı” Claude korumalı alanına ihtiyaç duyar, ancak Claude bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeModelRestricted":
     "Kuruluşunuz {requested} modeline izin vermiyor, bu yüzden Claude {effective} kullanıyor.",
+  "error.agent.claudeSkillsBlocked":
+    "Kuruluşunuzun Claude ayarları bu ajanın bu bilgisayarda becerilerini kullanmasına izin vermiyor. Ajan yine de sohbet edebilir ve diğer araçlarını kullanabilir.",
   "error.agent.screenCaptureOff":
     "Bu ajan için ekran yakalama kapalı. Kullanıcı, ajan ayarlarında Bilgisayar Kullanımı'nı açabilir.",
   "error.agent.screenCaptureUnavailable": "Ekran yakalama bu bilgisayarda kullanılamıyor.",

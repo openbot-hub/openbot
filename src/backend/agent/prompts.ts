@@ -554,10 +554,15 @@ export const SPOKEN_TURN_PROMPT_NOTE =
 
 const CLOSED_QUESTION_TITLE_LIMIT = 200;
 
-export function closedQuestionTitle(questions: readonly AgentPromptQuestion[], uiBlock: boolean): string {
+export function closedQuestionTitle(
+  questions: readonly AgentPromptQuestion[],
+  uiBlock: boolean,
+  emailUnsent = false,
+): string {
   const first = questions[0];
   const title = (uiBlock ? first?.header : undefined) || first?.question || "";
-  return title.slice(0, CLOSED_QUESTION_TITLE_LIMIT);
+  const shown = title.slice(0, CLOSED_QUESTION_TITLE_LIMIT);
+  return emailUnsent ? `${shown} (the email was not sent)` : shown;
 }
 
 export function closedQuestionsNote(titles: readonly string[]): string {
@@ -658,17 +663,21 @@ export function expiredPromptResult(
 const USER_MESSAGE_NOTE =
   "The user wrote a new message in this chat instead of answering. Follow that message. If it is not in your input, end your turn: it starts next. Ask again only if you still need the answer.";
 
+const EMAIL_UNSENT_NOTE =
+  "The user wrote a new message in this chat instead of answering the card, so the card closed and OpenBot did not send the email. Follow that message. Unless it says that the user sent the email themselves, tell the user in one sentence that the email was not sent. Show the card again only when the user still wants to send the email. If the message is not in your input, end your turn: it starts next.";
+
 export function userMessagePromptResult(
   responseKind: "dynamic-tool" | "user-input" | "ui-block",
   blockId: string | undefined,
   userInputNote = false,
   blockNote?: string,
+  emailUnsent = false,
 ): DynamicToolResult | { answers: Record<string, never>; note?: string } {
   if (responseKind === "user-input") return userInputNote ? { answers: {}, note: USER_MESSAGE_NOTE } : { answers: {} };
   const value = {
     status: "skipped",
     ...(blockId ? { blockId } : {}),
-    next: USER_MESSAGE_NOTE,
+    next: emailUnsent ? EMAIL_UNSENT_NOTE : USER_MESSAGE_NOTE,
     ...(blockNote ? { note: blockNote } : {}),
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };

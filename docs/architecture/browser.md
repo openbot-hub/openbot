@@ -148,6 +148,28 @@ text is already in the field. The check also reads each frame element that holds
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
+call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
+line break goes in as one paste or one insert, as with a target. Otherwise a chat box would send each
+line as its own message. Google Sheets and xterm.js keep the focus in an editable field that is
+outside the page or has no size, so they still get Enter. Text with a tab also stays key by key,
+because Tab moves between fields and columns.
+
+Thai, Hindi, Arabic and other scripts with combining marks go to a rich-text field as one
+input-method composition for each run (`dispatchComposition`), not key by key. Google Sheets
+completes a cell from its column after each key. Its selection cannot start inside a visible
+character, so the mark of the suggestion stayed and the next key doubled it: `ติดขัด` became
+`ติิดขัด`. This applies to a visible field too, because an open cell has the same fault. Such a page
+gets composition events and no key press events for this text. Some editors, such as Draft.js, apply
+a composition a moment after it ends. The next Enter or Tab, or the end of the call, thus waits 50
+ms in the page. Without the wait, `submit` sent a message with no last word. Inputs, text areas and
+all other scripts keep one key for each character: xterm.js mixes up a composition with the keys
+that follow it. Sheets can still complete a short word to a longer one from the column, in all
+languages, as it does for a person.
+`bun run test:browser --scenario=typing-at-focus` covers it and writes
+`.openbot-build/browser-typing-at-focus.json`.
+
 The browser session and service-worker fallback remove the `OpenBot/` and `Electron/` user-agent
 tokens. They keep the installed Chromium major version and host platform, and give the other version
 parts as `0.0.0` (`Chrome/156.0.0.0`), as Chrome does: some bot checks refuse the full version that
@@ -186,7 +208,13 @@ system Print dialog over the app, also not for a person in takeover. In the same
 `navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
 workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
-macOS), and no web page must change it. A blank frame that the page
+macOS), and no web page must change it. `showOpenFilePicker()` opens the file window of an
+`<input type="file">` that is not in the document. Electron asks the session's permission check for
+each read of a picked file, and the check refuses `fileSystem`: it cannot tell a new pick from a handle
+that a site saved before, so it must not permit the read. The handle that the page gets holds only the
+picked file: it refuses to write, and a site cannot save it. The agent's `upload_files` also works on
+such a button. With no user input, and in a frame from another site, Chromium's own function answers.
+A blank frame that the page
 reaches only by index or name (`frames[0]`) is not covered. Each replaced function is a Proxy that
 reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` as a native function
 does, because V8 stops that check at a Proxy and bot checks find a Proxy that way. CDP calls do not
@@ -236,8 +264,14 @@ An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the 
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label
 refuses optional cookies ("Reject all", "Only necessary", and the same in some other languages)
-inside a dialog, a fixed or sticky box, or a consent container that shows the word "cookie". Text
-such as "consent" alone does not count, because sign-in and terms dialogs show it too. It also
+inside a dialog, a fixed or sticky box, or a consent container. That box must also prove that it is a
+cookie banner, in one of three ways: the button itself names cookies; the id, class or label of the
+box names cookies, consent or GDPR and its text has the word "cookie"; or the box has an accept
+button and one of its first three sentences is the cookie notice of the site ("we", "this site" or
+"your", and the word "cookie"). Links that stand alone and page footers do not count as text, so
+"Terms of use · Cookies" is not a notice. A box of about the size of the window counts only when it
+is an overlay around one card, and a box taller than the window never counts. So a "Reject" button in
+an action bar, a page shell or a candidate drawer is not clicked. It also
 looks in open shadow roots, because some platforms build the banner from web components. It clicks
 that button once and stops. It never accepts, so a banner with no reject button stays. A tab that a
 person opened keeps its banner, and so does a secret tab. A takeover, user control or secret entry
@@ -370,6 +404,10 @@ document younger than 2.5 seconds with no controls waits for its first change: f
 while it loads, and only until 500 ms after its load event once it has loaded. A loaded static page
 without controls, or a document that already waited for its first change, does not wait. Each
 wait ends 1 second before the read's timeout.
+Chromium blocks timers in a document that cannot run scripts, such as `<iframe sandbox="">` or a page
+with the header `Content-Security-Policy: sandbox`. `matchMedia('(scripting: none)')` finds it. There,
+this wait is skipped, and the DOM-quiet wait after an action (`domQuietScript`) returns the time that
+is left, so that OpenBot waits outside the page.
 Without this wait, the agent read the placeholders and took a second snapshot. Chromium already
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.
@@ -402,6 +440,9 @@ fixture with a 1.2-second image and a 300 ms fetch (`.openbot-build/internal-spe
 medians): `open` 1360 → 298 ms, `navigate` 1587 → 284 ms, a link click 1693 → 355 ms, typing with
 submit 1657 → 300 ms, a click that loads data 310 ms without the data → 508 ms with the data in 5 of
 5 runs. A page that changes 120, 200 or 300 ms after its data arrives was read correctly in all runs.
+After an `evaluate`, a document that has arrived and still loads at the deadline is not an error: the
+agent gets the value with a note. A navigation that did not arrive by then is stopped, and the
+`evaluate` fails, so a script does not read the previous page as the new one.
 
 Four changes remove agent turns at the start of a browser task:
 
@@ -732,8 +773,7 @@ The address bar offers "Switch to tab" only for tabs in the profile of the curre
 (`browserTabsInProfile`). A page that is open only in another profile shows as a normal page, and opens
 in the current tab. "Only this agent" tabs all have the same empty name, so they must also have the same
 owner agent. With no current tab, the profile is not known, so the address bar offers no open tabs. The
-tab bar still shows the tabs of all profiles. `bun scripts/browser-address-profiles-e2e.ts` checks this
-in Chromium; `--browser-executable=<path>` selects the browser.
+tab bar still shows the tabs of all profiles.
 
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
@@ -814,6 +854,16 @@ takeover: while the user holds a tab, no agent tool touches it. That is enforced
 holds for callers that never reach `AgentService` -- the view gateway and remote hosts. The agent-wide
 refusal in `AgentService` stays beside it rather than being folded in: it also covers `open` and
 `list_tabs`, which name no tab, and it answers with a refusal instead of an error.
+
+An agent can give a tab a page size that is larger than the panel (`set_environment`). While the user
+holds the shown tab, in a takeover or after "Take over", the host draws the page smaller, so the whole
+page is in the panel (`BrowserHost.#fitHeldPage`, `BrowserCdpEngine.setUserPanel`). A popup that the
+held page opens gets the same until an agent step uses it. The page keeps its layout, the scale is never more than 1, and nothing
+is saved. The scale goes back to 1 before the next agent step. A press on the page that holds it does
+not change the scale, because the page would move under the pointer. While a live view is open, the
+page keeps its full size: a live view frame of a scaled page shows it small in a corner. The first
+capture after a scale change waits for the new frame. `bun scripts/browser-takeover-fit-e2e.ts` covers
+it.
 
 | Event | Tabs |
 | --- | --- |

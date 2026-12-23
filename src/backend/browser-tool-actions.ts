@@ -47,6 +47,7 @@ interface BrowserInputAction {
     engine: BrowserCdpEngine,
     deadline: number,
     markDispatched: () => void,
+    keepPageLoading: () => void,
   ): Effect.Effect<void, BrowserOperationError>;
 }
 
@@ -121,8 +122,8 @@ export function browserInputAction(call: BrowserInputCall, hooks: BrowserDynamic
       return {
         name: "select-option",
         target: args.target,
-        run: (engine, deadline, markDispatched) =>
-          engine.selectOption(args.target, args.values, deadline, markDispatched),
+        run: (engine, deadline, markDispatched, keepPageLoading) =>
+          engine.selectOption(args.target, args.values, deadline, markDispatched, keepPageLoading),
       };
     }
     case "set_checked": {
