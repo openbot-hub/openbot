@@ -23,7 +23,11 @@ import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-s
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { dialogShown, toast } from "@openbot/ui";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
-import { sidePanelCoversChat, sidePanelWidthIsFixed } from "@openbot/ui/components/SettingsPanel";
+import {
+  SETTINGS_PANEL_DEFAULT,
+  sidePanelCoversChat,
+  sidePanelWidthIsFixed,
+} from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
 import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
@@ -1245,7 +1249,11 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const [conversationWidth, setConversationWidth] = createSignal(0);
   const narrowSidePanel = () => sidePanelOpen() && sidePanelCoversChat(conversationWidth());
-  const fixedSidePanelWidth = () => sidePanelOpen() && sidePanelWidthIsFixed(conversationWidth());
+  const sidePanelLeavesRoomForChat = () =>
+    narrowSidePanel() && !sidePanelMaximized() && (activeSearchOpen() || voiceConversationOpen() || dropActive());
+  const shownSidePanelWidth = () => (sidePanelLeavesRoomForChat() ? SETTINGS_PANEL_DEFAULT : sidePanelWidth());
+  const fixedSidePanelWidth = () =>
+    sidePanelOpen() && (sidePanelLeavesRoomForChat() || sidePanelWidthIsFixed(conversationWidth()));
   const sidePanelMaximized = () => sidePanelOpen() && sidePanel().maximized;
   const mainChatStartedToastId = "agent-main-chat-new-chat";
   let mainChatStartedToastServerId: string | null = null;
@@ -3498,6 +3506,7 @@ export function createConversationViewScope(props: ConversationProps) {
     sidePanelMaximized,
     narrowSidePanel,
     fixedSidePanelWidth,
+    shownSidePanelWidth,
     startNewMainChat,
     setSidePanelMaximized,
     openSidePanelPane,

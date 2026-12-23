@@ -38,9 +38,9 @@ export function ConversationView(props: ConversationProps) {
     quoteSelection,
     narrowSidePanel,
     fixedSidePanelWidth,
+    shownSidePanelWidth,
     setConversationPanelElement,
     setDropActive,
-    sidePanelWidth,
     toggleSidePanel,
     focusComposer,
     submitting,
@@ -116,7 +116,7 @@ export function ConversationView(props: ConversationProps) {
             "side-panel-split": sideSplitsShown(),
           },
         ]}
-        style={`--settings-panel-width: ${sidePanelWidth()}px; --browser-panel-width: ${sidePanelWidth()}px; --side-panel-width: ${sidePanelWidth()}px${sideSplitStyle()}`}
+        style={`--settings-panel-width: ${shownSidePanelWidth()}px; --browser-panel-width: ${shownSidePanelWidth()}px; --side-panel-width: ${shownSidePanelWidth()}px${sideSplitStyle()}`}
         onDragEnter={(event) => {
           if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) setDropActive(true);
         }}
