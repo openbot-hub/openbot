@@ -92,6 +92,12 @@ runs real Haiku turns and reports the prompt tokens, tools, and skills of each s
 session through the core tools, a subagent, a skill, a deferred tool, and a commit, and writes
 `.openbot-build/claude-agent-smoke/report-setup-<on|off>.json`.
 
+The Claude model list is the CLI's own `supportedModels()`. Anthropic sends that list for each account, and for
+some Claude Pro accounts it has no Opus model, although the CLI runs one that is named. When the CLI's first answer
+says "Claude Pro" on Anthropic's own API and the list has no Opus model, `claude-client.ts` adds the Opus versions of
+`FALLBACK_MODELS` whose Sonnet version is in the list. It adds nothing for another plan, an API key, another API
+address or a user's `availableModels` setting. A refusal of such a model is an ordinary turn error.
+
 Some Claude models write a longer progress update as a `thinking` block directly before the tool call that it
 introduces ([progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates)).
 `claude-client.ts` holds the text of a `thinking` block until the next block starts. Before a tool call, the text

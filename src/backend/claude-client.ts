@@ -74,6 +74,7 @@ import {
   isPlanLimitDiagnostic,
   isSpentBalanceDiagnostic,
 } from "./agent/provider-diagnostics";
+import { unlistedClaudeOpus } from "./agent/provider-models";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -1014,6 +1015,7 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
 }
 
 const CLAUDE_LISTED_MODELS = new Set<string>();
+const CLAUDE_PRO_PLAN = "Claude Pro";
 
 export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly contextCompaction = CLAUDE_CONTEXT_COMPACTION;
@@ -1795,6 +1797,40 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return options;
   });
 
+  readonly #unlistedPlanOpus = Effect.fn("ClaudeAgentClient.unlistedPlanOpus")(function* (
+    this: ClaudeAgentClient,
+    claudeQuery: ClaudeQuery,
+    listed: readonly string[],
+    environment: Options["env"],
+  ) {
+    const unlisted = unlistedClaudeOpus(listed.map(claudeModelKey));
+    if (unlisted.length === 0) return [];
+    const onProPlan = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
+      Effect.map(isClaudeProPlan),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!onProPlan) return [];
+    const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const settingsAddress = isDynamicRecord(settings.env) ? settings.env.ANTHROPIC_BASE_URL : undefined;
+    const customAddress = [environment?.ANTHROPIC_BASE_URL, settingsAddress].some(
+      (address) => isString(address) && customClaudeApiHost(address) !== null,
+    );
+    if (customAddress || settings.availableModels !== undefined) return [];
+    queryLogger.info("Claude lists no Opus model for a Pro plan. OpenBot offers the versions that it knows.", {
+      models: unlisted.map(({ id }) => id),
+    });
+    return unlisted.map(
+      ({ id, name, supportedReasoningEfforts }): ModelInfo => ({
+        value: id,
+        resolvedModel: id,
+        displayName: name,
+        description: "",
+        supportsEffort: true,
+        supportedEffortLevels: supportedReasoningEfforts.filter((effort) => isOneOf(CLAUDE_EFFORTS, effort)),
+      }),
+    );
+  });
+
   readonly #listModelsEffect = Effect.fn("ClaudeAgentClient.listModels")(function* (
     this: ClaudeAgentClient,
     timeoutMs: number | undefined,
@@ -1824,6 +1860,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (!listed || models.has(listed)) continue;
         models.set(listed, model);
       }
+      for (const model of yield* this.#unlistedPlanOpus(claudeQuery, [...models.keys()], options.env))
+        models.set(model.value, model);
       const effortCapabilities = new Map<string, ClaudeEffortCapability>();
       const sdkValues = new Map<string, string>();
       const result = [...models.entries()].map(([id, model]) => {
@@ -5454,6 +5492,12 @@ function claudeSignedInEmail(initialization: unknown): string | undefined {
   if (!isDynamicRecord(initialization) || !isDynamicRecord(initialization.account)) return undefined;
   const { email } = initialization.account;
   return isString(email) && email.length > 0 ? email : undefined;
+}
+
+function isClaudeProPlan(initialization: unknown): boolean {
+  if (!isDynamicRecord(initialization) || !isDynamicRecord(initialization.account)) return false;
+  const { subscriptionType, apiProvider } = initialization.account;
+  return subscriptionType === CLAUDE_PRO_PLAN && apiProvider === "firstParty";
 }
 
 function claudeRateLimits(value: unknown, model: string | null): AccountRateLimitsReadResult {
