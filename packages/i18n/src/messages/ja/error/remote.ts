@@ -185,6 +185,8 @@ export const messages = {
   "error.remote.sessionNotActive": "リモートセッションは有効ではありません。",
   "error.remote.accountSessionEnded": "アカウントのセッションが終了しました。",
   "error.remote.hostOffline": "ホストはオフラインです。",
+  "error.remote.ownerSignedOutHere":
+    "このサーバーはこのコンピューター上にあります。所有者のアカウントがここで OpenBot にサインインしている間だけ動作します。開くには所有者のアカウントでサインインしてください。",
   "error.remote.sessionEnded": "リモートセッションが終了しました。",
   "error.remote.ticketInvalidOrExpired": "リモートチケットが無効か、期限が切れています。",
   "error.remote.signalInvalidMessage": "Signal が無効なメッセージを返しました。",
@@ -231,6 +233,8 @@ export const messages = {
   "error.remote.hostRefused": "ホストがリクエストを拒否しました ({status})。",
   "error.remote.formUnavailable": "このフォームは利用できなくなりました。",
   "error.remote.hostedServerRemoval": "ホスト型サーバーを削除するには「お支払い」を使用してください。",
+  "error.remote.hostInUseElsewhere":
+    "別の OpenBot がこのサーバーを使用しています。もう一方のコンピューターで OpenBot を終了するか、10 分後にもう一度お試しください。",
   "error.remote.hostRemoved": "所有者がこのサーバーをアカウントから削除しました。",
   "error.remote.ownerTransferSelf":
     "このサーバーはすでにあなたのものです。新しい所有者のメールアドレスを入力してください。",

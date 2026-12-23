@@ -5,6 +5,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   type AgentAccessLevel,
   agentAccessRank,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_RESUME_ITEM_TYPE,
   CHANNEL_TASK_RETRY_CAPABILITY,
@@ -18,6 +19,7 @@ import {
   conversationMessageSender,
   DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX,
   HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX,
+  type InstalledSkill,
   isAgentModel,
   isAgentProvider,
   isAvatarHue,
@@ -54,6 +56,10 @@ import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protoc
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
+  SKILL_LONG_LISTS_CAPABILITY,
+  SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS,
+} from "@openbot/contracts/team-protocol/skill-long-lists-v1";
+import {
   TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_V1,
   TEAM_PROTOCOL_VERSION_HEADER,
@@ -67,12 +73,24 @@ import {
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
+import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 
 export const JSON_LIMIT = 1024 * 1024;
 export const WEBRTC_FRAME_BODY_BUDGET = Math.floor(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES * 0.75);
+
+export function skillListForPeer(
+  skills: readonly InstalledSkill[],
+  capabilities: ReadonlySet<string>,
+  rows = skills.length,
+): InstalledSkill[] {
+  const shown = capabilities.has(SKILL_LONG_LISTS_CAPABILITY)
+    ? skills
+    : firstSkillsOfEachFolder(skills, SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS);
+  return skillsWithinBytes(firstSkills(shown, rows), WEBRTC_FRAME_BODY_BUDGET);
+}
 
 const CUT_TEXT_BYTES = 256 * 1024;
 
@@ -353,6 +371,7 @@ export async function readJson(request: IncomingMessage): Promise<DynamicRecord>
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
         channelTaskRetry: capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
         channelParallelLimit: capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
+        channelAssignmentLimit: capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
         providerManyAccounts: capabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
         providerManyAccountsV2: capabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),
       });
@@ -562,6 +581,7 @@ export function agentCreate(value: DynamicRecord): CreateAgentInput {
     ...(value.model === undefined ? {} : { model: value.model }),
     ...(value.reasoningEffort === undefined ? {} : { reasoningEffort: value.reasoningEffort }),
     ...(isString(value.operationId) ? { operationId: value.operationId } : {}),
+    ...(value.quietStart === true ? { quietStart: true } : {}),
   };
 }
 

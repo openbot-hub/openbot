@@ -62,6 +62,9 @@ export const messages = {
   "account.update.downloadLabel": "Pobierz aktualizację. Dostępna nowa aktualizacja.",
   "account.update.available": "Dostępna nowa aktualizacja",
   "account.update.ready": "Aktualizacja gotowa",
+  "account.update.waiting": "Aktualizacja czeka",
+  "account.update.details": "Szczegóły",
+  "account.update.detailsLabel": "Szczegóły. Aktualizacja czeka, aż agenci będą bezczynni.",
   "account.update.notInstalled": "Instalacja nieudana",
   "account.update.progress": "Postęp pobierania aktualizacji",
   "account.login.connectingTitle": "Łączenie z OpenBot",
@@ -73,6 +76,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot nie może teraz połączyć się z usługą kont.",
   "account.login.signInDescription":
     "Użyj adresu e-mail, aby się zalogować lub utworzyć konto. Wyślemy ci kod jednorazowy.",
+  "account.login.emailStepDescription": "Użyj adresu e-mail, aby się zalogować lub utworzyć konto.",
   "account.login.keyringChangedDescription":
     "Pęk kluczy systemu utracił twoje ostatnie logowanie. OpenBot zapisuje teraz logowania we własnym pliku na tym komputerze. Zaloguj się jeszcze raz.",
   "account.login.codeAccepted": "Kod został zaakceptowany.",
@@ -113,7 +117,6 @@ export const messages = {
   "account.login.resendFailed": "Coś poszło nie tak podczas wysyłania nowego kodu. Spróbuj ponownie.",
   "account.login.stillUnreachable": "OpenBot nadal nie może połączyć się z usługą kont.",
   "account.login.resetFailed": "Nie udało się ponownie rozpocząć logowania. Spróbuj ponownie.",
-  "account.login.codeHint": "Wpisz wszystkie 8 znaków, aby kontynuować.",
   "account.login.verified": "Zweryfikowano. Otwieranie OpenBot…",
   "account.login.developmentCode": "Kod deweloperski: {code}",
   "account.login.sendNewCode": "Wyślij nowy kod",
