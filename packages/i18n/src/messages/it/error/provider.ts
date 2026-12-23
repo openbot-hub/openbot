@@ -545,6 +545,8 @@ export const messages = {
     "Il servizio di Claude ha bloccato questa richiesta. Di solito è un breve problema di Claude, non del tuo account. Invia di nuovo il messaggio tra qualche minuto.",
   "error.provider.foreignReasoning":
     "{provider} non ha accettato il ragionamento precedente di questa chat, perché lo aveva ricevuto un altro account o un’altra chiave API. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
+  "error.provider.pinnedReasoning":
+    "{provider} non ha potuto inviare questa chat a nessun provider di modelli consentito dalle tue impostazioni di {provider}, perché solo il provider che ha prodotto il ragionamento precedente di questa chat può leggerlo. Invia di nuovo il messaggio per avviare una nuova sessione di {provider} con la cronologia della chat.",
   "error.provider.blankHistoryText":
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene un messaggio vuoto. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.duplicateToolResult":

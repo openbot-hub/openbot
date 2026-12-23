@@ -22,11 +22,11 @@
 
 <p align="center"><em>In the demo, choose where to announce Friday's launch. Atlas builds a plan with the team.</em></p>
 
-> [!WARNING]
-> Agents run with `danger-full-access` and `approvalPolicy: never`. They can read and modify files,
-> run commands, use the network, and control the embedded browser without per-action confirmations
-> after the explicit first-launch consent.
-> Run only agents and tasks you trust, keep backups, and review [Security](#security) before use.
+> [!NOTE]
+> Agents work on your computer with your user account. By default, they have Full access: they can
+> change files, run commands and use the network without asking each time. To limit an agent, open
+> **Permissions** in its settings and select **Workspace only** or **Ask first**. The options depend
+> on the provider and operating system. See [Security](#security).
 
 ## What works
 

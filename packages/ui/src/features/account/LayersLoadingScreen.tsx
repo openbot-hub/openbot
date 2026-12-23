@@ -125,8 +125,8 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     return appWindow?.shows("window") === true && !appWindow.showsPage();
   }
 
-  async function leave(exit: "now" | "quick" | "land"): Promise<void> {
-    if (still || exit === "now" || (exit === "quick" && !(await pageStillLoads()))) {
+  async function leave(exit: "quick" | "land"): Promise<void> {
+    if (still || (exit === "quick" && !(await pageStillLoads()))) {
       if (!exited) fade();
       return;
     }
@@ -178,7 +178,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       }
       guard = setTimeout(finishExit, EXIT_LIMIT_MS);
       const quick = exit === undefined && seat.age() < QUICK_EXIT_MS;
-      void leave(exit === "fade" ? "now" : quick ? "quick" : "land");
+      void leave(quick ? "quick" : "land");
     },
   );
 

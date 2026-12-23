@@ -1,3 +1,4 @@
+import { NodeCache } from "@cacheable/node-cache";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { WhatsAppAuthStore } from "@openbot/whatsapp/auth-store";
 import {
@@ -5,7 +6,9 @@ import {
   type BaileysEventMap,
   type BinaryNode,
   Browsers,
+  type CacheStore,
   type ConnectionState,
+  DEFAULT_CACHE_TTLS,
   DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   fetchLatestWaWebVersion,
@@ -192,6 +195,7 @@ export class WhatsAppSession {
   readonly #handling = new Map<BinaryNode, number>();
   #stalls: number[] = [];
   #socket: WhatsAppSocket | null = null;
+  #signalKeys: CacheStore | null = null;
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   #browserName = "OpenBot";
@@ -388,8 +392,17 @@ export class WhatsAppSession {
     if (!this.#started) return;
     const version = await this.#waVersion();
     if (!this.#started || this.#socket) return;
+    const signalKeys: CacheStore = new NodeCache<never>({
+      stdTTL: DEFAULT_CACHE_TTLS.SIGNAL_STORE,
+      useClones: false,
+      deleteOnExpire: true,
+    });
+    this.#signalKeys = signalKeys;
     const socket = this.#createSocket({
-      auth: { creds: this.#store.creds, keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger) },
+      auth: {
+        creds: this.#store.creds,
+        keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger, signalKeys),
+      },
       makeSignalRepository: this.#makeSignalRepository,
       logger: baileysLogger,
       version,
@@ -549,6 +562,8 @@ export class WhatsAppSession {
     this.#watchdog = null;
     this.#handling.clear();
     this.#socketOpenedAt = 0;
+    this.#signalKeys?.close?.();
+    this.#signalKeys = null;
     const socket = this.#socket;
     this.#socket = null;
     if (!socket) return;

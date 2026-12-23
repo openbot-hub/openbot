@@ -340,7 +340,7 @@ import {
 } from "../../lazy-views";
 import { PlatformProvider } from "../../platform";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
-import { paneLoadingScene, startupLoadingScene } from "../../startup-animation-preference";
+import { type LoadingCover, noticeLoadingScene } from "../../startup-animation-preference";
 import { WorkspaceFrame } from "../../WorkspaceFrame";
 import {
   ChannelCreateOverlay,
@@ -460,6 +460,7 @@ import {
 import { createServerConnectionToast } from "../servers/server-connection-toast";
 import { createServerOpenTiming } from "../servers/server-open-timing";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
+import { serverWaveRunning, sweepToServer } from "../servers/server-sweep";
 import {
   offerServerUpdate,
   ServerUpdateDialogHost,
@@ -969,13 +970,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   createEffect(fullWindowLoading, (loading) => {
     if (!loading) setPageLoad(false);
   });
-  const [loadingCover, setLoadingCover] = createSignal<boolean>(untrack(fullWindowLoading));
-  const covered = () => loadingCover() || props.splashShown?.() === true;
+  const [loadingCover, setLoadingCover] = createSignal<LoadingCover | null>(
+    untrack(fullWindowLoading) ? "window" : null,
+  );
+  const [coverOpen, setCoverOpen] = createSignal(false);
+  const chatHeld = () => loadingCover() === "pane" && !coverOpen();
+  const covered = () => loadingCover() !== null || props.splashShown?.() === true;
   const [loadingWaitedLong, setLoadingWaitedLong] = createSignal(false);
   createEffect(
     () => fullWindowLoading() && !loadingCover(),
     (show) => {
-      if (show) setLoadingCover(true);
+      if (!show) return;
+      setCoverOpen(false);
+      setLoadingCover(untrack(pageLoad) ? "window" : "pane");
     },
   );
   createStartupWindowMemory(() =>
@@ -3553,7 +3560,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!host) return;
     const current = workspace.state.host?.hostId;
     if (current && current !== id) setPreviousHostId(current);
-    await workspace.connect(host);
+    const connect = () => workspace.connect(host);
+    const opened = () => workspace.state.host?.hostId === id;
+    await (current && current !== id && !pageLoad()
+      ? sweepToServer(connect, opened, () => serverReady(id))
+      : connect());
   }
   function openHistoryChat(entry: WebChatHistoryEntry): boolean {
     if (entry.hostId !== workspace.state.host?.hostId) {
@@ -3781,7 +3792,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     agentChatOpen() &&
     (connectionPhase() === "loading" || connectionPhase() === "connecting");
   createEffect(frameConnecting, (frame) => {
-    if (frame) setLoadingCover(false);
+    if (frame) setLoadingCover(null);
   });
   const conversationLoading = () =>
     workspace.state.status === "online" &&
@@ -3792,6 +3803,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const conversation = workspace.conversation();
     return agentChatOpen() && Boolean(workspace.state.selectedId) && !conversation?.page && !conversation?.error;
   };
+  const serverReady = (hostId: string) =>
+    workspace.state.host?.hostId === hostId &&
+    !fullWindowLoading() &&
+    !frameConnecting() &&
+    !conversationMissing() &&
+    loadingCover() === null;
   const conversationError = () =>
     workspace.state.status === "online" ? (workspace.conversation()?.error ?? null) : null;
   const otherOnlineServer = () => {
@@ -3801,18 +3818,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return other ? { name: other.name, onOpen: () => selectServer(other.id) } : null;
   };
   const coverPhase = () => (workspace.state.status === "online" ? "loading" : connectionPhase());
-  const connectionNotice = (cover = false) => {
+  const coverReady = (cover: LoadingCover) =>
+    !fullWindowLoading() && !(cover === "pane" && (conversationMissing() || serverWaveRunning()));
+  const connectionNotice = (cover: LoadingCover | null = null) => {
     const phase = cover ? coverPhase : connectionPhase;
     return (
       <ServerConnectionNotice
         name={workspace.state.host?.name ?? t("webClient.notice.findingHosts")}
-        initial={cover || !workspace.state.workspaceLoaded || frameFirstLoad()}
-        ready={cover ? !fullWindowLoading() : undefined}
-        onExited={cover ? () => setLoadingCover(false) : undefined}
+        initial={cover !== null || !workspace.state.workspaceLoaded || frameFirstLoad()}
+        ready={cover ? coverReady(cover) : undefined}
+        onExited={cover ? () => setLoadingCover(null) : undefined}
+        onMountViews={cover ? () => setCoverOpen(true) : undefined}
         fullWindow={fullWindowLoading()}
         screen={!frameConnecting()}
-        loadingScene={cover ? startupLoadingScene() : paneLoadingScene()}
-        appWindow={cover ? startupWindow(workspace.state.host?.hostId) : undefined}
+        loadingScene={noticeLoadingScene(cover)}
+        appWindow={cover === "window" ? startupWindow(workspace.state.host?.hostId) : undefined}
         issue={workspace.state.hostedIssue}
         start={workspace.state.hostedStart}
         updateVersion={workspace.state.hostRestart?.version ?? null}
@@ -3827,7 +3847,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         }
         busy={workspace.state.status === "connecting" || !workspace.state.host}
         onRetry={() => void workspace.run(workspace.reconnect)}
-        onWaitedLong={cover ? setLoadingWaitedLong : undefined}
+        onWaitedLong={cover === "window" ? setLoadingWaitedLong : undefined}
         onManage={() => setBillingOpen(true)}
         upsell={offlineUpsell()}
         otherServer={otherOnlineServer()}
@@ -3962,10 +3982,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               planDeletesAt={hostedServers.planDeletesAt}
               onRenewPlan={hostedServers.renewPlan}
               pageLoading={conversationMissing()}
+              loadingCover={loadingCover() === "pane"}
               initialLoading={hostOffline()}
               connection={
                 <>
                   <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+                  <Show when={loadingCover() === "pane"}>{connectionNotice("pane")}</Show>
                   <Show when={workspace.state.status === "online" && workspace.state.panelsFailed}>
                     <ServerPanelLoadNotice
                       busy={workspace.state.panelsLoading}
@@ -5153,7 +5175,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onRefresh={() => void workspace.run(workspace.refreshHosts)}
                 />
               </Show>
-              <Show when={agentChatOpen()}>
+              <Show when={agentChatOpen() && !chatHeld()}>
                 <Conversation
                   runtime={runtime}
                   appSettingOpener={webSettingOpener}
@@ -5381,7 +5403,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
               </Show>
             </WorkspaceFrame>
-            <Show when={loadingCover()}>{connectionNotice(true)}</Show>
+            <Show when={loadingCover() === "window"}>{connectionNotice("window")}</Show>
           </div>
         </Show>
       </ChannelsControllerProvider>

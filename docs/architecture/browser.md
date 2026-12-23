@@ -404,6 +404,10 @@ document younger than 2.5 seconds with no controls waits for its first change: f
 while it loads, and only until 500 ms after its load event once it has loaded. A loaded static page
 without controls, or a document that already waited for its first change, does not wait. Each
 wait ends 1 second before the read's timeout.
+Chromium blocks timers in a document that cannot run scripts, such as `<iframe sandbox="">` or a page
+with the header `Content-Security-Policy: sandbox`. `matchMedia('(scripting: none)')` finds it. There,
+this wait is skipped, and the DOM-quiet wait after an action (`domQuietScript`) returns the time that
+is left, so that OpenBot waits outside the page.
 Without this wait, the agent read the placeholders and took a second snapshot. Chromium already
 leaves the content outside a modal dialog (`showModal()`) out of the accessibility tree, so the
 snapshot has no modal-first order.

@@ -601,6 +601,7 @@ export class ThreadLifecycle {
     if (databaseSessionId) yield* threadIo(() => rm(this.workStepsPath(databaseSessionId), { force: true }));
     if (!this.#store.database.listProviderSessionIds(sessionId).some((id) => id !== databaseSessionId))
       yield* threadIo(() => rm(this.legacyWorkStepsPath(sessionId), { force: true }));
+    this.#givenTurnContext.delete(sessionId);
     this.#pendingHandoffs.delete(sessionId);
     this.#routineSources.delete(sessionId);
   }, Effect.uninterruptible).bind(this);
@@ -635,6 +636,7 @@ export class ThreadLifecycle {
   }).bind(this);
 
   dispose(): void {
+    this.#givenTurnContext.clear();
     this.#pendingHandoffs.clear();
     this.#routineSources.clear();
     this.#failedTurnImages.clear();

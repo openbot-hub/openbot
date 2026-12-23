@@ -535,6 +535,8 @@ export const messages = {
     "Layanan Claude memblokir permintaan ini. Biasanya ini masalah singkat di pihak Claude, bukan masalah akun Anda. Kirim ulang pesan dalam beberapa menit.",
   "error.provider.foreignReasoning":
     "{provider} tidak menerima penalaran sebelumnya dalam obrolan ini karena penalaran itu diterima oleh akun atau kunci API lain. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.pinnedReasoning":
+    "{provider} tidak dapat mengirim obrolan ini ke penyedia model yang diizinkan oleh pengaturan {provider} Anda karena hanya penyedia yang membuat penalaran sebelumnya dalam obrolan ini yang dapat membacanya. Kirim ulang pesan Anda untuk memulai sesi {provider} baru dengan riwayat obrolan.",
   "error.provider.blankHistoryText":
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat pesan kosong. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.duplicateToolResult":

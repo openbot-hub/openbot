@@ -223,6 +223,8 @@ export function channelHandoffSenderTaskId(request: ChannelMessage): string | nu
     : null;
 }
 
+type AcceptedChannelText = DeliveredChannelText & { sessionId: string };
+
 export class ChannelService {
   readonly store: ChannelStore;
   readonly memories: ChannelMemoryStore;
@@ -249,7 +251,7 @@ export class ChannelService {
   readonly #assignmentTerminalWaiters = new Map<string, Set<() => void>>();
   readonly #activeAssignments = new Map<string, string>();
   readonly #deltas = new Map<string, { sessionId: string; text: string }>();
-  readonly #acceptedContexts = new Map<string, DeliveredChannelText>();
+  readonly #acceptedContexts = new Map<string, Map<string, AcceptedChannelText>>();
   readonly #preparedChanges = new Map<string, number>();
   readonly #preparedFacts = new Map<string, DeliveredChannelText>();
   readonly #resumedDeliveries = new Set<string>();
@@ -683,6 +685,7 @@ export class ChannelService {
           yield* this.hooks.removeFromSidebar?.(channelId) ?? Effect.void;
           yield* this.images.removeAll(channelId);
           this.#pumps.delete(channelId);
+          this.#acceptedContexts.delete(channelId);
           this.#wakeAgain.delete(channelId);
           this.#waitingForAgents.delete(channelId);
           yield* this.#releaseHeldAgents(agentIds);
@@ -2828,21 +2831,21 @@ export class ChannelService {
     context: ChannelContext,
     agent: AgentSummary,
   ): (DeliveredChannelContext & { sessionId: string }) | null {
+    const delivered = this.#acceptedContexts.get(channelId)?.get(agent.id);
     if (
       !context.sessionId ||
       context.throughSequence <= 0 ||
-      !this.#acceptedContexts.has(JSON.stringify([channelId, agent.id, context.sessionId])) ||
+      delivered?.sessionId !== context.sessionId ||
       !this.hooks.reportsCompactions?.(agent.id)
     )
       return null;
     const session = this.store.database.activeProviderSession(context.threadId, agent.provider);
-    const delivered = this.#acceptedContexts.get(JSON.stringify([channelId, agent.id, context.sessionId]));
     return session?.externalSessionId === context.sessionId
       ? {
           sessionId: context.sessionId,
           throughSequence: context.throughSequence,
-          channelFacts: delivered?.channelFacts ?? null,
-          channelMemories: delivered?.channelMemories ?? null,
+          channelFacts: delivered.channelFacts,
+          channelMemories: delivered.channelMemories,
         }
       : null;
   }
@@ -2856,7 +2859,9 @@ export class ChannelService {
     delivered: DeliveredChannelText,
   ): void {
     this.store.acceptContext(channelId, agentId, sessionId, throughSequence, summaryVersion);
-    this.#acceptedContexts.set(JSON.stringify([channelId, agentId, sessionId]), delivered);
+    const accepted = this.#acceptedContexts.get(channelId) ?? new Map<string, AcceptedChannelText>();
+    accepted.set(agentId, { ...delivered, sessionId });
+    this.#acceptedContexts.set(channelId, accepted);
   }
 
   delta(deliveryId: string): { sessionId: string; text: string } | undefined {

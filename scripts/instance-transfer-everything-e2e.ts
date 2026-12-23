@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -970,6 +970,23 @@ try {
   await runCauseEffect(source.library.createFromBundle(skillBundle("Style guide", "Use short headlines.")));
   await runCauseEffect(source.library.createFromBundle(skillBundle("Fact check", "Check two sources.")));
   await runCauseEffect(target.library.createFromBundle(skillBundle("Fact check", "Check one source.")));
+  const largeSkillFiles = 400;
+  const largeSkill: Record<string, Uint8Array> = {
+    "SKILL.md": fflate.strToU8(
+      "---\nname: Photo desk\ndescription: Photo desk for the newsroom.\n---\n\nUse the photos.\n",
+    ),
+  };
+  for (let index = 1; index < largeSkillFiles; index += 1)
+    largeSkill[`photos/${index}.bin`] = new Uint8Array(randomBytes(50 * 1024));
+  await runCauseEffect(source.library.createFromBundle(fflate.zipSync(largeSkill)));
+  const brokenBundle = fflate.zipSync({
+    ...fflate.unzipSync(skillBundle("Broken kit", "Use the script.")),
+    "scripts/run.txt": fflate.strToU8("run ".repeat(200)),
+  });
+  const brokenKit = await runCauseEffect(source.library.createFromBundle(brokenBundle));
+  const scriptName = "scripts/run.txt";
+  brokenBundle[Buffer.from(brokenBundle).indexOf(scriptName) + scriptName.length] = 0xff;
+  await writeFile(join(source.library.root, brokenKit.id, String(brokenKit.version), "bundle.zip"), brokenBundle);
 
   const logoPath = join(root, "server-logo.png");
   const logoBytes = Buffer.from(
@@ -1215,6 +1232,24 @@ try {
     "a shared skill that no agent has moves",
     targetSkills.some((skill) => skill.slug === "style-guide"),
     JSON.stringify(targetSkills.map((skill) => skill.slug)),
+  );
+  pass(
+    "a damaged shared skill gives a warning and does not stop the export",
+    exported.warnings.some((warning) => /shared skill/iu.test(warning)) &&
+      !targetSkills.some((skill) => skill.slug === "broken-kit"),
+    JSON.stringify(exported.warnings),
+  );
+  const photoDesk = targetSkills.find((skill) => skill.slug === "photo-desk");
+  const movedPhotos = photoDesk
+    ? fflate.unzipSync(await runCauseEffect(target.library.bundle(photoDesk.id, photoDesk.version)))
+    : {};
+  pass(
+    "a shared skill with 400 files and 20 MB moves with every file",
+    Object.keys(movedPhotos).length === largeSkillFiles &&
+      Object.entries(largeSkill).every(
+        ([name, bytes]) => name === "SKILL.md" || sha(movedPhotos[name] ?? new Uint8Array()) === sha(bytes),
+      ),
+    String(Object.keys(movedPhotos).length),
   );
   pass(
     "a shared skill with a name that is already here is not replaced",

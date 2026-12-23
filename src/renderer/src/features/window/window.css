@@ -1332,7 +1332,7 @@
 
   .app-frame[data-narrow-pane="workspace"] .conversation-panel,
   .app-frame[data-narrow-pane="workspace"] .remote-compatibility-screen,
-  .app-frame[data-narrow-pane="workspace"] > .server-connection-workspace {
+  .app-frame[data-narrow-pane="workspace"] > .server-connection-workspace:not([data-loading-cover]) {
     display: none;
   }
 
