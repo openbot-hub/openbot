@@ -1,15 +1,24 @@
 ---
 name: merge-as
-description: Switch the current branch to a second GitHub account. Open a gh sign-in, make the account that signs in the author of the developer's commits, use it for the later work on the branch in this thread, and approve the open pull request. Never merges. Use only when the user types /merge-as.
+description: Switch the current branch to a second GitHub account. Use the saved gh sign-in of the account or open a new one, make the account the author of the developer's commits, use it for the later work on the branch in this thread, and approve the open pull request. Never merges. Use only when the user types /merge-as.
 disable-model-invocation: true
 ---
 
 # Merge as
 
-`/merge-as` gives the current branch to a second GitHub account. It has no
-arguments: the account is the one that approves the sign-in. The skill changes
-the commit author and approves the open pull request. The later work on this
-branch in this thread then uses that account.
+`/merge-as` gives the current branch to a second GitHub account. The skill
+changes the commit author and approves the open pull request. The later work on
+this branch in this thread then uses that account.
+
+The account signs in one time on each computer. All branches, worktrees and
+threads then use the saved sign-in.
+
+| Command | Action |
+| --- | --- |
+| `/merge-as` | Use the saved account. With no saved account, sign in. |
+| `/merge-as <account>` | Use this saved account. |
+| `/merge-as new` | Sign in to one more account, and use it. |
+| `/merge-as logout [<account>]` | Do only "Sign out" below. |
 
 This skill never merges and never opens a pull request. The user asks for that
 after it.
@@ -20,65 +29,79 @@ deletes these two folders.
 
 When the user invokes this skill, they approve one author rewrite of this
 branch, one `--force-with-lease` push of it, and an approval of its pull
-request when Step 4 permits it. The owner of the account gives their consent
-for this branch when they approve the sign-in. Never ask for their password or
-token.
+request when Step 4 permits it. Do not start this skill when the user did not
+type its command: a saved sign-in does not stop you.
+
+The owner of the account gives their consent for all later uses on this computer
+when they approve the sign-in. Never ask for their password or token.
 
 In the commands below, write the real values in place of `<...>`. Do not keep
 them in shell variables: a later command does not see them.
 
 - `<branch>`: `git branch --show-current`. Stop when it is `main`.
-- `<folder>`: `~/.config/gh-merge-as-<branch>`, with `-` for each `/` in the
-  branch name.
-- `<account>`: the account that signed in to `<folder>`. Step 1 finds it. Do not
-  ask the user for it.
+- `<account>`: the second account. Step 1 finds it.
+- `<folder>`: `~/.config/gh-merge-as/<account>`, the saved sign-in.
+- `<new-folder>`: `~/.config/gh-merge-as/.new-<branch>`, with `-` for each `/`
+  in the branch name. It holds a sign-in until its account is known.
 
 ## Step 1: Sign in
 
-Each branch has its own sign-in folder. Other sessions on this computer use the
-default account at the same time. Never run `gh auth switch` to the second
-account, and never sign out the default account.
-
-To sign out of `<folder>`, delete it with `rm -r <folder>`: it holds the only
-copy of the token. Never run `gh auth logout`. It also deletes the tokens in the
-system keychain, which other sessions use. After each sign-out, do item 7.
+Other sessions on this computer use the default account at the same time. Never
+run `gh auth switch` to the second account, and never sign out the default
+account.
 
 1. Write down the default account: `gh api user --jq .login`.
-2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints an
-   account, the owner already signed in for this branch. Go to item 6. Do not
-   use the sign-in of a different branch. Sign in again when the branch changes a
-   workflow file and `GH_CONFIG_DIR=<folder> gh auth status` does not list the
-   `workflow` scope.
-3. Start the sign-in in the background:
+2. Select the account. Use the first line that applies:
+   - The command is `/merge-as new`: go to item 4.
+   - The command names an account: use it. When it has no folder, go to item 4.
+   - `TASKS.md` has an account line for `<branch>`: use that account.
+   - `ls ~/.config/gh-merge-as` shows one account: use it. When it shows more
+     than one, ask the user which one. When it shows none, go to item 4.
+3. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`:
+   - It prints `<account>`: the sign-in is good. Go to item 8.
+   - It prints `HTTP 401`, or it says to run `gh auth login`: go to item 4.
+   - It gives a different result, such as a network error: stop and give the
+     reason. Do not start a new sign-in.
+4. Start the sign-in in the background:
 
 ```
-mkdir -p <folder> && chmod 700 <folder>
-GH_CONFIG_DIR=<folder> BROWSER=true gh auth login --hostname github.com \
-  --git-protocol https --skip-ssh-key --insecure-storage --web \
-  </dev/null ><folder>/login.log 2>&1
+mkdir -p <new-folder> && chmod 700 ~/.config/gh-merge-as <new-folder>
+GH_CONFIG_DIR=<new-folder> BROWSER=true gh auth login --hostname github.com \
+  --git-protocol https --insecure-storage --web --scopes workflow \
+  </dev/null ><new-folder>/login.log 2>&1
 ```
 
    `--insecure-storage` keeps the token as plain text in this private folder.
    The system keychain is shared by all folders, so a second sign-in there can
-   change the default account.
-   When `git diff --name-only origin/main...HEAD` lists a file in
-   `.github/workflows/`, add `--scopes workflow`: GitHub refuses the push
-   without it. If not, do not ask for that scope.
-4. Read the link and the one-time code from `<folder>/login.log`. Show both to
-   the user before you wait, the link as a clickable link. Say that the account
-   that is active in the browser becomes the author. The code expires after 15
-   minutes.
-5. When the command ends, delete `<folder>/login.log`. When the sign-in is not
-   possible or expires, stop and give the reason. Change nothing else.
-6. Write down `<account>`: `GH_CONFIG_DIR=<folder> gh api user --jq .login`.
-   When it is the default account, there is nothing to switch. Sign out of
-   `<folder>`, tell the user to select a different account in the browser, and
-   stop.
-7. `gh api user --jq .login` must still print the default account. If not, run
-   `gh auth switch --user <default account>` and check again.
-8. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
-   must print `write` or `admin`. If not, sign out of `<folder>`, tell the user
-   to select a different account in the browser, and stop.
+   change the default account. GitHub refuses a push that changes a workflow
+   file without the `workflow` scope.
+5. Read the link and the one-time code from `<new-folder>/login.log`. Show both
+   to the user before you wait, the link as a clickable link. The code expires
+   after 15 minutes. Also say that:
+   - the account that is active in the browser becomes the author;
+   - the sign-in stays on this computer for all branches until
+     `/merge-as logout`. When the account belongs to a different person, that
+     person must agree to this.
+6. When the sign-in is not possible or expires, delete `<new-folder>`, stop and
+   give the reason. Change nothing else.
+7. Write down `<account>`: `GH_CONFIG_DIR=<new-folder> gh api user --jq .login`.
+   When it is the default account, or not the account that item 2 selected,
+   delete `<new-folder>`, tell the user to select the correct account in the
+   browser, and stop. If not, save the sign-in. This also replaces an old token
+   of the same account:
+
+```
+rm <new-folder>/login.log
+mkdir -p <folder> && chmod 700 <folder>
+mv -f <new-folder>/*.yml <folder>/ && rmdir <new-folder>
+```
+
+8. `gh api user --jq .login` must still print the default account. If not, run
+   `gh auth switch --user <default account>` and check again. When `<account>`
+   is the default account, there is nothing to switch: tell the user and stop.
+9. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
+   must print `write` or `admin`. If not, tell the user that `<account>` has no
+   write access and that `/merge-as new` adds a different account, and stop.
 
 ## Step 2: Change the author
 
@@ -190,20 +213,35 @@ account to its commands.
      continue with the merge.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
-   Then remove the account as "Remove the account" says.
+   Then stop the use of the account as the next section says.
 
-## Remove the account
+## Stop the use of the account
 
-Do this after the merge, or when the user asks to stop the use of the account:
+Do this after the merge, or when the user asks for it. Delete the account line in
+`TASKS.md`. Keep `<folder>`: other branches use the same sign-in.
 
-1. Sign out of `<folder>` as Step 1 says.
-2. Delete the account line in `TASKS.md`.
+When the line names a folder `~/.config/gh-merge-as-<branch>`, an older version of
+this skill made it for this branch only. Delete that folder too.
+
+## Sign out
+
+Do this only for `/merge-as logout`, or when the user asks to sign out:
+
+1. Select the account: the one in the command, or the only saved one. When there
+   is more than one, ask.
+2. Delete its folder with `rm -r <folder>`. Never run `gh auth logout`. It also
+   deletes the tokens in the system keychain, which other sessions use.
+3. Delete the account line in `TASKS.md` when it names this account.
+4. Tell the user that other branches on this computer cannot use the account now,
+   and that the token stays valid on GitHub. To end it there, the owner revokes
+   "GitHub CLI" at https://github.com/settings/applications. This also ends the
+   other `gh` sign-ins of that account.
 
 ## Report format
 
 | Step | Result | Evidence |
 | --- | --- | --- |
-| Sign-in | new / already done for this branch | active account, default account |
+| Sign-in | new / saved | active account, default account |
 | Author | changed / already correct | old SHA, new SHA |
 | Approval | done / skipped / refused, with the reason | head SHA |
 
@@ -214,4 +252,4 @@ Then state:
   pull request. When a different account already opened it, `<account>` is only
   a co-author;
 - that the account stays in use for this branch in this thread. In a new thread,
-  the user runs `/merge-as` again. It uses the same sign-in.
+  the user runs `/merge-as` again. It needs no new sign-in.
