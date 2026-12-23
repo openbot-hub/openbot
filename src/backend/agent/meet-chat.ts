@@ -128,11 +128,16 @@ export class MeetDiscussion {
   readonly participants = new Set<string>();
 }
 
-function mentioned(text: string, name: string) {
-  if (!text.startsWith("@")) return;
-  for (const alias of [name.trim(), "OpenBot"]) {
-    const request = afterName(text.slice(1), alias);
-    if (request !== undefined && text.length > alias.length + 1) return request;
+const longerWord = /^(?:[.-][\p{L}\p{N}]|:\/\/)/u;
+
+function typedRequest(message: string, name: string) {
+  const text = message.replace(/^[¡¿]+/u, "");
+  for (const start of [withoutGreeting(text), text]) {
+    const address = start?.replace(/^@/u, "") ?? "";
+    for (const alias of [name.trim(), "OpenBot", "open bot"]) {
+      const request = afterName(address, alias);
+      if (request && !longerWord.test(address.slice(alias.length))) return request;
+    }
   }
 }
 
@@ -176,7 +181,7 @@ export class MeetChatReplies {
     if (!text || !sender || sender === "You" || sender === this.#port.name || discussion.sent.has(text)) return;
     const line: MeetEntry = { source: "chat", name: sender, text };
     discussion.history.push(line);
-    this.#enqueue(line, mentioned(text, this.#port.name));
+    this.#enqueue(line, typedRequest(text, this.#port.name));
   }
 
   readonly resume = Effect.fn("MeetChatReplies.resume")(function* (this: MeetChatReplies) {

@@ -16,7 +16,7 @@ bun run dev
 3. Send the Google Meet link by itself or put `/meet` before it. You can also put a short request such as `join here`, `please join the call`, or `Dołącz do rozmowy` before or after the link in the same message.
 4. The meeting card shows the agent’s name and each step of the join. Wait for Meet to show a request. Check the guest name before you admit the agent. Other guests can use the same name. Allow up to 3 minutes for admission.
 5. When the card shows “Live”, speak and pause. Select the card to open the transcript in the right panel. You can resize or maximize the panel and copy the transcript. Scroll up to read older lines. Select “Scroll to latest message” to follow the call again.
-6. Ask a question aloud. For example, say “OpenBot, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with `@Chief` or `@OpenBot`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
+6. Ask a question aloud. For example, say “OpenBot, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with the name, with or without `@`: `OpenBot, what date did we agree on?` or `@Chief what is the next step?`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
 7. Open the card. Select **Cancel** while the agent waits for admission. Select **Leave** during a call. Closing the panel keeps the agent in the meeting. When the call ends, the card shows “Saved” if the transcript has lines.
 8. To join the same meeting again, open its card and select **Reconnect**. The host may need to admit the agent again. Each connection has its own transcript. The refresh button on a live call disconnects the guest and keeps the discussion in memory for the new connection. Reconnecting to an ended or interrupted call starts a new reply history.
 9. You can also send `/meet leave` or `/meet quit` to leave the current call. Send `/meet reconnect` to use the last invitation in this agent chat.
@@ -28,11 +28,12 @@ The avatar stays in place while the eyes move and blink. The ring brightens grad
 The thinking dots and turning arc show while the agent prepares a reply. An uploaded picture shows the arc.
 OpenBot uses no physical camera or microphone.
 
-During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
+During a call, the agent answers direct spoken requests and Meet chat messages that start with its name or “OpenBot”, with or without `@`. If you say just the name, start the question within six seconds.
 A common greeting before the name also works in each language of the app, such as “Hej OpenBot” or “Cześć Chief”.
-Other words before the name do not. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
+The same greetings work in a typed message, such as “Hey OpenBot” or “Hey @Chief”.
+Other words before the name do not work, and a name in the middle or at the end of a typed message gets no answer. A link, an email address or a hyphenated word that starts with the name, such as `openbot.run` or “Nora-Marie”, is not a request. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
 The transcript can still mix languages. Each call finds the language itself, and Parakeet accepts no language setting.
-A different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
+In speech, a different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
 Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a person with that name was visible in the call, also after that person left.
 The agent continues to listen while it answers. It handles new questions in order.
 The transcript card and panel show progress. These updates do not add transcript lines.
@@ -122,7 +123,7 @@ The result is in `.openbot-build/meet-slow-page/report.json`.
 ## Check agent names in Meet speech
 
 Run `bun scripts/meet-name-e2e.ts`. It needs no display, account or network and takes a few seconds.
-It gives transcript lines and typed mentions to the Meet reply code and checks which names get an answer in Meet chat.
+It gives transcript lines and typed messages to the Meet reply code and checks which names get an answer in Meet chat.
 It checks greetings in each language of the app, greetings to another person and unknown words before the name.
 The result is in `.openbot-build/meet-name-e2e/report.json`.
 

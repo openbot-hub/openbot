@@ -217,7 +217,7 @@ If the selected model fails, OpenBot tries local Parakeet. It does not send audi
 The Meet setting is separate from dictation. OpenBot uses the audio indicators on participant tiles to estimate who spoke.
 The transcript, speaker names and agent replies stay in the agent chat. The usual chat access and history rules apply.
 OpenBot reads names and messages visible in Meet chat. It keeps this chat history in memory during the call.
-Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with `@OpenBot` or `@` and the agent’s name.
+Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with “OpenBot” or the agent’s name, with or without `@`. A greeting can come first.
 While a request is open, OpenBot can use a correction, addition or cancellation from the same display name.
 For 30 seconds after a request or change, this can include speech or chat without the agent’s name.
 OpenBot estimates who spoke. A display name does not prove a participant’s identity.

@@ -104,12 +104,57 @@ const ignored: readonly [agent: string, speech: string, participants?: string[]]
   ["Nora", `Hallodri Nora, ${question}`],
   ["Jon", `Hej John, ${question}`, ["Jon", "John Smith"]],
 ];
-const mentions: readonly [agent: string, message: string, answered: boolean][] = [
+const typed: readonly [agent: string, message: string, answered: boolean][] = [
   ["Nora", `@Nora ${question}`, true],
   ["Nora", `@OpenBot，${question}`, true],
   ["Nora", `@Nora、${question}`, true],
   ["Nora", `@Noras ${question}`, false],
   ["Nora", "@Nora", false],
+  ["Nora", `OpenBot, ${question}`, true],
+  ["Nora", `OpenBot ${question}`, true],
+  ["Nora", `open bot, ${question}`, true],
+  ["Nora", `Nora, ${question}`, true],
+  ["Nora", `nora: ${question}`, true],
+  ["Nora", `Hey @Nora, ${question}`, true],
+  ["小明", `小明，${question}`, true],
+  ["小明", `你好@小明 ${question}`, true],
+  ["Hallo", `Hallo, ${question}`, true],
+  ...greeted.flatMap((phrase): [string, string, boolean][] => [
+    ["Nora", `${phrase}OpenBot, ${question}`, true],
+    ["Nora", `${phrase}@OpenBot ${question}`, true],
+    ["Nora", `${phrase}Marta, ${question}`, false],
+  ]),
+  ["Nora", question, false],
+  ["Nora", `“OpenBot, ${question}”`, false],
+  ["Nora", "Nora", false],
+  ["Nora", "OpenBot!", false],
+  ["Nora", "Hey Nora", false],
+  ["Nora", "Hey @OpenBot", false],
+  ["Nora", `Noras, ${question}`, false],
+  ["Nora", `OpenBots, ${question}`, false],
+  ["Nora", `@Marta ${question}`, false],
+  ["Nora", `OpenBot - ${question}`, true],
+  ["Nora", `OpenBot... ${question}`, true],
+  ["Nora", `OpenBot.\n${question}`, true],
+  ["Nora", `OpenBot,${question}`, true],
+  ["Nora", "openbot.run/pricing", false],
+  ["Nora", "openbot.run is the site", false],
+  ["Nora", "Hey, openbot.run/app is down", false],
+  ["Nora", "openbot://open/settings", false],
+  ["Nora", "OpenBot-based tools are useful", false],
+  ["Nora", "nora.smith@example.com", false],
+  ["Nora", "Nora-Marie joins later", false],
+  ["Nora", "Hey @Nora-Marie, are you there?", false],
+  ["Nora", "@Nora-Marie, are you there?", false],
+  ["Nora", "@openbot.run is the site", false],
+  ["小明", "小明.example.com", false],
+  ["Nora", "That was for @Nora", false],
+  ["Nora", "We use OpenBot at work", false],
+  ["Nora", "I asked Nora already", false],
+  ["Nora", "What did we decide, OpenBot?", false],
+  ["Jon", `John, ${question}`, false],
+  ["Jon", `Hey John, ${question}`, false],
+  ["Jon", `Hey openpot, ${question}`, false],
 ];
 
 const hear = Effect.fn("MeetNameE2E.hear")(function* (
@@ -148,7 +193,7 @@ const results = await Effect.runPromise(
           const posts = yield* hear(agent, speech, participants);
           rows.push({ agent, speech, participants, expected: expected === 2, answered: posts === 2, posts });
         }
-      for (const [agent, speech, expected] of mentions) {
+      for (const [agent, speech, expected] of typed) {
         const posts = yield* hear(agent, speech, [], "chat");
         rows.push({ agent, speech, participants: undefined, expected, answered: posts === 2, posts });
       }
