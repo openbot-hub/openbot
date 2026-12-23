@@ -84,6 +84,7 @@ interface FakeTurn {
   background?: string;
   subagent?: string;
   later?: string;
+  wakes?: string[];
   commands?: string[];
   folder?: string;
   searches?: string[];
@@ -181,9 +182,21 @@ const finish = (turn) => {
   }
   if (!turn.script.noAnswer) write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
-  if (turn.script.background) finishBackground(turn);
+  if (turn.script.wakes) wakeAfterJob(turn, 0);
+  else if (turn.script.background) finishBackground(turn);
 };
 const steerable = new Set();
+const wakeAfterJob = (turn, index) => {
+  const { threadId, script } = turn;
+  if (index === script.wakes.length) return;
+  if (!fs.existsSync(script.background + "-" + index)) return setTimeout(() => wakeAfterJob(turn, index), 25);
+  if (index === script.wakes.length - 1) write({ method: "openbot/background-work", params: { threadId, running: false } });
+  const turnId = "turn-" + process.pid + "-" + (++turns);
+  write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [turn.turnId] } });
+  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.wakes[index], phase: "final_answer" } } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  wakeAfterJob(turn, index + 1);
+};
 const finishBackground = (turn) => {
   const { threadId, script, helper } = turn;
   if (!fs.existsSync(script.background)) return setTimeout(() => finishBackground(turn), 25);
@@ -1946,7 +1959,8 @@ try {
       const worker = await createAgent("Builder");
       const release = join(root, "placeholder-builder-background");
       const mark = loggedTurns().length;
-      const early = "The build runs in the background.";
+      const early = "Three builds run in the background.";
+      const partial = "The second build passed.";
       const asked = await send(
         lead.id,
         `Ask for the build. ${plan({
@@ -1957,7 +1971,12 @@ try {
               tool: "send_message",
               arguments: {
                 recipientAgentIds: [worker.id],
-                text: plan({ steps: [], answer: early, background: release, later: placeholder }),
+                text: plan({
+                  steps: [],
+                  answer: early,
+                  background: release,
+                  wakes: [placeholder, partial, placeholder],
+                }),
               },
             },
           ],
@@ -1974,11 +1993,17 @@ try {
           (turn) => turn.threadId === leadThread && turn.text.includes(part) && !turn.text.includes("<<PLAN"),
         );
       await waitFor("the lead's turn on the early answer", () => leadTurns(early).length === 1 && idle());
-      await writeFile(release, "");
-      await waitFor(
-        "the lead's turn after the worker's wake",
-        () => leadTurns("the teammate added nothing to its earlier answer").length === 1 && idle(),
-      );
+      const nothingAdded = "the teammate added nothing to its earlier answer";
+      const wakeLead = async (index: number, part: string, count: number) => {
+        await writeFile(`${release}-${index}`, "");
+        await waitFor(`the lead's turn after wake ${index}`, () => leadTurns(part).length === count && idle());
+        return leadTurns(part).at(-1)?.text ?? "";
+      };
+      const whileOthersRun = await wakeLead(0, nothingAdded, 1);
+      assert.ok(whileOthersRun.includes("Do not send the same request again while it runs."));
+      await wakeLead(1, partial, 1);
+      const afterLast = await wakeLead(2, nothingAdded, 2);
+      assert.ok(!afterLast.includes("still runs") && afterLast.includes("ask the teammate for the result"));
       for (const { id } of [lead, worker])
         assert.ok(
           chatMessages(id).every((message) => !message.text.includes(placeholder) || message.text.includes("<<PLAN")),

@@ -5346,7 +5346,8 @@ export class TurnLifecycle {
         !noUpdateCalled &&
         (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
-        const laterResult = answerText?.trim() ? answerText : NOTHING_TO_ADD_NOTE;
+        const stillWorks = hiddenAnswer !== undefined && this.#waitingThreads.has(threadId);
+        const laterResult = answerText?.trim() ? answerText : nothingToAddNote(stillWorks);
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
           laterResultOf = last.turnIds;
@@ -5357,7 +5358,7 @@ export class TurnLifecycle {
             this.#lastResults.set(resultsKey, {
               turnIds: [...last.turnIds, turnId],
               requests: kept,
-              ...(running.startedBackgroundWork ? { interim: true as const } : {}),
+              ...(running.startedBackgroundWork || stillWorks ? { interim: true as const } : {}),
             });
           else this.#lastResults.delete(resultsKey);
         }
@@ -6802,11 +6803,16 @@ const NO_REPLY_NOTE = [
   "Evidence: none",
 ].join("\n");
 
-const NOTHING_TO_ADD_NOTE = [
-  "Status: nothing to add",
-  "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer. If that answer does not have the result that you need, ask the teammate for the result.",
-  "Evidence: none",
-].join("\n");
+function nothingToAddNote(stillWorks: boolean): string {
+  return [
+    "Status: nothing to add",
+    "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer.",
+    "Evidence: none",
+    stillWorks
+      ? "Unblock: Other background work of this teammate still runs. Do not send the same request again while it runs. Wait for it, or ask the teammate for its state."
+      : "Unblock: If the earlier answer does not have the result that you need, ask the teammate for the result.",
+  ].join("\n");
+}
 
 function isNoReplyNote(delivery: QueueDelivery): boolean {
   return (
