@@ -1392,23 +1392,6 @@
     "tr",
     "zh"
   ],
-  "conversation.threads.view.restorePlaceholder": [
-    "ar",
-    "de",
-    "es",
-    "fr",
-    "he",
-    "it",
-    "ja",
-    "ko",
-    "nl",
-    "pl",
-    "pt",
-    "ru",
-    "th",
-    "tr",
-    "zh"
-  ],
   "customProvider.acp.error.usagePromptInvalid": ["ko"],
   "customProvider.acp.usagePrompt": ["ko"],
   "customProvider.acp.usagePromptHint": ["ko"],

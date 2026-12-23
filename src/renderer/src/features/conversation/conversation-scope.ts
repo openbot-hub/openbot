@@ -33,7 +33,7 @@ import {
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import { canSendToThread, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -1417,7 +1417,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const canStartDictation = () => {
     if (voiceConversationOpen() || sidePanelMaximized() || narrowSidePanel() || browserExpandedOpen()) return false;
     if (!conversationOwnerId(props) || channel?.readOnly() || channel?.loading?.()) return false;
-    if (!canSendToThread(props.threads?.open, props.threads?.readOnly)) return false;
+    if (props.threads?.readOnly) return false;
     if (sideThreadOpen()) return !props.runtime;
     return (!props.runtime || props.runtime.dictation === true) && agentReady() && !providerUpdateRequired();
   };
