@@ -884,6 +884,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #geminiLive: GeminiLiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
   readonly #fromChrome = new Set<string>();
+  readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
@@ -2255,6 +2256,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             );
         }).pipe(toChannelOperationError),
       schedule: (agentId) => this.#drain.scheduleDrain(agentId),
+      fromChrome: (deliveryId, personIds) => {
+        this.#noteChannelPeople(deliveryId, personIds);
+        markDeliveries(this.#fromChrome, [deliveryId]);
+      },
+      steeredByOther: (deliveryId, personId) => this.#noteChannelPeople(deliveryId, [personId]),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
       spareGeneration: () => this.#profileClients.hasSpare(),
       awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toChannelOperationError),
@@ -3010,6 +3016,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       sentHere: (deliveryId) => this.#sentHere.has(deliveryId),
+      channelPeople: (deliveryId) => this.#channelPeople.get(deliveryId),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
       ...(options.email === undefined ? {} : { email: options.email }),
       ...(options.emailLinks === undefined ? {} : { emailLinks: options.emailLinks }),
@@ -9426,6 +9433,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #markSender(deliveryId: string, sender: ConversationMessageSender | undefined): void {
     if (sender && this.#sentFromThisApp(sender)) markDeliveries(this.#sentHere, [deliveryId]);
     else this.#sentHere.delete(deliveryId);
+  }
+
+  #noteChannelPeople(deliveryId: string, personIds: Iterable<string>): void {
+    this.#channelPeople.set(deliveryId, new Set([...(this.#channelPeople.get(deliveryId) ?? []), ...personIds]));
+    for (const oldest of this.#channelPeople.keys()) {
+      if (this.#channelPeople.size <= DELIVERY_MARK_LIMIT) break;
+      this.#channelPeople.delete(oldest);
+    }
   }
 
   readonly #sendMessageOnce = Effect.fn("AgentService.sendMessageOnce")(function* (

@@ -701,6 +701,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Этот аккаунт {provider} уже подключён.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google выполнил вход в аккаунт {provider}, который уже подключён. Google использует аккаунт, в который вы вошли в браузере. Чтобы добавить другой аккаунт, выберите «Добавить аккаунт по коду», а затем аккаунт на странице Google.",
+  "error.provider.accountNeedsSignIn":
+    "Этот аккаунт {provider} уже есть в списке ({account}), но в него нужно войти заново. Выберите для него «Войти снова» в Настройки сервера → Провайдеры.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "Google выполнил вход в аккаунт {provider}, который уже есть в списке ({account}), но в него нужно войти заново. Выберите для него «Войти снова». Чтобы добавить другой аккаунт, выберите «Добавить аккаунт по коду», а затем аккаунт на странице Google.",
   "error.provider.accountDefault": "Первый аккаунт {provider} нельзя удалить.",
   "error.provider.accountUsesKey":
     "Этот аккаунт {provider} использует сохранённый API-ключ и не имеет входа. Измените ключ в Настройки сервера → Провайдеры.",
