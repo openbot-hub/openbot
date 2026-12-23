@@ -136,7 +136,7 @@ jobs:
           lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|scripts/released-schema-fixtures\.ts$)'
           lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
           lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
-          lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/(app\.json|app\.config\.js|CHANGELOG\.md|package\.json)$|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
+          lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/((app\.json|app\.config\.js|fingerprint\.config\.js|CHANGELOG\.md|package\.json)$|plugins/)|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
           cat "$GITHUB_OUTPUT"
 
       - name: Choose the runner of the overflow lanes
