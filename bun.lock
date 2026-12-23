@@ -570,6 +570,7 @@
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch",
+    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
     "solid-sonner@1.0.0": "patches/solid-sonner@1.0.0.patch",
     "storybook-solidjs-vite@10.7.1": "patches/storybook-solidjs-vite@10.7.1.patch",
     "@expo/ui@58.1.1": "patches/@expo%2Fui@58.1.1.patch",

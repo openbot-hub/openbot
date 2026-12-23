@@ -6,6 +6,11 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
 
 ## The dev app does not start
 
+- **The stack stops after an edit in `src/main`.** `patches/electron-vite@6.0.0.patch` makes
+  `electron-vite` wait for the old Electron process to close before it starts the new one. Without the
+  patch, the new process does not get the single-instance lock, exits, and the full stack stops. Run
+  `bun install` if the patch is not applied. The patch also adds the CommonJS shim without a parse of
+  the main bundle. When you update `electron-vite`, keep both changes or confirm that upstream has them.
 - **The log stops after "electron preload scripts built successfully".** `scripts/dev-services.ts`
   starts the Auth API, Signal, the app build, the profile seed and the voice runtime at the same time.
   Electron starts only when all of them are ready: the renderer dev server waits for the file
