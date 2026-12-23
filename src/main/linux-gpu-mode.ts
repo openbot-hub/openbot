@@ -24,6 +24,7 @@ interface GpuFailureRecord {
   chromium: string;
   retried: boolean;
   platform: GpuFailurePlatform | undefined;
+  writtenAt: number;
 }
 
 interface UnfinishedStart extends GpuFailureRecord {
@@ -75,7 +76,9 @@ function resolveLinuxGpuMode(input: {
   const crash = input.crash?.chromium === chromiumMajor ? input.crash : undefined;
   const crashPlatform = crash?.platform ?? (input.movedForSoftwareRendering ? "wayland" : "x11");
   if (crash && (input.windowPlatform === "wayland" || crashPlatform === "x11")) return gpuMode("gpu-process-crash");
-  if (unfinishedStart?.chromium !== chromiumMajor) return gpuMode(crash ? "wayland-gpu-process-crash" : "default");
+  if (crash && (unfinishedStart?.chromium !== chromiumMajor || unfinishedStart.writtenAt <= crash.writtenAt))
+    return gpuMode("wayland-gpu-process-crash");
+  if (unfinishedStart?.chromium !== chromiumMajor) return gpuMode("default");
   return gpuMode(unfinishedStart.crashed || unfinishedStart.retried ? "unfinished-start" : "unfinished-start-retry");
 }
 
@@ -178,7 +181,6 @@ function monitorGpu(
     if (stopping || !isGpuFailure(details)) return;
     logger.warn(`GPU failure: ${details.reason} (exit code ${details.exitCode}).`);
     recordGpuCrash(crashPath, chromiumMajor);
-    removeFile(startPath);
   });
 }
 
@@ -254,7 +256,12 @@ function readGpuFailure(path: string): GpuFailureRecord | undefined {
     const value = JSON.parse(readFileSync(path, "utf8"));
     if (isDynamicRecord(value) && value.version === GPU_RECORD_VERSION && isString(value.chromium)) {
       const platform = value.platform === "wayland" || value.platform === "x11" ? value.platform : undefined;
-      return { chromium: value.chromium, retried: value.retried === true, platform };
+      return {
+        chromium: value.chromium,
+        retried: value.retried === true,
+        platform,
+        writtenAt: statSync(path).mtimeMs,
+      };
     }
   } catch (error) {
     if (!(error instanceof SyntaxError) && !isMissingFileError(error)) {
@@ -267,13 +274,8 @@ function readGpuFailure(path: string): GpuFailureRecord | undefined {
 function readUnfinishedStart(path: string): UnfinishedStart | undefined {
   const record = readGpuFailure(path);
   if (!record) return undefined;
-  let writtenAt = 0;
-  try {
-    writtenAt = statSync(path).mtimeMs;
-  } catch (error) {
-    logger.warn(`Unable to read the time of ${path}:`, toLogValue(error));
-  }
-  return { ...record, crashed: countCrashDumps(app.getPath("crashDumps"), writtenAt, Number.POSITIVE_INFINITY) > 0 };
+  const crashDumps = countCrashDumps(app.getPath("crashDumps"), record.writtenAt, Number.POSITIVE_INFINITY);
+  return { ...record, crashed: crashDumps > 0 };
 }
 
 function updateRecord(path: string, operation: "write" | "remove", update: () => void): void {

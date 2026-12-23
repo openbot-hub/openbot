@@ -150,11 +150,16 @@ await linuxProbeSuite("gpu-fallback", { steps }, async (root, spawn) => {
     return record.platform;
   };
   await mkdir(oldCrash, { recursive: true });
-  await writeFile(oldCrashFile, JSON.stringify({ version: 2, chromium: crashRecord.chromium }));
+  const oldRecord = JSON.stringify({ version: 2, chromium: crashRecord.chromium });
+  await writeFile(join(oldCrash, GPU_START_FILE), oldRecord);
+  await writeFile(oldCrashFile, oldRecord);
   launch = await start(oldCrash, 1_000, {}, onX11);
   assert.deepEqual(launch.ready.mode, { hardwareAcceleration: false, reason: "gpu-process-crash" });
   steps.push({ step: "X11 start with a crash record that names no platform", ready: launch.ready });
   await quit(launch);
+  await mkdir(join(launch.ready.crashDumps, "pending"), { recursive: true });
+  await writeFile(join(launch.ready.crashDumps, "pending", "gpu-process.dmp"), "");
+  assert(existsSync(join(oldCrash, GPU_START_FILE)), "a CPU start keeps the start file of the crashed start");
   launch = await start(oldCrash, 1_000, {}, movedToX11);
   assert.deepEqual(launch.ready.mode, { hardwareAcceleration: true, reason: "wayland-gpu-process-crash" });
   await until(() => crashPlatform(oldCrashFile) === "wayland", "the confirmed XWayland start to name Wayland");
@@ -165,7 +170,6 @@ await linuxProbeSuite("gpu-fallback", { steps }, async (root, spawn) => {
   steps.push({ step: "X11 start after a GPU process crash on Wayland", ready: launch.ready });
   process.kill(await until(() => gpuChild(launch.ready.pid), "the XWayland GPU process"), "SIGSEGV");
   await until(() => crashPlatform(oldCrashFile) === "x11", "the XWayland GPU failure record");
-  await until(() => !existsSync(join(oldCrash, GPU_START_FILE)), "the GPU failure to close the unfinished start");
   await quit(launch);
   launch = await start(oldCrash, 1_000, {}, movedToX11);
   assert.deepEqual(launch.ready.mode, { hardwareAcceleration: false, reason: "gpu-process-crash" });
@@ -194,7 +198,6 @@ await linuxProbeSuite("gpu-fallback", { steps }, async (root, spawn) => {
     launch = await start(wayland, 600_000, {}, onWayland);
     process.kill(await until(() => gpuChild(launch.ready.pid), "the Wayland GPU process"), "SIGILL");
     await until(() => existsSync(join(wayland, GPU_CRASH_FILE)), "the Wayland GPU failure record");
-    await until(() => !existsSync(join(wayland, GPU_START_FILE)), "the GPU failure to close the Wayland start");
     assert.equal(crashPlatform(join(wayland, GPU_CRASH_FILE)), "wayland");
     await interrupt(launch);
     launch = await start(wayland, 1_000, {}, onWayland);
