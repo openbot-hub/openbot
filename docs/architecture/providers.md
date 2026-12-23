@@ -749,6 +749,12 @@ it, and the thread then compacts as before.
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
 
+Claude Code keeps the skills that an agent opened in the memory of its process, and adds their text
+again after a compaction. A new process, after an idle release or for the background copy, does not
+know the skills that an earlier process opened. A `SessionStart` hook (`src/backend/claude-lost-skills.ts`)
+reads their names from the transcript after a compaction and tells the agent to open them again. It
+leaves out the skills that Claude Code restores itself.
+
 The design uses Hermes's on-demand discovery, stable instruction ordering, and bounded local
 history recall as references. OpenBot retains each native provider's session and compaction rules.
 
