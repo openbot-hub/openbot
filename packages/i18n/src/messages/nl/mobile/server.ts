@@ -1484,6 +1484,13 @@ export const messages = {
     "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot kan het bestand met je opgeslagen endpoints niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Begin een nieuwe lijst en voeg je endpoints daarna opnieuw toe. OpenBot bewaart het oude bestand.",
+  "mobile.server.customProviders.newList": "Nieuwe lijst beginnen",
+  "mobile.server.customProviders.newListTitle": "Nieuwe lijst beginnen?",
+  "mobile.server.customProviders.newListBody":
+    "De nieuwe lijst is leeg, dus je moet je endpoints en hun API-sleutels opnieuw toevoegen. OpenBot bewaart het oude bestand.",
+  "mobile.server.customProviders.newListFailed": "Kan geen nieuwe lijst beginnen.",
   "mobile.server.mcp.unsupported": "Werk OpenBot bij op deze server om de MCP-servers hier te beheren.",
   "mobile.server.mcp.accessUnsupported": "Werk OpenBot bij op deze server om te kiezen wie de MCP-servers krijgt.",
   "mobile.server.mcp.loading": "MCP-servers laden…",

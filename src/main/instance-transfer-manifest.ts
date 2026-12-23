@@ -89,6 +89,8 @@ const Agent = Schema.Struct({
   webhookRoutines: Schema.optionalKey(
     Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.agentRoutines)),
   ),
+  marketplaceSource: Schema.optionalKey(Schema.Unknown),
+  catalogSkills: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.agentSkills))),
 });
 
 const Settings = Schema.Struct({
@@ -156,6 +158,7 @@ const Channel = Schema.Struct({
   isolated: Schema.optionalKey(Schema.Boolean),
   browser: Schema.optionalKey(Schema.Unknown),
   parallelLimit: Schema.optionalKey(Schema.Unknown),
+  assignmentLimit: Schema.optionalKey(Schema.Unknown),
   icon: Schema.optionalKey(Schema.Unknown),
   image: Schema.NullOr(text(512)),
   archived: Schema.Boolean,

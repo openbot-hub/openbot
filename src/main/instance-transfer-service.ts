@@ -37,7 +37,9 @@ import {
   type InstanceTransferResult,
   type InstanceTransferSummary,
   isAgentImportKey,
+  isAgentMarketplaceSource,
   isAvatarColor,
+  isChannelAssignmentLimit,
   isChannelBrowser,
   isChannelDraft,
   isChannelIcon,
@@ -158,7 +160,13 @@ import { exportWorkflows, importWorkflows, type TransferWorkflowPort } from "./i
 import { parseAvatarImage } from "./ipc/avatar-inputs";
 import { parseHostIdentity } from "./ipc/server-inputs";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
-import { readPackFolders } from "./skill-marketplace-service";
+import {
+  type CatalogSkillEntry,
+  isCatalogSkillEntry,
+  readCatalogSkills,
+  readPackFolders,
+  type SkillMarketplaceFailure,
+} from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
 import {
   type TransferZipEntry,
@@ -233,6 +241,7 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
     input: Omit<CreateAgentInput, "initialMessage"> & { title?: string },
   ): Effect.Effect<AgentSummary, unknown>;
   updateAgent(input: UpdateAgentInput): Effect.Effect<AgentSummary, unknown>;
+  setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary;
   createRoutine(input: CreateRoutineInput, options?: { recordConversationEvent?: boolean }): Pick<Routine, "id">;
   listRoutineRuns(input: ListRoutineRunsInput, withSkipped?: boolean): RoutineRunFields[];
   importRoutineRuns(agentId: string, routineId: string, runs: readonly ImportedRoutineRun[]): string[];
@@ -282,6 +291,14 @@ interface InstanceTransferSettings {
   saveRoutineFlowPosition?(input: SaveRoutineFlowPositionInput): Effect.Effect<unknown, unknown>;
 }
 
+interface InstanceTransferSkills extends AgentImportSkills {
+  restoreCatalogSkill(input: {
+    agentId: string;
+    entry: CatalogSkillEntry;
+    files: Record<string, Uint8Array>;
+  }): Effect.Effect<void, SkillMarketplaceFailure>;
+}
+
 interface TransferWebhookRoutine {
   key: string;
   name: string;
@@ -298,7 +315,7 @@ interface TransferWebhookRoutine {
 
 export interface InstanceTransferOptions extends TransferStorage {
   agents: InstanceTransferAgents;
-  skills: AgentImportSkills;
+  skills: InstanceTransferSkills;
   settings: InstanceTransferSettings;
   channelActor: () => ChannelActor;
   preferences?: TransferPreferencePort;
@@ -487,6 +504,13 @@ export class InstanceTransferService {
         }
       }
 
+      const exportedSkills = new Set(skills);
+      const catalogSkills = agent.marketplaceSource
+        ? (yield* readCatalogSkills(agent.workspacePath).pipe(Effect.orElseSucceed(() => []))).filter((entry) =>
+            exportedSkills.has(`${prefix}skills/${entry.slug}`),
+          )
+        : [];
+
       let files: string | null = null;
       if (input.includeFiles) {
         const workspace = yield* workspaceFiles(agent.workspacePath, agent.name);
@@ -564,6 +588,7 @@ export class InstanceTransferService {
         ...(preferences ? { preferences } : {}),
         ...(history ? { history } : {}),
         ...(webhookRoutines.length > 0 ? { webhookRoutines } : {}),
+        ...(agent.marketplaceSource ? { marketplaceSource: agent.marketplaceSource, catalogSkills } : {}),
       });
     }
     if (foldersLeftOut) warnings.push(sourceText("error.import.transferFoldersLeftOut"));
@@ -620,6 +645,7 @@ export class InstanceTransferService {
         ...(channel.browser ? { browser: transferBrowser(channel.browser, (agentId) => keys.get(agentId)) } : {}),
         ...(channel.icon ? { icon: channel.icon } : {}),
         ...(channel.parallelLimit === undefined ? {} : { parallelLimit: channel.parallelLimit }),
+        ...(channel.assignmentLimit === undefined ? {} : { assignmentLimit: channel.assignmentLimit }),
         image,
         archived: channel.archived,
         memories: this.options.agents.listChannelMemories(channel.id).map((memory) => memory.text),
@@ -1722,6 +1748,18 @@ export class InstanceTransferService {
                 actor,
               )
               .pipe(Effect.mapError(failure));
+          if (isChannelAssignmentLimit(source.assignmentLimit))
+            yield* port.channels
+              .command(
+                {
+                  type: "set-assignment-limit",
+                  operationId: randomUUID(),
+                  channelId: channel.id,
+                  limit: source.assignmentLimit,
+                },
+                actor,
+              )
+              .pipe(Effect.mapError(failure));
           for (const text of source.memories)
             yield* archiveSync(() => port.createChannelMemory({ channelId: channel.id, text })).pipe(Effect.ignore);
           for (const routine of source.routines) {
@@ -1818,8 +1856,25 @@ export class InstanceTransferService {
       agentEntries
         .filter((entry) => entry.name.startsWith(`${path}/`))
         .map((entry) => [entry.name.slice(path.length + 1), entry] as const);
-    const skills: Array<{ files: Array<readonly [string, Uint8Array]>; slug: string }> = [];
-    for (const skill of source.skills) skills.push(yield* readSkillEffect(archive, under(skill)));
+    const catalogSkills = new Map(
+      (source.catalogSkills ?? []).filter(isCatalogSkillEntry).map((entry) => [`${prefix}skills/${entry.slug}`, entry]),
+    );
+    const skills: Array<{
+      files: Array<readonly [string, Uint8Array]>;
+      slug: string;
+      folder: string;
+      catalog: CatalogSkillEntry | undefined;
+    }> = [];
+    for (const path of source.skills)
+      skills.push({
+        ...(yield* readSkillEffect(archive, under(path))),
+        folder: path.slice(path.lastIndexOf("/") + 1),
+        catalog: catalogSkills.get(path),
+      });
+    const catalogFolders = new Set(
+      skills.flatMap(({ catalog }) => (catalog ? [catalog.slug, ...(catalog.folders ?? [])] : [])),
+    );
+    const isCatalogNamesake = (skill: (typeof skills)[number]) => !skill.catalog && catalogFolders.has(skill.slug);
     const model = this.options.agents
       .listModels()
       .find((option) => option.provider === source.provider && option.id === source.model);
@@ -1858,6 +1913,17 @@ export class InstanceTransferService {
           }
           const library = this.options.skills.library();
           for (const skill of skills) {
+            if (isCatalogNamesake(skill)) continue;
+            if (skill.catalog) {
+              yield* this.options.skills
+                .restoreCatalogSkill({
+                  agentId: agent.id,
+                  entry: skill.catalog,
+                  files: Object.fromEntries(skill.files),
+                })
+                .pipe(Effect.mapError(failure), Effect.uninterruptible);
+              continue;
+            }
             const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
               (candidate) => candidate.slug === skill.slug,
             );
@@ -1880,6 +1946,23 @@ export class InstanceTransferService {
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );
+          }
+
+          for (const skill of skills.filter(isCatalogNamesake)) {
+            const targets = MANAGED_SKILL_FOLDERS.map((root) =>
+              join(agent.workspacePath, ...root.split("/"), skill.folder),
+            );
+            if (targets.some((target) => existsSync(target))) {
+              warnings.push(
+                sourceText("error.import.hermesSkillSkipped", {
+                  name: source.name,
+                  skill: skill.folder,
+                  reason: sourceText("error.skill.folderTaken"),
+                }),
+              );
+              continue;
+            }
+            for (const target of targets) yield* writeTreeEffect(target, skill.files);
           }
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);
@@ -1933,6 +2016,18 @@ export class InstanceTransferService {
             fallbackTimezone,
             routinesOff,
           );
+
+          const marketplaceSource = source.marketplaceSource;
+          if (isAgentMarketplaceSource(marketplaceSource))
+            agent = yield* archiveSync(() =>
+              this.options.agents.setMarketplaceSource(agent.id, {
+                listingId: marketplaceSource.listingId,
+                versionId: marketplaceSource.versionId,
+                version: marketplaceSource.version,
+                skillIds: [...marketplaceSource.skillIds],
+                routineIds: marketplaceSource.routineIds.flatMap((key) => routineIds.get(key) ?? []),
+              }),
+            );
 
           const memoryLimit = this.options.agents.memoryLimit();
           if (source.memories.length > memoryLimit)

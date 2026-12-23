@@ -1530,6 +1530,13 @@ export const messages = {
     "OpenBot ne peut pas lire ce point de terminaison enregistré, donc les agents ne peuvent pas utiliser ses modèles. Supprimez-le, puis ajoutez-le de nouveau.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Son adresse, ses modèles et sa clé API enregistrés sont supprimés. Vous ne pouvez pas annuler cette action.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot ne peut pas lire le fichier de vos points de terminaison enregistrés, donc les agents ne peuvent pas utiliser leurs modèles. Commencez une nouvelle liste, puis ajoutez de nouveau vos points de terminaison. OpenBot conserve l’ancien fichier.",
+  "mobile.server.customProviders.newList": "Commencer une nouvelle liste",
+  "mobile.server.customProviders.newListTitle": "Commencer une nouvelle liste ?",
+  "mobile.server.customProviders.newListBody":
+    "La nouvelle liste est vide : vous devez ajouter de nouveau vos points de terminaison et leurs clés API. OpenBot conserve l’ancien fichier.",
+  "mobile.server.customProviders.newListFailed": "Impossible de commencer une nouvelle liste.",
   "mobile.server.mcp.unsupported": "Mettez à jour OpenBot sur ce serveur pour gérer ses serveurs MCP ici.",
   "mobile.server.mcp.accessUnsupported":
     "Mettez à jour OpenBot sur ce serveur pour choisir qui reçoit ses serveurs MCP.",

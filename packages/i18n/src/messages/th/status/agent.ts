@@ -114,6 +114,8 @@ export const messages = {
   "status.agent.deleteAgents": "ลบ {agents} พร้อมแชทและไฟล์ทั้งหมด ย้อนกลับไม่ได้",
   "status.agent.deleteAgentsWithProviderHistory":
     "ลบ {agents} พร้อมแชท ไฟล์ และประวัติของผู้ให้บริการ Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่ ย้อนกลับไม่ได้",
+  "status.agent.skillReplaceEdits": "แทนที่สกิล {skill} ด้วย v{version} ไหม การแก้ไขของคุณใน {files} จะหายไป",
+  "status.agent.skillRemoveEdits": "นำสกิล {skill} ออกไหม การแก้ไขของคุณใน {files} จะหายไป",
   "status.agent.vaultCardFillFrames": "ช่องข้อมูลบัตรอยู่ในเฟรมจาก {origins}",
   "status.agent.linkCardFill":
     "กรอกบัตร Link แบบใช้ครั้งเดียว {card} บน {site} คุณอนุมัติการชำระเงินนี้ใน Link สำหรับ {merchant} แล้ว",

@@ -588,7 +588,8 @@ fixture measures the Ask first and Off line, which has the same length as the ge
 the skill (`installedRevision` is not null), so the chat shows one "Revised skill" line. Other agents
 keep their revision until an explicit install. When the installed copy has changes that are not in
 the lock file, the install is refused and the tool error says that the revision was saved and the
-copy was kept; the agent installs it with `install_local_skill` and does not revise again.
+copy was kept; the agent installs it with `install_local_skill`, which asks the owner on a card before
+it discards the changes, and does not revise again.
 
 There is no Undo control. Revisions are never deleted and a revision reaches only the agent that
 made it, so the user asks the agent to undo the change: the guidance tells it to read the revision
@@ -656,6 +657,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
   idle Codex app server 30 minutes after its last use, not after the 10 minutes of the other
   provider CLIs (#16388). A Workspace only Codex process still stops after 10 minutes.
+  `clientFor` and `clientForAgent` count as a use. A read of state, such as the runtime snapshot, must use
+  `runningAgentClient` or `lastCompactionMode`, so a client that connects does not keep an idle CLI
+  running (#37210).
 - Codex shortens the input schema of an MCP tool that is larger than 5,000 bytes, and its nested fields
   become `unknown` for the model. OpenBot raises this limit to 65,536 bytes
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when

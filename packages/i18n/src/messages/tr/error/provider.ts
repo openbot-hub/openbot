@@ -35,6 +35,10 @@ export const messages = {
     "{provider}, {name} MCP sunucusunu başlatamadı, bu yüzden yanıt durdu. Bu sunucu OpenBot'ta değil, kendi {provider} ayarlarınızda. Sunucuyu orada kaldırın veya onarın, ardından yeni bir sohbet başlatın.",
   "error.provider.endpointsReadOnly":
     "Kayıtlı uç noktalar OpenBot'un daha yeni bir sürümüyle yazılmış veya dosya okunamıyor. Değiştirmek için OpenBot'u güncelleyin.",
+  "error.provider.endpointsNewer":
+    "Kayıtlı uç noktaları OpenBot'un daha yeni bir sürümü yazdı. Değiştirmek için OpenBot'u güncelleyin.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot kayıtlı uç noktaları okuyamıyor, bu yüzden değişikliği kaydetmedi. Sunucu ayarları → Sağlayıcılar → Kendi sağlayıcınız bölümünde yeni bir liste başlatın. Sonra yeniden deneyin.",
   "error.provider.endpointNoSecureStorage":
     "Bu bilgisayarda güvenli depolama yok, bu yüzden bir API anahtarı veya üstbilgi kaydedilemez. Onları kaldırın veya kimlik bilgisi gerektirmeyen bir uç nokta kullanın.",
   "error.provider.endpointDuplicate":

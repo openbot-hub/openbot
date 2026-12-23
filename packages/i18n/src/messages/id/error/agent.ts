@@ -85,6 +85,12 @@ export const messages = {
     "Model agen “{model}” yang dipilih tidak tersedia karena tidak tercantum di {provider}. Gunakan salah satu nilai yang dicantumkan {provider} untuk model ini: {models}.",
   "error.agent.modelProviderMismatch": "Model yang dipilih bukan milik penyedia itu.",
   "error.agent.modelNotListed": "Model “{model}” tidak tersedia. Model yang tersedia: {models}.",
+  "error.agent.modelEndpointLoading": "Model “{model}” belum tersedia. {reason} Setelah itu, coba lagi.",
+  "error.agent.endpointLoading": "{runner} membaca perubahan terakhir endpoint ini setelah tugasnya saat ini selesai.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} masih menjalankan pekerjaan latar belakang (perintah latar belakang atau subagen) di obrolan {agents}. {runner} membaca perubahan terakhir endpoint ini setelah pekerjaan itu berhenti, paling lama 30 menit setelah tidak ada aktivitas. Memulai ulang {runner} di {settings} akan langsung membaca perubahan itu dan menghentikan pekerjaan tersebut.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} masih menjalankan pekerjaan latar belakang (perintah latar belakang atau subagen) di obrolannya. {runner} membaca perubahan terakhir endpoint ini setelah pekerjaan itu berhenti, paling lama 30 menit setelah tidak ada aktivitas. Memulai ulang {runner} di {settings} akan langsung membaca perubahan itu dan menghentikan pekerjaan tersebut.",
   "error.agent.providerNotListed":
     "Saat ini tidak ada model {provider} yang tersedia. Panggil list_models untuk melihat model yang tersedia.",
   "error.agent.providerNotReady":

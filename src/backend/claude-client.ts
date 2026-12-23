@@ -442,6 +442,7 @@ interface ThreadConfig {
   writeAreas: string[];
   excludedInstructionFiles: string[];
   agentId: string | null;
+  claudeSettingsFolder: string | null;
 }
 
 interface ActiveTurn {
@@ -1020,6 +1021,52 @@ function withoutReplacedGateway(
   const env = Object.fromEntries(Object.entries(settings.env).filter(([name]) => !replaced.has(name)));
   const { env: _copied, ...rest } = settings;
   return Object.keys(env).length > 0 ? { ...rest, env } : rest;
+}
+
+const CLAUDE_AUTH_HELPERS = [
+  "apiKeyHelper",
+  "proxyAuthHelper",
+  "awsCredentialExport",
+  "awsAuthRefresh",
+  "gcpAuthRefresh",
+];
+
+interface ClaudeWorkspaceRoute {
+  readonly env: Readonly<Record<string, string>>;
+  readonly modelOverrides: Readonly<Record<string, string>>;
+}
+
+const NO_WORKSPACE_ROUTE: ClaudeWorkspaceRoute = { env: {}, modelOverrides: {} };
+
+const readClaudeWorkspaceRoute = Effect.fn("readClaudeWorkspaceRoute")(function* (folder: string | null) {
+  if (folder === null) return NO_WORKSPACE_ROUTE;
+  const files = yield* Effect.forEach(["settings.json", "settings.local.json"], (name) =>
+    readClaudeSettingsFile(join(folder, ".claude", name)),
+  );
+  if (files.some((file) => CLAUDE_AUTH_HELPERS.some((helper) => isString(file[helper])))) return NO_WORKSPACE_ROUTE;
+  const values = (key: keyof ClaudeWorkspaceRoute): Record<string, string> =>
+    Object.fromEntries(
+      files
+        .map((file) => file[key])
+        .flatMap((entries) => (isDynamicRecord(entries) ? Object.entries(entries) : []))
+        .filter(([, value]) => ["string", "number", "boolean"].includes(typeof value))
+        .map(([name, value]) => [name, String(value)]),
+    );
+  return { env: values("env"), modelOverrides: values("modelOverrides") };
+});
+
+function withWorkspaceRoute(
+  settings: Settings,
+  { env, modelOverrides }: ClaudeWorkspaceRoute,
+  workspaceWins: boolean,
+): Settings {
+  return {
+    ...settings,
+    ...(Object.keys(env).length > 0
+      ? { env: workspaceWins ? { ...settings.env, ...env } : { ...env, ...settings.env } }
+      : {}),
+    ...(Object.keys(modelOverrides).length > 0 ? { modelOverrides } : {}),
+  };
 }
 
 function claudeSignInSettings(parsed: DynamicRecord): Settings {
@@ -2422,7 +2469,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const userSettingsFile = yield* readClaudeSettingsFile(join(configDirectory, "settings.json"));
     const signInSettings: Settings = userSetup
       ? {}
-      : withoutReplacedGateway(claudeSignInSettings(userSettingsFile), this.#agentEnvironment?.());
+      : withWorkspaceRoute(
+          withoutReplacedGateway(claudeSignInSettings(userSettingsFile), this.#agentEnvironment?.()),
+          yield* readClaudeWorkspaceRoute(config.claudeSettingsFolder),
+          this.#userSetup(),
+        );
     const homeSkillPlugin =
       stateDirectory && userSetup
         ? yield* claudeHomeSkillPlugin(stateDirectory, configDirectory, config.cwd).pipe(
@@ -5885,6 +5936,8 @@ function readThreadConfig(params: unknown): ThreadConfig {
         ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
         : [],
     agentId: mcpAgentParam(params),
+    claudeSettingsFolder:
+      isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
   };
 }
 

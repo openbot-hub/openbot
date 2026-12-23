@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rename } from "node:fs/promises";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   CustomProviderHarness,
@@ -26,7 +26,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { z } from "zod";
-import { withoutByteOrderMark, writeFileAtomically } from "../backend/atomic-json-file";
+import { decodeStoredText, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { type CustomProviderConfig, customProviderSecretValues } from "../backend/opencode-config";
 
@@ -62,6 +62,7 @@ const entrySchema = z.object({
 });
 
 const fileSchema = z.object({ version: z.literal(1), providers: z.array(z.unknown()) });
+const newerFileSchema = z.object({ version: z.number().gt(1) });
 const labelSchema = z.object({
   id: z.string().optional().catch(undefined),
   name: z.string().optional().catch(undefined),
@@ -70,6 +71,7 @@ const secretSchema = z.object({ apiKey: z.string().nullish(), headers: z.array(h
 
 type StoredEntry = z.infer<typeof entrySchema>;
 type ProviderFile = z.infer<typeof fileSchema>;
+type FileLock = "newer" | "unreadable";
 
 interface ProviderSecret {
   readonly apiKey: string | null;
@@ -95,11 +97,16 @@ function registerProviderSecrets(entries: readonly Entry[]): void {
   replaceSecretValueGroup("custom-providers", [{ values: customProviderSecretValues(providers) }]);
 }
 
-const READ_ONLY_MESSAGE = sourceText("error.provider.endpointsReadOnly");
+const LOCK_MESSAGES: Readonly<Record<FileLock, string>> = {
+  newer: sourceText("error.provider.endpointsNewer"),
+  unreadable: sourceText("error.provider.endpointsUnreadable"),
+};
 const NO_SECURE_STORAGE_MESSAGE = sourceText("error.provider.endpointNoSecureStorage");
 const DUPLICATE_MESSAGE = sourceText("error.provider.endpointDuplicate");
 const NOT_SAVED_MESSAGE = sourceText("error.provider.endpointNotSaved");
 const KEY_FOR_NEW_ADDRESS_MESSAGE = sourceText("error.provider.endpointKeyForNewAddress");
+
+const EMPTY_FILE: ProviderFile = { version: 1, providers: [] };
 
 const logger = createOpenBotLogger("custom-provider-store");
 
@@ -108,7 +115,8 @@ export class CustomProviderStore {
   readonly #cipher: CustomProviderCipher;
   #entries: Entry[] = [];
   #unreadable: UnreadableEntry[] = [];
-  #readOnly = false;
+  readonly #fileKey = randomUUID();
+  #lock: FileLock | null = null;
   #writes = Semaphore.makeUnsafe(1);
 
   constructor(options: { path: string; cipher: CustomProviderCipher }) {
@@ -118,23 +126,24 @@ export class CustomProviderStore {
 
   load(): Effect.Effect<void, CustomProviderFailure> {
     return Effect.gen({ self: this }, function* () {
-      const contents = yield* providerIO(() => readFile(this.#path, "utf8")).pipe(
+      const contents = yield* providerIO(() => readFile(this.#path)).pipe(
         Effect.catch(({ cause }) =>
           cause instanceof Error && "code" in cause && cause.code === "ENOENT"
             ? Effect.succeed(null)
             : Effect.fail(new CustomProviderFailure({ cause })),
         ),
       );
-      if (contents === null) return;
-      const file = parseProviderFile(contents);
-      if (!file) {
-        this.#readOnly = true;
+      const file = contents === null ? EMPTY_FILE : parseProviderFile(contents);
+      if (file === "newer" || file === "unreadable") {
+        this.#lock = file;
         this.#entries = [];
         this.#unreadable = [];
-        logger.warn("The saved custom providers cannot be read. OpenBot keeps the file and does not change it.");
+        logger.warn("The saved custom providers cannot be read. OpenBot keeps the file and does not change it.", {
+          reason: file,
+        });
         return;
       }
-      this.#readOnly = false;
+      this.#lock = null;
       const { readable, unreadable } = sortEntries(file.providers);
       const entries = yield* Effect.forEach(readable, (stored) =>
         this.#openSecret(stored.secret).pipe(Effect.map((secret) => ({ stored, secret }))),
@@ -146,14 +155,19 @@ export class CustomProviderStore {
   }
 
   listUnreadable(): UnreadableCustomProvider[] {
+    if (this.#lock === "unreadable") return [{ key: this.#fileKey, name: null, wholeList: true }];
     return this.#unreadable.map(({ key, name }) => ({ key, name }));
   }
 
   removeUnreadable(key: string): Effect.Effect<UnreadableCustomProvider[], CustomProviderFailure> {
     return this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {
+        if (key === this.#fileKey) {
+          if (this.#lock) yield* this.#startNewList();
+          return this.listUnreadable();
+        }
         const remaining = yield* providerSync(() => {
-          if (this.#readOnly) throw new Error(READ_ONLY_MESSAGE);
+          this.#checkUnlocked();
           const kept = this.#unreadable.filter((entry) => entry.key !== key);
           if (kept.length === this.#unreadable.length) throw new Error(NOT_SAVED_MESSAGE);
           return kept;
@@ -163,6 +177,19 @@ export class CustomProviderStore {
         return this.listUnreadable();
       }).pipe(Effect.uninterruptible),
     );
+  }
+
+  #startNewList = Effect.fn("CustomProviderStore.startNewList")(function* (this: CustomProviderStore) {
+    yield* this.load();
+    if (this.#lock === null) return;
+    if (this.#lock === "newer") return yield* new CustomProviderFailure({ cause: new Error(LOCK_MESSAGES.newer) });
+    yield* providerIO(() => rename(this.#path, `${this.#path}.unreadable-${Date.now()}`));
+    this.#lock = null;
+    logger.warn("OpenBot moved the unreadable custom provider file aside and started a new list.");
+  });
+
+  #checkUnlocked(): void {
+    if (this.#lock) throw new Error(LOCK_MESSAGES[this.#lock]);
   }
 
   list(): CustomProviderSummary[] {
@@ -244,7 +271,7 @@ export class CustomProviderStore {
   }
 
   checkUpdate(input: UpdateCustomProviderInput): void {
-    if (this.#readOnly) throw new Error(READ_ONLY_MESSAGE);
+    this.#checkUnlocked();
     const { current, keepHeaders, headers } = this.#checkUpdate(input);
     const replacesSecret = input.apiKey !== undefined || !keepHeaders;
     if (replacesSecret && !this.#cipher.canPersist()) {
@@ -289,7 +316,7 @@ export class CustomProviderStore {
     return this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {
         const entries = yield* providerSync(() => {
-          if (this.#readOnly) throw new Error(READ_ONLY_MESSAGE);
+          this.#checkUnlocked();
           return build();
         });
         if (entries) {
@@ -388,10 +415,11 @@ function shownName(...labels: readonly (string | undefined)[]): string | null {
   return labels.find((label) => label?.trim() && label.length <= INPUT_LIMITS.agentName) ?? null;
 }
 
-function parseProviderFile(contents: string): ProviderFile | null {
+function parseProviderFile(contents: Buffer): ProviderFile | FileLock {
   try {
-    return fileSchema.parse(JSON.parse(withoutByteOrderMark(contents)));
+    const file = z.union([fileSchema, newerFileSchema]).parse(JSON.parse(decodeStoredText(contents)));
+    return "providers" in file ? file : "newer";
   } catch {
-    return null;
+    return "unreadable";
   }
 }

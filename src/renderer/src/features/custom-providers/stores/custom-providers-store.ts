@@ -111,6 +111,9 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     if (!group) throw new Error(currentText().t("customProvider.removeUnavailable"));
     try {
       applyUnreadable(await tracked("custom_provider_removed", () => group.removeUnreadable({ key })));
+      const readVersion = ++listVersion;
+      const providers = await group.list().catch(() => null);
+      if (providers && listVersion === readVersion) apply(providers);
     } catch (error) {
       await refreshUnreadable(group);
       throw error;

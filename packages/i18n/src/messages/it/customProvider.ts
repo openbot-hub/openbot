@@ -278,4 +278,12 @@ export const messages = {
     "OpenBot non riesce a leggere questo endpoint salvato, quindi gli agenti non possono usare i suoi modelli. Rimuovilo, poi aggiungilo di nuovo.",
   "customProvider.unreadable.confirmDescription":
     "L’indirizzo, i modelli e la chiave API salvati vengono eliminati. Non puoi annullare questa azione.",
+  "customProvider.unreadableList.title": "Impossibile leggere gli endpoint salvati",
+  "customProvider.unreadableList.description":
+    "OpenBot non riesce a leggere il file con i tuoi endpoint salvati, quindi gli agenti non possono usare i loro modelli. Inizia un nuovo elenco, poi aggiungi di nuovo i tuoi endpoint. OpenBot conserva il vecchio file.",
+  "customProvider.unreadableList.start": "Inizia un nuovo elenco",
+  "customProvider.unreadableList.confirmTitle": "Iniziare un nuovo elenco?",
+  "customProvider.unreadableList.confirmDescription":
+    "Il nuovo elenco è vuoto, quindi devi aggiungere di nuovo i tuoi endpoint e le loro chiavi API. OpenBot conserva il vecchio file.",
+  "customProvider.unreadableList.failed": "Impossibile iniziare un nuovo elenco.",
 } as const satisfies PartialTranslation<typeof source>;

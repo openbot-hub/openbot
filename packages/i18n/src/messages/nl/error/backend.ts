@@ -273,6 +273,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Het maken van de video is mislukt.",
   "error.backend.videoGenerationNoVideo": "Het maken van de video gaf geen video terug.",
   "error.backend.videoGenerationInterrupted": "Het maken van de video is onderbroken.",
+  "error.backend.imageGenerationNoReason":
+    "De provider heeft de afbeelding niet gemaakt en gaf geen reden. Probeer het opnieuw.",
+  "error.backend.imageGenerationNoImage": "Het genereren van de afbeelding gaf geen afbeelding terug.",
+  "error.backend.imageGenerationInterrupted": "Het genereren van de afbeelding is onderbroken.",
   "error.backend.grokVideoNoQuota":
     "Je Grok-account kan geen video's maken. Maak de video in plaats daarvan met credits.",
   "error.backend.attachmentNotRegularFile": "Alleen gewone bestanden kunnen worden bijgevoegd: {name}",
@@ -346,6 +350,9 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Deze chat heeft 50 vastgemaakte berichten. Maak er één los voordat je een ander vastmaakt.",
   "error.backend.routineFlowHandoffFailed": "De routine kon het werk niet aan deze agent doorgeven.",
+  "error.backend.routineFlowNoReport": "De vorige agent eindigde zonder verslag, dus deze agent is niet gestart.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "De vorige agent heeft zijn werk niet afgemaakt, dus deze agent is niet gestart.",
   "error.backend.mcpServerLimit": "OpenBot bewaart maximaal {limit} MCP-servers.",
   "error.backend.mcpServerNameTaken": "Er bestaat al een MCP-server met de naam {name}.",
   "error.backend.mcpServerInvalid": "OpenBot kan deze MCP-serverconfiguratie niet opslaan.",

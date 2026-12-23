@@ -34,6 +34,10 @@ export const messages = {
     "{provider} no pudo iniciar el servidor MCP {name}, así que la respuesta se detuvo. Este servidor está en tu propia configuración de {provider}, no en OpenBot. Quítalo o repáralo allí y luego inicia un chat nuevo.",
   "error.provider.endpointsReadOnly":
     "Los endpoints guardados se escribieron con una versión más reciente de OpenBot o el archivo no se puede leer. Actualiza OpenBot para cambiarlos.",
+  "error.provider.endpointsNewer":
+    "Una versión más reciente de OpenBot escribió los endpoints guardados. Actualiza OpenBot para cambiarlos.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot no puede leer los endpoints guardados, así que no guardó el cambio. En Ajustes del servidor → Proveedores → Proveedor personalizado, empieza una lista nueva. Después, inténtalo de nuevo.",
   "error.provider.endpointNoSecureStorage":
     "Este equipo no tiene almacenamiento seguro, por lo que no se puede guardar una clave de API ni una cabecera. Elimínalas o usa un endpoint que no necesite credenciales.",
   "error.provider.endpointDuplicate":

@@ -30,6 +30,9 @@ export const messages = {
     "{provider} 無法啟動 MCP 伺服器 {name}，因此回覆已停止。此伺服器位於你自己的 {provider} 設定中，而不在 OpenBot 中。請在那裡移除或修復該伺服器，然後開始新的聊天。",
   "error.provider.endpointsReadOnly":
     "已儲存的端點由更新版本的 OpenBot 寫入，或者檔案無法讀取。請更新 OpenBot 以更改它們。",
+  "error.provider.endpointsNewer": "已儲存的端點由更新版本的 OpenBot 寫入。請更新 OpenBot 以更改它們。",
+  "error.provider.endpointsUnreadable":
+    "OpenBot 無法讀取已儲存的端點，因此沒有儲存更改。請在伺服器設定 → 供應商 → 自建供應商中新建清單，然後重試。",
   "error.provider.endpointNoSecureStorage":
     "這台電腦沒有安全儲存，因此無法儲存 API 金鑰或請求標頭。請移除它們，或使用不需要憑據的端點。",
   "error.provider.endpointDuplicate": "已儲存具有此供應商 ID 的端點。請先移除它，或使用其他 ID。",

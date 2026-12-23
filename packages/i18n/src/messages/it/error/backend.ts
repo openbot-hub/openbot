@@ -273,6 +273,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "La generazione del video non è riuscita.",
   "error.backend.videoGenerationNoVideo": "La generazione del video non ha restituito alcun video.",
   "error.backend.videoGenerationInterrupted": "La generazione del video è stata interrotta.",
+  "error.backend.imageGenerationNoReason": "Il provider non ha creato l'immagine e non ha detto perché. Riprova.",
+  "error.backend.imageGenerationNoImage": "La generazione dell'immagine non ha restituito alcuna immagine.",
+  "error.backend.imageGenerationInterrupted": "La generazione dell'immagine è stata interrotta.",
   "error.backend.grokVideoNoQuota": "Il tuo account Grok non può creare video. Genera il video con i crediti.",
   "error.backend.attachmentNotRegularFile": "È possibile allegare solo file normali: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot non ha potuto copiare {name}.",
@@ -345,6 +348,10 @@ export const messages = {
   "error.backend.messagePinNotFound": "Questo messaggio non è nella chat.",
   "error.backend.messagePinLimit": "Questa chat ha 50 messaggi fissati. Rimuovine uno prima di fissarne un altro.",
   "error.backend.routineFlowHandoffFailed": "La routine non ha potuto affidare il lavoro a questo agente.",
+  "error.backend.routineFlowNoReport":
+    "L’agente precedente ha finito senza un resoconto, quindi questo agente non è partito.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "L’agente precedente non ha finito il suo lavoro, quindi questo agente non è partito.",
   "error.backend.mcpServerLimit": "OpenBot gestisce fino a {limit} server MCP.",
   "error.backend.mcpServerNameTaken": "Un server MCP con il nome {name} esiste già.",
   "error.backend.mcpServerInvalid": "OpenBot non può salvare questa configurazione del server MCP.",

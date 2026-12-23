@@ -274,6 +274,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "動画の生成に失敗しました。",
   "error.backend.videoGenerationNoVideo": "動画の生成で動画が返されませんでした。",
   "error.backend.videoGenerationInterrupted": "動画の生成が中断されました。",
+  "error.backend.imageGenerationNoReason":
+    "プロバイダーは画像を作成せず、理由も示しませんでした。もう一度お試しください。",
+  "error.backend.imageGenerationNoImage": "画像の生成で画像が返されませんでした。",
+  "error.backend.imageGenerationInterrupted": "画像の生成が中断されました。",
   "error.backend.grokVideoNoQuota":
     "この Grok アカウントでは動画を作成できません。代わりにクレジットで動画を生成してください。",
   "error.backend.attachmentNotRegularFile": "添付できるのは通常のファイルだけです: {name}",
@@ -347,6 +351,10 @@ export const messages = {
   "error.backend.messagePinLimit":
     "このチャットにはピン留めしたメッセージが50件あります。別のメッセージをピン留めする前に、1件解除してください。",
   "error.backend.routineFlowHandoffFailed": "ルーティンはこのエージェントに作業を渡せませんでした。",
+  "error.backend.routineFlowNoReport":
+    "前のエージェントが報告を書かずに終了したため、このエージェントは開始しませんでした。",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "前のエージェントが作業を終えなかったため、このエージェントは開始しませんでした。",
   "error.backend.mcpServerLimit": "OpenBot に保存できる MCP サーバーは {limit} 個までです。",
   "error.backend.mcpServerNameTaken": "{name} という名前の MCP サーバーはすでに存在します。",
   "error.backend.mcpServerInvalid": "OpenBot はこの MCP サーバーの設定を保存できません。",

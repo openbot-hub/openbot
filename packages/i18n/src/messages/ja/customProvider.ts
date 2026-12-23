@@ -269,4 +269,12 @@ export const messages = {
     "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
   "customProvider.unreadable.confirmDescription":
     "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
+  "customProvider.unreadableList.title": "保存済みエンドポイントを読み取れません",
+  "customProvider.unreadableList.description":
+    "OpenBot は保存済みエンドポイントのファイルを読み取れないため、エージェントはそのモデルを使用できません。新しいリストを開始してから、エンドポイントをもう一度追加してください。古いファイルは OpenBot が保管します。",
+  "customProvider.unreadableList.start": "新しいリストを開始",
+  "customProvider.unreadableList.confirmTitle": "新しいリストを開始しますか？",
+  "customProvider.unreadableList.confirmDescription":
+    "新しいリストは空のため、エンドポイントと API キーをもう一度追加する必要があります。古いファイルは OpenBot が保管します。",
+  "customProvider.unreadableList.failed": "新しいリストを開始できませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

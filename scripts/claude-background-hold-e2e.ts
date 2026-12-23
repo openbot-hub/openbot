@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
@@ -64,8 +64,7 @@ const exit = (reason) => {
 };
 process.on("SIGTERM", () => exit("SIGTERM"));
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (text) => {
-  const id = "msg_" + process.pid + "_" + randomUUID();
+const answer = (text, id = "msg_" + process.pid + "_" + randomUUID()) => {
   write({ type: "assistant", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
     parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
@@ -95,8 +94,14 @@ setInterval(() => {
   }
   if (taskEnded && !answered && trigger("answer")) {
     answered = true;
-    answer("Background work done.");
-    result("Background work done.", { [${JSON.stringify(CLAUDE_MODEL)}]: { inputTokens: 1, outputTokens: 1,
+    const text = fs.readFileSync(${JSON.stringify(root)} + "/answer-" + process.pid, "utf8") || "Background work done.";
+    const messageId = "msg_" + process.pid + "_" + randomUUID();
+    const stream = (event) => write({ type: "stream_event", event, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    stream({ type: "message_start", message: { id: messageId, model: ${JSON.stringify(CLAUDE_MODEL)} } });
+    stream({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    for (const part of [text.slice(0, 2), text.slice(2)]) stream({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } });
+    answer(text, messageId);
+    result(text, { [${JSON.stringify(CLAUDE_MODEL)}]: { inputTokens: 1, outputTokens: 1,
       cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0 } });
     log({ event: "answered" });
   }
@@ -490,6 +495,57 @@ try {
     report.backgroundRequests = background.modelRequests;
     assert.equal(background.modelRequests, 1);
   });
+
+  const wakeAnswer = async (name: string, text: string) => {
+    const before = starts().length;
+    const waker = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Ends its background work with one answer.",
+        avatarSeed: name.toLowerCase().replaceAll(" ", "-"),
+        avatarHue: null,
+        initialMessage: "Start a background task.",
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    const pid = (await waitFor(`${name}'s process`, () => starts()[before])).pid;
+    const completed: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
+    let shownWhileRunning = false;
+    const watch = (event: AgentEvent) => {
+      if (event.type === "turn-completed" && event.agentId === waker.id) completed.push(event);
+      if (JSON.stringify(event).includes(text.trim())) shownWhileRunning = true;
+    };
+    await waitFor(`${name}'s first turn`, () => idle(waker.id) && entries().some((entry) => entry.pid === pid));
+    await waitFor(`${name}'s first answer`, async () =>
+      (await runCauseEffect(agents.readConversation(waker.id))).messages.some((message) => message.text === "Started."),
+    );
+    agents.on("event", watch);
+    writeFileSync(join(root, `finish-${pid}`), "");
+    await waitFor(`${name}'s background task to end`, () =>
+      entries().some((entry) => entry.pid === pid && entry.event === "task-ended"),
+    );
+    writeFileSync(join(root, `next-${pid}`), text);
+    renameSync(join(root, `next-${pid}`), join(root, `answer-${pid}`));
+    const turn = await waitFor(`${name}'s own turn`, () => completed.find((event) => event.origin === "unknown"));
+    agents.off("event", watch);
+    const { messages } = await runCauseEffect(agents.readConversation(waker.id));
+    return {
+      shown: messages.some((message) => message.text.trim() === text.trim()),
+      shownWhileRunning,
+      quiet: turn.quiet === true,
+    };
+  };
+  const placeholder = await wakeAnswer("Placeholder wake", "\n\nNo response requested.");
+  const reaction = await wakeAnswer("Reaction wake", "👍");
+  step("a wake that answers only the placeholder shows nothing and is quiet", () =>
+    assert.deepEqual(placeholder, { shown: false, shownWhileRunning: false, quiet: true }),
+  );
+  step("a wake that answers with no words still shows", () => {
+    assert.equal(reaction.shown, true);
+    assert.equal(reaction.quiet, false);
+  });
+
   await sample("critical");
   await sample("normal");
   step("normal memory ends the hold at once", () => {

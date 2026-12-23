@@ -12,7 +12,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
-import { type AcpFlavor, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import { type AcpFlavor, CURSOR_ACP_FLAVOR, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -102,6 +102,24 @@ const NO_WORK_CASES = [
   ["BUDGET_QUOTED", null, null],
   ["TEXT_ONLY", null, null],
 ] as const;
+
+const CURSOR_SSL_ERROR =
+  "RetriableError: [internal] 00D311FC01000000:error:0A000119:SSL routines:tls_get_more_records:decryption failed or bad record mac:../deps/openssl/openssl/ssl/record/methods/tls_common.c:874:";
+const CURSOR_LOST = sourceText("error.provider.acpServerLost", { provider: "Cursor" });
+const CURSOR_CONNECTION_CASES = [
+  ["SSL reply", `SAY:Error: ${CURSOR_SSL_ERROR}`, true],
+  ["SSL refusal", `REFUSE:${CURSOR_SSL_ERROR}`, true],
+  ["reset reply", "SAY:Error: RetriableError: [aborted] read ECONNRESET", true],
+  ["agent loop reply", "SAY:Error: RetriableError: [internal] Failed to run step, exceeded max retries", false],
+  ["quoted SSL error", `SAY:The last run stopped with Error: ${CURSOR_SSL_ERROR}`, false],
+  ["explained SSL error", `SAY:Error: ${CURSOR_SSL_ERROR}\nThis means that the connection broke.`, false],
+] as const;
+const {
+  mcpServersLoadWithSession: _waitsForMcpServers,
+  enableMcpServers: _changesCursorSettings,
+  trustFolder: _writesCursorTrust,
+  ...CURSOR_FAKE_FLAVOR
+} = CURSOR_ACP_FLAVOR;
 
 interface CaseResult {
   command: (typeof COMMANDS)[number];
@@ -265,6 +283,13 @@ interface Report {
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
   noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
+  cursorConnection: {
+    name: string;
+    status: string | null;
+    cause: string | null;
+    reply: string;
+    error: string | null;
+  }[];
   hermesReasoningBlocks: HermesBlockCase[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
@@ -522,6 +547,7 @@ const report: Report = {
   cases: [],
   hermesEmptyReply: [],
   hermesFailures: [],
+  cursorConnection: [],
   hermesReasoningBlocks: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
@@ -757,6 +783,33 @@ try {
       if (expectedCause) assert.equal(result.reply, "", `${name}: the notice is not the agent's reply.`);
       else assert.ok(result.reply.length > 0, `${name}: the answer stays the agent's reply.`);
     }
+  }
+
+  const cursor = join(root, "cursor", "cursor-agent");
+  await installFakeAgent(cursor, "acp-plan-relay", { FAKE_LOG: join(root, "cursor.jsonl") });
+  const cursorClient = new AcpAgentClient({ executable: cursor, version: CURSOR_VERSION, source: "managed" }, 20_000, {
+    provider: "cursor",
+    flavor: CURSOR_FAKE_FLAVOR,
+    argv: ["acp"],
+    env: {},
+    label: "Cursor",
+    signInMessage: "Sign in to the fake Cursor.",
+  });
+  clients.push(cursorClient);
+  cursorClient.start();
+  const cursorThread = await startThread(cursorClient, { cwd: workspace });
+  let cursorCause: string | null = null;
+  cursorClient.on("notification", (n) => {
+    if (n.method === "error") cursorCause = getString(n.params, "causeCode");
+  });
+  for (const [name, text, lost] of CURSOR_CONNECTION_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, lost ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, lost ? "network" : null, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, lost ? CURSOR_LOST : null, `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), lost ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
   }
 
   report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);

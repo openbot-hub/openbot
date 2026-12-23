@@ -15,6 +15,7 @@ import {
   type AppInfo,
   type AvatarColor,
   agentFastModeSettings,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
@@ -2087,6 +2088,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const storageCalls: FilesPort = {
     agent: { listAgents: () => workspace.listShownAgents() },
     hostAdmin: machineCalls.hostAdmin,
+    onFileTransfer: runtime.agent.onAttachmentDownload,
     onLibraryFoldersChanged: (_serverId, listener) =>
       workspace.onHostEvent((event) => {
         if (event.type === "library-folders-changed") listener();
@@ -2109,7 +2111,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         runTeamEffect(clearStorage(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
       openFile: async (input, serverId) => {
         hostRequest(serverId);
-        saveFile(await workspace.runtime.download(input.fileId));
+        const { fileId: attachmentId, size } = input;
+        await runtime.agent.openAttachment({
+          attachmentId,
+          action: "download",
+          ...(size === undefined ? {} : { size }),
+        });
       },
     },
     retention: {
@@ -2684,6 +2691,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     taskCancelSupported: () => workspace.state.capabilities.includes(CHANNEL_TASK_CANCEL_CAPABILITY),
     taskRetrySupported: () => workspace.state.capabilities.includes(CHANNEL_TASK_RETRY_CAPABILITY),
     parallelLimitSupported: () => workspace.state.capabilities.includes(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
+    assignmentLimitSupported: () => workspace.state.capabilities.includes(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
     isolationSupported: () => workspace.state.capabilities.includes(CHANNEL_ISOLATION_CAPABILITY),
     browserSupported: () => workspace.state.capabilities.includes(CHANNEL_BROWSER_CAPABILITY),
     messageDeletionSupported: () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY),

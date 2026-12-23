@@ -265,6 +265,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Gagal membuat video.",
   "error.backend.videoGenerationNoVideo": "Proses pembuatan video tidak menghasilkan video.",
   "error.backend.videoGenerationInterrupted": "Pembuatan video terputus.",
+  "error.backend.imageGenerationNoReason": "Penyedia tidak membuat gambar dan tidak menyebutkan alasannya. Coba lagi.",
+  "error.backend.imageGenerationNoImage": "Proses pembuatan gambar tidak menghasilkan gambar.",
+  "error.backend.imageGenerationInterrupted": "Pembuatan gambar terputus.",
   "error.backend.grokVideoNoQuota": "Akun Grok Anda tidak dapat membuat video. Gunakan kredit untuk membuat video.",
   "error.backend.attachmentNotRegularFile": "Hanya file biasa yang dapat dilampirkan: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot gagal menyalin {name}.",
@@ -336,6 +339,9 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Sudah ada 50 pesan yang disematkan di obrolan ini. Lepas satu sematan sebelum menyematkan pesan lain.",
   "error.backend.routineFlowHandoffFailed": "Rutinitas gagal meneruskan pekerjaan ke agen ini.",
+  "error.backend.routineFlowNoReport": "Agen sebelumnya selesai tanpa laporan, jadi agen ini tidak dimulai.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "Agen sebelumnya tidak menyelesaikan pekerjaannya, jadi agen ini tidak dimulai.",
   "error.backend.mcpServerLimit": "OpenBot menyimpan hingga {limit} server MCP.",
   "error.backend.mcpServerNameTaken": "Server MCP bernama {name} sudah ada.",
   "error.backend.mcpServerInvalid": "OpenBot tidak dapat menyimpan konfigurasi server MCP ini.",

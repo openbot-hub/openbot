@@ -32,6 +32,10 @@ export const messages = defineMessages("error.provider", {
     "{provider} could not start the MCP server {name}, so the reply stopped. This server is in your own {provider} settings, not in OpenBot. Remove the server there or repair it, then start a new chat.",
   "error.provider.endpointsReadOnly":
     "The saved endpoints were written by a newer version of OpenBot, or the file cannot be read. Update OpenBot to change them.",
+  "error.provider.endpointsNewer":
+    "A newer version of OpenBot wrote the saved endpoints. Update OpenBot to change them.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot cannot read the saved endpoints, so it did not save the change. In Server settings → Providers → Custom provider, start a new list. Then try again.",
   "error.provider.endpointNoSecureStorage":
     "This computer has no secure storage, so an API key or a header cannot be saved. Remove them, or use an endpoint that needs no credentials.",
   "error.provider.endpointDuplicate":

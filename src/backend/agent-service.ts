@@ -201,6 +201,7 @@ import {
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
+  savedCustomModelId,
   type TeamRole,
   TURN_RETRY_MODEL_LIMIT,
   type TurnRetryOffer,
@@ -2234,7 +2235,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               : model;
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
-          let providerError: { causeCode: CauseCode; message: string } | null = null;
+          let providerError: RoutingFailure | null = null;
           let certificateFailure = false;
           const observe = (notification: AppServerNotification) => {
             const params = notification.params;
@@ -2258,7 +2259,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             certificateFailure = routingCertificateFailure(error, message);
           };
           return yield* this.#profileClients
-            .run(client, (cancelled) => generateTextWithoutTools(client, turnModel, prompt, cancelled, observe))
+            .run(client, (cancelled) =>
+              generateTextWithoutTools(
+                client,
+                turnModel,
+                prompt,
+                cancelled,
+                observe,
+                "text",
+                [],
+                null,
+                claudeSettingsFolder(selected),
+              ),
+            )
             .pipe(
               Effect.tapError((failure) => {
                 const resetsAt =
@@ -2276,7 +2289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     false,
                     failure instanceof GenerationUsageLimitError && failure.creditsRefused,
                   );
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
+                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 if (
                   !background &&
                   selected === lead &&
@@ -2324,7 +2337,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 return Effect.void;
               }),
               Effect.mapError((failure) => {
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
+                const said = failure.cause instanceof Error ? failure.cause.message : null;
+                if (
+                  !background &&
+                  selected !== lead &&
+                  said !== sourceText("error.agent.profileTimedOut") &&
+                  said !== sourceText("error.agent.profileToolUse")
+                )
+                  return new ProfileGenerationFailed({
+                    cause: new Error(sourceText("error.backend.channelLeadModelUnavailable"), { cause: failure }),
+                  });
+                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 const ended =
                   failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
                 const exited = ended?.message === sourceText("error.agent.profileDisconnected");
@@ -2336,7 +2359,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     ? null
                     : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
                       (exited ? channelLeadFailureText("provider_exited") : null));
-                return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
+                const replaced =
+                  exited ||
+                  ended?.message === sourceText("error.agent.profileFailed") ||
+                  routingStartTimeout(ended) !== null;
+                return shown && ended && replaced
                   ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
                   : failure;
               }),
@@ -3186,6 +3213,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               name: endpoint.name,
               provider,
               loading: this.#endpoints.waits(provider, endpoint.id),
+              modelIds: endpoint.models.map((model) => savedCustomModelId(endpoint.id, provider, model.id)),
               ...(waitFor
                 ? { waitsForAgents: waitFor.flatMap((agentId) => this.#store.get(agentId)?.name ?? []) }
                 : {}),
@@ -11266,6 +11294,19 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
 
 const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
 
+interface RoutingFailure {
+  causeCode: CauseCode;
+  message: string;
+}
+
+const ROUTING_START_METHODS = ["initialize", "config/read", "thread/start"] as const;
+
+function routingStartTimeout(error: unknown): RoutingFailure | null {
+  for (const method of ROUTING_START_METHODS)
+    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message };
+  return null;
+}
+
 function routingCertificateFailure(error: DynamicRecord | null, message?: string): boolean {
   return [message, getString(error, "message"), getString(error, "additionalDetails")].some(
     (text) => text && /\b(?:tls|ssl|certificate)[ _]verif(?:y|ication)[ _]failed\b/iu.test(text),
@@ -11318,6 +11359,10 @@ function logUnlistedEndpoints(
 
 function backupEffort(agent: AgentSummary, choice: AgentBackupModelChoice): AgentReasoningEffort {
   return choice.reasoningEffort ?? agent.usageLimitReturn?.reasoningEffort ?? agent.reasoningEffort;
+}
+
+function claudeSettingsFolder(agent: AgentSummary): string | null {
+  return agent.provider === "claude" && !workspaceAccessEnforced(agent) ? agent.workspacePath : null;
 }
 
 function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
