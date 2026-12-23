@@ -678,10 +678,13 @@ On a connection slower than the stream, each lost frame makes the streamer wait 
 which the connection loses again, so the picture stays black or frozen (#11271). The script counts
 the frames that the browser decodes (`framesDecoded` of Moonlight's peer connection). Sunshine
 sends at least half the frame rate, also for a still screen, so no frame for 20 s is a stall, or
-60 s before the first frame, as the viewer's own stream check waits. The script judges only while
+50 s before the first frame. Until the first frame, the script sends `connecting` again directly
+after Moonlight's early "connected", so "Connecting…" stays over the black picture and the 60 s timer
+of the desktop and phone viewers starts again. The first frame sends `connected`. The script judges only while
 the page shows, a peer connection is up, and the browser reports video. Chromium shows no
 `inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
-that can switch to the software encoder (see below) does not need video to stall. That stall comes
+that can switch to the software encoder (see below), or a connection with a TCP relay, does not need
+video to stall. That stall comes
 after 40 s, not 60 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
 before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
@@ -690,7 +693,20 @@ quiet, so that text stays and the quality does not change. In the desktop app an
 stall also sets Moonlight's `bitrate` and `fps` to the phone app's Data saver values (3 Mbit/s,
 30 fps) for the streams of that server in the next 24 hours, so Retry shows a picture. The key holds
 the server ID, because one viewer origin shows all joined servers. The phone app keeps the quality
-from its menu. A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
+from its menu.
+
+ICE keeps a UDP route while its small checks pass, also when the network drops most of the video on
+it (#36326). When a session has fewer than 30 frames 12 s after it connected, and no video came or
+more packets were lost than received, the script loads the viewer page again. The new peer gets only
+the TCP relay URLs (`transport=tcp`, also over TLS) with `iceTransportPolicy: "relay"`. Only the
+viewer changes its route: the host keeps its own ICE servers. This happens one time for each session:
+the time of the first attempt is in `sessionStorage`, and the later waits are shorter by that time.
+Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
+a private network route, and a live connection test do not change the route: the host closes a test
+session when its viewer reloads. When the TCP relay does not connect, the script shows the text about
+the slow connection after Moonlight's error. A slow stream that loses few packets is not restarted.
+
+A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows
 host, and that host does not use the software encoder yet, the text says that the next connection
