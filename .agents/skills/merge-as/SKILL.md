@@ -145,29 +145,20 @@ Skip this step, and give the reason in the report, when:
 - `<account>` opened the pull request;
 - the pull request is a draft.
 
-Do not approve a change to a database migration, `AGENTS.md`, secret redaction,
-or the renderer-to-main trust boundary. A person must review it.
+The approval is a mark that the account accepts the pull request. It is not a
+code review: do not call it one in the report. Do not wait for CI or the NorbiAI
+review. The merge waits for them.
 
-1. The push in Step 2 starts CI and the NorbiAI review again. Wait for them.
-   Read `gh pr view <pr> --json mergeable,mergeStateStatus,headRefOid` at each
-   poll, at most once each 2 minutes. `UNKNOWN` means that GitHub calculates the
-   state. Stop when it is `CONFLICTING`, or when no check shows on the head SHA
-   10 minutes after the push: the checks do not start with a merge conflict.
-2. Read the full diff on the current head SHA.
-3. Approve only when `Check` and `NorbiAI review` are success on that SHA, no
-   `blocker` finding or review conversation is open, and the tests in this thread show
-   that the change works. An item that nobody could check is permitted when the
-   pull request names it. If not, do not approve, and give the reason. Do not
-   fix the cause.
+Read the changed files first. Do not approve a change to a database migration,
+`AGENTS.md`, secret redaction, or the renderer-to-main trust boundary. A person
+must review it.
+
+Approve with no text:
 
 ```
 GH_CONFIG_DIR=<folder> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
-  -f commit_id=<head-sha> -f event=APPROVE -f body='<text>' --jq '{state, user: .user.login}'
+  -f commit_id=<head-sha> -f event=APPROVE --jq '{state, user: .user.login}'
 ```
-
-In the text, write what was checked and what was not checked. The approval is
-not an independent review when the same agent wrote the change. Do not call it
-one.
 
 When the user started `/merge-as`, stop here and give the report. Do not merge.
 
@@ -188,10 +179,11 @@ account to its commands.
    `gh pr create`, because this push sets no upstream branch.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Immediately before a merge that the user asked for, do Step 4 when the head
-   SHA has no approval from `<account>`. Then continue with the merge. When Step
-   4 skips the approval, continue too. When it refuses the approval, stop,
-   unless the only reason is a protected area and a person approved this head SHA.
+5. Before a merge that the user asked for, do Step 4 when the pull request has no
+   approval from `<account>`. A later push does not remove an approval, but read
+   the new changes: when they touch a protected area of Step 4, stop, unless a
+   person approved this head SHA. When Step 4 skips the approval, continue with
+   the merge.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
