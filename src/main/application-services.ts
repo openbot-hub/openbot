@@ -4628,7 +4628,7 @@ export async function createApplicationServices({
     agentAccess,
     moveOwnerData: (memberId, nextMemberId) =>
       customWidgets.addOwner(memberId, nextMemberId).pipe(
-        Effect.andThen(Effect.try(() => browserProxyStore.moveComputer(memberId, nextMemberId))),
+        Effect.andThen(browserProfiles.moveComputer(memberId, nextMemberId)),
         Effect.mapError((cause) => new RemoteWorkflowError({ cause })),
       ),
     serverAudit,

@@ -1095,13 +1095,16 @@ export class HostService extends EventEmitter<HostEvents> {
       yield* agentAccess
         .copyServer(serverId, ids.serverId)
         .pipe(Effect.mapError((cause) => new RemoteWorkflowError({ cause })));
-    if (moveOwnerData) yield* moveOwnerData(ownerId, ids.ownerId);
-    return yield* remoteDecode(() => {
-      agents.adoptConversationReads(ownerId, ids.ownerId);
-      channels?.store.adoptReads(ownerId, ids.ownerId);
-    }).pipe(
+    const moveData = moveOwnerData ?? (() => Effect.void);
+    return yield* moveData(ownerId, ids.ownerId).pipe(
+      Effect.andThen(
+        remoteDecode(() => {
+          agents.adoptConversationReads(ownerId, ids.ownerId);
+          channels?.store.adoptReads(ownerId, ids.ownerId);
+        }),
+      ),
       Effect.andThen(store.startNewIdentity(ids)),
-      Effect.tapError(() => moveOwnerData?.(ids.ownerId, ownerId).pipe(Effect.ignore) ?? Effect.void),
+      Effect.tapError(() => moveData(ids.ownerId, ownerId).pipe(Effect.ignore)),
     );
   });
 
