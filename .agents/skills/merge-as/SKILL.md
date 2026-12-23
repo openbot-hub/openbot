@@ -179,11 +179,11 @@ account to its commands.
    `gh pr create`, because this push sets no upstream branch.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Before a merge that the user asked for, do Step 4 when the pull request has no
-   approval from `<account>`. A later push does not remove an approval, but read
-   the new changes: when they touch a protected area of Step 4, stop, unless a
-   person approved this head SHA. When Step 4 skips the approval, continue with
-   the merge.
+5. Before a merge that the user asked for, read the changes on the head SHA. When
+   they touch a protected area of Step 4, stop, unless a person approved this
+   head SHA. If not, do Step 4 when the pull request has no approval from
+   `<account>`: a later push does not remove an approval. When Step 4 skips the
+   approval, continue with the merge.
 6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Then remove the account as "Remove the account" says.
