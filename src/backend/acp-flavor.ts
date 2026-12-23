@@ -100,6 +100,7 @@ export interface AcpFlavor {
   clientInfo?: { name: string; title: string; version: string };
   sessionNotFound?(error: RequestError, sessionId: string): boolean | null;
   authRequiredSignsOut?: boolean;
+  sessionSignInRefusal?(argv: readonly string[], pid: number, since: number): "ended" | "unreachable" | null;
   turnFailure?(
     error: unknown,
     detail: string,

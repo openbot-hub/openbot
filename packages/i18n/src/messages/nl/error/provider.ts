@@ -620,6 +620,8 @@ export const messages = {
     "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Klik in het eerste Antigravity-tabblad in je browser op “Verify” en rond de stappen van Google af. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInAccountRefused":
     "Google laat dit Google-account Gemini niet gebruiken. Het eerste Antigravity-tabblad in je browser toont de reden. Los het probleem op die pagina op of gebruik een ander Google-account. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini kon Google niet bereiken om de aanmelding te controleren. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de VPN of proxy als die er een gebruikt. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google heeft het inloggen geaccepteerd, maar daarna kon Gemini Google niet bereiken. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de proxy als die er een gebruikt. Probeer het daarna opnieuw.",
   "error.provider.geminiSignInSetupFailed":

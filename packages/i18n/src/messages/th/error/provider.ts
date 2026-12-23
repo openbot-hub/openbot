@@ -561,6 +561,8 @@ export const messages = {
     "Google ต้องยืนยันบัญชี Google นี้ก่อนที่ Gemini จะใช้งานได้ ในแท็บ Antigravity แท็บแรกในเบราว์เซอร์ ให้คลิก “Verify” และทำตามขั้นตอนของ Google ให้เสร็จ แล้วลองอีกครั้ง",
   "error.provider.geminiSignInAccountRefused":
     "Google ไม่อนุญาตให้บัญชี Google นี้ใช้ Gemini แท็บ Antigravity แท็บแรกในเบราว์เซอร์จะแสดงเหตุผล แก้ไขปัญหาในหน้านั้น หรือใช้บัญชี Google อื่น แล้วลองอีกครั้ง",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini เชื่อมต่อ Google เพื่อตรวจสอบการลงชื่อเข้าใช้ไม่ได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot และ VPN หรือพร็อกซีหากใช้งานอยู่ แล้วลองอีกครั้ง",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google ยอมรับการลงชื่อเข้าใช้แล้ว แต่หลังจากนั้น Gemini เชื่อมต่อ Google ไม่ได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot และพร็อกซีหากใช้งานอยู่ แล้วลองอีกครั้ง",
   "error.provider.geminiSignInSetupFailed": "Google ยอมรับการลงชื่อเข้าใช้แล้ว แต่ตั้งค่า Gemini สำหรับบัญชีนี้ไม่ได้ ลองอีกครั้งในภายหลัง",

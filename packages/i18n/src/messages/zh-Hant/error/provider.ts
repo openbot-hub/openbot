@@ -557,6 +557,8 @@ export const messages = {
     "Gemini 使用該 Google 帳號前，Google 需要驗證該帳號。在瀏覽器的第一個 Antigravity 分頁中點選「Verify」，並完成 Google 的步驟。然後重試。",
   "error.provider.geminiSignInAccountRefused":
     "Google 不允許該 Google 帳號使用 Gemini。瀏覽器中的第一個 Antigravity 分頁會顯示原因。在該頁面上解決問題，或使用其他 Google 帳號。然後重試。",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini 無法連線到 Google 來檢查登入狀態。請檢查執行 OpenBot 的電腦的網路連線；如果使用 VPN 或代理，也請檢查 VPN 或代理。然後重試。",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google 已接受登入，但之後 Gemini 無法連線到 Google。請檢查執行 OpenBot 的電腦的網路連線；如果使用代理，也請檢查代理。然後重試。",
   "error.provider.geminiSignInSetupFailed": "Google 已接受登入，但無法為該帳號設定 Gemini。請稍後重試。",

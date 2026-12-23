@@ -589,6 +589,8 @@ export const messages = {
     "يجب أن تتحقق Google من حساب Google هذا قبل أن يتمكن Gemini من استخدامه. في أول علامة تبويب لـ Antigravity في متصفحك، انقر على «Verify» وأكمل خطوات Google. ثم حاول مرة أخرى.",
   "error.provider.geminiSignInAccountRefused":
     "لا تسمح Google لحساب Google هذا باستخدام Gemini. تعرض أول علامة تبويب لـ Antigravity في متصفحك السبب. أصلح المشكلة في تلك الصفحة، أو استخدم حساب Google آخر. ثم حاول مرة أخرى.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "تعذّر على Gemini الوصول إلى Google للتحقق من تسجيل الدخول. تحقّق من اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot، ومن VPN أو الوكيل إن كان يستخدم أحدهما. ثم حاول مرة أخرى.",
   "error.provider.geminiSignInGoogleUnreachable":
     "قبلت Google تسجيل الدخول، لكن تعذّر على Gemini الوصول إلى Google بعد ذلك. تحقّق من اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot، ومن الوكيل إن كان يستخدم وكيلًا. ثم حاول مرة أخرى.",
   "error.provider.geminiSignInSetupFailed":

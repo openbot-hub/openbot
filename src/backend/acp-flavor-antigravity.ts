@@ -320,13 +320,13 @@ export function antigravitySignInRefusal(argv: readonly string[]): () => Promise
   };
 }
 
-function* antigravityRecentLogs(argv: readonly string[], since: number): Generator<string> {
+function* antigravityRecentLogs(argv: readonly string[], since: number, suffix = ".log"): Generator<string> {
   const folder = antigravityLogFolder(argv);
   if (!folder) return;
   let logs: { file: string; size: number; mtimeMs: number }[];
   try {
     logs = readdirSync(folder)
-      .filter((name) => name.endsWith(".log"))
+      .filter((name) => name.endsWith(suffix))
       .flatMap((name) => {
         const file = join(folder, name);
         try {
@@ -345,6 +345,17 @@ function* antigravityRecentLogs(argv: readonly string[], since: number): Generat
       yield logTail(file, size);
     } catch {}
   }
+}
+
+const GEMINI_TOKEN_REFRESH_FAILED =
+  /\btoken refresh failed(?: due to (?<unreachable>network error)\b|: [^\n]*(?<ended>\binvalid_grant\b))/gu;
+
+function antigravitySessionSignInRefusal(argv: readonly string[], pid: number, since: number) {
+  for (const log of antigravityRecentLogs(argv, since, `-${pid}.log`)) {
+    const failure = [...log.matchAll(GEMINI_TOKEN_REFRESH_FAILED)].at(-1)?.groups;
+    if (failure) return failure.ended ? "ended" : "unreachable";
+  }
+  return null;
 }
 
 function antigravityLastPromptLog(
@@ -541,6 +552,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   },
   turnFailure: (error, detail, _redact, log) => geminiRequestFailure(error, detail, log),
   authRequiredSignsOut: true,
+  sessionSignInRefusal: antigravitySessionSignInRefusal,
   failureCause: (error) => (error === "refusal" ? "usage_limit" : null),
   sdkHarness: {
     failedSession: (stderrLine) => GEMINI_SDK_FAILURE.exec(stderrLine)?.[1],

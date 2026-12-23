@@ -52,6 +52,7 @@ export class AcpConnection {
   #connection: ClientSideConnection | null = null;
   #ended: Deferred.Deferred<ProcessEnd> | null = null;
   #stopping = false;
+  #startedAt = 0;
   #lastOutputAt = 0;
   #lastStdoutAt = 0;
   readonly #stoppedProcesses = new WeakSet<StreamedProcess>();
@@ -59,6 +60,12 @@ export class AcpConnection {
   constructor(private readonly options: AcpConnectionOptions) {}
   get running(): boolean {
     return this.#process !== null && this.#process.exitCode === null && !this.#stopping;
+  }
+  get pid(): number | null {
+    return this.#process?.pid ?? null;
+  }
+  get startedAt(): number {
+    return this.#startedAt;
   }
   get ended(): Deferred.Deferred<ProcessEnd> | null {
     return this.#ended;
@@ -83,6 +90,7 @@ export class AcpConnection {
     const target = this.options.confine ? this.options.confine(direct) : direct;
     const privateTemp = this.options.privateTemp;
     const launchProcess = this.options.launchProcess;
+    const spawnedAt = Date.now();
     const child = spawnWithProviderTemp(
       privateTemp && { ...privateTemp, provider: this.options.label() },
       (tempEnv): StreamedProcess => {
@@ -113,6 +121,7 @@ export class AcpConnection {
       },
     );
     this.#process = child;
+    this.#startedAt = spawnedAt;
     this.#lastOutputAt = Date.now();
     const wrote = () => {
       this.#lastOutputAt = Date.now();

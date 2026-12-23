@@ -591,6 +591,8 @@ export const messages = {
     'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. בכרטיסייה הראשונה של Antigravity בדפדפן יש ללחוץ על "Verify" ולהשלים את השלבים של Google, ואז לנסות שוב.',
   "error.provider.geminiSignInAccountRefused":
     "חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. הכרטיסייה הראשונה של Antigravity בדפדפן מציגה את הסיבה. יש לתקן את הבעיה בדף הזה, או להשתמש בחשבון Google אחר, ואז לנסות שוב.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini לא הצליח להגיע אל Google כדי לבדוק את ההתחברות. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת ה-VPN או שרת ה-Proxy אם הוא משתמש בהם, ואז נסו שוב.",
   "error.provider.geminiSignInGoogleUnreachable":
     "חברת Google אישרה את ההתחברות, אבל לאחר מכן Gemini לא הצליח להגיע אל Google. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת שרת ה-Proxy אם הוא משתמש בו, ואז נסו שוב.",
   "error.provider.geminiSignInSetupFailed":

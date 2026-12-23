@@ -617,6 +617,8 @@ export const messages = {
     "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 브라우저의 첫 번째 Antigravity 탭에서 ‘Verify’를 클릭하고 Google 단계를 완료하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInAccountRefused":
     "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 브라우저의 첫 번째 Antigravity 탭에 이유가 표시돼요. 그 페이지에서 문제를 해결하거나 다른 Google 계정을 사용하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini가 Google에 연결하지 못해 로그인을 확인할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, VPN이나 프록시를 사용한다면 그것도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google에서 로그인을 승인했지만, 그 후 Gemini가 Google에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, 프록시를 사용한다면 프록시도 확인하세요. 그런 다음 다시 시도하세요.",
   "error.provider.geminiSignInSetupFailed":

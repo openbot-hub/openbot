@@ -607,6 +607,8 @@ export const messages = defineMessages("error.provider", {
     "Google must verify this Google account before Gemini can use it. In the first Antigravity tab in your browser, click Verify and finish the Google steps. Then try again.",
   "error.provider.geminiSignInAccountRefused":
     "Google does not let this Google account use Gemini. The first Antigravity tab in your browser shows the reason. Fix the problem on that page, or use a different Google account. Then try again.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini could not reach Google to check the sign-in. Check the network connection of the computer that runs OpenBot, and its VPN or proxy if it uses one. Then try again.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google accepted the sign-in, but Gemini could not reach Google after that. Check the network connection of the computer that runs OpenBot, and its proxy if it uses one. Then try again.",
   "error.provider.geminiSignInSetupFailed":

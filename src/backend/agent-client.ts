@@ -203,6 +203,8 @@ export class ProviderStoppedError extends Error {
   }
 }
 
+export class ProviderSignInUnreachableError extends ProviderStoppedError {}
+
 export class ProviderExitedBeforeStartError extends ProviderStoppedError {
   constructor(
     providerName: string,

@@ -626,6 +626,8 @@ export const messages = {
     "Google debe verificar esta cuenta de Google antes de que Gemini pueda usarla. En la primera pestaña de Antigravity de tu navegador, haz clic en «Verify» y completa los pasos de Google. Después, vuelve a intentarlo.",
   "error.provider.geminiSignInAccountRefused":
     "Google no permite que esta cuenta de Google use Gemini. La primera pestaña de Antigravity de tu navegador muestra el motivo. Soluciona el problema en esa página o usa otra cuenta de Google. Después, vuelve a intentarlo.",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini no pudo conectarse con Google para comprobar el inicio de sesión. Revisa la conexión de red del equipo que ejecuta OpenBot y su VPN o proxy, si usa uno. Después, vuelve a intentarlo.",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google aceptó el inicio de sesión, pero después Gemini no pudo conectarse con Google. Revisa la conexión de red del equipo que ejecuta OpenBot y su proxy, si usa uno. Después, vuelve a intentarlo.",
   "error.provider.geminiSignInSetupFailed":

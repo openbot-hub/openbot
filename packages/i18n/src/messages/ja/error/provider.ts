@@ -635,6 +635,8 @@ export const messages = {
     "Gemini がこの Google アカウントを使うには、Google でアカウントの確認が必要です。ブラウザーの最初の Antigravity タブで「Verify」をクリックし、Google の手順を完了してください。その後、もう一度お試しください。",
   "error.provider.geminiSignInAccountRefused":
     "Google は、この Google アカウントでの Gemini の利用を許可していません。ブラウザーの最初の Antigravity タブに理由が表示されています。そのページで問題を解決するか、別の Google アカウントを使ってください。その後、もう一度お試しください。",
+  "error.provider.geminiSignInCheckUnreachable":
+    "Gemini が Google に接続できず、サインインを確認できませんでした。OpenBot を実行しているコンピューターのネットワーク接続と、VPN やプロキシを使っている場合はその設定を確認してから、もう一度お試しください。",
   "error.provider.geminiSignInGoogleUnreachable":
     "Google はサインインを受け付けましたが、その後 Gemini が Google に接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続と、プロキシを使っている場合はその設定を確認してから、もう一度お試しください。",
   "error.provider.geminiSignInSetupFailed":

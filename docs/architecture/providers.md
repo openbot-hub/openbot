@@ -1561,6 +1561,22 @@ discovery (`session/new`), not the auth methods advertised by `initialize`. A se
 refreshes the token when its session opens. When Google refuses it, 1.5.4 answers `session/new` with
 ACP's `authRequired` error and opens no browser; the flavor's `authRequiredSignsOut` then reports the
 sign-out. Runtime installation alone does not confirm authentication.
+A session process that already runs keeps its access token, so it still answers while each new process
+refuses. A process that refused never recovers. OpenBot closes an idle session after 5 minutes, so a
+routine run and also a chat message can need a new process. When a new process refuses, OpenBot reads
+the log of that process (`sessionSignInRefusal`, by its process ID) before it asks the main connection
+(#30384):
+
+- `token refresh failed: … "invalid_grant"`: Google ended the saved sign-in. Gemini reports the sign-out,
+  also when the main connection still accepts it. Chat messages and routine runs wait for the sign-in.
+- `token refresh failed due to network error`: Gemini stays signed in
+  (`ProviderSignInUnreachableError`). The message tries again after 15, 30 and 60 s. A routine run then
+  also waits 5, 15 and 30 minutes, with the same quick tries after each wait. The last failure shows
+  `error.provider.geminiSignInCheckUnreachable`.
+- No such line: the main connection decides. When it accepts the sign-in, only the refused process closes.
+
+CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
+`scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases.
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other
