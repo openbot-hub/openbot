@@ -271,6 +271,7 @@ import type {
   BrowserElementNotesChange,
   BrowserHttpSignInInput,
   BrowserLiveViewEvent,
+  BrowserLiveViewFilesInput,
   BrowserLocalSignInFinish,
   BrowserLocalSignInInput,
   BrowserLocalSignInResult,
@@ -2293,6 +2294,7 @@ export const IPC_ENDPOINTS = {
     answerHttpSignIn: request<BrowserHttpSignInInput, void>()("browser:http-sign-in-answer"),
     changeElementNotes: request<BrowserElementNotesChange, void>()("browser:element-notes-change"),
     takeElementNotes: request<string, BrowserElementNote[]>()("browser:element-notes-take"),
+    sendLiveViewFiles: request<BrowserLiveViewFilesInput, void>()("browser:send-live-view-files"),
   },
   browserInput: {
     sendLiveViewInput: untypedRequest("browser:send-live-view-input"),

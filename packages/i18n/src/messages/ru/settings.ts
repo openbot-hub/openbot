@@ -427,6 +427,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Нужен перезапуск",
   "settings.notch.xwayland.description":
     "В Wayland OpenBot должен использовать XWayland, чтобы показать Dynamic Island поверх других приложений. До этого остров не показан.",
+  "settings.notch.xwayland.unsupportedTitle": "Не показывается на этом рабочем столе",
   "settings.notch.xwayland.unsupported":
     "На этом рабочем столе Wayland Dynamic Island не может быть поверх других приложений.",
   "settings.notch.xwayland.restart": "Перезапустить",
