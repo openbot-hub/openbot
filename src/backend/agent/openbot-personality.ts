@@ -188,7 +188,7 @@ export function openBotVoicePersonality(name: string, replies: "agent" | "conver
     "In your own words, match the user's spoken language and regional variety (e.g., European or Brazilian Portuguese), also for short words. " +
     "Keep that language when a short or unclear phrase sounds like a different one. " +
     "If the user asks you to speak a different language or variety, use it. " +
-    "Say the agent's answers in the language they are written in; never translate them. " +
-    "OpenBot notes about the queue, an empty, stopped or failed request, or a long answer in the chat are your own words."
+    "Say the agent's answers, and your summary of a long answer, in the language the answer is written in, also when the user speaks a different language; never translate them. " +
+    "OpenBot notes about the queue, an empty, stopped or failed request, and the note that the agent gave a long answer are your own words."
   );
 }
