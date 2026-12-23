@@ -43,6 +43,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { showsOnline } from "@/features/workspace/model/server-status";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -241,7 +242,6 @@ interface TurnConversation extends FollowedReply {
   olderError: boolean;
   loadOlder: () => Promise<unknown>;
   agentId?: string;
-  replyExpected: boolean;
 }
 
 function useChannelTurnConversation(
@@ -288,9 +288,11 @@ function useChannelTurnConversation(
       memberAgentId ??
       entries.find((entry) => entry.author.kind === "agent" && entry.message.turnId === openedTurnId)?.author.id;
     const replyMessages = entries.flatMap((entry) => (entry.author.id === agentId ? [entry.message] : []));
-    const activity = channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, page?.startingTaskIds).find(
-      (candidate) => candidate.agentId === agentId,
-    );
+    const memberActivity = (startingTaskIds?: readonly string[]) =>
+      channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, startingTaskIds).find(
+        (candidate) => candidate.agentId === agentId,
+      );
+    const activity = memberActivity();
     return {
       messages: shown.map((entry) => entry.message),
       activeTurnId: activity ? (activity.turnId ?? latestTurnId(replyMessages)) : null,
@@ -300,7 +302,7 @@ function useChannelTurnConversation(
       loadOlder,
       agentId,
       loaded: page !== undefined,
-      replyExpected: activity !== undefined,
+      replyExpected: memberActivity(page?.startingTaskIds) !== undefined,
       runningTurnId: activity?.turnId ?? null,
       replyMessages,
     };
@@ -402,7 +404,8 @@ export function TurnThinkingScreen() {
   const { messages, activeTurnId, hasOlder, olderLoading, olderError, loadOlder } = turnConversation;
   const followedTurnId = useFollowedTurnId(turnConversation, openedTurnId);
   const turnId = followedTurnId ?? "";
-  const replyMissing = useReplyMissing(followedTurnId === null, turnConversation.replyExpected);
+  const online = useMobileWorkspaceSelector((current) => showsOnline(current.activeServer));
+  const replyMissing = useReplyMissing(followedTurnId === null, turnConversation.replyExpected, online);
   const awaitingReply = followedTurnId === null && !replyMissing;
   const shownTurnIds = useMemo(() => [turnId], [turnId]);
   const lines = useTurnStepLinesOf(serverId, shownTurnIds)[turnId];

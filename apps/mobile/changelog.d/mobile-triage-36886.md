@@ -1,4 +1,4 @@
 ### Fixed
 
-- A tap on the "Thinking" line of a chat now always opens the steps. Before, a tap did nothing until
-  the reply started, and on Android a small upward movement of the finger could cancel it.
+- A tap on the "Thinking" line of a chat now also opens the steps before the reply starts. Before,
+  the tap did nothing. On Android, a small upward movement of the finger no longer cancels the tap.
