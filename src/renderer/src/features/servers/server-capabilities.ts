@@ -85,6 +85,8 @@ export function serverSupportsCapability(
       capability === "ui-block-preview-edit-v1" ||
       capability === "vault-v2" ||
       capability === "vault-v3" ||
+      capability === "vault-v4" ||
+      capability === "vault-v5" ||
       capability === "near-wallet-v1" ||
       capability === "browser-secret-vault-v1" ||
       capability === "vault-member-save-v1" ||
@@ -130,6 +132,7 @@ export function serverSupportsCapability(
       capability === "host-restart-v1" ||
       capability === "host-appearance-v1" ||
       capability === "agent-memory-limit-v1" ||
+      capability === "retention-v1" ||
       capability === "memory-review-v1" ||
       capability === "skill-learning-v1" ||
       capability === "browsing-memory-v1" ||

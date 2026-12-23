@@ -51,6 +51,10 @@ export const messages = {
   "error.team.agentNotFound": "Agent niet gevonden.",
   "error.team.routeNotFound": "Route niet gevonden.",
   "error.team.requestFailed": "Verzoek mislukt.",
+  "error.team.browserPageNotOpened":
+    "De browser op de server kon deze pagina niet openen. Controleer of het adres werkt op de server.",
+  "error.team.browserProfileProxyFailed":
+    "De pagina is niet geopend, omdat de proxy van dit browserprofiel niet antwoordt of de aanmelding heeft geweigerd. Een eigenaar of beheerder kan de proxy controleren.",
   "error.team.tooManySignInAttempts": "Te veel inlogpogingen. Probeer het later opnieuw.",
   "error.team.newAddressSignInLimit":
     "Dit e-mailadres heeft nog geen OpenBot-account en krijgt daarom maar een paar inlogcodes. Probeer het later opnieuw.",
@@ -157,6 +161,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Deze verbinding ondersteunt geen servers op deze computer.",
   "error.team.routineResultsUnsupported": "Deze verbinding ondersteunt geen bestemmingen voor routines.",
   "error.team.agentMemoryLimitUnsupported": "Deze verbinding ondersteunt de geheugenlimiet van agents niet.",
+  "error.team.retentionUnsupported": "Deze verbinding ondersteunt de instellingen voor het bewaren van gegevens niet.",
   "error.team.agentMemoryArchiveUnsupported": "Deze server kan geen herinneringen archiveren. Werk de server bij.",
   "error.team.agentFoldersUnsupported": "Deze verbinding ondersteunt de mappen van agents niet.",
   "error.team.channelFoldersUnsupported": "Deze verbinding ondersteunt de mappen van kanalen niet.",

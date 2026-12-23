@@ -368,7 +368,7 @@ function channelSession(channelId: string): string | null {
   return thread ? (store.database.activeProviderSession(thread.threadId, "claude")?.externalSessionId ?? null) : null;
 }
 
-async function createLostChannel(leadId: string) {
+async function createLostChannel(leadId: string, retryRule: "wait" | "backup" = "wait") {
   const channelId = randomUUID();
   await runCauseEffect(
     agents.channels.command(
@@ -390,6 +390,10 @@ async function createLostChannel(leadId: string) {
   const first = await askInChannel(channelId, leadId, "First channel request.");
   if (first.state !== "completed") throw new Error(`The first channel task ended as ${first.state}: ${first.error}`);
   const session = await waitFor("the channel session", () => channelSession(channelId));
+  if (retryRule === "backup")
+    await runCauseEffect(
+      agents.channels.command({ type: "set-retry", operationId: randomUUID(), channelId, rule: retryRule }, PERSON),
+    );
   return { channelId, session };
 }
 
@@ -418,10 +422,11 @@ try {
   const inTurn = await createLostAgent("Refused in turn");
   const channelLead = await createLostAgent("Refused in channel");
   const lostChannel = await createLostChannel(channelLead);
+  const lostRetryChannel = await createLostChannel(channelLead, "backup");
   const lostAtStart = activeSession(atStart);
   const lostInTurn = activeSession(inTurn);
   if (!lostAtStart || !lostInTurn) throw new Error("An agent has no Claude session.");
-  await writeFile(missingList, `${lostAtStart}\n${lostInTurn}\n${lostChannel.session}\n`);
+  await writeFile(missingList, `${lostAtStart}\n${lostInTurn}\n${lostChannel.session}\n${lostRetryChannel.session}\n`);
   await runCauseEffect(agents.stop());
   agents = startService();
   await runCauseEffect(agents.initialize());
@@ -429,6 +434,16 @@ try {
   await checkRecovery("1. refusal while the turn starts", atStart, lostAtStart);
   await checkRecovery("2. refusal in the running turn", inTurn, lostInTurn);
   await checkChannelRecovery("3. refusal in a channel turn", lostChannel.channelId, channelLead, lostChannel.session);
+  await checkChannelRecovery(
+    "4. refusal in a channel that retries by itself",
+    lostRetryChannel.channelId,
+    channelLead,
+    lostRetryChannel.session,
+  );
+  check(
+    "4. refusal in a channel that retries by itself: the retry rule keeps all its retries",
+    agents.channels.store.tasks(lostRetryChannel.channelId).every((task) => !task.retry && task.revision === 0),
+  );
 
   report.passed = checks.every((entry) => entry.passed);
 } catch (error) {

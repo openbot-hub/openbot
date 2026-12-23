@@ -136,7 +136,9 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
                     <div class="agent-routine-run-row">
                       <span class="agent-routine-run-text">
                         <span>{formatRoutineRunTime(skipped().at, text, skipped().missed.until)}</span>
-                        <span class="agent-routine-run-note">{skippedNote(skipped(), text)}</span>
+                        <span class="agent-routine-run-note agent-routine-skip-note">
+                          {skippedNote(skipped(), text)}
+                        </span>
                       </span>
                       <span class="agent-routine-run-icon agent-routine-run-icon-ignored" aria-hidden="true">
                         <Minus />
@@ -178,10 +180,12 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
   };
   const late = () => lateStart(props.run);
   const failure = () => (props.run.status === "failed" && props.run.error ? text.sourceText(props.run.error) : null);
+  const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();
+  const nothingNewId = createUniqueId();
   const content = (
     <>
-      <Show when={late() || failure()} fallback={<span>{label()}</span>}>
+      <Show when={late() || failure() || nothingNew()} fallback={<span>{label()}</span>}>
         <span class="agent-routine-run-text">
           <span>{label()}</span>
           <Show when={late()}>
@@ -197,6 +201,11 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
                 {reason()}
               </span>
             )}
+          </Show>
+          <Show when={nothingNew()}>
+            <span id={nothingNewId} class="agent-routine-run-note">
+              {t("routine.history.nothingNew")}
+            </span>
           </Show>
         </span>
       </Show>
@@ -214,7 +223,7 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
           type="button"
           class="agent-routine-run-row agent-routine-run-link"
           aria-label={t("routine.history.openRun", { run: label() })}
-          aria-describedby={failure() ? reasonId : undefined}
+          aria-describedby={failure() ? reasonId : nothingNew() ? nothingNewId : undefined}
           data-cuelume-tap="navigate"
           onClick={() => props.onOpenRun?.(messageId())}
         >
@@ -304,7 +313,7 @@ function ignoredNote(item: EventActivity, text: Pick<TextValue, "t">): string {
 
 function RoutineRunStatus(props: { status: RoutineRunFields["status"] }) {
   const { t } = useText();
-  const label = () => t(RUN_STATUS_LABEL[props.status]);
+  const label = () => t(ROUTINE_RUN_STATUS_LABEL[props.status]);
   return (
     <span
       class={`agent-routine-run-icon agent-routine-run-icon-${props.status}`}
@@ -365,7 +374,7 @@ const IGNORED_REASON_LABELS = {
   inactive: "routine.history.ignored.inactive",
 } as const satisfies Record<NonNullable<EventActivity["reason"]>, AppTextKey>;
 
-const RUN_STATUS_LABEL = {
+export const ROUTINE_RUN_STATUS_LABEL = {
   queued: "routine.runStatus.queued",
   running: "routine.runStatus.running",
   "needs-attention": "routine.runStatus.needsAttention",
