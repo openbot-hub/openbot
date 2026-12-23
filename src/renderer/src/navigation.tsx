@@ -272,7 +272,15 @@ const Navigation = createSimpleContext({
         else if (event.button === 4) goForward();
       };
       window.addEventListener("mouseup", onMouseUp);
-      return () => window.removeEventListener("mouseup", onMouseUp);
+      const stopSwipes = appPort().onNavigationSwipe((direction) => {
+        if (insideOverlay(document.activeElement)) return;
+        if (direction === "back") goBack();
+        else goForward();
+      });
+      return () => {
+        window.removeEventListener("mouseup", onMouseUp);
+        stopSwipes();
+      };
     });
 
     return {

@@ -2803,6 +2803,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       )
     );
   };
+  const agentMissing = (id: string) =>
+    kindOf(id) === "agent" && !props.catalogs.agents.some((agent) => agent.id === board.field(id, "agentId"));
   const runNode = (id: string) => {
     if (board.creditsShort(id) || waitsForEarlier(id)) return;
     if (kindOf(id) === "trigger") props.onRun({ fromNodeId: id });
@@ -4092,7 +4094,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                   <>
                     <Show when={runnable(id())}>
                       <ContextMenu.Item
-                        disabled={board.creditsShort(id()) || waitsForEarlier(id())}
+                        disabled={board.creditsShort(id()) || waitsForEarlier(id()) || agentMissing(id())}
                         onSelect={() => board.runStep(id())}
                       >
                         <Play aria-hidden="true" />

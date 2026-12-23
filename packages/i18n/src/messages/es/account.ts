@@ -60,6 +60,9 @@ export const messages = {
   "account.update.downloadLabel": "Descargar actualización. Nueva actualización disponible.",
   "account.update.available": "Nueva actualización disponible",
   "account.update.ready": "Actualización lista",
+  "account.update.waiting": "Instalación en cola",
+  "account.update.details": "Detalles",
+  "account.update.detailsLabel": "Detalles. La actualización espera hasta que los agentes estén inactivos.",
   "account.update.notInstalled": "Error al instalar",
   "account.update.progress": "Progreso de descarga de la actualización",
   "account.login.connectingTitle": "Conectando con OpenBot",
@@ -71,6 +74,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot no puede acceder al servicio de cuentas en este momento.",
   "account.login.signInDescription":
     "Usa tu correo para iniciar sesión o crear una cuenta. Te enviaremos un código de un solo uso.",
+  "account.login.emailStepDescription": "Usa tu correo para iniciar sesión o crear una cuenta.",
   "account.login.keyringChangedDescription":
     "El llavero del sistema perdió tu último inicio de sesión. OpenBot ahora guarda los inicios de sesión en su propio archivo en este equipo. Inicia sesión una vez más.",
   "account.login.codeAccepted": "Tu código se ha aceptado.",
@@ -107,7 +111,6 @@ export const messages = {
   "account.login.resendFailed": "Se produjo un error al enviar un nuevo código. Vuelve a intentarlo.",
   "account.login.stillUnreachable": "OpenBot sigue sin poder acceder al servicio de cuentas.",
   "account.login.resetFailed": "OpenBot no pudo reiniciar el inicio de sesión. Vuelve a intentarlo.",
-  "account.login.codeHint": "Introduce los 8 caracteres para continuar.",
   "account.login.verified": "Verificado. Abriendo OpenBot…",
   "account.login.developmentCode": "Código de desarrollo: {code}",
   "account.login.sendNewCode": "Enviar un código nuevo",

@@ -176,6 +176,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (dropped.length === 0) return;
     for (const taskId of dropped) {
       hidden.delete(taskId);
+      newestMessages.delete(taskId);
       readRequests.set(taskId, (readRequests.get(taskId) ?? 0) + 1);
     }
     setState((current) => {
@@ -250,6 +251,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           delete current.conversations[taskId];
           delete current.history[taskId];
           hidden.delete(taskId);
+          newestMessages.delete(taskId);
         }
       }
     });
@@ -916,13 +918,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
       () => port().deleteTask({ agentId, taskId }, serverId),
       "conversation.threads.error.delete",
     );
-    if (done === null || !scopeIsCurrent()) return false;
+    if (done === null) return false;
+    if (!scopeIsCurrent()) return true;
     setState((current) => {
       delete current.conversations[taskId];
       delete current.history[taskId];
     });
     updateArchivedPage(agentId, taskId, (tasks) => tasks.filter((task) => task.id !== taskId));
     hidden.delete(taskId);
+    newestMessages.delete(taskId);
     return true;
   }
 

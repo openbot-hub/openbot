@@ -45,6 +45,7 @@ export const messages = defineMessages("server", {
   "server.mcp.copyConfig": "Copy stdio configuration",
   "server.mcp.keyHint": "Copy the key now. Use it as the bearer token for this URL. You cannot see it again.",
   "server.mcp.remoteKey": "Use the public HTTPS address for this key",
+  "server.mcp.relayHint": "Requests and replies pass through OpenBot. OpenBot does not store them.",
   "server.mcp.config": "App configuration",
   "server.mcp.link": "One-time invitation",
   "server.mcp.private": "Copy this now. Keep it private and share it only with the intended recipient.",
@@ -92,6 +93,7 @@ export const messages = defineMessages("server", {
   "server.connection.panelsFailed": "Some workspace panels could not load. Try again.",
   "server.connection.retry": "Retry",
   "server.connection.manage": "Open settings",
+  "server.connection.switchAccount": "Switch account",
   "server.connection.restored": "Connection to {name} restored",
   "server.connection.details": "Details",
 
@@ -636,14 +638,24 @@ export const messages = defineMessages("server", {
   "server.settings.hostKeyChanged": "Last change",
   "server.settings.hostKeyChangedDescription": "{date}. The previous key and the new key both signed this change.",
   "server.settings.hostKeyOwnerOnly": "Only the owner can change the server key.",
+  "server.settings.newServerTitle": "Make this a new server",
+  "server.settings.newServerDescription":
+    "Use this when this computer was copied from another computer, for example with Migration Assistant, and the two computers do not see each other’s server.",
+  "server.settings.newServerAction": "Make new server",
+  "server.settings.newServerConfirmTitle": "Make this computer a new server?",
+  "server.settings.newServerConfirmDescription":
+    "This computer gets a new server identity. Its agents, chats and files stay here. The old server stays on the other computer with its members, invitations, credits, published sites, webhook links, links to other servers, and Slack, Discord and Telegram connections. On the new server, invite people, publish sites and connect servers and chat apps again.",
+  "server.settings.newServerDone": "This computer is now a new server",
   "server.settings.removeTitle": "Remove server",
   "server.settings.removeDescription":
     "Remove this server from the account service for all members. Use this when its computer is no longer available.",
   "server.settings.removeConfirmTitle": "Remove {name}?",
   "server.settings.removeConfirmDescription":
-    "This removes the server from the account service for all members and ends remote access. Files and chats on its computer stay intact. To use it again, register it from that computer.",
+    "This removes the server from your account on all your devices and for all members, and ends remote access. Files and chats on its computer stay intact. To use it again, turn on Publish this server in Server settings > Members in the OpenBot app on that computer. If that computer has no OpenBot window, run openbot mobile-connect there. Other members need a new invitation.",
   "server.settings.removing": "Removing…",
   "server.settings.removedTitle": "Removed {name}",
+  "server.settings.removedDescription":
+    "To use it again, turn on Publish this server in Server settings > Members in the OpenBot app on its computer. If that computer has no OpenBot window, run openbot mobile-connect there.",
   "server.settings.leaveTitle": "Leave server",
   "server.settings.leaveDescription":
     "Remove this server from your server list. The server and its other members stay.",

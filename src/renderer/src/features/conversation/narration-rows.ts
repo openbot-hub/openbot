@@ -113,7 +113,7 @@ export function narrationRows(
   return rows;
 }
 
-function sameRow(left: AgentMessage, right: AgentMessage | undefined): boolean {
+export function sameRow(left: AgentMessage, right: AgentMessage | undefined): boolean {
   return (
     right !== undefined &&
     left.id === right.id &&
@@ -166,8 +166,11 @@ function freshNarrationRows(
   return rows;
 }
 
+const questionContextNote: NarrationItemFilter = (item, provider, _lifted, asidesWithLaterNote) =>
+  isNarrationItemId(item.id, provider) || asidesWithLaterNote.has(item.id);
+
 export function questionContextRows(thinking: AgentMessage, provider: AgentProviderRef | undefined): AgentMessage[] {
-  return narrationRows(thinking, provider, (item, itemProvider) => isNarrationItemId(item.id, itemProvider));
+  return narrationRows(thinking, provider, questionContextNote);
 }
 
 function threadRows(

@@ -207,7 +207,11 @@ export type ChannelTaskWait =
       folderName?: string;
       holderAgentId?: string;
     }
-  | { taskId: string; agentId: string; reason: "agent-working" };
+  | { taskId: string; agentId: string; reason: "agent-working" }
+  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold };
+
+export const CHANNEL_QUEUE_HOLDS = ["task-limit", "agent-restarting", "server-busy", "agent-busy", "one-turn"] as const;
+export type ChannelQueueHold = (typeof CHANNEL_QUEUE_HOLDS)[number];
 
 export interface ChannelPage {
   channel: Channel;
@@ -274,10 +278,23 @@ export function normalizeChannelDraft(value: unknown): DynamicRecord | undefined
 }
 
 function normalizeSavedChannel(value: unknown): DynamicRecord | undefined {
-  const channel = readableLead(readableBrowser(normalizeChannelDraft(value)));
+  const channel = readableText(readableLead(readableBrowser(normalizeChannelDraft(value))));
   if (!channel || channel.icon === undefined || channel.icon === null || isChannelIcon(channel.icon)) return channel;
   const { icon: _unreadable, ...rest } = channel;
   return rest;
+}
+
+function readableText(channel: DynamicRecord | undefined): DynamicRecord | undefined {
+  if (!channel || !isString(channel.name) || !isString(channel.title)) return channel;
+  const name = withinUnits(channel.name, INPUT_LIMITS.agentName);
+  const title = withinUnits(channel.title, INPUT_LIMITS.agentTitle);
+  return name === channel.name && title === channel.title ? channel : { ...channel, name, title };
+}
+
+function withinUnits(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  const last = value.charCodeAt(limit - 1);
+  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit);
 }
 
 function readableLead(channel: DynamicRecord | undefined): DynamicRecord | undefined {
@@ -561,6 +578,7 @@ export function decodeChannelPage(value: unknown): ChannelPage {
 function isChannelTaskWait(value: unknown): value is ChannelTaskWait {
   if (!isDynamicRecord(value) || !isIdentifier(value.taskId) || !isIdentifier(value.agentId)) return false;
   if (value.reason === "agent-working") return true;
+  if (value.reason === "queue-held") return value.hold === undefined || isOneOf(CHANNEL_QUEUE_HOLDS, value.hold);
   if (value.reason === "channel-full")
     return (
       value.workingAgentIds === undefined ||
