@@ -712,6 +712,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Kayıtlı sağlayıcı hesapları okunamıyor. Bunları değiştirmeden önce OpenBot'u güncelleyin.",
   "error.provider.accountSignedOut": "Bu {provider} hesabının oturumu kapalı. Tekrar oturum açın.",
+  "error.provider.poolSignedOut": "{provider} Hesap 1 oturumu kapalı. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} hesabı "{account}" için oturum kapalı. {reason}',
+  "error.provider.poolLeftOut":
+    "Diğer tüm hesaplar havuz dışında. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir hesabı havuza geri koy.",
+  "error.provider.poolLimited":
+    "Diğer tüm hesaplar kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir sınır sıfırlandıktan sonra mesajı yeniden gönder.",
+  "error.provider.poolLimitedUntil":
+    "Diğer tüm hesaplar kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya şu saatten sonra mesajı yeniden gönder: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Diğer hesaplar havuz dışında veya kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir hesabı havuza geri koy.",
+  "error.provider.poolNoneReady":
+    "Havuzda hazır başka hesap yok. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya hesapları kontrol et.",
   "error.provider.sessionSettingUnavailable": "Bu ayar mevcut sağlayıcı oturumunda kullanılamıyor.",
   "error.provider.sessionSettingInvalid": "Bu değer bu ayar için kullanılamıyor.",
   "error.provider.sessionSettingsBusy": "Bir oturum ayarını değiştirmeden önce mevcut turun bitmesini bekleyin.",

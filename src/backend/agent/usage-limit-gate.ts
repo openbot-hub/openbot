@@ -234,6 +234,13 @@ export class UsageLimitGate {
     return this.#limits.has(key) || this.#recovery.holds(key);
   }
 
+  reachedLimit(limit: UsageLimitKey): { endsAt: number | null } | null {
+    const held = this.#limits.get(limitKey(limit.provider, limit.accountId, limit.model));
+    if (held?.backupWait) return null;
+    if (held) return { endsAt: held.resetsAt === null ? null : held.resetsAt * 1_000 + RESET_GRACE_MS };
+    return this.isLimited(limit) || this.isUsageLimitFailure(limit) ? { endsAt: null } : null;
+  }
+
   returnCheck(limit: UsageLimitKey): ReturnCheck {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
   }

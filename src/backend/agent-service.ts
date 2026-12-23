@@ -349,6 +349,7 @@ import {
   type OwnTurnReason,
 } from "./agent/openbot-tool-router";
 import { PlanContinuation } from "./agent/plan-continuation";
+import { type PoolAccountBlock, poolSignInText } from "./agent/pool-sign-in-text";
 import { ProfileClients } from "./agent/profile-clients";
 import {
   GenerationUsageLimitError,
@@ -1657,6 +1658,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
         onAccountSignedIn: (provider, accountId) => this.#usageLimits.credentialChanged(provider, accountId),
         onAccountsChanged: () => this.#retryHeldMoves(),
+        poolSignInText: (agent) => this.#poolSignInText(agent),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
       emit: (event) => this.#emit(event),
@@ -5959,6 +5961,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const ready = members.filter((member) => this.#usageLimitReady(choice(member.accountId)));
     return ready.length > 0 ? ready : members.filter((member) => this.#heldBackupTrial(choice(member.accountId)));
+  }
+
+  #poolSignInText(agent: AgentSummary): string | null {
+    const { provider, model } = agentModelChoice(agent);
+    const pool = this.#pooled(agentModelChoice(agent)) ? this.#providers.accountPool(provider) : null;
+    if (!pool || this.#readyPoolMembers(provider, model).length > 0) return null;
+    const accounts = this.getStatus().providers?.find((row) => row.id === provider)?.accounts ?? [];
+    const others = accounts.filter(
+      ({ id, usesApiKey }) => id !== DEFAULT_PROVIDER_ACCOUNT_ID && id !== CLAUDE_API_KEY_ACCOUNT_ID && !usesApiKey,
+    );
+    const limitEnds: number[] = [];
+    const blocks = others.map(({ id }): PoolAccountBlock => {
+      if (pool.leftOut.includes(id)) return "left-out";
+      if (!this.#providers.accountReady(provider, id)) return "other";
+      const reached = this.#usageLimits.reachedLimit(usageLimitOf({ provider, model, providerAccountId: id }));
+      if (!reached) return "other";
+      if (reached.endsAt !== null && reached.endsAt > Date.now()) limitEnds.push(reached.endsAt);
+      return "usage-limit";
+    });
+    return poolSignInText({
+      provider,
+      label: accounts.find((account) => account.id === DEFAULT_PROVIDER_ACCOUNT_ID)?.label ?? null,
+      blocks,
+      limitEndsAt: limitEnds.length > 0 ? Math.min(...limitEnds) : null,
+    });
   }
 
   #poolHasOtherAccount(agentId: string): boolean {

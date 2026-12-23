@@ -712,6 +712,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "As contas salvas do provedor não podem ser lidas. Atualize o OpenBot antes de alterá-las.",
   "error.provider.accountSignedOut": "A sessão desta conta de {provider} foi encerrada. Entre novamente.",
+  "error.provider.poolSignedOut": "A conta 1 de {provider} está desconectada. {reason}",
+  "error.provider.poolSignedOutNamed": 'A conta de {provider} "{account}" está desconectada. {reason}',
+  "error.provider.poolLeftOut":
+    "Todas as outras contas estão fora do grupo. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
+  "error.provider.poolLimited":
+    "Todas as outras contas atingiram o limite de uso. Entre novamente em Configurações de servidor > Provedores ou reenvie a mensagem depois que um limite for redefinido.",
+  "error.provider.poolLimitedUntil":
+    "Todas as outras contas atingiram o limite de uso. Entre novamente em Configurações de servidor > Provedores ou reenvie a mensagem depois deste horário: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "As outras contas estão fora do grupo ou atingiram o limite de uso. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
+  "error.provider.poolNoneReady":
+    "Nenhuma outra conta do grupo está pronta. Entre novamente ou verifique as contas em Configurações de servidor > Provedores.",
   "error.provider.sessionSettingUnavailable": "Esta configuração não está disponível na sessão atual do provedor.",
   "error.provider.sessionSettingInvalid": "Este valor não está disponível para a configuração.",
   "error.provider.sessionSettingsBusy": "Aguarde o turno atual terminar antes de mudar uma configuração de sessão.",

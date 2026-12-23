@@ -705,6 +705,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Nie można odczytać zapisanych kont dostawców. Zaktualizuj OpenBot, zanim je zmienisz.",
   "error.provider.accountSignedOut": "To konto {provider} jest wylogowane. Zaloguj się ponownie.",
+  "error.provider.poolSignedOut": "Konto 1 {provider} jest wylogowane. {reason}",
+  "error.provider.poolSignedOutNamed": "Konto {provider} „{account}” jest wylogowane. {reason}",
+  "error.provider.poolLeftOut":
+    "Wszystkie inne konta są poza pulą. Zaloguj się ponownie lub przywróć konto do puli: Ustawienia serwera > Dostawcy.",
+  "error.provider.poolLimited":
+    "Wszystkie inne konta osiągnęły limit użycia. Zaloguj się ponownie (Ustawienia serwera > Dostawcy) lub wyślij wiadomość jeszcze raz po odnowieniu limitu.",
+  "error.provider.poolLimitedUntil":
+    "Wszystkie inne konta osiągnęły limit użycia. Zaloguj się ponownie (Ustawienia serwera > Dostawcy) lub wyślij wiadomość jeszcze raz po tym czasie: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Inne konta są poza pulą lub osiągnęły limit użycia. Zaloguj się ponownie lub przywróć konto do puli: Ustawienia serwera > Dostawcy.",
+  "error.provider.poolNoneReady":
+    "Żadne inne konto w puli nie jest gotowe. Zaloguj się ponownie lub sprawdź konta: Ustawienia serwera > Dostawcy.",
   "error.provider.sessionSettingUnavailable": "To ustawienie nie jest dostępne w bieżącej sesji dostawcy.",
   "error.provider.sessionSettingInvalid": "Ta wartość nie jest dostępna dla tego ustawienia.",
   "error.provider.sessionSettingsBusy": "Zaczekaj na zakończenie bieżącej tury, zanim zmienisz ustawienie sesji.",

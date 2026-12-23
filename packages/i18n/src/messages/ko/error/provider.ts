@@ -705,6 +705,18 @@ export const messages = {
   "error.provider.accountInUse": "이 계정을 사용하는 에이전트가 작업 중이에요. 에이전트가 멈춘 후 다시 시도해 주세요.",
   "error.provider.accountsReadOnly": "저장된 제공자 계정을 읽을 수 없어요. 변경하기 전에 OpenBot을 업데이트하세요.",
   "error.provider.accountSignedOut": "이 {provider} 계정은 로그아웃되었어요. 다시 로그인하세요.",
+  "error.provider.poolSignedOut": "{provider} 계정 1이 로그아웃되었어요. {reason}",
+  "error.provider.poolSignedOutNamed": '{provider} 계정 "{account}"이(가) 로그아웃되었어요. {reason}',
+  "error.provider.poolLeftOut":
+    "다른 계정은 모두 풀에서 제외되어 있어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolLimited":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 한도가 초기화된 후 메시지를 다시 보내세요.",
+  "error.provider.poolLimitedUntil":
+    "다른 계정은 모두 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 {time} 이후에 메시지를 다시 보내세요.",
+  "error.provider.poolLeftOutOrLimited":
+    "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
+  "error.provider.poolNoneReady":
+    "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",

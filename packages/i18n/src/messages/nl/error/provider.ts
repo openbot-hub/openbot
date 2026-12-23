@@ -712,6 +712,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "De opgeslagen accounts van aanbieders kunnen niet worden gelezen. Werk OpenBot bij voordat je ze wijzigt.",
   "error.provider.accountSignedOut": "Dit {provider}-account is uitgelogd. Log opnieuw in.",
+  "error.provider.poolSignedOut": "Account 1 van {provider} is uitgelogd. {reason}",
+  "error.provider.poolSignedOutNamed": "Het {provider}-account “{account}” is uitgelogd. {reason}",
+  "error.provider.poolLeftOut":
+    "Alle andere accounts zijn uit de pool gehaald. Log opnieuw in of zet een account terug in de pool bij Serverinstellingen > Aanbieders.",
+  "error.provider.poolLimited":
+    "Alle andere accounts hebben hun gebruikslimiet bereikt. Log opnieuw in bij Serverinstellingen > Aanbieders of stuur het bericht opnieuw nadat een limiet is gereset.",
+  "error.provider.poolLimitedUntil":
+    "Alle andere accounts hebben hun gebruikslimiet bereikt. Log opnieuw in bij Serverinstellingen > Aanbieders of stuur het bericht opnieuw na {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "De andere accounts zijn uit de pool gehaald of hebben hun gebruikslimiet bereikt. Log opnieuw in of zet een account terug in de pool bij Serverinstellingen > Aanbieders.",
+  "error.provider.poolNoneReady":
+    "Geen ander account in de pool is klaar. Log opnieuw in of controleer de accounts bij Serverinstellingen > Aanbieders.",
   "error.provider.sessionSettingUnavailable":
     "Deze instelling is niet beschikbaar in de huidige sessie van de aanbieder.",
   "error.provider.sessionSettingInvalid": "Deze waarde is niet beschikbaar voor de instelling.",

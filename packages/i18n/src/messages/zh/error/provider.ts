@@ -627,6 +627,16 @@ export const messages = {
   "error.provider.accountInUse": "使用此账户的助手正在工作。请在该助手停止后重试。",
   "error.provider.accountsReadOnly": "无法读取已保存的服务商账户。请先更新 OpenBot，再更改它们。",
   "error.provider.accountSignedOut": "此 {provider} 账户已登出。请重新登录。",
+  "error.provider.poolSignedOut": "{provider} 的账户 1 已登出。{reason}",
+  "error.provider.poolSignedOutNamed": "{provider} 账户“{account}”已登出。{reason}",
+  "error.provider.poolLeftOut": "其他账户都已移出账号池。请在“服务器选项 > 提供商”中再次登录，或将一个账户放回账号池。",
+  "error.provider.poolLimited":
+    "其他账户都已达到使用上限。请在“服务器选项 > 提供商”中再次登录，或在上限重置后重新发送消息。",
+  "error.provider.poolLimitedUntil":
+    "其他账户都已达到使用上限。请在“服务器选项 > 提供商”中再次登录，或在 {time} 之后重新发送消息。",
+  "error.provider.poolLeftOutOrLimited":
+    "其他账户已移出账号池或已达到使用上限。请在“服务器选项 > 提供商”中再次登录，或将一个账户放回账号池。",
+  "error.provider.poolNoneReady": "账号池中没有其他可用的账户。请在“服务器选项 > 提供商”中再次登录，或检查这些账户。",
   "error.provider.sessionSettingUnavailable": "当前服务商会话中无法使用此设置。",
   "error.provider.sessionSettingInvalid": "此设置不能使用这个值。",
   "error.provider.sessionSettingsBusy": "请等当前轮次结束后，再更改会话设置。",

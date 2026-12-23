@@ -694,6 +694,18 @@ export const messages = defineMessages("error.provider", {
   "error.provider.accountsReadOnly":
     "The saved provider accounts cannot be read. Update OpenBot before you change them.",
   "error.provider.accountSignedOut": "This {provider} account is signed out. Sign in again.",
+  "error.provider.poolSignedOut": "Account 1 of {provider} is signed out. {reason}",
+  "error.provider.poolSignedOutNamed": 'The {provider} account "{account}" is signed out. {reason}',
+  "error.provider.poolLeftOut":
+    "Every other account is left out of the pool. Sign in again, or put an account back in the pool, in Server settings > Providers.",
+  "error.provider.poolLimited":
+    "Every other account is at its usage limit. Sign in again in Server settings > Providers, or wait for a limit to reset and send the message again.",
+  "error.provider.poolLimitedUntil":
+    "Every other account is at its usage limit. Sign in again in Server settings > Providers, or send the message again after {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "The other accounts are left out of the pool or at their usage limit. Sign in again, or put an account back in the pool, in Server settings > Providers.",
+  "error.provider.poolNoneReady":
+    "No other account in the pool is ready. Sign in again, or check the accounts, in Server settings > Providers.",
   "error.provider.sessionSettingUnavailable": "This setting is not available in the current provider session.",
   "error.provider.sessionSettingInvalid": "This value is not available for the setting.",
   "error.provider.sessionSettingsBusy": "Wait for the current turn to finish before changing a session setting.",

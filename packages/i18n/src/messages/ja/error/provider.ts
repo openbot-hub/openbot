@@ -732,6 +732,18 @@ export const messages = {
     "保存されたプロバイダーのアカウントを読み取れません。変更する前に OpenBot を更新してください。",
   "error.provider.accountSignedOut":
     "この {provider} アカウントはサインアウトしています。もう一度サインインしてください。",
+  "error.provider.poolSignedOut": "{provider} のアカウント 1 はサインアウトしています。{reason}",
+  "error.provider.poolSignedOutNamed": "{provider} アカウント「{account}」はサインアウトしています。{reason}",
+  "error.provider.poolLeftOut":
+    "ほかのアカウントはすべてプールから外れています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントをプールに戻してください。",
+  "error.provider.poolLimited":
+    "ほかのアカウントはすべて使用量の上限に達しています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、上限のリセット後にメッセージを送り直してください。",
+  "error.provider.poolLimitedUntil":
+    "ほかのアカウントはすべて使用量の上限に達しています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、{time} 以降にメッセージを送り直してください。",
+  "error.provider.poolLeftOutOrLimited":
+    "ほかのアカウントはプールから外れているか、使用量の上限に達しています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントをプールに戻してください。",
+  "error.provider.poolNoneReady":
+    "プールに使用できるほかのアカウントがありません。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントを確認してください。",
   "error.provider.sessionSettingUnavailable": "この設定は現在のプロバイダーセッションでは利用できません。",
   "error.provider.sessionSettingInvalid": "この値はこの設定では利用できません。",
   "error.provider.sessionSettingsBusy": "セッションの設定を変更する前に、現在のターンが終わるまでお待ちください。",

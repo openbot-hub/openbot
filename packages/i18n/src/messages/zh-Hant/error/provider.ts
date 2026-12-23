@@ -628,6 +628,17 @@ export const messages = {
   "error.provider.accountInUse": "使用此帳戶的助手正在工作。請在該助手停止後重試。",
   "error.provider.accountsReadOnly": "無法讀取已儲存的供應商帳戶。請先更新 OpenBot，再更改它們。",
   "error.provider.accountSignedOut": "此 {provider} 帳戶已登出。請重新登入。",
+  "error.provider.poolSignedOut": "{provider} 的帳戶 1 已登出。{reason}",
+  "error.provider.poolSignedOutNamed": "{provider} 帳戶「{account}」已登出。{reason}",
+  "error.provider.poolLeftOut":
+    "其他帳戶都已移出帳號池。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
+  "error.provider.poolLimited":
+    "其他帳戶都已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或在上限重置後重新發送訊息。",
+  "error.provider.poolLimitedUntil":
+    "其他帳戶都已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或在 {time} 之後重新發送訊息。",
+  "error.provider.poolLeftOutOrLimited":
+    "其他帳戶已移出帳號池或已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
+  "error.provider.poolNoneReady": "帳號池中沒有其他可用的帳戶。請在「伺服器選項 > 供應商」中再次登入，或檢查這些帳戶。",
   "error.provider.sessionSettingUnavailable": "目前供應商會話中無法使用此設定。",
   "error.provider.sessionSettingInvalid": "此設定不能使用這個值。",
   "error.provider.sessionSettingsBusy": "請等目前輪次結束後，再更改會話設定。",

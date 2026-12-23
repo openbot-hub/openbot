@@ -719,6 +719,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "No se pueden leer las cuentas guardadas del proveedor. Actualiza OpenBot antes de cambiarlas.",
   "error.provider.accountSignedOut": "Se cerró la sesión de esta cuenta de {provider}. Inicia sesión de nuevo.",
+  "error.provider.poolSignedOut": "La cuenta 1 de {provider} no tiene la sesión iniciada. {reason}",
+  "error.provider.poolSignedOutNamed": "La cuenta de {provider} «{account}» no tiene la sesión iniciada. {reason}",
+  "error.provider.poolLeftOut":
+    "Todas las demás cuentas están fuera del grupo. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolLimited":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo cuando se restablezca un límite.",
+  "error.provider.poolLimitedUntil":
+    "Todas las demás cuentas alcanzaron su límite de uso. Vuelve a iniciar sesión en Ajustes del servidor > Proveedores o envía el mensaje de nuevo después de esta hora: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Las demás cuentas están fuera del grupo o alcanzaron su límite de uso. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
+  "error.provider.poolNoneReady":
+    "No hay otra cuenta lista en el grupo. Vuelve a iniciar sesión o revisa las cuentas en Ajustes del servidor > Proveedores.",
   "error.provider.sessionSettingUnavailable": "Este ajuste no está disponible en la sesión actual del proveedor.",
   "error.provider.sessionSettingInvalid": "Este valor no está disponible para el ajuste.",
   "error.provider.sessionSettingsBusy": "Espera a que termine el turno actual antes de cambiar un ajuste de la sesión.",

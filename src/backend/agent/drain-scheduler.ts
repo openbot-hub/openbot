@@ -11,7 +11,7 @@ import {
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
-import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
@@ -1732,7 +1732,8 @@ export class DrainScheduler {
             return;
           }
           const timeout = error instanceof Error ? error.message : String(error);
-          const startFailedAfterMoveUp = leavesMoveUp && (messagingDelivery || !isPlanLimitDiagnostic(timeout));
+          const startFailedAfterMoveUp =
+            leavesMoveUp && (messagingDelivery || isPoolSignInText(timeout) || !isPlanLimitDiagnostic(timeout));
           if ((error instanceof TimeoutError || sessionOpenTimedOut || startFailedAfterMoveUp) && mayFailOver) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
@@ -1772,7 +1773,7 @@ export class DrainScheduler {
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
-          if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
+          if (!messagingDelivery && !isPoolSignInText(reason) && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -2227,6 +2228,7 @@ export class DrainScheduler {
       return error.message;
     const signInText = error instanceof ProviderSignInError || (this.#providers.signInRequired(provider) && statusText);
     if (signInText && isFixedSourceText(error.message)) return error.message;
+    if (signInText && isPoolSignInText(error.message)) return this.#hooks.redactMcp(error.message);
     if (signInText || classifyUserError(error) === "auth")
       return sourceText("error.provider.signInExpired", { provider: providerLabel(provider) });
     return null;

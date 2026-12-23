@@ -725,6 +725,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "Gli account salvati dei provider non sono leggibili. Aggiorna OpenBot prima di modificarli.",
   "error.provider.accountSignedOut": "Hai effettuato l'uscita da questo account {provider}. Accedi di nuovo.",
+  "error.provider.poolSignedOut": "L'account 1 di {provider} è disconnesso. {reason}",
+  "error.provider.poolSignedOutNamed": "L'account {provider} «{account}» è disconnesso. {reason}",
+  "error.provider.poolLeftOut":
+    "Tutti gli altri account sono fuori dal pool. Accedi di nuovo o rimetti un account nel pool in Impostazioni server > Provider.",
+  "error.provider.poolLimited":
+    "Tutti gli altri account hanno raggiunto il limite di utilizzo. Accedi di nuovo in Impostazioni server > Provider o invia di nuovo il messaggio dopo il ripristino di un limite.",
+  "error.provider.poolLimitedUntil":
+    "Tutti gli altri account hanno raggiunto il limite di utilizzo. Accedi di nuovo in Impostazioni server > Provider o invia di nuovo il messaggio dopo questo orario: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "Gli altri account sono fuori dal pool o hanno raggiunto il limite di utilizzo. Accedi di nuovo o rimetti un account nel pool in Impostazioni server > Provider.",
+  "error.provider.poolNoneReady":
+    "Nessun altro account del pool è pronto. Accedi di nuovo o controlla gli account in Impostazioni server > Provider.",
   "error.provider.sessionSettingUnavailable": "Questa impostazione non esiste nella sessione corrente del provider.",
   "error.provider.sessionSettingInvalid": "Questo valore non è disponibile per l’impostazione.",
   "error.provider.sessionSettingsBusy":

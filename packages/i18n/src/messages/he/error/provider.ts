@@ -672,6 +672,17 @@ export const messages = {
   "error.provider.accountInUse": "סוכן בחשבון הזה עובד. יש לנסות שוב כשהסוכן יעצור.",
   "error.provider.accountsReadOnly": "לא ניתן לקרוא את חשבונות הספקים השמורים. יש לעדכן את OpenBot לפני שינוי שלהם.",
   "error.provider.accountSignedOut": "חשבון {provider} הזה מנותק. יש להתחבר שוב.",
+  "error.provider.poolSignedOut": "חשבון 1 של {provider} מנותק. {reason}",
+  "error.provider.poolSignedOutNamed": 'חשבון {provider} "{account}" מנותק. {reason}',
+  "error.provider.poolLeftOut":
+    "כל שאר החשבונות מחוץ למאגר. יש להתחבר מחדש או להחזיר חשבון למאגר בהגדרות השרת > ספקים.",
+  "error.provider.poolLimited":
+    "כל שאר החשבונות הגיעו למגבלת השימוש. יש להתחבר מחדש בהגדרות השרת > ספקים, או לשלוח שוב את ההודעה אחרי איפוס של מגבלה.",
+  "error.provider.poolLimitedUntil":
+    "כל שאר החשבונות הגיעו למגבלת השימוש. יש להתחבר מחדש בהגדרות השרת > ספקים, או לשלוח שוב את ההודעה אחרי {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "שאר החשבונות מחוץ למאגר או הגיעו למגבלת השימוש. יש להתחבר מחדש או להחזיר חשבון למאגר בהגדרות השרת > ספקים.",
+  "error.provider.poolNoneReady": "אין חשבון אחר מוכן במאגר. יש להתחבר מחדש או לבדוק את החשבונות בהגדרות השרת > ספקים.",
   "error.provider.sessionSettingUnavailable": "ההגדרה הזו אינה זמינה בסשן הנוכחי של הספק.",
   "error.provider.sessionSettingInvalid": "הערך הזה אינו זמין עבור ההגדרה.",
   "error.provider.sessionSettingsBusy": "יש להמתין לסיום הפעולה הנוכחית לפני שינוי הגדרת סשן.",
