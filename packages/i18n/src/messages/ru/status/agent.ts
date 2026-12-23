@@ -137,6 +137,8 @@ export const messages = {
     "Не удалось выполнить поиск в интернете. Выполняется слишком много поисков. Попросите меня снова через минуту.",
   "status.agent.meetSearchFailed":
     "Веб-поиск не завершился. Попросите меня снова. Если он опять не удастся, проверьте ChatGPT в разделе «Параметры сервера → Провайдеры».",
+  "status.agent.meetRefused":
+    "Google Meet отклонил гостя и не указал причину. Нажмите «Reconnect», чтобы повторить попытку.",
   "status.agent.browserOpening": "Открытие веб-страницы…",
   "status.agent.browserReading": "Чтение веб-страницы…",
   "status.agent.browserClicking": "Нажатие на веб-странице…",

@@ -191,6 +191,10 @@ function meetEvent(message: MeetMessage, body: string) {
     return "live";
 }
 
+function failureNotice(text: string) {
+  return sourceTextValues(text, "status.agent.meetGuestBlocked") ? sourceText("status.agent.meetRefused") : text;
+}
+
 export function appendMeetMessage<Line extends MeetMessage>(
   previous: MeetTranscript<Line> | undefined,
   message: Line,
@@ -239,7 +243,8 @@ export function appendMeetMessage<Line extends MeetMessage>(
   } else {
     call.phase = typeof event === "object" ? "joining" : event;
     call.progress = undefined;
-    call.notice = joining || event === "failed" || event === "leaving" ? text : undefined;
+    if (event === "failed") call.notice = failureNotice(text);
+    else call.notice = joining || event === "leaving" ? text : undefined;
   }
   return call;
 }

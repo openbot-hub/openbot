@@ -139,6 +139,8 @@ export const messages = {
     "Web を検索できませんでした。実行中の検索が多すぎます。1 分後にもう一度頼んでください。",
   "status.agent.meetSearchFailed":
     "Web 検索が完了しませんでした。もう一度頼んでください。また失敗する場合は、サーバーの設定 → プロバイダーで ChatGPT を確認してください。",
+  "status.agent.meetRefused":
+    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",

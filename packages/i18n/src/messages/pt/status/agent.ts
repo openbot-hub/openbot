@@ -136,6 +136,8 @@ export const messages = {
     "Não consegui pesquisar na web. Há pesquisas demais em andamento. Peça de novo em um minuto.",
   "status.agent.meetSearchFailed":
     "A pesquisa na web não terminou. Peça de novo. Se falhar outra vez, verifique o ChatGPT em Configurações de servidor → Provedores.",
+  "status.agent.meetRefused":
+    "O Google Meet recusou o convidado sem informar o motivo. Selecione “Reconnect” para tentar novamente.",
   "status.agent.browserOpening": "Abrindo uma página da web…",
   "status.agent.browserReading": "Lendo a página da web…",
   "status.agent.browserClicking": "Clicando na página da web…",

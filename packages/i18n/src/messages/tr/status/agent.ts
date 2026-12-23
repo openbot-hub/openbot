@@ -135,6 +135,8 @@ export const messages = {
     "Web'de arama yapamadım. Çalışan çok fazla arama var. Bir dakika sonra yeniden isteyin.",
   "status.agent.meetSearchFailed":
     "Web araması tamamlanmadı. Yeniden isteyin. Yine başarısız olursa Sunucunun ayarları → Model sağlayıcıları bölümünde ChatGPT'yi kontrol edin.",
+  "status.agent.meetRefused":
+    "Google Meet konuğu reddetti ve nedenini belirtmedi. Yeniden denemek için “Reconnect” seçeneğini belirleyin.",
   "status.agent.browserOpening": "Web sayfası açılıyor…",
   "status.agent.browserReading": "Web sayfası okunuyor…",
   "status.agent.browserClicking": "Web sayfasında tıklanıyor…",

@@ -132,6 +132,8 @@ export const messages = {
   "status.agent.meetSearchBusy": "웹을 검색하지 못했어요. 실행 중인 검색이 너무 많아요. 1분 후에 다시 요청하세요.",
   "status.agent.meetSearchFailed":
     "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
+  "status.agent.meetRefused":
+    "Google Meet에서 이유를 알리지 않고 게스트의 참여를 거부했습니다. 다시 시도하려면 ‘Reconnect’를 선택하세요.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",

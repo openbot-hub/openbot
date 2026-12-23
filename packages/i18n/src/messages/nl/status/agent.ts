@@ -139,6 +139,8 @@ export const messages = {
     "Ik kon niet op het web zoeken. Er lopen te veel zoekopdrachten. Vraag het me over een minuut opnieuw.",
   "status.agent.meetSearchFailed":
     "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
+  "status.agent.meetRefused":
+    "Google Meet heeft de gast geweigerd zonder een reden te geven. Selecteer ‘Reconnect’ om het opnieuw te proberen.",
   "status.agent.browserOpening": "Opent een webpagina…",
   "status.agent.browserReading": "Leest de webpagina…",
   "status.agent.browserClicking": "Klikt op de webpagina…",

@@ -152,6 +152,8 @@ export const messages = {
     "Nie udało mi się przeszukać sieci. Działa zbyt wiele wyszukiwań. Poproś mnie ponownie za minutę.",
   "status.agent.meetSearchFailed":
     "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
+  "status.agent.meetRefused":
+    "Google Meet odrzucił gościa i nie podał powodu. Wybierz „Reconnect”, aby spróbować ponownie.",
   "status.agent.browserOpening": "Otwieranie strony internetowej…",
   "status.agent.browserReading": "Czytanie strony internetowej…",
   "status.agent.browserClicking": "Klikanie na stronie internetowej…",

@@ -139,6 +139,7 @@ export const messages = {
   "status.agent.meetSearchBusy": "ค้นหาเว็บไม่ได้ มีการค้นหาทำงานอยู่มากเกินไป ขออีกครั้งในอีกหนึ่งนาที",
   "status.agent.meetSearchFailed":
     "การค้นหาเว็บไม่เสร็จสิ้น ขออีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบ ChatGPT ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "status.agent.meetRefused": "Google Meet ปฏิเสธผู้เข้าร่วมโดยไม่ได้แจ้งเหตุผล เลือก “Reconnect” เพื่อลองอีกครั้ง",
   "status.agent.browserOpening": "กำลังเปิดหน้าเว็บ…",
   "status.agent.browserReading": "กำลังอ่านหน้าเว็บ…",
   "status.agent.browserClicking": "กำลังคลิกบนหน้าเว็บ…",

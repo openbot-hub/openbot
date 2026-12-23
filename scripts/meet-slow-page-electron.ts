@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENT_PROVIDERS, DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
-import { sourceTextValues } from "@openbot/i18n/source";
+import { AGENT_PROVIDERS, type ConversationMessage, DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
+import { appendMeetMessage } from "@openbot/team-client/meet-transcript";
 import { Effect } from "effect";
 import { app, BrowserWindow } from "electron";
 import { AgentService } from "../src/backend/agent-service";
@@ -24,11 +25,17 @@ interface MeetPage {
   outcome: SourceKey;
   minimumMs: number;
   maximumMs: number;
+  refusal?: { step: "load" | "ask" | "admit"; heading: string; notice: string };
 }
 
 const root = dirname(fileURLToPath(import.meta.url));
 const output = process.argv.find((arg) => arg.startsWith("--output="))?.slice("--output=".length);
 assert(output);
+
+const refusedHeading = "You can't join this video call";
+const refusedNotice = sourceText("status.agent.meetRefused");
+const deniedNotice = sourceText("status.agent.meetDeclined");
+const refusedPage = { startPageMs: 0, loadMs: 0, formMs: 500, confirmMs: 500, minimumMs: 0, maximumMs: 20000 };
 
 const pages: MeetPage[] = [
   {
@@ -81,6 +88,30 @@ const pages: MeetPage[] = [
     minimumMs: 130000,
     maximumMs: 150000,
   },
+  {
+    ...refusedPage,
+    name: "guest refused before the form",
+    outcome: "status.agent.meetGuestBlocked",
+    refusal: { step: "load", heading: refusedHeading, notice: refusedNotice },
+  },
+  {
+    ...refusedPage,
+    name: "guest refused after Ask to join",
+    outcome: "status.agent.meetGuestBlocked",
+    refusal: { step: "ask", heading: refusedHeading, notice: refusedNotice },
+  },
+  {
+    ...refusedPage,
+    name: "request denied by the host",
+    outcome: "status.agent.meetDeclined",
+    refusal: { step: "admit", heading: "Your request to join was denied", notice: deniedNotice },
+  },
+  {
+    ...refusedPage,
+    name: "guest refused after the host got the request",
+    outcome: "status.agent.meetDeclined",
+    refusal: { step: "admit", heading: refusedHeading, notice: deniedNotice },
+  },
 ];
 const outcomes: SourceKey[] = [
   "status.agent.meetStepAdmit",
@@ -88,19 +119,31 @@ const outcomes: SourceKey[] = [
   "status.agent.meetRequestTimeout",
   "status.agent.meetFailed",
   "status.agent.meetDeclined",
+  "status.agent.meetGuestBlocked",
 ];
 
 function pageHtml(page: MeetPage) {
   return `<!doctype html><title>Meet</title><main>Getting ready...</main><script>
     const main = document.querySelector("main");
     const formMs = ${JSON.stringify(page.formMs)};
+    const refusal = ${JSON.stringify(page.refusal ?? null)};
+    const refuse = () => {
+      const heading = document.createElement("h1");
+      heading.textContent = refusal.heading;
+      main.replaceChildren(heading);
+    };
     addEventListener("load", () => {
       if (formMs === null) return;
       setTimeout(() => {
+        if (refusal?.step === "load") return refuse();
         main.innerHTML = '<input placeholder="Enter your name"><button>Ask to join</button>';
         main.querySelector("button").onclick = () => {
           main.textContent = "Please wait";
-          setTimeout(() => { main.textContent = "Asking to join"; }, ${page.confirmMs});
+          setTimeout(() => {
+            if (refusal?.step === "ask") return refuse();
+            main.textContent = "Asking to join";
+            if (refusal) setTimeout(refuse, 2000);
+          }, ${page.confirmMs});
         };
       }, formMs);
     });
@@ -119,6 +162,12 @@ function servePage(host: MeetPage) {
     const html = `<!doctype html><title>Meet</title>${start}`;
     return new Response(html, { headers: { "content-type": "text/html" } });
   };
+}
+
+function meetCall(messages: readonly ConversationMessage[]) {
+  let call: ReturnType<typeof appendMeetMessage<ConversationMessage>>;
+  for (const message of messages) call = appendMeetMessage(call, message, message.text) ?? call;
+  return call;
 }
 
 async function joinPage(page: MeetPage, index: number) {
@@ -151,13 +200,26 @@ async function joinPage(page: MeetPage, index: number) {
   const agent = await runCauseEffect(
     store.createAgent({ name: "Chief", description: "Take notes.", avatarSeed: "chief", avatarHue: 245 }),
   );
-  const { promise, resolve } = Promise.withResolvers<{ outcome: SourceKey; ms: number }>();
+  const { promise, resolve } = Promise.withResolvers<{
+    outcome: SourceKey;
+    ms: number;
+    phase?: string;
+    notice?: string;
+  }>();
   const sentAt = performance.now();
   agents.on("event", (event) => {
     if (event.type !== "conversation" || event.snapshot.agentId !== agent.id) return;
-    for (const { text } of event.snapshot.messages) {
+    const { messages } = event.snapshot;
+    for (const { text } of messages) {
       const outcome = outcomes.find((key) => sourceTextValues(text, key));
-      if (outcome) resolve({ outcome, ms: Math.round(performance.now() - sentAt) });
+      if (!outcome || (page.refusal?.step === "admit" && outcome === "status.agent.meetStepAdmit")) continue;
+      const call = meetCall(messages);
+      resolve({
+        outcome,
+        ms: Math.round(performance.now() - sentAt),
+        ...(call && { phase: call.phase }),
+        ...(call?.notice && { notice: call.notice }),
+      });
     }
   });
   app.once("session-created", (session) => session.protocol.handle("https", servePage(page)));
@@ -169,7 +231,11 @@ async function joinPage(page: MeetPage, index: number) {
     name: page.name,
     ...result,
     expected: page.outcome,
-    passed: result.outcome === page.outcome && result.ms >= page.minimumMs && result.ms <= page.maximumMs,
+    passed:
+      result.outcome === page.outcome &&
+      result.ms >= page.minimumMs &&
+      result.ms <= page.maximumMs &&
+      (!page.refusal || (result.phase === "failed" && result.notice === page.refusal.notice)),
   };
 }
 
