@@ -6,6 +6,11 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
 
 ## The dev app does not start
 
+- **The log stops after "electron preload scripts built successfully".** `scripts/dev-services.ts`
+  starts the Auth API, Signal, the app build, the profile seed and the voice runtime at the same time.
+  Electron starts only when all of them are ready: the renderer dev server waits for the file
+  `.openbot-build/dev-services-ready-<supervisor pid>`
+  (`scripts/dev-services-ready-vite-plugin.ts`). Look in the log for the service that is not ready.
 - **The CDP port accepts a connection but sends no reply, and Electron uses 0% CPU.** After an
   Electron upgrade, a macOS Keychain prompt for the new binary can block the main process. Run
   `ps -axo pid,etime,command | grep SecurityAgent`. If it started with the app, click "Always Allow".

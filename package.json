@@ -821,6 +821,7 @@
     "jsdom": "catalog:",
     "katex": "catalog:",
     "knip": "6.42.1",
+    "miniflare": "5.20261019.2-beta",
     "node-datachannel": "0.33.6",
     "opencc-js": "1.4.2",
     "oxc-parser": "0.157.0",
