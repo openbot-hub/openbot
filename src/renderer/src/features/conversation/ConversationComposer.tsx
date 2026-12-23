@@ -20,11 +20,11 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isTeammateRequest,
+  localVoiceModelBytes,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
   savedCustomModelId,
-  whisperModelBytes,
 } from "@openbot/contracts/ipc";
 import {
   TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
@@ -183,6 +183,7 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase: sharedVoicePhase,
@@ -890,7 +891,9 @@ export function ConversationComposer() {
             {() => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", { size: format.fileSize(whisperModelBytes()) })}
+                body={t("composer.voice.languageNotice", {
+                  size: format.fileSize(localVoiceModelBytes(otherVoiceLanguageModelId())),
+                })}
                 action={
                   <Button type="button" size="sm" onClick={() => void chooseOtherVoiceLanguage()}>
                     {t("composer.voice.languageNotice.action")}
