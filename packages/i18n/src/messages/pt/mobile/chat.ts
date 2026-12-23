@@ -620,6 +620,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "Ao vivo · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Mostra cada pensamento deste turno",
   "mobile.chat.thinking.empty": "Nenhum pensamento para mostrar neste turno.",
+  "mobile.chat.thinking.notStarted": "A resposta não começou.",
   "mobile.chat.thinking.latest": "Mais recente",
   "mobile.chat.thinking.showError": "Mostrar erro",
   "mobile.chat.thinking.hideError": "Ocultar erro",

@@ -478,6 +478,7 @@ export class ProviderRuntime implements ProviderPort {
   >();
   readonly #accounts = new Map<AgentProvider, AccountReadResult["account"]>();
   readonly #providerStarts = new Map<AgentProvider, Deferred.Deferred<void, ProviderOperationFailed>>();
+  #firstLaunchStart: { provider: AgentProvider; ended: Deferred.Deferred<void> } | null = null;
   #launchStartsPending = false;
   readonly #providerConnectionCommands = new Map<AgentProvider, Deferred.Deferred<void, ProviderOperationFailed>>();
   readonly #replacingCli = new Set<AgentProvider>();
@@ -1802,12 +1803,22 @@ export class ProviderRuntime implements ProviderPort {
     });
     const exit = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
-        if (first)
+        if (first) {
+          const ended = Deferred.makeUnsafe<void>();
+          this.#firstLaunchStart = { provider: first, ended };
           yield* this.#connect(
             "starting",
             [first],
             othersFollow ? { othersFollow, refreshRuntimeInBackground: true, skipReadyHook: true } : {},
+          ).pipe(
+            Effect.ensuring(
+              Effect.suspend(() => {
+                this.#firstLaunchStart = null;
+                return Deferred.succeed(ended, undefined);
+              }),
+            ),
           );
+        }
         starting = others.filter((provider) => !this.#clients.has(provider) && !this.#providerStarts.has(provider));
         for (const provider of starting) this.#providerStarts.set(provider, completion);
         yield* this.#connect("starting", starting, {
@@ -2753,6 +2764,15 @@ export class ProviderRuntime implements ProviderPort {
       provider === "opencode" ? customProvidersOn(this.#credentials.customProviders, "opencode")().length : 0;
     return count > 0 ? openCodeSignInMessage(count) : null;
   }
+
+  readonly waitForProviderStart = Effect.fn("ProviderRuntime.waitForProviderStart")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.#firstLaunchStart?.provider === provider) yield* Deferred.await(this.#firstLaunchStart.ended);
+    const start = this.#providerStarts.get(provider);
+    if (start) yield* Deferred.await(start).pipe(Effect.ignore);
+  }).bind(this);
 
   readonly reloadCustomProviderConfig = Effect.fn("ProviderRuntime.reloadCustomProviderConfig")(function* (
     this: ProviderRuntime,

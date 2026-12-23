@@ -37,6 +37,7 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows, questionContextRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { createPlacedPages } from "./placed-pages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { withQuestionContext } from "./stores/scroll-store";
@@ -88,6 +89,7 @@ export function ConversationThread() {
     channel,
     canTeachBrowserTask,
     openBrowserTeach,
+    typedPromptAnswersOf,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
@@ -130,9 +132,14 @@ export function ConversationThread() {
       (thinking) => questionContextRows(thinking, props.agent?.provider),
     ),
   );
+  const placedPages = createPlacedPages(
+    shownMessages,
+    untrack(() => conversationRuntime(props).visualPage),
+  );
   const turnSteps = createTurnSteps({
     messages: () => messages,
     lines: () => undefined,
+    pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     activeTurnId: () => props.threads?.open?.activeTurnId,
   });
   const turnTrace = useTurnTrace({
@@ -257,6 +264,7 @@ export function ConversationThread() {
     agents: () => props.agents,
     onSelectAgent: (agentId) => props.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    typedAnswers: typedPromptAnswersOf,
   });
   const attention = () => {
     if (!hasAttention()) return undefined;
@@ -317,6 +325,7 @@ export function ConversationThread() {
             agent={current().agent}
             agents={props.agents}
             messages={shownMessages()}
+            placedPages={placedPages()}
             skills={installedSkills()}
             skillsLoadFailed={installedSkillsLoadFailed()}
             mcpServers={mcpServers()}

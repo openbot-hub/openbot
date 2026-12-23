@@ -599,6 +599,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "实时 · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "显示此轮的每个想法",
   "mobile.chat.thinking.empty": "此轮没有可显示的想法。",
+  "mobile.chat.thinking.notStarted": "回复尚未开始。",
   "mobile.chat.thinking.latest": "最新",
   "mobile.chat.thinking.showError": "显示错误",
   "mobile.chat.thinking.hideError": "隐藏错误",

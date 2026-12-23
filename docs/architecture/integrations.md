@@ -243,6 +243,7 @@ POST complete {flowId, query} ----------------> check state, give code to McpOAu
 | Host route (`requireAdmin` on every route) | [`src/main/team-api/route-sign-in-relay.ts`](../../src/main/team-api/route-sign-in-relay.ts) |
 | Host sign-in with no tab (`"relay"` mode) | [`src/main/host-sign-in-pages.ts`](../../src/main/host-sign-in-pages.ts), [`src/main/mcp-host-sign-ins.ts`](../../src/main/mcp-host-sign-ins.ts) |
 | Client flow (listen, open, complete, paste) | [`src/main/sign-in-relay-client.ts`](../../src/main/sign-in-relay-client.ts) |
+| Phone listener for a loopback return | [`apps/mobile/modules/sign-in-return`](../../apps/mobile/modules/sign-in-return), [`loopback-sign-in-return.ts`](../../apps/mobile/src/features/servers/model/loopback-sign-in-return.ts) |
 | Loopback listener checks (Host, method, path) | [`src/main/loopback-callback-server.ts`](../../src/main/loopback-callback-server.ts) |
 | Desktop IPC (`servers:mcp:sign-in-relay`, `servers:mcp:open-sign-in-relay`, `servers:mcp:complete-sign-in-relay`) | [`src/main/ipc/mcp-server-handlers.ts`](../../src/main/ipc/mcp-server-handlers.ts) |
 | Hosted return pages (`/mcp-sign-in/web`, `/mcp-sign-in/app`) | [`apps/auth-api/src/routes/mcp-sign-in/`](../../apps/auth-api/src/routes/mcp-sign-in/) |
@@ -268,6 +269,17 @@ The client tries these, in this order:
    return page found no tab, or the client is the browser client or the phone app on a host with no
    `sign-in-relay-return-v1`. The dialog asks the user to paste the address that the browser shows at the
    end. The client takes only the query and sends it with `complete`.
+
+The phone app listens too, when the page's `redirect_uri` is a loopback address with a `state` (Google
+and Outlook apps, and hosts with no `sign-in-relay-return-v1`). `modules/sign-in-return` binds
+`127.0.0.1:<port>` for the time of the sign-in, and the page opens in an auth session. The listener
+answers one GET with that exact path and `state` with a 303 to `openbot://mcp-sign-in?<query>`, which
+the auth session takes as it does for the hosted return. It refuses all other requests and logs
+nothing. The app starts it again when it comes back to the foreground, because iOS can close the
+socket of a suspended app. The phone uses the external browser and the paste field when the binary has
+no such module, the port is in use, or the user closes the session. Meta Ads returns through
+`openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
+drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
 A page with no callback, such as the Muse device page, has nothing to take. The client opens it and
 reads `status` until the CLI on the host ends the sign-in.
@@ -1197,6 +1209,10 @@ The extension is a remote client, so no new data channel is necessary:
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
   person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
   message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
+  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
+  that another person corrected, or a task that has a message from another person, counts as a turn of
+  two people, so it reaches no Chrome.
   On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`,
   `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
   `evaluate`) gets a refusal, and so do a role target and `nth`.
