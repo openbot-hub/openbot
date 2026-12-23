@@ -271,6 +271,7 @@ import {
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
   TEAM_USAGE_TERTIARY_CAPABILITY,
   TEAM_VIDEO_GENERATION_CAPABILITY,
+  TEAM_WATCH_CAPABILITIES,
   type TeamCurrentCapability,
   teamCapabilitiesVisibleToProtocol,
   VAULT_CAPABILITY,
@@ -599,10 +600,11 @@ import type {
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
 import {
+  clientHiddenAgentIds,
   hiddenAgentView,
-  hiddenProviderAgentIds,
   isPeerHiddenProvider,
   legacyProviderView,
+  showsStudioProjects,
 } from "./team-api/provider-visibility";
 import type { RouteOutcome, TeamApiRequestContext } from "./team-api/request-context";
 import {
@@ -1060,12 +1062,11 @@ export class TeamApiServer {
       pins: (memberId, hidden) => this.#options.sidebarPins?.snapshot(memberId, hidden).items ?? [],
       hiddenAgentIds: (member) =>
         new Set([
-          ...this.hiddenAgentIds(TEAM_PROTOCOL_V10, new Set(TEAM_CURRENT_CAPABILITIES), member),
+          ...this.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, member),
           ...hostHidden(),
           WORKFLOW_BUILDER_AGENT_ID,
         ]),
-      channelHiddenAgentIds: (member) =>
-        this.hiddenAgentIds(TEAM_PROTOCOL_V10, new Set(TEAM_CURRENT_CAPABILITIES), member),
+      channelHiddenAgentIds: (member) => this.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, member),
       openSession: (input) => store.openRemoteSession(input),
       closeSession: (sessionId) => store.closeRemoteSession(sessionId),
     };
@@ -2414,10 +2415,12 @@ export class TeamApiServer {
     value: unknown,
     capabilities: ReadonlySet<string>,
     blocked: ReadonlySet<string>,
-    providerHidden?: ReadonlySet<string>,
+    clientHidden?: ReadonlySet<string>,
   ): unknown {
     const protocol = eventProtocol(capabilities);
-    const hidden = new Set(providerHidden ?? hiddenProviderAgentIds(this.#options.agents.listAgents(), protocol));
+    const hidden = new Set(
+      clientHidden ?? clientHiddenAgentIds(this.#options.agents.listAgents(), protocol, capabilities),
+    );
     for (const id of blocked) hidden.add(id);
     const visible = protocol === 1 ? legacyProviderView(value, hidden) : hiddenAgentView(value, hidden, protocol);
     return noticeTurnsForPeer(withPeerReasoningEfforts(visible, teamPeerReasoningEfforts(capabilities)), capabilities);
@@ -2428,10 +2431,10 @@ export class TeamApiServer {
     capabilities: ReadonlySet<string>,
     options: { preserveSemanticTags?: boolean } = {},
     blocked: ReadonlySet<string> = new Set(),
-    providerHidden?: ReadonlySet<string>,
+    clientHidden?: ReadonlySet<string>,
   ): string | null {
     const protocol = eventProtocol(capabilities);
-    const view = this.#peerView(event, capabilities, blocked, providerHidden);
+    const view = this.#peerView(event, capabilities, blocked, clientHidden);
     if (!isAgentEvent(view) && !isTeamRealtimeEvent(view)) return null;
     const visible = usageEventForPeer(view, capabilities);
     if (visible === null) return null;
@@ -2628,19 +2631,21 @@ export class TeamApiServer {
       agents = () => list;
       return list;
     };
-    const providerHidden = new Map<number, Set<string>>();
-    const providerHiddenFor = (protocol: number) => {
-      let hidden = providerHidden.get(protocol);
+    const clientHidden = new Map<string, Set<string>>();
+    const clientHiddenFor = (capabilities: ReadonlySet<string>) => {
+      const protocol = eventProtocol(capabilities);
+      const key = `${protocol}:${showsStudioProjects(capabilities)}`;
+      let hidden = clientHidden.get(key);
       if (!hidden) {
-        hidden = hiddenProviderAgentIds(agents(), protocol);
-        providerHidden.set(protocol, hidden);
+        hidden = clientHiddenAgentIds(agents(), protocol, capabilities);
+        clientHidden.set(key, hidden);
       }
       return hidden;
     };
     const taskHidden = new Map<string, Set<string>>();
     const taskHiddenFor = (capabilities: ReadonlySet<string>) => {
       const protocol = eventProtocol(capabilities);
-      const key = `${protocol}:${teamPeerReasoningEfforts(capabilities)}:${supportsTeamSemanticTags(capabilities)}`;
+      const key = `${protocol}:${teamPeerReasoningEfforts(capabilities)}:${supportsTeamSemanticTags(capabilities)}:${showsStudioProjects(capabilities)}`;
       let hidden = taskHidden.get(key);
       if (!hidden) {
         hidden = this.#hiddenAgentIdsOf(agents(), protocol, capabilities);
@@ -2726,7 +2731,7 @@ export class TeamApiServer {
             connection.capabilities,
             options,
             blocked,
-            providerHiddenFor(protocol),
+            clientHiddenFor(connection.capabilities),
           );
         } catch (error) {
           (this.#options.logger ?? logger).warn("Team API event could not be encoded:", toLogValue(error));
@@ -2754,7 +2759,12 @@ export class TeamApiServer {
               ? // The layout with the parents. `sidebar-layout-changed` goes through the frozen adapter, which drops them.
                 sidebarFoldersEvent({
                   type: "sidebar-folders-changed",
-                  layout: this.#peerView(event.layout, connection.capabilities, blocked, providerHiddenFor(protocol)),
+                  layout: this.#peerView(
+                    event.layout,
+                    connection.capabilities,
+                    blocked,
+                    clientHiddenFor(connection.capabilities),
+                  ),
                 })
               : optionalTeamEvent(
                   event.type === "agent-task-conversation"
@@ -2814,7 +2824,7 @@ export class TeamApiServer {
             requiredCapability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY ||
             requiredCapability === ROUTINE_THREAD_TURN_CAPABILITY
               ? taskHiddenFor(connection.capabilities)
-              : providerHiddenFor(protocol)
+              : clientHiddenFor(connection.capabilities)
             ).has(agentId))
         )
           continue;
@@ -2908,7 +2918,7 @@ export class TeamApiServer {
           !connection.capabilities.has("hosted-site-event-markers") ||
           event.snapshot.messages.some((message) => !markerSupported(message.itemType, connection.capabilities)))
       ) {
-        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${encodingOptions.preserveSemanticTags}`;
+        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${showsStudioProjects(connection.capabilities)}:${encodingOptions.preserveSemanticTags}`;
         let filtered = filteredConversationPayloads.get(key);
         if (!filtered) {
           filtered = encodeEvent(
@@ -3779,7 +3789,7 @@ export class TeamApiServer {
     capabilities: ReadonlySet<string>,
     member?: AccessMember | string,
   ): Set<string> {
-    const hidden = hiddenProviderAgentIds(agents, protocol);
+    const hidden = clientHiddenAgentIds(agents, protocol, capabilities);
     for (const id of this.#unrepresentableAgentIds(
       agents.filter((agent) => !hidden.has(agent.id)),
       protocol,
@@ -4755,6 +4765,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   AGENT_TURN_RETRY_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   STOPPED_NOTICE_TURN_CAPABILITY,
+  STUDIO_HISTORY_CAPABILITY,
 ];
 
 function eventEncodingKey(capabilities: ReadonlySet<string>, options: { preserveSemanticTags?: boolean }): string {

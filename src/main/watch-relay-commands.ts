@@ -15,7 +15,7 @@ import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { TEAM_CLIENT_KIND_HEADER } from "@openbot/contracts/team-protocol/client-kind-v1";
-import { encodeTeamCapabilitiesV10, TEAM_CURRENT_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
+import { encodeTeamCapabilitiesV10, TEAM_WATCH_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import {
   TEAM_APP_VERSION_HEADER,
@@ -422,7 +422,7 @@ export class WatchRelayCommands {
       ({ sessionToken }) =>
         Effect.tryPromise({
           try: async (signal) => {
-            const forwarded = encodeTeamCapabilitiesV10([...TEAM_CURRENT_CAPABILITIES]);
+            const forwarded = encodeTeamCapabilitiesV10([...TEAM_WATCH_CAPABILITIES]);
             const response = await fetch(`http://127.0.0.1:${port}${path}`, {
               method: "POST",
               headers: {
