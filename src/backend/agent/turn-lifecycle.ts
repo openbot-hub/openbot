@@ -3347,7 +3347,10 @@ export class TurnLifecycle {
             refusedSessionFailure(source.provider, message) !== null ||
             (agentId !== undefined &&
               this.#cancelledImageRequest(agentId, errorTurnId, source.provider, message) !== null &&
-              !(FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId)))
+              !(FAILOVER_CAUSES.has(causeCode) && this.#hooks.mayFailOver(agentId))) ||
+            (agentId !== undefined &&
+              threadId !== null &&
+              this.#stopsOnEarlierImage(agentId, threadId, errorTurnId, this.#runningTurns.get(errorTurnId), message))
           )
             return;
           if (
@@ -4162,7 +4165,14 @@ export class TurnLifecycle {
         reportedError !== running.promptBlock
           ? this.#cancelledImageRequest(agentId, turnId, running.client.provider, reportedError)
           : null;
-      const refusedFailure = knownRefusal ?? cancelledImageFailure;
+      const earlierImageFailure =
+        knownRefusal === null &&
+        status === "failed" &&
+        reportedError !== undefined &&
+        this.#stopsOnEarlierImage(agentId, threadId, turnId, running, reportedError)
+          ? sourceText("error.provider.opencodeInputRefused")
+          : null;
+      const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure;
       const refused = running !== undefined && refusedFailure !== null;
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
@@ -5256,6 +5266,28 @@ export class TurnLifecycle {
     const failure = cancelledImageRequestFailure(provider, message);
     if (failure === null) return null;
     return failedTurnImages(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
+  }
+
+  #stopsOnEarlierImage(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    running: RunningTurn | undefined,
+    message: string,
+  ): boolean {
+    if (!running || running.produced || running.acted) return false;
+    if (cancelledImageRequestFailure(running.client.provider, message) === null) return false;
+    const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    if (this.#conversation.channelForThread(publicThreadId) !== null) return false;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      failedTurnImages(deliveries).length === 0 &&
+      deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) &&
+      this.#conversation
+        .ensureSnapshot(agentId, publicThreadId)
+        .messages.some((item) => item.attachments?.some((attachment) => attachment.kind === "image"))
+    );
   }
 
   forgetImageLimit(agentId: string, threadId: string): void {

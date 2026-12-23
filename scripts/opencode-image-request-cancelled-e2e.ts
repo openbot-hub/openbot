@@ -285,6 +285,7 @@ try {
   const textOnly = await send(agent.id, `${BREAK} this text message.`, false);
   assert.equal(textOnly.status, "failed", "A text message that the endpoint stops fails.");
   assert.notEqual(textOnly.error, notice, "A turn with no image does not show the image notice.");
+  assert.equal(textOnly.requests.length, 2, "A text message runs again one time only.");
 
   for (const next of ["empty", "html"] as const) {
     refusal = next;
@@ -319,6 +320,25 @@ try {
     );
     const following = await send(covered.id, `Say a word after the move. (${next})`, false);
     assert.equal(following.status, "completed", `${next}: the next message answers: ${following.error ?? ""}`);
+    await runCauseEffect(
+      agents.updateAgent({ agentId: covered.id, model: OWN_MODEL, backupModels: { automatic: false, order: [] } }),
+    );
+    const back = await send(covered.id, `Say a word on your own model. (${next})`, false);
+    assert.equal(back.status, "completed", `${next}: the own model answers again: ${back.error ?? ""}`);
+    assert.deepEqual(
+      back.requests.map(({ model, answered }) => ({ model, answered })),
+      [
+        { model: MODEL_ID, answered: 499 },
+        { model: MODEL_ID, answered: 200 },
+      ],
+      `${next}: the message runs again without the image of the earlier message.`,
+    );
+    const later = await send(covered.id, `Say one more word on your own model. (${next})`, false);
+    assert.deepEqual(
+      later.requests.map(({ images, answered }) => ({ images, answered })),
+      [{ images: 0, answered: 200 }],
+      `${next}: the new session holds no image.`,
+    );
   }
 
   refusal = "empty";
