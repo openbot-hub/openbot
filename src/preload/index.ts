@@ -1942,6 +1942,7 @@ const openbotApi: OpenBotDesktopApi = {
       answerHttpSignIn: decodeVoid,
       changeElementNotes: decodeVoid,
       takeElementNotes: decodeBrowserElementNotes,
+      sendLiveViewFiles: decodeVoid,
     }),
     sendLiveViewInput: (input) =>
       ipcRenderer.invoke(IPC_ENDPOINTS.browserInput.sendLiveViewInput.channel, input).then(decodeVoid),

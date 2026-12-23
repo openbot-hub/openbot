@@ -63,6 +63,7 @@ import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
 import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
 import { useBrowserFeature } from "../components/use-browser-feature";
+import { useBrowserFileChooser } from "../components/use-browser-file-chooser";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
 import { useBrowserLiveView } from "../components/use-browser-live-view";
 import { useBrowserLocationRequest } from "../components/use-browser-location-request";
@@ -203,13 +204,15 @@ function BrowserView({
   const httpSignIn =
     livePrompt ?? (tab && answering?.tabId === tab.id ? { origin: answering.origin, refused: false } : undefined);
   const appForeground = useAppForeground();
+  const fileChooser = useBrowserFileChooser(agent.serverId, agent.id, tab ? urlHost(tab.url) || null : null);
   const contextMenu = useRef<(menu: BrowserViewContextMenu) => void>(() => undefined);
   const live = useBrowserLiveView(
     agent.serverId,
     tab?.id ?? null,
-    allowed && online && support.view && appForeground,
+    allowed && online && support.view && (appForeground || fileChooser.holdsView),
     (menu) => contextMenu.current(menu),
     (text) => void copyText(text),
+    fileChooser.receive,
   );
   const [mode, setMode] = useState<LiveViewMode>(rememberedMode);
   const stage = useRef<BrowserLiveStageHandle>(null);
@@ -231,6 +234,7 @@ function BrowserView({
     return () => subscription.remove();
   }, [keyboardShown]);
   const [notice, setNotice] = useState<string | null>(null);
+  const shownNotice = fileChooser.uploading ? t("mobile.browser.files.uploading") : notice;
   const [openingTab, setOpeningTab] = useState(false);
   const tabsLoaded = useBrowserTabsLoaded(agent.serverId);
   const unseenTabs = useUnseenBrowserTabs(tabs, tab?.id ?? null, tabsLoaded, openingTab);
@@ -772,9 +776,9 @@ function BrowserView({
               ) : null}
             </View>
           ) : null}
-          {notice ? (
+          {shownNotice ? (
             <Animated.View
-              key={notice}
+              key={shownNotice}
               entering={reducedMotion ? undefined : FadeIn.duration(160)}
               exiting={reducedMotion ? undefined : FadeOut.duration(160)}
               pointerEvents="none"
@@ -782,7 +786,7 @@ function BrowserView({
               className="absolute self-center rounded-full bg-control px-4 py-2"
               style={{ bottom: controlBottom + CONTROL_SIZE + 12 }}
             >
-              <Typography.Paragraph type="body-sm">{notice}</Typography.Paragraph>
+              <Typography.Paragraph type="body-sm">{shownNotice}</Typography.Paragraph>
             </Animated.View>
           ) : null}
           {allowed && support.httpSignIn && tab && httpSignIn ? (

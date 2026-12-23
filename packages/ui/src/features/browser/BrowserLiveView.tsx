@@ -1,13 +1,17 @@
+import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type AttachmentDataInput,
   BROWSER_LIVE_VIEW_MAX_PASTE_TEXT,
   type BrowserDesktopApi,
   type BrowserLiveViewDialog,
+  type BrowserLiveViewFileChooser,
   type BrowserLiveViewInput,
 } from "@openbot/contracts/ipc";
 import { AlertDialog, Button, ErrorReference, Globe2, toast } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
 import { createEffect, createSignal, createStore, onCleanup, Show } from "solid-js";
+import { BrowserFileChooserSheet } from "./BrowserFileChooserSheet";
 
 const ALT = 1;
 const CONTROL = 2;
@@ -17,7 +21,7 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "C
 
 export type BrowserViewRuntime = Pick<
   BrowserDesktopApi,
-  "startLiveView" | "stopLiveView" | "sendLiveViewInput" | "onLiveViewEvent"
+  "startLiveView" | "stopLiveView" | "sendLiveViewInput" | "sendLiveViewFiles" | "onLiveViewEvent"
 >;
 
 interface LiveViewFrame {
@@ -61,6 +65,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   const [liveTabId, setLiveTabId] = createSignal<string>();
   const [frame, setFrame] = createSignal<{ sequence: number; width: number; height: number }>();
   const [dialog, setDialog] = createSignal<BrowserLiveViewDialog | null>(null);
+  const [fileChooser, setFileChooser] = createSignal<BrowserLiveViewFileChooser | null>(null);
   let pendingFrame: Promise<void> | undefined;
   let queuedFrame: LiveViewFrame | undefined;
   let stream = 0;
@@ -71,6 +76,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     queuedFrame = undefined;
     setFrame(undefined);
     setDialog(null);
+    setFileChooser(null);
   };
 
   const draw = async (next: LiveViewFrame) => {
@@ -125,6 +131,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     }
     if (event.type === "dialog") {
       setDialog(event.dialog);
+      return;
+    }
+    if (event.type === "fileChooser") {
+      if (event.failed && fileChooser()) toast.error(t("browser.liveView.files.failed"));
+      setFileChooser(event.chooser);
       return;
     }
     if (event.type === "stopped") {
@@ -188,6 +199,39 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     if (!open) return;
     setDialog(null);
     send({ type: "dialog", id: open.id, accept });
+  };
+
+  const cancelFiles = (id: string) => {
+    if (fileChooser()?.id !== id) return;
+    setFileChooser(null);
+    send({ type: "files", id, attachmentIds: [] });
+  };
+
+  const uploadFiles = async (id: string, files: File[]) => {
+    try {
+      await runtime.sendLiveViewFiles({ id, files: await Promise.all(files.map(fileData)) });
+    } catch (error) {
+      if (fileChooser()?.id !== id) return;
+      cancelFiles(id);
+      toast.error(errorMessage(error, t("browser.liveView.files.failed")), { error });
+    }
+  };
+
+  const answerFiles = (id: string, files: File[]): boolean => {
+    if (files.length > INPUT_LIMITS.attachments) {
+      toast.error(t("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+      return false;
+    }
+    if (files.some((file) => file.size > ATTACHMENT_LIMITS.fileBytes)) {
+      toast.error(t("error.attachment.fileTooLarge"));
+      return false;
+    }
+    if (files.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes) {
+      toast.error(t("error.attachment.totalTooLarge"));
+      return false;
+    }
+    void uploadFiles(id, files);
+    return true;
   };
 
   createEffect(
@@ -419,6 +463,17 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
           )}
         </Show>
       </AlertDialog.Root>
+      <Show when={fileChooser()} keyed>
+        {(chooser) => (
+          <BrowserFileChooserSheet
+            chooser={chooser}
+            site={props.site}
+            onFiles={(files) => answerFiles(chooser.id, files)}
+            onCancel={() => cancelFiles(chooser.id)}
+            onRestoreFocus={() => canvas()?.focus({ preventScroll: true })}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -427,6 +482,14 @@ const CLIPBOARD_EVENTS = ["paste", "copy", "cut"] as const;
 const CLIPBOARD_UNSUPPORTED_TOAST = "browser-live-view-clipboard-unsupported";
 
 type CopyAnswer = { text: string } | "tooLarge" | null;
+
+async function fileData(file: File): Promise<AttachmentDataInput> {
+  return {
+    name: file.name,
+    mimeType: file.type || "application/octet-stream",
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  };
+}
 
 function clipboardLetter(event: KeyboardEvent): "c" | "v" | "x" | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return undefined;

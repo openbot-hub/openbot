@@ -69,6 +69,7 @@ import { writeJsonFileAtomically } from "./atomic-json-file";
 import type { BrowserCardFillResult } from "./browser-card-fill";
 import {
   BrowserCdpEngine,
+  type BrowserFileChooserReport,
   type BrowserScreencastFrame,
   type BrowserUploadAssignment,
   type BrowserViewportInput,
@@ -3259,12 +3260,25 @@ export class BrowserHost {
     yield* tab.engine.answerPersonDialog(id, accept);
   }).bind(this);
 
+  readonly answerViewFileChooser = Effect.fn("BrowserHost.answerViewFileChooser")(function* (
+    this: BrowserHost,
+    tabId: string,
+    id: string,
+    paths: readonly string[],
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    const tab = yield* this.#requireTab(tabId);
+    if (tab.secret?.submitted)
+      return yield* browserFailure(new Error(sourceText("error.backend.browserInputProtected")));
+    yield* tab.engine.answerFileChooser(id, paths);
+  }).bind(this);
+
   readonly dispatchViewInput = Effect.fn("BrowserHost.dispatchViewInput")(function* (
     this: BrowserHost,
     tabId: string,
     input: BrowserViewportInput,
     onContextMenu?: (menu: BrowserViewContextMenu) => void,
     personSeesDialogs = false,
+    onFileChooser?: BrowserFileChooserReport,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     if (tab.secret?.submitted)
@@ -3281,7 +3295,7 @@ export class BrowserHost {
           ? { deliver: onContextMenu, until: Date.now() + VIEW_CONTEXT_MENU_MS }
           : null;
     }
-    yield* tab.engine.dispatchViewportInput(input);
+    yield* tab.engine.dispatchViewportInput(input, onFileChooser);
   }).bind(this);
 
   readonly copyViewSelection = Effect.fn("BrowserHost.copyViewSelection")(function* (

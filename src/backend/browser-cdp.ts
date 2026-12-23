@@ -168,6 +168,9 @@ const REQUEST_POLL_MS = 25;
 const SNAPSHOT_REDIRECTS = 2;
 const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
 const CHOOSER_WAIT_MS = 5_000;
+const CHOOSER_ARM_WAIT_MS = 250;
+const CHOOSER_ACCEPT_MAX = 2_000;
+const CHOOSER_CLOSED_ERROR = "The page no longer waits for files.";
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
 const NEXT_FRAME_SCRIPT =
@@ -226,6 +229,14 @@ export interface BrowserUploadAssignment {
   inputId: string;
   documentId: string;
 }
+
+export interface BrowserPageFileChooser {
+  id: string;
+  multiple: boolean;
+  accept: string;
+}
+
+export type BrowserFileChooserReport = (chooser: BrowserPageFileChooser | null) => void;
 
 export interface SnapshotContext {
   tabId: string;
@@ -558,6 +569,11 @@ function requestedOption(index: number, values: string[], labels: string[]): Req
     uniqueValue: values.filter((candidate) => candidate === value).length === 1,
     optionCount: values.length,
   };
+}
+
+function opensFileChooser(input: BrowserViewportInput): boolean {
+  if (input.type === "key") return input.action === "down";
+  return input.type === "pointer" && (input.action === "down" || input.action === "up");
 }
 
 export class BrowserCdpEngine {
@@ -1201,6 +1217,20 @@ export class BrowserCdpEngine {
   #personInputAt = Number.NEGATIVE_INFINITY;
   #highlightSessionId: string | undefined;
   readonly #uploadDocumentIds = new Set<string>();
+  readonly #chooserSessions = new Set<string | undefined>();
+  #chooserReport: BrowserFileChooserReport | undefined;
+  #chooserArmedUntil = 0;
+  #chooserDisarm: ReturnType<typeof setTimeout> | undefined;
+  #agentChoosers = 0;
+  #chooser:
+    | {
+        id: string;
+        backendNodeId: number;
+        sessionId: string | undefined;
+        multiple: boolean;
+        report: BrowserFileChooserReport;
+      }
+    | undefined;
   readonly #targetSessions = new Map<string, { sessionId: string; url: string }>();
 
   constructor(contents: WebContents, cardScrub = new CardValueScrub(), pageRequests = new BrowserPageRequests()) {
@@ -1236,7 +1266,10 @@ export class BrowserCdpEngine {
     });
     contents.on("did-start-navigation", (details) => {
       if (details.isMainFrame) this.#navigationGeneration += 1;
-      if (details.isMainFrame && !details.isSameDocument) this.#documentGeneration += 1;
+      if (details.isMainFrame && !details.isSameDocument) {
+        this.#documentGeneration += 1;
+        this.#dropFileChooser();
+      }
       if (!details.isSameDocument) this.#frameDocumentGeneration += 1;
       if (details.isMainFrame) {
         this.#targets.clear();
@@ -1260,6 +1293,7 @@ export class BrowserCdpEngine {
       }
       if (method === "Page.javascriptDialogOpening" && !sessionId && isRecord(params)) this.#dialogOpened(params);
       if (method === "Page.javascriptDialogClosed" && !sessionId) this.#dialogClosed();
+      if (method === "Page.fileChooserOpened" && isRecord(params)) this.#fileChooserOpened(params, sessionId);
       if (method === "Target.detachedFromTarget" && isRecord(params)) {
         this.#forgetTargetSession(stringValue(params.sessionId));
       }
@@ -1277,6 +1311,8 @@ export class BrowserCdpEngine {
   }
 
   #forgetTargetSession(sessionId: string): void {
+    this.#chooserSessions.delete(sessionId);
+    if (this.#chooser?.sessionId === sessionId) this.#dropFileChooser();
     for (const [targetId, target] of this.#targetSessions) {
       if (target.sessionId === sessionId) this.#targetSessions.delete(targetId);
     }
@@ -2480,6 +2516,7 @@ export class BrowserCdpEngine {
       if (!ownSessionId) return yield* browserFailure(new Error("Unable to intercept the file chooser."));
       return ownSessionId;
     });
+    this.#agentChoosers += 1;
     yield* Effect.acquireUseRelease(
       attachOwnSession,
       (ownSessionId) =>
@@ -2541,6 +2578,118 @@ export class BrowserCdpEngine {
         }),
       (ownSessionId) =>
         ownSessionId ? send("Target.detachFromTarget", { sessionId: ownSessionId }).pipe(Effect.ignore) : Effect.void,
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#agentChoosers -= 1;
+          if (sessionId !== undefined) this.#chooserSessions.delete(sessionId);
+        }),
+      ),
+    );
+  });
+
+  readonly #armFileChooser = Effect.fn("BrowserCdp.armFileChooser")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    report: BrowserFileChooserReport,
+  ): Effect.fn.Return<void> {
+    this.#chooserReport = report;
+    this.#chooserArmedUntil = Date.now() + PERSON_ACTIVATION_MS;
+    this.#chooserDisarm ??= setTimeout(() => this.#disarmFileChooser(), PERSON_ACTIVATION_MS);
+    const sessionIds = this.#snapshotTargets(Number.POSITIVE_INFINITY)
+      .map((target) => target.sessionId)
+      .filter((sessionId) => !this.#chooserSessions.has(sessionId));
+    if (sessionIds.length === 0) return;
+    for (const sessionId of sessionIds) this.#chooserSessions.add(sessionId);
+    if (sessionIds.includes(undefined)) this.#pageEnabled = true;
+    yield* Effect.forEach(
+      sessionIds.flatMap((sessionId) => [
+        send("Page.enable", {}, sessionId),
+        send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId),
+      ]),
+      (command) => command.pipe(Effect.ignore),
+      { concurrency: "unbounded", discard: true },
+    ).pipe(Effect.timeoutOption(CHOOSER_ARM_WAIT_MS), Effect.asVoid);
+  });
+
+  #disarmFileChooser(): void {
+    this.#chooserDisarm = undefined;
+    const remaining = this.#agentChoosers > 0 ? CHOOSER_WAIT_MS : this.#chooserArmedUntil - Date.now();
+    if (remaining > 0 && !this.#tabClosed()) {
+      this.#chooserDisarm = setTimeout(() => this.#disarmFileChooser(), remaining);
+      return;
+    }
+    this.#chooserReport = undefined;
+    const sessionIds = [...this.#chooserSessions];
+    this.#chooserSessions.clear();
+    if (this.#tabClosed() || !this.#contents.debugger.isAttached()) return;
+    for (const sessionId of sessionIds) {
+      void this.#contents.debugger
+        .sendCommand("Page.setInterceptFileChooserDialog", { enabled: false }, sessionId)
+        .catch(() => undefined);
+    }
+  }
+
+  #fileChooserOpened(params: DynamicRecord, session: string | undefined): void {
+    const report = this.#chooserReport;
+    const sessionId = session || undefined;
+    const backendNodeId = numberValue(params.backendNodeId);
+    if (!report || !backendNodeId || this.#agentChoosers > 0 || !this.#chooserSessions.has(sessionId)) return;
+    this.#dropFileChooser();
+    const id = randomUUID();
+    const multiple = params.mode === "selectMultiple";
+    this.#chooser = { id, backendNodeId, sessionId, multiple, report };
+    Effect.runFork(
+      this.#leaseEffect(
+        (send) => this.#callOnNode(send, backendNodeId, "function() { return this.accept; }", [], sessionId),
+        false,
+      ).pipe(
+        Effect.catch(() => Effect.succeed("")),
+        Effect.flatMap((accept) =>
+          Effect.sync(() => {
+            if (this.#chooser?.id !== id) return;
+            report({ id, multiple, accept: isString(accept) && accept.length <= CHOOSER_ACCEPT_MAX ? accept : "" });
+          }),
+        ),
+      ),
+    );
+  }
+
+  #dropFileChooser(): void {
+    const chooser = this.#chooser;
+    if (!chooser) return;
+    this.#chooser = undefined;
+    chooser.report(null);
+  }
+
+  readonly answerFileChooser = Effect.fn("BrowserCdp.answerFileChooser")(function* (
+    this: BrowserCdpEngine,
+    id: string,
+    paths: readonly string[],
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    const chooser = this.#chooser;
+    if (chooser?.id !== id) return yield* browserFailure(new Error(CHOOSER_CLOSED_ERROR));
+    this.#chooser = undefined;
+    const { backendNodeId, sessionId, multiple } = chooser;
+    if (!multiple && paths.length > 1)
+      return yield* browserFailure(new Error("The file chooser accepts only one file."));
+    yield* this.#leaseEffect(
+      (send) =>
+        Effect.gen({ self: this }, function* () {
+          if (paths.length === 0) {
+            yield* this.#callOnNode(
+              send,
+              backendNodeId,
+              "function() { this.dispatchEvent(new Event('cancel', { bubbles: true })); }",
+              [],
+              sessionId,
+            );
+            return;
+          }
+          yield* this.#clearFileInputEffect(send, backendNodeId, sessionId);
+          yield* send("DOM.setFileInputFiles", { backendNodeId, files: [...paths] }, sessionId);
+        }),
+      false,
     );
   });
 
@@ -3264,10 +3413,13 @@ export class BrowserCdpEngine {
   readonly dispatchViewportInput = Effect.fn("BrowserCdp.dispatchViewportInput")(function* (
     this: BrowserCdpEngine,
     input: BrowserViewportInput,
+    onFileChooser?: BrowserFileChooserReport,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    const chooserReport = opensFileChooser(input) ? onFileChooser : undefined;
     yield* this.#leaseEffect(
       (send) =>
         Effect.gen({ self: this }, function* () {
+          if (chooserReport) yield* this.#armFileChooser(send, chooserReport);
           if (input.type === "paste") {
             const world = yield* this.#focusedWorld(send);
             const result = yield* send(
@@ -3367,7 +3519,7 @@ export class BrowserCdpEngine {
             ),
           );
         }),
-      input.type === "paste" || input.type === "cut",
+      input.type === "paste" || input.type === "cut" || chooserReport !== undefined,
     );
   });
 
@@ -4730,6 +4882,8 @@ export class BrowserCdpEngine {
     this.#targetSessions.clear();
     this.#highlightSessionId = undefined;
     this.#pageEnabled = false;
+    this.#chooserSessions.clear();
+    this.#dropFileChooser();
     if (this.#dialog) {
       this.#dialog = undefined;
       this.#signalDialogChange();

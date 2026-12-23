@@ -280,7 +280,7 @@ import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, checkModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
-import { BrowserUploads } from "./agent/browser-uploads";
+import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
@@ -487,6 +487,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
+import type { BrowserOperationError } from "./browser-effects";
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
@@ -8843,6 +8844,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
   }
+
+  readonly uploadDraftsToBrowser = Effect.fn("AgentService.uploadDraftsToBrowser")(function* (
+    this: AgentService,
+    tabId: string,
+    attachmentIds: readonly string[],
+    assign: (paths: string[]) => Effect.Effect<void, BrowserOperationError>,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const failed = ({ cause }: { cause: unknown }) =>
+      new AgentLifecycleFailed({ operation: "uploadDraftsToBrowser", cause });
+    yield* Effect.gen({ self: this }, function* () {
+      const files: PersonUploadFile[] = [];
+      for (const id of attachmentIds) {
+        const draft = yield* this.#mailbox.draftFile(id).pipe(Effect.mapError(failed));
+        if (!draft)
+          return yield* Effect.fail(failed({ cause: new Error(sourceText("error.team.attachmentNotFound")) }));
+        files.push(draft);
+      }
+      yield* this.#browserUploads.assignPersonFiles(tabId, files, assign).pipe(Effect.mapError(failed));
+    }).pipe(
+      Effect.ensuring(
+        Effect.forEach(attachmentIds, (id) => this.#mailbox.discardDraft(id).pipe(Effect.ignore), { discard: true }),
+      ),
+    );
+  }).bind(this);
 
   listQueue(agentId: string): QueueSnapshot {
     return this.#mailboxSync.queueSnapshot(agentId);

@@ -1090,6 +1090,33 @@ A click outside it does not answer it, and OK has the focus. Escape answers Canc
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
 
+### File windows in the live view
+
+A click on an upload button opens the file window of the host's system. A member on a joined server
+cannot see that window, and with a hidden tab the host opens none. A host with
+`browser-view-file-chooser-v1` therefore gives the request to the member, for a socket opened with
+`files=1`:
+
+1. The member's input arms `Page.setInterceptFileChooserDialog` for 5 seconds. Outside that time the
+   file window of a person at the host stays native.
+2. The page asks for files. The engine keeps the input and the gateway sends a `fileChooser` message
+   (ID, `multiple`, `accept`) to that member only. `chooser: null` closes it: after an answer, a
+   navigation or the end of the view.
+3. The client uploads the picked files as attachment drafts and answers with a `files` input: the ID and
+   the attachment IDs. No IDs means Cancel.
+4. The host makes copies of the drafts, sets them on the input with `DOM.setFileInputFiles` and
+   discards the drafts. If that fails, the message has `failed: true`.
+
+The desktop and web clients show a sheet over the page and open the file window of the member's
+computer at once when the browser permits it. The phone offers Photos and Files, or only Files when
+`accept` takes no picture and no video. Android puts the app in the background while its file window
+is open, so `use-browser-file-chooser.ts` keeps the live view open until the request ends.
+
+Limits: 10 files, 100 MB for each file and 250 MB in total. A folder input gets the files without their
+folder paths. If a person at the host opens a file window less than 5 seconds after the member's
+input in the same tab, the request goes to the member. A client or host without the capability works as
+before: the member's click shows nothing.
+
 A member on a remote server cannot see the host's tab, because the tab is a native view on the host's
 own screen. `browser-view-gateway.ts` answers that with a session and a websocket: `BrowserHost`
 streams the tab through CDP, and the gateway sends each frame as bytes and dispatches the pointer and
