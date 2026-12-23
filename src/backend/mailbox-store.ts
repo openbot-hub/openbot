@@ -146,6 +146,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  subagentReport?: true;
   createdAt: string;
 }
 
@@ -330,6 +331,7 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  subagentReport?: true;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
   sourcePaths?: string[];
@@ -364,6 +366,7 @@ export interface DeliveryContext extends UsageLimitState {
   channelId?: string;
   senderTaskId?: string;
   senderChannelId?: string;
+  subagentReport?: true;
   restartedResult?: true;
   restartedTurnId?: string;
   turnStarts?: DeliveryTurnStarts;
@@ -949,6 +952,7 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.subagentReport ? { subagentReport: true as const } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -4764,6 +4768,7 @@ export class MailboxStore {
       ...(channelId ? { channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
       ...(message.senderChannelId ? { senderChannelId: message.senderChannelId } : {}),
+      ...(message.subagentReport ? { subagentReport: true as const } : {}),
       ...(restarted ? { restartedResult: true as const } : {}),
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
@@ -5174,7 +5179,11 @@ function conversationEntry(
   const deliveries = deliveriesByMessage.get(message.id) ?? [];
   if (message.taskId && (!ownMessage || !deliveries.some((delivery) => delivery.recipientAgentId !== agentId)))
     return undefined;
-  if ((message.messagingReturn || message.senderTaskId || message.senderChannelId) && ownMessage) return undefined;
+  if (
+    (message.messagingReturn || message.senderTaskId || message.senderChannelId || message.subagentReport) &&
+    ownMessage
+  )
+    return undefined;
   const counted = ownMessage ? deliveries : deliveries.filter((delivery) => delivery.recipientAgentId === agentId);
   if (!ownMessage && counted.length === 0) return undefined;
   return { message, ownMessage, counted };
@@ -5489,6 +5498,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.subagentReport === undefined || value.subagentReport === true) &&
     isString(value.createdAt)
   );
 }

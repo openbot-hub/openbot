@@ -3116,7 +3116,7 @@ export class OpenBotToolRouter {
     if (params.tool === "list_agents") {
       const unresolved = this.#mailbox.unresolvedAgentIds();
       const openWaits = this.#waits.countByAgent();
-      const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
+      const requesterIds = this.memberRequesters(senderAgentId, params.turnId);
       const storedActivity = this.#hooks.storedActivity();
       const agents = this.#reachableAgents(senderAgentId, requesterIds).map((agent) => {
         const deliveries = this.#mailbox.listQueue(agent.id).deliveries;
@@ -3178,7 +3178,7 @@ export class OpenBotToolRouter {
       return yield* this.#interruptTool.handle(
         params,
         senderAgentId,
-        this.#memberRequesters(senderAgentId, params.turnId),
+        this.memberRequesters(senderAgentId, params.turnId),
       );
 
     if (params.tool === "read_agent") {
@@ -3205,7 +3205,7 @@ export class OpenBotToolRouter {
       return yield* handleStartNewChatTool(params, {
         senderAgentId,
         caller: inOwnChat ? "own-chat" : routineDeliveryId === null ? "elsewhere" : "own-routine-run",
-        reachableAgents: this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
+        reachableAgents: this.#reachableAgents(senderAgentId, this.memberRequesters(senderAgentId, params.turnId)),
         allowed: (agent) => agentNewChatAllowed(agent, this.#store.agentDefaults()),
         requestOwn: () => this.#hooks.requestNewChat(senderAgentId, routineDeliveryId),
         startFor: (agentId) => this.#hooks.startNewChatFor(agentId, senderAgentId),
@@ -3489,7 +3489,7 @@ export class OpenBotToolRouter {
         this.#conversation.isExecutionThread(callerThreadId) &&
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
       laneTaskId: callerTaskId,
-      requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+      requesterIds: this.memberRequesters(senderAgentId, params.turnId),
     };
     const waitResult = this.#waits.handleTool(params, {
       agentId: senderAgentId,
@@ -4578,7 +4578,7 @@ export class OpenBotToolRouter {
     return { turnDeliveries, messagingReturn, senderTaskId };
   }
 
-  #memberRequesters(agentId: string, turnId: string): string[] {
+  memberRequesters(agentId: string, turnId: string): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
       if (delivery.sender.kind === "agent") {
@@ -4604,7 +4604,7 @@ export class OpenBotToolRouter {
   }
 
   #turnMemberAccess(agentId: string, turnId: string): WorkflowMemberAccess | null {
-    const memberIds = this.#memberRequesters(agentId, turnId);
+    const memberIds = this.memberRequesters(agentId, turnId);
     if (memberIds.length === 0) return null;
     return {
       admin: memberIds.every((personId) => this.#personCanAdminister(personId)),
@@ -4618,7 +4618,11 @@ export class OpenBotToolRouter {
   #fromRemoteMember(agentId: string, turnId: string): boolean {
     return this.#mailbox
       .findDeliveriesByTurn(agentId, turnId)
-      .some(({ delivery }) => this.#remoteMember(delivery.messageId));
+      .some(
+        ({ delivery, subagentReport }) =>
+          this.#remoteMember(delivery.messageId) ||
+          (subagentReport === true && this.#mailbox.requesterIds(delivery.messageId).length > 0),
+      );
   }
 
   postGoogleAppsStop(agentId: string, stop: GoogleAppsStopEvent): void {
@@ -4911,7 +4915,7 @@ export class OpenBotToolRouter {
       const { messagingReturn, senderTaskId } = this.#turnRequestContext(senderAgentId, params.turnId, params.threadId);
       const request: TeammateRequestSender = {
         agentId: senderAgentId,
-        requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+        requesterIds: this.memberRequesters(senderAgentId, params.turnId),
         ...(messagingReturn ? { messagingReturn } : {}),
         ...(senderTaskId ? { senderTaskId } : {}),
       };
@@ -5327,7 +5331,7 @@ export class OpenBotToolRouter {
         throw new Error("Duplicate recipients are not allowed.");
       }
       if (recipientValues.includes(senderAgentId)) throw new Error("An agent cannot message itself.");
-      const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
+      const requesterIds = this.memberRequesters(senderAgentId, params.turnId);
       const agents = this.#reachableAgents(senderAgentId, requesterIds);
       const known = new Map(agents.map((agent) => [agent.id, agent]));
       for (const recipient of recipientValues) {

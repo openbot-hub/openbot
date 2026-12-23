@@ -8,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
+import { SUBAGENT_ENDED_METHOD } from "./agent/subagent-updates";
 import { TurnContext } from "./agent/turn-context";
 import { leaveOutRefusedFolders } from "./agent/workspace-sandbox";
 import {
@@ -1616,6 +1617,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           this.#threadClosed(message.params.threadId);
         }
         this.emit("notification", { method: message.method, params });
+        if (message.method === "turn/completed") this.#announceSubagentEnd(message.params);
         this.#warnSandboxFailure(message.method, message.params);
       }
       return;
@@ -1897,6 +1899,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       const stop = this.#stoppedParents.get(threadId);
       if (stop !== undefined) this.#stopSubagent(child, stop);
     }
+  }
+
+  #announceSubagentEnd(params: unknown): void {
+    const childThreadId = getString(params, "threadId");
+    const threadId = childThreadId && this.#subagentParents.get(childThreadId);
+    if (!threadId) return;
+    const childTurnId = getString(getRecord(params, "turn"), "id");
+    this.emit("notification", { method: SUBAGENT_ENDED_METHOD, params: { threadId, childThreadId, childTurnId } });
   }
 
   #isSubagentOf(threadId: string, ancestor: string): boolean {
