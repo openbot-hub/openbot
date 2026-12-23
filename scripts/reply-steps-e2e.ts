@@ -44,6 +44,7 @@ async function step(name: string, run: () => unknown): Promise<void> {
 const hostTrace: ConversationTurnTrace = {
   startedAt: STARTED_AT,
   endedAt: ENDED_AT,
+  modelRequests: 3,
   tokens: 987_654,
   cachedInput: 987_654,
   costUsd: 0.4242,
@@ -58,6 +59,7 @@ const hostTrace: ConversationTurnTrace = {
       recipientAgentIds: ["agent-private"],
       startedAt: STARTED_AT,
       endedAt: ENDED_AT,
+      durationMs: 1_200,
       failed: true,
       error: "No such file",
     },
@@ -66,6 +68,7 @@ const hostTrace: ConversationTurnTrace = {
 const memberTrace: ConversationTurnTrace = {
   startedAt: STARTED_AT,
   endedAt: ENDED_AT,
+  modelRequests: 3,
   steps: [
     { id: "think", kind: "reasoning", startedAt: STARTED_AT, endedAt: ENDED_AT },
     {
@@ -74,6 +77,7 @@ const memberTrace: ConversationTurnTrace = {
       text: "Reading the notes",
       startedAt: STARTED_AT,
       endedAt: ENDED_AT,
+      durationMs: 1_200,
       failed: true,
       error: "No such file",
     },

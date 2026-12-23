@@ -6063,6 +6063,7 @@ export class TurnLifecycle {
       const failed = completed && toolFailed(item);
       this.#traces.observe(turnId, item.id, "tool", {
         completed,
+        durationMs: item.toolDurationMs,
         failed,
         shell: toolUsage(item)?.kind === "command",
         text: toolProgress,
@@ -6104,13 +6105,15 @@ export class TurnLifecycle {
     } catch (error) {
       logger.warn("The usage of a turn could not be read for its trace.", { error });
     }
+    const modelRequests = metrics.provider === "codex" ? (usage?.codexRequests ?? null) : metrics.modelRequests;
+    if (modelRequests !== null) trace.modelRequests = modelRequests;
     turnMetrics.info("Turn", {
       ...metrics,
       platform: process.platform,
       session,
       elapsedMs: sentAt === null ? null : Math.max(metrics.turnMs, end.getTime() - sentAt),
       status: status === "completed" || status === "interrupted" ? status : "failed",
-      modelRequests: metrics.provider === "codex" ? (usage?.codexRequests ?? null) : metrics.modelRequests,
+      modelRequests,
       cachedInput: usage?.cachedInputKnown ? usage.cachedInput : null,
       uncachedInput: usage?.uncachedInput ?? null,
       cacheCreation: usage?.cacheCreation ?? null,

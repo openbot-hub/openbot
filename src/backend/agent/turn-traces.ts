@@ -89,6 +89,7 @@ export class TurnTraces {
     kind: ConversationTraceStepKind,
     event: {
       completed: boolean;
+      durationMs?: unknown;
       failed?: boolean;
       text?: string | null;
       toolName?: string | null;
@@ -126,7 +127,14 @@ export class TurnTraces {
     if (kind === "tool" && step.recipientAgentIds === undefined && event.recipientAgentIds?.length)
       step.recipientAgentIds = [...event.recipientAgentIds];
     if (kind === "tool" && step.error === undefined && event.error) step.error = event.error;
-    if (event.completed && step.endedAt === null) step.endedAt = now;
+    if (event.completed && step.endedAt === null) {
+      step.endedAt = now;
+      if (kind === "tool" && trace.startedTools.has(itemId)) {
+        const duration = event.durationMs;
+        if (typeof duration === "number" && Number.isSafeInteger(duration) && duration >= 0) step.durationMs = duration;
+        else if (step.startedAt === now) step.durationMs = 0;
+      }
+    }
     if (event.completed && event.failed) step.failed = true;
     if (step.kind === "tool" && (event.tool || event.result || event.evidence)) {
       const outcome = trace.outcomes.get(itemId);

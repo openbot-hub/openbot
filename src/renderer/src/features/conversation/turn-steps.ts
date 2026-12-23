@@ -41,6 +41,7 @@ export interface TraceLabels {
   agent: string;
   thinking: string;
   answer: string;
+  waiting: string;
   progress: (text: string) => string;
   message: (names: string) => string;
   subagent: (title: string) => string;
@@ -101,7 +102,8 @@ function storedSpans(
     const started = Date.parse(step.startedAt);
     if (!Number.isFinite(started)) continue;
     const ended = Date.parse(step.endedAt ?? "");
-    const end = Math.max(started, Number.isFinite(ended) ? ended : turnEnd);
+    const recordedEnd = Math.max(started, Number.isFinite(ended) ? ended : turnEnd);
+    const end = Math.min(recordedEnd, started + (step.durationMs ?? Number.POSITIVE_INFINITY));
     const whole = step.kind !== "tool" && end === started;
     const start = whole && Number.isFinite(previousEnd) ? Math.min(previousEnd, started) : started;
     previousEnd = Math.max(previousEnd, end);
@@ -125,6 +127,12 @@ function storedSpans(
       const subagent = subagentTitles.get(step.id);
       const command = step.command?.trim().split("\n", 1)[0];
       const span: TraceSpan = { id, parentId: "turn", name: labels.progress(text), kind: "tool", failed, start, end };
+      if (!Number.isFinite(ended) || ended < start || (ended === start && step.durationMs === undefined)) {
+        span.end = start;
+        span.durationMs = null;
+      } else if (step.durationMs !== undefined) {
+        span.durationMs = step.durationMs;
+      }
       if (failed && step.error) span.error = step.error;
       if (step.recipientAgentIds?.length) {
         span.kind = "handoff";
@@ -174,7 +182,8 @@ function guessedSpans(timed: readonly TimedStep[], lastEnd: number, labels: Trac
         name: labels.progress(step.text),
         kind: "tool",
         start: at,
-        end,
+        end: at,
+        durationMs: null,
       };
       if (step.error) {
         span.failed = true;
@@ -184,6 +193,24 @@ function guessedSpans(timed: readonly TimedStep[], lastEnd: number, labels: Trac
     }
   }
   return spans;
+}
+
+function addToolWaits(spans: TraceSpan[], lastRecordedStart: number, name: string): void {
+  const steps = spans.filter((span) => span.parentId === "turn").sort((a, b) => a.start - b.start);
+  let covered = Number.NEGATIVE_INFINITY;
+  let toolEndUnknown = false;
+  for (const [index, span] of steps.entries()) {
+    covered = Math.max(covered, span.end ?? lastRecordedStart);
+    if (span.kind !== "tool" && span.kind !== "handoff") {
+      if (span.kind === "model" && span.icon !== "agent") toolEndUnknown = false;
+      continue;
+    }
+    if (span.durationMs === null) toolEndUnknown = true;
+    if (toolEndUnknown) continue;
+    const end = steps[index + 1]?.start;
+    if (end !== undefined && end > covered && end <= lastRecordedStart)
+      spans.push({ id: `wait:${span.id}`, parentId: "turn", name, kind: "waiting", start: covered, end });
+  }
 }
 
 export function isTurnAnswer(message: AgentMessage): boolean {
@@ -463,6 +490,7 @@ export function createTurnSteps(deps: {
           icon: "agent",
           start: turnStart,
           end: turnEnd,
+          ...(stored?.modelRequests === undefined ? {} : { modelRequests: stored.modelRequests }),
           ...(stored?.tokens === undefined
             ? {}
             : {
@@ -473,7 +501,8 @@ export function createTurnSteps(deps: {
         },
       ];
       const titles = new Map(ran.map(({ subagent }) => [subagent.id, subagent.title]));
-      if (stored) spans.push(...storedSpans(stored, timed, turnEnd, titles, labels));
+      const recorded = stored ? storedSpans(stored, timed, turnEnd, titles, labels) : [];
+      if (stored) spans.push(...recorded);
       else spans.push(...guessedSpans(timed, Number.isFinite(answerAt) ? answerAt : turnEnd, labels));
       for (const { subagent, start, end } of ran) {
         if (!Number.isFinite(start)) continue;
@@ -508,6 +537,8 @@ export function createTurnSteps(deps: {
           });
         }
       }
+      const lastRecordedStart = recorded.reduce((last, span) => Math.max(last, span.start), Number.NEGATIVE_INFINITY);
+      addToolWaits(spans, lastRecordedStart, labels.waiting);
       return spans;
     },
     stepsOfTurn(turnId: string | undefined): AgentStep[] {

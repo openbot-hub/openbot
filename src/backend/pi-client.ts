@@ -1545,6 +1545,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         arguments: args,
         ...piShellCommand(tool, args),
         status: done ? (record.isError === true ? "failed" : "completed") : "inProgress",
+        ...(done && typeof record.durationMs === "number" ? { toolDurationMs: record.durationMs } : {}),
         ...(done ? { contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }] } : {}),
       };
       turn.items.set(id, item);
@@ -1595,7 +1596,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           ...(cost === null ? {} : { cost }),
         }),
       ),
-      Effect.catch(() => Effect.void),
+      Effect.catch(() =>
+        Effect.sync(() => this.#notify("openbot/usage", thread, { modelRequests: turn.messageIndex })),
+      ),
     );
     const keepsHistory = !isRecord(thread.params) || thread.params.persistSession !== false;
     const append = keepsHistory ? this.options.history?.append : undefined;

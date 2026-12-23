@@ -1163,7 +1163,9 @@ on; the host refuses the answer, and the card shows the reason.
 `reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
 agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
 turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
-strings that a member gets live in `turn-progress`, masked when the host records them. The host does
+strings that a member gets live in `turn-progress`, masked when the host records them. `trace` also has
+two optional numbers when the agent reported them: the model calls of the turn (`modelRequests`) and the
+measured time of a tool (`durationMs`). A client that does not know them ignores them. The host does
 not send the tool name, the command, the agents that a message went to, the tokens or the cost.
 Channel messages get no steps. One reply has at most 32 KiB of steps (`REPLY_STEPS_BYTES_LIMIT`),
 and the first steps stay. An event stays below 1 MiB and a response below the WebRTC frame budget:

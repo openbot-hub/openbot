@@ -80,8 +80,27 @@ function noteThenTool(): void {
   }
 }
 
+let refuseStats = false;
 function turn(text: string): void {
-  if (text.includes("NOTE-THEN-ANSWER")) {
+  refuseStats = text.includes("NO-STATS");
+  if (text.includes("TOOL-ONLY")) {
+    const calls = refuseStats ? 2 : 6;
+    for (let index = 0; index < calls; index++) {
+      const toolCallId = `read_${index}`;
+      const args = { path: `notes-${index}.txt` };
+      assistant([{ type: "toolCall", id: toolCallId, name: "read", arguments: args }], "toolUse");
+      write({ type: "tool_execution_start", toolCallId, toolName: "read", args });
+      write({
+        type: "tool_execution_end",
+        toolCallId,
+        toolName: "read",
+        args,
+        durationMs: 200,
+        result: { content: [] },
+      });
+    }
+    assistant([{ type: "text", text: "Done." }]);
+  } else if (text.includes("NOTE-THEN-ANSWER")) {
     noteThenTool();
     stream("text_delta", 0, "Done.");
     assistant([{ type: "text", text: "Done." }]);
@@ -99,7 +118,8 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     sessionFile = String(command.sessionPath);
     answer(command, { cancelled: false });
   },
-  get_session_stats: (command) => answer(command, { tokens: { ...usage } }),
+  get_session_stats: (command) =>
+    refuseStats ? refuse(command, "No statistics") : answer(command, { tokens: { ...usage } }),
   prompt: (command) => {
     const text = String(command.message ?? "");
     log({ event: "prompt", text });

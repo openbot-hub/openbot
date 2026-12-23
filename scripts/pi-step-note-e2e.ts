@@ -136,6 +136,8 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 
 interface CaseResult {
   metric: TurnMetric | null;
+  traceRequests: number | null;
+  toolDurations: (number | null)[];
   status: string | null;
   runs: number;
   errors: string[];
@@ -233,6 +235,9 @@ try {
     assert.doesNotMatch(line, /PRIVATE_|NOTE-THEN-ANSWER|UNENDED-ANSWER|fake\/steps/u);
     const result: CaseResult = {
       metric: readTurnMetric(line),
+      traceRequests: answer?.trace?.modelRequests ?? null,
+      toolDurations:
+        answer?.trace?.steps.flatMap((step) => (step.kind === "tool" ? [step.durationMs ?? null] : [])) ?? [],
       status: delivery.status,
       runs: prompts().filter((prompt) => prompt.includes(text)).length,
       errors: errors
@@ -264,6 +269,7 @@ try {
   assert.equal(note.metric.commands, 2);
   assert.equal(note.metric.timedCommands, 2);
   assert.equal(note.metric.modelRequests, 2);
+  assert.equal(note.traceRequests, 2);
   assert.equal(note.metric.costUsd, null);
   expect("a note before a tool call", note, "Done.", {
     ":message:0:text:1": ["commentary"],
@@ -272,9 +278,19 @@ try {
   const unfinished = await runCase("UNENDED-ANSWER");
   assert.equal(unfinished.metric?.commands, 0);
   assert.equal(unfinished.metric.modelRequests, null);
+  assert.equal(unfinished.traceRequests, null);
   expect("an answer that Pi never ends", unfinished, "Partial answer.", {
     ":message:0:text:0": ["commentary", "final_answer"],
   });
+  for (const [prompt, requests] of [
+    ["TOOL-ONLY", 7],
+    ["TOOL-ONLY NO-STATS", 3],
+  ] as const) {
+    const tools = await runCase(prompt);
+    assert.equal(tools.traceRequests, requests);
+    assert.equal(tools.metric?.modelRequests, requests);
+    assert.deepEqual(tools.toolDurations, Array(requests - 1).fill(200));
+  }
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

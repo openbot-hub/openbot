@@ -71,6 +71,8 @@ export type TraceSpanIcon = "agent" | "thinking" | "text" | "search" | "read" | 
 
 export interface TraceSpan {
   id: string;
+  modelRequests?: number;
+  durationMs?: number | null;
   parentId: string | null;
   name: string;
   detail?: string;
