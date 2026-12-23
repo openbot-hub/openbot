@@ -132,8 +132,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Ad (isteğe bağlı)",
   "onboarding.chat.greet": "Tanıştığımıza memnun oldum, {name}!",
   "onboarding.history.privacy":
-    "Aboneliğinizi kullanabilirim. Yapay zekâ yardımcıları önermek için bu bilgisayardaki son sohbetlerinize de bakıyorum. Sohbetleriniz burada kalır.",
+    "Aboneliğinizi kullanabilirim. Aboneliğinizin yapay zekâsı, size yardımcılar oluşturmak için bu bilgisayardaki son sohbetlerinizi de okur. Sohbetleriniz başka kimseye gitmez.",
   "onboarding.history.question": "Ekibinize kimleri ekleyeyim?",
+  "onboarding.history.preparing": "Ekibiniz hazırlanıyor…",
   "onboarding.history.found":
     "Bunları {provider} üzerindeki son sohbetlerinize göre seçtim. Her ajan, tek bir iş türü için bir yapay zekâ yardımcısıdır.",
   "onboarding.history.mixed": "Bunları {provider} üzerindeki son sohbetlerinize ve hedefinize göre seçtim.",

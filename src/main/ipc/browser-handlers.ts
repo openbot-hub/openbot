@@ -75,6 +75,7 @@ import { acceptEmpty, decodeVoid } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import {
   parseBrowserBounds,
+  parseBrowserLiveViewFiles,
   parseBrowserNavigate,
   parseBrowserOpen,
   parseBrowserTeachStop,
@@ -136,7 +137,7 @@ export interface BrowserIpcDependencies {
     | "takeElementNotes"
   >;
   remoteServers: Pick<RemoteServerManager, "activeServerId" | "supportsCapability" | "request">;
-  browserView: Pick<BrowserViewClient, "start" | "stop" | "sendInput">;
+  browserView: Pick<BrowserViewClient, "start" | "stop" | "sendInput" | "sendFiles">;
   localSignIn: LocalSignInWindows;
 }
 
@@ -548,6 +549,9 @@ export function browserIpcHandlers({
         watchLiveViewOwner(event.sender);
         return runCauseEffect(browserView.start(tabId, event.sender.id));
       }),
+      sendLiveViewFiles: eventPayloadHandler(parseBrowserLiveViewFiles, (event, input) =>
+        runCauseEffect(browserView.sendFiles(event.sender.id, input)),
+      ),
       stopLiveView: eventHandler((event) => runCauseEffect(browserView.stop(event.sender.id))),
       openPictureInPicture: payloadHandler(optionalPayload(parseBrowserBounds), (bounds) => {
         detachedBrowserWindow.close();

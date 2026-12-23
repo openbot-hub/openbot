@@ -126,8 +126,9 @@ export const messages = {
   "onboarding.chat.placeholder": "名字（選填）",
   "onboarding.chat.greet": "{name}，很高興認識你！",
   "onboarding.history.privacy":
-    "我可以使用你的訂閱。我還會檢視你在此電腦上的近期聊天，以便推薦 AI 助手。這些內容不會離開此電腦。",
+    "我可以使用你的訂閱。該訂閱的 AI 還會讀取你在此電腦上的近期聊天，為你建立 AI 助手。其他任何人都不會收到這些內容。",
   "onboarding.history.question": "要把誰加入你的團隊？",
+  "onboarding.history.preparing": "正在為你準備團隊…",
   "onboarding.history.found": "我根據你最近在 {provider} 中的聊天挑選了這些。每個智慧體都是負責一類工作的 AI 助手。",
   "onboarding.history.mixed": "我根據你最近在 {provider} 中的聊天和你的目標挑選了這些。",
   "onboarding.history.empty": "你最近在 {provider} 中的聊天沒有明顯規律，所以這些是按你的目標挑選的。",

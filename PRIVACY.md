@@ -2126,11 +2126,12 @@ Network traffic can also occur when:
   stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
   the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
-  a voice conversation. While the microphone records, or when a voice conversation turn ends, OpenBot streams the
-  audio and the chosen language to `api.elevenlabs.io` with the user's own API key, and receives the
-  text. Nothing else is sent: no conversation, file or agent instruction. ElevenLabs handles the
-  audio and the text under its own policy and the user's ElevenLabs plan. The local models send
-  nothing;
+  a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
+  language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
+  OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
+  request with the same key. In both cases it receives the text. Nothing else is sent: no
+  conversation, file or agent instruction. ElevenLabs handles the audio and the text under its own
+  policy and the user's ElevenLabs plan. The local models send nothing;
 - the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
   dictates or talks in a voice conversation. When the recording stops, or when a voice conversation turn ends,
   OpenBot sends the recorded audio, the chosen model and, when the user set one, the language to
@@ -2824,16 +2825,29 @@ as a shared team inbox.
 ## Agent suggestions during desktop setup
 
 When you connect ChatGPT, Claude or Gemini during desktop setup, OpenBot automatically checks
-the local history of Codex, Claude Code or Gemini for that provider. It uses this history to
-suggest three agents. The files can include work from other sign-ins under the same computer
+the local history of Codex, Claude Code or Gemini for that provider. The AI of that provider reads
+this history and writes the agents that OpenBot suggests. The files can include work from other sign-ins under the same computer
 account. OpenBot does not request online chat history.
 
-OpenBot uses up to 100 recent, distinct user prompts to identify common tasks and tools.
-It does this in memory. It does not import, save or send the prompts for this check.
-Only task categories, counts and recognized tool names go to the setup screen.
-All three boxes start clear. You can skip the suggestions. When you finish setup, OpenBot saves
+After you choose a plan and it is connected, OpenBot sends up to 100 recent, distinct user prompts to
+that provider in one request. The request includes at most the first 400 characters of each prompt
+and 24,000 characters in total. OpenBot first masks the secrets that it recognizes: known key formats
+and the secrets saved in OpenBot. Other private text in a prompt stays in the request. The request
+uses your plan. It includes prompts from other sign-ins under the same computer account. OpenBot
+does not send the prompts to its account service, to an endpoint that you added in OpenBot, to another
+provider or to analytics, and it does not import or save them. If you set another address for the
+provider, such as a company gateway in the settings of Claude Code, this request goes to that address,
+as the other requests to that provider do. If you choose the free models, OpenBot does not send this
+history. If you resume a setup that an earlier version started, OpenBot does not send it until you
+choose a plan again.
+
+OpenBot also compares the prompts with a fixed list of tasks and tools on this computer. It uses the
+result to suggest ready-made agents when the provider writes none. Only the suggested agents, task
+categories, counts and recognized tool names go to the setup screen.
+All boxes start clear. You can skip the suggestions. When you finish setup, OpenBot saves
 only the profiles you select on the workspace host. Their descriptions and instructions can
-include the tool names you saw. As with other agents, the provider can receive the instructions.
+describe the work and the tools in your history. As with other agents, the provider can receive the
+instructions.
 
 OpenBot also saves the name and the first tasks that you enter during setup. They go
 in the instructions of your OpenBot agent on the workspace host. The provider of that agent can

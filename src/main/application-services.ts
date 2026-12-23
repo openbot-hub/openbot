@@ -317,6 +317,7 @@ import { whileDatabaseCheckWindowShows } from "./database-check-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent, showRetainedNotification } from "./desktop-notifications";
 import { DetachedBrowserWindow } from "./detached-browser-window";
+import { markDevelopmentActivity } from "./development-activity";
 import { shouldAutoStartHost } from "./development-profile";
 import {
   applyDevelopmentRemoteAccount,
@@ -390,6 +391,7 @@ import { IdleRestart } from "./idle-restart";
 import { loadIngressQueueKey } from "./ingress-queue-key";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
+import { uploadRemoteImports } from "./ipc/attachment-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
 import { LibraryFoldersService } from "./library-folders-service";
@@ -767,6 +769,7 @@ const TEARDOWN_ORDER = {
   hostedServerStartRetry: 14,
   launchPublishRetry: 14.5,
   hostedServerActivity: 15,
+  developmentActivity: 15.5,
   serverMemory: 16,
   serverMode: 17,
   computerUseHighlight: 18,
@@ -5539,6 +5542,7 @@ export async function createApplicationServices({
       sendToRenderer(contents && BrowserWindow.fromWebContents(contents), IPC_ENDPOINTS.browser.liveViewEvent, event);
     },
     writeClipboard: (text) => clipboard.writeText(text),
+    uploadFiles: (serverId, data) => uploadRemoteImports(remoteServers, serverId, { paths: [], data }),
     frameSize: (owner) => {
       const contents = webContents.fromId(owner);
       const window = contents && BrowserWindow.fromWebContents(contents);
@@ -5930,6 +5934,21 @@ export async function createApplicationServices({
       Effect.runPromise(requiredUpdate.dispose()),
     );
   }
+  const hostInUse = () =>
+    service.hasActiveWork().length > 0 ||
+    (messaging.hasLiveConnection() && !signalIngress.queueReady()) ||
+    host.describeRestartBlockers().some((reason) => reason !== "browser-view") ||
+    clientInUse();
+  const developmentActivityFile = app.isPackaged ? undefined : process.env.OPENBOT_DEV_ACTIVITY_FILE;
+  if (developmentActivityFile) {
+    const stopMarking = markDevelopmentActivity({
+      activityFile: developmentActivityFile,
+      inUse: (sampleSeconds) =>
+        hostInUse() || (BrowserWindow.getFocusedWindow() !== null && computerIdle.seconds() < sampleSeconds),
+      onError: (message, error) => logger.warn(message, toLogValue(error)),
+    });
+    teardown.push(TEARDOWN_ORDER.developmentActivity, "the development activity mark", stopMarking);
+  }
   if (hostedServer) {
     const hostedServerStartRetry = new HostedServerStartRetry({
       hostPhase: () => host.phase(),
@@ -5947,11 +5966,7 @@ export async function createApplicationServices({
     );
     const hostedServerActivity = new HostedServerActivity({
       hostId: hostedServer.hostId,
-      inUse: () =>
-        service.hasActiveWork().length > 0 ||
-        (messaging.hasLiveConnection() && !signalIngress.queueReady()) ||
-        host.describeRestartBlockers().some((reason) => reason !== "browser-view") ||
-        clientInUse(),
+      inUse: hostInUse,
       nextRunAt: () => {
         const dueAt = service.nextRoutineDueAt();
         return dueAt ? Date.parse(dueAt) : null;

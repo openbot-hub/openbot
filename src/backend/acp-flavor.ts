@@ -163,6 +163,7 @@ export interface AcpFlavor {
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
   modelNotOffered?(error: RequestError): boolean;
+  unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
   modelConfigId?: string;

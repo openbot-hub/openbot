@@ -290,6 +290,7 @@ import {
   decodeRemoteSessionReusePreference,
   decodeSentMessageStats,
   decodeServerClaim,
+  decodeSetupAgents,
   decodeSetupHistory,
   decodeSpeechAudio,
   decodeSpeechModelStatus,
@@ -924,6 +925,7 @@ const openbotApi: OpenBotDesktopApi = {
     getAppInfo: decodeAppInfo,
     getSetupState: decodeAppSetupState,
     analyzeSetupHistory: decodeSetupHistory,
+    generateSetupAgents: decodeSetupAgents,
     saveSetup: decodeAppSetupState,
     setupState: decodeAppSetupState,
     getAnalyticsPreference: decodeAnalyticsPreference,
@@ -1946,6 +1948,7 @@ const openbotApi: OpenBotDesktopApi = {
       answerHttpSignIn: decodeVoid,
       changeElementNotes: decodeVoid,
       takeElementNotes: decodeBrowserElementNotes,
+      sendLiveViewFiles: decodeVoid,
     }),
     sendLiveViewInput: (input) =>
       ipcRenderer.invoke(IPC_ENDPOINTS.browserInput.sendLiveViewInput.channel, input).then(decodeVoid),

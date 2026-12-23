@@ -265,6 +265,8 @@ as a routine completion or PR step.
    Use `bun run test:changed` by default: it runs, on one worker, only the desktop and mobile test
    files that import a file you changed since `origin/main`. Use `bun run test:related -- <source>`
    for the tests of named source files, and `bun run test:desktop -- <path>` for one test file.
+   Tests, E2E scripts and builds wait for a free [work slot](docs/development-checks.md#work-slots)
+   that all worktrees share. A wait is normal: do not start the command again.
 3. To check types, run one project for the code you changed, one at a time:
    `bun run typecheck:node` (`src/main`, `src/backend`, `src/preload`, `scripts`),
    `bun run typecheck:renderer` (`src/renderer`, `packages/ui`), or the `typecheck` script of the

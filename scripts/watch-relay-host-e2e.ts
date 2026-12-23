@@ -206,6 +206,7 @@ const teamBrowser: TeamApiBrowser = {
   changeElementNotes: unused,
   takeElementNotes: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
 };
 
 const database = new OpenBotDatabase(userData);

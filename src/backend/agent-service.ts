@@ -280,7 +280,7 @@ import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, checkModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
-import { BrowserUploads } from "./agent/browser-uploads";
+import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
@@ -422,6 +422,7 @@ import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
+import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
 import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
 import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
@@ -487,6 +488,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
+import type { BrowserOperationError } from "./browser-effects";
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
@@ -1099,6 +1101,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         reloadMcpServers: () => this.#providers.reloadMcpServers(),
         refreshChatsWithOtherTools: (config, tested) => this.#threads.refreshChatsWithOtherTools(config, tested),
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
+        mcpToolCallLimitMs: (agentId) => this.#turn.mcpToolCallLimitMs(agentId),
         mcpApproval: (agentId, prompt, signal) => {
           const turn = this.#turn.turnForMcpTool(agentId, prompt.tool, prompt.origin);
           return turn
@@ -4309,6 +4312,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     },
     Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "generate profile", cause: failure.cause })),
+  ).bind(this);
+
+  readonly generateSetupAgents = Effect.fn("AgentService.generateSetupAgents")(
+    function* (this: AgentService, provider: AgentProvider, prompts: readonly string[], language: string) {
+      const unavailable = () => {
+        if (this.#stopping) return sourceText("error.backend.shuttingDown");
+        return this.#profileClients.busy() ? sourceText("error.agent.profileGenerationBusy") : null;
+      };
+      const refused = unavailable();
+      if (refused) return yield* new ProfileGenerationFailed({ cause: new Error(refused) });
+      const redact = (text: string) => redactText(this.#mcp.redact(text));
+      const history = setupAgentHistory(prompts, redact);
+      if (history.length < SETUP_AGENT_MIN_PROMPTS) return null;
+      yield* this.#providers.ensureProvider(provider);
+      yield* this.#providers.listModelsBeforeFirstRefresh(provider);
+      const models = this.#endpoints
+        .available()
+        .filter((option) => option.provider === provider && !this.#endpoints.isEndpointModel(option.id, provider));
+      const model =
+        setupAgentModel(provider, models) ??
+        lightModel(provider, models) ??
+        this.#offeredStartingModel(provider, models);
+      if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
+      const refusedAfterStart = unavailable();
+      if (refusedAfterStart) return yield* new ProfileGenerationFailed({ cause: new Error(refusedAfterStart) });
+      const client = this.#providers.createProfileClient(provider);
+      return yield* this.#profileClients.run(client, (cancelled) =>
+        generateSetupAgents(client, withBackgroundEffort(model), history, language, redact, cancelled),
+      );
+    },
+    Effect.mapError(
+      (failure) => new AgentLifecycleFailed({ operation: "generate setup agents", cause: failure.cause }),
+    ),
   ).bind(this);
 
   readonly askSideQuestion = Effect.fn("AgentService.askSideQuestion")(
@@ -8868,6 +8904,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
   }
+
+  readonly uploadDraftsToBrowser = Effect.fn("AgentService.uploadDraftsToBrowser")(function* (
+    this: AgentService,
+    tabId: string,
+    attachmentIds: readonly string[],
+    assign: (paths: string[]) => Effect.Effect<void, BrowserOperationError>,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const failed = ({ cause }: { cause: unknown }) =>
+      new AgentLifecycleFailed({ operation: "uploadDraftsToBrowser", cause });
+    yield* Effect.gen({ self: this }, function* () {
+      const files: PersonUploadFile[] = [];
+      for (const id of attachmentIds) {
+        const draft = yield* this.#mailbox.draftFile(id).pipe(Effect.mapError(failed));
+        if (!draft)
+          return yield* Effect.fail(failed({ cause: new Error(sourceText("error.team.attachmentNotFound")) }));
+        files.push(draft);
+      }
+      yield* this.#browserUploads.assignPersonFiles(tabId, files, assign).pipe(Effect.mapError(failed));
+    }).pipe(
+      Effect.ensuring(
+        Effect.forEach(attachmentIds, (id) => this.#mailbox.discardDraft(id).pipe(Effect.ignore), { discard: true }),
+      ),
+    );
+  }).bind(this);
 
   listQueue(agentId: string): QueueSnapshot {
     return this.#mailboxSync.queueSnapshot(agentId);

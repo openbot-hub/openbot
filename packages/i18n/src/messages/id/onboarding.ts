@@ -131,8 +131,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Nama (opsional)",
   "onboarding.chat.greet": "Senang berkenalan dengan Anda, {name}!",
   "onboarding.history.privacy":
-    "Saya dapat memakai paket Anda. Saya juga melihat obrolan terbaru Anda di komputer ini untuk menyarankan pembantu AI. Semuanya tetap di sini.",
+    "Saya dapat memakai paket Anda. AI paket itu juga membaca obrolan terbaru Anda dari komputer ini untuk membuat pembantu AI bagi Anda. Tidak ada pihak lain yang menerimanya.",
   "onboarding.history.question": "Siapa yang perlu saya tambahkan ke tim Anda?",
+  "onboarding.history.preparing": "Menyiapkan tim Anda…",
   "onboarding.history.found":
     "Saya memilihnya dari obrolan {provider} terbaru Anda. Setiap agen adalah pembantu AI untuk satu jenis pekerjaan.",
   "onboarding.history.mixed": "Saya memilihnya dari obrolan {provider} terbaru dan tujuan Anda.",
