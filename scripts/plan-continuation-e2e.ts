@@ -88,7 +88,7 @@ interface FakeTurn {
   searches?: string[];
   acpTools?: string[];
   approvals?: string[];
-  exitAfterApproval?: boolean;
+  exitOn?: "note" | "approval";
   screenshots?: string[];
   snapshots?: string[];
   calls?: {
@@ -257,6 +257,7 @@ const answer = (message) => {
       return callNext(turn);
     }
     case "turn/steer": {
+      if ([...waiting.values()].some((turn) => turn.turnId === params.expectedTurnId && turn.script.exitOn === "note")) process.exit(1);
       if (!steerable.has(params.expectedTurnId)) return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
       log({ method: "steer", turnId: params.expectedTurnId, text: (params.input || []).map((item) => item.text || "").join("\\n") });
       write({ id: message.id, result: { turnId: params.expectedTurnId } });
@@ -289,7 +290,7 @@ process.stdin.on("data", (chunk) => {
         if (String(message.id).startsWith("approval-")) {
           const decision = message.result && message.result.decision;
           log({ method: "approval", decision });
-          if (turn.script.exitAfterApproval) process.exit(1);
+          if (turn.script.exitOn === "approval") process.exit(1);
           write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { type: "commandExecution", id: "command-" + message.id, command: "touch notes.txt", cwd: "/tmp", status: decision === "accept" ? "completed" : "declined", aggregatedOutput: "", exitCode: null } } });
         } else log({ method: "toolResult", result: message.result });
         callNext(turn);
@@ -4079,51 +4080,62 @@ try {
     },
   );
 
-  await check("a provider exit after a denial does not stop the continuation of the next request", async () => {
-    const agent = await createAgent("Exited");
-    const id = await send(
-      agent.id,
-      `Create notes.txt with the word hello. ${plan({ steps: [], approvals: ["touch notes.txt"], exitAfterApproval: true })}`,
+  const exits = ["approval", "note"] as const;
+  for (const exitOn of exits)
+    await check(
+      `a provider exit at the ${exitOn} of a denial does not stop the continuation of the next request`,
+      async () => {
+        const agent = await createAgent(`Exited${exitOn}`);
+        const id = await send(
+          agent.id,
+          `Create notes.txt with the word hello. ${plan({ steps: [], approvals: ["touch notes.txt"], exitOn })}`,
+        );
+        const pending = await waitFor("the approval card", () =>
+          current.service.getRuntimeSnapshot().pendingApprovals.find((approval) => approval.agentId === agent.id),
+        );
+        const since = current.events.length;
+        await runCauseEffect(current.service.respondToApproval({ requestId: pending.requestId, decision: "decline" }));
+        assert.ok(
+          current.events
+            .slice(since)
+            .some((event) => event.type === "agent-input-resolved" && event.requestId === pending.requestId),
+          "The card closes.",
+        );
+        await waitFor("the provider exit", () =>
+          current.events.slice(since).some((event) => event.type === "error" && event.code === "codex_exited"),
+        );
+        await runCauseEffect(current.service.restartProvider("codex"));
+        await waitFor("the stopped request to end", () => ended(current.mailbox.getDelivery(id)?.delivery.status));
+        const mark = loggedTurns().length;
+        const next = await send(
+          agent.id,
+          `Build it. ${verdicts({ verdict: "done" })} ${plan(
+            {
+              steps: [
+                ["Write the code", "completed"],
+                ["Run the tests", "pending"],
+              ],
+              answer: "The code is written.",
+            },
+            {
+              steps: [
+                ["Write the code", "completed"],
+                ["Run the tests", "completed"],
+              ],
+              answer: "The tests pass.",
+            },
+          )}`,
+        );
+        assert.equal(await settled(next), "completed");
+        const turns = turnsSince(mark);
+        assert.deepEqual(
+          turns.map((turn) => turn.note),
+          [false, true],
+          "The request after the provider exit continues as usual.",
+        );
+        return { nextTurns: turns.length };
+      },
     );
-    const pending = await waitFor("the approval card", () =>
-      current.service.getRuntimeSnapshot().pendingApprovals.find((approval) => approval.agentId === agent.id),
-    );
-    const since = current.events.length;
-    await runCauseEffect(current.service.respondToApproval({ requestId: pending.requestId, decision: "decline" }));
-    await waitFor("the provider exit", () =>
-      current.events.slice(since).some((event) => event.type === "error" && event.code === "codex_exited"),
-    );
-    await runCauseEffect(current.service.restartProvider("codex"));
-    await waitFor("the stopped request to end", () => ended(current.mailbox.getDelivery(id)?.delivery.status));
-    const mark = loggedTurns().length;
-    const next = await send(
-      agent.id,
-      `Build it. ${verdicts({ verdict: "done" })} ${plan(
-        {
-          steps: [
-            ["Write the code", "completed"],
-            ["Run the tests", "pending"],
-          ],
-          answer: "The code is written.",
-        },
-        {
-          steps: [
-            ["Write the code", "completed"],
-            ["Run the tests", "completed"],
-          ],
-          answer: "The tests pass.",
-        },
-      )}`,
-    );
-    assert.equal(await settled(next), "completed");
-    const turns = turnsSince(mark);
-    assert.deepEqual(
-      turns.map((turn) => turn.note),
-      [false, true],
-      "The request after the provider exit continues as usual.",
-    );
-    return { nextTurns: turns.length };
-  });
 
   await check("the finish check keeps a long list request going while each turn makes progress", async () => {
     const agent = await createAgent("Persistent");

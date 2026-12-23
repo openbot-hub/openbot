@@ -1626,15 +1626,16 @@ export class AttentionRegistry {
       this.#approvals.delete(input.requestId);
       if (input.decision === "accept") yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
       else yield* this.#noteDenial(pending);
-      pending.client.respond(
-        pending.id,
-        approvalReply(
-          pending.method,
-          pending.params,
-          input.decision,
-          "The user declined this action. Do not try it again or in another way.",
-        ),
-      );
+      if (input.decision === "accept" || pending.client.running)
+        pending.client.respond(
+          pending.id,
+          approvalReply(
+            pending.method,
+            pending.params,
+            input.decision,
+            "The user declined this action. Do not try it again or in another way.",
+          ),
+        );
     }
     const declinedThreadId = getString(pending.params, "threadId") ?? getString(pending.params, "conversationId");
     if (input.decision === "decline" && declinedThreadId)
