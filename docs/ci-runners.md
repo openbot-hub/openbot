@@ -39,7 +39,7 @@ Macs.
 ## Speed
 
 - **Shards.** CI runs only the crucial paths (see
-  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard. Before
+  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard, except Browser smoke, which runs in 2. Before
   2026-12-16 CI ran about 380 test steps in 23 jobs; the API job alone needed 7 shards. Each test
   step of a sharded job has `matrix.shard == 1 || matrix.shard == 0` in its `if:`. The API step runs a fixed list of
   scripts on a big slot, because `api:build:check` needs 6 GB. `bun run check:api` still runs all
@@ -56,10 +56,10 @@ Macs.
 - **Overflow to GitHub.** The repository is public, so `ubuntu-latest` costs nothing, and the
   organization can run 20 such jobs at the same time. `detect` counts the self-hosted jobs that
   wait and the GitHub-hosted jobs (every job without an `openbot-ci`, `openbot-ci-big` or `self-hosted` label, such as release builds on macOS or Windows) that run or wait in the other runs of all workflows (step "Choose the runner of the
-  overflow lanes", output `overflow_runner`). When 4 or more self-hosted jobs wait and the 4 jobs of
+  overflow lanes", output `overflow_runner`). When 4 or more self-hosted jobs wait and the 6 jobs of
   the overflow lanes still fit under 18 GitHub-hosted jobs, the overflow lanes of this run use
   `ubuntu-latest`: Signal E2E and Team API and reverse actions E2E (the largest small lanes before
-  2026-12-16), and Tests (desktop) and Storybook build (big slots, which wait the longest). They keep
+  2026-12-16), and Tests (desktop), Lint, Cloudflare deployments and Storybook build (big slots, which wait the longest). They keep
   their shards. The step summary gives the counts. When the step fails, the lanes stay on
   `ci_runner`. Change `BACKLOG_MIN`, `GITHUB_MAX` or `OVERFLOW_JOBS` in the step to tune it.
   These lanes take the same time on GitHub as on the self-hosted slots, or less (6 hours on
