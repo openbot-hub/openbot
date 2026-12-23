@@ -91,6 +91,20 @@ it("masks secrets in each part before a cloud provider gets it", async () => {
   expect(speakLocal).not.toHaveBeenCalled();
 });
 
+it("sends a part that cuts plain JSON, and masks a secret in a cut part", async () => {
+  const { speech, send, speakCloud } = reader(cloudControls, true);
+  const id = await readingId(send);
+  const plain = '{"note": "Ada wrote this", "lines": ["The first line",';
+  await speech.speak({ id, text: plain });
+  await speech.speak({ id, text: `{"note": "Ada wrote this", "key": "${SECRET}",` });
+  await speech.speak({ id, text: '{"name": "DB_PASSWORD", "value": "correct horse battery",' });
+  const sent = speakCloud.mock.calls.map(([input]) => input.text);
+  expect(sent).toHaveLength(3);
+  expect(sent[0]).toBe(plain);
+  expect(sent[1]).not.toContain(SECRET);
+  expect(sent[2]).not.toContain("correct horse battery");
+});
+
 it("masks secrets past the JSON scan limit before the reader splits the text", async () => {
   const value = (index: number) => `correct horse ${index} battery`;
   const lines = Array.from({ length: 40 }, (_, index) =>

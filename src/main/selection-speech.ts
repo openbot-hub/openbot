@@ -19,7 +19,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { speechLanguageOf } from "@openbot/contracts/speech-language";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
 import { type RendererIpcWindow, sendToRenderer } from "./renderer-ipc";
@@ -327,7 +327,7 @@ export class SelectionSpeech {
     if (model) {
       const { elevenLabsVoice, xaiVoice } = controls;
       return yield* speech
-        .speakCloud({ model, text: redactSecrets(text), language, elevenLabsVoice, xaiVoice })
+        .speakCloud({ model, text: redactSecretsKeepingUnscanned(text), language, elevenLabsVoice, xaiVoice })
         .pipe(Effect.mapError((error) => cloudFailure(error.cause, model.provider)));
     }
     if (language === null) return yield* Effect.fail("unsupported" as const);
