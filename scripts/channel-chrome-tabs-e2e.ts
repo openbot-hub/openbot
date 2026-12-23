@@ -59,6 +59,7 @@ setInterval(() => {
   const lines = fs.existsSync(COMMANDS) ? fs.readFileSync(COMMANDS, "utf8").split("\\n").slice(0, -1) : [];
   for (const line of lines.slice(read)) {
     const command = JSON.parse(line);
+    if (!running.has(command.turnId)) continue;
     if (command.finish) { finish(command.turnId, "completed"); continue; }
     const id = "call-" + command.id;
     answers.set(id, command.id);
