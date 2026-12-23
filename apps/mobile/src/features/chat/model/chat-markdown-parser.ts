@@ -140,8 +140,9 @@ export function parseStreamingChatMarkdown(body: string, looseTables = false, ag
       index = candidate;
   }
   const previous = index >= 0 ? streamingBodies.splice(index, 1)[0] : undefined;
-  const wrapped = agentReply ? lexWrappedReply(parser, body, { previous: previous?.tokens }) : undefined;
-  const parsed = wrapped ?? (previous ? continueParse(body, previous) : parser.lexer(body));
+  const unchanged = previous?.body === body ? previous.tokens : undefined;
+  const wrapped = agentReply && !unchanged ? lexWrappedReply(parser, body, { previous: previous?.tokens }) : undefined;
+  const parsed = unchanged ?? wrapped ?? (previous ? continueParse(body, previous) : parser.lexer(body));
   const tokens = previous ? shareUnchanged(previous.tokens, parsed) : parsed;
   if (streamingBodies.length >= MAX_STREAMING_BODIES) streamingBodies.shift();
   streamingBodies.push({ body, tokens, parser, agentReply });

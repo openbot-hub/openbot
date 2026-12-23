@@ -704,6 +704,7 @@ export function MessageBody(props: {
               id={referenceTextId}
               body={referenced().body || t("chat.message.attachment")}
               agentText={referenced().author === "agent"}
+              cut={referenced().streaming}
               agents={props.agents}
               skills={props.skills}
               attachments={referenced().attachments}

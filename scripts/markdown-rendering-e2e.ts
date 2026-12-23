@@ -235,6 +235,12 @@ async function checkWrapperTags(page: Page) {
   const quote = page.locator(".message-reply-quote");
   await quote.getByText("مهم", { exact: true }).waitFor();
   assert.ok(!(await quote.textContent())?.includes("div"));
+  const cutQuote = { ...quoted, body: wrapped.replace("</div>", "").trimEnd() };
+  await updateStoryArgs(page, REVIEW, { referencedMessage: cutQuote });
+  await quote.getByText("<div dir=").waitFor();
+  await updateStoryArgs(page, REVIEW, { referencedMessage: { ...cutQuote, streaming: true } });
+  await quote.getByText("مهم", { exact: true }).waitFor();
+  assert.ok(!(await quote.textContent())?.includes("div"));
   await updateStoryArgs(page, REVIEW, { referencedMessage: { ...quoted, author: "you" } });
   await quote.getByText("<div dir=").waitFor();
   await updateStoryArgs(page, REVIEW, { referencedMessage: undefined });

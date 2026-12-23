@@ -12,6 +12,7 @@ export interface PinnedMessageItem {
   thread: string | null;
   pinnedBy: string | null;
   agentText?: boolean | undefined;
+  cut?: boolean | undefined;
 }
 
 export interface PinnedMessagesProps {
@@ -93,7 +94,12 @@ export function PinnedMessages(props: PinnedMessagesProps) {
                           <span class="pinned-messages-author">{pin().author}</span>
                           <span class="pinned-messages-time">{pin().time}</span>
                         </div>
-                        <ReplyQuote body={pin().body} agentText={pin().agentText} agents={props.agents} />
+                        <ReplyQuote
+                          body={pin().body}
+                          agentText={pin().agentText}
+                          cut={pin().cut}
+                          agents={props.agents}
+                        />
                       </div>
                       <Show when={meta(pin())}>
                         {(line) => (

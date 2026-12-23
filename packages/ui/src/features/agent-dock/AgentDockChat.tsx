@@ -536,6 +536,7 @@ export function AgentDockChat(props: {
                                 <MarkdownMessageText
                                   body={message.body}
                                   agentText={message.author === "agent"}
+                                  cut={message.streaming}
                                   agents={props.agents}
                                   attachments={message.attachments}
                                   onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}

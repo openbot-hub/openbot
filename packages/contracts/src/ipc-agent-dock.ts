@@ -99,6 +99,7 @@ export interface AgentDockMessage {
   body: string;
   attachments: AttachmentSummary[];
   visual?: boolean;
+  streaming?: boolean;
 }
 
 export interface AgentDockApproval {
@@ -714,7 +715,8 @@ export function isAgentDockMessage(value: unknown): value is AgentDockMessage {
     isOneOf(["text", "error"] as const, value.kind) &&
     isBoundedString(value.body, INPUT_LIMITS.messageText) &&
     isList(value.attachments, INPUT_LIMITS.attachments, isAttachmentSummary) &&
-    (value.visual === undefined || isBoolean(value.visual))
+    (value.visual === undefined || isBoolean(value.visual)) &&
+    (value.streaming === undefined || isBoolean(value.streaming))
   );
 }
 

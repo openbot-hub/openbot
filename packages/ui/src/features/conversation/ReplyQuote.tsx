@@ -5,6 +5,7 @@ import type { RichMessageTextProps } from "./RichMessageText";
 type ReplyQuoteProps = Pick<RichMessageTextProps, "body" | "agents" | "skills" | "attachments" | "citations"> & {
   id?: string | undefined;
   agentText?: boolean | undefined;
+  cut?: boolean | undefined;
 };
 
 export function ReplyQuote(props: ReplyQuoteProps) {
@@ -29,6 +30,7 @@ export function ReplyQuote(props: ReplyQuoteProps) {
         <MarkdownMessageText
           body={props.body}
           agentText={props.agentText}
+          cut={props.cut}
           agents={props.agents}
           skills={props.skills}
           attachments={props.attachments}
