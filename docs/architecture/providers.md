@@ -1097,14 +1097,16 @@ OpenCode 1 sends the input schema of each app tool to the model. OpenCode 2 keep
 request (Code Mode), except for a server with `"codemode": false` in the user's own config. Some models,
 such as Muse, refuse the full request when one schema refers back to itself ("Recursive JSON schemas
 are not currently supported"), and others accept it, so OpenBot does not hold back such an app before
-the chat (#36418). On that refusal from OpenCode 1, `#repeatWithoutLoopingApps` in `acp-client.ts`
+the chat (#36418). On that refusal from OpenCode 1, `#leaveOutLoopingApps` in `acp-client.ts`
 checks the agent's apps with `McpToolCheck`, opens the session in its own process without the apps
 that have a loop, and sends `REPEATED_REQUEST_NOTE`. The note does not repeat the user's message,
 because OpenCode keeps a failed prompt in the session. A new process is necessary: OpenCode 1.18.35
 keeps an app for each directory, so the same process still sends its schemas after the session opens
-again without it. When no app has a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
+again without it. After an idle release the chat opens with
+the app again, and the same recovery runs. The check does not start the local apps of a confined agent.
+When it finds no app with a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
 `OPENCODE_CLI=<path> bun run test:opencode-looping-tool <case>` runs the real driver and CLI (`app`,
-`app-accepted` or `own-config`). On its first start, OpenCode 1 installs
+`slow-app`, `stop`, `app-accepted` or `own-config`). On its first start, OpenCode 1 installs
 `@opencode-ai/plugin` in its config folder, which can take minutes and holds the session. To skip that,
 make a folder with `home`, `config`, `data`, `state` and `cache`, run `npm install --save-exact
 @opencode-ai/plugin@<OpenCode version>` in its `config/opencode`, and set `OPENCODE_SEED=<folder>`. The script writes `.openbot-build/opencode-looping-tool-e2e/<case>-<version>.json`.

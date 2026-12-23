@@ -769,6 +769,10 @@ export interface AcpProviderOptions {
   carriedSessionId?(sessionId: string): Effect.Effect<string | null, ProviderClientOperationError>;
 }
 
+function turnEnded(thread: AcpThread, turn: AcpTurn): boolean {
+  return thread.activeTurn !== turn || turn.completing || turn.stopped;
+}
+
 export class AcpAgentClient extends EventEmitter<ClientEvents> {
   get contextCompaction(): "handoff" | "events" | "unsupported" {
     return this.#flavor.contextCompaction ?? "unsupported";
@@ -3558,10 +3562,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.promptSent = null;
       }
       let promptedAgain = false;
+      let unread = prompt;
       const send = () =>
         Effect.suspend(() => {
           sentAt = Date.now();
-          return this.#sendPrompt(thread, turn, prompt, params);
+          return this.#sendPrompt(thread, turn, unread, params);
         });
       let sent = yield* send();
       if (
@@ -3583,8 +3588,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         !turn.stopped
       )
         sent = yield* this.#sendAfterStaleSession(thread, turn, params, send);
-      if (Result.isFailure(sent) && this.#canRepeatWithoutLoopingApps(thread, turn, sent.failure.cause))
-        sent = yield* this.#repeatWithoutLoopingApps(thread, turn, params, sent);
+      if (Result.isFailure(sent) && this.#canRepeatWithoutLoopingApps(thread, turn, sent.failure.cause)) {
+        const reopened = yield* this.#leaveOutLoopingApps(thread, turn, params);
+        if (turnEnded(thread, turn)) sent = Result.succeed({ stopReason: "cancelled" });
+        else if (reopened) {
+          unread = [{ type: "text", text: REPEATED_REQUEST_NOTE }];
+          sent = yield* send();
+        }
+      }
       let response = providerResult(sent);
       if (!thread.transport) this.#promptAnswered = true;
       while (providerResult(yield* Effect.result(this.#leaveOutFailedMcpServer(thread, turn, response, params))))
@@ -4211,32 +4222,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   });
 
-  readonly #repeatWithoutLoopingApps = Effect.fn("AcpAgentClient.repeatWithoutLoopingApps")(function* (
+  readonly #leaveOutLoopingApps = Effect.fn("AcpAgentClient.leaveOutLoopingApps")(function* (
     this: AcpAgentClient,
     thread: AcpThread,
     turn: AcpTurn,
     params: unknown,
-    refused: Result.Result<PromptResponse, ProviderClientOperationError>,
-  ): Effect.fn.Return<Result.Result<PromptResponse, ProviderClientOperationError>> {
-    const ended = () => thread.activeTurn !== turn || turn.completing || turn.stopped;
-    const cancelled = Result.succeed({ stopReason: "cancelled" } satisfies PromptResponse);
+  ): Effect.fn.Return<boolean> {
     const apps = yield* this.#loopingApps(thread).pipe(Effect.orElseSucceed(() => []));
-    if (ended()) return cancelled;
-    if (apps.length === 0) return refused;
+    if (apps.length === 0 || turnEnded(thread, turn)) return false;
     const leftOut = new Set(apps.map((app) => app.sessionName));
     const restore = {
       ...thread.restore,
       mcpServers: thread.restore.mcpServers.filter((server) => !leftOut.has(server.name)),
     };
     const reopened = yield* Effect.result(this.#reopenInOwnProcess(thread, restore, params));
-    if (ended()) return cancelled;
     if (Result.isFailure(reopened)) {
       logger.warn("OpenBot could not open a chat again without the apps that its model refused.", {
         provider: this.provider,
         reason: this.#redact(failureText(reopened.failure.cause)),
       });
-      return refused;
+      return false;
     }
+    if (turnEnded(thread, turn)) return false;
     this.options.reportMcpDrops?.(
       this.provider,
       apps.map(({ name, tool }) => ({
@@ -4246,7 +4253,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       })),
     );
     turn.lastActivityAt = Date.now();
-    return yield* this.#sendPrompt(thread, turn, [{ type: "text", text: REPEATED_REQUEST_NOTE }], params);
+    return true;
   });
 
   readonly #reopenInOwnProcess = Effect.fn("AcpAgentClient.reopenInOwnProcess")(function* (
@@ -4256,21 +4263,24 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const transport = yield* this.#startSessionProcess(() => thread);
-    if (this.#threads.get(thread.id) !== thread) {
-      this.#openingSessionProcesses.delete(transport);
-      return yield* transport.stop(Effect.void);
-    }
-    const stale = thread.transport;
-    if (stale) yield* stale.stop(Effect.void).pipe(Effect.ignore);
-    else if (this.#closesSessions)
-      yield* providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId: thread.id })).pipe(
-        this.#backgroundTimeout("session/close", ACP_REPEAT_CLOSE_MS),
-        Effect.ignore,
-      );
-    thread.transport = transport;
     this.#openingSessionProcesses.delete(transport);
-    yield* this.#resumeWithTurnSettings(thread, restore, params).pipe(
-      this.#backgroundTimeout("session/resume", ACP_REPEAT_REOPEN_MS),
+    if (this.#threads.get(thread.id) !== thread) return yield* transport.stop(Effect.void);
+    const stale = thread.transport;
+    thread.transport = transport;
+    const closeStale = stale
+      ? stale.stop(Effect.void)
+      : this.#closesSessions
+        ? providerCall(() => this.#requireConnection().closeSession({ sessionId: thread.id })).pipe(
+            this.#backgroundTimeout("session/close", ACP_REPEAT_CLOSE_MS),
+          )
+        : Effect.void;
+    yield* closeStale.pipe(
+      Effect.ignore,
+      Effect.andThen(
+        this.#resumeWithTurnSettings(thread, restore, params).pipe(
+          this.#backgroundTimeout("session/resume", ACP_REPEAT_REOPEN_MS),
+        ),
+      ),
       Effect.onError(() =>
         Effect.sync(() => {
           thread.needsResume = true;

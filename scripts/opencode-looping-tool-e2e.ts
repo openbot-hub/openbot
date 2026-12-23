@@ -15,15 +15,17 @@ import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { hasSchemaLoop } from "../src/backend/mcp-schema-loops";
 import { getArray, getRecord, getString } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { runTurn, stopClients, type TurnResult, writeProviderReport } from "./provider-fakes/host";
+import { runTurn, stopClients, type TurnResult, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-looping-tool-e2e");
 const MODEL = "opencode-go/deepseek-v4.1-flash";
 const REFUSAL = "Recursive JSON schemas are not currently supported";
-const CASES = ["app", "app-accepted", "own-config"] as const;
+const CASES = ["app", "slow-app", "stop", "app-accepted", "own-config"] as const;
 const TURN_MS = 100_000;
 const FIRST = "First question of the user.";
 const SECOND = "Second question of the user.";
+const THIRD = "Third question of the user.";
+const SLOW_APP_MS = 12_000;
 
 type Case = (typeof CASES)[number];
 
@@ -44,15 +46,15 @@ interface Report {
   error?: string;
 }
 
-const appSource = (tool: string, inputSchema: unknown) => `const send = (entry) =>
+const appSource = (tool: string, inputSchema: unknown, delayMs: number) => `const send = (entry) =>
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...entry }) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
   if (message.method === "initialize") return send({ id: message.id, result: {
     protocolVersion: message.params.protocolVersion, capabilities: { tools: {} },
     serverInfo: { name: "e2e", version: "1" } } });
-  if (message.method === "tools/list") return send({ id: message.id, result: { tools: [
-    { name: ${JSON.stringify(tool)}, description: "Test tool.", inputSchema: ${JSON.stringify(inputSchema)} }] } });
+  if (message.method === "tools/list") return setTimeout(() => send({ id: message.id, result: { tools: [
+    { name: ${JSON.stringify(tool)}, description: "Test tool.", inputSchema: ${JSON.stringify(inputSchema)} }] } }), ${delayMs});
   if (message.id !== undefined) send({ id: message.id, error: { code: -32601, message: "unsupported" } });
 });
 `;
@@ -121,9 +123,9 @@ async function runCase(name: Case): Promise<Report> {
   const address = server.address();
   assert.ok(address && typeof address !== "string", "The fake model has a port.");
 
-  const app = async (id: string, inputSchema: unknown): Promise<McpServerConfig> => {
+  const app = async (id: string, inputSchema: unknown, delayMs = 0): Promise<McpServerConfig> => {
     const file = join(root, `${id}.cjs`);
-    await writeFile(file, appSource(`${id}_tool`, inputSchema));
+    await writeFile(file, appSource(`${id}_tool`, inputSchema, delayMs));
     return {
       id,
       name: id,
@@ -138,7 +140,7 @@ async function runCase(name: Case): Promise<Report> {
       headers: [],
     };
   };
-  const looper = await app("looper", LOOPING_SCHEMA);
+  const looper = await app("looper", LOOPING_SCHEMA, name === "slow-app" ? SLOW_APP_MS : 0);
   const plain = await app("plain", { type: "object", properties: { query: { type: "string" } } });
   const own = { type: "local", command: [looper.command, ...looper.args] };
   const clients: AgentClient[] = [];
@@ -146,6 +148,7 @@ async function runCase(name: Case): Promise<Report> {
     const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable }));
     report.openCodeVersion = cli.version;
     const firstMajor = cli.version.startsWith("1.");
+    const repeats = name === "app" || name === "slow-app" || name === "stop";
     await writeFile(
       join(root, "config", "opencode", "opencode.json"),
       JSON.stringify({
@@ -155,28 +158,41 @@ async function runCase(name: Case): Promise<Report> {
           : { mcp: firstMajor ? { looper: own } : { servers: { looper: { ...own, codemode: false } } } }),
       }),
     );
-    const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
-      ...NO_PROVIDER_CREDENTIALS,
-      apiKey: (provider) => (provider === "opencode" ? "e2e-key" : null),
-      mcpServers: () => (name === "own-config" ? [plain] : [looper, plain]),
-      reportMcpDrops: (_provider, drops) => report.drops.push(...drops),
-      providerStateDirectory: join(root, "provider-state"),
-    });
-    clients.push(client);
-    client.start();
-    const started = await runCauseEffect(
-      client.request(
-        "thread/start",
-        { cwd: workspace, model: MODEL, dynamicTools: visibleDynamicTools("opencode") },
-        (value) => value,
-      ),
-    );
+    const open = () => {
+      const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
+        ...NO_PROVIDER_CREDENTIALS,
+        apiKey: (provider) => (provider === "opencode" ? "e2e-key" : null),
+        mcpServers: () => (name === "own-config" ? [plain] : [looper, plain]),
+        reportMcpDrops: (_provider, drops) => report.drops.push(...drops),
+        providerStateDirectory: join(root, "provider-state"),
+      });
+      clients.push(client);
+      client.start();
+      return client;
+    };
+    const chat = { cwd: workspace, model: MODEL, dynamicTools: visibleDynamicTools("opencode") };
+    const client = open();
+    const started = await runCauseEffect(client.request("thread/start", chat, (value) => value));
     const thread = getString(getRecord(started, "thread"), "id");
     assert.ok(thread, "OpenCode starts a chat.");
+    if (name === "stop")
+      client.on("notification", ({ method, params }) => {
+        if (method !== "turn/started" || report.turns.length > 0) return;
+        const turnId = getString(getRecord(params, "turn"), "id");
+        void waitForProvider("the refusal", () => report.requests.some((request) => request.refused), TURN_MS).then(
+          () => runCauseEffect(client.request("turn/interrupt", { threadId: thread, turnId }, (value) => value)),
+        );
+      });
     report.turns.push(await runTurn(client, thread, { text: FIRST, timeoutMs: TURN_MS }));
-    if (name === "app") report.turns.push(await runTurn(client, thread, { text: SECOND, timeoutMs: TURN_MS }));
+    if (repeats) report.turns.push(await runTurn(client, thread, { text: SECOND, timeoutMs: TURN_MS }));
+    if (name === "app") {
+      await runCauseEffect(client.stop());
+      const reopened = open();
+      await runCauseEffect(reopened.request("thread/resume", { ...chat, threadId: thread }, (value) => value));
+      report.turns.push(await runTurn(reopened, thread, { text: THIRD, timeoutMs: TURN_MS }));
+    }
 
-    const [first, second] = report.turns;
+    const [first, second, third] = report.turns;
     const refusals = report.requests.filter((request) => request.refused).length;
     if (name === "own-config") {
       assert.equal(refusals, 1, "A server that OpenBot does not own causes no second try.");
@@ -186,27 +202,30 @@ async function runCase(name: Case): Promise<Report> {
       assert.deepEqual([first?.reply, first?.error, refusals], ["OK", null, 0], "The model answers at once.");
       assert.deepEqual(report.drops, [], "The agent keeps its app.");
     } else {
-      assert.equal(refusals, 1, "Only the first request has the looping tool.");
-      assert.deepEqual([first?.reply, first?.error], ["OK", null], "The agent answers the refused message.");
+      const alert = sourceText("error.backend.mcpServerToolFormatRefusedByModel", {
+        name: "looper",
+        tool: "looper_tool",
+      });
+      if (name === "stop") assert.equal(first?.status, "interrupted", "Stop ends the turn during the recovery.");
+      else assert.deepEqual([first?.reply, first?.error], ["OK", null], "The agent answers the refused message.");
       assert.deepEqual([second?.reply, second?.error], ["OK", null], "The next message works in the same chat.");
       const after = report.requests.filter((request) => !request.refused && request.tools.length > 0);
-      assert.ok(after.length >= 2, "Both answers come from requests with tools.");
       for (const request of after) {
         assert.equal(request.firstSent, 1, "The message of the user is in the chat one time.");
         assert.ok(request.tools.includes("plain_plain_tool"), "The other app stays.");
         assert.ok(request.tools.includes("openbot_ask_user"), "OpenBot's own tools stay.");
         assert.ok(!request.tools.some((tool) => tool.startsWith("looper_")), "The looping app is left out.");
       }
-      assert.deepEqual(
-        report.drops.map((drop) => [drop.name, drop.detail]),
-        [
-          [
-            "looper",
-            sourceText("error.backend.mcpServerToolFormatRefusedByModel", { name: "looper", tool: "looper_tool" }),
-          ],
-        ],
-        "One alert names the app and the tool.",
-      );
+      if (name === "app") {
+        assert.deepEqual([third?.reply, third?.error], ["OK", null], "A chat that opens again also recovers.");
+        assert.equal(refusals, 2, "The model refuses one request each time the chat opens.");
+      } else if (name === "slow-app") assert.equal(refusals, 1, "Only the first request has the looping tool.");
+      if (name !== "stop")
+        assert.deepEqual(
+          report.drops.map((drop) => [drop.name, drop.detail]),
+          Array.from({ length: refusals }, () => ["looper", alert]),
+          "Each recovery names the app and the tool.",
+        );
     }
     report.passed = true;
   } catch (error) {
