@@ -49,6 +49,10 @@ export const messages = {
   "error.team.agentNotFound": "Böyle bir ajan yok.",
   "error.team.routeNotFound": "Böyle bir rota yok.",
   "error.team.requestFailed": "İstek tamamlanamadı.",
+  "error.team.browserPageNotOpened":
+    "Sunucudaki tarayıcı bu sayfayı açamadı. Adresin sunucuda çalıştığından emin olun.",
+  "error.team.browserProfileProxyFailed":
+    "Bu tarayıcı profilinin proxy'si yanıt vermediği veya oturum açmayı reddettiği için sayfa açılmadı. Bir sahip veya yönetici proxy'yi kontrol edebilir.",
   "error.team.tooManySignInAttempts": "Çok fazla oturum açma denemesi yapıldı. Daha sonra tekrar deneyin.",
   "error.team.newAddressSignInLimit":
     "Bu e-posta adresinin henüz bir OpenBot hesabı yok, bu yüzden yalnızca birkaç oturum açma kodu alır. Daha sonra tekrar deneyin.",
@@ -154,6 +158,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Bu bağlantı bu bilgisayardaki sunucuları desteklemiyor.",
   "error.team.routineResultsUnsupported": "Bu bağlantı rutin hedeflerini desteklemiyor.",
   "error.team.agentMemoryLimitUnsupported": "Bu bağlantı ajanların bellek sınırını desteklemiyor.",
+  "error.team.retentionUnsupported": "Bu bağlantı veri saklama ayarlarını desteklemiyor.",
   "error.team.agentMemoryArchiveUnsupported": "Bu sunucu bellekleri arşivleyemiyor. Sunucuyu güncelleyin.",
   "error.team.agentFoldersUnsupported": "Bu bağlantı ajanların klasörlerini desteklemiyor.",
   "error.team.channelFoldersUnsupported": "Bu bağlantı kanalların klasörlerini desteklemiyor.",
