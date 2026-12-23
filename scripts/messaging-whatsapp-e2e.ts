@@ -3102,6 +3102,8 @@ async function run() {
           threadOf: () => null,
           numberForLid: async () => null,
         };
+        const longQuestion = `Which day suits you ${"best ".repeat(30)}?`;
+        const longOptions = Array.from({ length: 12 }, (_, index) => `Option ${index + 1} on a normal weekday`);
         const kinds: Record<string, proto.IMessage> = {
           groupMention: {
             groupMentionedMessage: { message: { extendedTextMessage: { text: "@everyone meeting at 5" } } },
@@ -3111,6 +3113,9 @@ async function run() {
           place: { locationMessage: { name: "Cafe", degreesLatitude: 52.2, degreesLongitude: 21 } },
           poll: {
             pollCreationMessageV3: { name: "Lunch?", options: [{ optionName: "Pizza" }, { optionName: "Sushi" }] },
+          },
+          longPoll: {
+            pollCreationMessageV3: { name: longQuestion, options: longOptions.map((optionName) => ({ optionName })) },
           },
           event: { eventMessage: { name: "Party" } },
           vote: { pollUpdateMessage: {} },
@@ -3140,6 +3145,7 @@ async function run() {
           sticker: "[Sticker]",
           place: "[Location: Cafe 52.2,21]",
           poll: "[Poll: Lunch? Options: Pizza, Sushi]",
+          longPoll: `[Poll: ${longQuestion} Options: ${longOptions.join(", ")}]`,
           event: "[A WhatsApp message that OpenBot cannot read]",
           vote: null,
           album: null,

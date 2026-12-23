@@ -427,7 +427,7 @@ function describedText(content: proto.IMessage): string {
     content.pollCreationMessageV3 ??
     content.pollCreationMessageV5;
   if (poll) {
-    const options = (poll.options ?? []).map((option) => shortField(option.optionName)).filter(Boolean);
+    const options = (poll.options ?? []).map((option) => oneLine(option.optionName)).filter(Boolean);
     return bracketed("Poll", [poll.name, options.length ? `Options: ${options.join(", ")}` : null]);
   }
   return content.stickerMessage ? "[Sticker]" : "";
@@ -440,14 +440,14 @@ function coordinates(place: { degreesLatitude?: number | null; degreesLongitude?
 
 function bracketed(kind: string, details: ReadonlyArray<string | null | undefined>): string {
   const text = details
-    .map((detail) => shortField(detail))
+    .map((detail) => oneLine(detail))
     .filter(Boolean)
     .join(" ");
   return text ? `[${kind}: ${text}]` : `[${kind}]`;
 }
 
-function shortField(value: string | null | undefined): string {
-  return (value ?? "").replace(/\s+/gu, " ").trim().slice(0, CONTACT_FIELD_LIMIT);
+function oneLine(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/gu, " ").trim();
 }
 
 function contactsText(content: proto.IMessage): string {
@@ -480,12 +480,7 @@ function vcardFields(vcard: string | null | undefined): { name: string; phones: 
 }
 
 function contactValue(value: string): string {
-  return value
-    .replace(/\\n/giu, " ")
-    .replace(/\\([,;\\])/gu, "$1")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .slice(0, CONTACT_FIELD_LIMIT);
+  return oneLine(value.replace(/\\n/giu, " ").replace(/\\([,;\\])/gu, "$1")).slice(0, CONTACT_FIELD_LIMIT);
 }
 
 function filesOf(content: proto.IMessage, chatJid: string, messageId: string): InboundFile[] {
