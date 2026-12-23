@@ -921,6 +921,7 @@ export class RoutineStore {
     for (const stored of this.#scheduledRoutines(true)) {
       if (stored.trigger.schedule.kind === "once") continue;
       const firstMissed = missesAhead.get(stored.trigger.id);
+      if (firstMissed && this.#clockIsBehind(stored, firstMissed, now)) continue;
       const routine = this.#undoMissAhead(stored, firstMissed, now);
       const due = Date.parse(routine.trigger.nextRunAt);
       const late = firstMissed !== undefined && due < now.getTime() - CLOCK_RECHECK_GRACE_MS;
@@ -952,9 +953,24 @@ export class RoutineStore {
     });
   }
 
+  #clockIsBehind({ createdAt, updatedAt, trigger }: OwnedRoutine, firstMissed: string, now: Date): boolean {
+    const lastRun = databaseRow(
+      this.database.connection
+        .prepare(
+          `SELECT MAX(scheduled_for) AS last_time FROM ${this.tables.runTable}
+           WHERE trigger_id = ? AND missed_count IS NULL AND scheduled_for < ?`,
+        )
+        .get(trigger.id, firstMissed),
+    );
+    const timesBeforeMiss = [createdAt, updatedAt, lastRun && optionalStringColumn(lastRun, "last_time")];
+    const at = now.toISOString();
+    return timesBeforeMiss.some((time) => isString(time) && time < firstMissed && time > at);
+  }
+
   #undoMissAhead(routine: OwnedRoutine, firstMissed: string | undefined, now: Date): OwnedRoutine {
     const { trigger } = routine;
     if (!firstMissed || trigger.schedule.kind === "once") return routine;
+    if (this.#clockIsBehind(routine, firstMissed, now)) return routine;
     const restoresFirst = routine.active && firstMissed < trigger.nextRunAt && firstMissed > routine.updatedAt;
     const nextRunAt = restoresFirst ? firstMissed : trigger.nextRunAt;
     const { commandPrefix, eventPrefix, routineAggregate, runAggregate, triggerTable, runTable } = this.tables;

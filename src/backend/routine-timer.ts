@@ -26,6 +26,7 @@ export class RoutineTimer {
   #lastFiredAt = Number.NEGATIVE_INFINITY;
   #readFailing = false;
   #clockOffset = clockOffset();
+  #recheckingClock = false;
 
   constructor(
     private readonly sources: () => Iterable<RoutineDueSource>,
@@ -35,7 +36,7 @@ export class RoutineTimer {
   ) {}
 
   arm(): void {
-    if (this.#firing) return;
+    if (this.#firing || this.#recheckingClock) return;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
     if (this.#paused() || !this.isRunning()) return;
@@ -71,12 +72,15 @@ export class RoutineTimer {
       return;
     }
     this.#clockOffset = current;
+    this.#recheckingClock = true;
     try {
       const now = new Date();
       for (const source of this.sources()) source.clockMovedBack?.(now);
     } catch (error) {
       this.#clockOffset = previous;
       throw error;
+    } finally {
+      this.#recheckingClock = false;
     }
   }
 

@@ -74,6 +74,9 @@ the current time is thus false. OpenBot removes it and sets the routine back to 
 covered, but not to a time before the last change of the routine. The rule for missed runs then applies
 as usual. Runs that started, and skips that have a reason, stay.
 
+The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
+current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
+
 OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
 clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
 than 1 minute, the timer does the same check and calculates the next run of each repeating routine

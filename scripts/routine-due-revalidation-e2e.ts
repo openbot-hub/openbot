@@ -443,6 +443,80 @@ async function dueDuringCorrection(): Promise<void> {
   }
 }
 
+async function startWithClockBehind(repair: "start" | "recheck", evidence: "created" | "last run"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId } = fixture;
+    const input = { ...weekly, agentId, missedPolicy: "skip" } as const;
+    const created = new Date("2026-12-01T15:00:00Z");
+    const active = runs.create(input, created);
+    const paused = runs.create({ ...input, name: "Paused" }, created);
+    await runCauseEffect(scheduler.processDue(new Date("2026-12-07T12:00:30Z")));
+    for (const { id } of [active, paused])
+      for (const run of runs.activeRuns(agentId, id)) runs.updateRunStatus(run.id, "succeeded");
+    scheduler.skipMissed(new Date("2026-12-22T15:00:00Z"));
+    runs.update({ agentId, routineId: paused.id, active: false }, new Date("2026-12-22T15:00:00Z"));
+    const history = () => [active, paused].map(({ id }) => runs.listRuns(agentId, id, 50, true));
+    const before = history();
+    for (const rows of before) assert.deepEqual(rows[0]?.missed, { count: 2, until: WEEKLY_DUE });
+    const behind = new Date(evidence === "created" ? "2020-01-01T00:00:00Z" : "2026-12-05T00:00:00Z");
+    if (repair === "start") scheduler.skipMissed(behind);
+    else scheduler.clockMovedBack(behind);
+    assert.deepEqual(history(), before, "A clock that is behind keeps the real missed runs.");
+  } finally {
+    fixture.close();
+  }
+}
+
+async function oneTimerAfterCorrection(): Promise<void> {
+  await withClock(async (setClock) => {
+    const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+    const live = new Set<NodeJS.Timeout>();
+    globalThis.setTimeout = new Proxy(startTimer, {
+      apply: (target, _self, input: Parameters<typeof startTimer>) => {
+        const timer: NodeJS.Timeout = target(...input);
+        live.add(timer);
+        return timer;
+      },
+    });
+    globalThis.clearTimeout = new Proxy(stopTimer, {
+      apply: (target, _self, input: [NodeJS.Timeout]) => {
+        live.delete(input[0]);
+        return target(...input);
+      },
+    });
+    let rechecks = 0;
+    const timer: RoutineTimer = new RoutineTimer(
+      () => [
+        {
+          nextDueAt: () => "2039-01-01T00:00:00.000Z",
+          processDue: () => Effect.void,
+          clockMovedBack: () => {
+            rechecks++;
+            timer.arm();
+          },
+        },
+      ],
+      () => true,
+      (code) => assert.fail(code),
+    );
+    try {
+      setClock(WRONG_CLOCK);
+      timer.arm();
+      setClock(new Date("2026-12-21T11:59:00Z"));
+      timer.arm();
+      assert.equal(rechecks, 1);
+      assert.equal(live.size, 1, "A source that arms the timer during the check leaves one timer.");
+      timer.dispose();
+      assert.equal(live.size, 0);
+    } finally {
+      for (const leftover of live) stopTimer(leftover);
+      globalThis.setTimeout = startTimer;
+      globalThis.clearTimeout = stopTimer;
+    }
+  });
+}
+
 async function withClock(run: (setClock: (at: Date) => void) => Promise<void>): Promise<void> {
   const RealDate = Date;
   const realNow = Date.now;
@@ -961,6 +1035,10 @@ async function verify() {
     await runCase("wrong clock, paused routine at the correction", () => pausedDuringCorrection("recheck"));
     await runCase("wrong clock, edit before the next start", editAfterWrongClock);
     await runCase("clock correction while OpenBot stays open", correctedWhileOpen);
+    await runCase("one timer after a clock correction", oneTimerAfterCorrection);
+    for (const repair of ["start", "recheck"] as const)
+      for (const evidence of ["created", "last run"] as const)
+        await runCase(`clock behind the ${evidence} time, ${repair}`, () => startWithClockBehind(repair, evidence));
     await runCase("a reactivated one-time trigger finishes at its recorded time", reactivatedOnce);
     await runCase("clock correction with grouped skips", () => groupedSkips("skip"));
     await runCase("one catch-up run after grouped skips", () => groupedSkips("run-once"));
@@ -985,7 +1063,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 36 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 41 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);
