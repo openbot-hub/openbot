@@ -9,7 +9,7 @@ import { serverHasEmail } from "../email/email-access";
 import { desktopEmailHost } from "../email/email-port";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { serverHasGameStudio } from "../game-studio/game-studio-access";
-import { createGameStudioDraft } from "../game-studio/game-studio-draft";
+import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
@@ -48,7 +48,7 @@ const context = createSimpleContext({
     const { activeServer, activeServerId } = useServers();
     const { signedInAccount } = useAuth();
     const studioAccountId = createMemo(() => signedInAccount()?.id);
-    const gameStudioDraft = createMemo(() => createGameStudioDraft(activeServerId(), studioAccountId()));
+    const gameStudioDraft = createGameStudioDrafts(activeServerId, studioAccountId);
     const appStudio = createAppStudioSwitch({
       server: () => {
         const server = activeServer();

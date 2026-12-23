@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -22,15 +23,15 @@ import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
 import type { DashboardPageSites } from "./dashboard-page-publisher";
 import { gamePageSource, htmlText } from "./game-page";
-import { gameSources } from "./game-sources";
+import { gameSources, sourceHash } from "./game-sources";
 import type { SharedGame, SharedGamesStore } from "./shared-games-store";
-import { isThreeGamePage } from "./three-game-builder";
 
 export const SHARED_GAME_FOLDER = "shared-games";
 const TITLE_LIMIT = 120;
 const TEXT_FILE =
   /^\.(?:cfg|csv|css|gd|gdshader|gdshaderinc|godot|gltf|html|js|json|jsx|mjs|svg|tres|ts|tscn|tsx|txt|xml)$/iu;
-const GONE = new Set(["site_deleted", "site_expired", "site_not_found"]);
+const EMBEDDED_FILE = /;base64,([A-Za-z0-9+/=]+)/gu;
+const GONE = new Set(["site_deleted", "site_expired"]);
 const TOO_LARGE = new Set(["site_too_large", "file_too_large"]);
 const logger = createOpenBotLogger("studio-game-sharing");
 
@@ -49,6 +50,24 @@ const { io, rewrap } = causeHelpers(StudioShareFailure);
 
 function failureCode(cause: unknown): string | undefined {
   return cause instanceof Error && "code" in cause && isString(cause.code) ? cause.code : undefined;
+}
+
+function isGone(cause: unknown, expiresAt: number): boolean {
+  const code = failureCode(cause);
+  return code === "site_not_found" ? expiresAt <= Date.now() : code !== undefined && GONE.has(code);
+}
+
+function isPrivate(text: string): boolean {
+  return redactPostText(text) !== text;
+}
+
+function pageHoldsSecret(html: string): boolean {
+  if (isPrivate(html)) return true;
+  for (const [, data = ""] of html.matchAll(EMBEDDED_FILE)) {
+    const bytes = Buffer.from(data, "base64");
+    if (isUtf8(bytes) && isPrivate(bytes.toString("utf8"))) return true;
+  }
+  return false;
 }
 
 function shareProblem(cause: unknown): StudioShareProblem {
@@ -112,7 +131,7 @@ export class StudioGameSharing implements StudioShareHost {
     return this.#queue.withPermit(
       Effect.suspend(() => {
         const game = this.#options.store.get(agentId);
-        return game ? this.#options.store.requestDelete(game.siteId).pipe(rewrap) : Effect.void;
+        return game ? this.#options.store.requestDelete(game).pipe(rewrap) : Effect.void;
       }).pipe(Effect.tap(() => Effect.sync(this.resumeDeletes))),
     );
   }
@@ -124,8 +143,8 @@ export class StudioGameSharing implements StudioShareHost {
       this.#queue.withPermit(
         Effect.forEach(
           store.pendingDeletes(),
-          (siteId) =>
-            Effect.suspend(() => (this.#running && signedIn() ? this.#deleteSite(siteId) : Effect.void)).pipe(
+          (site) =>
+            Effect.suspend(() => (this.#running && signedIn() ? this.#deleteSite(site) : Effect.void)).pipe(
               Effect.catch(({ cause }) =>
                 Effect.sync(() => logger.warn("Could not delete a shared game.", { cause: toLogValue(cause) })),
               ),
@@ -158,40 +177,42 @@ export class StudioGameSharing implements StudioShareHost {
   ): Effect.fn.Return<StudioShareResult, StudioShareFailure> {
     const source = yield* this.#page(agent);
     if (source === null) return { kind: "refused", problem: "empty" };
-    if (yield* this.#holdsSecret(agent, source)) return { kind: "refused", problem: "secret" };
+    const problem = yield* this.#pageProblem(agent, source);
+    if (problem) return { kind: "refused", problem };
     const html = hostedPage(source, agent.name);
     if (Buffer.byteLength(html) > HOSTED_SITE_UPLOAD_LIMITS.totalBytes) return { kind: "refused", problem: "large" };
     const previous = this.#active(agent.id);
-    const site = yield* this.#publish(html, agent.name.slice(0, TITLE_LIMIT), previous?.siteId);
+    const site = yield* this.#publish(html, agent.name.slice(0, TITLE_LIMIT), previous);
     const expiresAt = Date.parse(site.expiresAt ?? "");
     const game = { siteId: site.id, url: site.url, expiresAt, contentHash: contentHash(html) };
     const saved = Number.isFinite(expiresAt)
       ? this.#options.store.set(agent.id, game).pipe(rewrap)
       : Effect.fail(new StudioShareFailure({ cause: new Error("The site has no end date.") }));
     yield* saved.pipe(
-      Effect.tapError(() =>
-        site.id === previous?.siteId ? Effect.void : this.#deleteSite(site.id).pipe(Effect.ignore),
-      ),
+      Effect.tapError(() => (site.id === previous?.siteId ? Effect.void : this.#deleteSite(game).pipe(Effect.ignore))),
     );
     return { kind: "shared", url: game.url, expiresAt, current: true };
   });
 
   #stopSharing(agentId: string): Effect.Effect<StudioShareResult, StudioShareFailure> {
     const game = this.#options.store.get(agentId);
-    const removed = game ? this.#deleteSite(game.siteId) : Effect.void;
+    const removed = game ? this.#deleteSite(game) : Effect.void;
     return removed.pipe(Effect.as({ kind: "private" as const }));
   }
 
-  #deleteSite(siteId: string): Effect.Effect<void, StudioShareFailure> {
+  #deleteSite({
+    siteId,
+    expiresAt,
+  }: Pick<SharedGame, "siteId" | "expiresAt">): Effect.Effect<void, StudioShareFailure> {
     const { sites, store } = this.#options;
     return sites.delete(siteId).pipe(
-      Effect.catch((failure) => (GONE.has(failureCode(failure.cause) ?? "") ? Effect.void : Effect.fail(failure))),
+      Effect.catch((failure) => (isGone(failure.cause, expiresAt) ? Effect.void : Effect.fail(failure))),
       rewrap,
       Effect.andThen(() => store.forgetSite(siteId).pipe(rewrap)),
     );
   }
 
-  #publish(html: string, title: string, siteId?: string) {
+  #publish(html: string, title: string, previous?: SharedGame) {
     const { sites, folder } = this.#options;
     return Effect.acquireUseRelease(
       io(async () => {
@@ -203,13 +224,13 @@ export class StudioGameSharing implements StudioShareHost {
         const publish = sites.publish(input, [folder]);
         return io(() => writeFile(join(directory, WEB_GAME_FILE), html, { mode: 0o600 })).pipe(
           Effect.andThen(() =>
-            siteId === undefined
+            previous === undefined
               ? publish
               : sites
-                  .replace({ ...input, siteId }, [folder])
+                  .replace({ ...input, siteId: previous.siteId }, [folder])
                   .pipe(
                     Effect.catch((failure) =>
-                      GONE.has(failureCode(failure.cause) ?? "") ? publish : Effect.fail(failure),
+                      isGone(failure.cause, previous.expiresAt) ? publish : Effect.fail(failure),
                     ),
                   ),
           ),
@@ -232,15 +253,14 @@ export class StudioGameSharing implements StudioShareHost {
     });
   }
 
-  #holdsSecret(agent: AgentSummary, html: string): Effect.Effect<boolean, StudioShareFailure> {
-    const isPrivate = (text: string) => redactPostText(text) !== text;
-    const godot = !!gamePageSource(html);
-    if (!godot && isPrivate(html)) return Effect.succeed(true);
-    if (!godot && !isThreeGamePage(html)) return Effect.succeed(false);
-    return io(async () =>
-      (await gameSources(gameProject(agent))).some(
-        ({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8")),
-      ),
-    );
+  #pageProblem(agent: AgentSummary, html: string): Effect.Effect<StudioShareProblem | undefined, StudioShareFailure> {
+    const source = gamePageSource(html);
+    if (!source) return Effect.sync(() => (pageHoldsSecret(html) ? "secret" : undefined));
+    return io(async () => {
+      const files = await gameSources(gameProject(agent));
+      if (files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8"))))
+        return "secret";
+      return source === sourceHash(files) ? undefined : "failed";
+    });
   }
 }

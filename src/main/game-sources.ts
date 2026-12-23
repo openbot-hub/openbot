@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile as readFileText, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { GAME_ENGINE_VERSION, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { GameProject } from "../backend/agent/game-build";
 import {
   isGameFile,
@@ -14,10 +15,17 @@ import { isMissingFileError } from "../backend/file-errors";
 import { isPathInside } from "../backend/path-containment";
 
 export const EXPORT_FILE = "export_presets.cfg";
+const PAGE_FORMAT = "openbot-game-page-1";
 
 export interface GameSource {
   path: string;
   bytes: Buffer;
+}
+
+export function sourceHash(files: GameSource[]) {
+  const hash = createHash("sha256").update(`${PAGE_FORMAT}\n${GAME_ENGINE_VERSION}\n`);
+  for (const { path, bytes } of files) hash.update(`${path}\n${createHash("sha256").update(bytes).digest("hex")}\n`);
+  return hash.digest("hex");
 }
 
 export function readTextFile(path: string): Promise<string> {

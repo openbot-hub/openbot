@@ -33,7 +33,10 @@ const root = await mkdtemp(join(tmpdir(), "openbot-studio-share-"));
 const home = join(root, "home");
 await mkdir(home);
 const userId = `e2e-studio-share-${randomBytes(6).toString("hex")}`;
+const otherUserId = `${userId}-other`;
 const token = randomBytes(24).toString("base64url");
+const otherToken = randomBytes(24).toString("base64url");
+let accountToken = token;
 const report: { passed: boolean; checks: string[] } = { passed: false, checks: [] };
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -70,7 +73,7 @@ const auth: HostedSiteAuthClient = {
     Effect.tryPromise({
       try: async () => {
         const headers = new Headers(init.headers);
-        headers.set("Authorization", `Bearer ${token}`);
+        headers.set("Authorization", `Bearer ${accountToken}`);
         const response = await fetch(new URL(path, origin), { ...init, headers });
         const body = await response.json();
         if (response.ok) return decoder(body);
@@ -132,13 +135,14 @@ async function openLink(url: string) {
 
 try {
   const now = Date.now();
-  d1(
+  const account = (id: string, session: string) => [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at)
-     VALUES (${quote(userId)}, ${quote(`e2e:${userId}`)}, ${quote(`${userId}@example.com`)}, 'Share e2e', ${now}, ${now})`,
+     VALUES (${quote(id)}, ${quote(`e2e:${id}`)}, ${quote(`${id}@example.com`)}, 'Share e2e', ${now}, ${now})`,
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
-     VALUES (${quote(randomUUID())}, ${quote(userId)}, ${quote(createHash("sha256").update(token).digest("base64url"))},
+     VALUES (${quote(randomUUID())}, ${quote(id)}, ${quote(createHash("sha256").update(session).digest("base64url"))},
        ${now + 3_600_000}, ${now}, ${now})`,
-  );
+  ];
+  d1(...account(userId, token), ...account(otherUserId, otherToken));
 
   const web = await createGame("Star <Catcher> & Friends");
   assert.deepEqual(await ask("status", web), { kind: "private" });
@@ -146,6 +150,9 @@ try {
   pass("a new project is private, and an empty project cannot be shared");
 
   await page(web, `<!doctype html><title>Stars</title><p>key: sk-ant-api03-${"a1B2c3D4e5".repeat(4)}</p>`);
+  assert.deepEqual(await ask("share", web), { kind: "refused", problem: "secret" });
+  const hidden = Buffer.from(`const key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}";`).toString("base64");
+  await page(web, `<!doctype html><title>Stars</title><script src="data:text/javascript;base64,${hidden}"></script>`);
   assert.deepEqual(await ask("share", web), { kind: "refused", problem: "secret" });
   await page(web, `<!doctype html><title>Stars</title><p>${"x".repeat(HOSTED_SITE_UPLOAD_LIMITS.totalBytes)}</p>`);
   assert.deepEqual(await ask("share", web), { kind: "refused", problem: "large" });
@@ -198,6 +205,15 @@ try {
   assert.equal(sharedLink(await ask("status", web)).url, first.url);
   pass("the link stays after a restart");
 
+  accountToken = otherToken;
+  assert.deepEqual(await ask("stop", web), { kind: "refused", problem: "failed" });
+  await page(web, "<!doctype html><title>Stars</title><p>Third game</p>");
+  assert.deepEqual(await ask("share", web), { kind: "refused", problem: "failed" });
+  assert.equal(sharedLink(await ask("status", web)).url, first.url);
+  assert.equal((await openLink(first.url)).status, 200);
+  accountToken = token;
+  pass("a second account cannot lose the link that the first account made");
+
   assert.deepEqual(await ask("stop", web), { kind: "private" });
   assert.deepEqual(await ask("status", web), { kind: "private" });
   let gone = await openLink(first.url);
@@ -218,6 +234,12 @@ try {
   ({ store, sharing } = await openSharing());
   assert.equal(store.pendingDeletes().length, 1);
   signedIn = true;
+  accountToken = otherToken;
+  sharing.resumeDeletes();
+  await runCauseEffect(sharing.stop());
+  assert.equal(store.pendingDeletes().length, 1);
+  accountToken = token;
+  ({ store, sharing } = await openSharing());
   sharing.resumeDeletes();
   await runCauseEffect(sharing.stop());
   assert.deepEqual(store.pendingDeletes(), []);
@@ -230,6 +252,8 @@ try {
     await cp(resolve(godotGame), godot.workspacePath, { recursive: true });
     await writeFile(join(godot.workspacePath, "extra.gd"), `var key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}"\n`);
     assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "secret" });
+    await writeFile(join(godot.workspacePath, "extra.gd"), "var speed = 2\n");
+    assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "failed" });
     await rm(join(godot.workspacePath, "extra.gd"));
     const link = sharedLink(await ask("share", godot));
     const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
@@ -276,14 +300,14 @@ try {
 } finally {
   await runCauseEffect(sharing.stop());
   database.close();
-  const id = quote(userId);
+  const ids = `(${quote(userId)}, ${quote(otherUserId)})`;
   d1(
-    `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE user_id = ${id})`,
-    `DELETE FROM site_deployments WHERE user_id = ${id}`,
-    `DELETE FROM hosted_sites WHERE user_id = ${id}`,
-    `DELETE FROM site_creation_events WHERE user_id = ${id}`,
-    `DELETE FROM auth_sessions WHERE user_id = ${id}`,
-    `DELETE FROM users WHERE id = ${id}`,
+    `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE user_id IN ${ids})`,
+    `DELETE FROM site_deployments WHERE user_id IN ${ids}`,
+    `DELETE FROM hosted_sites WHERE user_id IN ${ids}`,
+    `DELETE FROM site_creation_events WHERE user_id IN ${ids}`,
+    `DELETE FROM auth_sessions WHERE user_id IN ${ids}`,
+    `DELETE FROM users WHERE id IN ${ids}`,
   );
   await rm(root, { recursive: true, force: true });
   await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

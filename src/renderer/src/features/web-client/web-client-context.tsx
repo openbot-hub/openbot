@@ -1465,6 +1465,7 @@ export function createWebWorkspace(
     selectedId = null;
     setState((draft) => {
       draft.revocationRevision += 1;
+      resetWorkspace(draft);
     });
     setStepLines({});
   }

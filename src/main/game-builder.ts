@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -19,7 +18,6 @@ import { basename, dirname, join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
-  GAME_ENGINE_VERSION,
   type GameProblem,
   GODOT_PROJECT_FILE,
   hasStudioGame,
@@ -34,12 +32,11 @@ import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backen
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
 import { gamePage, gamePageSource } from "./game-page";
-import { EXPORT_FILE, type GameSource, gameSources, readTextFile } from "./game-sources";
+import { EXPORT_FILE, type GameSource, gameSources, readTextFile, sourceHash } from "./game-sources";
 import { threeGameBuild } from "./three-game-builder";
 
 const logger = createOpenBotLogger("game-build");
 const run = promisify(execFile);
-const PAGE_FORMAT = "openbot-game-page-1";
 const BROWSER_APP_FILES = [WEB_GAME_FILE, THREE_GAME_FILE];
 const ENGINE_CHOICE_WAIT = "2 seconds";
 const ENGINE_CHOICE_CHECKS = 450;
@@ -62,12 +59,6 @@ const engineFailure = (cause: GameEngineFailed) => {
   const problem = engineProblem(cause);
   return failure(problem === "space" ? DISK_FULL : ENGINE_MISSING, problem);
 };
-
-function sourceHash(files: GameSource[]) {
-  const hash = createHash("sha256").update(`${PAGE_FORMAT}\n${GAME_ENGINE_VERSION}\n`);
-  for (const { path, bytes } of files) hash.update(`${path}\n${createHash("sha256").update(bytes).digest("hex")}\n`);
-  return hash.digest("hex");
-}
 
 function quoted(value: string) {
   return JSON.stringify(value.replace(/\p{Cc}/gu, " "));
@@ -261,7 +252,10 @@ export class GameBuilder implements GameBuildHost {
     if (!hasStudioGame(files)) return { result: { kind: "empty" } };
     const name = fileName(title);
     const save = files.includes(GODOT_PROJECT_FILE)
-      ? this.#lock.withPermit(this.#exportApp(project, name, folder))
+      ? Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
+          Effect.mapError(engineFailure),
+          Effect.flatMap(([template]) => this.#lock.withPermit(this.#exportApp(project, template, name, folder))),
+        )
       : Effect.tryPromise({
           try: async () => {
             const path = await freePath(folder, name, ".html");
@@ -317,13 +311,11 @@ export class GameBuilder implements GameBuildHost {
   readonly #exportApp = Effect.fn("GameBuilder.app")(function* (
     this: GameBuilder,
     project: GameProject,
+    template: string,
     name: string,
     folder: string,
   ) {
     const { target } = this.#engine;
-    const [template] = yield* Effect.all([this.#engine.appTemplate(), this.#engine.editor()], {
-      concurrency: "unbounded",
-    }).pipe(Effect.mapError(engineFailure));
     const extension = target.startsWith("darwin") ? ".app" : target.startsWith("win32") ? ".exe" : "";
     const files = yield* this.#sources(project);
     const license = yield* Effect.tryPromise({

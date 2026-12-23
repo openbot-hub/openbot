@@ -1,6 +1,5 @@
 import {
   type GameEngineStatus,
-  isStudioHistoryResult,
   isStudioProject,
   isStudioShareResult,
   parseGameAppInput,
@@ -11,7 +10,7 @@ import {
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type { ChatWindowTarget } from "@openbot/contracts/ipc";
-import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -31,7 +30,7 @@ interface GameStudioIpcDependencies {
   service: Pick<AgentService, "studioHistory" | "studioShare" | "finishStudioGame" | "listAgents">;
   engineStatus: () => GameEngineStatus;
   saveApp: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
-  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request">;
+  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
   windows: {
     targets: () => ChatWindowTarget[];
@@ -99,17 +98,7 @@ export function gameStudioIpcHandlers({
           local: () => runCauseEffect(service.studioHistory(payload)),
           remote: (id) => {
             if (!remoteServers.supportsCapability(id, STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
-            return runCauseEffect(
-              remoteServers.request(
-                id,
-                STUDIO_HISTORY_ROUTE,
-                (value) => {
-                  if (!isStudioHistoryResult(value)) throw new Error(sourceText("error.team.requestFailed"));
-                  return value;
-                },
-                { method: "POST", body: payload },
-              ),
-            );
+            return runCauseEffect(remoteServers.studioHistory(payload, id));
           },
         }),
       ),

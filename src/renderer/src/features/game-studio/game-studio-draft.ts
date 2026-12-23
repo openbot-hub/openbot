@@ -2,7 +2,7 @@ import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import type { CreationModelChoice } from "@openbot/ui/features/agents/agent-creation-model";
 import type { StudioChatSize } from "@openbot/ui/features/game-studio/StudioProjectView";
-import { createEffect, createStore } from "solid-js";
+import { createEffect, createMemo, createRoot, createStore, getOwner, runWithOwner, untrack } from "solid-js";
 import { createStudioFiles } from "./studio-files";
 import { readStudioSelection, studioSelectionKey, writeStudioSelection } from "./studio-projects-storage";
 
@@ -15,7 +15,7 @@ export function sameFiles(first: readonly string[] = [], second: readonly string
   return first.length === second.length && first.every((id, index) => id === second[index]);
 }
 
-export function createGameStudioDraft(serverId: string | undefined, accountId: string | undefined) {
+function createGameStudioDraft(serverId: string | undefined, accountId: string | undefined) {
   const key = studioSelectionKey(serverId, accountId);
   const files = createStudioFiles(serverId);
   const [state, setState] = createStore<{
@@ -166,3 +166,29 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
 }
 
 export type GameStudioDraft = ReturnType<typeof createGameStudioDraft>;
+
+export function createGameStudioDrafts(
+  serverId: () => string | undefined,
+  accountId: () => string | undefined,
+): () => GameStudioDraft {
+  const owner = getOwner();
+  const kept = new Map<string, { draft: GameStudioDraft; dispose: () => void }>();
+  let keptAccount: string | undefined;
+  return createMemo(() => {
+    const server = serverId();
+    const account = accountId();
+    if (account !== keptAccount) {
+      for (const { dispose } of kept.values()) dispose();
+      kept.clear();
+      keptAccount = account;
+    }
+    const key = server ?? "";
+    const current = kept.get(key);
+    if (current) return current.draft;
+    const entry = runWithOwner(owner, () =>
+      createRoot((dispose) => ({ draft: untrack(() => createGameStudioDraft(server, account)), dispose })),
+    );
+    kept.set(key, entry);
+    return entry.draft;
+  });
+}

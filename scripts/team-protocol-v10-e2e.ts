@@ -27,6 +27,8 @@ import {
   createTeamProtocolV2Request,
   decodeTeamProtocolSupportV9,
   decodeTeamProtocolV2AuthFrame,
+  decodeTeamProtocolV2FileChunk,
+  decodeTeamProtocolV2FileControlFrame,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
   TEAM_APP_VERSION_HEADER,
@@ -250,11 +252,13 @@ async function http(
 
 class LoopbackBridge extends TeamWebRtcBridge {
   readonly sent: { peerId: string; channel: TeamWebRtcChannel; data: string }[] = [];
+  readonly files = new Map<string, Uint8Array[]>();
   readonly #waiters = new Set<() => void>();
 
   override readonly send = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) =>
     Effect.sync(() => {
       if (typeof data === "string") this.sent.push({ peerId, channel, data });
+      if (channel === "files") this.#receiveFile(peerId, data);
       for (const wake of this.#waiters) wake();
     });
 
@@ -263,6 +267,21 @@ class LoopbackBridge extends TeamWebRtcBridge {
       queueMicrotask(() => this.emit("disconnected", peerId));
       for (const wake of this.#waiters) wake();
     });
+
+  #receiveFile(peerId: string, data: string | ArrayBuffer) {
+    if (typeof data !== "string") {
+      const chunk = decodeTeamProtocolV2FileChunk(data);
+      this.files.get(chunk.transferId)?.push(chunk.bytes);
+      return;
+    }
+    const frame = decodeTeamProtocolV2FileControlFrame(data);
+    if (frame.type === "file-open") this.files.set(frame.transferId, []);
+    else if (frame.type !== "file-complete") return;
+    const { transferId } = frame;
+    const receivedThrough = Buffer.concat(this.files.get(transferId) ?? []).byteLength;
+    const reply = encodeTeamProtocolV2Frame({ version: 2, type: "file-ack", transferId, receivedThrough });
+    queueMicrotask(() => this.emit("data", peerId, "files", reply));
+  }
 
   rpcFrom<T>(from: number, pick: (data: string) => T | null): Promise<T> {
     return new Promise((resolveValue) => {
@@ -721,7 +740,7 @@ try {
       );
       return bridge.rpcFrom(from, rpcResponse(requestId));
     }
-    return { call };
+    return { call, files: bridge.files };
   }
 
   const web = await connectWebRtc("peer-web");
@@ -762,6 +781,9 @@ try {
     );
     const agentId = game.id;
     const file = join(game.workspacePath, "index.html");
+    const large = `<p>${"3D ".repeat(1_000_000)}</p>`;
+    writeFileSync(file, large);
+    await Effect.runPromise(agentStore.studioHistory.save(agentId, "after", "large"));
     writeFileSync(file, "<p>First game</p>");
     await Effect.runPromise(agentStore.studioHistory.save(agentId, "after", "first"));
     writeFileSync(file, "<p>New game</p>");
@@ -777,6 +799,16 @@ try {
       assert.ok("result" in frame, JSON.stringify(frame));
       const response = record(frame.result, "history reply");
       assert.equal(response.status, 200, JSON.stringify(response.body));
+      if (response.file) {
+        const { inline, transferId, mimeType, size } = record(response.file, "preview file");
+        assert.equal(mimeType, "text/html; charset=utf-8");
+        const bytes =
+          typeof inline === "string"
+            ? Buffer.from(inline, "base64")
+            : Buffer.concat(web.files.get(String(transferId)) ?? []);
+        assert.equal(bytes.byteLength, size);
+        return { kind: "web", html: bytes.toString("utf8") };
+      }
       assert.ok(isStudioHistoryResult(response.body));
       return response.body;
     }
@@ -811,8 +843,8 @@ try {
     assert.equal(list.status, 200);
     assert.ok(isStudioHistoryResult(list.body) && list.body.kind === "versions");
     assert.equal(list.body.canRestore, false);
-    const [current, first] = list.body.items;
-    assert.ok(current && first);
+    const [current, first, largest] = list.body.items;
+    assert.ok(current && first && largest);
     assert.equal(first.messageId, "first");
     const restore = { kind: "restore", agentId, current: current.id, version: first.id } as const;
     assert.equal((await post(restore)).status, 403);
@@ -821,6 +853,8 @@ try {
       kind: "web",
       html: "<p>First game</p>",
     });
+    assert.deepEqual(await fromWeb({ kind: "preview", agentId, version: largest.id }), { kind: "web", html: large });
+    assert.equal(web.files.size, 1);
     await level("none");
     assert.equal((await post(query)).status, 404);
     await level("chat");

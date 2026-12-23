@@ -78,7 +78,6 @@ function runWorker(request: StudioHistoryRequest) {
 
 export class StudioHistory {
   readonly #queues = new Map<string, Semaphore.Semaphore>();
-  readonly #restoring = new Set<string>();
   readonly #references = new Map<string, Set<string>>();
 
   constructor(
@@ -135,11 +134,7 @@ export class StudioHistory {
           if (input.kind !== "restore") return (yield* operation) ?? unavailable;
           if (!access.canRestore) return unavailable;
           if (busy) return { kind: "busy" };
-          const result = yield* Effect.acquireUseRelease(
-            Effect.sync(() => this.#restoring.add(id)),
-            () => operation.pipe(Effect.uninterruptible),
-            () => Effect.sync(() => this.#restoring.delete(id)),
-          );
+          const result = yield* operation.pipe(Effect.uninterruptible);
           return result ?? unavailable;
         }),
       )

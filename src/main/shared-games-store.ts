@@ -19,7 +19,7 @@ export interface SharedGame {
 
 interface SharedGames {
   games: ReadonlyMap<string, SharedGame>;
-  deletes: ReadonlySet<string>;
+  deletes: ReadonlyMap<string, number>;
 }
 
 function isSharedGame(value: unknown): value is SharedGame {
@@ -33,11 +33,13 @@ function isSharedGame(value: unknown): value is SharedGame {
 }
 
 function decodeSharedGames({ games, deletes }: DynamicRecord): SharedGames {
-  if (!isDynamicRecord(games) || !Array.isArray(deletes)) throw new Error("Invalid shared games file.");
+  if (!isDynamicRecord(games) || !isDynamicRecord(deletes)) throw new Error("Invalid shared games file.");
   const decoded = new Map<string, SharedGame>();
   for (const [agentId, game] of Object.entries(games))
     if (isIdentifier(agentId) && isSharedGame(game)) decoded.set(agentId, game);
-  return { games: decoded, deletes: new Set(deletes.filter(isString)) };
+  const pending = new Map<string, number>();
+  for (const [siteId, expiresAt] of Object.entries(deletes)) if (isNumber(expiresAt)) pending.set(siteId, expiresAt);
+  return { games: decoded, deletes: pending };
 }
 
 const FORMAT: VersionedJsonFormat<SharedGames> = {
@@ -49,7 +51,7 @@ export class SharedGamesStore {
   readonly #path: string;
   readonly #writes = Semaphore.makeUnsafe(1);
   #writePath: string;
-  #state: SharedGames = { games: new Map(), deletes: new Set() };
+  #state: SharedGames = { games: new Map(), deletes: new Map() };
 
   constructor(path: string) {
     this.#path = path;
@@ -67,21 +69,24 @@ export class SharedGamesStore {
     return this.#state.games.get(agentId);
   }
 
-  pendingDeletes(): string[] {
-    return [...this.#state.deletes];
+  pendingDeletes(): Pick<SharedGame, "siteId" | "expiresAt">[] {
+    return [...this.#state.deletes].map(([siteId, expiresAt]) => ({ siteId, expiresAt }));
   }
 
   set(agentId: string, game: SharedGame) {
     return this.#change(({ games, deletes }) => ({ games: new Map(games).set(agentId, game), deletes }));
   }
 
-  requestDelete(siteId: string) {
-    return this.#change((state) => ({ ...withoutSite(state, siteId), deletes: new Set(state.deletes).add(siteId) }));
+  requestDelete({ siteId, expiresAt }: SharedGame) {
+    return this.#change((state) => ({
+      ...withoutSite(state, siteId),
+      deletes: new Map(state.deletes).set(siteId, expiresAt),
+    }));
   }
 
   forgetSite(siteId: string) {
     return this.#change((state) => {
-      const deletes = new Set(state.deletes);
+      const deletes = new Map(state.deletes);
       deletes.delete(siteId);
       return { ...withoutSite(state, siteId), deletes };
     });
@@ -91,7 +96,11 @@ export class SharedGamesStore {
     return this.#writes.withPermit(
       Effect.suspend(() => {
         const next = change(this.#state);
-        const file = { version: STORED_VERSION, games: Object.fromEntries(next.games), deletes: [...next.deletes] };
+        const file = {
+          version: STORED_VERSION,
+          games: Object.fromEntries(next.games),
+          deletes: Object.fromEntries(next.deletes),
+        };
         return writeFileAtomically(this.#writePath, `${JSON.stringify(file)}\n`).pipe(
           toStoredStateFailure,
           Effect.andThen(() =>

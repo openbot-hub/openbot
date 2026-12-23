@@ -326,7 +326,7 @@ import {
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
-import { bytesToBase64 } from "@openbot/team-client/base64";
+import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@openbot/team-client/browser-view";
 import {
   type AgentsSync,
@@ -2082,9 +2082,11 @@ export function createWebWorkspaceRuntime(
     },
     async studioHistory(input) {
       if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
-      const value = await request("POST", STUDIO_HISTORY_ROUTE, input);
-      if (!isStudioHistoryResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
-      return value;
+      const waits = input.kind === "preview" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_HISTORY_ROUTE, input, undefined, waits);
+      if (isStudioHistoryResult(value)) return value;
+      if (input.kind !== "preview") throw new Error(currentText().t("error.team.requestFailed"));
+      return { kind: "web", html: new TextDecoder().decode(base64ToBytes(decodeWebFile(value).base64)) };
     },
     async studioShare(input) {
       if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };

@@ -318,7 +318,7 @@ import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { supportsGameStudio } from "../game-studio/game-studio-access";
-import { createGameStudioDraft } from "../game-studio/game-studio-draft";
+import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
 import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
@@ -1061,7 +1061,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   function preloadUsage(serverId: string | undefined) {
     void AgentUsagePanel.preload();
-    if (serverId && workspace.runtime.admin) prefetchUsageReport(usageCalls, serverId);
+    if (serverId) prefetchUsageReport(usageCalls, serverId);
   }
   createEffect(
     () => readyUsageServerId(),
@@ -1756,7 +1756,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     };
   }
   const gameStudioHost = createMemo(() => workspace.state.host?.hostId);
-  const gameStudioDraft = createMemo(() => createGameStudioDraft(gameStudioHost(), props.accountId));
+  const gameStudioDraft = createGameStudioDrafts(gameStudioHost, () => props.accountId);
   const appStudio = createAppStudioSwitch({
     server: () => {
       const id = gameStudioHost();
