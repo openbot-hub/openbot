@@ -260,6 +260,7 @@ import { deleteServerSideQuestions } from "@/features/chat/model/side-questions"
 import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard/model/dashboard-selection";
 import { publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
+import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -480,10 +481,12 @@ const CACHE_WRITE_MAX_WAIT_MS = 10_000;
 const READ_LATEST_PAGE_SIZE = 24;
 const UNMETERED_WARM_CHATS = { agents: 30, channels: 12 };
 const METERED_WARM_CHATS = { agents: 10, channels: 4 };
+const LOW_POWER_WARM_CHATS = { agents: 0, channels: 0 };
 const WARM_GAP_MS = 150;
 
 const WARM_WAIT_STEPS = 20;
 async function chatPrefetchLimits() {
+  if (lowPowerReduces("chats")) return LOW_POWER_WARM_CHATS;
   const network = await getNetworkStateAsync().catch(() => undefined);
   switch (network?.type) {
     case NetworkStateType.WIFI:

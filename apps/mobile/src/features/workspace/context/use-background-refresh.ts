@@ -1,6 +1,7 @@
 import type { RemoteRecoveryStatus } from "@openbot/team-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backgroundRefreshNative } from "@/features/background-refresh/background-refresh-native";
+import { lowPowerSkipsRefresh } from "@/features/low-power/model/power-source";
 import { supportLog } from "@/features/support/model/support-log";
 
 const REFRESH_DEADLINE_MS = 25_000;
@@ -29,7 +30,12 @@ function settlesServer(refresh: RefreshWindow, hostId: string, status: RemoteRec
   return status.phase === "cooldown" && refresh.attempted.has(hostId);
 }
 
-type SkipReason = "ended by the system" | "app in foreground" | "a refresh is running" | "no servers";
+type SkipReason =
+  | "ended by the system"
+  | "app in foreground"
+  | "a refresh is running"
+  | "no servers"
+  | "low power mode";
 
 function skipReason(ended: AbortSignal, foreground: boolean, running: boolean, servers: number): SkipReason | null {
   if (ended.aborted) return "ended by the system";
@@ -72,7 +78,10 @@ export function useBackgroundRefresh(input: BackgroundRefreshInput): BackgroundR
     let disposed = false;
     const disable = native.enable(async (ended) => {
       const serverIds = inputRef.current.serverIds();
-      const skipped = skipReason(ended, inputRef.current.foreground, openWindow.current !== null, serverIds.length);
+      const lowPower = await lowPowerSkipsRefresh();
+      const skipped =
+        skipReason(ended, inputRef.current.foreground, openWindow.current !== null, serverIds.length) ??
+        (lowPower ? "low power mode" : null);
       if (skipped) {
         supportLog.add("info", "app", `Background refresh skipped: ${skipped}`);
         return true;

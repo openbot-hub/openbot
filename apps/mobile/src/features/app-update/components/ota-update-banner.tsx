@@ -26,8 +26,8 @@ import {
   rememberShownOtaNotes,
   useOtaUpdateNotes,
 } from "@/features/app-update/model/app-update";
-import { BloubEyes, EYES_HEIGHT, EYES_WIDTH } from "@/shared/components/bloub-stage/bloub-eyes";
-import { BLOUB_MOVE, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { BloubBlockEyes } from "@/shared/components/bloub-stage/bloub-block-eyes";
+import { BLOUB_MOVE, BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { currentAppVersion } from "@/shared/lib/mobile-features";
@@ -37,7 +37,6 @@ import { ChevronDown } from "@/shared/ui/icons";
 
 export type ReadyAppUpdate = Extract<AppUpdate, { kind: "ready" }>;
 
-const LATER_FILL = "rgba(4, 0, 7, 0.09)";
 const ACTION_STYLE = { height: 40, borderRadius: 999, paddingHorizontal: 18 };
 const BLOCK_RADIUS = 28;
 const LIST_GAP = 12;
@@ -53,7 +52,6 @@ const EDGE_INSET = 4;
 const ROW_LIFT = 4;
 const ROW_RISE = 6;
 const ROW_SCALE = 0.985;
-const EYES_SCALE = 0.3;
 const UPDATE_ID_LENGTH = 8;
 const REVEAL = { duration: 420, easing: Easing.bezier(0.32, 0.72, 0, 1) };
 const GROUP_ORDER = ["notice", "security", "added", "changed", "fixed", "removed", "deprecated"];
@@ -203,31 +201,6 @@ function NotesStatus({
           {t("common.tryAgain")}
         </Typography.Paragraph>
       </Pressable>
-    </View>
-  );
-}
-
-function UpdateEyes({ color, active, reduced }: { color: string; active: boolean; reduced: boolean }) {
-  const gazeX = useSharedValue(0);
-  const gazeY = useSharedValue(0);
-  const box = { width: EYES_WIDTH * EYES_SCALE, height: EYES_HEIGHT * EYES_SCALE };
-  return (
-    <View style={box}>
-      <View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          position: "absolute",
-          width: EYES_WIDTH,
-          height: EYES_HEIGHT,
-          left: (box.width - EYES_WIDTH) / 2,
-          top: (box.height - EYES_HEIGHT) / 2,
-          transform: [{ scale: EYES_SCALE }],
-        }}
-      >
-        <BloubEyes mood="idle" active={active} reduced={reduced} gazeX={gazeX} gazeY={gazeY} eyeColor={color} />
-      </View>
     </View>
   );
 }
@@ -417,7 +390,7 @@ export function OtaUpdateBlock({
         className="flex-row items-center gap-3 px-5"
         onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
       >
-        <UpdateEyes color={colors.eye} active={!hidden} reduced={reduced} />
+        <BloubBlockEyes color={colors.eye} active={!hidden} reduced={reduced} />
         <View className="flex-1">
           <Typography.Heading type="h4" accessibilityRole="header" style={{ color: colors.eye }}>
             {t("mobile.app.update.quickTitle")}
@@ -528,7 +501,7 @@ export function OtaUpdateBlock({
           variant="ghost"
           feedbackVariant="scale"
           isDisabled={installing}
-          style={[ACTION_STYLE, { backgroundColor: LATER_FILL }]}
+          style={[ACTION_STYLE, { backgroundColor: BLOUB_SOFT_FILL }]}
           onPress={later}
         >
           <Button.Label className="font-sans font-semibold" style={{ color: colors.eye }}>
