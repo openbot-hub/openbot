@@ -4,7 +4,7 @@ import { Dynamic, Portal } from "@solidjs/web";
 import { Show, useContext } from "solid-js";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
-import appWindow from "./app-window.webp";
+import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
 import { UNFINISHED_IDEA } from "./starters";
 
@@ -118,7 +118,7 @@ export function GamePlayer(props: {
         keyed
         fallback={
           <div class="studio-cover">
-            <img src={appWindow} alt="" draggable={false} />
+            <img src={controller} alt="" draggable={false} />
             <div class="studio-cover-status" role="status">
               <Show when={coverText()}>{(text) => <p>{text()}</p>}</Show>
               <Show when={props.phase === "making"}>

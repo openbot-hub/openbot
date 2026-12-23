@@ -6,6 +6,7 @@ import {
   Download,
   DropdownMenu,
   Ellipsis,
+  Gamepad,
   History,
   IconButton,
   LabelTooltip,
@@ -13,7 +14,6 @@ import {
   PanelRight,
   Pencil,
   Plus,
-  Shapes,
   Share2,
   Tabs,
   Trash2,
@@ -25,7 +25,7 @@ import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { TabShape } from "../conversation/TabShape";
 import { PageHeader } from "../window/PageHeader";
-import appWindow from "./app-window.webp";
+import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
 import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
@@ -271,7 +271,7 @@ export function GameStudio(props: {
       onDrop={drop.onDrop}
     >
       <div class="studio-start">
-        <img class="studio-hero" src={appWindow} alt="" draggable={false} />
+        <img class="studio-hero" src={controller} alt="" draggable={false} />
         <Badge>{t("app.gameStudio.experimental")}</Badge>
         <h1>{t("app.gameStudio.question")}</h1>
         <StudioComposer
@@ -307,7 +307,7 @@ export function GameStudio(props: {
                     title={game().name}
                     onClick={() => props.onOpenGame(game().id)}
                   >
-                    <Shapes aria-hidden="true" />
+                    <Gamepad aria-hidden="true" />
                     <span dir="auto">{game().name}</span>
                   </Button>
                 </li>

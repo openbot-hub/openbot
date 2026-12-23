@@ -1,4 +1,4 @@
-import { Button, buttonVariants, ContextMenu, Pencil, PencilLine, Shapes, Tabs, Trash2, X } from "@openbot/ui";
+import { Button, buttonVariants, ContextMenu, Gamepad, Pencil, PencilLine, Tabs, Trash2, X } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { createPointerDrag } from "../../components/createPointerDrag";
 import { createTabRow } from "../../components/createTabRow";
@@ -229,7 +229,7 @@ export function StudioProjectTabs(props: StudioTabsProps) {
                   onClick={() => close([id])}
                 >
                   <span class="side-panel-tab-icon">
-                    <Show when={id === null} fallback={<Shapes aria-hidden="true" />}>
+                    <Show when={id === null} fallback={<Gamepad aria-hidden="true" />}>
                       <PencilLine aria-hidden="true" />
                     </Show>
                   </span>

@@ -59,6 +59,8 @@ export const Scan = /*#__PURE__*/ interfaceIcon("scan", () => drawIcon(shapes.Sc
 
 export const ScanLine = /*#__PURE__*/ interfaceIcon("scan-line", () => drawIcon(shapes.ScanLine));
 
+export const Shapes = /*#__PURE__*/ interfaceIcon("shapes", () => drawIcon(shapes.Shapes));
+
 export const MousePointer2 = /*#__PURE__*/ interfaceIcon("mouse-pointer-2", () => drawIcon(shapes.MousePointer2));
 
 export const MousePointerClick = /*#__PURE__*/ interfaceIcon("mouse-pointer-click", () =>
