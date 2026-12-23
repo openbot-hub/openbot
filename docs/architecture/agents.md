@@ -1927,6 +1927,18 @@ asked for and that has no answer, `TurnLifecycle` makes the last note of an Anti
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
 the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
 
+A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
+as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report
+card showed only the short line. The routine prompt says that text before a tool call is hidden, but some
+models still do this. So when such a run completes with an answer, is not quiet, and has a note that is
+longer than the answer, OpenBot runs one background check (`routine-report-check.ts`). The length only
+decides whether to check. The check gets the task, the answer and the longer notes, and says if the answer
+holds the result, and which notes are the finished report. OpenBot then puts those notes, word for word,
+above the last answer in the same message (`#addHiddenRoutineReport`) and saves it before the run ends, so
+the card, the digest, a workflow step and the recovery after a restart use the same text. The last answer
+always stays, so a wrong choice only adds text. A doubt, a failure, a stop, or no answer in 30 seconds
+leaves the run as it was. `scripts/routine-hidden-report-e2e.ts` checks it.
+
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the

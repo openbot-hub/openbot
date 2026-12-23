@@ -156,7 +156,7 @@ const clipEnd = (text: string, limit: number) => (text.length <= limit ? text : 
 const MIDDLE_LEFT_OUT = "\n[… the middle of this answer is left out …]\n";
 const REQUEST_MIDDLE_LEFT_OUT = "\n[… the middle of this request message is left out …]\n";
 
-function startAndEnd(text: string, limit: number, marker: string): string {
+export function startAndEnd(text: string, limit: number, marker: string): string {
   if (text.length <= limit) return text;
   const room = limit - marker.length;
   const end = Math.floor((room * 2) / 5);
