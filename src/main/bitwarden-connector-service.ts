@@ -229,11 +229,7 @@ function uriSkipReason(
   const website = websiteUrl(entry.uri);
   if (!website || !isWebProtocol(website) || !sameSite(website, origin)) return null;
   if (entry.match === 2 || entry.match === 3 || entry.match === 4) return "matchRule";
-  if (!defaultMatch(entry.match) || website.protocol !== "http:") return null;
-  website.protocol = "https:";
-  return websiteMatchesOrigin({ url: website.href, autofill: entry.match === 1 ? "exact" : "anywhere" }, origin)
-    ? "httpWebsite"
-    : null;
+  return website.protocol === "http:" && (entry.match === null || entry.match === 0) ? "httpWebsite" : null;
 }
 
 function itemFit(item: Item, folderId: string, origin: string): "fits" | SkippedVaultLogin["reason"] | null {
