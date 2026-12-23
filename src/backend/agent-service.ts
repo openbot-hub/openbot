@@ -537,6 +537,7 @@ import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { isCompactCommand } from "./slash-command";
 import { shortenDiagnostic } from "./stderr-diagnostics";
+import { storedSync } from "./stored-state-effects";
 import { extractJsonObject } from "./structured-output";
 import type { UserBrowsingLog } from "./user-browsing-log";
 import type { VaultItems } from "./vault-items";
@@ -766,6 +767,7 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 }
 const MAX_SECTION_TEAMMATES = 32;
 const TASK_STOP_WAIT_MS = 15_000;
+const FEEDBACK_SENT_CHECK_MS = 75_000;
 const IDLE_THREAD_SWEEP_INTERVAL_MS = 60 * 60_000;
 const TURN_COMMAND_STOP_WAIT_MS = 5_000;
 const SERVER_RECAP_CACHE_MS = 15 * 60 * 1000;
@@ -3123,6 +3125,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
         providerVersion: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.version ?? null,
         mcpSignInRequested: (agentId, threadId, server) => this.signInWaits.noteMcp({ agentId, threadId, server }),
+        feedbackSent: (agentId, threadId, issue) => this.#checkSentFeedback(agentId, threadId, issue),
       },
     });
   }
@@ -8231,6 +8234,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     )
       return;
     Effect.runFork(this.#tools.checkFeedback(snapshot).pipe(Effect.forkIn(this.#scope)));
+  }
+
+  #checkSentFeedback(agentId: string, threadId: string, issue: number): void {
+    if (this.#scope.state._tag === "Closed") return;
+    Effect.runFork(
+      Effect.sleep(FEEDBACK_SENT_CHECK_MS).pipe(
+        Effect.andThen(storedSync(() => this.#openThreadSnapshot(agentId, threadId))),
+        Effect.flatMap((snapshot) => (snapshot ? this.#tools.checkFeedback(snapshot, issue) : Effect.void)),
+        Effect.catchTag("StoredStateFailure", ({ cause }) =>
+          Effect.sync(() => logger.warn("A sent report was not checked.", { error: toLogValue(cause) })),
+        ),
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
+
+  #openThreadSnapshot(agentId: string, threadId: string): ConversationSnapshot | null {
+    const taskId = this.#tasks.openTaskIds(agentId).find((candidate) => this.#tasks.threadId(candidate) === threadId);
+    if (taskId) return this.#tasks.read(agentId, taskId);
+    return this.#store.get(agentId)?.threadId === threadId
+      ? this.#conversation.ensureSnapshot(agentId, threadId)
+      : null;
   }
 
   readConversation(agentId: string): Effect.Effect<ConversationSnapshot, AgentLifecycleFailed> {
