@@ -573,7 +573,6 @@ interface ThreadRuntime {
   lastCompletedTurnId: string | null;
   verifyingDrop: boolean;
   mcpRecovery: ClaudeMcpRecovery | null;
-  sideloadFlags: boolean;
   skillsLeftOut: boolean;
   starting: Deferred.Deferred<void> | null;
 }
@@ -2535,10 +2534,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               primed: false,
             }
           : null,
-      sideloadFlags:
-        !sideloadFlagsRefused && (skillPlugins.length > 0 || Object.keys(handoff?.servers ?? {}).length > 0),
       skillsLeftOut: sideloadFlagsRefused && skillPlugins.length > 0,
-      starting: null,
+      starting: plugins.length > 0 || Object.keys(claudeServers ?? {}).length > 0 ? Deferred.makeUnsafe<void>() : null,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
     const initialization = mcpConfigFile ? claudeQuery.initializationResult?.() : undefined;
@@ -2547,7 +2544,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         providerCall(() => initialization).pipe(Effect.ignore, Effect.andThen(removeClaudeQueryFile(mcpConfigFile))),
         this.#scope,
       );
-    if (runtime.sideloadFlags) runtime.starting = Deferred.makeUnsafe<void>();
     this.#threads.add(runtime);
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
@@ -2555,6 +2551,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (starting) {
       const failure = yield* this.#startFailure(runtime);
       const refused =
+        !sideloadFlagsRefused &&
         failure !== null &&
         CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)) &&
         this.#running &&
@@ -2564,6 +2561,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!refused) {
         yield* Deferred.succeed(starting, undefined);
         if (failure !== null && drop === null) return yield* this.#startFailed(threadId, failure);
+        if (failure !== null) return;
       } else {
         this.#sideloadFlagsRefused = true;
         queryLogger.warn(
@@ -2608,6 +2606,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
+    if (!this.#running || this.#threads.get(runtime.id) !== runtime) return;
     const failed = result ? Object.entries(result.errors) : externalNames.map((name) => [name, ""] as const);
     for (const [name, error] of failed)
       this.emit("notification", {

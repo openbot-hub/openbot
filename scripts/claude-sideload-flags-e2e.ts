@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -194,10 +195,20 @@ type Chat = Awaited<ReturnType<typeof chat>>;
 let first: Chat | null = null;
 let second: Chat | null = null;
 let third: Chat | null = null;
+let lostSessionError: string | null = null;
+let chatsExitError: string | null = null;
 let error: string | null = null;
 try {
   [first, second] = await Promise.all([chat("first"), chat("second")]);
   if (!exitError) third = await chat("third");
+  chatsExitError = exitError;
+  lostSessionError = await runCauseEffect(
+    client.request(
+      "thread/resume",
+      { threadId: randomUUID(), cwd: join(root, "third"), model: MODEL, persistSession: true },
+      () => "resumed",
+    ),
+  ).catch((caught: unknown) => (caught instanceof Error ? caught.name : String(caught)));
 } catch (caught) {
   error = caught instanceof Error ? caught.message : String(caught);
 } finally {
@@ -218,7 +229,8 @@ const skillsNotice = sourceText("error.agent.claudeSkillsBlocked");
 const toolOffered = modelRequests.length >= 3 && modelRequests.every((text) => text.includes(TOOL));
 const passed =
   error === null &&
-  exitError === null &&
+  chatsExitError === null &&
+  lostSessionError === "MissingClaudeSessionError" &&
   restartedWithoutFlags(first) &&
   restartedWithoutFlags(second) &&
   third?.turnStatus === "completed" &&
@@ -231,7 +243,8 @@ const result = {
   cli: cli.version,
   passed,
   error,
-  exitError,
+  chatsExitError,
+  lostSessionError,
   first,
   second,
   third,
