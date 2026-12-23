@@ -138,6 +138,7 @@ const SIGN_IN_ASKED: McpProbeOutcome = {
   error: sourceText("error.backend.mcpSignInRequired"),
   tools: [],
   needs: "sign_in",
+  refusedUnsigned: true,
 };
 
 const APPROVAL_REFUSAL: DynamicRecord = {

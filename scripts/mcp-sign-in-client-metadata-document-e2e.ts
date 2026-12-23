@@ -644,6 +644,9 @@ async function runUnsigned(): Promise<UnsignedCase> {
     server.refusal = 401;
     await testConnection(host.gateway);
     await waits(host.gateway, "before the sign-in");
+    notice = Promise.withResolvers<void>();
+    host.gateway.reportSignInFailure("pi", saved().name, "sign-in notice");
+    await notice.promise;
     const signedIn = await runCauseEffect(host.gateway.signIn({ config: saved() }));
     check(entry, signedIn.error === null && signedIn.toolCount === 1, `the sign-in said ${signedIn.error}`);
     const agent = await agentConnects(host.gateway, "after the sign-in");
@@ -652,11 +655,14 @@ async function runUnsigned(): Promise<UnsignedCase> {
     check(entry, host.gateway.proxiedServerIds([saved()]).length === 1, "open chats would not get the tools");
 
     await runCauseEffect(host.gateway.signOut({ mcpServerId: saved().id }));
+    const signedOut = server.unsignedRequests;
     const silent = await agentConnects(host.gateway, "after the sign-out, with no report from the provider");
     check(entry, silent.direct, "the first chat after the sign-out did not reach the server");
     const deadline = Date.now() + 5_000;
     while (!host.gateway.awaitsSignIn(saved()) && Date.now() < deadline) await setImmediate();
     await waits(host.gateway, "second chat after the sign-out");
+    const afterSignOut = server.unsignedRequests - signedOut;
+    check(entry, afterSignOut <= 2, `the server got ${afterSignOut} unsigned requests after the sign-out`);
 
     await runCauseEffect(host.gateway.remove({ mcpServerId: saved().id }));
     store.save({ ...httpConfig(server.url), id: "" });
