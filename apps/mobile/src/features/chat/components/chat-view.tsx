@@ -194,6 +194,7 @@ export interface ChatViewProps {
   focusUnread?: boolean;
   holdOpening?: boolean;
   catchingUp?: boolean;
+  upToDate?: boolean;
   onFocusPlaced?: () => void;
   detached?: boolean;
   showLatestMessages?: () => Promise<void>;
@@ -309,6 +310,7 @@ export function ChatView({
   focusUnread = false,
   holdOpening = false,
   catchingUp = false,
+  upToDate = true,
   onFocusPlaced,
   detached = false,
   showLatestMessages,
@@ -1338,6 +1340,7 @@ export function ChatView({
                           : "loading"
                 }
                 catchingUp={catchingUp}
+                upToDate={upToDate}
                 appActive={appActive}
                 activeTurnId={activeTurnId}
                 turnSummaries={turnSummaries}

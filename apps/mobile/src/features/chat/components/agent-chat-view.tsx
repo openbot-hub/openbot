@@ -118,6 +118,7 @@ export function MobileChatView({
     [agent.id, agent.serverId, workspace],
   );
   const conversation = useSyncExternalStore(subscribe, snapshot);
+  const upToDate = useSyncExternalStore(subscribe, () => conversationStore.isUpToDate(agent.id));
   const serverAgents = useMemo(
     () => agents.filter((item) => item.serverId === agent.serverId),
     [agents, agent.serverId],
@@ -593,6 +594,7 @@ export function MobileChatView({
       focusUnread={focus?.unread ?? false}
       holdOpening={online && Boolean(canPlaceFocus)}
       catchingUp={catchingUp}
+      upToDate={upToDate}
       onFocusPlaced={clearFocus}
       detached={detached}
       showLatestMessages={showLatestMessages}

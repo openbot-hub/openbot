@@ -386,6 +386,7 @@ interface ChatMessageListProps {
   foreground: ViewStyle["backgroundColor"];
   historyState: "ready" | "connecting" | "waiting" | "loading" | "error";
   catchingUp?: boolean;
+  upToDate?: boolean;
   messages: ChatMessage[];
   messageAliases: ReadonlyMap<string, string>;
   referenceMessages: ChatMessage[];
@@ -2004,6 +2005,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   foreground,
   historyState,
   catchingUp = false,
+  upToDate = true,
   messages,
   messageAliases,
   referenceMessages,
@@ -2127,7 +2129,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     },
     [replySession],
   );
-  const { arriving: arrivals, entrances } = useMessageArrivals(replySession.key, messages, watchesArrivals);
+  const { arriving: arrivals, entrances } = useMessageArrivals(replySession.key, messages, watchesArrivals && upToDate);
   const messageColorMode = useMessageColor((state) => state.mode);
   const customMessageColor = useCustomMessageColor();
   const messageColorStyle = useMessageColor((state) => state.style);

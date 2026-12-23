@@ -1,13 +1,20 @@
 import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
+import { createArrivalsScreen } from "../apps/mobile/scripts/arrivals-screen";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/stream-reveal-pool";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
 import { MobileConversationStore } from "../apps/mobile/src/features/workspace/model/conversation-store";
 
 type Delta = Extract<AgentEvent, { type: "conversation-delta" }>;
+
+const require = createRequire(import.meta.url);
+const { JSDOM }: { JSDOM: new () => { window: Window } } = require("jsdom");
+const dom = new JSDOM();
+Object.assign(globalThis, { window: dom.window, document: dom.window.document });
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-stream-reconcile-e2e");
@@ -480,6 +487,75 @@ async function refreshSavedHistory() {
   );
 }
 
+async function replyArrivals() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  const reply = (id: string): ConversationMessage => ({
+    ...replyMessage("The task is done."),
+    id,
+    status: "completed",
+  });
+  const read = (next: () => Promise<ConversationPage>) =>
+    store
+      .loadLatest(AGENT, next, () => true, true)
+      .then(
+        () => true,
+        () => false,
+      );
+  const rows = [userMessage];
+  store.applyPage(page(1, rows));
+  await read(async () => page(1, rows));
+  const screen = createArrivalsScreen(store, AGENT);
+  const receive = async (id: string) => {
+    rows.push(reply(id));
+    await read(async () => page(rows.length, [...rows]));
+    await screen.settle();
+    return { shows: screen.shows(id), arrives: screen.arrives(id) };
+  };
+  const live = await receive("live");
+  store.cancelRequests();
+  await screen.settle();
+  const failed = !(await read(async () => {
+    throw new Error("The selected server is offline.");
+  }));
+  await screen.settle();
+  const missed = await receive("missed");
+  const afterMissed = await receive("after-missed");
+  store.markStale();
+  await screen.settle();
+  const reloaded = await receive("reloaded");
+  store.markStale();
+  await screen.settle();
+  await read(async () => page(rows.length, [...rows]));
+  await screen.settle();
+  const afterQuietRead = await receive("after-quiet-read");
+  store.markStale(new Set([AGENT]));
+  await screen.settle();
+  const otherServer = await receive("other-server");
+  screen.unmount();
+  check("arrivals: a reply in an up-to-date chat plays", live.shows && live.arrives, live);
+  check(
+    "arrivals: a missed reply that loads after a failed read shows whole",
+    failed && missed.shows && !missed.arrives,
+    {
+      failed,
+      ...missed,
+    },
+  );
+  check("arrivals: the next reply plays again", afterMissed.shows && afterMissed.arrives, afterMissed);
+  check("arrivals: a reply that a server reload brings shows whole", reloaded.shows && !reloaded.arrives, reloaded);
+  check(
+    "arrivals: a reply plays after a read that found nothing new",
+    afterQuietRead.shows && afterQuietRead.arrives,
+    afterQuietRead,
+  );
+  check(
+    "arrivals: a reply plays after a different server connects",
+    otherServer.shows && otherServer.arrives,
+    otherServer,
+  );
+  return { live, missed, afterMissed, reloaded, afterQuietRead, otherServer };
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   await refreshSavedHistory();
@@ -490,6 +566,7 @@ async function run() {
   const readState = readStateInvalidation();
   const reveal = await revealBurst();
   const catchUpRows = catchUp();
+  const arrivals = await replyArrivals();
   const passed = checks.every((item) => item.passed);
   const report = {
     status: passed ? "passed" : "failed",
@@ -500,6 +577,7 @@ async function run() {
     readState,
     reveal,
     catchUp: catchUpRows,
+    arrivals,
     checks,
   };
   const reportPath = join(OUT, "report.json");

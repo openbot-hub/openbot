@@ -1867,7 +1867,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
         return;
       }
-      conversationStore.markStale();
+      const otherServerAgents = agentsRef.current.filter((agent) => agent.serverId !== serverId);
+      conversationStore.markStale(new Set(otherServerAgents.map((agent) => agent.id)));
       markSidebarLayoutStale(serverId);
       const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
       const loadReads = () =>

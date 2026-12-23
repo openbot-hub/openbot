@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ChatMessage } from "@/features/chat/model/chat-messages";
+import type { ChatMessage } from "../model/chat-messages";
 
 const ENTRANCE_FRESH_MS = 3000;
 
