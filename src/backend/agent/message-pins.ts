@@ -77,12 +77,10 @@ export class MessagePins {
   }, Effect.uninterruptible);
 
   findByQuote(
-    agentId: string,
     threadId: string,
     quote: string,
     options: { exclude: ReadonlySet<string>; pinned: boolean },
   ): ConversationMessage | null {
-    if (!this.keepsPins(agentId, threadId)) return null;
     return (
       this.#store.database
         .threadMessagesContaining(threadId, quote, { limit: QUOTE_MATCH_LIMIT, pinnedOnly: !options.pinned })

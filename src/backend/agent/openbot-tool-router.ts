@@ -5230,7 +5230,7 @@ export class OpenBotToolRouter {
         .filter((candidate) => candidate.delivery.sender.kind === "user")
         .map((candidate) => candidate.delivery.id);
       const target = quote
-        ? this.#messagePins.findByQuote(senderAgentId, threadId, quote, {
+        ? this.#messagePins.findByQuote(threadId, quote, {
             exclude: new Set(turnMessages),
             pinned,
           })?.id
