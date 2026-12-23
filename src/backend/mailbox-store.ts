@@ -39,6 +39,7 @@ import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-e
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
+import { onlyAcknowledgesRequest } from "./agent/plan-continuation";
 import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
 import {
   AttachmentFiles,
@@ -3340,6 +3341,16 @@ export class MailboxStore {
     return this.#keptAgentReplyKeys.index.has(`${messageId}:${agentId}`);
   }
 
+  onlyAcknowledged(agentId: string, messageId: string): boolean {
+    return this.#state.messages.every(
+      (message) =>
+        message.replyToMessageId !== messageId ||
+        message.sender.kind !== "agent" ||
+        message.sender.agentId !== agentId ||
+        isAcknowledgement(message),
+    );
+  }
+
   isFirstRequestSinceAsked(agentId: string, teammateId: string, messageId: string): boolean {
     const directRequest = (message: StoredMessage, senderId: string, recipientId: string) =>
       message.sender.kind === "agent" &&
@@ -3397,7 +3408,8 @@ export class MailboxStore {
         answer !== undefined &&
         isAnswer(answer) &&
         !failedRequestNotes.has(answer.id) &&
-        answersSameRequest(answer, reply)
+        answersSameRequest(answer, reply) &&
+        !isAcknowledgement(answer)
       );
     });
   }
@@ -5839,6 +5851,10 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.messaging === undefined &&
     message.messagingReturn === undefined
   );
+}
+
+function isAcknowledgement(message: StoredMessage): boolean {
+  return message.expectsReply === false && message.attachments.length === 0 && onlyAcknowledgesRequest(message.text);
 }
 
 function isAnswer(

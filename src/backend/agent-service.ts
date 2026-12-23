@@ -2660,6 +2660,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             );
         },
+        continuationsSettled: (agentId, deliveryIds) =>
+          Effect.forEach(
+            deliveryIds,
+            (deliveryId) =>
+              this.#turn
+                .relayUncontinuedAcknowledgement(agentId, deliveryId)
+                .pipe(
+                  Effect.catch((failure) =>
+                    Effect.sync(() => this.#emitError("failed_request_answer_failed", failure, agentId)),
+                  ),
+                ),
+            { discard: true },
+          ),
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),

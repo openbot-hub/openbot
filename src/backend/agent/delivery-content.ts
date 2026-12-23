@@ -1122,6 +1122,25 @@ const HIDDEN_ANSWER_LINE =
 const CONTINUATION_STOP_RULE =
   "If a step fails, check what happened. Correct the cause or try another permitted method. Respect refusals and required approvals. Finish independent work before you stop. If you must wait or need the user, say what you tried and what you still need.";
 
+export interface AcknowledgedRequest {
+  messageId: string;
+  requesterId: string;
+  requesterName: string;
+}
+
+export function acknowledgedRequestContinuationPrompt({
+  messageId,
+  requesterId,
+  requesterName,
+}: AcknowledgedRequest): string {
+  return [
+    `OpenBot note, not a message from the user. ${requesterName} sent you a request (message ${messageId}). Your last turn only acknowledged it and ended with no work, so the request is still open and ${requesterName} waits for the result.`,
+    `Do the work now, in this turn. Do not send another acknowledgement. Then send the result to ${requesterName} with openbot.send_message: recipientAgentIds ["${requesterId}"], replyToMessageId "${messageId}", expectsReply false. ${RESULT_FORMAT}`,
+    "When the request needs no work, or the work is already done, say that in Result. When you cannot do it, use Status: blocked and say what blocks it. This note does not approve a risky action.",
+    TEAMMATE_REQUEST_LANGUAGE_LINE,
+  ].join("\n");
+}
+
 export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,

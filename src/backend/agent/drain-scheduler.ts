@@ -165,6 +165,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
+  continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -1041,6 +1042,7 @@ export class DrainScheduler {
         this.#conversation.emitConversation(snapshot);
       }
       this.#mailboxSync.emitQueue(agentId);
+      yield* this.#hooks.continuationsSettled(agentId, settled);
     },
     (settle, agentId) =>
       settle.pipe(
