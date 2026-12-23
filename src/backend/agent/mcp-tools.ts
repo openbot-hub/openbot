@@ -410,7 +410,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           next: `The server offers a sign-in, which some tools can need. When the user's request needs such a tool: ${signInNext(call)}`,
         });
       }
-      return yield* report(servers, call, config, outcome, false);
+      return yield* report(servers, call, config, outcome, false, signInAddress !== undefined);
     }
     case "save_mcp_server": {
       registerHeaderSecrets(call.arguments);
@@ -614,11 +614,13 @@ const report = Effect.fnUntraced(function* (
   config: McpServerConfig,
   outcome: McpProbeOutcome,
   justSaved: boolean,
+  justSignedIn = false,
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
   if (outcome.error === null && !(yield* awaitsSignIn(servers, saved))) {
-    const next = outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* pendingSignInNext(servers, [saved], call);
+    const next =
+      outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* pendingSignInNext(servers, [saved], call, justSignedIn);
     return openBotToolResult({
       status: "ready",
       server,
@@ -659,19 +661,25 @@ const pendingSignInNext = Effect.fnUntraced(function* (
   servers: AgentMcpServers,
   configs: readonly McpServerConfig[],
   caller: McpToolCaller,
+  finishedByCaller = false,
 ) {
   const signedIn = new Set(servers.signIns().flatMap((state) => (state.signedIn ? [state.mcpServerId] : [])));
   const names = configs
-    .filter((config) => signedIn.has(config.id) && servers.signInAwaitsReload(config.id, caller))
+    .filter(
+      (config) =>
+        signedIn.has(config.id) &&
+        servers.allowsAgent(config.id, caller.agentId) &&
+        (finishedByCaller || servers.signInAwaitsReload(config.id, caller)),
+    )
     .map((config) => config.name);
   if (names.length === 0) return null;
   const [arrives, ask] = (yield* servers.reloadWaitsForBackground(caller))
     ? [
         "from your first turn after your background work in this chat ends",
-        "Tell the user that the sign-in worked, what still runs in the background, and to send the request again after it ends, or to ask you to stop it",
+        "tell the user that the sign-in worked, what still runs in the background, and to send the request again after it ends, or to ask you to stop it",
       ]
-    : ["from your next turn", "Tell the user that the sign-in worked and to send the request again"];
-  return `The user signed in to ${names.join(", ")} while you worked. If a tool of such a server still asks for a sign-in or an account, your tools get the sign-in ${arrives}; this is not an OpenBot fault. ${ask}, then end your turn. Do not save, remove or add the server again.`;
+    : ["from your next turn", "tell the user that the sign-in worked and to send the request again"];
+  return `The user signed in to ${names.join(", ")} while you worked. When the user's request does not need this sign-in, or the tools of the server work, go on with your work. When a tool still asks for a sign-in or an account, or you do not have it, the sign-in is correct, and your tools get it ${arrives}; this is not an OpenBot fault. Then ${ask}, and end your turn. Do not ask the user to sign in or connect again. Do not save, remove or add the server again.`;
 });
 
 const awaitsSignIn = Effect.fnUntraced(function* (servers: AgentMcpServers, config: McpServerConfig) {
