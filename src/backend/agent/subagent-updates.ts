@@ -78,7 +78,7 @@ interface SubagentTurn {
   ended: boolean;
 }
 
-export interface SubagentAnswer {
+interface SubagentAnswer {
   text: boolean;
   result: boolean;
   resultCalls: Set<string>;
