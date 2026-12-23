@@ -154,10 +154,10 @@ export class ConversationReader {
     return this.#reads.markReadForThread(memberId, threadId, throughMessageId, options);
   }
 
-  keepTurnRead(agentId: string, turnId: string): void {
+  keepTurnsRead(agentId: string, turnIds: readonly string[], waitingSince: string | null): void {
     const threadId = this.#store.get(agentId)?.threadId;
     if (!threadId) return;
-    const members = this.#reads.markTurnRead(threadId, turnId, (memberId) =>
+    const members = this.#reads.markTurnsRead(threadId, turnIds, waitingSince, (memberId) =>
       this.#markedUnread.has(unreadMarkKey(threadId, memberId)),
     );
     if (members.length === 0) return;

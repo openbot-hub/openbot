@@ -2907,7 +2907,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         taskReporting: (taskId) => this.#tasks.reporting(taskId),
         reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
-        keepTurnRead: (agentId, turnId) => this.#reader.keepTurnRead(agentId, turnId),
+        keepTurnsRead: (agentId, turnIds, waitingSince) => this.#reader.keepTurnsRead(agentId, turnIds, waitingSince),
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
       },
     });

@@ -172,15 +172,25 @@ export class ConversationReadStore {
     return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, throughMessageId), options);
   }
 
-  markTurnRead(threadId: string, turnId: string, skipsMember: (memberId: string) => boolean): string[] {
-    const throughMessageId = this.#lastMessageOfTurn(threadId, turnId);
+  markTurnsRead(
+    threadId: string,
+    turnIds: readonly string[],
+    waitingSince: string | null,
+    skipsMember: (memberId: string) => boolean,
+  ): string[] {
+    const throughMessageId = this.#lastMessageOfTurns(threadId, turnIds);
     if (!throughMessageId) return [];
+    const [turnStartedAt] = this.#messageOrderKey(threadId, throughMessageId) ?? [];
+    if (turnStartedAt === undefined || (waitingSince !== null && waitingSince <= turnStartedAt)) return [];
     return this.#memberIds().filter((memberId) => {
       if (skipsMember(memberId)) return false;
       const stored = this.#storedCursor(threadId, memberId);
       const cursor = stored === undefined ? this.#migrationCursor(threadId) : stored;
       const { firstUnreadMessageId } = this.#stateFromDatabase(threadId, cursor);
-      if (!firstUnreadMessageId || this.#turnOfMessage(threadId, firstUnreadMessageId) !== turnId) return false;
+      if (!firstUnreadMessageId) return false;
+      const unreadTurnId = this.#turnOfMessage(threadId, firstUnreadMessageId);
+      if (!unreadTurnId || !turnIds.includes(unreadTurnId)) return false;
+      if (this.#hasUnreadOfOtherTurns(threadId, firstUnreadMessageId, throughMessageId, turnIds)) return false;
       this.#saveCursor(threadId, memberId, throughMessageId, "marked");
       return true;
     });
@@ -205,16 +215,42 @@ export class ConversationReadStore {
     return isDynamicRecord(row) && isString(row.turn_id) ? row.turn_id : null;
   }
 
-  #lastMessageOfTurn(threadId: string, turnId: string): string | null {
+  #hasUnreadOfOtherTurns(
+    threadId: string,
+    fromMessageId: string,
+    throughMessageId: string,
+    turnIds: readonly string[],
+  ): boolean {
+    const from = this.#messageOrderKey(threadId, fromMessageId);
+    const through = this.#messageOrderKey(threadId, throughMessageId);
+    if (!from || !through) return false;
+    return Boolean(
+      cachedStatement(
+        this.database.connection,
+        `${ORDERED_THREAD_MESSAGES}
+           SELECT 1 FROM ordered
+           WHERE (${ORDER_KEY_COLUMNS}) > (?, ?, ?, ?, ?, ?, ?)
+             AND (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
+             AND ${UNREAD_FILTER}
+             AND message_id IN (
+               SELECT message_id FROM projection_thread_messages
+               WHERE thread_id = ? AND turn_id NOT IN (SELECT value FROM json_each(?))
+             )
+           LIMIT 1`,
+      ).get(threadId, ...from, ...through, threadId, JSON.stringify(turnIds)),
+    );
+  }
+
+  #lastMessageOfTurns(threadId: string, turnIds: readonly string[]): string | null {
     const row = cachedStatement(
       this.database.connection,
       `${ORDERED_THREAD_MESSAGES}
          SELECT message_id FROM ordered
          WHERE message_id IN (
-           SELECT message_id FROM projection_thread_messages WHERE thread_id = ? AND turn_id = ?
+           SELECT message_id FROM projection_thread_messages WHERE thread_id = ? AND turn_id IN (SELECT value FROM json_each(?))
          )
          ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
-    ).get(threadId, threadId, turnId);
+    ).get(threadId, threadId, JSON.stringify(turnIds));
     return isDynamicRecord(row) && isString(row.message_id) ? row.message_id : null;
   }
 

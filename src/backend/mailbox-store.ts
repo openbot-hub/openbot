@@ -3119,24 +3119,47 @@ export class MailboxStore {
     return stopped ? null : request;
   }
 
-  worksForTeammate(
+  turnWorksForTeammate(
     agentId: string,
-    messageId: string,
+    turnId: string,
     briefs: ReportBriefs,
+    agentExists: (agentId: string) => boolean,
     checkedTurns = new Set<string>(),
   ): boolean {
-    const message = this.#messageById(messageId);
-    if (message?.sender.kind !== "agent" || message.channelId) return false;
-    if (message.sender.agentId !== agentId && !message.replyToMessageId) return message.expectsReply !== false;
-    const turnId = this.#turnBehind(agentId, messageId, briefs);
-    if (turnId === null) return false;
     if (checkedTurns.has(turnId)) return true;
     checkedTurns.add(turnId);
     const started = this.#deliveriesOfTurn(agentId, turnId);
     return (
       started.length > 0 &&
-      started.every((delivery) => this.worksForTeammate(agentId, delivery.messageId, briefs, checkedTurns))
+      started.every(({ messageId }) => {
+        const message = this.#messageById(messageId);
+        if (message?.sender.kind !== "agent" || message.channelId) return false;
+        if (message.sender.agentId !== agentId && message.expectsReply !== false) {
+          const originAgentId = this.chainOriginAgentId(messageId);
+          return originAgentId !== null && originAgentId !== agentId && agentExists(message.sender.agentId);
+        }
+        const behind = this.#turnBehind(agentId, messageId, briefs);
+        return behind !== null && this.turnWorksForTeammate(agentId, behind, briefs, agentExists, checkedTurns);
+      })
     );
+  }
+
+  attemptTurnIds(agentId: string, turnId: string): string[] {
+    const earlier = this.#deliveriesOfTurn(agentId, turnId).flatMap(({ planContinuation, resumeAfterUsageLimit }) => [
+      ...(planContinuation?.turnIds ?? []),
+      ...(resumeAfterUsageLimit?.previousTurnIds ?? []),
+    ]);
+    return [...new Set([...earlier, turnId])];
+  }
+
+  oldestWaitingMessageAt(agentId: string, exceptTurnIds: readonly string[]): string | null {
+    const messages = this.#messagesById();
+    const sentAt = this.#openDeliveriesOf(agentId).flatMap((delivery) => {
+      const message = messages.get(delivery.messageId);
+      if (!message || message.taskId || message.channelId) return [];
+      return delivery.turnId !== null && exceptTurnIds.includes(delivery.turnId) ? [] : [message.createdAt];
+    });
+    return sentAt.sort()[0] ?? null;
   }
 
   #deliveriesOfTurn(agentId: string, turnId: string): StoredDelivery[] {
