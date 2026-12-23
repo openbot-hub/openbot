@@ -314,6 +314,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 未能啟動，因為其配置中的 allowed_models 設定不包含它的預設模型。請將預設模型新增到 allowed_models，或刪除 allowed_models，然後重試。",
   "error.provider.opencodeNoAnswer": "OpenCode 模型結束了這一輪，但沒有給出回答。請重試，或選擇其他模型。",
+  "error.provider.opencodeSubagentNoAnswer": "子助手結束時沒有給出回答。請讓智慧體重新執行它。",
   "error.provider.opencodeReasoningWithoutAnswer":
     "OpenCode 模型在推理之後就結束了這一輪，沒有給出回答。請重試，或選擇其他模型。",
   "error.provider.opencodeToolCallsAsText": "OpenCode 模型把操作寫成了文字，沒有實際執行。請重試或改用其他模型。",

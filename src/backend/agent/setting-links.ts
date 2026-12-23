@@ -113,9 +113,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "proactivity.enabled": {
     title: "Proactivity",
-    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity.`,
+    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
-      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and allow email or GitHub in Sources. Drafts stay private.",
+      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
@@ -744,8 +744,9 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     place:
       "On a computer: in an agent or channel chat, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: Open microphone or Push to talk. On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
     about:
-      "A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
-    words: "talk talking speak spoken live realtime continuous handsfree hands call microphone listen",
+      'A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. To end it hands-free, the user says only a goodbye, such as "bye", "hang up" or "that\'s all, thanks"; thanks alone does not end it, and work that the agent does continues. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.',
+    words:
+      "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
 ];
 

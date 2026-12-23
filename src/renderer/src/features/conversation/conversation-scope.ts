@@ -3371,6 +3371,8 @@ export function createConversationViewScope(props: ConversationProps) {
       progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
       keepsRecording: !channel,
       inChannel: Boolean(channel),
+      agentName: () => (channel ? channel.voiceAgent() : props.agent)?.name,
+      end: () => controller.voiceSessions.stop(agentId),
     });
 
   return {

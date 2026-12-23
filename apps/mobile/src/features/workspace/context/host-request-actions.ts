@@ -202,6 +202,7 @@ import {
   EMAIL_TEMPLATES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
+import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
@@ -346,6 +347,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { readHostAnalytics } from "@openbot/team-client";
 import {
   requestAssistance,
+  requestFollowUpControls,
   requestFollowUpServer,
   requestFollowUpStatus,
   requestFollowUps,
@@ -679,6 +681,7 @@ type HostRequestActions = Pick<
   | "followUpServer"
   | "followUpStatus"
   | "proactiveAssistance"
+  | "followUpControls"
   | "followUps"
   | "loadArchivedRoutineTask"
   | "loadAttentionQueue"
@@ -1050,6 +1053,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     canUseAssistance: (serverId) => has(serverId, ASSISTANCE_CAPABILITY),
     canUseFollowUps: (serverId) => has(serverId, FOLLOW_UPS_CAPABILITY),
+    canUseFollowUpControls: (serverId) => has(serverId, FOLLOW_UP_CONTROLS_CAPABILITY),
     canUseAttentionQueue: (serverId) => has(serverId, ATTENTION_QUEUE_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
@@ -2071,6 +2075,11 @@ export function createHostRequestActions({
       requestFollowUpServer(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), change),
     proactiveAssistance: (serverId, change) =>
       requestAssistance(capabilityApi(serverId, ASSISTANCE_CAPABILITY, "error.agent.followUpsRead"), change),
+    followUpControls: (serverId, change) =>
+      requestFollowUpControls(
+        capabilityApi(serverId, FOLLOW_UP_CONTROLS_CAPABILITY, "error.agent.followUpsRead"),
+        change,
+      ),
     followUps: (serverId, change) =>
       requestFollowUps(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), change),
     loadArchivedRoutineTask: async (agentId, target, serverId) => {

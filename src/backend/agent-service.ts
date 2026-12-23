@@ -423,7 +423,7 @@ import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
-import type { AgentSidebar } from "./agent/sidebar-tools";
+import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
@@ -515,6 +515,7 @@ import {
 } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
+import { calendarApps } from "./follow-ups/calendar-apps";
 import { type FollowUpModel, followUpComposer, followUpReviewer } from "./follow-ups/review";
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
@@ -699,6 +700,7 @@ export interface AgentServiceOptions {
   personRole?: ((personId: string) => TeamRole | null) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
   sidebarLayout?: AgentSidebar | null;
+  sidebarUnpin?: AgentSidebarUnpin | null;
   libraryFolders?: AgentLibraryFolders | null;
   dashboard?: AgentDashboard | null;
   dashboardPages?: AgentDashboardPages | null;
@@ -943,6 +945,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #removal: AgentRemoval;
   readonly #tools: OpenBotToolRouter;
   readonly #sidebarLayout: AgentSidebar | null;
+  readonly #sidebarUnpin: AgentSidebarUnpin | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
@@ -1055,6 +1058,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       prepareAgentWorkspace = () => Effect.void,
       hostedSites = null,
       sidebarLayout = null,
+      sidebarUnpin = null,
       libraryFolders = null,
       dashboard = null,
       dashboardPages = null,
@@ -1124,6 +1128,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         })
       : null;
     this.#sidebarLayout = sidebarLayout;
+    this.#sidebarUnpin = sidebarUnpin;
     this.#libraryFolders = libraryFolders;
     this.#dashboard = dashboard;
     this.#dashboardPages = dashboardPages;
@@ -1307,7 +1312,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agents: () => this.listAgents(),
       timezone: options.chosenTimezone,
       agent: (id) => store.get(id),
-      sources: options.followUpSources,
+      sources: options.followUpSources && {
+        ...options.followUpSources,
+        ...calendarApps(
+          () => this.#mcp,
+          (id, agentId) => this.#mcpAgentAccess?.(id, agentId) ?? true,
+        ),
+      },
       idleMs: options.followUpIdleMs,
       review: followUpReviewer(followUpModel),
       routines: (id) => this.listRoutines(id),
@@ -2832,7 +2843,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         briefedTaskWorks: (agentId, taskId, turnIds) => this.#tasks.briefedTaskWorks(agentId, taskId, turnIds),
         workflowRunWorks: (agentId, taskId, turnIds) =>
           this.#workflowTools?.().agentRunWorks(agentId, taskId, turnIds) === true,
-        waitOpenInChat: (agentId, taskId) => this.#waits.openInChat(agentId, taskId),
+        waitOpenInChat: (agentId, taskId) =>
+          this.#waits.openInChat(
+            agentId,
+            (chat) =>
+              chat === taskId || (taskId === null && chat !== null && this.#tasks.reportsToMainChat(agentId, chat)),
+          ),
         waitServesRequests: (agentId, deliveryIds) => this.#waits.servesDeliveries(agentId, deliveryIds),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
@@ -2869,6 +2885,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         startedRoutineRun: (deliveryId) => this.#routines.runForDelivery(deliveryId) !== null,
         closeRoutineSession: (externalThreadId, archive) => this.#threads.closeRoutineThread(externalThreadId, archive),
         followUpMessages: (agentId, messages) => this.followUps.completed(agentId, messages),
+        followUpResults: (agentId, messages) => this.followUps.delivered(agentId, messages),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
         forgetRoutineSource: (sessionId) => this.#threads.forgetRoutineSource(sessionId),
         conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
@@ -2909,6 +2926,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         taskReporting: (taskId) => this.#tasks.reporting(taskId),
         reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
+        keepTurnsRead: (agentId, turnIds, waitingSince) => this.#reader.keepTurnsRead(agentId, turnIds, waitingSince),
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
       },
     });
@@ -3010,10 +3028,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       drain: this.#drain,
       tables: this.#tables,
       sidebarLayout: this.#sidebarLayout,
+      sidebarUnpin: this.#sidebarUnpin,
       libraryFolders: this.#libraryFolders,
       dashboard: this.#dashboard,
       dashboardPages: this.#dashboardPages,
       customWidgets: this.#customWidgets,
+      proactivity: () => this.followUps,
       ...(this.#localSkillTools === undefined ? {} : { localSkillTools: this.#localSkillTools }),
       ...(this.#routineFlowTools === undefined ? {} : { routineFlowTools: this.#routineFlowTools }),
       ...(this.#workflowTools === undefined ? {} : { workflowTools: this.#workflowTools }),
@@ -3150,6 +3170,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         redactMcpForAgent: (text) => this.#mcp.redactForAgent(text),
         redactModelText: (text) => this.#mcp.redactModelText(text),
         runsTurn: (agentId) => this.#runsTurn(agentId),
+        isDeleting: (agentId) => this.isDeletingAgent(agentId),
         interrupt: (agentId, turnId, mayStop) => {
           this.#turn.markAgentStop(turnId);
           return this.#interruptTurn(agentId, turnId, undefined, mayStop, true, true).pipe(
@@ -7278,6 +7299,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
     return agent;
+  }
+
+  isDeletingAgent(agentId: string): boolean {
+    return this.#removal.deleting().has(agentId);
   }
 
   ensureAgentDeletable(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {

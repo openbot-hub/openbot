@@ -26,6 +26,7 @@ import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchOpensMessage } from "./chat-search";
+import { shownVisualReply } from "./chat-visual-url";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -145,6 +146,7 @@ export function ConversationThread() {
     messages: () => messages,
     lines: () => undefined,
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
+    drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(props).visualPage) !== null,
     activeTurnId: () => props.threads?.open?.activeTurnId,
   });
   const turnTrace = useTurnTrace({

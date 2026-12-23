@@ -379,7 +379,10 @@ the first mention in `recipientAgentId` reaches all of them, and the Team API wi
 A message that opens with typed "@Name"s and no tag ("@Ana @Ben, ideas?") goes to each member with
 that exact name (case-insensitive, the longest name wins), also with no routing turn. The host reads it; the contract
 parser does not change. A routine run reads its text in the same way. A request to more than one
-member does not continue the task of the message it replies to. "continue" (or "resume", "go on",
+member does not continue the task of the message it replies to. A reply that names one member does not
+move a task that another member works on (`workForRecipient`): the named member gets the message in its own
+open part of that task, or in a new task, and the other member goes on. A stopped or failed task, and
+a task that waits for a retry or for a usage limit, moves to the named member. "continue" (or "resume", "go on",
 "keep going") continues each stopped root task of the newest request that has one. A failed root
 task continues only when no root task is stopped. When the message has a recipient, that member's
 own stopped (or else failed) task continues first. Older open work does not block it, and a member

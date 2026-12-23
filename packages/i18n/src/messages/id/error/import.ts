@@ -52,6 +52,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
+  "error.import.transferFoldersLeftOut":
+    "Folder seperti node_modules, .venv, dan .git tidak disertakan dalam file ruang kerja.",
   "error.import.empty": "Ekspor kosong.",
   "error.import.remoteZipTooLarge":
     "Untuk mengimpor ke server yang Anda ikuti, gunakan file ekspor .zip berukuran kurang dari 100 MB.",

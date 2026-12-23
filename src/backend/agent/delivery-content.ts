@@ -23,12 +23,12 @@ import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { Effect, Result } from "effect";
-import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
+import { CLOSE_WAIT_TOOL, wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
-import { QUIET_ANSWER } from "../messaging/messaging-prompt";
+import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
@@ -141,6 +141,7 @@ export interface DeliveryPromptSources {
   routineEndsAt?: string | undefined;
   wokenWaits?: readonly AgentWait[];
   continuesWait?: boolean;
+  forgottenWaits?: readonly AgentWait[];
   executionText?: string | undefined;
   tags?: TagReferenceSource | undefined;
   answeredRoutine?: AnsweredRoutine | null;
@@ -158,7 +159,7 @@ export interface DeliveryPromptSources {
   followsUpOwnAnswer?: boolean;
   repeatsHandledResult?: boolean;
   channelReturn?: boolean;
-  externalChat?: boolean;
+  externalChat?: ExternalChatReader | null;
   meetingContext?: string | undefined;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
@@ -204,6 +205,13 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
     )
     .join("; ");
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
+}
+
+function forgottenWaitsNote(waits: readonly AgentWait[]): string {
+  const list = waits
+    .map((wait) => `"${tagLine(wait.note, WAIT_NOTE_LIMIT)}" (waitId ${wait.id}, opened ${wait.createdAt})`)
+    .join("; ");
+  return `OpenBot note, not from the user: a routine run woke these waits of yours, and they are still open: ${list}. Call openbot.${CLOSE_WAIT_TOOL} for each wait whose request is done, or can no longer be done. Leave a wait open when its work still runs or you are not sure. Do not write about this note or the waits, unless the user asks. Then answer the message.`;
 }
 
 function shownReportsNote(reports: readonly ShownReport[]): string {
@@ -264,6 +272,7 @@ export interface TagReferenceSource {
 }
 
 const TAG_TITLE_LIMIT = 80;
+const WAIT_NOTE_LIMIT = 160;
 const TAG_URL_LIMIT = 60;
 const TAG_DETAIL_LIMIT = 300;
 const SHOWN_REPORT_NOTE_LIMIT = 2000;
@@ -396,6 +405,13 @@ const RESULT_FORMAT =
 const NO_ANSWER_REASON = ": the request to them ended before they answered. Do not wait for them.";
 const STILL_WORKING_FROM = "No answer yet from ";
 const EXTERNAL_CHAT_ANSWER = `This turn runs in an external chat, such as WhatsApp, Slack or Telegram. OpenBot posts your written answer there, and the people in it read it. Put the result only in openbot.send_message. When only a person in that chat can give what you need, ask them for it in your written answer, in plain words. Otherwise answer only ${QUIET_ANSWER}: nothing is posted.`;
+const EXTERNAL_CHAT_APPROVAL_LINE: Record<ExternalChatReader, string> = {
+  owner:
+    "Only the OpenBot user reads this chat. When the result is blocked and its Unblock says what to send to the teammate in OpenBot, give that step with the teammate's name and the exact message.",
+  others:
+    "Other people than the OpenBot user can read this chat. So when the result waits for the OpenBot user's approval, its Unblock action is not for this chat: say only what needs approval and that the OpenBot user can approve it in the OpenBot app. Never name the teammate or quote the message to send.",
+  "contact-as-owner": `A contact of the OpenBot user reads this chat and sees your answer as a message from the OpenBot user. The contact cannot act in OpenBot: never give them an Unblock action, a teammate's name or a message to send, and never say that something waits for approval. When the result waits for the OpenBot user's approval, answer only ${QUIET_ANSWER}, unless your instructions say what to answer.`,
+};
 const STILL_WORKING_REASON = ": they still work on the request. Their answer comes in a later turn.";
 export const HANDOFF_START = "Continue this OpenBot conversation.";
 export const HANDOFF_END = "--- end previous transcript ---";
@@ -780,7 +796,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
               : `This replies to a message you sent. ${externalChatResult ?? "Give the result to the user naturally, starting with the teammate's name."}`,
           ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
           ...(repeatsResult && !externalChatResult ? [] : [TEAMMATE_RESULT_FORMAT_LINE]),
-          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.",
+          `For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act${sources.externalChat && sources.externalChat !== "owner" ? " and the action is not an approval" : ""}. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.`,
+          ...(sources.externalChat ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]] : []),
           `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
           USER_LANGUAGE_LINE,
         ]
@@ -994,6 +1011,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
+    text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
   const notesBeforeCommand = text.trim();
   const prompt: DeliveryInputItem[] =
@@ -1097,6 +1116,9 @@ function continuationCountLines(position: ContinuationPosition): string[] {
 const BRIEFED_THREAD_ANSWER_LINE =
   "OpenBot shows only the last answer of this thread to the user. End with your complete final answer, in the form that the brief asks for, also when this work changes nothing. Do not mention this note or a check.";
 
+const HIDDEN_ANSWER_LINE =
+  "Your last message does not stay in the chat. When the request is done, give the user the complete result, also when you already have it.";
+
 const CONTINUATION_STOP_RULE =
   "If a step fails, check what happened. Correct the cause or try another permitted method. Respect refusals and required approvals. Finish independent work before you stop. If you must wait or need the user, say what you tried and what you still need.";
 
@@ -1104,12 +1126,13 @@ export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,
   briefedThread: boolean,
+  answerShown: boolean,
 ): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended while your plan still had open steps:",
     ...steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`),
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action.",
-    ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : []),
+    ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : answerShown ? [] : [HIDDEN_ANSWER_LINE]),
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
@@ -1126,12 +1149,23 @@ export function restatedContinuationInput(request: readonly DeliveryInputItem[],
   );
 }
 
-export function nextStepContinuationPrompt(position: ContinuationPosition, briefedThread: boolean): string {
+const NEXT_STEP_SHOWN_ANSWER_LINE =
+  "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.";
+
+const NEXT_STEP_HIDDEN_ANSWER_LINE = `Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. ${HIDDEN_ANSWER_LINE}`;
+
+export function nextStepContinuationPrompt(
+  position: ContinuationPosition,
+  briefedThread: boolean,
+  answerShown: boolean,
+): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
     briefedThread
       ? `Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. ${BRIEFED_THREAD_ANSWER_LINE}`
-      : "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.",
+      : answerShown
+        ? NEXT_STEP_SHOWN_ANSWER_LINE
+        : NEXT_STEP_HIDDEN_ANSWER_LINE,
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),

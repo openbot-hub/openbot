@@ -778,8 +778,8 @@
 }
 
 .message-entry-agent .ui-bubble:has(:is(.message-data-table-scroll, .message-code-block)) {
-  width: var(--message-wide-bubble-width);
-  max-width: var(--message-wide-bubble-width);
+  width: var(--message-agent-bubble-width);
+  max-width: var(--message-agent-bubble-width);
 }
 
 .message-entry-agent
@@ -795,7 +795,7 @@
   .ui-bubble:has(.message-content-blocks :is(.message-data-table-scroll, .message-markdown-table-scroll)),
 .message-entry-agent .ui-bubble:has(.message-content-blocks .message-markdown-page),
 .message-entry-agent .ui-bubble:has(.message-content-blocks .message-markdown-image):has(.message-code-block) {
-  min-width: var(--message-wide-bubble-width);
+  min-width: var(--message-agent-bubble-width);
 }
 
 .message-entry-agent

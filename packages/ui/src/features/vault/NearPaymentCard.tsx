@@ -46,7 +46,7 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
 
   const signingButtons = () => (
     <>
-      <Button type="button" variant="secondary" size="sm" onClick={() => void props.actions.cancelSigning()}>
+      <Button type="button" variant="ghost" size="sm" onClick={() => void props.actions.cancelSigning()}>
         {t("common.cancel")}
       </Button>
       <Button type="button" size="sm" onClick={() => void props.actions.openSigning()}>

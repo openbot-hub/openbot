@@ -10,7 +10,6 @@ export const messages = {
   "prompt.question.privateAnswer": "Prywatna odpowiedź",
   "prompt.question.copyUnsent": "Kopiuj niewysłaną odpowiedź",
   "prompt.question.next": "Dalej",
-  "prompt.question.cancel": "Anuluj pytania",
   "prompt.question.privatePlaceholder": "Wpisz prywatną odpowiedź",
   "prompt.question.customAnswerFor": "Własna odpowiedź na: {question}",
   "prompt.question.skip": "Pomiń",
@@ -21,7 +20,6 @@ export const messages = {
   "prompt.question.emptyBody": "Agent będzie kontynuować, gdy będzie potrzebować kolejnej decyzji.",
   "prompt.approval.answerFailed": "Nie udało się odpowiedzieć na tę prośbę o zatwierdzenie. Spróbuj ponownie.",
   "prompt.approval.grantFailed": "Nie udało się zapisać stałego zatwierdzenia. Spróbuj ponownie.",
-  "prompt.approval.label": "Zatwierdzenie agenta",
   "prompt.approval.files": "Pliki",
   "prompt.approval.agentWorkspace": "Obszar roboczy agenta",
   "prompt.approval.allow": "Zezwól",
@@ -47,8 +45,6 @@ export const messages = {
   "prompt.approval.network": "Dostęp do sieci",
   "prompt.approval.read": "Odczyt {path}",
   "prompt.approval.write": "Zapis {path}",
-  "prompt.browser.title.complete": "Krok ukończony: {host}",
-  "prompt.browser.title.cancelled": "Krok anulowany: {host}",
   "prompt.browser.title.pending": "Wykonaj krok: {host}",
   "prompt.browser.cancelled": "Anulowano",
   "prompt.browser.reload":
@@ -69,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} nie akceptuje logowania z serwera. Otwórz ten czat w aplikacji OpenBot na komputer i zaloguj się tam. Potem {name} będzie kontynuować.",
   "prompt.browser.signInBlocked.cancelledBody": "Logowanie zostało anulowane.",
-  "prompt.browser.signInBlocked.waiting": "Czekam na logowanie",
   "prompt.browser.signInBlocked.waitingButton": "Czekam na logowanie…",
   "prompt.browser.signInBlocked.page": "{host} na {server}",
   "prompt.inputRequiredAnnouncement": "Wymagana odpowiedź. {question}",

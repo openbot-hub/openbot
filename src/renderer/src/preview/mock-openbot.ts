@@ -244,6 +244,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
   defaultFollowUpSettings,
   type FollowUpItem,
@@ -364,7 +365,10 @@ export interface MockOpenBotOptions
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   assistance?: Record<string, AssistanceSnapshot>;
-  followUps?: Record<string, { snapshot: FollowUpSnapshot; previous?: FollowUpItem[] }>;
+  followUps?: Record<
+    string,
+    { snapshot: FollowUpSnapshot; previous?: FollowUpItem[]; controls?: Partial<FollowUpControls> }
+  >;
   tables?: SharedTable[];
   routines?: Record<string, Routine[]>;
   routineRuns?: Record<string, RoutineRun[]>;
@@ -762,6 +766,66 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         githubAvailable: false,
       }
     );
+  }
+  const followUpControls = new Map<string, FollowUpControls>();
+  const clearedFollowUps = new Map<string, { items: FollowUpItem[]; events: FollowUpControls["events"] }>();
+  function mockFollowUpControls(serverId: string): FollowUpControls {
+    const current = followUpControls.get(serverId) ?? {
+      revision: 0,
+      attention: "normal",
+      mailboxes: [],
+      calendars: [],
+      calendarAccounts: [],
+      calendarIssue: null,
+      events: [],
+      cleared: null,
+      ...clone(options.followUps?.[serverId]?.controls ?? {}),
+    };
+    current.revision = mockFollowUps(serverId).revision;
+    followUpControls.set(serverId, current);
+    return current;
+  }
+  function changeMockControls(serverId: string, change: FollowUpControlsChange): FollowUpControls {
+    const state = mockFollowUps(serverId);
+    const controls = mockFollowUpControls(serverId);
+    if ("revision" in change) {
+      if (change.revision !== state.revision) throw new Error(sourceText("error.agent.followUpsStale"));
+      state.revision += 1;
+      if (change.kind === "attention") controls.attention = change.attention;
+      else {
+        controls.mailboxes = clone(change.mailboxes);
+        controls.calendars = clone(change.calendars);
+        const first = change.mailboxes[0];
+        state.settings = {
+          ...state.settings,
+          mailboxId: first?.mailboxId ?? null,
+          mailAgentId: first?.agentId ?? null,
+        };
+        const agentIds = new Set(change.calendars.map((calendar) => calendar.agentId));
+        controls.events = controls.events.filter((event) => agentIds.has(event.agentId));
+      }
+    } else if (change.kind === "clear") {
+      const at = new Date().toISOString();
+      const items = state.items.filter((item) => item.state === "open" && change.ids.includes(item.id));
+      const events = controls.events.filter((event) => change.ids.includes(event.id));
+      clearedFollowUps.set(serverId, clone({ items, events }));
+      for (const item of items) Object.assign(item, { state: change.action === "done" ? "done" : "dismissed" });
+      state.today = state.today.filter((id) => !change.ids.includes(id));
+      controls.events = controls.events.filter((event) => !change.ids.includes(event.id));
+      controls.cleared = { count: items.length + events.length, at };
+    } else {
+      if (controls.cleared?.at !== change.at) throw new Error(sourceText("error.agent.followUpsStale"));
+      const undone = clearedFollowUps.get(serverId);
+      const saved = new Map(undone?.items.map((item) => [item.id, item]));
+      state.items = state.items.map((item) => saved.get(item.id) ?? item);
+      controls.events = [...controls.events, ...(undone?.events ?? [])].sort((a, b) =>
+        a.startAt.localeCompare(b.startAt),
+      );
+      controls.cleared = null;
+    }
+    followUps.set(serverId, state);
+    emitAgentEvent({ type: "follow-ups-changed", ready: false, alert: false });
+    return clone(mockFollowUpControls(serverId));
   }
   function earlierFollowUp(serverId: string, item: FollowUpItem) {
     return options.followUps?.[serverId]?.previous?.find(
@@ -2606,6 +2670,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return { revision: state.revision, included: state.included, preferences: state.preferences };
       },
       proactiveAssistance: async (serverId) => mockAssistance(serverId),
+      followUpControls: async (serverId) => clone(mockFollowUpControls(serverId)),
+      changeFollowUpControls: async (change, serverId) => changeMockControls(serverId, change),
       changeProactiveAssistance: async (change, serverId) => {
         const value = mockAssistance(serverId);
         if (value.revision !== change.revision) throw new Error(sourceText("error.agent.followUpsStale"));
@@ -2643,6 +2709,18 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       followUps: async (serverId) => visibleFollowUps(serverId),
       changeFollowUps: async (change, serverId) => {
         const state = mockFollowUps(serverId);
+        const event = "id" in change && mockFollowUpControls(serverId).events.find((entry) => entry.id === change.id);
+        if (event) {
+          if (change.kind === "snooze") event.snoozedUntil = change.until;
+          else if (change.kind === "item") {
+            event.snoozedUntil = null;
+            if (change.action === "done") event.state = "done";
+            else if (change.action === "dismiss") event.state = "dismissed";
+            else event.state = "open";
+          }
+          emitAgentEvent({ type: "follow-ups-changed", ready: false, alert: false });
+          return visibleFollowUps(serverId);
+        }
         if (
           "id" in change &&
           !state.items.some((item) => item.id === change.id && state.settings.topics.includes(item.topic))
@@ -2651,6 +2729,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (change.kind === "forget") {
           followUps.delete(serverId);
           assistance.delete(serverId);
+          followUpControls.set(serverId, {
+            ...mockFollowUpControls(serverId),
+            attention: "normal",
+            mailboxes: [],
+            calendars: [],
+            events: [],
+            cleared: null,
+          });
           const cleared = mockFollowUps(serverId);
           cleared.settings.enabled = false;
           cleared.included = false;

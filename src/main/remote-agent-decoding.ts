@@ -80,6 +80,7 @@ import { isAgentThreadBranchLinks } from "@openbot/contracts/team-protocol/agent
 import { isAgentThreadQueues } from "@openbot/contracts/team-protocol/agent-thread-queue-v1";
 import { isAgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import { isAgentUsageLimits } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
+import { isFollowUpControls } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
   isFollowUpServerStatus,
   isFollowUpSnapshot,
@@ -93,6 +94,7 @@ export const decodeRemoteAgentColors = guardedDecoder(isAgentColors, "agent colo
 export const decodeRemoteChatColors = guardedDecoder(isChatColors, "chat colors response");
 export const decodeFollowUpServerStatusFromHost = guardedDecoder(isFollowUpServerStatus, "follow-up server status");
 export const decodeFollowUpStatusFromHost = guardedDecoder(isFollowUpStatus, "follow-up status");
+export const decodeFollowUpControlsFromHost = guardedDecoder(isFollowUpControls, "follow-up controls response");
 export const decodeAssistanceFromHost = guardedDecoder(isAssistanceSnapshot, "proactive assistance response");
 export const decodeFollowUpsFromHost = guardedDecoder(isFollowUpSnapshot, "follow-ups response");
 export const decodeHiddenAgentsFromHost = guardedDecoder(isHiddenAgentsSnapshot, "hidden agents response");

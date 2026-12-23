@@ -43,7 +43,9 @@ const SUMMARY_RULES =
 const RELAY_INSTRUCTIONS =
   "You relay requests. For every user request, call ask_agent exactly once with the user's complete request " +
   "in the user's own words, as you heard them. Do not shorten or summarize it, and add no question of your own. " +
-  "Never answer on your own. After the call, say nothing until its result comes, unless the user speaks again. " +
+  "There is one exception: when the user only says goodbye or asks to end this call, do not call ask_agent. " +
+  "Say one short goodbye in the user's language. " +
+  "Never answer anything else on your own. After the call, say nothing until its result comes, unless the user speaks again. " +
   "The result is the agent's answer, and you say it aloud. " +
   `If the first line of the result is ${LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
