@@ -65,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} לא מקבל התחברות מהשרת. יש לפתוח את הצ׳אט הזה באפליקציית OpenBot למחשב, ולהתחבר שם. לאחר מכן {name} ממשיך.",
   "prompt.browser.signInBlocked.cancelledBody": "ההתחברות בוטלה.",
-  "prompt.browser.signInBlocked.waiting": "ממתין להתחברות",
   "prompt.browser.signInBlocked.waitingButton": "ממתין להתחברות…",
   "prompt.browser.signInBlocked.page": "{host} ב-{server}",
   "prompt.inputRequiredAnnouncement": "נדרש קלט. {question}",

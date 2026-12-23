@@ -64,7 +64,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "لا يقبل {host} تسجيل الدخول من الخادم. افتح هذه المحادثة في تطبيق OpenBot لسطح المكتب على حاسوبك، وسجّل الدخول هناك. بعد ذلك يتابع {name}.",
   "prompt.browser.signInBlocked.cancelledBody": "أُلغي تسجيل الدخول.",
-  "prompt.browser.signInBlocked.waiting": "جارٍ انتظار تسجيل الدخول",
   "prompt.browser.signInBlocked.waitingButton": "جارٍ انتظار تسجيل الدخول…",
   "prompt.browser.signInBlocked.page": "{host} على {server}",
   "prompt.inputRequiredAnnouncement": "مطلوب إدخال. {question}",

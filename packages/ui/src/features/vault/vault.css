@@ -550,17 +550,13 @@
   translate: 0 -1px;
 }
 
-.near-payment-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
 .near-payment-link {
   height: auto;
+  border: 0;
   padding: 0;
-  color: var(--openbot-text-muted);
-  translate: 0 -1px;
+  justify-self: start;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
 }
 
 .near-payment-note {

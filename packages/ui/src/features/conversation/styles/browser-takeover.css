@@ -17,8 +17,7 @@
   height: var(--openbot-control-sm);
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  padding: 0 var(--openbot-space-0-5);
+  gap: var(--openbot-space-2);
   color: var(--openbot-text-muted);
 }
 
@@ -26,6 +25,7 @@
   width: var(--openbot-icon-sm);
   height: var(--openbot-icon-sm);
   flex: 0 0 auto;
+  margin-inline: calc((var(--ui-card-mark) - var(--openbot-icon-sm)) / 2);
 }
 
 .browser-takeover-preview-bar span,
@@ -37,13 +37,13 @@
 
 .browser-takeover-preview-bar span {
   min-width: 0;
-  flex: 1;
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
 }
 
 .browser-takeover-preview-bar small {
-  max-width: 42%;
+  min-width: 0;
+  margin-inline-start: auto;
   color: var(--openbot-text-readable);
   font-size: var(--openbot-text-sm);
 }
@@ -54,6 +54,12 @@
   overflow: hidden;
   place-items: stretch;
   background: var(--openbot-bg-control);
+}
+
+.browser-takeover-preview-viewport:has(.browser-takeover-preview-fallback) {
+  aspect-ratio: auto;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-canvas);
 }
 
 .browser-takeover-preview-open.ui-button {
@@ -115,7 +121,7 @@
   flex-direction: column;
   gap: var(--openbot-space-1);
   color: var(--openbot-text-muted);
-  padding: var(--openbot-space-6);
+  padding: var(--openbot-space-4);
   text-align: center;
 }
 

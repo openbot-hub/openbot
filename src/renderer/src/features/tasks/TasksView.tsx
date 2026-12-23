@@ -20,6 +20,7 @@ import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { AgentTaskWait } from "@openbot/ui/features/conversation/AgentTasks";
 import type { AttachmentDownloads, AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
+import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import {
   type ComposerPasteResult,
   type ComposerSelection,
@@ -781,9 +782,13 @@ export function TasksView(props: TasksViewProps) {
       props.onOpenInChat?.(current);
     };
     const chatAction = () => (props.onOpenInChat ? () => void openInChat() : undefined);
-    const answerCard = (agentName: string) => {
+    const answerCard = (agent: AgentProfile) => {
       if (wait() !== "answer") return undefined;
-      return <TaskAnswerCard agentName={agentName} onAnswer={chatAction()} />;
+      return (
+        <CardAgent agent={agent}>
+          <TaskAnswerCard agentName={agent.name} onAnswer={chatAction()} />
+        </CardAgent>
+      );
     };
     createEffect(
       () => {
@@ -867,7 +872,7 @@ export function TasksView(props: TasksViewProps) {
                 return current ? props.onRespondApproval(current, decision) : false;
               }}
               waitsForAnswer={wait() === "answer"}
-              attention={answerCard(agent().name)}
+              attention={answerCard(agent())}
               stepsAbove={turnSteps.stepsAbove}
               factsAbove={turnSteps.factsAbove}
               traceAbove={turnTrace}

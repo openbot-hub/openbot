@@ -65,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} não aceita um login a partir do servidor. Abra este chat no app OpenBot para computador e entre por lá. Depois, {name} continua.",
   "prompt.browser.signInBlocked.cancelledBody": "O login foi cancelado.",
-  "prompt.browser.signInBlocked.waiting": "Aguardando o login",
   "prompt.browser.signInBlocked.waitingButton": "Aguardando o login…",
   "prompt.browser.signInBlocked.page": "{host} em {server}",
   "prompt.inputRequiredAnnouncement": "É preciso responder. {question}",

@@ -1,6 +1,7 @@
 .marketplace-suggestion .marketplace-suggestion-name {
   display: inline;
   height: auto;
+  border: 0;
   padding: 0;
   color: inherit;
   font: inherit;

@@ -550,13 +550,6 @@
   margin: 0;
 }
 
-.agent-dock-card .ui-block-footer-select,
-.agent-dock-card .ui-block-footer-select > .ui-select,
-.agent-dock-card .ui-block-footer-select .ui-select-trigger {
-  width: 100%;
-  flex: 1 1 100%;
-}
-
 .agent-dock-card :is(.browser-secret-card .browser-takeover-preview, .browser-takeover-preview-viewport) {
   display: none;
 }

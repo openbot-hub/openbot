@@ -18,6 +18,7 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
+  Clock3,
   Film,
   Gift,
   Image,
@@ -330,39 +331,10 @@ function ModelPicker(props: {
   );
 }
 
-function DurationSelect(props: {
-  durations: readonly number[];
-  value: number;
-  disabled: boolean;
-  onChange: (value: number) => void;
-}) {
-  const { t, format } = useText();
-  const seconds = (value: number) => t("prompt.mediaApproval.seconds", { count: format.number(value) });
-  const options = createMemo(() => [...props.durations]);
-  return (
-    <Select<number>
-      class="media-approval-duration"
-      options={options()}
-      value={props.value}
-      disabled={props.disabled}
-      onChange={(value) => {
-        if (value !== null && value !== props.value) props.onChange(value);
-      }}
-      placement="bottom-end"
-      itemComponent={(item) => <SelectItem item={item.item}>{seconds(item.item.rawValue)}</SelectItem>}
-    >
-      <SelectTrigger size="sm" aria-label={t("prompt.mediaApproval.duration")}>
-        <SelectValue<number>>{(state) => seconds(state.selectedOption())}</SelectValue>
-      </SelectTrigger>
-      <SelectContent />
-    </Select>
-  );
-}
-
 type SoundOption = "sound" | "silent";
 const SOUND_OPTIONS: SoundOption[] = ["sound", "silent"];
 
-function SettingSelect<T extends string>(props: {
+function SettingSelect<T extends string | number>(props: {
   label: string;
   options: readonly T[];
   value: T;
@@ -411,6 +383,7 @@ function SettingSelect<T extends string>(props: {
 }
 
 const asText = (value: string) => value;
+const durationIcon = () => <Clock3 aria-hidden="true" />;
 const aspectIcon = () => <Scan aria-hidden="true" />;
 const resolutionIcon = () => <Monitor aria-hidden="true" />;
 const soundIcon = (value: SoundOption) =>
@@ -422,12 +395,26 @@ function SettingChips(props: {
   disabled: boolean;
   onChange: (patch: Partial<MediaSettings>) => void;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
+  const seconds = (value: number) => t("prompt.mediaApproval.seconds", { count: format.number(value) });
   const sound = (): SoundOption => (props.settings.audio ? "sound" : "silent");
   const soundText = (value: SoundOption) =>
     value === "sound" ? t("prompt.mediaApproval.sound") : t("prompt.mediaApproval.noSound");
   return (
     <div class="media-approval-chips">
+      <Show when={props.model.kind === "video" && props.settings.duration}>
+        {(duration) => (
+          <SettingSelect
+            label={t("prompt.mediaApproval.duration")}
+            options={props.model.durations}
+            value={duration()}
+            disabled={props.disabled}
+            format={seconds}
+            icon={durationIcon}
+            onChange={(value) => props.onChange({ duration: value })}
+          />
+        )}
+      </Show>
       <Show when={props.settings.aspect}>
         {(aspect) => (
           <SettingSelect
@@ -547,7 +534,6 @@ export function MediaApprovalCard(props: {
   };
   const modelLabel = () =>
     props.offer.kind === "image" ? t("prompt.mediaApproval.imageModel") : t("prompt.mediaApproval.videoModel");
-  const duration = () => (picked()?.kind === "video" ? state.settings.duration : null);
   const canSetDefault = () => props.offer.canSetDefault && props.onSetDefault !== undefined;
   const chooseModel = (id: string) => {
     const model = props.offer.models.find((entry) => entry.id === id);
@@ -586,7 +572,6 @@ export function MediaApprovalCard(props: {
   const allow = () => props.onAllow({ model: state.model, ...state.settings });
   const allowDisabled = () => props.submitting || cost() === null;
   const defaultDisabled = () => props.submitting || state.savingDefault;
-  const durations = () => picked()?.durations ?? [];
   return (
     <UiBlockCard
       class="approval-card"
@@ -620,30 +605,18 @@ export function MediaApprovalCard(props: {
       }
     >
       <div class="media-approval-panel">
-        <div class="media-approval-request">
-          <ModelPicker
-            models={props.offer.models}
-            value={state.model}
-            agentModel={props.offer.agentModel}
-            agentName={props.agentName}
-            defaultModel={state.defaultModel}
-            label={modelLabel()}
-            settings={state.settings}
-            balance={props.offer.balance}
-            disabled={props.submitting}
-            onChange={chooseModel}
-          />
-          <Show when={duration()}>
-            {(value) => (
-              <DurationSelect
-                durations={durations()}
-                value={value()}
-                disabled={props.submitting}
-                onChange={(next) => changeSettings({ duration: next })}
-              />
-            )}
-          </Show>
-        </div>
+        <ModelPicker
+          models={props.offer.models}
+          value={state.model}
+          agentModel={props.offer.agentModel}
+          agentName={props.agentName}
+          defaultModel={state.defaultModel}
+          label={modelLabel()}
+          settings={state.settings}
+          balance={props.offer.balance}
+          disabled={props.submitting}
+          onChange={chooseModel}
+        />
         <Show when={picked()}>
           {(model) => (
             <SettingChips

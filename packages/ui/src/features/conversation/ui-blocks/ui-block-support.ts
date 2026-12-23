@@ -6,6 +6,10 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import type { UiBlockCardProps } from "./UiBlockCard";
 
+export function textColumns(text: string): number {
+  return Array.from(text).reduce((columns, character) => columns + (character >= "\u2e80" ? 2 : 1), 0);
+}
+
 export interface UiBlockProps<Spec extends UiBlockSpec>
   extends Pick<UiBlockCardProps, "busy" | "error" | "elementRef" | "class" | "onSkip"> {
   spec: Spec;

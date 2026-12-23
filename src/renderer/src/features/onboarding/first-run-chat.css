@@ -480,8 +480,12 @@
 }
 
 .setup-meet .question-prompt-options > .question-prompt-option {
+  min-height: 40px;
   grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--openbot-space-3);
   border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-md);
   padding: var(--openbot-space-2) var(--openbot-space-3);
   transition:
     background-color var(--openbot-duration-fast) ease-out,
@@ -501,6 +505,10 @@
 .setup-meet .question-prompt-options > .question-prompt-option:is([data-checked], :active:not([data-disabled])) {
   background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
   border-color: color-mix(in srgb, var(--openbot-border-grouped), var(--openbot-text-primary) 45%);
+}
+
+.setup-meet .question-prompt-footer:not(:has(.ui-block-other)) {
+  padding-block-start: var(--openbot-space-3);
 }
 
 .setup-meet .question-prompt-icon {

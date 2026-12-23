@@ -8,13 +8,16 @@ import {
   type UiFormBlock as UiFormSpec,
 } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n";
-import { Button, Field, Input, KeyRound, ListChecks, Lock, NativeSelect, Textarea } from "@openbot/ui";
+import { Button, Field, Input, KeyRound, ListChecks, Lock, Textarea } from "@openbot/ui";
 import { createEffect, createSignal, createStore, createUniqueId, For, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
 import { bindSecretFieldFocus } from "./secret-field-focus";
 import { UiBlockCard } from "./UiBlockCard";
-import { createBlockInteraction, type UiBlockProps } from "./ui-block-support";
+import { UiBlockSelect } from "./UiBlockSelect";
+import { createBlockInteraction, textColumns, type UiBlockProps } from "./ui-block-support";
+
+const SEGMENT_ROW_COLUMNS = 44;
 
 const API_KEY_SCOPE_TEXTS: ReadonlySet<string> = new Set([
   sourceText("status.agent.apiKeyScope.label"),
@@ -151,6 +154,10 @@ export function UiFormBlock(props: FormProps) {
 
   function renderSegments(field: UiFormOptionsField) {
     const invalid = () => (errorOf(field) ? "" : undefined);
+    const stacked = () => {
+      const widest = Math.max(0, ...field.options.map((option) => textColumns(shownText(field, option))));
+      return widest * field.options.length > SEGMENT_ROW_COLUMNS ? "" : undefined;
+    };
     function segment(value: string) {
       const selected = () => currentValue(field) === value;
       const pressed = (): "true" | "false" => (selected() ? "true" : "false");
@@ -183,7 +190,7 @@ export function UiFormBlock(props: FormProps) {
             </span>
           </Show>
         </legend>
-        <div class="ui-block-segmented">
+        <div class="ui-block-segmented" data-stacked={stacked()}>
           <For each={field.options}>{segment}</For>
         </div>
         <Show when={errorOf(field)}>
@@ -232,14 +239,16 @@ export function UiFormBlock(props: FormProps) {
         return <Input {...input} type="date" />;
       case "select":
         return (
-          <NativeSelect
-            disabled={locked()}
+          <UiBlockSelect
+            label={shownLabel(field)}
+            options={field.options}
             value={currentValue(field)}
-            onChange={(event) => setValue(field, event.currentTarget.value)}
-          >
-            <option value="">{emptyOption()}</option>
-            <For each={field.options}>{(option) => <option value={option}>{shownText(field, option)}</option>}</For>
-          </NativeSelect>
+            emptyLabel={emptyOption()}
+            required={field.required}
+            disabled={locked()}
+            format={(option) => shownText(field, option)}
+            onChange={(value) => setValue(field, value)}
+          />
         );
       case "text":
         return (

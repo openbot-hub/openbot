@@ -508,7 +508,6 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
       subtitle={body()}
       busy={Boolean(submitting())}
       waiting
-      waitingLabel={props.signInBlocked?.signingIn ? t("prompt.browser.signInBlocked.waiting") : undefined}
       actions={
         <>
           <Button

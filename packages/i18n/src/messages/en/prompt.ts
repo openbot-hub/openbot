@@ -64,7 +64,6 @@ export const messages = defineMessages("prompt", {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} does not accept a sign-in from the server. Open this chat in the OpenBot desktop app on your computer, and sign in there. Then {name} continues.",
   "prompt.browser.signInBlocked.cancelledBody": "The sign-in was cancelled.",
-  "prompt.browser.signInBlocked.waiting": "Waiting for the sign-in",
   "prompt.browser.signInBlocked.waitingButton": "Waiting for the sign-in…",
   "prompt.browser.signInBlocked.page": "{host} on {server}",
   "prompt.inputRequiredAnnouncement": "Input required. {question}",

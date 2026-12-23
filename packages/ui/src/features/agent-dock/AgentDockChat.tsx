@@ -286,11 +286,9 @@ export function AgentDockChat(props: {
     return current ? `${current.agentId}:${current.resetsAt ?? ""}:${current.attempt}` : undefined;
   };
   const answering = () => Boolean(approval() || prompt() || takeover() || usageLimit());
-  const askingAgent = () => {
+  const askingAgent = (id: string) => {
     const seated = agentSeat()?.agent;
-    const id =
-      approval()?.approval.agentId ?? prompt()?.agentId ?? takeover()?.request.agentId ?? usageLimit()?.agentId;
-    return id === undefined || id === seated?.id ? seated : props.agents.find((agent) => agent.id === id);
+    return id === seated?.id ? seated : props.agents.find((agent) => agent.id === id);
   };
   const waitReason = () => (answering() ? null : props.chat.wait);
   const respond = (current: AgentApproval, decision: "accept" | "decline") =>
@@ -581,11 +579,11 @@ export function AgentDockChat(props: {
                 )}
               </For>
             </Show>
-            <CardAgent agent={askingAgent()}>
-              <Show when={usageLimitKey()} keyed>
-                {(_key) => (
-                  <Show when={usageLimit()}>
-                    {(current) => (
+            <Show when={usageLimitKey()} keyed>
+              {(_key) => (
+                <Show when={usageLimit()}>
+                  {(current) => (
+                    <CardAgent agent={askingAgent(current().agentId)}>
                       <div class="agent-dock-card">
                         <UsageLimitAskCard
                           provider={current().provider}
@@ -598,14 +596,16 @@ export function AgentDockChat(props: {
                           onWait={() => props.answers?.usageLimitWait(current())}
                         />
                       </div>
-                    )}
-                  </Show>
-                )}
-              </Show>
-              <Show when={takeoverKey()} keyed>
-                {(_key) => (
-                  <Show when={takeover()}>
-                    {(current) => (
+                    </CardAgent>
+                  )}
+                </Show>
+              )}
+            </Show>
+            <Show when={takeoverKey()} keyed>
+              {(_key) => (
+                <Show when={takeover()}>
+                  {(current) => (
+                    <CardAgent agent={askingAgent(current().request.agentId)}>
                       <div class="agent-dock-card">
                         <BrowserTakeoverCard
                           request={current().request}
@@ -623,14 +623,16 @@ export function AgentDockChat(props: {
                           browserSecret={takeoverSecret(current())}
                         />
                       </div>
-                    )}
-                  </Show>
-                )}
-              </Show>
-              <Show when={promptKey()} keyed>
-                {(_key) => (
-                  <Show when={prompt()}>
-                    {(current) => (
+                    </CardAgent>
+                  )}
+                </Show>
+              )}
+            </Show>
+            <Show when={promptKey()} keyed>
+              {(_key) => (
+                <Show when={prompt()}>
+                  {(current) => (
+                    <CardAgent agent={askingAgent(current().agentId)}>
                       <div class="agent-dock-card">
                         <QuestionPromptBubble
                           questions={current().questions}
@@ -638,14 +640,16 @@ export function AgentDockChat(props: {
                           onOpenLink={(url) => props.onOpenLink?.(url)}
                         />
                       </div>
-                    )}
-                  </Show>
-                )}
-              </Show>
-              <Show when={approvalKey()} keyed>
-                {(_key) => (
-                  <Show when={approval()}>
-                    {(current) => (
+                    </CardAgent>
+                  )}
+                </Show>
+              )}
+            </Show>
+            <Show when={approvalKey()} keyed>
+              {(_key) => (
+                <Show when={approval()}>
+                  {(current) => (
+                    <CardAgent agent={askingAgent(current().approval.agentId)}>
                       <div class="agent-dock-card">
                         <ApprovalCard
                           approval={current().approval}
@@ -654,11 +658,11 @@ export function AgentDockChat(props: {
                           media={props.answers?.media}
                         />
                       </div>
-                    )}
-                  </Show>
-                )}
-              </Show>
-            </CardAgent>
+                    </CardAgent>
+                  )}
+                </Show>
+              )}
+            </Show>
             <Show when={props.chat.working && !props.chat.wait}>
               <Bubble align="start" variant="muted" class="agent-dock-bubble">
                 <BubbleContent>

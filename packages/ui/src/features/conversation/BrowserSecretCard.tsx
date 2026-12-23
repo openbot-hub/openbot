@@ -228,7 +228,6 @@ export function BrowserSecretCard(props: {
       {t("browser.secret.notAddedToChat")}
     </span>
   );
-  const noteUnlessSending = () => (pending() ? undefined : privateNote());
   const takeOverButton = () => (
     <Button variant="ghost" size="sm" type="button" disabled={pending()} onClick={() => void respond("takeover")}>
       {t("browser.secret.takeOver")}
@@ -248,7 +247,6 @@ export function BrowserSecretCard(props: {
         icon={<Lock />}
         busy={pending()}
         waiting
-        footerStart={noteUnlessSending()}
         actions={
           <>
             <Button variant="ghost" size="sm" type="button" disabled={pending()} onClick={() => void respond("cancel")}>
@@ -264,6 +262,7 @@ export function BrowserSecretCard(props: {
         <form id={formId} class="browser-secret-fields" aria-label={t("browser.secret.label")} onSubmit={onSubmit}>
           {vaultSkipNote()}
           {valueField()}
+          {privateNote()}
         </form>
         <Show when={!previewHidden()}>
           <figure class="browser-takeover-preview ui-block-wide">

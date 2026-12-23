@@ -150,7 +150,7 @@
   white-space: pre-line;
 }
 
-.question-prompt-given {
+.question-prompt-given.ui-block-answers {
   padding-block-end: var(--openbot-space-2);
 }
 
@@ -173,13 +173,13 @@
 .question-prompt-options > .question-prompt-option:not(:where(.ui-block-option)) {
   position: relative;
   min-width: 0;
-  min-height: 40px;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
-  padding: var(--openbot-space-2);
+  grid-template-columns: var(--ui-card-mark) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--openbot-space-2);
+  margin-inline: calc(-1 * var(--ui-card-bleed));
+  border-radius: var(--openbot-radius-card);
+  padding: var(--openbot-space-1-5) var(--ui-card-bleed);
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
   line-height: var(--openbot-leading-md);
@@ -204,15 +204,15 @@
 .question-prompt-icon {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--ui-card-mark);
+  height: var(--ui-card-mark);
   color: var(--openbot-text-secondary);
   transition: color var(--openbot-duration-fast) ease-out;
 }
 
 .question-prompt-icon > svg {
-  width: 18px;
-  height: 18px;
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
 }
 
 .question-prompt-icon > svg[data-provider] {
@@ -258,7 +258,7 @@
 }
 
 .question-prompt-footer:not(:has(.ui-block-other)) {
-  padding-block-start: var(--openbot-space-3);
+  padding-block-start: var(--openbot-space-1);
 }
 
 .question-prompt-actions {

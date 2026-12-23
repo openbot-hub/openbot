@@ -7,14 +7,16 @@ import {
   type UiConfirmBlock as UiConfirmSpec,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { Button, type ButtonProps, NativeSelect, ShieldCheck, Textarea } from "@openbot/ui";
+import { Button, type ButtonProps, ShieldCheck, Textarea } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
+import { UiBlockActions } from "./UiBlockActions";
 import { UiBlockCard } from "./UiBlockCard";
+import { UiBlockSelect } from "./UiBlockSelect";
 import { UiHoldButton } from "./UiHoldButton";
-import { createBlockInteraction, type UiBlockProps } from "./ui-block-support";
+import { createBlockInteraction, textColumns, type UiBlockProps } from "./ui-block-support";
 
 export interface UiConfirmBlockProps extends UiBlockProps<UiConfirmSpec> {
   onRespond(response: UiBlockResponse, preview?: string): void;
@@ -30,10 +32,8 @@ function variantFor({ style }: UiAction, main: boolean): ButtonProps["variant"] 
   switch (style) {
     case "danger":
       return "destructive";
-    case "primary":
-      return main ? "default" : "ghost";
     default:
-      return "ghost";
+      return main ? "default" : "ghost";
   }
 }
 
@@ -43,10 +43,6 @@ function needsHold(spec: UiConfirmSpec, action: UiAction) {
 }
 
 const INLINE_ROW_COLUMNS = 34;
-
-function textColumns(text: string): number {
-  return Array.from(text).reduce((columns, character) => columns + (character >= "\u2e80" ? 2 : 1), 0);
-}
 
 function selectRowsStack(fields: readonly UiConfirmField[] = []): boolean {
   const selects = fields.flatMap((field) => ("select" in field ? [field] : []));
@@ -76,20 +72,17 @@ function createConfirmationFields(props: UiConfirmBlockProps) {
     if ("value" in field) return field.value;
     return (
       <Show when={!frozen()} fallback={selection(field)}>
-        <NativeSelect
+        <UiBlockSelect
+          inline
+          label={field.label}
+          options={field.options}
           value={selection(field)}
           disabled={disabled()}
-          size="sm"
-          aria-label={field.label}
-          title={stacking() ? selection(field) : undefined}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
+          onChange={(value) => {
             setChoices((previous) => new Map(previous).set(field.select, value));
             props.onConfirmingChange?.(undefined);
           }}
-        >
-          <For each={field.options}>{(text) => <option value={text}>{text}</option>}</For>
-        </NativeSelect>
+        />
       </Show>
     );
   }
@@ -144,7 +137,7 @@ function UiConfirmPreview(props: { children: JSX.Element }) {
       <Show when={clamped() || expanded()}>
         <Button
           type="button"
-          variant="link"
+          variant="ghost"
           size="xs"
           class="ui-block-preview-toggle"
           aria-expanded={expanded() ? "true" : "false"}
@@ -358,7 +351,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
           <legend class="ui-block-confirm-question">
             {t("uiBlock.confirm.prompt", { action: confirming()?.label ?? "" })}
           </legend>
-          <div class="ui-block-actions">
+          <UiBlockActions>
             <Button size="sm" type="button" onClick={() => setConfirmation()} variant="ghost" disabled={!!props.busy}>
               {t("common.cancel")}
             </Button>
@@ -376,7 +369,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
                 </Button>
               )}
             </Show>
-          </div>
+          </UiBlockActions>
         </fieldset>
       </Show>
       <Show when={refusedHintVisible()}>

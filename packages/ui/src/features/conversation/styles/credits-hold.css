@@ -1,5 +1,6 @@
 .credits-hold-amount.credit-amount {
   display: inline;
+  white-space: nowrap;
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-semibold);
 }

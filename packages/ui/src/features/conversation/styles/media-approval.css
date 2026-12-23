@@ -15,16 +15,12 @@
   gap: var(--openbot-space-3);
 }
 
-.media-approval-request {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--openbot-space-2);
-  align-items: center;
-}
-
-.media-approval-request .media-approval-select {
-  flex: 1 1 192px;
+.media-approval-panel .media-approval-select {
   min-width: 0;
+  border-color: var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-md);
+  background-color: var(--openbot-bg-canvas);
+  box-shadow: none;
 }
 
 .media-approval-select-value {
@@ -52,11 +48,6 @@
 
 .media-approval-select-value .media-approval-agent-pick {
   font-size: var(--openbot-text-sm);
-}
-
-.ui-select.media-approval-duration {
-  width: 96px;
-  flex: none;
 }
 
 .media-approval-picker.wfn-picker.ui-action-menu {

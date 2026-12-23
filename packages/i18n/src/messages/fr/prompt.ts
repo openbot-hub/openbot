@@ -65,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} n’accepte pas de connexion depuis le serveur. Ouvrez ce chat dans l’application de bureau OpenBot sur votre ordinateur, et connectez-vous là. Ensuite, {name} continue.",
   "prompt.browser.signInBlocked.cancelledBody": "La connexion a été annulée.",
-  "prompt.browser.signInBlocked.waiting": "En attente de la connexion",
   "prompt.browser.signInBlocked.waitingButton": "En attente de la connexion…",
   "prompt.browser.signInBlocked.page": "{host} sur {server}",
   "prompt.inputRequiredAnnouncement": "Réponse requise. {question}",

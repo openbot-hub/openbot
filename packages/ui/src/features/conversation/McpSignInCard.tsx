@@ -48,7 +48,7 @@ function SignInCard(props: McpSignInCardProps) {
   const status = () => (sent() ? "answered" : "pending");
   const outcome = () => {
     if (props.state === "not-needed-sent") return t("chat.mcpSignIn.notNeededOutcome");
-    return sent() ? t("chat.mcpSignIn.signedIn") : undefined;
+    return sent() || props.state === "signed-in" ? t("chat.mcpSignIn.signedIn") : undefined;
   };
 
   function actionButtons(): JSX.Element | undefined {

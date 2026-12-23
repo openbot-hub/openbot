@@ -6,11 +6,12 @@ import {
   type UiVaultSavedItem,
 } from "@openbot/contracts/ui-blocks";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, CreditCard, Field, KeyRound, NativeSelect, UserRound } from "@openbot/ui";
-import { createEffect, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { Button, CreditCard, Field, KeyRound, UserRound } from "@openbot/ui";
+import { createEffect, createSignal, createUniqueId, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import { bindSecretFieldFocus } from "../conversation/ui-blocks/secret-field-focus";
 import { UiBlockCard } from "../conversation/ui-blocks/UiBlockCard";
+import { UiBlockSelect } from "../conversation/ui-blocks/UiBlockSelect";
 import {
   VAULT_BRAND_NAME,
   VaultCardLogo,
@@ -124,12 +125,13 @@ function ApiKeyRequestForm(props: {
       <Show when={props.scope}>
         {(choice) => (
           <Field label={sourceText(choice().label)}>
-            <NativeSelect
+            <UiBlockSelect
+              label={sourceText(choice().label)}
+              options={choice().options}
               value={props.scopeChoice}
-              onChange={(event) => props.onScopeChange(event.currentTarget.value)}
-            >
-              <For each={choice().options}>{(option) => <option value={option}>{sourceText(option)}</option>}</For>
-            </NativeSelect>
+              format={sourceText}
+              onChange={props.onScopeChange}
+            />
           </Field>
         )}
       </Show>

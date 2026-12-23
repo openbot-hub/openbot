@@ -52,6 +52,7 @@
   display: flex;
   flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-start;
   min-width: 0;
   width: auto;
   gap: var(--openbot-space-2);
@@ -79,6 +80,17 @@
   display: flex;
   flex: none;
   max-width: 55%;
+}
+
+[data-single-routine]
+  .subagents-row
+  .subagents-live:is([data-state="running"], [data-state="waiting"], [data-state="failed"]) {
+  flex: 0 1 auto;
+  min-width: 80px;
+}
+
+[data-single-routine] .subagents-row .subagents-status {
+  flex: none;
 }
 
 [data-single-routine] .subagents-elapsed,

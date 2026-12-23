@@ -65,7 +65,7 @@ function ServerInstallTile(props: {
               if (event.animationName === "server-install-pop-out") setLoaderGone(true);
             }}
           >
-            <PlushLoader size={18} layout="stack" />
+            <PlushLoader size={14} layout="stack" />
           </span>
         </Show>
         <Show when={isLive(props.step) ? props.server : null}>

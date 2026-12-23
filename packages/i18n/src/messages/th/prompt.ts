@@ -64,7 +64,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} ไม่ยอมรับการลงชื่อเข้าใช้จากเซิร์ฟเวอร์ เปิดแชทนี้ในแอปเดสก์ท็อป OpenBot บนคอมพิวเตอร์ของคุณ แล้วลงชื่อเข้าใช้ที่นั่น จากนั้น {name} จะทำงานต่อ",
   "prompt.browser.signInBlocked.cancelledBody": "การลงชื่อเข้าใช้ถูกยกเลิกแล้ว",
-  "prompt.browser.signInBlocked.waiting": "กำลังรอการลงชื่อเข้าใช้",
   "prompt.browser.signInBlocked.waitingButton": "กำลังรอการลงชื่อเข้าใช้…",
   "prompt.browser.signInBlocked.page": "{host} บน {server}",
   "prompt.inputRequiredAnnouncement": "ต้องป้อนข้อมูล {question}",

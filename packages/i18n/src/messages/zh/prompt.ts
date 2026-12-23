@@ -63,7 +63,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} 不接受来自服务器的登录。请在你电脑上的 OpenBot 桌面应用中打开此聊天，并在那里登录。之后 {name} 会继续。",
   "prompt.browser.signInBlocked.cancelledBody": "这次登录已被取消。",
-  "prompt.browser.signInBlocked.waiting": "等待登录",
   "prompt.browser.signInBlocked.waitingButton": "等待登录完成…",
   "prompt.browser.signInBlocked.page": "{server} 中的 {host}",
   "prompt.inputRequiredAnnouncement": "需要输入。{question}",

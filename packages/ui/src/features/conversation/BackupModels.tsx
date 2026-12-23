@@ -469,29 +469,6 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       busy={sending()}
       waiting
       waitingLabel={t("chat.usageLimit.onHold")}
-      footerStart={
-        <Show when={props.options.length > 0}>
-          <div class="ui-block-footer-select">
-            <SearchSelect<BackupModelOption>
-              aria-label={t("chat.usageLimit.sendTo")}
-              size="sm"
-              placement="bottom-start"
-              options={options()}
-              value={picked() ?? null}
-              optionValue={(option) => option.key}
-              label={label}
-              optionTextValue={(option) => `${label(option)} ${option.choice.model}`}
-              itemContent={(option) => <OptionContent option={option} />}
-              disabled={sending()}
-              onChange={setChoice}
-            >
-              <span class="ui-select-value" data-slot="select-value">
-                <Show when={picked()}>{(option) => <OptionContent option={option()} />}</Show>
-              </span>
-            </SearchSelect>
-          </div>
-        </Show>
-      }
       actions={
         <>
           <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => props.onWait()}>
@@ -511,6 +488,27 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
         <Text as="p" variant="body-sm" tone="secondary">
           {t("chat.usageLimit.workspaceOnly")}
         </Text>
+      </Show>
+      <Show when={props.options.length > 0}>
+        <div class="ui-block-select">
+          <SearchSelect<BackupModelOption>
+            aria-label={t("chat.usageLimit.sendTo")}
+            size="sm"
+            placement="bottom-start"
+            options={options()}
+            value={picked() ?? null}
+            optionValue={(option) => option.key}
+            label={label}
+            optionTextValue={(option) => `${label(option)} ${option.choice.model}`}
+            itemContent={(option) => <OptionContent option={option} />}
+            disabled={sending()}
+            onChange={setChoice}
+          >
+            <span class="ui-select-value" data-slot="select-value">
+              <Show when={picked()}>{(option) => <OptionContent option={option()} />}</Show>
+            </span>
+          </SearchSelect>
+        </div>
       </Show>
       <Show when={props.rememberable !== false && props.options.length > 0}>
         <label class="usage-limit-ask-remember" for={rememberId}>

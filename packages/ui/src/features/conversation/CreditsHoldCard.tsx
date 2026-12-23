@@ -31,7 +31,7 @@ function WithAmounts(props: { text: string; cost: number; balance: number }) {
         ) : part === BALANCE_MARK ? (
           <CreditAmount credits={props.balance} class="credits-hold-amount" />
         ) : (
-          part
+          part.replace(/ $/, "\u00a0")
         )
       }
     </For>

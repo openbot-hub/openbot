@@ -65,7 +65,6 @@ export const messages = {
   "prompt.browser.signInBlocked.desktopBody":
     "{host} tidak menerima proses masuk dari server. Buka obrolan ini di aplikasi desktop OpenBot di komputer Anda, lalu masuk di sana. Setelah itu {name} melanjutkan pekerjaan.",
   "prompt.browser.signInBlocked.cancelledBody": "Proses masuk dibatalkan.",
-  "prompt.browser.signInBlocked.waiting": "Menunggu Anda masuk",
   "prompt.browser.signInBlocked.waitingButton": "Menunggu Anda masuk…",
   "prompt.browser.signInBlocked.page": "{host} di {server}",
   "prompt.inputRequiredAnnouncement": "Perlu masukan. {question}",

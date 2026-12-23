@@ -5,6 +5,7 @@ import { children, createSignal, createUniqueId, Show, untrack } from "solid-js"
 import { useText } from "../../../text";
 import { useCardAccent } from "../CardAgent";
 import { type ClosedUiBlockStatus, StatusMark } from "./card-status";
+import { UiBlockActions } from "./UiBlockActions";
 
 export interface UiBlockCardProps extends Pick<UiBlockState, "status"> {
   title?: JSX.Element | undefined;
@@ -174,24 +175,27 @@ export function UiBlockCard(props: UiBlockCardProps) {
                 </span>
               </Show>
             </div>
-            <span class="ui-block-actions">
-              <Show when={props.onSkip}>
-                {(skip) => (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    class="ui-block-skip"
-                    aria-describedby={labelId()}
-                    disabled={props.busy === true}
-                    onClick={() => skip()()}
-                  >
-                    {t("uiBlock.skip")}
-                  </Button>
-                )}
-              </Show>
+            <UiBlockActions
+              skip={
+                <Show when={props.onSkip}>
+                  {(skip) => (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="ui-block-skip"
+                      aria-describedby={labelId()}
+                      disabled={props.busy === true}
+                      onClick={() => skip()()}
+                    >
+                      {t("uiBlock.skip")}
+                    </Button>
+                  )}
+                </Show>
+              }
+            >
               {actions.content()}
-            </span>
+            </UiBlockActions>
           </footer>
         </Show>
       </BubbleContent>

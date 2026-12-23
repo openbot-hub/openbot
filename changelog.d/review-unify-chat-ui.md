@@ -12,6 +12,9 @@
 - A question in a chat no longer has an X. Use "Skip" to continue without an answer.
 - Each card has one filled button for the next step. On a browser step, this is "Open" first and
   "I'm done" after you open the page.
+- When the buttons of a card do not fit on one line, they stack at full width, with the main action first.
+- Lists and fields on a card have the same height, color and corners.
+- The length of a video is now in the same row as its format, resolution and sound.
 
 ### Fixed
 
@@ -20,3 +23,7 @@
 - A sent feedback card shows the full title of the report in a narrow chat. Before, the title stopped
   after a few letters.
 - A card no longer shows two "Skip" buttons when the agent adds its own.
+- A finished task with a long name has a line through all its rows. Before, only one row had it.
+- In the list of replies that an agent waits for, the state no longer covers the name of the agent in a
+  narrow chat.
+- In a narrow chat, the activity of a routine run no longer covers its time or pushes out its name.
