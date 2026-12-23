@@ -168,6 +168,15 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
   );
 }
 
+const ROUTINE_STOP_KEYS: ReadonlySet<string> = new Set([
+  "error.agent.routineProviderStopped",
+  "error.agent.routineRestarted",
+]);
+
+export function isRoutineStopReason(error: string): boolean {
+  return matchingSourceKeys(error).some((key) => ROUTINE_STOP_KEYS.has(key));
+}
+
 function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string) => void) | undefined }) {
   const text = useText();
   const { t } = text;
@@ -183,7 +192,7 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
     const error = props.run.error;
     if (!error) return null;
     if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
-    return props.run.status === "interrupted" && matchingSourceKeys(error).length > 0 ? text.sourceText(error) : null;
+    return props.run.status === "interrupted" && isRoutineStopReason(error) ? text.sourceText(error) : null;
   };
   const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();

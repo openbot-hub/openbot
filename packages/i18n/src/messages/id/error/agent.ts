@@ -136,6 +136,10 @@ export const messages = {
     "{provider} terus-menerus menulis teks yang sama sehingga OpenBot menghentikan giliran ini. Kirim ulang pesan atau pilih model lain.",
   "error.agent.answerCutOff":
     "Agen berhenti sebelum menyelesaikan jawabannya sehingga jawaban tidak lengkap. Kirim ulang pesan.",
+  "error.agent.routineProviderStopped":
+    "Rutinitas ini berhenti karena {provider} berhenti secara tak terduga. Pekerjaannya mungkin belum selesai. Minta agen untuk menyelesaikannya, atau jalankan lagi rutinitas ini.",
+  "error.agent.routineRestarted":
+    "Rutinitas ini berhenti karena OpenBot dimulai ulang. Pekerjaannya mungkin belum selesai. Minta agen untuk menyelesaikannya, atau jalankan lagi rutinitas ini.",
   "error.agent.compactionConnectionLost":
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet, lalu kirim pesan untuk melanjutkan.",
   "error.agent.compactionConnectionLostAddress":

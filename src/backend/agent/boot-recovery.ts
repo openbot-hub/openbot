@@ -600,10 +600,16 @@ export class BootRecovery {
               )
             : null;
         if (restartLine) changedMessages.push(restartLine);
+        const stoppedLineId = `${target.turnId ?? delivery.id}:stopped`;
         const stoppedLine: ConversationMessage | null =
-          !continuation && routineStopReason !== null && [...routineIds].some((id) => !requeued.has(id))
+          !continuation &&
+          routineStopReason !== null &&
+          [...routineIds].some((id) => !requeued.has(id)) &&
+          !this.#conversation
+            .ensureSnapshot(agent.id, threadId)
+            .messages.some((message) => message.id === stoppedLineId)
             ? {
-                id: `${target.turnId ?? delivery.id}:stopped`,
+                id: stoppedLineId,
                 author: "system",
                 source: "system",
                 status: "completed",

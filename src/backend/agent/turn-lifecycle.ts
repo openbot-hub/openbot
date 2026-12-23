@@ -1132,6 +1132,7 @@ export class TurnLifecycle {
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
     this.#quietStops.clear();
+    this.#providerExitTurns.clear();
     this.#skippedWelcomes.clear();
     this.#openBotStops.clear();
     this.#stopNotes.clear();
@@ -4893,6 +4894,7 @@ export class TurnLifecycle {
       const routineStopReason =
         providerExited &&
         status === "interrupted" &&
+        !requeued &&
         stoppedProvider !== undefined &&
         deliveries.some(({ delivery }) => this.#hooks.startedRoutineRun(delivery.id))
           ? sourceText("error.agent.routineProviderStopped", { provider: agentProviderName(stoppedProvider) })
@@ -5350,15 +5352,8 @@ export class TurnLifecycle {
           text: sourceText(planStopped ? "status.agent.planStopped" : "status.agent.continuationLimitReached"),
         });
       } else if (routineStopReason !== null) {
-        snapshot.messages.push({
-          id: `${turnId}:stopped`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
-          text: routineStopReason,
-        });
+        if (!snapshot.messages.some((message) => message.id === `${turnId}:stopped`))
+          snapshot.messages.push({ ...turnStoppedNotice(turnId), text: routineStopReason });
       } else if (
         outcome === "interrupted" &&
         !requeued &&
