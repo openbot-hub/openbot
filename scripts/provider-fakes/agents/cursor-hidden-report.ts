@@ -38,6 +38,9 @@ const SCRIPTS: Record<string, readonly (string | null)[]> = {
   "SLOW-CASE": ["SLOW-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "STOP-CASE": ["STOP-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "THREAD-STOP-CASE": ["THREAD-STOP-CASE report: one new threat, two advisories, all from today.", null, STUB],
+  "CLOSE-CASE": ["CLOSE-CASE report: one new threat, two advisories, all from today.", null, STUB],
+  "ARCHIVE-CASE": ["ARCHIVE-CASE report: one new threat, two advisories, all from today.", null, STUB],
+  "DELETE-CASE": ["DELETE-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "RELOAD-CASE": ["RELOAD-CASE report: one new threat, two advisories, all from today.", null, STUB],
   "HANDOFF-CASE": ["HANDOFF-CASE report: one new threat, two advisories, all from today.", null, STUB],
 };
@@ -75,7 +78,8 @@ function checkAnswer(prompt: string): string | null {
   const texts = [...prompt.matchAll(/<earlier-text number="(\d+)">\n([\s\S]*?)\n<\/earlier-text>/gu)];
   const reports = texts.filter(([, , text]) => / (?:report|part one|part two): /u.test(text ?? ""));
   if (prompt.includes("BROKEN-CASE")) return "I cannot answer this.";
-  if (["SLOW-CASE", "STOP-CASE"].some((name) => prompt.includes(name))) return null;
+  if (["SLOW-CASE", "STOP-CASE", "CLOSE-CASE", "ARCHIVE-CASE", "DELETE-CASE"].some((name) => prompt.includes(name)))
+    return null;
   return JSON.stringify({
     lastAnswerHoldsResult: reports.length === 0,
     reportTexts: reports.map(([, number]) => Number(number)),

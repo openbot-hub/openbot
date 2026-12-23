@@ -184,6 +184,47 @@ try {
     !cardOf(threadStopped.agentId, threadStopped.run)?.text.includes("THREAD-STOP-CASE report"),
   );
 
+  const errors: string[] = [];
+  app.agents.on("event", (event) => {
+    if (event.type === "error") errors.push(event.code);
+  });
+  const inCheck = async (name: string) => {
+    const item = await start(name);
+    await waitFor(`the check of ${name}`, () => logged("check").some((entry) => entry.name === name));
+    const thread = app.agents.listTasks(item.agentId).tasks[0];
+    if (!thread) throw new Error(`${name} has no routine thread.`);
+    return { ...item, ref: { agentId: item.agentId, taskId: thread.id } };
+  };
+  const threadState = (item: { agentId: string; ref: { taskId: string } }) =>
+    app.agents.listTasks(item.agentId).tasks.find((thread) => thread.id === item.ref.taskId)?.state ?? "missing";
+  const refusal = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error) => String(error),
+    );
+  const closing = await inCheck("CLOSE-CASE");
+  const closeAt = Date.now();
+  const closeError = await refusal(runCauseEffect(app.agents.closeTask(closing.ref)));
+  check("closing the routine thread during the check works", closeError === null && threadState(closing) === "closed");
+  check("closing the routine thread ends the check at once", Date.now() - closeAt < 5_000);
+  const archiving = await inCheck("ARCHIVE-CASE");
+  await runCauseEffect(app.agents.sendMessage({ ...archiving.ref, text: "Wait for me." }));
+  const queued = () =>
+    app.mailbox
+      .queuedTaskMessages(archiving.agentId, archiving.ref.taskId)
+      .some((message) => message.text === "Wait for me.");
+  const queuedBefore = queued();
+  const archiveError = await refusal(runCauseEffect(app.agents.deleteTask(archiving.ref)));
+  check(
+    "a refused thread archive during the check keeps the queued message",
+    queuedBefore && archiveError !== null && queued(),
+  );
+  await runCauseEffect(app.agents.stopTask(archiving.ref));
+  const deleting = await inCheck("DELETE-CASE");
+  await runCauseEffect(app.agents.deleteRoutine({ agentId: deleting.agentId, routineId: deleting.routineId }));
+  await waitFor("the thread of the deleted routine to close", () => threadState(deleting) === "closed");
+  check("deleting the routine during the check shows no error", !errors.includes("routine_thread_archive_failed"));
+
   const quick = await Promise.all(
     Object.keys(EXPECTED)
       .filter((name) => name !== "SLOW-CASE" && name !== "STUB-CASE")

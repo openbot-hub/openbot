@@ -663,7 +663,7 @@ export class TurnLifecycle {
   readonly #loopRestartChats = new Map<string, Map<string, number>>();
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
-  readonly #reportChecks = new Map<string, string | null>();
+  readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
   readonly #heldQuietAnswers = new Map<string, Map<string, HeldQuietAnswer>>();
   readonly #taskStartTurns = new Set<string>();
@@ -1574,13 +1574,13 @@ export class TurnLifecycle {
       notes: notes.map((note) => this.#hooks.redactMcpKeepingUnscanned(note.text)),
     };
     const stopped = () =>
-      !this.#reportChecks.has(turnId) ||
+      this.#reportChecks.get(turnId)?.stopped !== false ||
       this.#hooks.turnStopped(agentId, taskId, turnId) ||
       deliveries.some(({ delivery }) => {
         const status = this.#mailbox.getDelivery(delivery.id)?.delivery.status;
         return (status !== "starting" && status !== "running") || this.#hooks.routineRunCancelled(delivery.id);
       });
-    this.#reportChecks.set(turnId, taskId);
+    this.#reportChecks.set(turnId, { taskId, stopped: false });
     const result = yield* Effect.raceFirst(
       Effect.suspend(() => check(agentId, input)).pipe(
         Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS),
@@ -1608,9 +1608,12 @@ export class TurnLifecycle {
     logger.info("A routine run's hidden report became part of its answer.", { agentId, turnId, provider });
   }).bind(this);
 
+  checksReport(taskId: string): boolean {
+    return [...this.#reportChecks.values()].some((check) => check.taskId === taskId);
+  }
+
   endReportChecks(taskId: string): void {
-    for (const [turnId, checkedTaskId] of this.#reportChecks)
-      if (checkedTaskId === taskId) this.#reportChecks.delete(turnId);
+    for (const check of this.#reportChecks.values()) if (check.taskId === taskId) check.stopped = true;
   }
 
   #takeMessagesOfReplacedSnapshot(agentId: string, turnId: string, snapshot: ConversationSnapshot): void {
