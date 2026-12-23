@@ -200,6 +200,15 @@ has to hold still for the same reason: the packaged Linux build is an AppImage, 
 mounted somewhere else at each launch, so there the proxies are given a link below the profile that
 the runtime points at this run's driver.
 
+On macOS that directory is in `$TMPDIR`, and it can disappear while the driver runs (#31884). The
+process then stays alive, but each new call fails. So the runtime checks with `lstat` that `driver.sock`,
+`tap.sock` and each open agent socket are there: at each state read, and once a minute while the driver
+runs. When a file is gone (`ENOENT` only), it restarts the driver at the same paths, and an open `mcp`
+proxy connects again at its next call. A slow answer, a refused connection or a missing permission does
+not restart it. The minute check waits while an agent called Computer Use in the last 60 s, at most
+5 min, and repeated repairs wait 2 min, then twice as long each time, up to 1 h.
+`scripts/computer-use-lost-socket-e2e.ts` checks these rules; CI does not run it.
+
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
 Codex, Claude, and ACP all read. Two properties keep it there: the name is not in
