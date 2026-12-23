@@ -472,6 +472,8 @@ export const messages = {
   "error.provider.usageLimitReached": "بلغ الحساب حد الاستخدام.",
   "error.provider.claudeContextFull":
     "أصبحت هذه الدردشة طويلة جدًا على Claude. بدأ OpenBot جلسة Claude Code جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.claudeCompactionStopped":
+    "ضغط Claude هذه المحادثة مرارًا، لكنها بقيت ممتلئة جدًا. رسالتك التالية تبدأ جلسة Claude جديدة هنا. قد ينسى الوكيل بعض التفاصيل، لذا كرّر ما هو مهم. إذا تكرر ذلك وكان النموذج يسمح، فاختر حجمًا أكبر في «ضغط المحادثات عند» ضمن إعدادات الخادم ← المزوّدون.",
   "error.provider.codexContextFull":
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فافتح إعدادات الوكيل وابدأ دردشة جديدة.",
   "error.provider.codexContextRestarted":
