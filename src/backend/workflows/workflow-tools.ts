@@ -444,16 +444,14 @@ function checkKnownValues(node: WorkflowNode, op: number, names: ReadonlySet<str
   );
 }
 
-function checkFieldNames(kind: WorkflowNodeKind, patch: WorkflowOp["fields"], op: number): void {
-  if (ANNOTATION_KINDS.has(kind)) return;
+function fieldNameProblem(kind: WorkflowNodeKind, patch: WorkflowOp["fields"], op: number): string | null {
+  if (ANNOTATION_KINDS.has(kind)) return null;
   const known = [...WORKFLOW_RUNTIME_FIELDS[kind], ...(CANVAS_FIELDS[kind] ?? []), WORKFLOW_STEP_NAME_FIELD];
   const unknown = Object.entries(patch ?? {})
     .filter(([name, value]) => value !== null && value !== "" && !known.includes(name) && !GROUP_FIELDS.has(name))
     .map(([name]) => name);
-  if (unknown.length === 0) return;
-  refuse(
-    `Op ${op}: ${unknown.join(", ")} ${unknown.length === 1 ? "is not a field" : "are not fields"} of ${kind} steps. Use: ${known.join(", ")}.`,
-  );
+  if (unknown.length === 0) return null;
+  return `Op ${op}: ${unknown.join(", ")} ${unknown.length === 1 ? "is not a field" : "are not fields"} of ${kind} steps. Use: ${known.join(", ")}.`;
 }
 
 function checkAgentStepModel(kind: WorkflowNodeKind, patch: WorkflowOp["fields"], op: number): void {
@@ -523,7 +521,8 @@ function applyWorkflowOps(
   agentIds: ReadonlySet<string>,
   tidy: boolean,
   scheduleTimezone: string | undefined,
-): { graph: WorkflowGraph; ids: Record<string, string> } {
+): { graph: WorkflowGraph; ids: Record<string, string>; badFieldNames: string | null } {
+  let badFieldNames: string | null = null;
   let nodes = graph.nodes.map((node) => ({ ...node }));
   let edges = [...graph.edges];
   const ids: Record<string, string> = {};
@@ -559,7 +558,7 @@ function applyWorkflowOps(
         if (!op.kind) refuse(`Op ${n}: add needs kind.`);
         if (op.ref !== undefined && ids[op.ref] !== undefined) refuse(`Op ${n}: ref ${op.ref} is already used.`);
         checkAgentStepModel(op.kind, op.fields, n);
-        checkFieldNames(op.kind, op.fields, n);
+        badFieldNames ??= fieldNameProblem(op.kind, op.fields, n);
         const id = `${op.kind}-${crypto.randomUUID()}`;
         const fields = withRepositoryList(op.kind, mergeFields(newNodeFields(op.kind), op.fields), op.fields, n);
         checkAgent(fields, n);
@@ -583,7 +582,7 @@ function applyWorkflowOps(
       case "update": {
         const node = resolve(op.node, n);
         checkAgentStepModel(node.kind, op.fields, n);
-        checkFieldNames(node.kind, op.fields, n);
+        badFieldNames ??= fieldNameProblem(node.kind, op.fields, n);
         const fields = withRepositoryList(node.kind, mergeFields(node.fields, op.fields), op.fields, n);
         checkAgent(fields, n);
         const scheduled = checkedSchedule(op.schedule);
@@ -644,7 +643,7 @@ function applyWorkflowOps(
     );
     nodes = layoutNodes(nodes, edges, moving);
   } else nodes = arrangeInserted(nodes, edges, placed, pinned);
-  return { graph: { ...graph, nodes, edges }, ids };
+  return { graph: { ...graph, nodes, edges }, ids, badFieldNames };
 }
 
 function arrangeInserted(
@@ -876,7 +875,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem =
+        graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -932,7 +932,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem =
+          graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(empty, applied.graph);
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({

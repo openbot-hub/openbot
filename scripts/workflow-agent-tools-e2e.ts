@@ -516,7 +516,7 @@ try {
     badModel.value,
   );
   const beforeWrongField = (await runCauseEffect(workflows.get(workflowId))).revision;
-  const wrongField = await call("failure-field-name", "edit_workflow", {
+  const wrongField = await call("failure-unknown-field", "edit_workflow", {
     workflowId,
     ops: [{ op: "add", ref: "wrong", kind: "agent", fields: { agentId: "agent-research", instructions: "Find news" } }],
   });
