@@ -135,6 +135,37 @@ const server = createServer((request, response) => {
     response.end(`<script>opener.parent.postMessage('signed-in', location.origin); window.close();</script>`);
     return;
   }
+  if (url.pathname === "/select-navigates") {
+    const kind = url.searchParams.get("kind") ?? "";
+    const opened = url.searchParams.get("country");
+    const framed = kind === "same-origin-frame" || kind === "cross-origin-frame";
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    if (opened === null && framed && !url.searchParams.has("framed")) {
+      const frame = new URL(url.href);
+      frame.host = request.headers.host ?? "";
+      if (kind === "cross-origin-frame") frame.hostname = "localhost";
+      frame.searchParams.set("framed", "");
+      response.end(
+        `<h1>Frame parent</h1><iframe width="600" height="300" src="${frame.href.replaceAll("&", "&amp;")}"></iframe>`,
+      );
+      return;
+    }
+    if (opened !== null && kind === "download") {
+      response.setHeader("content-disposition", 'attachment; filename="openbot-select.txt"');
+      response.end(opened);
+      return;
+    }
+    const select =
+      opened !== null && kind === "page-without-select"
+        ? ""
+        : `<select aria-label="Country" onchange="location.assign('/select-navigates?kind=${kind}&delay=${url.searchParams.get("delay")}&country=' + this.value)">
+            ${["", "ca", "cl", "de"].map((value, index) => `<option value="${value}"${value === opened ? " selected" : ""}>${["Pick", "Canada", "Chile", "Germany"][index]}</option>`).join("")}</select>`;
+    setTimeout(
+      () => response.end(`<h1>${opened === null ? "Nothing yet" : `Opened ${opened}`}</h1>${select}`),
+      opened === null ? 0 : Number(url.searchParams.get("delay")),
+    );
+    return;
+  }
   if (url.pathname === "/select-postback") {
     let body = "";
     request.on("data", (chunk) => {
@@ -2989,7 +3020,62 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
     await mkdir(".openbot-build", { recursive: true });
     await writeFile(".openbot-build/browser-select-postback-report.json", JSON.stringify(steps, null, 2));
   }
+  await runSelectNavigationKinds(browser, origin);
   process.stdout.write("BrowserHost: postback selects followed the reload.\n");
+}
+
+async function runSelectNavigationKinds(browser: BrowserHost, origin: string): Promise<void> {
+  const outcomes: Array<{
+    kind: string;
+    delay: number;
+    wanted: string;
+    success: boolean;
+    answer: string;
+    page: string;
+  }> = [];
+  const kinds = ["same-origin-frame", "cross-origin-frame", "no-id-or-name", "page-without-select", "download"];
+  try {
+    for (const kind of kinds) {
+      for (const delay of [0, 80]) {
+        for (const wanted of ["cl", "de"]) {
+          const { tab, contents } = await openTabWithContents(
+            browser,
+            `${origin}/select-navigates?kind=${kind}&delay=${delay}`,
+            "smoke-thread",
+            "smoke-bot",
+          );
+          try {
+            await waitForPresentedFrame(contents);
+            const result = await callBrowserTool(browser, "select_option", {
+              tabId: tab.id,
+              target: { kind: "role", role: "combobox", name: "Country", exact: true },
+              values: [wanted],
+            });
+            let page = "";
+            await waitFor(async () => {
+              const snapshot = toolTextPayload(await callBrowserTool(browser, "snapshot", { tabId: tab.id }));
+              page = `${String(snapshot?.text)} ${JSON.stringify(snapshot?.elements)}`;
+              return kind === "download" || page.includes("Opened ");
+            }, `the ${kind} page that ${wanted} opened`);
+            const answer = result.success ? String(toolTextPayload(result)?.note ?? "") : toolError(result);
+            outcomes.push({ kind, delay, wanted, success: result.success, answer, page });
+          } finally {
+            await runCauseEffect(browser.close(tab.id));
+          }
+        }
+      }
+    }
+  } finally {
+    await mkdir(".openbot-build", { recursive: true });
+    await writeFile(".openbot-build/browser-select-navigation-report.json", JSON.stringify(outcomes, null, 2));
+  }
+  const labels: Record<string, string> = { cl: "Chile", de: "Germany" };
+  const wrong = outcomes.filter(({ kind, wanted, success, answer, page }) => {
+    const reached = kind === "download" ? page.includes(`${labels[wanted]}`) : page.includes(`Opened ${wanted}`);
+    const directOrSamePage = wanted === "de" || kind === "download";
+    return success ? !reached : directOrSamePage || !answer.includes("The page reloaded before select_option reached");
+  });
+  if (wrong.length > 0) throw new Error(`A select that navigates gave a wrong answer: ${JSON.stringify(wrong)}`);
 }
 
 const STALLED_OPEN_LIMIT_SECONDS = 45;

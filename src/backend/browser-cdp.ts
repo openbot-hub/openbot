@@ -125,6 +125,8 @@ export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser sna
 
 const ACTION_TIMEOUT_MS = 10_000;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
+const SELECT_RELOAD_UNKNOWN =
+  "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
 const SELECT_RELOAD_OUT_OF_REACH =
   "The page reloads after each change of this select, so select_option could not reach the requested selection. The select now shows another selection. Use evaluate to select the options and send one change event.";
 const SELECT_RELOAD_OTHER_OPTION =
@@ -460,13 +462,18 @@ const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
 const DIALOG_FOR_PERSON_ERROR = "Only a person can answer this dialog in the tab. Ask the user to answer it.";
 
-function passedSelectValues(plan: DynamicRecord, enabledIndices: number[], desiredIndex: number): number[] {
-  if (plan.multiple === true || !isNumber(plan.selectedIndex)) return [];
-  const startIndex = plan.selectedIndex;
+function selectKeyPath(plan: DynamicRecord, enabledIndices: number[], desiredIndex: number): number[] {
+  const startIndex = isNumber(plan.selectedIndex) ? plan.selectedIndex : -1;
   const cycleIndices = Array.isArray(plan.typeaheadCycleIndices) ? plan.typeaheadCycleIndices.filter(isNumber) : [];
-  const passed =
-    cycleIndices.length > 0 ? cycleIndices : enabledIndices.slice(0, Math.max(0, enabledIndices.indexOf(desiredIndex)));
-  return passed.filter((index) => index !== desiredIndex && index !== startIndex);
+  if (cycleIndices.length > 0) {
+    const cycleFromStart = [
+      ...cycleIndices.filter((index) => index > startIndex),
+      ...cycleIndices.filter((index) => index <= startIndex),
+    ];
+    return cycleFromStart.slice(0, cycleFromStart.indexOf(desiredIndex) + 1);
+  }
+  const path = enabledIndices.slice(0, enabledIndices.indexOf(desiredIndex) + 1);
+  return path.length > 1 && path[0] === startIndex ? path.slice(1) : path;
 }
 
 export class BrowserCdpEngine {
@@ -1652,8 +1659,13 @@ export class BrowserCdpEngine {
     onDispatch?: ActionDispatch,
     keepPageLoading?: () => void,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    let reachedRequested = false;
     let reload:
-      | { started: Effect.Effect<boolean>; follow: () => Effect.Effect<void, BrowserOperationError> }
+      | {
+          navigated: () => boolean;
+          committed: Effect.Effect<boolean>;
+          follow: () => Effect.Effect<void, BrowserOperationError>;
+        }
       | undefined;
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
@@ -1704,7 +1716,7 @@ export class BrowserCdpEngine {
             values: Array.from(this.options, option => option.value),
             id: this.id,
             name: this.name,
-            topFrame: window.top === window,
+            topFrame: this.ownerDocument.defaultView === window.top,
             center: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
           };
         }`,
@@ -1734,13 +1746,12 @@ export class BrowserCdpEngine {
           Effect.map((connected) => connected !== true),
           Effect.catch(() => Effect.succeed(true)),
         );
-        const documentChanged = Effect.suspend(() =>
+        const navigated = () =>
           inTopFrame
-            ? Effect.succeed(this.#documentGeneration !== documentGeneration)
-            : this.#frameDocumentGeneration !== frameDocumentGeneration
-              ? selectGone
-              : Effect.succeed(false),
-        );
+            ? this.#documentGeneration !== documentGeneration
+            : this.#frameDocumentGeneration !== frameDocumentGeneration;
+        const committed = Effect.suspend(() => (navigated() ? selectGone : Effect.succeed(false)));
+        const path = plan.multiple ? desiredIndices : selectKeyPath(plan, enabledIndices, firstDesiredIndex);
         const reloadedSelect = {
           id: isString(plan.id) ? plan.id : "",
           name: isString(plan.name) ? plan.name : "",
@@ -1749,15 +1760,21 @@ export class BrowserCdpEngine {
           reachedByRepeat:
             !plan.multiple && Array.isArray(plan.typeaheadCycleIndices) && plan.typeaheadCycleIndices.length > 0,
         };
-        const desiredValues = desiredIndices.map((index) => optionValues[index] ?? "");
-        const passedValues = passedSelectValues(plan, enabledIndices, firstDesiredIndex).map(
-          (index) => optionValues[index] ?? "",
-        );
+        const valueAt = (index: number) => optionValues[index] ?? "";
         reload = {
-          started: documentChanged,
+          navigated,
+          committed,
           follow: () =>
-            this.#confirmReloadedSelectEffect(send, reloadedSelect, desiredValues, passedValues, deadline).pipe(
-              Effect.tapError(() => Effect.sync(() => keepPageLoading?.())),
+            this.#confirmReloadedSelectEffect(
+              send,
+              reloadedSelect,
+              {
+                values: desiredIndices.map(valueAt),
+                passedValues: path.slice(0, -1).map(valueAt),
+                reached: reachedRequested || path.length === 1,
+              },
+              selectGone,
+              deadline,
             ),
         };
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
@@ -1809,12 +1826,8 @@ export class BrowserCdpEngine {
                 yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
                 continue;
               }
-              if (
-                recordValue(state)?.selectedIndex === firstDesiredIndex ||
-                presses === cycleIndices.length ||
-                (yield* documentChanged)
-              )
-                break;
+              reachedRequested = recordValue(state)?.selectedIndex === firstDesiredIndex;
+              if (reachedRequested || presses === cycleIndices.length) break;
               yield* browserSync(() => assertBeforeDeadline(deadline));
               yield* dispatchTextKey(send, initial, resolved.sessionId);
               presses++;
@@ -1822,14 +1835,13 @@ export class BrowserCdpEngine {
           } else if (firstDesiredIndex !== selectedIndex) {
             yield* dispatchShortcut(send, "Home", resolved.sessionId);
             for (let index = 0; index < targetRank; index++) {
-              if (yield* documentChanged) break;
+              if (yield* committed) break;
               yield* dispatchShortcut(send, "ArrowDown", resolved.sessionId);
             }
           }
         } else {
           const additiveModifiers = process.platform === "darwin" ? ["Meta"] : ["Control"];
           for (const [index, desiredIndex] of desiredIndices.entries()) {
-            if (yield* documentChanged) break;
             const optionNodeId = yield* this.#optionBackendNodeIdEffect(
               send,
               resolved.backendNodeId,
@@ -1863,7 +1875,6 @@ export class BrowserCdpEngine {
           selectedIndices.length !== desiredIndices.length ||
           selectedIndices.some((index, position) => index !== desiredIndices[position])
         ) {
-          if (yield* documentChanged) return "reloaded" as const;
           const unreachable =
             !plan.multiple && plan.desiredLabel === ""
               ? " An option with no label can only be reached by keyboard where a closed select honours arrow keys, which macOS does not."
@@ -1874,13 +1885,16 @@ export class BrowserCdpEngine {
             ),
           );
         }
+        reachedRequested = true;
+        return path.length > 1 && inTopFrame && navigated() ? ("reloaded" as const) : undefined;
       }).pipe(
         Effect.catch((failure) =>
-          (reload?.started ?? Effect.succeed(false)).pipe(
-            Effect.flatMap((started) => (started ? Effect.succeed("reloaded" as const) : Effect.fail(failure))),
+          (reload?.committed ?? Effect.succeed(false)).pipe(
+            Effect.flatMap((committed) => (committed ? Effect.succeed("reloaded" as const) : Effect.fail(failure))),
           ),
         ),
         Effect.flatMap((outcome) => (outcome === "reloaded" && reload ? reload.follow() : Effect.void)),
+        Effect.tapError(() => Effect.sync(() => (reload?.navigated() ? keepPageLoading?.() : undefined))),
       ),
     );
   });
@@ -4178,12 +4192,12 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     send: SendCommand,
     select: { id: string; name: string; multiple: boolean; inTopFrame: boolean; reachedByRepeat: boolean },
-    desiredValues: string[],
-    passedValues: string[],
+    requested: { values: string[]; passedValues: string[]; reached: boolean },
+    selectGone: Effect.Effect<boolean>,
     deadline: number | undefined,
   ): Effect.fn.Return<void, BrowserOperationError> {
     yield* this.#waitForDocumentReady(deadline ?? Date.now() + ACTION_TIMEOUT_MS).pipe(Effect.ignore);
-    if (this.#contents.isDestroyed()) return;
+    if (this.#contents.isDestroyed() || !(yield* selectGone)) return;
     const selectedValues =
       !select.inTopFrame || !this.#documentReady() || (select.id === "" && select.name === "")
         ? null
@@ -4204,20 +4218,20 @@ export class BrowserCdpEngine {
           }).pipe(Effect.catch(() => Effect.succeed(null)));
     if (
       selectedValues !== null &&
-      selectedValues.length === desiredValues.length &&
-      selectedValues.every((value, position) => value === desiredValues[position])
+      selectedValues.length === requested.values.length &&
+      selectedValues.every((value, position) => value === requested.values[position])
     )
       return;
+    const partValues = select.multiple ? requested.values : requested.passedValues;
     const postedOnTheWay =
       selectedValues !== null &&
       selectedValues.length > 0 &&
-      (select.multiple
-        ? selectedValues.every((value) => desiredValues.includes(value))
-        : selectedValues.every((value) => passedValues.includes(value)));
+      selectedValues.every((value) => partValues.includes(value));
     if (postedOnTheWay)
       return yield* browserFailure(
         new Error(select.reachedByRepeat ? SELECT_RELOAD_OTHER_OPTION : SELECT_RELOAD_OUT_OF_REACH),
       );
+    if (!requested.reached) return yield* browserFailure(new Error(SELECT_RELOAD_UNKNOWN));
     this.#actionNote = SELECT_RELOAD_UNCONFIRMED;
   });
 
