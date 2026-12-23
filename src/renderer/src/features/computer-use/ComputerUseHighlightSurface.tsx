@@ -1,16 +1,14 @@
-import type { ComputerUseHighlightPlacement } from "@openbot/contracts/ipc";
+import type { ComputerUseCursorPoint, ComputerUseHighlightPlacement } from "@openbot/contracts/ipc";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { ComputerUseAgentCursor } from "./ComputerUseAgentCursor";
 import { ComputerUseWindowHighlight } from "./ComputerUseWindowHighlight";
 import { computerUsePort } from "./computer-use-port";
 
 function PlacementCursor(props: { placement: ComputerUseHighlightPlacement }) {
-  const shown = createMemo<{ x: number; y: number; pressedAt?: number; anchor: { x: number; y: number } } | undefined>(
-    (previous) => {
-      const { cursor, x, y } = props.placement;
-      return cursor ? { ...cursor, anchor: { x, y } } : previous;
-    },
-  );
+  const shown = createMemo<(ComputerUseCursorPoint & { anchor: { x: number; y: number } }) | undefined>((previous) => {
+    const { cursor, x, y } = props.placement;
+    return cursor ? { ...cursor, anchor: { x, y } } : previous;
+  });
   const hidden = () => !props.placement.cursor;
   return (
     <Show when={shown()}>
@@ -19,6 +17,8 @@ function PlacementCursor(props: { placement: ComputerUseHighlightPlacement }) {
         y={shown()?.y ?? 0}
         anchor={shown()?.anchor}
         pressedAt={shown()?.pressedAt}
+        rapid={shown()?.rapid}
+        dragFrom={shown()?.dragFrom}
         covered={props.placement.covered}
         hidden={hidden()}
         name={props.placement.agent?.name}
@@ -31,11 +31,12 @@ function PlacementCursor(props: { placement: ComputerUseHighlightPlacement }) {
 export function ComputerUseHighlightSurface() {
   const [placements, setPlacements] = createSignal<readonly ComputerUseHighlightPlacement[]>([]);
   onSettled(() => computerUsePort().computerUse.onHighlightPlacement(setPlacements));
-  const agentColors = createMemo(() => placements().filter((placement) => placement.agent).length > 1);
+  const frames = createMemo(() => placements().filter((placement) => !placement.cursorOnly));
+  const agentColors = createMemo(() => frames().filter((placement) => placement.agent).length > 1);
   const agentOf = (placement: ComputerUseHighlightPlacement) => (agentColors() ? placement.agent : undefined);
   return (
     <div class="computer-use-highlight-surface">
-      <For each={placements()} keyed={(placement) => placement.id}>
+      <For each={frames()} keyed={(placement) => placement.id}>
         {(current) => (
           <div
             class="computer-use-highlight-surface-frame"

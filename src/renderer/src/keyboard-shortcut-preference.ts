@@ -41,6 +41,7 @@ function globalShortcutSwitch(storageKey: string, initial: boolean) {
 }
 
 export const globalShortcutSwitches = {
+  screenMode: globalShortcutSwitch("openbot:screen-mode-shortcut", true),
   askScreen: globalShortcutSwitch("openbot:screen-ask-shortcut", true),
   readSelection: globalShortcutSwitch("openbot:read-selection-shortcut", false),
 };

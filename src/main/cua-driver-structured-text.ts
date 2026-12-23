@@ -6,7 +6,7 @@ const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for 
 const MAX_STRUCTURED_TEXT_CHARS = 65_536;
 
 const ELEMENT_ADDRESS_NOTE =
-  "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
+  "To act on an element, send this pid with element_token: this snapshot_id, a colon and the [number] of its row in the tree of the result text, such as s0000002a:11.";
 
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;

@@ -52,6 +52,14 @@
 - [Chat in Obsidian](#obsidian-plugin) with an agent. Attach a note or only the text you select.
 - Shared desktop channel chats with one task owner, explicit delegation, shared history, and Stop, Resume, Reassign, Archive, and Restore controls.
 - A persistent embedded browser that agents can open, inspect, and control.
+- Open **Glide** over any app. Press `Control+Space` on Mac or `Ctrl+Space` on Windows or Linux. In the
+  development app, also hold `Option` on Mac or `Alt` on Windows or Linux. Speak or type a request.
+  Glide answers and draws on the screen, controls apps and opens websites. It needs no chat agent.
+  By default, the microphone and screen control are on. Change these, the model and the shortcuts in
+  **Settings > Glide**. Glide asks before a final step such as send, pay or a permanent deletion.
+  Select **Stop**, press `Esc` in the toolbar or say “Stop” to stop all work. On Mac, plain clicks do
+  not move your mouse pointer. On a joined server, update the server and the desktop app.
+  See [how Glide works](docs/architecture/computer-use.md#glide).
 - Ask about the screen. Press `Option+Space` on Mac or `Alt+Q` on Windows or Linux.
   In the development app, press `Shift+Option+Space` on Mac or `Shift+Alt+Q` on Windows or Linux.
   On Mac, click the OpenBot icon in the menu bar and select **Ask about the screen**.
@@ -63,6 +71,18 @@
   the editor or cancel the selection. In **Settings > Keyboard**, click the keys beside
   **Ask about the screen** and press a new shortcut. Press `Esc` to cancel. Use **Reset**
   to restore the default. The switch turns off only the shortcut.
+- To keep the selected area in view, click the sound wave button **Start Glide**.
+  Check the agent and server, then confirm. Speak or type in the floating panel.
+  Each request includes a new picture of the same area, even if you change apps.
+  Click **Hide chat** to keep only the controls. Click the microphone to mute or unmute it.
+  Say “Stop” or click **Stop** to mute the microphone and stop work from this panel.
+  Say “Close Glide” or press `Esc` in the panel to close it. Work already sent can continue after you close it.
+- To send a spoken request sooner when you finish a sentence, turn on **Smart Turn** in
+  **Settings > Voice > Voice conversation**. It works on this computer in Glide and
+  voice conversations with an open microphone. Your pause setting sets the longest wait.
+  When you open Glide directly, the pause limit is 650 ms with Smart Turn on and
+  500 ms with it off. A shorter pause setting takes priority.
+  Push to talk and live voice from a provider keep their own controls.
 - Optional Computer Use on macOS, Windows and Linux through the `cua-driver` binary in the release, which OpenBot starts as its own child process and gives to every provider.
 - Per-agent model, reasoning, profile, notification, browser, and panel state.
 - Local data and privacy-safe diagnostics exports from the account menu.

@@ -32,6 +32,7 @@ import {
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
+import type { ScreenAssistantPreviewEvent } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
   decodeSyncServerMessage,
@@ -132,6 +133,7 @@ export interface RemoteEventStreamOptions {
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
   onGeminiLive: (serverId: string, event: GeminiLiveVoiceEvent) => void;
+  onScreenInk?: (serverId: string, event: ScreenAssistantPreviewEvent) => void;
   onClientComputerCommand: (serverId: string, event: ClientComputerEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
@@ -159,6 +161,7 @@ export class RemoteEventStream {
   readonly #onMachineAlert: RemoteEventStreamOptions["onMachineAlert"];
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
   readonly #onGeminiLive: RemoteEventStreamOptions["onGeminiLive"];
+  readonly #onScreenInk: RemoteEventStreamOptions["onScreenInk"];
   readonly #onClientComputerCommand: RemoteEventStreamOptions["onClientComputerCommand"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
@@ -200,6 +203,7 @@ export class RemoteEventStream {
     this.#onMachineAlert = options.onMachineAlert;
     this.#onLiveVoice = options.onLiveVoice;
     this.#onGeminiLive = options.onGeminiLive;
+    this.#onScreenInk = options.onScreenInk;
     this.#onClientComputerCommand = options.onClientComputerCommand;
     this.#onOffline = options.onOffline;
     this.#onChanged = options.onChanged;
@@ -762,6 +766,8 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "gemini-live-voice") {
               this.#onGeminiLive(serverId, event);
+            } else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply") {
+              this.#onScreenInk?.(serverId, event);
             } else if (event.type === "client-browser-command") {
             } else if (event.type === "client-computer-command") {
               this.#onClientComputerCommand(serverId, event);

@@ -150,6 +150,17 @@ export function parseVoiceStreamAudio(input: unknown): VoiceStreamAudio {
   return { streamId, pcm: input.pcm };
 }
 
+export function parseVoiceTurn(input: unknown): Uint8Array {
+  if (
+    !(input instanceof Uint8Array) ||
+    input.byteLength < 2 ||
+    input.byteLength % 2 !== 0 ||
+    input.byteLength > VOICE_AUDIO_LIMITS.turnSamples * 2
+  )
+    throw new Error("Invalid Smart Turn audio.");
+  return input;
+}
+
 export function parseSpeechSettings(input: unknown): SpeechSettings {
   if (
     !isObject(input) ||
@@ -163,6 +174,7 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     !(input.codexLiveVoice === null || isCodexLiveVoice(input.codexLiveVoice)) ||
     !(input.codexLiveModel === null || isCodexLiveModel(input.codexLiveModel)) ||
     typeof input.geminiLive !== "boolean" ||
+    typeof input.smartTurn !== "boolean" ||
     !isVoiceTurnPause(input.turnPauseMs)
   ) {
     throw new Error("Speech settings need a known model, voice, speed and pause.");
@@ -178,6 +190,7 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     codexLiveVoice: input.codexLiveVoice,
     codexLiveModel: input.codexLiveModel,
     geminiLive: input.geminiLive,
+    smartTurn: input.smartTurn,
     turnPauseMs: input.turnPauseMs,
   };
 }

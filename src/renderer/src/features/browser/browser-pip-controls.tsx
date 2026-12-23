@@ -3,9 +3,9 @@ import { useText } from "@openbot/ui/text";
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import "../../styles.css";
-import { syncAppearance } from "../../appearance-choice";
 import { I18nProvider } from "../../i18n-context";
 import { markSoftwareRendering } from "../../software-rendering";
+import { syncAppearance } from "../../sync-appearance";
 import { browserPort } from "./browser-port";
 
 function BrowserPictureInPictureControls() {

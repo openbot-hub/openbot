@@ -69,7 +69,7 @@ function pcm16(samples: Float32Array): Uint8Array {
 function startHost(numThreads: number) {
   const child = fork(TRANSCRIPTION_HOST, [], {
     execPath: ELECTRON,
-    execArgv: ["--import", PCM_FROM_JSON],
+    execArgv: ["--import", "tsx", "--import", PCM_FROM_JSON],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     serialization: "json",
     stdio: "inherit",
@@ -99,6 +99,7 @@ function startHost(numThreads: number) {
         engine: MODEL_ENGINES[MODEL_ID],
         language: "",
         leadingSilenceSamples: 0,
+        trailingSilenceSamples: 0,
         numThreads,
         sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[MODEL_ID],
         speechDetector: join(RUNTIME, VOICE_SPEECH_DETECTOR),

@@ -32,7 +32,7 @@ import {
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Scope, Semaphore } from "effect";
+import { Effect, Exit, Fiber, Option, Scope, Semaphore } from "effect";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import {
   type OpenVoiceStreamSocket,
@@ -97,6 +97,7 @@ const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "zipformer-thai": 0,
   "lomasub-open": 0,
 };
+const TRAILING_SILENCE_SAMPLES: Partial<Record<LocalVoiceModelId, number>> = { "parakeet-unified-en-0.6b": 8_000 };
 
 const MODEL_LANGUAGES: Partial<Record<LocalVoiceModelId, string>> = { "lomasub-open": "th" };
 
@@ -110,10 +111,12 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
 }
 
 const RECOGNIZER_IDLE_MS = 300_000;
+const RECOGNIZER_WARM_MS = 6_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
 const HOST_THREADS = transcriptionHostThreads();
 const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = 32_000;
+const WAKE_AUDIO_BYTES = BYTES_PER_SECOND * 0.3;
 const MAXIMUM_STREAM_BYTES = VOICE_AUDIO_LIMITS.maximumSeconds * BYTES_PER_SECOND;
 
 interface VoiceTranscriptionEvents {
@@ -170,6 +173,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   #stream: ActiveStream | null = null;
   #pending: PendingRequest | null = null;
   #nextRequestId = 1;
+  #recognizedAt = 0;
   #idleTimer: NodeJS.Timeout | null = null;
   #busy = false;
   readonly #queue = Semaphore.makeUnsafe(1);
@@ -263,6 +267,24 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     settings: VoiceSettings,
   ) {
     return yield* this.#preferences.set(settings);
+  }).bind(this);
+
+  readonly predictTurnEnd = Effect.fn("VoiceTranscription.predictTurnEnd")(function* (
+    this: VoiceTranscriptionService,
+    pcm: Uint8Array,
+  ) {
+    if (!existsSync(this.#addonPath)) return null;
+    const answer = yield* this.#checkWhenFree({ smartTurn: true, pcm });
+    return answer && "probability" in answer ? answer.probability : null;
+  }).bind(this);
+
+  readonly detectSpeech = Effect.fn("VoiceTranscription.detectSpeech")(function* (
+    this: VoiceTranscriptionService,
+    pcm: Uint8Array,
+  ) {
+    if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return null;
+    const answer = yield* this.#checkWhenFree({ pcm });
+    return answer && "speech" in answer ? answer.speech : null;
   }).bind(this);
 
   readonly transcribe = Effect.fn("VoiceTranscription.transcribe")(
@@ -593,7 +615,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   #loadInAdvance(modelId: LocalVoiceModelId): Effect.Effect<void> {
-    if (this.#isLoaded(modelId)) return Effect.void;
+    if (this.#isWarm(modelId)) return Effect.void;
     const startedAt = Date.now();
     return this.#queue
       .withPermit(
@@ -604,10 +626,15 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           () =>
             Effect.suspend(() => {
               const { modelId: selected, language } = this.#preferences.get();
-              if (selected !== modelId || this.#isLoaded(modelId)) return Effect.void;
-              return this.#request(new Uint8Array(0), modelId, language).pipe(
+              if (selected !== modelId || this.#isWarm(modelId)) return Effect.void;
+              const loaded = this.#isLoaded(modelId);
+              return this.#request(new Uint8Array(loaded ? WAKE_AUDIO_BYTES : 0), modelId, language).pipe(
                 Effect.tap(() =>
-                  Effect.sync(() => logger.info(`Dictation model loaded in advance in ${Date.now() - startedAt}ms.`)),
+                  Effect.sync(() =>
+                    logger.info(
+                      `Dictation model ${loaded ? "woken" : "loaded"} in advance in ${Date.now() - startedAt}ms.`,
+                    ),
+                  ),
                 ),
                 Effect.catch((error) =>
                   Effect.sync(() =>
@@ -627,6 +654,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #isLoaded(modelId: LocalVoiceModelId): boolean {
     return this.#host !== null && this.#hostModelId === modelId;
+  }
+
+  #isWarm(modelId: LocalVoiceModelId): boolean {
+    return this.#isLoaded(modelId) && Date.now() - this.#recognizedAt < RECOGNIZER_WARM_MS;
   }
 
   #activeStream(streamId: string): Effect.Effect<ActiveStream, VoiceOperationError> {
@@ -665,6 +696,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         engine: MODEL_ENGINES[modelId],
         language: hostLanguage(modelId, language),
         leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
+        trailingSilenceSamples: TRAILING_SILENCE_SAMPLES[modelId] ?? 0,
         numThreads: HOST_THREADS,
         sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
         speechDetector: this.#speechDetector,
@@ -676,12 +708,29 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         (pcm.byteLength / BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
       ),
     ).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          this.#recognizedAt = Date.now();
+        }),
+      ),
       Effect.flatMap((answer) =>
         "text" in answer
           ? Effect.succeed(answer.text)
           : Effect.fail(new VoiceOperationError({ cause: new HostFailure("inference-failed") })),
       ),
     );
+  }
+
+  #checkWhenFree(check: Pick<VoiceSpeechCheckRequest, "pcm" | "smartTurn">): Effect.Effect<HostAnswer | null> {
+    return this.#queue
+      .withPermitsIfAvailable(1)(
+        this.#ask(
+          { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
+          null,
+          SPEECH_CHECK_TIMEOUT_MS,
+        ).pipe(Effect.orElseSucceed(() => null)),
+      )
+      .pipe(Effect.map(Option.getOrNull));
   }
 
   #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {

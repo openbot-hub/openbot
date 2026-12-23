@@ -216,7 +216,7 @@ export const MACOS_UNRESOLVED_WINDOW_RULE =
   "When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
 
 const WINDOWS_COVERED_BROWSER_NOTE =
-  "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use get_browser_state with include_screenshot true, or bring_to_front and a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
+  "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use bring_to_front and take a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
 
 function computerUseMissing(computer: ClientComputerInfo): string {
   return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;

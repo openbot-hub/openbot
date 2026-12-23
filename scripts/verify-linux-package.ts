@@ -66,6 +66,9 @@ const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-
 await Promise.all([
   access(executablePath),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/package.json")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/index.cjs")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/src/koffi/index.cjs")),
+  access(resolve(resourcesPath, `app.asar.unpacked/node_modules/@koromix/koffi-linux-${architecture}/package.json`)),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/dist/index.js")),
   access(resolve(resourcesPath, `app.asar.unpacked/node_modules/@lydell/node-pty-linux-${architecture}/pty.node`)),
   access(asarPath),
@@ -73,10 +76,12 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Electron-LICENSE")),
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Smart-Turn-v3.2-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),
   access(resolve(voiceRuntimePath, "silero_vad_v5.onnx")),
+  access(resolve(voiceRuntimePath, "smart-turn-v3.2-int8.onnx")),
   access(voiceHostPath),
   access(speechHostPath),
   ...["packages.txt", "optional-packages.txt", "openbot-hosted.apparmor", "openbot-oomd.conf", ...HOSTED_UNITS].map(

@@ -401,6 +401,53 @@ To check a saved report without a model call, run
 a `results` array with an `id` and a `reply` for each prompt. The check compares the data,
 marks, gaps, events and forecast dates with the requests.
 
+### Glide checks
+
+Run each script with `bun scripts/<name>.ts`. Most reports go to `.openbot-build/<name without -e2e>/report.json`.
+These scripts need no dev app, take no focus and use no model:
+
+| Script | What it proves |
+| --- | --- |
+| `screen-assistant-e2e` | The controller and the driver client, with a local receiver in place of the driver |
+| `screen-assistant-shapes-e2e` | Drawings and edits on the overlay without a model |
+| `screen-assistant-feedback-e2e` | Questions about a point, provisional marks, late replies, corrections and reply placement |
+| `screen-assistant-ink-stream-e2e` | Early marks, replies and edits, their limits and the removal of secrets |
+| `screen-assistant-threads-e2e` | Prepared Codex threads: isolation, Fast tier, interruption and shutdown |
+| `screen-assistant-claude-threads-e2e` | The same for Claude with a stand-in process, answer limits and the format retry |
+| `screen-assistant-instant-controls-e2e` | Buttons that Glide prepares while the user speaks |
+| `screen-assistant-providers-e2e` | The change between Claude and GPT after a refusal, the rest times and the error texts, with stand-in providers |
+| `screen-assistant-menus-e2e` | Menu commands by name: the rules with stand-in menus, and on Mac the native read and press in a small test app |
+| `screen-assistant-tracked-input-e2e` | “Click it” on a target that moves |
+| `screen-assistant-tracking-e2e` | Target tracking in pictures |
+| `screen-assistant-user-pointer-e2e` | “This” and “here” with the mouse position |
+| `voice-transcription-smoke` | Local dictation. Add `--smart-turn` on Mac to check the Smart Turn model |
+
+These scripts need the running dev app of this worktree and `--allow-mutations`. A paid run sends
+requests to a model provider.
+
+| Script | What it proves | Paid model turns |
+| --- | --- | --- |
+| `screen-assistant-reply-pill-e2e` | The reply pill below the toolbar. `--pictures` saves pictures | No |
+| `screen-assistant-voice-e2e` | The voice loop with generated sound and a test transcriber | No |
+| `glide-voice-capture-e2e` | Synthetic speech and noise through the voice loop. Needs Mac and the local dictation model | No |
+| `screen-assistant-response-e2e` | Replies and shapes. `--suite=local`, `shapes` or `provider` | `shapes` and `provider`, with `--live-provider` |
+| `screen-assistant-live-e2e` | The real windows: replies, points, undo and clear | With `--live-provider`; also `--queue`, `--narrate` and `--sketch` |
+| `screen-session-e2e` | Glide with a selection, or the quick panel with `--quick`. Needs local dictation | No |
+| `screen-ask-e2e` | The crop and delivery of a selected area. Needs `--agent=<id>` | Yes, two questions |
+
+The response, live, session, `screen-ask-e2e` and shortcut scripts accept `--service=test-client` for a
+joined server. Start `bun run dev:test-client` first.
+
+These scripts run only on Mac. They take the keyboard focus and send real input, so do not use the
+mouse or the keyboard during a run. Prepare the driver with `bun run prepare:cua-driver`. The process
+that runs the script needs the Screen Recording and Accessibility permissions.
+
+| Script | What it proves | Paid model turns |
+| --- | --- | --- |
+| `screen-assistant-mac-e2e` | Real input in a test window. Needs `--allow-mutations`. Select a part with `--prepared-input`, `--tracked-input`, `--local`, `--navigation`, `--queue`, `--single`, `--form` or `--canvas`. `--canvas` also needs the dev app | With `--live-terra` or `--live-haiku`; `--form` needs one of them |
+| `glide-click-timing-e2e` | The click time in TextEdit, with and without the kept window width | No |
+| `glide-driver-sleeps-e2e` | The waits of the driver in TextEdit and Chrome. `--driver=<path>` compares another driver | No |
+
 ## Test environment guard
 
 `tools/vitest/hermetic-setup.ts` is the first setup file of the `node` and `renderer` projects, so it

@@ -4,7 +4,7 @@ import "katex/contrib/copy-tex";
 import "./selection-copy";
 import { App } from "./App";
 import { startActionSounds } from "./action-sounds";
-import { syncAppearance } from "./appearance-choice";
+import { syncAppearance } from "./sync-appearance";
 import "./dev-worktree";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./features/servers/remote-chat-content";
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";

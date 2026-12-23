@@ -628,6 +628,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
 
       <SettingsSection title={t("settings.voice.talk.section")}>
         <ItemGroup class="settings-modal-card">
+          <SwitchField
+            data-settings-row="settings.voice.smartTurn.title"
+            checked={speech().settings?.smartTurn ?? false}
+            disabled={!speech().settings}
+            onChange={props.store.setSmartTurn}
+            label={t("settings.voice.smartTurn.title")}
+            description={t("settings.voice.smartTurn.description")}
+          />
           <Item data-settings-row="settings.voice.pause.title" class="settings-modal-row voice-pause-row">
             <ItemContent>
               <ItemTitle>{t("settings.voice.pause.title")}</ItemTitle>

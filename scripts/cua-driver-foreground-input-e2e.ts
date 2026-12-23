@@ -6,6 +6,7 @@ import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
@@ -16,7 +17,7 @@ const OUT = join(ROOT, ".openbot-build/cua-driver-foreground-input-e2e");
 const DRIVER =
   process.env.OPENBOT_CUA_DRIVER_PATH ?? join(ROOT, "build/cua-driver", process.platform, process.arch, "cua-driver");
 const ELECTRON = join(ROOT, "node_modules/electron/dist/electron");
-const WINDOW_MANAGER = join(ROOT, "scripts/cua-driver-foreground-input-e2e-wm.py");
+const MASTER_DEVICES = join(ROOT, "scripts/cua-driver-master-devices.py");
 const WINDOW_TITLE = "OpenBot foreground input e2e";
 const DEADLINE_MS = 20_000;
 
@@ -142,6 +143,20 @@ function deliveryOf(answer: DynamicRecord): { mode: unknown; path: unknown } {
   return { mode: delivery.mode ?? content.delivery_mode ?? null, path: delivery.path ?? content.path ?? null };
 }
 
+async function listedProbeWindow(client: LineClient): Promise<DynamicRecord> {
+  const deadline = Date.now() + DEADLINE_MS;
+  for (;;) {
+    const answer = await client.request({ method: "call", name: "list_windows", args: {} });
+    const { windows } = structured(answer);
+    const window = (Array.isArray(windows) ? windows : []).find(
+      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
+    );
+    if (isDynamicRecord(window)) return window;
+    assert.ok(Date.now() < deadline, `The probe window is listed: ${JSON.stringify(answer).slice(0, 400)}`);
+    await sleep(100);
+  }
+}
+
 async function main(): Promise<void> {
   assert.equal(process.platform, "linux", "This check runs on Linux only.");
   assert.ok(existsSync(DRIVER), `Install the driver first with bun run prepare:cua-driver (${DRIVER}).`);
@@ -164,13 +179,16 @@ async function main(): Promise<void> {
     report.display = display;
     const { WAYLAND_DISPLAY: _wayland, ELECTRON_RUN_AS_NODE: _electronAsNode, ...inherited } = process.env;
     const env = { ...inherited, DISPLAY: display, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" };
-    const windowManager = spawn("python3", ["-I", WINDOW_MANAGER], { env, stdio: ["ignore", "pipe", "ignore"] });
+    const windowManager = spawn("openbox", ["--sm-disable", "--startup", "echo ready"], {
+      env,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     children.push(windowManager);
     let managerReady = false;
     onLines(windowManager.stdout, (line) => {
       if (line === "ready") managerReady = true;
     });
-    await waitFor(() => (managerReady ? true : null), "the window manager stand-in");
+    await waitFor(() => (managerReady ? true : null), "Openbox (install the openbox package)");
 
     writeFileSync(join(work, "package.json"), JSON.stringify({ name: "foreground-probe", main: "main.js" }));
     writeFileSync(join(work, "main.js"), PROBE_MAIN);
@@ -207,12 +225,7 @@ async function main(): Promise<void> {
     assert.ok(!names.includes("parallel_mouse_drag"), "parallel_mouse_drag stays hidden in foreground mode.");
     assert.ok(report.deliveryModeTools.includes("type_text"), "type_text advertises delivery_mode.");
 
-    const windows = await client.request({ method: "call", name: "list_windows", args: {} });
-    const listedWindows = structured(windows).windows;
-    const window = (Array.isArray(listedWindows) ? listedWindows : []).find(
-      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
-    );
-    assert.ok(isDynamicRecord(window), `The probe window is listed: ${JSON.stringify(windows).slice(0, 400)}`);
+    const window = await listedProbeWindow(client);
     const pid = window.pid;
     const windowId = window.window_id ?? window.id;
 
@@ -253,7 +266,7 @@ async function main(): Promise<void> {
         `${call.name} typed into the Electron window: ${JSON.stringify(answer).slice(0, 600)}`,
       );
     }
-    report.masterDevices = execFileSync("python3", ["-I", WINDOW_MANAGER, "masters"], { env, encoding: "utf8" })
+    report.masterDevices = execFileSync("python3", ["-I", MASTER_DEVICES], { env, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
     assert.ok(!report.masterDevices.some((name) => name.startsWith("CUA")), "The driver added no extra master device.");

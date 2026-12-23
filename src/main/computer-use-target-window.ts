@@ -3,11 +3,12 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import type { Rectangle } from "electron";
 import type { ComputerUseAgentSession, ObservedAction, ObservedPointer } from "./cua-driver-action-tap";
 import { HIGHLIGHT_OWNER_SHORT_ID } from "./cua-driver-daemon-client";
+import { holdsPoint } from "./screen-geometry";
 
 const MINIMUM_TARGET_SIZE = 120;
 const DRIVER_OVERLAY_APP = "cua-driver";
 
-interface DriverWindow {
+export interface DriverWindow {
   windowId: number;
   pid: number;
   appName: string;
@@ -66,6 +67,7 @@ export interface TargetChoice {
 
 export interface AgentHighlight {
   agentId: string;
+  cursorOnly?: true;
   target: ComputerUseHighlightTarget;
   pointer: ComputerUseCursorPoint | null;
 }
@@ -73,6 +75,7 @@ export interface AgentHighlight {
 export interface TargetsChoice {
   windows: unknown;
   sessions: readonly ComputerUseAgentSession[];
+  assistantCursor?: { agentId: string; onInk: boolean } | undefined;
   ownPid: number;
   ownCoveringWindowIds?: ReadonlySet<number>;
   previous: ReadonlyMap<string, ComputerUseHighlightTarget>;
@@ -106,12 +109,20 @@ export function pointerOnDesktop(pointer: ObservedPointer, windows: unknown): Co
 }
 
 function pointerIn(pointer: ObservedPointer, windows: readonly DriverWindow[]): ComputerUseCursorPoint | null {
-  const press = MOVE_ONLY_TOOLS.has(pointer.tool) ? {} : { pressedAt: pointer.at };
-  if (pointer.windowId === null || pointer.screenshotWidth === null) return { x: pointer.x, y: pointer.y, ...press };
-  const window = windows.find((entry) => entry.windowId === pointer.windowId);
-  if (!window) return null;
-  const scale = window.bounds.width / pointer.screenshotWidth;
-  return { x: window.bounds.x + pointer.x * scale, y: window.bounds.y + pointer.y * scale, ...press };
+  const { windowId, screenshotWidth, dragFrom } = pointer;
+  const target = windowId === null ? null : windows.find((entry) => entry.windowId === windowId);
+  if (windowId !== null && !target) return null;
+  const scale = target && screenshotWidth ? target.bounds.width / screenshotWidth : 1;
+  const position = ({ x, y }: { x: number; y: number }) => ({
+    x: (target?.bounds.x ?? 0) + x * scale,
+    y: (target?.bounds.y ?? 0) + y * scale,
+  });
+  return {
+    ...position(pointer),
+    ...(MOVE_ONLY_TOOLS.has(pointer.tool) ? {} : { pressedAt: pointer.at }),
+    ...(pointer.rapid ? { rapid: true } : {}),
+    ...(dragFrom ? { dragFrom: { ...position(dragFrom), durationMs: dragFrom.durationMs } } : {}),
+  };
 }
 
 export function chooseTarget({
@@ -131,6 +142,7 @@ export function chooseTarget({
 export function chooseTargets({
   windows,
   sessions,
+  assistantCursor,
   ownPid,
   ownCoveringWindowIds,
   previous,
@@ -146,13 +158,16 @@ export function chooseTargets({
   const highlights: AgentHighlight[] = [];
   for (const session of live) {
     if (highlights.length >= COMPUTER_USE_HIGHLIGHT_LIMIT) break;
+    const cursorOnly = assistantCursor?.agentId === session.agentId;
+    if (cursorOnly && assistantCursor.onInk) continue;
     const action = session.action && recent(session.action.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.action : null;
     const pointer =
       session.pointer && recent(session.pointer.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.pointer : null;
     const target = targetIn(view, action, previous.get(session.agentId) ?? null, pointer);
     if (!target) continue;
     const cursor = pointer && recent(pointer.at, COMPUTER_USE_CURSOR_MAX_AGE_MS) ? pointerIn(pointer, view.all) : null;
-    highlights.push({ agentId: session.agentId, target, pointer: cursor });
+    if (cursorOnly && !cursor) continue;
+    highlights.push({ agentId: session.agentId, target, pointer: cursor, ...(cursorOnly ? { cursorOnly: true } : {}) });
   }
   return highlights;
 }
@@ -177,12 +192,8 @@ function desktopPointAction(
   action: ObservedAction | null,
 ): ObservedAction | null {
   if (!pointer || pointer.windowId !== null || (action && action.at > pointer.at)) return null;
-  const under = frontWindow(plain.filter((window) => contains(window.bounds, pointer.x, pointer.y)));
+  const under = frontWindow(plain.filter((window) => holdsPoint(window.bounds, pointer)));
   return { tool: pointer.tool, pid: under?.pid ?? null, windowId: under?.windowId ?? null, at: pointer.at };
-}
-
-function contains(bounds: Rectangle, x: number, y: number): boolean {
-  return x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.width && y < bounds.y + bounds.height;
 }
 
 function actedWindow(
@@ -283,7 +294,7 @@ function workableWindows(visible: readonly DriverWindow[], ownPid: number): Driv
   );
 }
 
-function readWindows(payload: unknown): DriverWindow[] {
+export function readWindows(payload: unknown): DriverWindow[] {
   if (!isDynamicRecord(payload) || !Array.isArray(payload.windows)) return [];
   const windows: DriverWindow[] = [];
   for (const entry of payload.windows) {

@@ -11,7 +11,7 @@ const DARWIN_O_EXLOCK = 0x20;
 
 export interface DesktopShortcutOptions {
   shortcuts: Pick<GlobalShortcut, "register" | "unregister" | "isRegistered">;
-  heldByAnotherApp: (shortcut: GlobalShortcutKey) => boolean;
+  shortcutInUse: (shortcut: GlobalShortcutKey) => boolean;
 }
 
 function acceleratorFor(shortcut: GlobalShortcutKey): string {
@@ -70,7 +70,7 @@ export class DesktopShortcut {
     try {
       if (this.#options.shortcuts.isRegistered(accelerator)) return "taken";
       if (process.platform === "darwin") lock = reserveMacShortcut(accelerator);
-      if (this.#options.heldByAnotherApp(shortcut)) return "taken";
+      if (this.#options.shortcutInUse(shortcut)) return "taken";
       registered = this.#options.shortcuts.register(accelerator, this.#activate);
       if (!registered) return "taken";
     } catch (error) {

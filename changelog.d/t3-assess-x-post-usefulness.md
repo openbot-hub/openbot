@@ -1,0 +1,12 @@
+### Added
+
+- Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux. Glide answers questions, draws on your screen and controls apps, without a chat agent. Automatic uses Claude Sonnet 5.6, or GPT-6.1 Terra when Claude is not available. You can also choose a Codex or Claude model. Usage lists Glide separately. On a joined server, update the server and the desktop app.
+- Talk to Glide with an open microphone or push to talk, or type. Glide keeps listening while it works, so you can change the task or add a request for later. Point at the toolbar to change between the two. In push-to-talk mode on Mac and Windows, hold the Glide shortcut in any app to talk. Choose the input mode, screen access, reply style, model and shortcuts in Settings > Glide. The microphone and screen control are on by default.
+- Glide shows replies, drawings, clocks and checklists over your apps. Point with your mouse and say “What is that?” or “Circle this and explain it”. It can also draw and play paper games such as tic-tac-toe in drawing apps such as Excalidraw.
+- Glide clicks, types, scrolls and opens websites for you, and runs everyday commands such as “Scroll down” or “Next tab” without a model request. On Mac, plain clicks do not move your mouse pointer. Glide asks before a final step such as send, pay, install or a permanent deletion, and you can answer with your voice. Say “Stop” to stop all work.
+- In Ask about the screen, select an area and click Start Glide to talk with your agent about that area. Each request includes a new picture of it.
+- Turn on Smart Turn in Settings > Voice to send a spoken request sooner when you finish speaking. OpenBot checks for the end of the request on your computer.
+
+### Fixed
+
+- After a pause, local dictation starts faster: OpenBot prepares the model when you start to speak.

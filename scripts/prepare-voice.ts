@@ -4,6 +4,7 @@ import { copyFileSync, createReadStream, existsSync, readFileSync, writeFileSync
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
+import { SMART_TURN_MODEL } from "../src/main/smart-turn-model";
 import {
   PARAKEET_MODEL_FILES,
   VOICE_RUNTIME_ADDON,
@@ -73,6 +74,7 @@ requireCommand("tar", ["--version"]);
 await prepareRuntime(runtimePackage);
 await writeSessionConfigs();
 await prepareSpeechDetector();
+await downloadVerified(join(runtimeRoot, SMART_TURN_MODEL.name), SMART_TURN_MODEL);
 if (!runtimeOnly) await prepareModel();
 logger.info(`Prepared voice assets in ${buildRoot}`);
 

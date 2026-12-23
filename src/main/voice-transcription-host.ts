@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { loadSmartTurn } from "./smart-turn-host";
 import type {
   VoiceSpeechCheckRequest,
   VoiceTranscriptionEngine,
@@ -42,7 +43,7 @@ const TOKEN_LIMIT_SHARE = 0.9;
 const REPEAT_LOOP_COMPRESSION_RATIO = 2.4;
 const REPEATED_LETTER_RUN = 10;
 const REPEATED_LETTER_SHARE = 0.6;
-const MAXIMUM_LEADING_SILENCE_SAMPLES = SAMPLE_RATE;
+const MAXIMUM_ADDED_SILENCE_SAMPLES = SAMPLE_RATE;
 const MAXIMUM_THREADS = 64;
 const SESSION_CONFIG_PATTERN = /^(?:[a-z0-9-]+\.cfg)?$/u;
 const SPEECH_WINDOW_SAMPLES = 512;
@@ -114,6 +115,8 @@ interface SpeechDetectorAddon {
   voiceActivityDetectorAcceptWaveform(detector: unknown, samples: Float32Array): void;
   voiceActivityDetectorIsEmpty(detector: unknown): boolean;
   voiceActivityDetectorFlush(detector: unknown): void;
+  voiceActivityDetectorReset(detector: unknown): void;
+  voiceActivityDetectorClear(detector: unknown): void;
 }
 
 interface LoadedAddon {
@@ -152,6 +155,7 @@ class HostFailure extends Error {
 let loading: { key: string; promise: Promise<LoadedRecognizer> } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let loadedAddon: LoadedAddon | null = null;
+let loadedDetector: { key: string; detector: unknown } | null = null;
 
 function isAddon(value: unknown): value is SherpaOnnxAddon {
   return (
@@ -185,7 +189,11 @@ function isSpeechDetectorAddon(value: unknown): value is SpeechDetectorAddon {
     "voiceActivityDetectorIsEmpty" in value &&
     typeof value.voiceActivityDetectorIsEmpty === "function" &&
     "voiceActivityDetectorFlush" in value &&
-    typeof value.voiceActivityDetectorFlush === "function"
+    typeof value.voiceActivityDetectorFlush === "function" &&
+    "voiceActivityDetectorReset" in value &&
+    typeof value.voiceActivityDetectorReset === "function" &&
+    "voiceActivityDetectorClear" in value &&
+    typeof value.voiceActivityDetectorClear === "function"
   );
 }
 
@@ -206,21 +214,34 @@ function loadAddon(path: string): LoadedAddon {
   return loadedAddon;
 }
 
-function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
-  if (!speechDetector || !existsSync(speechDetector)) return true;
-  try {
-    const addon = loadAddon(addonPath).speechDetector;
-    if (!addon) return true;
-    const detector = addon.createVoiceActivityDetector(
+function useDetector(addon: SpeechDetectorAddon, key: string, model: string): { detector: unknown } {
+  if (loadedDetector?.key === key) {
+    addon.voiceActivityDetectorReset(loadedDetector.detector);
+    addon.voiceActivityDetectorClear(loadedDetector.detector);
+    return loadedDetector;
+  }
+  loadedDetector = {
+    key,
+    detector: addon.createVoiceActivityDetector(
       {
-        sileroVad: { ...SPEECH_DETECTOR_CONFIG, model: speechDetector },
+        sileroVad: { ...SPEECH_DETECTOR_CONFIG, model },
         sampleRate: SAMPLE_RATE,
         numThreads: 1,
         provider: "cpu",
         debug: 0,
       },
       SPEECH_BUFFER_SECONDS,
-    );
+    ),
+  };
+  return loadedDetector;
+}
+
+function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
+  if (!speechDetector || !existsSync(speechDetector)) return true;
+  try {
+    const addon = loadAddon(addonPath).speechDetector;
+    if (!addon) return true;
+    const { detector } = useDetector(addon, `${addonPath}\n${speechDetector}`, speechDetector);
     for (let start = 0; start < samples.length; start += SPEECH_WINDOW_SAMPLES) {
       addon.voiceActivityDetectorAcceptWaveform(detector, samples.slice(start, start + SPEECH_WINDOW_SAMPLES));
       if (!addon.voiceActivityDetectorIsEmpty(detector)) return true;
@@ -401,16 +422,16 @@ function useLanguage(loaded: LoadedRecognizer, language: string): void {
   loaded.language = language;
 }
 
-function toSamples(pcm: Uint8Array, leadingSilence: number): Float32Array {
+function toSamples(pcm: Uint8Array, leadingSilence: number, trailingSilence: number): Float32Array {
   const aligned = pcm.byteOffset % 2 === 0 ? pcm : pcm.slice();
   const input = new Int16Array(aligned.buffer, aligned.byteOffset, aligned.byteLength >> 1);
-  const samples = new Float32Array(leadingSilence + input.length);
+  const samples = new Float32Array(leadingSilence + input.length + trailingSilence);
   for (let index = 0; index < input.length; index += 1) samples[leadingSilence + index] = (input[index] ?? 0) / 32_768;
   return samples;
 }
 
 async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
-  const recording = toSamples(request.pcm, request.leadingSilenceSamples);
+  const recording = toSamples(request.pcm, request.leadingSilenceSamples, request.trailingSilenceSamples);
   if (
     request.pcm.byteLength >= 2 &&
     SPEECH_GATED_ENGINES.includes(request.engine) &&
@@ -568,6 +589,10 @@ function decodedResult(result: unknown): Decoded {
   return { text: result.text.trim(), tokens };
 }
 
+function isAddedSilence(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAXIMUM_ADDED_SILENCE_SAMPLES;
+}
+
 function isRequest(value: unknown): value is VoiceTranscriptionRequest {
   return (
     isSpeechCheck(value) &&
@@ -579,10 +604,9 @@ function isRequest(value: unknown): value is VoiceTranscriptionRequest {
     "language" in value &&
     typeof value.language === "string" &&
     "leadingSilenceSamples" in value &&
-    typeof value.leadingSilenceSamples === "number" &&
-    Number.isInteger(value.leadingSilenceSamples) &&
-    value.leadingSilenceSamples >= 0 &&
-    value.leadingSilenceSamples <= MAXIMUM_LEADING_SILENCE_SAMPLES &&
+    isAddedSilence(value.leadingSilenceSamples) &&
+    "trailingSilenceSamples" in value &&
+    isAddedSilence(value.trailingSilenceSamples) &&
     "numThreads" in value &&
     typeof value.numThreads === "number" &&
     Number.isInteger(value.numThreads) &&
@@ -609,12 +633,38 @@ function isSpeechCheck(value: unknown): value is VoiceSpeechCheckRequest {
   );
 }
 
+let smartTurn: ReturnType<typeof loadSmartTurn> | null | undefined;
+process.once("exit", () => smartTurn?.dispose());
+
+function smartTurnAfterFirstLoad(directory: string) {
+  if (smartTurn !== undefined) return smartTurn;
+  try {
+    smartTurn = loadSmartTurn(directory);
+  } catch {
+    smartTurn = null;
+  }
+  return smartTurn;
+}
+
+function checkSpeech(request: VoiceSpeechCheckRequest): VoiceTranscriptionResponse {
+  const { id, addonPath, pcm } = request;
+  const samples = toSamples(pcm, 0, 0);
+  if (!request.smartTurn) return { id, speech: hasSpeech(addonPath, request.speechDetector, samples) };
+  try {
+    const probability = smartTurnAfterFirstLoad(dirname(addonPath))?.predict(samples);
+    if (probability !== undefined && probability >= 0 && probability <= 1) return { id, probability };
+    return { id, error: "inference-failed" };
+  } catch {
+    return { id, error: "inference-failed" };
+  } finally {
+    samples.fill(0);
+    pcm.fill(0);
+  }
+}
+
 function accept(value: unknown, respond: (response: VoiceTranscriptionResponse) => void): void {
   if (!isRequest(value)) {
-    if (isSpeechCheck(value) && !("engine" in value))
-      queue = queue.then(() =>
-        respond({ id: value.id, speech: hasSpeech(value.addonPath, value.speechDetector, toSamples(value.pcm, 0)) }),
-      );
+    if (isSpeechCheck(value) && !("engine" in value)) queue = queue.then(() => respond(checkSpeech(value)));
     return;
   }
   queue = queue.then(async () => {

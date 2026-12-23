@@ -492,6 +492,45 @@ export const messages = {
   "settings.tab.computerUse.title": "PC-besturing",
   "settings.tab.computerUse.description":
     "Laat agents in de OpenBot van deze computer de apps ervan zien en gebruiken. Agents op een andere server gebruiken de computer van die server.",
+  "settings.tab.glide.description": "Kies hoe Glide op deze computer start, antwoordt en plant.",
+  "settings.glide.permissions.title": "Toestemmingen",
+  "settings.glide.permissions.description":
+    "Glide gebruikt deze om het scherm te zien, de apps te gebruiken en je te horen.",
+  "settings.glide.microphone.title": "Microfoon",
+  "settings.glide.microphone.description": "Laat Glide je gesproken verzoeken horen.",
+  "settings.glide.start.title": "Als Glide opent",
+  "settings.glide.talkKey.title": "Praattoets",
+  "settings.glide.talkKey.description":
+    "Houd in de modus ‘Druk om te praten’ de toets ingedrukt als Glide de focus heeft. Laat de toets los om je verzoek te versturen.",
+  "settings.glide.start.input.title": "Invoermodus",
+  "settings.glide.start.input.description":
+    "In de typemodus blijft de microfoon uit. Houd in de modus ‘Druk om te praten’ op Mac en Windows de Glide-sneltoets in een willekeurige app ingedrukt om te praten.",
+  "settings.glide.start.screen.title": "Scherm delen",
+  "settings.glide.start.screen.description":
+    "Glide ziet en gebruikt het scherm zodra het opent. Het vraagt niet elke keer.",
+  "settings.glide.reply.title": "Antwoorden op het scherm",
+  "settings.glide.replySize.title": "Tekstgrootte",
+  "settings.glide.replySize.description": "Glide gebruikt deze grootte als het model er geen kiest.",
+  "settings.glide.replySize.small": "Klein",
+  "settings.glide.replySize.medium": "Normaal",
+  "settings.glide.replySize.large": "Groot",
+  "settings.glide.replySize.huge": "Heel groot",
+  "settings.glide.replyColor.title": "Tekstkleur",
+  "settings.glide.replyColor.description": "Glide gebruikt deze kleur als het model er geen kiest.",
+  "settings.glide.replyColor.automatic": "Automatisch",
+  "settings.glide.replyColor.white": "Wit",
+  "settings.glide.replyColor.yellow": "Geel",
+  "settings.glide.replyColor.blue": "Blauw",
+  "settings.glide.replyColor.green": "Groen",
+  "settings.glide.replyColor.orange": "Oranje",
+  "settings.glide.replyColor.pink": "Roze",
+  "settings.glide.choice.title": "Modelinstellingen",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide gebruikt een model op de actieve server. Je hebt geen chatagent nodig.",
+  "settings.glide.model.automatic": "Automatisch",
+  "settings.glide.fastMode.title": "Snelle modus",
+  "settings.glide.fastMode.description":
+    "Het model antwoordt eerder en gebruikt meer van het gebruik van je abonnement.",
   "settings.tab.profile.title": "Profiel",
   "settings.tab.profile.description": "Beheer hoe je in OpenBot verschijnt.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -908,6 +947,9 @@ export const messages = {
   "settings.voice.language.parakeetUnifiedEnglishOnly":
     "Parakeet Unified herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.automatic": "Automatisch",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot herkent op deze computer wanneer je klaar bent met praten. Het kan je woorden versturen voordat de pauze hieronder voorbij is.",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":
     "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. Codex en Gemini live spraak vinden het einde zelf.",

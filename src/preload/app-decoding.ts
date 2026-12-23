@@ -762,6 +762,16 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
+}
+
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
   const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
@@ -787,6 +797,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
   };
 }

@@ -149,6 +149,7 @@ async function transcribe(raw: unknown) {
     speechDetector: join(runtime, "silero_vad_v5.onnx"),
     sessionConfig: "no-arena.cfg",
     leadingSilenceSamples: 0,
+    trailingSilenceSamples: 0,
     language: "",
     numThreads: 2,
     pcm: new Uint8Array(raw),

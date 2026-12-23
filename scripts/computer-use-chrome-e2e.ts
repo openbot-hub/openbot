@@ -79,11 +79,16 @@ async function checkProfile(directory: string, pid: number) {
     assert(isDynamicRecord(bound) && isValueArray(bound.tabs));
     const tab = bound.tabs.filter(isDynamicRecord).find((row) => row.title === TITLE);
     assert(tab && typeof tab.tab_id === "string" && typeof bound.target_id === "string");
-    const target = { target_id: bound.target_id, tab_id: tab.tab_id, snapshot_format: "semantic_v2" };
-    const page = await call(client, "get_browser_state", target);
+    const readPage = {
+      target_id: bound.target_id,
+      tab_id: tab.tab_id,
+      method: "Runtime.evaluate",
+      params: { expression: "document.body.innerText", returnByValue: true },
+    };
+    const page = await call(client, "browser_cdp", readPage);
     assert(JSON.stringify(page).includes(MEMBER));
     assert.equal((await Effect.runPromise(driver.setBrowserProfileAccess(false))).browserProfileAccess, false);
-    const stale = await call(client, "get_browser_state", target);
+    const stale = await call(client, "browser_cdp", readPage);
     assert(isDynamicRecord(stale) && stale.status === "refused");
     await checkDenied(client, args);
     await Effect.runPromise(driver.stop());

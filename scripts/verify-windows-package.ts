@@ -36,6 +36,7 @@ const voiceRuntimeFiles = [
   "onnxruntime_providers_shared.dll",
   "no-arena.cfg",
   "silero_vad_v5.onnx",
+  "smart-turn-v3.2-int8.onnx",
 ];
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
@@ -44,6 +45,9 @@ const processLauncherHostPath = resolve(resourcesPath, "app.asar.unpacked/out/ma
 await Promise.all([
   access(executablePath),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/package.json")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/index.cjs")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/src/koffi/index.cjs")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@koromix/koffi-win32-x64/package.json")),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/dist/index.js")),
   ...["conpty.node", "conpty_console_list.node"].map((name) =>
     access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@lydell/node-pty-win32-x64", name)),
@@ -58,6 +62,7 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Electron-LICENSE")),
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Smart-Turn-v3.2-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-TDT-0.6B-v3-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-Unified-EN-0.6B-LICENSE")),

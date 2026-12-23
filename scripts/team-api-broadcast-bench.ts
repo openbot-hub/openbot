@@ -328,6 +328,8 @@ const fakeAgents: TeamApiAgents = {
   listConversationReads: unused("listConversationReads"),
   generateProfile: unused("generateProfile"),
   askSideQuestion: unused("askSideQuestion"),
+  prepareScreenAssistant: unused("prepareScreenAssistant"),
+  screenAssistantStep: unused("screenAssistantStep"),
   saveSkillSuggestion: unused("saveSkillSuggestion"),
   withdrawFeedback: unused("withdrawFeedback"),
   saveProfile: unused("saveProfile"),

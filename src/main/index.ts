@@ -27,6 +27,7 @@ import {
   clipboard,
   crashReporter,
   dialog,
+  Menu,
   type NativeImage,
   Notification,
   nativeImage,
@@ -179,6 +180,7 @@ import {
 } from "./main-window";
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openMessageLink } from "./message-link-relay";
+import { microphoneAccess } from "./microphone-access";
 import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { forwardOwnerTransferReloads } from "./owner-transfer-reloads";
@@ -1033,6 +1035,7 @@ function registerIpcHandlers({
       screenAsk,
       mainRendererIds: () => agentDock.mainRendererIds,
       dockRendererIds: () => agentDock.dockRendererIds,
+      microphone: microphoneAccess((url) => shell.openExternal(url)),
     }),
     ...agentDockIpcHandlers({
       agentDock,
@@ -2062,12 +2065,15 @@ if (!hasSingleInstanceLock) {
       void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
         logger.warn("Unable to ask for notification permission:", toLogValue(error)),
       );
-      const askScreen = built.screenAsk.available
-        ? () => {
-            if (built.screenAsk.hasWorkspace) built.screenAsk.open();
-            else reopenMainWindow();
-          }
-        : null;
+      const canAskScreen = (mode: "area" | "quick") =>
+        mode === "quick" ? built.screenAsk.hasWorkspace : built.screenAsk.hasAgent;
+      const openScreen = (mode: "area" | "quick") => {
+        if (!canAskScreen(mode)) reopenMainWindow();
+        else if (mode === "quick") built.screenAsk.openMode();
+        else built.screenAsk.open();
+      };
+      const askScreen = built.screenAsk.available ? () => openScreen("area") : null;
+      const screenMode = built.screenAsk.available ? () => openScreen("quick") : null;
       configureApplicationMenu(
         service,
         updater,
@@ -2078,6 +2084,7 @@ if (!hasSingleInstanceLock) {
         quitGuard,
         quitFor,
         askScreen,
+        screenMode,
       );
       backgroundTray = createBackgroundTray({
         icon: appIconColorImage ?? nativeImage.createFromPath(appIconPath),
@@ -2086,8 +2093,9 @@ if (!hasSingleInstanceLock) {
             ? {
                 icon: loadMenuBarIcon(),
                 version: app.isPackaged ? app.getVersion() : developmentVersion,
-                canAskScreen: () => built.screenAsk.hasWorkspace,
+                canAskScreen,
                 screenShortcut: () => built.screenAsk.accelerator,
+                modeShortcut: () => built.screenAsk.modeAccelerator,
                 toggle: () => {
                   const window = windowHolder.current;
                   if (app.isActive() && window && !window.isDestroyed() && window.isVisible() && !window.isMinimized())
@@ -2104,6 +2112,8 @@ if (!hasSingleInstanceLock) {
         translate: language.translate,
         open: () => reopenMainWindow(),
         askScreen,
+        screenMode,
+        canUseScreenMode: () => built.screenAsk.modeAvailable,
         quit: () => quitFor("tray"),
         stopRemoteControl: () => {
           void runCauseEffect(host.stopRemoteControl()).catch((error) =>
@@ -2123,8 +2133,12 @@ if (!hasSingleInstanceLock) {
         if (!localServerChild) hideMacDockWithoutWindow(appBehavior.hidesDockWithoutWindow);
       };
       syncBackground();
-      const unsubscribeScreenShortcut =
-        process.platform === "darwin" ? built.screenAsk.onShortcutChange(tray.relabel) : null;
+      const syncScreenMenu = () => {
+        const item = Menu.getApplicationMenu()?.getMenuItemById("screen-mode");
+        if (item) item.visible = built.screenAsk.modeAvailable;
+        tray.relabel();
+      };
+      const unsubscribeScreenShortcut = built.screenAsk.onShortcutChange(syncScreenMenu);
       const unsubscribeBackgroundTray = appBehavior.subscribe(syncBackground);
       const showRemoteControl = (memberNames: string[]) => tray.setRemoteControl(memberNames);
       const announceRemoteControl = (memberName: string) => notifyRemoteControlStarted(language.translate, memberName);
@@ -2159,8 +2173,9 @@ if (!hasSingleInstanceLock) {
           quitGuard,
           quitFor,
           askScreen,
+          screenMode,
         );
-        tray.relabel();
+        syncScreenMenu();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);
         }
@@ -2219,8 +2234,10 @@ if (!hasSingleInstanceLock) {
           logger.error("Unable to place the agent dock:", toLogValue(error)),
         );
       const interruptSelection = () => built.screenAsk.interrupt();
-      screen.on("display-removed", interruptSelection);
-      screen.on("display-metrics-changed", interruptSelection);
+      screen.on("display-removed", (_event, display) => built.screenAsk.displayChanged(display.id, ["bounds"]));
+      screen.on("display-metrics-changed", (_event, display, changed) =>
+        built.screenAsk.displayChanged(display.id, changed),
+      );
       powerMonitor.on("lock-screen", () => built.selectionSpeech.suspend("lock"));
       powerMonitor.on("suspend", () => built.selectionSpeech.suspend("sleep"));
       powerMonitor.on("unlock-screen", () => built.selectionSpeech.resume("lock"));

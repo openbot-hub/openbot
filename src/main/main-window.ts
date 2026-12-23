@@ -4,6 +4,7 @@ import {
   type AppVariant,
   type CentralAuthState,
   type ChatWindowTarget,
+  type ComputerUseCursorPoint,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
   type EmailWindowTarget,
@@ -27,7 +28,6 @@ import {
   type Input,
   Menu,
   type MenuItemConstructorOptions,
-  type Point,
   type Rectangle,
   type RenderProcessGoneDetails,
   screen,
@@ -1229,8 +1229,14 @@ export function computerUseCoveringWindowIds(): Set<number> {
   return ids;
 }
 
-export function computerUseDesktopPoint<P extends Point>(point: P): P {
-  return process.platform === "win32" ? { ...point, ...screen.screenToDipPoint(point) } : point;
+export function computerUseDesktopPoint(point: ComputerUseCursorPoint): ComputerUseCursorPoint {
+  if (process.platform !== "win32") return point;
+  const { dragFrom } = point;
+  return {
+    ...point,
+    ...screen.screenToDipPoint(point),
+    ...(dragFrom ? { dragFrom: { ...dragFrom, ...screen.screenToDipPoint(dragFrom) } } : {}),
+  };
 }
 
 export function sendComputerUseHighlightPlacement(
@@ -1307,6 +1313,12 @@ export async function bringBackMainWindow(window: BrowserWindow): Promise<void> 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
   url.searchParams.set("surface", "selection-speech");
+  return window.loadURL(url.toString());
+}
+
+export function loadScreenInkRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
+  url.searchParams.set("surface", "screen-ink");
   return window.loadURL(url.toString());
 }
 
@@ -1409,6 +1421,7 @@ export function configureApplicationMenu(
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
   askScreen: (() => void) | null,
+  screenMode: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1466,6 +1479,9 @@ export function configureApplicationMenu(
       {
         role: "viewMenu",
         submenu: [
+          ...(screenMode
+            ? [{ id: "screen-mode", label: translate("agent.screenAsk.live.title"), click: screenMode }]
+            : []),
           ...(askScreen
             ? [{ label: translate("agent.screenAsk.title"), click: askScreen }, { type: "separator" as const }]
             : []),

@@ -566,7 +566,7 @@ export const removeLegacyWhisperCache = Effect.fn("VoiceModel.removeLegacyWhispe
 const hasSha256 = Effect.fn("VoiceModel.validate")(function* (path: string, expectedSha256: string) {
   const hash = createHash("sha256");
   yield* Effect.acquireUseRelease(
-    Effect.sync(() => createReadStream(path)),
+    Effect.sync(() => createReadStream(path, { highWaterMark: 1024 * 1024 })),
     (stream) =>
       Stream.fromAsyncIterable(stream, (cause) => new VoiceOperationError({ cause })).pipe(
         Stream.runForEach((chunk) =>

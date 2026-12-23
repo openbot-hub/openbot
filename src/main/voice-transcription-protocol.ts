@@ -13,6 +13,7 @@ export interface VoiceTranscriptionRequest {
   engine: VoiceTranscriptionEngine;
   language: string;
   leadingSilenceSamples: number;
+  trailingSilenceSamples: number;
   numThreads: number;
   sessionConfig: string;
   speechDetector: string;
@@ -20,6 +21,7 @@ export interface VoiceTranscriptionRequest {
 }
 
 export interface VoiceSpeechCheckRequest {
+  smartTurn?: boolean;
   id: number;
   addonPath: string;
   speechDetector: string;
@@ -37,6 +39,7 @@ export type VoiceTranscriptionFailure =
 export type VoiceTranscriptionResponse =
   | { id: number; text: string }
   | { id: number; speech: boolean }
+  | { id: number; probability: number }
   | { id: number; error: VoiceTranscriptionFailure; detail?: string };
 
 export interface VoiceTranscriptionHostProcess {

@@ -495,6 +495,45 @@ export const messages = {
   "settings.tab.computerUse.title": "PC-Steuerung",
   "settings.tab.computerUse.description":
     "Agenten im OpenBot dieses Computers dürfen seine Apps sehen und bedienen. Agenten auf einem anderen Server nutzen dessen Computer.",
+  "settings.tab.glide.description": "Legen Sie fest, wie Glide auf diesem Computer startet, antwortet und plant.",
+  "settings.glide.permissions.title": "Berechtigungen",
+  "settings.glide.permissions.description":
+    "Glide braucht diese, um den Bildschirm zu sehen, die Apps zu bedienen und Sie zu hören.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Glide kann Ihre gesprochenen Anfragen hören.",
+  "settings.glide.start.title": "Wenn Glide öffnet",
+  "settings.glide.talkKey.title": "Taste für Push-to-Talk",
+  "settings.glide.talkKey.description":
+    "Halte im Modus „Push-to-Talk“ die Taste gedrückt, wenn Glide den Fokus hat. Lass sie los, um die Anfrage zu senden.",
+  "settings.glide.start.input.title": "Eingabemodus",
+  "settings.glide.start.input.description":
+    "Beim Tippen bleibt das Mikrofon aus. Im Modus „Push-to-Talk“ hältst du auf Mac und Windows in jeder App das Glide-Tastenkürzel gedrückt, um zu sprechen.",
+  "settings.glide.start.screen.title": "Bildschirm teilen",
+  "settings.glide.start.screen.description":
+    "Glide sieht und bedient den Bildschirm, sobald es geöffnet wird. Es fragt nicht jedes Mal.",
+  "settings.glide.reply.title": "Antworten auf dem Bildschirm",
+  "settings.glide.replySize.title": "Textgröße",
+  "settings.glide.replySize.description": "Glide nutzt diese Größe, wenn das Modell keine wählt.",
+  "settings.glide.replySize.small": "Klein",
+  "settings.glide.replySize.medium": "Mittel",
+  "settings.glide.replySize.large": "Groß",
+  "settings.glide.replySize.huge": "Sehr groß",
+  "settings.glide.replyColor.title": "Textfarbe",
+  "settings.glide.replyColor.description": "Glide nutzt diese Farbe, wenn das Modell keine wählt.",
+  "settings.glide.replyColor.automatic": "Automatisch",
+  "settings.glide.replyColor.white": "Weiß",
+  "settings.glide.replyColor.yellow": "Gelb",
+  "settings.glide.replyColor.blue": "Blau",
+  "settings.glide.replyColor.green": "Grün",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rosa",
+  "settings.glide.choice.title": "Modelleinstellungen",
+  "settings.glide.model.title": "Modell",
+  "settings.glide.model.description":
+    "Glide verwendet ein Modell auf dem aktiven Server. Du brauchst keinen Chat-Agenten.",
+  "settings.glide.model.automatic": "Automatisch",
+  "settings.glide.fastMode.title": "Schnellmodus",
+  "settings.glide.fastMode.description": "Das Modell antwortet früher und verbraucht mehr Nutzung deines Plans.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Verwalte, wie du in OpenBot angezeigt wirst.",
   "settings.tab.mobileConnect.title": "Mobilverbindung",
@@ -929,6 +968,9 @@ export const messages = {
   "settings.voice.language.parakeetUnifiedEnglishOnly":
     "Parakeet Unified erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.language.automatic": "Automatisch",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot erkennt auf diesem Computer, wann du fertig bist. Es kann deine Worte vor dem Ende der unten festgelegten Pause senden.",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
     "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex- und Gemini-Live-Sprache erkennen das Ende selbst.",

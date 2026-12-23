@@ -9,6 +9,7 @@ import { useAmbientMotion } from "../../ambient-motion";
 import {
   AVATAR_EXPRESSIONS,
   type AvatarMotion,
+  type AvatarStyle,
   avatarStyleForSeed,
   bloubAvatarProfile,
   type SupportedAvatarSilhouetteId,
@@ -126,6 +127,7 @@ interface AgentAvatarProps {
   color?: AvatarColor | null | undefined;
   url?: string | null | undefined;
   motion?: AvatarMotion;
+  avatarStyle?: AvatarStyle;
   mood?: AvatarMood;
   animationOffset?: number;
   shape?: SupportedAvatarSilhouetteId;
@@ -172,6 +174,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
           hue={hue()}
           color={color()}
           motion={motion()}
+          avatarStyle={props.avatarStyle}
           mood={mood()}
           animationOffset={props.animationOffset}
           shape={props.shape}
@@ -210,6 +213,7 @@ function GeneratedAvatar(props: {
   hue: AvatarHue | null;
   color: AvatarColor | null;
   motion: AvatarMotion;
+  avatarStyle: AvatarStyle | undefined;
   mood: AvatarMood;
   animationOffset?: number | undefined;
   shape?: SupportedAvatarSilhouetteId | undefined;
@@ -267,7 +271,7 @@ function GeneratedAvatar(props: {
     },
     { equals: sameAppearance },
   );
-  const flat = createMemo(() => avatarStyleForSeed(props.seed) === "flat");
+  const flat = createMemo(() => (props.avatarStyle ?? avatarStyleForSeed(props.seed)) === "flat");
   const flatAppearance = createMemo(
     () => {
       const presentation = avatarMoodPresentation(props.mood);

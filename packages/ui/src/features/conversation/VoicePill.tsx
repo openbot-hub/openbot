@@ -50,7 +50,7 @@ interface TalkInput {
   onTalkEnd(): void;
 }
 
-function TalkModePicker(props: TalkModeControl) {
+export function TalkModePicker(props: TalkModeControl) {
   const { t } = useText();
   function select(value: string) {
     const option = TALK_OPTIONS.find((entry) => entry.value === value);
@@ -74,6 +74,71 @@ function TalkModePicker(props: TalkModeControl) {
 function typingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target.matches("input, textarea, select");
+}
+
+export function bindTalkKey(
+  props: Pick<TalkInput, "talkKey" | "onTalkStart" | "onTalkEnd"> & { onTalkCancel(): void; onTalkBlur?(): void },
+  enabled: () => boolean,
+  pad: () => HTMLElement | undefined | null,
+) {
+  let holding: TalkKeyBinding["key"] | undefined;
+  const keyTalks = (event: KeyboardEvent) => {
+    if (!enabled()) return false;
+    const key = props.talkKey.key;
+    if (!completesTalkKey(event, key)) return false;
+    const target = event.target;
+    if (talkKeyTypes(key) && typingTarget(target)) return false;
+    if (!talkKeyPresses(key) || !(target instanceof Element)) return true;
+    return !target.closest("button, a") || pad()?.contains(target) === true;
+  };
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (holding) {
+        if (isTalkKeyPart(event.code, holding)) {
+          if (holding.code !== null) event.preventDefault();
+          return;
+        }
+        holding = undefined;
+        props.onTalkCancel();
+        return;
+      }
+      if (event.repeat || !keyTalks(event)) return;
+      holding = props.talkKey.key;
+      if (holding.code !== null) event.preventDefault();
+      props.onTalkStart();
+    },
+    options,
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (!holding || !isTalkKeyPart(event.code, holding)) return;
+      if (holding.code !== null) event.preventDefault();
+      holding = undefined;
+      props.onTalkEnd();
+    },
+    options,
+  );
+  const release = () => {
+    if (!holding) return (props.onTalkBlur ?? props.onTalkEnd)();
+    holding = undefined;
+    props.onTalkCancel();
+  };
+  window.addEventListener("blur", release, options);
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "hidden") release();
+    },
+    options,
+  );
+  return () => {
+    listeners.abort();
+    release();
+  };
 }
 
 const PHASE_LABELS: Record<VoicePhase, AppTextKey> = {
@@ -253,65 +318,15 @@ export function VoicePill(props: VoicePillProps) {
     observer.observe(face);
     observer.observe(padFace);
     observer.observe(dock);
-    let holding = false;
-    const keyTalks = (event: KeyboardEvent) => {
-      if (!visible() || openMic()) return false;
-      const key = props.talkKey.key;
-      if (!completesTalkKey(event, key)) return false;
-      const target = event.target;
-      if (talkKeyTypes(key) && typingTarget(target)) return false;
-      if (!talkKeyPresses(key) || !(target instanceof Element)) return true;
-      return !target.closest("button, a") || talkPad?.contains(target) === true;
-    };
-    const listeners = new AbortController();
-    const options = { signal: listeners.signal };
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (holding) {
-          if (isTalkKeyPart(event.code, props.talkKey.key)) {
-            if (props.talkKey.key.code !== null) event.preventDefault();
-            return;
-          }
-          holding = false;
-          props.onTalkCancel();
-          return;
-        }
-        if (event.repeat || !keyTalks(event)) return;
-        if (props.talkKey.key.code !== null) event.preventDefault();
-        holding = true;
-        props.onTalkStart();
-      },
-      options,
-    );
-    window.addEventListener(
-      "keyup",
-      (event) => {
-        if (!holding || !isTalkKeyPart(event.code, props.talkKey.key)) return;
-        if (props.talkKey.key.code !== null) event.preventDefault();
-        holding = false;
-        props.onTalkEnd();
-      },
-      options,
-    );
-    const release = () => {
-      if (!holding) return props.onTalkEnd();
-      holding = false;
-      props.onTalkCancel();
-    };
-    window.addEventListener("blur", release, options);
-    document.addEventListener(
-      "visibilitychange",
-      () => {
-        if (document.visibilityState === "hidden") release();
-      },
-      options,
+    const unbind = bindTalkKey(
+      props,
+      () => visible() && !openMic(),
+      () => talkPad,
     );
     return () => {
       observer.disconnect();
       motion.stop();
-      listeners.abort();
-      release();
+      unbind();
     };
   });
 

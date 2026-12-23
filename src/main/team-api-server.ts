@@ -453,6 +453,10 @@ import {
   routineThreadTurnForPeer,
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  GLIDE_CAPABILITY,
+  type ScreenAssistantPreviewEvent,
+} from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
@@ -780,6 +784,7 @@ import { routeRoutineResults } from "./team-api/route-routine-results";
 import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
+import { routeScreenAssistant, ScreenAssistantSteps } from "./team-api/route-screen-assistant";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeServerRecap } from "./team-api/route-server-recap";
 import { routeSharedTables } from "./team-api/route-shared-tables";
@@ -1000,6 +1005,7 @@ export class TeamApiServer {
   #stopGeminiLiveListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   #stopClientComputerListener: (() => void) | null = null;
+  readonly #screenAssistantSteps = new ScreenAssistantSteps();
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   readonly #geminiLiveSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
@@ -1479,7 +1485,7 @@ export class TeamApiServer {
     memberId: string,
     sessionId: string,
     capability: string,
-    event: ClientBrowserCommandEvent | ClientComputerEvent,
+    event: ClientBrowserCommandEvent | ClientComputerEvent | ScreenAssistantPreviewEvent,
   ): boolean {
     const payload = JSON.stringify(event);
     let sent = false;
@@ -2146,6 +2152,12 @@ export class TeamApiServer {
         return;
       if ((await routeConversationFiles(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeThreadMessageSearch(context, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeScreenAssistant(context, this.#options.agents, hidden, this.#screenAssistantSteps, (event) =>
+          this.#sendClientSessionEvent(context.member.id, context.sessionId, GLIDE_CAPABILITY, event),
+        )) === "handled"
+      )
+        return;
       if ((await routeSideQuestion(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeSkillSuggestionSave(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeFeedbackWithdraw(context, this.#options.agents, hidden)) === "handled") return;
@@ -3370,6 +3382,7 @@ export class TeamApiServer {
         const signedIn = this.#options.store.authenticate(connection.token) !== null;
         const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
         if (signedIn || dropped) this.#clientReconnects.set(sessionId, connection.token);
+        if (!signedIn) this.#screenAssistantSteps.endSession(sessionId);
         for (const hub of this.#clientHubs()) {
           if (signedIn || (dropped && hub === this.#options.clientBrowser)) hub.connectionLost(sessionId);
           else hub.sessionEnded(sessionId);

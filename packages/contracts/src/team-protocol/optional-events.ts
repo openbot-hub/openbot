@@ -58,6 +58,7 @@ import {
   routineThreadTurnEvent,
   routineThreadTurnToCurrent,
 } from "./routine-thread-turn-v1";
+import { type ScreenAssistantPreviewEvent, screenAssistantPreviewEvent } from "./screen-assistant-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -116,6 +117,7 @@ export type OptionalTeamEvent =
   | UserAnswerTurnCompletedEvent
   | (RoutineThreadTurnCompletedEvent & { routineReport?: RoutineReportTarget })
   | RoutineFlowsEvent
+  | ScreenAssistantPreviewEvent
   | UsageCreditsEvent
   | VaultEvent
   | NearWalletEvent
@@ -182,6 +184,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     agentThreadRequestsEvent(value) ??
     routineThreadTurnEvent(value) ??
     routineFlowsEvent(value) ??
+    screenAssistantPreviewEvent(value) ??
     usageCreditsEvent(value) ??
     vaultEvent(value) ??
     nearWalletEvent(value) ??

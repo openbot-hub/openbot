@@ -114,6 +114,7 @@ export * from "./ipc-routine-flows";
 export * from "./ipc-routine-results";
 export * from "./ipc-routines";
 export * from "./ipc-screen-ask";
+export * from "./ipc-screen-assistant";
 export * from "./ipc-selection-speech";
 export * from "./ipc-server-audit";
 export * from "./ipc-server-recap";

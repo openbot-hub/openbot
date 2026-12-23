@@ -122,7 +122,7 @@ function overlap(
   return width > 0 && height > 0 ? [{ x, y, width, height }] : [];
 }
 
-function CursorPlayground() {
+function CursorPlayground(props: { rapid?: boolean }) {
   const [frame, setFrame] = createSignal({ x: 120, y: 120 });
   const [size, setSize] = createSignal({ width: 0, height: 0 });
   const [point, setPoint] = createSignal({ x: 220, y: 260 });
@@ -206,6 +206,7 @@ function CursorPlayground() {
         y={point().y}
         anchor={frame()}
         pressedAt={pressedAt()}
+        rapid={props.rapid}
         covered={covered()}
         hidden={hidden()}
         name="Scout"
@@ -217,6 +218,10 @@ function CursorPlayground() {
 
 export const AgentCursorMotion: Story = {
   render: () => <CursorPlayground />,
+};
+
+export const RapidClicks: Story = {
+  render: () => <CursorPlayground rapid />,
 };
 
 export const AgentCursorOnDark: Story = {

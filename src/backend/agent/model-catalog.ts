@@ -57,6 +57,7 @@ export interface ModelCatalogOptions {
 export class ModelCatalog {
   readonly #options: ModelCatalogOptions;
   #models = withPublicIds(structuredClone(FALLBACK_MODELS));
+  readonly #answered = new Set<AgentProvider>();
   readonly #sources = new Map<AgentProvider, ProviderModelSource>();
   readonly #startSettings = new WeakMap<AgentClient, string>();
 
@@ -70,6 +71,10 @@ export class ModelCatalog {
 
   lists(provider: AgentProvider, id: string): boolean {
     return this.#models.some((model) => model.provider === provider && model.id === id);
+  }
+
+  answered(provider: AgentProvider): boolean {
+    return this.#answered.has(provider);
   }
 
   source(provider: AgentProvider): ProviderModelSource | undefined {
@@ -260,6 +265,7 @@ export class ModelCatalog {
       { concurrency: "unbounded" },
     );
     this.#models = withPublicIds(discovered.flatMap((entry) => entry.models));
+    for (const { provider, fresh } of discovered) if (fresh) this.#answered.add(provider);
     return {
       fresh: new Set(discovered.filter((entry) => entry.fresh).map((entry) => entry.provider)),
       timedOut: timeouts,
@@ -306,5 +312,6 @@ export class ModelCatalog {
         id === provider ? models : current.filter((model) => model.provider === id),
       ),
     );
+    this.#answered.add(provider);
   }
 }
