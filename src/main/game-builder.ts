@@ -231,11 +231,13 @@ export class GameBuilder implements GameBuildHost {
   readonly build = Effect.fn("GameBuilder.build")(function* (this: GameBuilder, project: GameProject) {
     if (!existsSync(join(project.workspace, GODOT_PROJECT_FILE)))
       return yield* this.#keepProblem(project, this.#buildThreeGame(project));
-    return yield* this.#lock.withPermit(
-      Effect.acquireUseRelease(
-        Effect.sync(() => this.#engine.setBuilding(project.id, true)),
-        () => this.#keepProblem(project, this.#buildPage(project)),
-        () => Effect.sync(() => this.#engine.setBuilding(project.id, false)),
+    return yield* this.#engine.use(
+      this.#lock.withPermit(
+        Effect.acquireUseRelease(
+          Effect.sync(() => this.#engine.setBuilding(project.id, true)),
+          () => this.#keepProblem(project, this.#buildPage(project)),
+          () => Effect.sync(() => this.#engine.setBuilding(project.id, false)),
+        ),
       ),
     );
   }).bind(this);
@@ -252,9 +254,11 @@ export class GameBuilder implements GameBuildHost {
     if (!hasStudioGame(files)) return { result: { kind: "empty" } };
     const name = fileName(title);
     const save = files.includes(GODOT_PROJECT_FILE)
-      ? Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
-          Effect.mapError(engineFailure),
-          Effect.flatMap(([template]) => this.#lock.withPermit(this.#exportApp(project, template, name, folder))),
+      ? this.#engine.use(
+          Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
+            Effect.mapError(engineFailure),
+            Effect.flatMap(([template]) => this.#lock.withPermit(this.#exportApp(project, template, name, folder))),
+          ),
         )
       : Effect.tryPromise({
           try: async () => {

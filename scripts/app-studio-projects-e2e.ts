@@ -1327,11 +1327,11 @@ async function warmStorybook() {
 }
 try {
   await warmStorybook();
-  const results = await Promise.allSettled(
-    [...stories, "problems" as const, "files" as const, "share" as const]
-      .filter((part) => !only || part === only)
-      .map(check),
+  const parts = [...stories, "problems" as const, "files" as const, "share" as const].filter(
+    (part) => !only || part === only,
   );
+  assert.ok(parts.length, `Unknown part: ${only}`);
+  const results = await Promise.allSettled(parts.map(check));
   const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
   if (failures.length) throw new AggregateError(failures, "App Studio failed.");
   report.passed = true;

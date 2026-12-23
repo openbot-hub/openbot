@@ -162,8 +162,9 @@ export class HostedSiteService {
       const uploadExpiresAt = now + HOSTED_SITE_LIMITS.uploadLifetimeMs;
       const totalBytes = request.files.reduce((sum, file) => sum + file.size, 0);
       if (request.siteId) {
-        const site = yield* this.requireOwnedSiteEffect(userId, request.siteId);
+        const site = yield* this.requireOwnedSiteEffect(userId, request.siteId, true);
         yield* siteDecode(() => requireSiteInBucket(site, serverId));
+        if (site.status !== "active") return yield* inactiveSiteError(site.status);
         if (!site.expires_at || site.expires_at <= now) return yield* inactiveSiteError("expired");
         const needed = uploads - HOSTED_SITE_LIMITS.concurrentUploads + 1;
         if (needed > 0 && (yield* this.abandonSupersededUploadsEffect(userId, site.id, now, needed)) < needed) {

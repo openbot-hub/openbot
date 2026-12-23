@@ -51,7 +51,6 @@ export function createTabRow(options: {
     const start = list.scrollLeft;
     const end = start + list.clientWidth;
     const width = list.scrollWidth;
-    const left = getComputedStyle(list).direction === "rtl" ? list.clientWidth - width : 0;
     const hidden = options
       .tabs(list)
       .filter((element) => element.offsetLeft < start - 1 || element.offsetLeft + element.offsetWidth > end + 1)
@@ -59,8 +58,8 @@ export function createTabRow(options: {
     setRow((state) => {
       if (state.hidden.length !== hidden.length || hidden.some((key, i) => key !== state.hidden[i]))
         state.hidden = hidden;
-      state.fadeStart = start > left + 1;
-      state.fadeEnd = end < left + width - 1;
+      state.fadeStart = start > 1;
+      state.fadeEnd = end < width - 1;
     });
     options.measured?.();
   };
@@ -113,7 +112,7 @@ export function createTabRow(options: {
       if (event.ctrlKey) return;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || list.scrollWidth <= list.clientWidth) return;
       event.preventDefault();
-      list.scrollLeft += getComputedStyle(list).direction === "rtl" ? -event.deltaY : event.deltaY;
+      list.scrollLeft += event.deltaY;
     };
     const sizes = new ResizeObserver(measure);
     sizes.observe(list);

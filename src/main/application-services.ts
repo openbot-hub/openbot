@@ -1731,6 +1731,8 @@ export async function createApplicationServices({
             DASHBOARD_FILE,
             DASHBOARD_PAGES_FILE,
             DASHBOARD_PAGE_PUBLISH_FOLDER,
+            SHARED_GAMES_FILE,
+            SHARED_GAME_FOLDER,
             CUSTOM_WIDGETS_FILE,
             CUSTOM_WIDGET_PICTURES_FOLDER,
             WORKFLOW_FOLDERS_FILE,

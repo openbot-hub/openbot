@@ -76,6 +76,7 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   readonly #progress = new Map<GameEnginePart, { done: number; total: number }>();
   readonly #building = new Set<string>();
   readonly #problems = new Map<string, GameProblem>();
+  #uses = 0;
   #cleaned = false;
   #shown: number | null = null;
 
@@ -138,8 +139,23 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   }).bind(this);
 
   #busy(): boolean {
-    return this.#running.size > 0 || this.#building.size > 0;
+    return this.#running.size > 0 || this.#building.size > 0 || this.#uses > 0;
   }
+
+  readonly use = <A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        this.#uses += 1;
+      }),
+      () =>
+        Effect.flatMap(Effect.forkIn(work, this.#scope), (fiber) =>
+          Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber))),
+        ),
+      () =>
+        Effect.sync(() => {
+          this.#uses -= 1;
+        }),
+    );
 
   readonly size = Effect.fn("GameEngine.size")(function* (this: GameEngine) {
     if (this.#busy()) return 0;

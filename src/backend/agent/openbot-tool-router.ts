@@ -426,6 +426,9 @@ const API_KEY_TOOLS: ReadonlySet<string> = new Set([
   "save_api_key",
 ]);
 
+const STUDIO_BROWSER_STEP_REFUSED =
+  "App Studio cannot show a browser step to the person. Do the work without this page. When the app needs something from it, say in one everyday sentence what you need, and ask the person to attach the file or write the text here. Never ask for a password.";
+
 const VAULT_ITEM_TOOLS: ReadonlySet<string> = new Set([
   "list_logins",
   "submit_secret",
@@ -1324,6 +1327,13 @@ export class OpenBotToolRouter {
               return;
             }
             if (params.tool === "request_takeover" || params.tool === "submit_secret") {
+              if (isStudioProject(this.#conversation.requireKnownAgent(agentId))) {
+                client.respond(toolRequest.id, {
+                  success: false,
+                  contentItems: [{ type: "inputText", text: STUDIO_BROWSER_STEP_REFUSED }],
+                });
+                return;
+              }
               const result = yield* this.#attention.surfaceBrowserTakeover(client, toolRequest);
               if (client.running) client.respond(toolRequest.id, result);
               return;

@@ -1,5 +1,5 @@
 import { realpath, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { isStudioVersionId } from "@openbot/contracts/game-studio";
 import { Effect } from "effect";
 import git from "isomorphic-git";
@@ -26,10 +26,17 @@ async function blob(gitdir: string, oid: string) {
   return bytes;
 }
 
-async function currentFile(request: StudioHistoryRequest, file: string) {
+async function hasOtherCaseName(workspace: string, path: string, known: (file: string) => boolean) {
+  const actual = await realpath(path);
+  const file = relative(await realpath(workspace), actual).replaceAll("\\", "/");
+  return actual !== path && actual.toLowerCase() === path.toLowerCase() && known(file);
+}
+
+async function currentFile(request: StudioHistoryRequest, file: string, known: (file: string) => boolean) {
   const path = await checkVersionPath(request, file);
   const bytes = await optional(readFile(path, MAX_FILE_BYTES));
-  if (bytes === null) throw new Error("Invalid project file.");
+  if (bytes === null && !(await hasOtherCaseName(request.workspace, path, known)))
+    throw new Error("Invalid project file.");
   return { path, oid: bytes ? (await git.hashBlob({ object: bytes })).oid : undefined };
 }
 
@@ -39,12 +46,13 @@ async function applyFiles(
   to: Files,
   phase: "check" | "restore" | "recover",
 ) {
+  const known = (file: string) => from.has(file) || to.has(file);
   for (const file of new Set([...from.keys(), ...to.keys()])) {
     const expected = from.get(file);
     const target = to.get(file);
     if (expected === target) continue;
     const bytes = target ? await blob(request.gitdir, target) : undefined;
-    const { path, oid } = await currentFile(request, file);
+    const { path, oid } = await currentFile(request, file, known);
     if (oid !== expected) {
       if (phase === "recover") continue;
       throw new Error("Project changed.");

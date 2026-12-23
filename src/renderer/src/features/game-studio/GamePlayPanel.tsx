@@ -274,8 +274,12 @@ export function GamePlayPanel(props: {
     if (problem()) return problem() === "broken" ? "failed" : "blocked";
     return entries() ? "empty" : "loading";
   });
+  const appKnown = () => inWindow() || entries() !== undefined || readFailed();
   createEffect(
-    () => (phase() === "loading" ? undefined : props.playRequested && { ...props.playRequested, reached: phase() }),
+    () =>
+      phase() !== "loading" && appKnown() && props.playRequested
+        ? { ...props.playRequested, reached: phase() }
+        : undefined,
     (request) => {
       if (!request) return;
       const { reached, inPage } = request;

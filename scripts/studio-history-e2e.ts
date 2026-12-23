@@ -483,6 +483,24 @@ try {
   assert.equal(await readFile(join(secondGame.workspacePath, "levels/one.json"), "utf8"), "Second version");
   checks.push("Restore and Undo bring back all the files of a game, not only its page");
 
+  const renamed = await create(GAME_STUDIO_PROMPT);
+  await put(renamed, "index.html", "<p>One</p>");
+  await put(renamed, "art/Hero.png", Buffer.from([1, 2, 3]));
+  await save(renamed);
+  const art = join(renamed.workspacePath, "art");
+  await rename(join(art, "Hero.png"), join(art, "hero.png"));
+  await save(renamed);
+  const [lower, upper] = await list(renamed);
+  assert.ok(lower && upper);
+  const cased = await versions(renamed, { kind: "restore", version: upper.id, current: lower.id });
+  assert.equal(cased.kind, "restored");
+  assert.deepEqual(await readdir(art), ["Hero.png"]);
+  const uncased = await versions(renamed, { kind: "restore", version: cased.previous, current: cased.version });
+  assert.equal(uncased.kind, "restored");
+  assert.deepEqual(await readdir(art), ["hero.png"]);
+  assert.deepEqual(await readFile(join(art, "hero.png")), Buffer.from([1, 2, 3]));
+  checks.push("Restore works when only the capital letters of a file name changed");
+
   const tools = join(root, "game-engine");
   await mkdir(join(tools, "old"), { recursive: true });
   await writeFile(join(tools, "old", "engine.bin"), Buffer.alloc(300_000, 1));
@@ -527,6 +545,31 @@ try {
   const engineBytes = await runCauseEffect(engine.size());
   assert.ok(engineBytes >= 300_000);
   assert.equal(counted.runtimes, engineBytes);
+  let stopped = false;
+  const started = Promise.withResolvers<void>();
+  const saving = Effect.runPromiseExit(
+    engine.use(
+      Effect.acquireUseRelease(
+        Effect.sync(() => started.resolve()),
+        () => Effect.never,
+        () =>
+          Effect.sleep("50 millis").pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                stopped = true;
+              }),
+            ),
+          ),
+      ),
+    ),
+  );
+  await started.promise;
+  await runCauseEffect(engine.remove());
+  assert.equal(existsSync(join(tools, "old", "engine.bin")), true);
+  await runCauseEffect(engine.dispose());
+  assert.equal(stopped, true);
+  assert.equal((await saving)._tag, "Failure");
+  checks.push("The game tools stay while a game is saved as an app, and closing OpenBot stops that work");
   assert.equal(await runCauseEffect(engine.remove()), 0);
   assert.equal(existsSync(tools), false);
   assert.equal((await usage(true)).runtimes, 0);
