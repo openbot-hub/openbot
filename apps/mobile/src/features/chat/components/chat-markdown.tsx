@@ -721,13 +721,13 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
     } else if (tokenIs(token, "codespan") || isFileLink(token)) {
       run = [];
       line.push([token], run);
-    } else if (tokenIs(token, "text") && !token.tokens) {
+    } else if (tokenIs(token, "escape") || (tokenIs(token, "text") && !token.tokens)) {
       for (const word of token.text.split(/(?<=\s)/u)) {
         if (run.length) {
           run = [];
           line.push(run);
         }
-        run.push({ type: "text", raw: word, text: word, escaped: false });
+        run.push({ ...token, raw: word, text: word });
       }
       run = [];
       line.push(run);
