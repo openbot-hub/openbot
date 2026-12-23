@@ -77,6 +77,7 @@ import {
 } from "../protocol";
 import { isCompactCommand } from "../slash-command";
 import { shortenDiagnostic } from "../stderr-diagnostics";
+import { realRoots } from "../workspace-paths";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
@@ -1435,6 +1436,12 @@ export class TurnLifecycle {
     this.#hooks.emitRuntimeSnapshot();
   }).bind(this);
 
+  #workspaceRoots(agentId: string): Effect.Effect<readonly string[]> {
+    const path = this.#store.get(agentId)?.workspacePath;
+    if (path === undefined) return Effect.succeed([]);
+    return realRoots([path]).pipe(Effect.map((roots) => [path, ...roots]));
+  }
+
   #checkFinish(
     agentId: string,
     taskId: string | null,
@@ -1443,6 +1450,7 @@ export class TurnLifecycle {
     deliveries: readonly DeliveryContext[],
     steps: readonly ConversationTraceStep[],
     outcomes: ReadonlyMap<string, ToolOutcome>,
+    workspaceRoots: readonly string[],
     plan: ConversationPlan | null,
     answer: string,
     continuations: number,
@@ -1535,7 +1543,6 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
-    const workspace = this.#store.get(agentId)?.workspacePath;
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -1546,7 +1553,7 @@ export class TurnLifecycle {
       context,
       steps: steps.map((step) => {
         const outcome = outcomes.get(step.id);
-        const folder = outcome?.folder && workspace ? stepFolder(outcome.folder, workspace) : null;
+        const folder = outcome?.folder ? stepFolder(outcome.folder, workspaceRoots) : null;
         return {
           ...redactStep(step),
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
@@ -4888,6 +4895,7 @@ export class TurnLifecycle {
               deliveries,
               toolSteps,
               toolOutcomes,
+              yield* this.#workspaceRoots(agentId),
               turnPlan,
               checkedAnswer ?? "",
               proposed.continuations,

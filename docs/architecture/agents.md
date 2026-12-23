@@ -1812,11 +1812,15 @@ approve or choose a plan that the agent made (`asksApproval`), and whether the u
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
 When the user attached a file, the check also copies the verb that asks for work (`workVerb`) and says if the
 answer is only feedback on the file (`onlyFeedback`). With no verb and only feedback, the user just showed the
-file, so OpenBot ends the request with no notice. A half-done summary or translation is not feedback, so it
-continues. When the agent measured a target that it did not reach, the check accepts a limit that the agent
-cannot change as the reason, but not a way to improve it that the agent left out.
-The check also sees the folder of a Codex command that did not run in the agent's workspace. Without it, a file
-that the agent wrote from inside a new folder looked like a file in the wrong place.
+file, so OpenBot ends the request with no notice. It does not end the request when a saved instruction or an
+earlier message of the user says what to do with such files (`standingFileTask`). A half-done summary or
+translation is not feedback, so it continues. When the agent measured a target that it did not reach, the check
+accepts a limit that the agent cannot change as the reason. It continues when the answer names a way to improve
+the number that the agent can do now without the user.
+The check also sees the folder of a Codex command of the last turn that did not run in the agent's workspace.
+Without it, a file that the agent wrote from inside a new folder looked like a file in the wrong place. The
+folder is compared with the stored and the link-free workspace path, because Codex can run in either. The
+steps of earlier turns show no folder.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 The check gets each question and form that the user answered in the request, with the option that the user
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must

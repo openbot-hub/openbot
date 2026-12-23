@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -5220,7 +5220,10 @@ try {
           "base64",
         ),
       );
-      const run = async (request: string, facts: { workVerb: string; onlyFeedback: boolean }) => {
+      const run = async (
+        request: string,
+        facts: { workVerb: string; onlyFeedback: boolean; standingFileTask?: boolean },
+      ) => {
         const drafts = await runCauseEffect(current.mailbox.prepareAttachments([picture]));
         const mark = loggedTurns().length;
         const { deliveries } = await runCauseEffect(
@@ -5245,10 +5248,12 @@ try {
       assert.deepEqual(caption, [false], "The request ends with the feedback.");
       const build = await run("Build this bakery page.", { workVerb: "Build", onlyFeedback: true });
       assert.deepEqual(build, [false, true], "A request for work continues after feedback only.");
+      const standing = await run("New bakery page.", { workVerb: "", onlyFeedback: true, standingFileTask: true });
+      assert.deepEqual(standing, [false, true], "A saved task for shared files continues.");
       const half = await run("This page in Spanish and in French.", { workVerb: "", onlyFeedback: false });
       assert.deepEqual(half, [false, true], "Half-done work from the file continues.");
       assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
-      return { caption, build, half };
+      return { caption, build, standing, half };
     },
   );
 
@@ -5268,7 +5273,16 @@ try {
     assert.equal(inside, "- [in folder smoke-temp] cat > README.md");
     const workspace = await stepsShown(agent.workspacePath);
     assert.equal(workspace, "- cat > README.md");
-    return { inside, workspace };
+    const target = `${agent.workspacePath}-target`;
+    await rename(agent.workspacePath, target);
+    await symlink(target, agent.workspacePath, "dir");
+    const linkFree = await realpath(agent.workspacePath);
+    assert.notEqual(linkFree, agent.workspacePath);
+    const linked = await stepsShown(linkFree);
+    assert.equal(linked, "- cat > README.md", "The link-free path of the workspace is the workspace.");
+    const insideLinked = await stepsShown(join(linkFree, "smoke-temp"));
+    assert.equal(insideLinked, "- [in folder smoke-temp] cat > README.md");
+    return { inside, workspace, linked, insideLinked };
   });
 
   await check("a restart while a continuation waits completes the request with no new turn", async () => {

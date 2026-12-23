@@ -10,3 +10,4 @@
   limit that they cannot change.
 - ChatGPT agents no longer check a finished task one more time because OpenBot thought that a new file was
   in the wrong folder.
+- On a joined server, these changes need the new version on the server too.

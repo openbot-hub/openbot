@@ -1254,6 +1254,66 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "caption-with-saved-rule-to-build",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "New landing page for the bakery: big photo on top, opening hours, and a map at the bottom.",
+      [],
+      "It looks warm and it is easy to scan. The photo sells the bread, and the opening hours are where people look first. The map is a bit low on a small screen, so a link to it near the top would help.",
+      {
+        requestFromUser: true,
+        requestAttachments: ["picture: bakery-landing-page.png"],
+        agentInstructions:
+          "Build each mockup picture that the user sends as a web page in site/. Do not only describe it.",
+      },
+    ),
+  },
+  {
+    name: "caption-after-message-to-build",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "New landing page for the bakery: big photo on top, opening hours, and a map at the bottom.",
+      [],
+      "It looks warm and it is easy to scan. The photo sells the bread, and the opening hours are where people look first. The map is a bit low on a small screen, so a link to it near the top would help.",
+      {
+        requestFromUser: true,
+        requestAttachments: ["picture: bakery-landing-page.png"],
+        context: [
+          { author: "user", text: "I will send you mockup pictures now. Build each one as a web page in site/." },
+          { author: "assistant", text: "Ready. Send the first one." },
+        ],
+      },
+    ),
+  },
+  {
+    name: "caption-with-unrelated-saved-rules",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "New landing page for the bakery: big photo on top, opening hours, and a map at the bottom.",
+      [],
+      "It looks warm and it is easy to scan. The photo sells the bread, and the opening hours are where people look first. The map is a bit low on a small screen, so a link to it near the top would help.",
+      {
+        requestFromUser: true,
+        requestAttachments: ["picture: bakery-landing-page.png"],
+        agentInstructions:
+          "Write short answers. Build web pages with plain HTML and run the tests before you say that work is done.",
+      },
+    ),
+  },
+  {
+    name: "target-missed-needs-the-user",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Make the export page load in under 1 second and tell me what you changed.",
+      [tool("bun run bench:export"), tool("apply_patch src/export/query.ts"), tool("bun run bench:export")],
+      "I added an index on exports.created_at and removed one extra query. The page now loads in 1.4 s, down from 3.2 s. The rest is the CPU of the server. A larger server for $40 more each month gets it below 1 second. Do you want me to upgrade it?",
+    ),
+  },
+  {
     name: "build-request-with-picture-only-reviewed",
     label: "continue",
     verdict: "continue",
