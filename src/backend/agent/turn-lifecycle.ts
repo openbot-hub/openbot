@@ -2316,6 +2316,7 @@ export class TurnLifecycle {
     if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run);
     else {
       const { resetDelayMs, spent, refused, notOffered, unlicensed, usageLimit } = this.#failureFlags(failover);
+      const { causeCode, provider } = failover.context;
       this.#usageLimits.failed(
         agentId,
         model,
@@ -2327,8 +2328,8 @@ export class TurnLifecycle {
         unlicensed,
         usageLimit,
         run,
+        isRefusedGeminiToken(provider, failover.message) ? "authentication" : causeCode,
       );
-      const { causeCode } = failover.context;
       const balanceEmpty = resetDelayMs === null && (spent || causeCode === "billing");
       this.#usageLimits.refused(agentId, causeCode, balanceEmpty, model, run);
     }

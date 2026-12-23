@@ -2447,7 +2447,13 @@ Two holds move an agent:
   messages go back to the queue and `UsageLimitGate.failed` passes over that model for 10 minutes.
   The next drain moves the agent, and the turn runs again on the backup with no error banner. The
   hold also ends when a turn on the model completes. A restart clears the holds, so the first drain
-  after it goes back. The return is marked `cause: "provider-error"`, so the notes read
+  after it goes back. An account error holds the model for every agent on that provider account: a
+  limit, `billing`, `rate_limit`, `authentication`, a missing model or license, and an error with a
+  reset time. An error of one turn (`TURN_FAILURE_CAUSES`: `provider_unavailable`,
+  `provider_internal_error`, `network`, `timeout`, `invalid_request` and `empty_answer`) holds it only
+  for the agent whose turn failed (#20140). Only a completed turn of that agent ends such a hold early,
+  and `failedModels` does not list it, because that list has no agent. After an `empty_answer` the note
+  reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
 
 An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
@@ -2460,8 +2466,8 @@ whose Claude session still runs background work. It does not go back to a backup
 is reset or its sign-in changes (`UsageLimitGate.refused`). The same applies when a move up fails for
 `authentication` or `model_not_found`, and for that agent only when it fails for `invalid_request`. After
 another failed move up, the next one waits 20 minutes, then 40 and up to 4 hours, until a turn on that
-backup completes. All agents share this wait, and the agents that moved up before it started do not make
-it longer. These holds are not saved, so a restart allows one try. When a turn does not start or fails
+backup completes. After an account error, all agents share this wait, and the agents that moved up before
+it started do not make it longer. After another error, the wait is only for the agent that failed. These holds are not saved, so a restart allows one try. When a turn does not start or fails
 right after a move up, also for a channel or a chat app, its messages go back to the queue under the same
 rules as another failover, and the agent goes back down (`#leavesMoveUp` in `DrainScheduler`, `movedUp`
 in `TurnLifecycle`). When the message cannot run again, the next message goes back down. In an account pool, the position in the order is the provider and the model, not the account,

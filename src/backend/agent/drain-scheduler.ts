@@ -1739,6 +1739,11 @@ export class DrainScheduler {
               false,
               false,
               requestedRun,
+              signInRequired
+                ? "authentication"
+                : error instanceof TimeoutError || sessionOpenTimedOut
+                  ? "timeout"
+                  : classifyFailure(timeout),
             );
             logger.warn("The turn did not start on the agent's model. The agent moves to its backup model.", {
               agentId: delivery.recipientAgentId,
