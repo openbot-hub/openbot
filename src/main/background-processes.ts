@@ -5,19 +5,18 @@ import type { BackgroundProcess } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
-import { AGENT_PROCESS_VARIABLE } from "./server-memory";
+import { AGENT_PROCESS_VARIABLE, readPs, stopProcesses } from "../backend/provider-process-group";
 
 class BackgroundProcessFailure extends Schema.TaggedError<BackgroundProcessFailure>()("BackgroundProcessFailure", {
   cause: Schema.Defect(),
 }) {}
 
-const { io } = causeHelpers(BackgroundProcessFailure);
+const { io, rewrap } = causeHelpers(BackgroundProcessFailure);
 
 const COMMAND_TIMEOUT_MS = 5_000;
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024;
 const MAX_COMMAND_LENGTH = 500;
 const STOP_GRACE_MS = 3_000;
-const STOP_CHECK_INTERVAL_MS = 100;
 const MARKER = `${AGENT_PROCESS_VARIABLE}=1`;
 
 export interface BackgroundProcessAgent {
@@ -38,22 +37,18 @@ interface LeftProcess {
   tree: ProcessRow[];
 }
 
-function run(command: string, args: readonly string[]): Effect.Effect<string, BackgroundProcessFailure> {
+const ps = (args: readonly string[]) => rewrap(readPs(args, COMMAND_TIMEOUT_MS));
+
+function runLsof(args: readonly string[]): Effect.Effect<string, BackgroundProcessFailure> {
   return io(
     (signal) =>
       new Promise<string>((resolve, reject) => {
         execFile(
-          command,
+          "lsof",
           args,
-          {
-            encoding: "utf8",
-            timeout: COMMAND_TIMEOUT_MS,
-            maxBuffer: COMMAND_MAX_BUFFER,
-            signal,
-            env: command === "ps" ? { ...process.env, LC_ALL: "C" } : process.env,
-          },
+          { encoding: "utf8", timeout: COMMAND_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER, signal },
           (error, stdout) => {
-            if (error && !(command === "lsof" && error.code === 1)) reject(error);
+            if (error && error.code !== 1) reject(error);
             else resolve(stdout);
           },
         );
@@ -74,7 +69,7 @@ function parseProcessTable(text: string): ProcessRow[] {
   return rows;
 }
 
-const readProcessTable = run("ps", ["-A", "-ww", "-o", "pid=,ppid=,uid=,lstart=,command="]).pipe(
+const readProcessTable = ps(["-A", "-ww", "-o", "pid=,ppid=,uid=,lstart=,command="]).pipe(
   Effect.map(parseProcessTable),
 );
 
@@ -95,7 +90,7 @@ const markedProcesses = Effect.fn("BackgroundProcesses.marked")(function* (
     );
     return new Set(candidates.filter((_, index) => marked[index]));
   }
-  const text = yield* run("ps", ["-ww", "-E", "-o", "pid=,command=", "-p", candidates.join(",")]);
+  const text = yield* ps(["-ww", "-E", "-o", "pid=,command=", "-p", candidates.join(",")]);
   const marked = new Set<number>();
   for (const line of text.split("\n")) {
     const match = /^\s*(\d+)\s(.*)$/u.exec(line);
@@ -151,7 +146,7 @@ function parseLsof(text: string): Map<number, string[]> {
 }
 
 function lsof(args: readonly string[]): Effect.Effect<Map<number, string[]>> {
-  return run("lsof", ["-nP", "-F", "pn", ...args]).pipe(
+  return runLsof(["-nP", "-F", "pn", ...args]).pipe(
     Effect.map(parseLsof),
     Effect.orElseSucceed(() => new Map<number, string[]>()),
   );
@@ -210,15 +205,6 @@ export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(fun
     .sort((left, right) => right.startedAt - left.startedAt);
 });
 
-function signal(pid: number, name: NodeJS.Signals | 0): boolean {
-  try {
-    process.kill(pid, name);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const stopBackgroundProcess = Effect.fn("BackgroundProcesses.stop")(function* (
   platform: NodeJS.Platform,
   id: string,
@@ -226,12 +212,5 @@ export const stopBackgroundProcess = Effect.fn("BackgroundProcesses.stop")(funct
   if (platform === "win32") return;
   const found = (yield* findLeftProcesses(platform)).find(({ root }) => processId(root) === id);
   if (!found) return;
-  const pids = found.tree.map((row) => row.pid);
-  for (const pid of pids) signal(pid, "SIGTERM");
-  for (let waited = 0; waited < STOP_GRACE_MS; waited += STOP_CHECK_INTERVAL_MS) {
-    if (!pids.some((pid) => signal(pid, 0))) return;
-    yield* Effect.sleep(STOP_CHECK_INTERVAL_MS);
-  }
-  const current = new Map((yield* readProcessTable).map((row) => [row.pid, row.startedAt]));
-  for (const row of found.tree) if (current.get(row.pid) === row.startedAt) signal(row.pid, "SIGKILL");
+  yield* rewrap(stopProcesses(found.tree, STOP_GRACE_MS));
 });

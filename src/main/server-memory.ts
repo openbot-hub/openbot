@@ -5,6 +5,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Deferred, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
+import { AGENT_PROCESS_VARIABLE } from "../backend/provider-process-group";
 
 const SAMPLE_INTERVAL_MS = 5_000;
 const MIB = 1024 * 1024;
@@ -16,7 +17,6 @@ const SMALL_HOSTED_SERVER_BYTES = 7 * GIB;
 const SMALL_HOSTED_SERVER_BROWSER_TABS = 5;
 const CHILD_OOM_SCORE_ADJ = 500;
 const PROC_READ_CONCURRENCY = 16;
-export const AGENT_PROCESS_VARIABLE = "OPENBOT_AGENT_PROCESS";
 const AGENT_PROCESS_ENTRY = `\0${AGENT_PROCESS_VARIABLE}=1\0`;
 const AGENT_PROCESS_NICE = 10;
 const STOP_GRACE_MS = 5_000;

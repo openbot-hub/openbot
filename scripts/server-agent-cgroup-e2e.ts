@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Schema } from "effect";
-import { AGENT_PROCESS_VARIABLE, readCgroupRoot, readLinuxMemory, ServerMemory } from "../src/main/server-memory";
+import { AGENT_PROCESS_VARIABLE } from "../src/backend/provider-process-group";
+import { readCgroupRoot, readLinuxMemory, ServerMemory } from "../src/main/server-memory";
 
 const NAME = "server-agent-cgroup-e2e";
 const ROOT = resolve(import.meta.dirname, "..");

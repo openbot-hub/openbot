@@ -15,6 +15,7 @@ const home = join(root, "home");
 const logPath = join(root, "protocol.jsonl");
 const modesPath = join(root, "modes.json");
 const fakeCodex = join(root, "codex");
+const helpersPath = join(root, "helpers.json");
 const REQUEST_TIMEOUT_MS = 1_000;
 
 process.env.HOME = home;
@@ -43,6 +44,30 @@ const mode = () => {
   try { return JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_MODES, "utf8"))[process.pid] ?? null; } catch { return null; }
 };
 log({ start: true });
+if (process.env.OPENBOT_FAKE_CODEX_HELPERS) {
+  process.on("SIGTERM", () => {});
+  const { spawn } = require("node:child_process");
+  const stay = "setInterval(() => {}, 1000);";
+  const start = (code, env) =>
+    spawn(process.execPath, ["-e", code], { detached: true, stdio: ["pipe", "pipe", "ignore"], env });
+  const ready = (child) => new Promise((done) => child.stdout.once("data", (data) => done(String(data).trim())));
+  const say = "console.log(process.pid);";
+  const nested = "const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); console.log(child.pid);";
+  const inherited = { HOME: process.env.HOME, PATH: process.env.PATH };
+  const helper = start(nested + stay, inherited);
+  const stubborn = start("process.on('SIGTERM', () => {});" + say + stay, inherited);
+  const command = start(say + stay, { ...inherited, CODEX_THREAD_ID: "thread" });
+  const markedCommand = start(nested + stay, { ...inherited, OPENBOT_AGENT_PROCESS: "1" });
+  const hiddenCommand = start(say + stay, {});
+  Promise.all([helper, stubborn, command, markedCommand, hiddenCommand].map(ready)).then(([helperChild, , , commandChild]) => {
+    const pids = {
+      helpers: [helper.pid, Number(helperChild), stubborn.pid],
+      commands: [command.pid, markedCommand.pid, Number(commandChild), hiddenCommand.pid],
+    };
+    fs.writeFileSync(process.env.OPENBOT_FAKE_CODEX_HELPERS + ".new", JSON.stringify(pids));
+    fs.renameSync(process.env.OPENBOT_FAKE_CODEX_HELPERS + ".new", process.env.OPENBOT_FAKE_CODEX_HELPERS);
+  });
+}
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let turns = 0;
@@ -114,6 +139,7 @@ interface Report {
   passed: boolean;
   slowProcess?: { probed: boolean; exited: boolean; answeredAfter: boolean };
   hungProcess?: { exitMessage: string | null; alive: boolean };
+  forcedStop?: { exitMessage: string | null; helpersAlive: number; commandsAlive: number };
   service?: {
     hungPid: number;
     restartedPid: number;
@@ -212,6 +238,40 @@ const agents = new AgentService({
   computerUseMcpServer: () => MCP_SERVER,
 });
 const client = new CodexAppServerClient(fakeCodex, REQUEST_TIMEOUT_MS);
+const helperClient = new CodexAppServerClient(fakeCodex, REQUEST_TIMEOUT_MS, {
+  OPENBOT_FAKE_CODEX_HELPERS: helpersPath,
+});
+let helperClientPid = 0;
+let started: { helpers: number[]; commands: number[] } = { helpers: [], commands: [] };
+
+function readStarted(): typeof started | null {
+  try {
+    return JSON.parse(readFileSync(helpersPath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function checkForcedStop(): Promise<NonNullable<Report["forcedStop"]>> {
+  let exitMessage: string | null = null;
+  helperClient.on("exit", (error) => {
+    exitMessage = error.message;
+  });
+  helperClient.start();
+  await runCauseEffect(helperClient.request("initialize", {}, decodeRecordResponse));
+  started = await waitFor("the helpers and commands", readStarted);
+  helperClientPid = lastStartPid();
+  setMode(helperClientPid, "hung");
+  await Effect.runPromise(Effect.result(helperClient.request("account/read", {}, decodeRecordResponse)));
+  await waitFor("the forced stop", () => exitMessage !== null);
+  await runCauseEffect(helperClient.stop());
+  await waitFor("the helpers to end", () => !started.helpers.some(alive), 5_000).catch(() => false);
+  return {
+    exitMessage,
+    helpersAlive: started.helpers.filter(alive).length,
+    commandsAlive: started.commands.filter(alive).length,
+  };
+}
 
 try {
   let exitMessage: string | null = null;
@@ -241,6 +301,8 @@ try {
   await waitFor("the hung process to exit", () => !alive(clientPid), 5_000).catch(() => false);
   report.hungProcess = { exitMessage, alive: alive(clientPid) };
 
+  if (process.platform !== "win32") report.forcedStop = await checkForcedStop();
+
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -261,7 +323,7 @@ try {
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
   const restarted = await waitFor("Codex to start again", () =>
-    protocol().find((line) => line.start && line.pid !== hungPid && line.pid !== clientPid),
+    protocol().find((line) => line.start && ![hungPid, clientPid, helperClientPid].includes(line.pid)),
   );
   await waitFor("the second message to settle", idle, 40_000);
   await waitFor("the provider to be ready again", () => agents.getStatus().phase === "ready");
@@ -290,6 +352,10 @@ try {
     report.slowProcess.answeredAfter &&
     report.hungProcess.exitMessage === sourceText("error.provider.codexUnresponsive") &&
     !report.hungProcess.alive &&
+    (process.platform === "win32" ||
+      (report.forcedStop?.exitMessage === sourceText("error.provider.codexUnresponsive") &&
+        report.forcedStop.helpersAlive === 0 &&
+        report.forcedStop.commandsAlive === started.commands.length)) &&
     report.service.failedDeliveryError === null &&
     report.service.secondTurnPid === restarted.pid &&
     report.service.nextTurnPid === restarted.pid;
@@ -297,6 +363,8 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
   await runCauseEffect(client.stop()).catch(() => {});
+  await runCauseEffect(helperClient.stop()).catch(() => {});
+  for (const pid of [...started.helpers, ...started.commands].filter(alive)) process.kill(pid, "SIGKILL");
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
   mkdirSync(OUT, { recursive: true });

@@ -5,7 +5,13 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema } from "effect";
 import type { ProcessLaunch, RunningProcess } from "./process-launch";
 import { launchedProcessOutput } from "./process-launch-output";
-import { isProcessGroupLeader } from "./provider-process-group";
+import {
+  isProcessGroupLeader,
+  ownsHelpers,
+  type ProcessIdentity,
+  readProviderHelpers,
+  stopProviderHelpers,
+} from "./provider-process-group";
 
 class ProcessTreeFailed extends Schema.TaggedError<ProcessTreeFailed>()("ProcessTreeFailed", {
   cause: Schema.Defect(),
@@ -122,9 +128,15 @@ function signalPosixProcess(child: RunningProcess, signal: NodeJS.Signals): void
 export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: RunningProcess) {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") return yield* stopWindowsProcessTree(child);
+  let helpers: readonly ProcessIdentity[] = [];
+  const forceStop = Effect.fn("ProcessTree.forceStop")(function* (pid: number) {
+    if (ownsHelpers(child)) helpers = yield* readProviderHelpers(pid);
+    if (child.exitCode === null && child.signalCode === null) signalPosixProcess(child, "SIGKILL");
+  });
+  const { pid } = child;
   yield* Effect.callback<void>((resume) => {
     const forceKill = setTimeout(() => {
-      if (child.exitCode === null) signalPosixProcess(child, "SIGKILL");
+      if (child.exitCode === null) Effect.runFork(forceStop(pid));
     }, 2_000);
     const exited = () => {
       clearTimeout(forceKill);
@@ -137,6 +149,7 @@ export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: Run
       child.off("exit", exited);
     });
   });
+  yield* stopProviderHelpers(helpers);
 });
 
 export const stopProcessTree = Effect.fn("ProcessTree.stop")(function* (child: RunningProcess) {

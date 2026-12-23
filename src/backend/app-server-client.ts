@@ -2086,7 +2086,7 @@ function startCodexProcess(
     detached: PROVIDER_PROCESS_GROUP,
   });
   registerProviderProcess(child, "codex");
-  endProcessGroupOnExit(child);
+  endProcessGroupOnExit(child, { endsHelpers: true });
   return child;
 }
 
