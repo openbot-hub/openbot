@@ -380,7 +380,8 @@ export function refusedSessionFailure(
 }
 
 export function refusedRequestFailure(message: string): string {
-  const detail = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
+  const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
+  const detail = reason.replace(/^RequestError:\s*Internal error:\s*/u, "");
   return sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
