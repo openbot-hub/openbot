@@ -1421,6 +1421,11 @@ button.chat-action-target:active,
   max-width: var(--message-wide-bubble-width);
 }
 
+.message-entry-agent.message-entry-actions-beside .ui-bubble {
+  --message-actions-width: 140px;
+  --message-wide-bubble-width: min(max(720px, 70%), 1200px, max(100% - var(--message-actions-width), min(100%, 440px)));
+}
+
 .message-entry .ui-bubble:has(.image-generation) {
   width: min(420px, 100%);
   max-width: min(420px, 100%);
