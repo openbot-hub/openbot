@@ -42,7 +42,13 @@ export interface SettingsPort {
   >;
   dynamicIsland: Pick<
     OpenBotDesktopApi["dynamicIsland"],
-    "getBuiltInDisplayGeometry" | "getPreference" | "onPreference" | "setPreference" | "setXWayland"
+    | "getBuiltInDisplayGeometry"
+    | "getCompositorMissing"
+    | "getPreference"
+    | "onCompositorMissing"
+    | "onPreference"
+    | "setPreference"
+    | "setXWayland"
   >;
   notifications: Pick<OpenBotDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
   update: Pick<OpenBotDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;

@@ -418,6 +418,9 @@ export const messages = {
   "settings.notch.xwayland.unsupported":
     "En este escritorio Wayland, la Dynamic Island no puede aparecer sobre otras apps.",
   "settings.notch.xwayland.restart": "Reiniciar",
+  "settings.notch.noCompositor.title": "Oculta en este escritorio",
+  "settings.notch.noCompositor.description":
+    "Tu escritorio no puede mostrar ventanas transparentes, así que la Dynamic Island está oculta. Activa los efectos de escritorio (un compositor) en los ajustes del sistema y volverá a aparecer sola.",
   "settings.notch.idle.title": "Mostrar la isla inactiva",
   "settings.notch.idle.description": "Mostrar el logotipo de OpenBot y el saludo cuando no hay un estado activo.",
   "settings.notch.displays.title": "Mostrar en pantallas adicionales",

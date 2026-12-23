@@ -388,6 +388,9 @@ export const messages = {
     "Wayland'de OpenBot, Dynamic Island'ı diğer uygulamaların üstünde göstermek için XWayland kullanmalıdır. O zamana kadar ada görünmez.",
   "settings.notch.xwayland.unsupported": "Bu Wayland masaüstünde Dynamic Island diğer uygulamaların üstünde görünemez.",
   "settings.notch.xwayland.restart": "Yeniden başlat",
+  "settings.notch.noCompositor.title": "Bu masaüstünde gizli",
+  "settings.notch.noCompositor.description":
+    "Masaüstünüz saydam pencereleri gösteremiyor, bu yüzden Dynamic Island gizli. Sistem ayarlarından masaüstü efektlerini (bir kompozitör) açın, kendiliğinden geri gelir.",
   "settings.notch.idle.title": "Boşta adayı göster",
   "settings.notch.idle.description": "Etkin durum yokken OpenBot logosunu ve karşılamayı göster.",
   "settings.notch.displays.title": "Diğer ekranlarda da göster",

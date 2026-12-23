@@ -20,6 +20,7 @@ import { causeHelpers } from "../backend/effect-boundary";
 import type { CriticalAction } from "./dynamic-island-actions";
 import { readDynamicIslandPreference, writeDynamicIslandPreference } from "./dynamic-island-preference-store";
 import { forceActivateX11Window } from "./linux-x11-activation";
+import type { X11Compositor } from "./linux-x11-compositor";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
@@ -67,6 +68,7 @@ export interface DynamicIslandWindowControllerOptions {
   showContextMenu?: (window: BrowserWindow) => void;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
+  compositor?: X11Compositor | null;
   logger?: Logger;
 }
 
@@ -105,6 +107,10 @@ export class DynamicIslandWindowController {
 
   get available(): boolean {
     return this.#options.windowKind !== null;
+  }
+
+  get compositorMissing(): boolean {
+    return this.#options.compositor?.running === false;
   }
 
   get presentation(): DynamicIslandPresentation {
@@ -344,6 +350,16 @@ export class DynamicIslandWindowController {
     });
   }
 
+  followCompositor(): Effect.Effect<void> {
+    return Effect.sync(() =>
+      sendToRenderer(
+        this.#options.getMainWindow(),
+        IPC_ENDPOINTS.dynamicIsland.compositorMissing,
+        this.compositorMissing,
+      ),
+    ).pipe(Effect.andThen(this.reconcileWindow()));
+  }
+
   reconcileWindow(): Effect.Effect<void> {
     return this.#windowReconciliation.withPermit(this.#reconcileWindows());
   }
@@ -351,7 +367,7 @@ export class DynamicIslandWindowController {
   readonly #reconcileWindows = Effect.fn("DynamicIsland.reconcileWindows")(function* (
     this: DynamicIslandWindowController,
   ) {
-    if (this.#destroyed || this.#options.windowKind === null || !this.#preference.enabled) {
+    if (this.#destroyed || this.#options.windowKind === null || !this.#preference.enabled || this.compositorMissing) {
       this.destroyWindows();
       return;
     }
@@ -399,6 +415,7 @@ export class DynamicIslandWindowController {
         current.webContents.invalidate();
         continue;
       }
+      if (this.#options.compositor?.runningNow === false) continue;
       yield* this.#createDisplayWindow(display, bounds).pipe(
         Effect.catch((error) =>
           Effect.sync(() =>

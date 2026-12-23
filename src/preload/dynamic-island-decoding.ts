@@ -9,6 +9,7 @@ import {
   isDynamicIslandPresentation,
   isDynamicIslandPublishWakeToken,
 } from "@openbot/contracts/ipc";
+import { isBoolean } from "@openbot/contracts/runtime-values";
 
 export function decodeDynamicIslandPreference(value: unknown): DynamicIslandPreference {
   if (!isDynamicIslandPreference(value)) throw new Error("Invalid Dynamic Island preference response.");
@@ -18,6 +19,11 @@ export function decodeDynamicIslandPreference(value: unknown): DynamicIslandPref
 export function decodeDynamicIslandGeometry(value: unknown): DynamicIslandGeometry {
   if (value === null) return null;
   if (!isDynamicIslandNotchSize(value)) throw new Error("Invalid Dynamic Island geometry.");
+  return value;
+}
+
+export function decodeDynamicIslandCompositorMissing(value: unknown): boolean {
+  if (!isBoolean(value)) throw new Error("Invalid Dynamic Island compositor state.");
   return value;
 }
 

@@ -24,10 +24,13 @@ import {
   pointOutside,
   type Rect,
   RectSchema,
+  run,
   SCALE,
   screenshot,
+  startCompositor,
   startDesktopAndRecorder,
   startHarness,
+  stopCompositor,
   TWO_FRAMES,
   until,
   windowManagerProperties,
@@ -35,6 +38,7 @@ import {
 
 const IDLE_SECONDS = 16;
 const IDLE_CPU_LIMIT_PERCENT = 1;
+const COMPOSITOR_WAIT_MS = 4_000;
 const GREETING_COLOR_PIXELS = `(async () => {
   const style = getComputedStyle(document.querySelector('.dynamic-island-surface-idle-greeting'));
   const font = '48px ' + style.fontFamily;
@@ -321,6 +325,22 @@ try {
   );
   screenshot(session, "08-idle-hidden");
   steps.push({ step: "hidden idle island keeps a drawing shape", detail: hidden });
+
+  if (session.compositor) {
+    const windows = async () => (await app.stats()).aboveAppsWindows;
+    await stopCompositor(session.compositor);
+    startCompositor(session);
+    await sleep(COMPOSITOR_WAIT_MS);
+    assert.equal((await app.island()).xid, island.xid, "a compositor restart keeps the island window");
+    await stopCompositor(session.compositor);
+    await until(async () => (await windows()) === 0, "no island window without a compositor");
+    screenshot(session, "09-no-compositor");
+    startCompositor(session);
+    await until(async () => (await windows()) === 1, "a new island window after the compositor starts");
+    const { xid } = await app.island();
+    assert.match(run(session, "xwininfo", ["-id", String(xid)]), /Depth: 32/u, "the new island window is see-through");
+    steps.push({ step: "the island follows the compositor" });
+  }
 
   stats = await app.stats();
   assert.deepEqual(stats.unhandled, [], "the island renderer calls no missing IPC channel");

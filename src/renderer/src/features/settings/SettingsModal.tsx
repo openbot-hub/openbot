@@ -87,6 +87,7 @@ export interface SettingsModalProps {
   appInfo: AppInfo | null;
   chatWindow?: boolean;
   builtInDisplayGeometry?: DynamicIslandGeometry | undefined;
+  islandCompositorMissing?: boolean;
   agentDock?: AgentDockSettingsModel | undefined;
   servers?: readonly ServerSummary[];
   activeServer?: ServerSummary | undefined;
@@ -425,6 +426,7 @@ export function SettingsModal(props: SettingsModalProps) {
               variant={props.appInfo?.variant ?? "production"}
               platform={props.appInfo?.platform}
               builtInDisplayGeometry={props.builtInDisplayGeometry}
+              compositorMissing={props.islandCompositorMissing}
               servers={props.servers ?? []}
               onUpdateSetting={updateSetting}
               onUpdateSettings={updateSettings}

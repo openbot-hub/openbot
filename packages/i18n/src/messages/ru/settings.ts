@@ -423,6 +423,9 @@ export const messages = {
   "settings.notch.xwayland.unsupported":
     "На этом рабочем столе Wayland Dynamic Island не может быть поверх других приложений.",
   "settings.notch.xwayland.restart": "Перезапустить",
+  "settings.notch.noCompositor.title": "Скрыта на этом рабочем столе",
+  "settings.notch.noCompositor.description":
+    "Ваш рабочий стол не может показывать прозрачные окна, поэтому Dynamic Island скрыта. Включите эффекты рабочего стола (композитор) в настройках системы, и она появится снова сама.",
   "settings.notch.idle.title": "Показывать остров в покое",
   "settings.notch.idle.description": "Когда нет активного статуса, показывать логотип OpenBot и приветствие.",
   "settings.notch.displays.title": "Показывать на других экранах",

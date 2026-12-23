@@ -15,7 +15,8 @@ import { app, BrowserWindow, ipcMain, screen } from "electron";
 import { DynamicIslandWindowController } from "../src/main/dynamic-island-window";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "../src/main/ipc/dynamic-island-handlers";
-import { aboveAppsWindowKind, usesX11Windows } from "../src/main/linux-wayland-output";
+import { aboveAppsWindowKind, islandNeedsCompositor, usesX11Windows } from "../src/main/linux-wayland-output";
+import { watchX11Compositor } from "../src/main/linux-x11-compositor";
 import { createDynamicIslandWindow, loadDynamicIslandRenderer } from "../src/main/main-window";
 import { readShape, SHAPE_BOUNDING, SHAPE_INPUT } from "./linux-x11-shape-reader";
 
@@ -169,7 +170,9 @@ async function start(): Promise<void> {
     )}`,
   );
   mainWindow.showInactive();
+  const compositor = islandNeedsCompositor() ? watchX11Compositor() : null;
   controller = new DynamicIslandWindowController({
+    compositor,
     windowKind: aboveAppsWindowKind(process.env.OPENBOT_E2E_SERVER === "1"),
     preferencePath: join(app.getPath("userData"), "dynamic-island-preference.json"),
     defaultPreference: DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
@@ -208,6 +211,9 @@ async function start(): Promise<void> {
       get builtInDisplayGeometry() {
         return controller.builtInDisplayGeometry;
       },
+      get compositorMissing() {
+        return controller.compositorMissing;
+      },
       setPreference: (preference) => controller.setPreference(preference),
       publish: (presentation) => controller.publish(presentation),
       performAction: (action) => {
@@ -231,6 +237,7 @@ async function start(): Promise<void> {
   registerIpcGroup("dynamicIsland", handlers.dynamicIsland);
   await Effect.runPromise(controller.initialize());
   await Effect.runPromise(controller.reconcileWindow());
+  compositor?.onChange(() => void Effect.runPromise(controller.followCompositor()));
 
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {

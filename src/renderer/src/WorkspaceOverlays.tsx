@@ -1276,6 +1276,7 @@ function AppSettings(props: AccountProps) {
     clearMobileInstallRequest,
     generalSettings,
     builtInDisplayGeometry,
+    islandCompositorMissing,
     updateGeneralSettings,
     appSettingsRestoreTarget,
     sendTestNotification,
@@ -1299,6 +1300,7 @@ function AppSettings(props: AccountProps) {
         appInfo={platform.appInfo()}
         chatWindow={platform.secondaryWindow}
         builtInDisplayGeometry={builtInDisplayGeometry()}
+        islandCompositorMissing={islandCompositorMissing()}
         servers={servers()}
         activeServer={activeServer()}
         followUpSettings={props.followUpSettings}

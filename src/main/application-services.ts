@@ -403,11 +403,13 @@ import { takePortalScreenshot } from "./linux-screenshot-portal";
 import {
   aboveAppsWindowKind,
   inWaylandSession,
+  islandNeedsCompositor,
   ozonePlatformArguments,
   setAboveAppsXWayland,
   waylandLayerShellAvailable,
   x11OverlaysShow,
 } from "./linux-wayland-output";
+import { watchX11Compositor, type X11Compositor } from "./linux-x11-compositor";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
@@ -1014,6 +1016,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   screenAsk: ScreenAskWindowController;
   selectionSpeech: SelectionSpeech;
   hyprlandWorkAreas: HyprlandWorkAreas | null;
+  x11Compositor: X11Compositor | null;
   agentTerminals: AgentTerminals;
   cuaDriver: CuaDriverRuntime;
   remoteComputerUse: RemoteComputerUse;
@@ -1380,6 +1383,9 @@ export async function createApplicationServices({
   if (hyprlandWorkAreas)
     teardown.push(TEARDOWN_ORDER.dynamicIsland, "the Hyprland work areas", () => hyprlandWorkAreas.dispose());
   const overlayScreen = hyprlandWorkAreas?.screen(screen) ?? screen;
+  const x11Compositor = windowKind === "x11" && islandNeedsCompositor() ? watchX11Compositor() : null;
+  if (x11Compositor)
+    teardown.push(TEARDOWN_ORDER.dynamicIsland, "the X11 compositor watch", () => x11Compositor.dispose());
   const dynamicIsland = new DynamicIslandWindowController({
     windowKind,
     preferencePath: join(app.getPath("userData"), DYNAMIC_ISLAND_PREFERENCE_FILE),
@@ -1413,6 +1419,7 @@ export async function createApplicationServices({
       ]).popup({ window }),
     pointerForwarding,
     topmost,
+    compositor: x11Compositor,
     performCriticalAction: (action) =>
       Effect.suspend(() => {
         if (!criticalActionTargets) {
@@ -6176,6 +6183,7 @@ export async function createApplicationServices({
     screenAsk,
     selectionSpeech,
     hyprlandWorkAreas,
+    x11Compositor,
     agentTerminals,
     cuaDriver,
     remoteComputerUse,

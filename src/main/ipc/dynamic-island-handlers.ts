@@ -24,6 +24,7 @@ export interface DynamicIslandIpcDependencies {
     | "preference"
     | "presentation"
     | "builtInDisplayGeometry"
+    | "compositorMissing"
     | "setPreference"
     | "publish"
     | "performAction"
@@ -96,6 +97,10 @@ export function dynamicIslandIpcHandlers({
       getBuiltInDisplayGeometry: eventHandler((event) => {
         fromMainRenderer(event);
         return dynamicIsland.builtInDisplayGeometry;
+      }),
+      getCompositorMissing: eventHandler((event) => {
+        fromMainRenderer(event);
+        return dynamicIsland.compositorMissing;
       }),
       getPresentation: eventHandler((event) => {
         fromOverlayRenderer(event);

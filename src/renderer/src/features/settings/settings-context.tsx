@@ -96,6 +96,7 @@ const Settings = createSimpleContext({
     const [preferencesLoad, setPreferencesLoad] = createSignal<"loading" | "loaded" | "failed">("loading");
     const [skillsMarketplaceOpen, setSkillsMarketplaceOpen] = createSignal(false);
     const [builtInDisplayGeometry, setBuiltInDisplayGeometry] = createSignal<DynamicIslandGeometry | undefined>();
+    const [islandCompositorMissing, setIslandCompositorMissing] = createSignal(false);
     const [pendingPluginSlug, setPendingPluginSlug] = createSignal<string | null>(null);
     const [pendingPluginConnect, setPendingPluginConnect] = createSignal(false);
     const [pendingMcpSignIn, setPendingMcpSignIn] = createSignal<string | null>(null);
@@ -737,6 +738,12 @@ const Settings = createSimpleContext({
         .dynamicIsland.getBuiltInDisplayGeometry()
         .then((geometry) => setBuiltInDisplayGeometry(geometry))
         .catch(() => undefined);
+      const stopCompositor = settingsPort().dynamicIsland.onCompositorMissing(setIslandCompositorMissing);
+      void settingsPort()
+        .dynamicIsland.getCompositorMissing()
+        .then(setIslandCompositorMissing)
+        .catch(() => undefined);
+      return stopCompositor;
     });
 
     const sendTestNotification = () => settingsPort().notifications.test();
@@ -750,6 +757,7 @@ const Settings = createSimpleContext({
       reloadPreferences: loadPreferences,
       generalSettings,
       builtInDisplayGeometry,
+      islandCompositorMissing,
       updateGeneralSettings,
       sendTestNotification,
       openNotificationSettings,

@@ -54,6 +54,7 @@ function register() {
       preference: PREFERENCE,
       presentation: IDLE_DYNAMIC_ISLAND_PRESENTATION,
       builtInDisplayGeometry: null,
+      compositorMissing: true,
       setPreference: (preference) =>
         Effect.sync(() => {
           saved.push(preference);
@@ -117,6 +118,13 @@ describe("dynamic island handlers", () => {
     expect(() => call("setXWayland", MAIN_ID, { enabled: "yes" })).toThrow("XWayland state is required");
     await call("setXWayland", MAIN_ID, { enabled: true });
     expect(xwayland).toEqual([true]);
+  });
+
+  it("tells only the main renderer that the compositor is missing", () => {
+    const { call } = register();
+    expect(() => call("getCompositorMissing", ISLAND_ID)).toThrow("outside the main renderer");
+    expect(() => call("getCompositorMissing", OTHER_ID)).toThrow("outside the main renderer");
+    expect(call("getCompositorMissing", MAIN_ID)).toBe(true);
   });
 
   it("opens a takeover page in the main window only for a chat window, with a whole page", async () => {

@@ -1832,6 +1832,7 @@ if (!hasSingleInstanceLock) {
         dynamicIsland,
         agentDock,
         hyprlandWorkAreas,
+        x11Compositor,
         teamStore,
         language,
         logoColor,
@@ -2198,6 +2199,12 @@ if (!hasSingleInstanceLock) {
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       reconcileDynamicIsland();
+      x11Compositor?.onChange(
+        () =>
+          void Effect.runPromise(dynamicIsland.followCompositor()).catch((error) =>
+            logger.error("Unable to follow the X11 compositor:", toLogValue(error)),
+          ),
+      );
       await windows.loadRenderer(mainWindow);
       performance.mark("openbot:renderer-loaded");
       startAttempts?.finished();

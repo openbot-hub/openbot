@@ -57,6 +57,7 @@ export interface Session {
   environment: NodeJS.ProcessEnv;
   children: ChildProcess[];
   recorder?: ChildProcess | undefined;
+  compositor?: ChildProcess | undefined;
 }
 
 export async function openSession(name: string): Promise<Session> {
@@ -223,9 +224,22 @@ async function startDesktop(session: Session): Promise<void> {
   );
   children.push(spawn("openbox", ["--config-file", config], { env: environment, stdio: "ignore" }));
   await until(() => spawnSync("wmctrl", ["-m"], { env: environment }).status === 0, "the window manager");
-  if (spawnSync("which", ["picom"]).status === 0) {
-    children.push(spawn("picom", ["--backend", "xrender"], { env: environment, stdio: "ignore" }));
-  }
+  startCompositor(session);
+}
+
+export function startCompositor(session: Session): void {
+  const options = { env: session.environment, stdio: "ignore" } as const;
+  session.compositor =
+    spawnSync("which", ["picom"]).status === 0
+      ? spawn("picom", ["--backend", "xrender"], options)
+      : spawn(process.execPath, [join(ROOT, "scripts", "linux-x11-compositor-stand-in.ts")], options);
+  session.children.push(session.compositor);
+}
+
+export async function stopCompositor(compositor: ChildProcess): Promise<void> {
+  const exited = once(compositor);
+  compositor.kill("SIGTERM");
+  await exited;
 }
 
 function startRecorder(session: Session): ChildProcess | undefined {

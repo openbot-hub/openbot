@@ -1131,6 +1131,8 @@ export const IPC_ENDPOINTS = {
     getBuiltInDisplayGeometry: request<undefined, DynamicIslandGeometry>()(
       "dynamic-island:get-built-in-display-geometry",
     ),
+    getCompositorMissing: request<undefined, boolean>()("dynamic-island:get-compositor-missing"),
+    compositorMissing: event<boolean>()("dynamic-island:compositor-missing"),
     performAction: request<DynamicIslandAction, void>()("dynamic-island:perform-action"),
     performHaptic: request<undefined, void>()("dynamic-island:perform-haptic"),
     action: event<DynamicIslandAction>()("dynamic-island:action"),

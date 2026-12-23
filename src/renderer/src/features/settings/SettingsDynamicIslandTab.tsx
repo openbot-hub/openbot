@@ -44,6 +44,7 @@ export interface SettingsDynamicIslandTabProps {
   variant: AppVariant;
   platform: AppInfo["platform"] | undefined;
   builtInDisplayGeometry?: DynamicIslandGeometry | undefined;
+  compositorMissing?: boolean | undefined;
   servers: readonly ServerSummary[];
   onUpdateSetting: <Key extends keyof GeneralSettingsValue>(key: Key, value: GeneralSettingsValue[Key]) => void;
   onUpdateSettings: (patch: Partial<GeneralSettingsValue>) => void;
@@ -55,7 +56,12 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
   const showKey = () => (isMac() ? "settings.notch.show.title" : "settings.notch.show.titleTopOfScreen");
   const platform = usePlatform();
   const linux = () => props.platform === "linux";
-  const screenSupport = () => (linux() && props.value.macBookNotch ? platform.appInfo()?.aboveAppsSupport : undefined);
+  const screenSupport = () => {
+    if (!linux() || !props.value.macBookNotch) return undefined;
+    if (props.compositorMissing) return "no-compositor";
+    const support = platform.appInfo()?.aboveAppsSupport;
+    return support === "no-compositor" ? undefined : support;
+  };
   const widthPercent = () => props.value.macBookNotchWidthPercent;
   const heightPercent = () => props.value.macBookNotchHeightPercent;
   const widestBuiltInWidth = () =>
@@ -108,6 +114,10 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
               description: "settings.notch.xwayland.description",
               unsupported: "settings.notch.xwayland.unsupported",
               restart: "settings.notch.xwayland.restart",
+              noCompositor: {
+                title: "settings.notch.noCompositor.title",
+                description: "settings.notch.noCompositor.description",
+              },
             }}
             onRestart={() => settingsPort().dynamicIsland.setXWayland({ enabled: true })}
           />

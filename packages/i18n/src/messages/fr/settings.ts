@@ -421,6 +421,9 @@ export const messages = {
   "settings.notch.xwayland.unsupported":
     "Sur ce bureau Wayland, l’îlot dynamique ne peut pas s’afficher au-dessus des autres apps.",
   "settings.notch.xwayland.restart": "Redémarrer",
+  "settings.notch.noCompositor.title": "Masqué sur ce bureau",
+  "settings.notch.noCompositor.description":
+    "Votre bureau ne peut pas afficher de fenêtres transparentes : l’îlot dynamique est donc masqué. Activez les effets de bureau (un compositeur) dans les réglages du système, et il réapparaîtra tout seul.",
   "settings.notch.idle.title": "Afficher l’îlot au repos",
   "settings.notch.idle.description": "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif.",
   "settings.notch.displays.title": "Afficher sur les écrans supplémentaires",

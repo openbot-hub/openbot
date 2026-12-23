@@ -365,6 +365,9 @@ export const messages = {
     "在 Wayland 上，OpenBot 必须使用 XWayland 才能在其他应用上方显示灵动岛。在此之前，灵动岛不会显示。",
   "settings.notch.xwayland.unsupported": "在此 Wayland 桌面上，灵动岛无法显示在其他应用上方。",
   "settings.notch.xwayland.restart": "重新启动",
+  "settings.notch.noCompositor.title": "在此桌面上已隐藏",
+  "settings.notch.noCompositor.description":
+    "你的桌面无法显示透明窗口，因此灵动岛已隐藏。在系统设置中开启桌面特效（合成器）后，它会自动重新显示。",
   "settings.notch.idle.title": "显示空闲状态的灵动岛",
   "settings.notch.idle.description": "没有活动状态时，显示 OpenBot 徽标和问候语。",
   "settings.notch.displays.title": "在其他屏幕上也显示",
