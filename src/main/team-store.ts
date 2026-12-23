@@ -153,6 +153,11 @@ export interface TeamIdentity {
   appearance: ServerAppearance | null;
 }
 
+export interface NewHostIds {
+  serverId: string;
+  ownerId: string;
+}
+
 export interface NewHostIdentity {
   previousOwnerId: string;
   ownerId: string;
@@ -759,7 +764,10 @@ export class TeamStore {
   ).bind(this);
 
   readonly startNewIdentity = Effect.fn("TeamStore.startNewIdentity")(
-    function* (this: TeamStore): Effect.fn.Return<NewHostIdentity, RemoteWorkflowError, TeamStoreFiles> {
+    function* (
+      this: TeamStore,
+      ids: NewHostIds,
+    ): Effect.fn.Return<NewHostIdentity, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const owner = hostOwner(state);
       if (!owner)
@@ -773,11 +781,11 @@ export class TeamStore {
       const previous = structuredClone(state);
       const previousSessions = new Map(this.#remoteSessions);
       const previousOwnerId = owner.id;
-      state.serverId = randomUUID();
+      state.serverId = ids.serverId;
       state.publicKey = publicKey;
       state.privateKey = privateKey;
       delete state.pendingKeyRotation;
-      owner.id = randomUUID();
+      owner.id = ids.ownerId;
       owner.formerIds = [previousOwnerId, ...(owner.formerIds ?? [])];
       state.members = [owner];
       state.invites = [];

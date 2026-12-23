@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -67,7 +67,21 @@ async function runHost(file: string, step: Step): Promise<void> {
     await runCauseEffect(store.createInvite("member"));
     await runCauseEffect(store.beginKeyRotation());
     assert.equal(store.listMembers().length, 2, "The split step must start with a member.");
-    const split = await runCauseEffect(store.startNewIdentity());
+    const { AgentAccessStore, agentAccessLevel } = await import("../src/main/agent-access-store");
+    const access = new AgentAccessStore(`${file}.agent-access`);
+    const oldServerId = store.getIdentity()?.serverId ?? "";
+    const oldMember = { id: "old-member", role: "member" as const };
+    const agents = new Set(["private-agent"]);
+    const role = { id: "role", name: "Team", agents: { "private-agent": "chat" as const }, memberIds: [oldMember.id] };
+    const change = { revision: 0, everyone: { "private-agent": "none" as const }, roles: [role] };
+    await Effect.runPromise(access.set(oldServerId, change, agents, agents, null));
+    const ids = { serverId: randomUUID(), ownerId: randomUUID() };
+    await Effect.runPromise(access.copyServer(oldServerId, ids.serverId));
+    const levelOn = (serverId: string) => agentAccessLevel(access.levels(serverId), oldMember, "private-agent");
+    assert.equal(levelOn(oldServerId), "chat");
+    assert.equal(levelOn(ids.serverId), "none", "A restricted agent must stay restricted on the new server.");
+    const split = await runCauseEffect(store.startNewIdentity(ids));
+    assert.equal(store.getIdentity()?.serverId, ids.serverId);
     assert.equal(split.ownerId, store.getOwnerMemberId());
     assert.notEqual(split.previousOwnerId, split.ownerId);
   }

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -200,6 +200,7 @@ interface HostServiceOptions {
   notificationRules?: NotificationRulesStore;
   sidebarPins?: SidebarPinStore;
   agentAccess?: AgentAccessStore;
+  moveOwnerData?: (memberId: string, nextMemberId: string) => Effect.Effect<void, RemoteWorkflowError>;
   serverAudit?: Pick<ServerAuditStore, "read" | "record">;
   agentTasks?: ForwardedApiOptions["agentTasks"];
   browserProfiles?: ForwardedApiOptions["browserProfiles"];
@@ -1051,7 +1052,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const previousServerId = this.#status.serverId;
       yield* this.#haltRuntime();
       const created = yield* this.#hostKeyLock
-        .withPermit(this.#memberWrites.withPermit(this.#options.store.startNewIdentity()))
+        .withPermit(this.#memberWrites.withPermit(this.#switchIdentity()))
         .pipe(Effect.result);
       if (Result.isFailure(created)) {
         this.#setStatus({ phase: "idle", apiOnline: false, apiUrl: null });
@@ -1060,11 +1061,9 @@ export class HostService extends EventEmitter<HostEvents> {
         if (restartPrevious) yield* this.start().pipe(Effect.ignore);
         return yield* created.failure;
       }
-      yield* this.#haltRuntime();
       const identity = created.success;
-      this.#options.agents.adoptConversationReads(identity.previousOwnerId, identity.ownerId);
-      this.#options.channels?.store.adoptReads(identity.previousOwnerId, identity.ownerId);
       this.#options.agents.followUps?.adoptFormerIds(identity.ownerId);
+      yield* this.#haltRuntime();
       this.#publishActiveHost(previousServerId);
       this.#options.onKeyRotated?.();
       if (identity.enabledOnLaunch) {
@@ -1086,6 +1085,25 @@ export class HostService extends EventEmitter<HostEvents> {
     },
     (operation) => this.#provide(operation),
   ).bind(this);
+
+  readonly #switchIdentity = Effect.fn("HostService.switchIdentity")(function* (this: HostService) {
+    const { store, agents, channels, agentAccess, moveOwnerData } = this.#options;
+    const ids = { serverId: randomUUID(), ownerId: randomUUID() };
+    const ownerId = yield* remoteDecode(() => this.#requiredOwnerMemberId());
+    const serverId = store.getIdentity()?.serverId;
+    if (agentAccess && serverId)
+      yield* agentAccess
+        .copyServer(serverId, ids.serverId)
+        .pipe(Effect.mapError((cause) => new RemoteWorkflowError({ cause })));
+    if (moveOwnerData) yield* moveOwnerData(ownerId, ids.ownerId);
+    return yield* remoteDecode(() => {
+      agents.adoptConversationReads(ownerId, ids.ownerId);
+      channels?.store.adoptReads(ownerId, ids.ownerId);
+    }).pipe(
+      Effect.andThen(store.startNewIdentity(ids)),
+      Effect.tapError(() => moveOwnerData?.(ids.ownerId, ownerId).pipe(Effect.ignore) ?? Effect.void),
+    );
+  });
 
   readonly #haltRuntime = Effect.fn("HostService.haltRuntime")(function* (this: HostService) {
     this.#runtimeGeneration += 1;

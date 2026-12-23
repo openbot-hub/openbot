@@ -4626,6 +4626,11 @@ export async function createApplicationServices({
     notificationRules,
     sidebarPins,
     agentAccess,
+    moveOwnerData: (memberId, nextMemberId) =>
+      customWidgets.addOwner(memberId, nextMemberId).pipe(
+        Effect.andThen(Effect.try(() => browserProxyStore.moveComputer(memberId, nextMemberId))),
+        Effect.mapError((cause) => new RemoteWorkflowError({ cause })),
+      ),
     serverAudit,
     agentTasks: service,
     workflowBuilder: service,

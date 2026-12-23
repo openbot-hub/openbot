@@ -2858,10 +2858,14 @@ the owner runs it:
   pair and a new owner member ID. It keeps the name, logo, appearance and the publish preference,
   and removes the other members, the invitations and the sessions. A failed write restores the old
   identity.
+- The agent access rules are stored by server ID. Before the change, `AgentAccessStore.copyServer`
+  copies them to the new server ID with no members in the roles, so a restricted agent stays
+  restricted for the people that the owner invites. When the copy fails, nothing changes.
 - The account service keys memberships by a global ID, so the owner gets a new member ID. The
   owner's conversation and channel read state moves to it, and so do the Proactivity settings and
-  follow-ups (`FollowUps.adoptFormerIds`). Pins and notification settings use the owner key and do
-  not change.
+  follow-ups (`FollowUps.adoptFormerIds`), the Home Screen widgets, and the browser proxy through
+  the owner's own computer (`moveOwnerData`). Pins and notification settings use the owner key and
+  do not change.
 - Stored messages keep the old member ID as their sender. The owner's record in the server file keeps
   it in `formerIds`, and `HostStatus.formerMemberIds` sends it to the window, so the owner's old
   messages still show as own messages on this computer. Another device of the owner shows them with
