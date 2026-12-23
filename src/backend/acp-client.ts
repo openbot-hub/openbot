@@ -287,6 +287,8 @@ const ACP_TOOL_IDENTIFIER = /^[\w-]+$/u;
 
 const ACP_STEER_ANSWER_MS = 3_000;
 
+const STREAMED_REPLY_END_UPDATES: ReadonlySet<string> = new Set(["usage_update", "user_message_chunk"]);
+
 const STEER_READ_UPDATES: ReadonlySet<string> = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call"]);
 
 const OWN_REPLY_UPDATES: ReadonlySet<string> = new Set([...STEER_READ_UPDATES, "plan"]);
@@ -4540,12 +4542,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#publishSessionSettings(thread);
       return;
     }
+    if (active && !active.completing && STREAMED_REPLY_END_UPDATES.has(update.sessionUpdate)) {
+      active.replyStreaming = false;
+      if (active.steerCut === "pending" && active.textMessageId === null) this.#closeReplyBeforeSteer(thread, active);
+    }
     if (update.sessionUpdate === "usage_update") {
       if (active?.awaitingCommands && active.ownReply === "open") active.ownReply = "ended";
-      if (active && !active.completing) {
-        active.replyStreaming = false;
-        if (active.steerCut === "pending" && active.textMessageId === null) this.#closeReplyBeforeSteer(thread, active);
-      }
       if (
         active?.commandReplyPending &&
         !active.completing &&

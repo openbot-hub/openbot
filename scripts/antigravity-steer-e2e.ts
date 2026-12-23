@@ -386,7 +386,7 @@ try {
   );
 
   report.codeBeforeSteer = {};
-  for (const prompt of ["code", "code with ids", "code during a command"]) {
+  for (const prompt of ["code", "code on an old CLI", "code with ids", "code during a command"]) {
     const duringCommand = prompt === "code during a command";
     const { items, stop } = collectCompletedItems(client, thread);
     const codeTurn = await startTurn(client, thread, log, prompt);
