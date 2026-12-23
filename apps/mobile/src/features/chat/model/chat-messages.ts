@@ -1267,7 +1267,10 @@ export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | 
   if (at < 0) return rows;
   const thinking = rows.findLast((row) => row.kind === "thinking" && row.turnId === activeTurnId);
   if (thinking?.kind !== "thinking") return rows;
-  const turnText = thinking.steps.filter((item) => item.text.trim() && isNarrationItemId(item.id, "codex"));
+  const asidesWithLaterNote = claudeAsideNotesWithLaterNote(thinking.steps.map((item) => item.id));
+  const turnText = thinking.steps.filter(
+    (item) => item.text.trim() && (isNarrationItemId(item.id, "codex") || asidesWithLaterNote.has(item.id)),
+  );
   const earlier = rows.slice(0, at);
   const since = questionContextStart(earlier, activeTurnId);
   const recent = turnText.filter((item) => !since || !item.createdAt || item.createdAt > since);

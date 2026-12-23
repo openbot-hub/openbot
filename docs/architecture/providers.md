@@ -106,8 +106,12 @@ to the thinking group. The rule applies only when the model name in `message_sta
 `CLAUDE_THINKING_UPDATE_MODELS`; add each new model that sends these updates. It does not apply when a settings file
 that the query loads sets `showThinkingSummaries: true`, because private reasoning then also has text and looks the
 same. For this reason OpenBot does not request thinking summaries. The history import leaves out a thinking block that
-the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
-CLI.
+the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
+tests this with a stand-in CLI.
+
+Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
+Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
+in both styles and in desktop and web channels, so the user can read the explanation before the answer.
 
 Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
 example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
