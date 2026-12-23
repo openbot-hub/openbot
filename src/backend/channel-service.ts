@@ -3641,15 +3641,14 @@ export class ChannelService {
       : channelRequester(task, tasks, (messageId) => this.store.message(channelId, messageId));
   }
 
-  readonly requestedByLocalPerson = Effect.fn("ChannelService.requestedByLocalPerson")(function* (
+  readonly requestedByPerson = Effect.fn("ChannelService.requestedByPerson")(function* (
     this: ChannelService,
     channelId: string,
     agentId: string,
     turnId: string,
   ) {
     const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
-    const person = this.#requester(channelId, task, tasks);
-    return person !== null && !(this.hooks.remotePerson?.(person.id) ?? false);
+    return this.#requester(channelId, task, tasks) !== null;
   });
 
   readonly remoteRequesterIds = Effect.fn("ChannelService.remoteRequesterIds")(function* (

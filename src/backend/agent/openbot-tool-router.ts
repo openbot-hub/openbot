@@ -222,8 +222,9 @@ import { saveBrowserScreenshot } from "./browser-screenshot-file";
 import type { BrowserUploads } from "./browser-uploads";
 import {
   CHANNEL_AGENT_TOOL_NAMES,
-  CHANNEL_AGENT_TOOL_NEEDS_LOCAL_PERSON,
   channelAgentToolErrorMessage,
+  channelChatRefusal,
+  channelTaskRefusal,
   handleChannelAgentTool,
   listChannelsToolSchema,
 } from "./channel-agent-tools";
@@ -2898,12 +2899,15 @@ export class OpenBotToolRouter {
     }
     if (CHANNEL_AGENT_TOOL_NAMES.has(params.tool)) {
       if (channelId) {
-        if (!(yield* this.#channels.requestedByLocalPerson(channelId, senderAgentId, params.turnId)))
-          return openBotToolFailure(CHANNEL_AGENT_TOOL_NEEDS_LOCAL_PERSON);
-      } else if (!this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId))
-        return openBotToolFailure(
-          "Only a person's message, in your OpenBot chat or a thread they opened, can create or change a channel. Ask the user to request it there.",
-        );
+        if (!(yield* this.#channels.requestedByPerson(channelId, senderAgentId, params.turnId)))
+          return openBotToolFailure(channelTaskRefusal("not_person"));
+        const members = yield* this.#channels.remoteRequesterIds(channelId, senderAgentId, params.turnId);
+        if (!members.every((personId) => this.#personCanAdminister(personId)))
+          return openBotToolFailure(channelTaskRefusal("member"));
+      } else {
+        const requester = this.#chatRequester(senderAgentId, params.turnId, executionThreadId);
+        if (requester !== "person") return openBotToolFailure(channelChatRefusal(requester));
+      }
       return yield* handleChannelAgentTool(params, senderAgentId, {
         channels: this.#channels,
         listAgents: () => withoutWorkflowBuilder(this.#hooks.listAgents()),
@@ -3330,7 +3334,7 @@ export class OpenBotToolRouter {
       params,
       senderAgentId,
       () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
-      () => this.#webhookRoutineRequester(senderAgentId, params.turnId, executionThreadId),
+      () => this.#chatRequester(senderAgentId, params.turnId, executionThreadId),
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -4511,7 +4515,7 @@ export class OpenBotToolRouter {
     );
   }
 
-  #webhookRoutineRequester(agentId: string, turnId: string, threadId: string): WebhookRoutineRequester {
+  #chatRequester(agentId: string, turnId: string, threadId: string): WebhookRoutineRequester {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.length === 0 || !deliveries.every(({ delivery }) => delivery.sender.kind === "user"))
       return "not_person";

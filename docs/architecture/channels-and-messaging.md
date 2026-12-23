@@ -562,13 +562,15 @@ The change is a `save` through the command queue (`ChannelService.agentSave`), w
 from the stored channel when its turn comes, and the actor id `agent:<agentId>`. A new channel's id
 comes from the tool call id, so a retried call makes no second channel. Members must exist and not
 be hidden, and the lead must be a member; an icon removes an image, as in the channel settings.
-These changes write no `channel-change` note. Outside a channel, they need a turn of only this
-computer's user's messages, in the agent's own chat or in a side thread that the person opened or
-branched (no routine or messaging link): an external chat, a routine run or an agent message can
-carry text from outside, and the Team API checks a team member's agent access. Inside a channel task,
-they need a task whose request this computer's user wrote (`ChannelService.requestedByLocalPerson`):
-the same `channelRequester` check as the channel tools, which refuses a routine run, an agent's
-request and a member reply, and also a team member. There, `update_channel` does not change the
+These changes write no `channel-change` note. Outside a channel, they need a turn of only messages
+from the owner or admins of the server (`personCanAdminister`), in the agent's own chat or in a side
+thread that the person opened or branched (no routine or messaging link): an external chat, a routine
+run or an agent message can carry text from outside, and the Team API checks a plain member's agent
+access. Inside a channel task, they need a task whose request a person wrote
+(`ChannelService.requestedByPerson`): the same `channelRequester` check as the channel tools, which
+refuses a routine run, an agent's request and a member reply. Each person who wrote a part of that
+request (`ChannelService.remoteRequesterIds`) must be the owner or an admin. Each refusal names its
+cause and the next step (#37020). There, `update_channel` does not change the
 task's own channel: the channel tools change it, write the note, and keep the caller's work from
 stopping. Webhook routines still need the agent's own chat.
 
