@@ -147,6 +147,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.headerNameTooLong": "A header name is too long.",
   "error.provider.headerNameDuplicate": "Two headers have the same name.",
   "error.provider.headerValueInvalid": "A header value is missing or too long.",
+  "error.provider.headerValueCharacter": "A header value has a character HTTP does not allow.",
   "error.provider.headerValueMissing": "The header {name} needs a value.",
   "error.provider.apiKeyTooLong": "The API key is too long.",
   "error.provider.localOnly": "Providers can only be changed on the computer that runs the agents.",
@@ -579,6 +580,8 @@ export const messages = defineMessages("error.provider", {
     "This chat became too large to send to the model. Images in the chat often cause this. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.opencodeSessionRejected":
     "OpenCode refused the request and did not give the cause. This can occur in a long chat or after a model change. OpenBot started a new OpenCode session with the chat history. Try again. If the error continues, select a different model or a lower effort.",
+  "error.provider.opencodeRequestRefused":
+    "The model provider refused this chat. OpenBot started a new OpenCode session with the chat history. If this error shows again, send your message in a new thread, or select a different model.\n{detail}",
   "error.provider.opencodeInputRefused":
     "The model refused the content of this chat and did not give the cause. A file in the chat, such as a PDF or an image, can cause this. OpenBot started a new OpenCode session with the chat history. Send your message again without the file, or select a different model.",
   "error.provider.opencodeImageRequestCancelled":

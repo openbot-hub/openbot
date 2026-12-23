@@ -34,6 +34,7 @@ import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { causeHelpers } from "./effect-boundary";
+import { asksForApproval } from "./mcp-approval-relay";
 import {
   type AuthorizationServerLookup,
   isLoopback,
@@ -189,9 +190,9 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
   return toolCallFailure(called.failure.cause, server, seen.challenge);
 });
 
-type McpToolCallOutcome =
+export type McpToolCallOutcome =
   | { result: McpToolCallResult }
-  | { error: string; refusedScope?: string | null; status?: number; answered?: true };
+  | { error: string; refusedScope?: string | null; status?: number; answered?: true; asksApproval?: true };
 
 function connectToolClient(client: Client, transport: Transport, timeoutMs: number) {
   return probeIo((signal) => client.connect(transport, { signal })).pipe(
@@ -223,6 +224,7 @@ function toolCallFailure(
     ...(scope === undefined ? {} : { refusedScope: scope }),
     ...(status === null ? {} : { status }),
     ...(answered ? { answered: true } : {}),
+    ...(cause instanceof Error && asksForApproval(cause.message) ? { asksApproval: true } : {}),
   };
 }
 

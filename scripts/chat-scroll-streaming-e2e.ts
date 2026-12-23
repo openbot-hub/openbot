@@ -33,7 +33,7 @@ const STORIES: StoryCase[] = [
 const GROWTH = 400;
 const TOLERANCE = 2;
 const storybook = option("storybook");
-assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook:static` reports.");
 const filters = option("stories")?.split(",");
 
 function option(name: string): string | undefined {

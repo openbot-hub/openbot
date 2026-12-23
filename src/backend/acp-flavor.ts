@@ -127,6 +127,7 @@ export interface AcpFlavor {
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
   continuesAfterWork?(error: unknown): boolean;
+  refusedRequest?(error: unknown, message: string, detail: string): boolean;
   failureReport?: RegExp;
   failureFromReply?(
     answer: string,
@@ -163,6 +164,7 @@ export interface AcpFlavor {
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
   modelNotOffered?(error: RequestError): boolean;
+  unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
   modelConfigId?: string;

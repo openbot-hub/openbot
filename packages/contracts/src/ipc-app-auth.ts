@@ -257,6 +257,22 @@ export interface SetupHistorySummary {
   matches: SetupHistoryMatch[];
 }
 
+export const SETUP_AGENT_ROLES = [...SETUP_HISTORY_ROLES, "shop", "sales"] as const;
+export type SetupAgentRole = (typeof SETUP_AGENT_ROLES)[number];
+export const SETUP_AGENT_LIMITS = { agents: 3, name: 40, job: 60, intro: 200, instruction: 1200 } as const;
+export interface SetupAgentSuggestion {
+  role: SetupAgentRole;
+  name: string;
+  job: string;
+  intro: string;
+  instruction: string;
+  count: number;
+}
+export interface SetupAgentSuggestions {
+  requests: number;
+  agents: SetupAgentSuggestion[];
+}
+
 export type HostDefaultProvider = Pick<AppSetupState, "preferredProvider" | "preferredModel">;
 
 export interface AnalyticsPreference {

@@ -816,6 +816,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   get provisionalAnswers(): boolean {
     return this.#flavor.streamAnswerBeforePromptReturns === true && !this.#flavor.promptOpenForBackgroundTasks;
   }
+
+  mcpToolCallLimitMs(): number | undefined {
+    return this.#flavor.mcpToolCallLimitMs;
+  }
+
   get provider(): AgentProvider {
     return this.options.provider;
   }
@@ -1857,7 +1862,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           const firstRead = this.#firstModelListAt === null;
           const listedSince = this.#firstModelListAt ?? Date.now();
           this.#firstModelListAt = listedSince;
-          const discovery = yield* Effect.result(this.#discoverModels(timeoutMs));
+          const discovery = yield* Effect.result(
+            this.#discoverModels(
+              timeoutMs,
+              !firstRead && this.#agentIsSince(this.#flavor.unlistedModelReloadsListSince),
+            ),
+          );
           const missing =
             Result.isSuccess(discovery) &&
             discovery.success.length === 0 &&
@@ -2100,9 +2110,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #discoverModels = Effect.fn("AcpAgentClient.discoverModels")(function* (
     this: AcpAgentClient,
     timeoutMs?: number,
+    reload = false,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
     const [listed, additional] = yield* Effect.all(
-      [this.#configuration.discoverModels(timeoutMs), this.options.additionalModels?.() ?? Effect.succeed([])],
+      [this.#configuration.discoverModels(timeoutMs, reload), this.options.additionalModels?.() ?? Effect.succeed([])],
       { concurrency: "unbounded" },
     );
     if (listed.length === 0) return listed;
@@ -6062,7 +6073,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #sendsBackgroundTurns(kind: "tasks" | "jobs"): boolean {
-    const since = this.#flavor.backgroundTurnsSentSince?.[kind];
+    return this.#agentIsSince(this.#flavor.backgroundTurnsSentSince?.[kind]);
+  }
+
+  #agentIsSince(since: string | undefined): boolean {
     const version = this.#initialization?.agentInfo?.version;
     return (
       since !== undefined && typeof version === "string" && isVersion(version) && compareReleases(version, since) >= 0
@@ -6598,6 +6612,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ...(turn.failureCause === null && this.#flavor.continuesAfterWork?.(error)
             ? { continuesAfterWork: true }
             : {}),
+          ...(this.#flavor.refusedRequest?.(error, message, detail) ? { refusedRequest: true } : {}),
         },
       });
     }

@@ -298,6 +298,7 @@ export const idleTeamBrowser: TeamApiBrowser = {
   dispatchViewInput: unusedInCheck,
   copyViewSelection: unusedInCheck,
   answerViewDialog: unusedInCheck,
+  answerViewFileChooser: unusedInCheck,
   importSignIn: unusedInCheck,
   answerHttpSignIn: unusedInCheck,
   changeElementNotes: unusedInCheck,

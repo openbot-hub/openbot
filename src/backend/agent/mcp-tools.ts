@@ -164,6 +164,7 @@ export interface AgentMcpServers {
     args: McpToolArguments,
     agentId?: string,
     owner?: string,
+    startedAt?: number,
   ): Effect.Effect<{ result: McpToolCallResult } | { error: string }, ToolOperationFailed>;
 }
 
@@ -259,8 +260,10 @@ export function mcpServersFromGateway(
     redact: (text) => gateway.redact(text),
     forAgent,
     allowsAgent,
-    callTool: (config, name, args, agentId, owner) =>
-      prepared(config).pipe(Effect.andThen(gateway.callTool(config, name, args, agentId, owner).pipe(toToolFailure))),
+    callTool: (config, name, args, agentId, owner, startedAt) =>
+      prepared(config).pipe(
+        Effect.andThen(gateway.callTool(config, name, args, agentId, owner, startedAt).pipe(toToolFailure)),
+      ),
   };
 }
 

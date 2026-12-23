@@ -1575,6 +1575,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
+    const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
@@ -1611,7 +1612,7 @@ export class OpenBotToolRouter {
             ? Effect.succeed(answer)
             : computerUse
               ? Effect.succeed({ error: sourceText("error.backend.mcpServerStoppedDuringCall") })
-              : servers.callTool(found.config, found.tool, call.arguments, agentId, params.threadId),
+              : servers.callTool(found.config, found.tool, call.arguments, agentId, params.threadId, startedAt),
         ),
       ),
     ).pipe(Effect.raceFirst(requestAborted(request.signal)));
@@ -5287,12 +5288,14 @@ export class OpenBotToolRouter {
       const quote = typeof args.quote === "string" ? args.quote.trim() : "";
       const pinned = args.pinned !== false;
       const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+      if (!this.#messagePins.keepsPins(senderAgentId, threadId))
+        return openBotToolFailure(PIN_REFUSALS["not-pinnable-chat"]);
       const turnMessages = this.#mailbox
         .findDeliveriesByTurn(senderAgentId, params.turnId)
         .filter((candidate) => candidate.delivery.sender.kind === "user")
         .map((candidate) => candidate.delivery.id);
       const target = quote
-        ? this.#messagePins.findByQuote(senderAgentId, threadId, quote, {
+        ? this.#messagePins.findByQuote(threadId, quote, {
             exclude: new Set(turnMessages),
             pinned,
           })?.id

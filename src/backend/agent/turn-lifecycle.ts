@@ -192,6 +192,7 @@ import {
   isToolItem,
   isToolLoading,
   openBotTool,
+  refusedRequestFailure,
   refusedSessionFailure,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
@@ -698,6 +699,7 @@ export class TurnLifecycle {
   readonly #turnErrors = new Map<string, string>();
   readonly #turnCauses = new Map<string, CauseCode>();
   readonly #freshSessionTurns = new Set<string>();
+  readonly #refusedRequestTurns = new Set<string>();
   readonly #contextFullTurns = new Set<string>();
   readonly #turnRetries = new Map<string, number>();
   readonly #retriedAnswers = new Map<string, Set<string>>();
@@ -1008,6 +1010,14 @@ export class TurnLifecycle {
     return { provider: running.client.provider, threadId: running.threadId, turnId };
   }
 
+  mcpToolCallLimitMs(agentId: string): number | null {
+    const limits = [...this.#runningTurns.values()].flatMap(({ agentId: owner, client, threadId }) => {
+      const limit = owner === agentId ? client.mcpToolCallLimitMs?.(threadId) : undefined;
+      return limit === undefined ? [] : [limit];
+    });
+    return limits.length === 0 ? null : Math.min(...limits);
+  }
+
   startedTask(turnId: string): void {
     if (this.#runningTurns.has(turnId)) this.#taskStartTurns.add(turnId);
   }
@@ -1074,6 +1084,7 @@ export class TurnLifecycle {
     this.#turnErrors.clear();
     this.#turnCauses.clear();
     this.#freshSessionTurns.clear();
+    this.#refusedRequestTurns.clear();
     this.#contextFullTurns.clear();
     this.#turnRetries.clear();
     this.#retriedAnswers.clear();
@@ -3507,6 +3518,8 @@ export class TurnLifecycle {
           if (causeCode === "stalled" || (isRecord(params) && params.stoppedBy === "openbot"))
             this.#openBotStops.set(errorTurnId, openBotStopOf(params, causeCode));
           if (isRecord(params) && params.freshSession === true) this.#freshSessionTurns.add(errorTurnId);
+          if (isRecord(params) && params.refusedRequest === true && !(agentId && this.#hooks.mayFailOver(agentId)))
+            this.#refusedRequestTurns.add(errorTurnId);
           if (
             isCodexContextOverflow(source.provider, message, getString(error, "codexErrorInfo")) &&
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))
@@ -3516,6 +3529,7 @@ export class TurnLifecycle {
           }
           if (
             refusedSessionFailure(source.provider, message) !== null ||
+            this.#refusedRequestTurns.has(errorTurnId) ||
             (agentId !== undefined &&
               threadId !== null &&
               this.#endsOnStoppedImage(agentId, threadId, errorTurnId, message, causeCode))
@@ -3959,6 +3973,7 @@ export class TurnLifecycle {
     this.#failoverTurns.delete(turnId);
     this.#turnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
+    this.#refusedRequestTurns.delete(turnId);
     return true;
   }
 
@@ -4316,6 +4331,7 @@ export class TurnLifecycle {
       const failureCause = this.#turnCauses.get(turnId);
       this.#turnCauses.delete(turnId);
       const needsFreshSession = this.#freshSessionTurns.delete(turnId);
+      const refusedRequest = this.#refusedRequestTurns.delete(turnId);
       this.#turnRetries.delete(turnId);
       this.#forgetRetries(turnId);
       this.#lastTurnItems.delete(turnId);
@@ -4356,7 +4372,15 @@ export class TurnLifecycle {
         this.#stopsOnEarlierImage(agentId, threadId, turnId, running, reportedError)
           ? sourceText("error.provider.opencodeInputRefused")
           : null;
-      const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure;
+      const generalRefusal =
+        refusedRequest &&
+        running !== undefined &&
+        status === "failed" &&
+        reportedError !== undefined &&
+        reportedError !== running.promptBlock
+          ? refusedRequestFailure(reportedError)
+          : null;
+      const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure ?? generalRefusal;
       const refused = running !== undefined && refusedFailure !== null;
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
@@ -5600,6 +5624,7 @@ export class TurnLifecycle {
     this.#turnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
     this.#freshSessionTurns.delete(turnId);
+    this.#refusedRequestTurns.delete(turnId);
     this.#limitedTurns.delete(turnId);
     this.#backupWaitTurns.delete(turnId);
     this.#heldTurnTexts.delete(turnId);

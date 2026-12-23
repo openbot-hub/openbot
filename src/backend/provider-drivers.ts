@@ -136,6 +136,7 @@ import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
   hasOpenCodeProviderKey,
+  openCodeSignInsReader,
   readOpenCodeGoUsage,
   readOpenCodeMediaProviders,
   readOpenCodeRefusal,
@@ -699,6 +700,7 @@ export interface BuiltInProviderDriver {
   signIn: ProviderSignIn;
   signInFiles?(): readonly string[];
   modelFiles?(environment: NodeJS.ProcessEnv): readonly string[];
+  storedSignIns?(environment: NodeJS.ProcessEnv): () => string;
   rechecksFirstSignInFailure?: boolean;
   retriesUsageAfterRecovery?: boolean;
   hasSavedSignIn?(): boolean;
@@ -1086,6 +1088,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     id: "opencode",
     signIn: { kind: "external" },
     modelFiles: openCodeUserConfigFiles,
+    storedSignIns: openCodeSignInsReader,
     catalog: {
       hiddenWhenSignedOut: true,
       partialListAtStart: true,
