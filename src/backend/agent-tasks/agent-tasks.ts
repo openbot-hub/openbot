@@ -1388,6 +1388,10 @@ export class AgentTasks implements TaskLanes {
     };
   }
 
+  unfinished(task: AgentThreadRecord): boolean {
+    return !this.#finished(task);
+  }
+
   stoppedByUser(taskId: string): void {
     const brief = this.#briefTurns.get(taskId);
     if (!brief || brief.laneTaskId !== null) return;

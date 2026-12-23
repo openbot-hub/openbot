@@ -1153,7 +1153,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#drain.scheduleDrain(agentId);
         }).bind(this),
         turnAnswer: (agentId, threadId, turnId) => this.#turnAnswer(agentId, turnId, threadId),
-        closeTask: (agentId, taskId) => this.closeTask({ agentId, taskId }),
+        closeTask: (agentId, taskId) => this.#closeTask({ agentId, taskId }, false),
         fork: (work) => {
           Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
         },
@@ -9044,12 +9044,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tasks.changed(task.agentId);
   }).bind(this);
 
-  readonly closeTask = Effect.fn("AgentService.closeTask")(function* (
+  closeTask(input: AgentTaskInput): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#closeTask(input, true);
+  }
+
+  readonly #closeTask = Effect.fn("AgentService.closeTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
+    byUser: boolean,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const running = yield* lifecycleStep("find task", () => {
       const found = this.#tasks.requireClosable(input.agentId, input.taskId);
+      if (byUser && this.#tasks.unfinished(found)) this.#tasks.stoppedByUser(found.taskId);
       return this.#conversation.loadedExecutionSnapshot(found.threadId)?.activeTurnId ||
         this.#turn.checksReport(found.taskId)
         ? this.#tasks.turnEnd(found.taskId)
