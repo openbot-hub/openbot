@@ -166,7 +166,7 @@ export const messages = {
   "error.agent.deleteDataDamaged":
     "Los datos de OpenBot en el ordenador en el que funciona este agente están dañados, así que no se pudo eliminar el agente. Volver a intentarlo no servirá. Es posible que algunos archivos de este agente ya no estén. Guarda una copia de la carpeta de datos de OpenBot de ese ordenador.",
   "error.agent.deleteRepairLater":
-    "Los datos de OpenBot en el ordenador en el que funciona este agente están dañados y OpenBot no pudo repararlos ahora. El agente no se eliminó, pero es posible que algunos de sus archivos ya no estén. Comprueba que el ordenador tenga espacio libre en el disco y vuelve a eliminar el agente más tarde.",
+    "Los datos de OpenBot en el ordenador en el que funciona este agente están dañados y OpenBot no pudo repararlos ahora. El agente no se eliminó, pero es posible que algunos de sus archivos ya no estén. Comprueba que el ordenador tenga espacio libre en el disco y no esté ocupado, y vuelve a eliminar el agente más tarde.",
   "error.agent.deleteFolderInUse":
     "El trabajo de otro agente todavía usa la carpeta de este agente. Vuelve a eliminarlo cuando ese trabajo termine o después de reiniciar OpenBot.",
   "error.agent.deleteFolderLocked":

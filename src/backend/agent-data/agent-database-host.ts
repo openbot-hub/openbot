@@ -346,43 +346,50 @@ function loadFileIntoSystemCache(path: string): void {
   } catch {}
 }
 
-function quickCheckProblems(database: DatabaseSync): string[] {
+function quickCheckProblems(database: DatabaseSync): AgentDatabaseValue[][] {
   return database
     .prepare("PRAGMA quick_check(20)")
     .all()
-    .map((row) => String(row.quick_check));
+    .map((row) => [String(row.quick_check)]);
 }
 
-function damagedIndexes(database: DatabaseSync): string[] {
-  const indexes = new Set(
+function damagedIndexes(database: DatabaseSync): AgentDatabaseValue[][] {
+  const tables = new Map(
     database
-      .prepare("SELECT name FROM sqlite_schema WHERE type = 'index'")
+      .prepare("SELECT name, tbl_name FROM sqlite_schema WHERE type = 'index'")
       .all()
-      .map((row) => String(row.name)),
+      .map((row) => [String(row.name), String(row.tbl_name)]),
   );
-  const damaged = new Set<string>();
+  const damaged = new Map<string, string>();
   for (const row of database.prepare(`PRAGMA integrity_check(${LARGEST_PROBLEM_COUNT})`).iterate()) {
     const problem = String(row.integrity_check);
     if (problem === "ok") break;
     const index = INDEX_PROBLEM.exec(problem)?.[1];
-    if (index === undefined || !indexes.has(index)) throw new Error("The database has damage outside its indexes.");
-    damaged.add(index);
+    const table = index === undefined ? undefined : tables.get(index);
+    if (index === undefined || table === undefined) throw new Error("The database has damage outside its indexes.");
+    damaged.set(index, table);
   }
-  return [...damaged];
+  const checkMs = new Map([...new Set(damaged.values())].map((table) => [table, tableCheckMs(database, table)]));
+  return [...damaged].map(([index, table]) => [index, checkMs.get(table) ?? 0]);
+}
+
+function tableCheckMs(database: DatabaseSync, table: string): number {
+  const startedAt = performance.now();
+  database.prepare(`PRAGMA integrity_check("${table.replaceAll('"', '""')}")`).all();
+  return Math.round(performance.now() - startedAt);
 }
 
 function checkDatabase(
   databasePath: string,
-  column: string,
-  check: (database: DatabaseSync) => string[],
+  columns: string[],
+  check: (database: DatabaseSync) => AgentDatabaseValue[][],
 ): Effect.Effect<AgentDatabaseRows, HostFailure> {
   return Effect.try({
     try: () => {
       loadFileIntoSystemCache(databasePath);
       const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5_000 });
       try {
-        const rows = check(database).map((value): AgentDatabaseValue[] => [value]);
-        return { columns: [column], rows, truncated: false, changes: 0, lastInsertRowid: null };
+        return { columns, rows: check(database), truncated: false, changes: 0, lastInsertRowid: null };
       } finally {
         database.close();
       }
@@ -476,8 +483,9 @@ class AgentDatabaseHost extends Context.Service<
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
         if (request.kind === "integrity-check")
-          return yield* checkDatabase(request.databasePath, "quick_check", quickCheckProblems);
-        if (request.kind === "index-check") return yield* checkDatabase(request.databasePath, "index", damagedIndexes);
+          return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
+        if (request.kind === "index-check")
+          return yield* checkDatabase(request.databasePath, ["index", "table_check_ms"], damagedIndexes);
         return yield* Effect.acquireUseRelease(
           Effect.sync(() => {
             provisioning = request.provision;

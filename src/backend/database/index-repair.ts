@@ -5,7 +5,13 @@ import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 
-export type FindDamagedIndexes = (databasePath: string) => Effect.Effect<readonly string[] | null>;
+export interface DamagedIndexes {
+  names: readonly string[];
+  tableCheckMs: number;
+  tooLarge: boolean;
+}
+
+export type FindDamagedIndexes = (databasePath: string) => Effect.Effect<DamagedIndexes | null>;
 
 const SQLITE_CONSTRAINT = 19;
 
@@ -14,6 +20,7 @@ export interface IndexRepairResult {
   final: boolean;
   earlier: boolean;
   indexes: readonly string[];
+  tableCheckMs: number;
   durationMs: number;
   failure?: unknown;
 }
@@ -42,30 +49,30 @@ export class IndexRepair {
 
   #findAndRebuild(): Effect.Effect<IndexRepairResult> {
     return (this.#findDamagedIndexes?.(this.#core.path) ?? Effect.succeed(null)).pipe(
-      Effect.map((indexes) => {
-        const result: IndexRepairResult = indexes
-          ? this.#rebuild(indexes)
-          : { repaired: false, final: false, earlier: false, indexes: [], durationMs: 0 };
+      Effect.map((damage) => {
+        const result: IndexRepairResult = damage
+          ? this.#rebuild(damage)
+          : { repaired: false, final: false, earlier: false, indexes: [], tableCheckMs: 0, durationMs: 0 };
         if (result.final) this.#result = { ...result, earlier: true };
         return result;
       }),
     );
   }
 
-  #rebuild(indexes: readonly string[]): IndexRepairResult {
-    if (indexes.length === 0) return { repaired: false, final: true, earlier: false, indexes, durationMs: 0 };
+  #rebuild({ names, tableCheckMs, tooLarge }: DamagedIndexes): IndexRepairResult {
+    const outcome = { earlier: false, indexes: names, tableCheckMs };
+    if (names.length === 0 || tooLarge) return { ...outcome, repaired: false, final: true, durationMs: 0 };
     const startedAt = performance.now();
     const elapsed = () => Math.round(performance.now() - startedAt);
     try {
       const db = this.#core.connection;
-      withTransaction(db, () => rebuildIndexes(db, indexes));
-      return { repaired: true, final: true, earlier: false, indexes, durationMs: elapsed() };
+      withTransaction(db, () => rebuildIndexes(db, names));
+      return { ...outcome, repaired: true, final: true, durationMs: elapsed() };
     } catch (failure) {
       return {
+        ...outcome,
         repaired: false,
         final: !isTemporaryFailure(failure),
-        earlier: false,
-        indexes,
         durationMs: elapsed(),
         failure,
       };

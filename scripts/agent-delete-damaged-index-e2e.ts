@@ -435,12 +435,12 @@ await check("Damaged pages outside the indexes: the check process names no index
     },
     damaged,
   ]);
-  assert.deepEqual(await Effect.runPromise(findDamagedIndexesInHost(path)), ["rows_body"]);
+  assert.deepEqual((await Effect.runPromise(findDamagedIndexesInHost(path)))?.names, ["rows_body"]);
   const file = openSync(path, "r+");
   const middle = Math.floor(statSync(path).size / PAGE_BYTES / 2);
   writeSync(file, Buffer.alloc(PAGE_BYTES * 4, 0x5a), 0, PAGE_BYTES * 4, middle * PAGE_BYTES);
   closeSync(file);
-  assert.deepEqual(await Effect.runPromise(findDamagedIndexesInHost(path)), []);
+  assert.deepEqual((await Effect.runPromise(findDamagedIndexesInHost(path)))?.names, []);
 });
 
 await check(
@@ -471,6 +471,37 @@ await check(
   },
 );
 
+await check("A damaged table that takes too long to check: no repair, and a text that says so", async () => {
+  const work = await damagedWorkspace("large-table", [DAMAGE_RECORD_INDEX]);
+  const from = logLines.length;
+  const { longestRepairTableCheckMs } = AGENT_DATABASE_LIMITS;
+  Object.assign(AGENT_DATABASE_LIMITS, { longestRepairTableCheckMs: -1 });
+  try {
+    assert.equal(await deleteAgent(work.host, work.one.id), DAMAGED_TEXT);
+  } finally {
+    Object.assign(AGENT_DATABASE_LIMITS, { longestRepairTableCheckMs });
+  }
+  assert.equal(repairLines(from).length, 0);
+  assert.ok(listed(work.host, work.one.id));
+  await work.host.stop();
+});
+
+await check("The time limit of the check grows with the size of the database", async () => {
+  const work = await damagedWorkspace("large-file", [DAMAGE_RECORD_INDEX]);
+  const { indexCheckDeadlineMs, indexCheckDeadlinePerGigabyteMs } = AGENT_DATABASE_LIMITS;
+  const gigabytes = statSync(work.databasePath).size / 1024 ** 3;
+  Object.assign(AGENT_DATABASE_LIMITS, {
+    indexCheckDeadlineMs: 0,
+    indexCheckDeadlinePerGigabyteMs: indexCheckDeadlineMs / gigabytes,
+  });
+  try {
+    assert.equal(await deleteAgent(work.host, work.one.id), "deleted");
+  } finally {
+    Object.assign(AGENT_DATABASE_LIMITS, { indexCheckDeadlineMs, indexCheckDeadlinePerGigabyteMs });
+  }
+  await work.host.stop();
+});
+
 await check("Another process locks the database during the repair: a later delete repairs", async () => {
   const work = await damagedWorkspace("locked-database", [DAMAGE_RECORD_INDEX]);
   const from = logLines.length;
@@ -488,7 +519,7 @@ await check("Another process locks the database during the repair: a later delet
     process.stdin.once("data", (line) => {
       const { id, databasePath } = JSON.parse(line);
       const lock = spawn(process.execPath, ["-e", ${JSON.stringify(holdLock)}, databasePath, ${JSON.stringify(released)}], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
-      lock.stdout.once("data", () => console.log(JSON.stringify({ id, ok: true, result: { rows: [["${DAMAGE_RECORD_INDEX.damage}"]] } })));
+      lock.stdout.once("data", () => console.log(JSON.stringify({ id, ok: true, result: { rows: [["${DAMAGE_RECORD_INDEX.damage}", 1]] } })));
     });`,
   );
   hostEntry = lockingHost;

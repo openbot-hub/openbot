@@ -138,7 +138,7 @@ export const messages = {
   "error.agent.deleteDataDamaged":
     "執行此助手的電腦上的 OpenBot 資料已損壞，因此無法刪除此助手。重試也沒有用。此助手的部分檔案可能已被刪除。請保留那台電腦上 OpenBot 資料資料夾的副本。",
   "error.agent.deleteRepairLater":
-    "執行此助手的電腦上的 OpenBot 資料已損壞，OpenBot 現在無法修復。此助手未被刪除，但它的部分檔案可能已被刪除。請確保那台電腦有可用的磁碟空間，稍後再次刪除此助手。",
+    "執行此助手的電腦上的 OpenBot 資料已損壞，OpenBot 現在無法修復。此助手未被刪除，但它的部分檔案可能已被刪除。請確保那台電腦有可用的磁碟空間且不繁忙，稍後再次刪除此助手。",
   "error.agent.deleteFolderInUse":
     "另一個助手的工作仍在使用此助手的資料夾。請在該工作結束後，或重新啟動 OpenBot 後，再次刪除此助手。",
   "error.agent.deleteFolderLocked":

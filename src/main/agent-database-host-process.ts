@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
@@ -9,6 +10,7 @@ import {
   type AgentDatabaseResponse,
 } from "../backend/agent-data/agent-database-protocol";
 import { checkDatabaseIntegrityInWorker, isDamagedDatabaseCode } from "../backend/database/database-check-worker";
+import type { DamagedIndexes } from "../backend/database/index-repair";
 
 const logger = createOpenBotLogger("database-check");
 
@@ -61,16 +63,31 @@ function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effect<reado
   );
 }
 
-export function findDamagedIndexesInHost(databasePath: string): Effect.Effect<readonly string[] | null> {
-  return askDatabaseHost("index-check", databasePath, AGENT_DATABASE_LIMITS.indexCheckDeadlineMs).pipe(
+export function findDamagedIndexesInHost(databasePath: string): Effect.Effect<DamagedIndexes | null> {
+  return Effect.suspend(() => askDatabaseHost("index-check", databasePath, indexCheckDeadlineMs(databasePath))).pipe(
     Effect.map((response) => {
       if (response === null) return null;
-      if (response.ok) return response.result.rows.map((row) => String(row[0]));
+      if (response.ok) {
+        const { rows } = response.result;
+        const tableCheckMs = rows.reduce((total, row) => total + Number(row[1]), 0);
+        return {
+          names: rows.map((row) => String(row[0])),
+          tableCheckMs,
+          tooLarge: tableCheckMs > AGENT_DATABASE_LIMITS.longestRepairTableCheckMs,
+        };
+      }
       logger.warn("The database check process found no index damage that it can name.", response.failure);
       const { sqliteCode } = response.failure;
-      return sqliteCode === undefined || isDamagedDatabaseCode(sqliteCode) ? [] : null;
+      return sqliteCode === undefined || isDamagedDatabaseCode(sqliteCode)
+        ? { names: [], tableCheckMs: 0, tooLarge: false }
+        : null;
     }),
   );
+}
+
+function indexCheckDeadlineMs(databasePath: string): number {
+  const gigabytes = (statSync(databasePath, { throwIfNoEntry: false })?.size ?? 0) / 1024 ** 3;
+  return AGENT_DATABASE_LIMITS.indexCheckDeadlineMs + gigabytes * AGENT_DATABASE_LIMITS.indexCheckDeadlinePerGigabyteMs;
 }
 
 function askDatabaseHost(
