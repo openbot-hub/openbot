@@ -9,6 +9,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { idleAgentBrowser, installFakeAgent, readJsonl, xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-cut-answer-e2e");
+const SECOND_MESSAGE = "Second question.";
 const PARTIAL = "Here is the first part";
 const PARALLEL_CASES = 6;
 const CONTINUES = "The agent stopped before it finished its answer. The agent continues.";
@@ -36,6 +37,8 @@ interface CaseResult {
   continuationKnowsQuestion: boolean;
   notices: number;
   partialShown: number;
+  secondPrompts: number;
+  secondStatus: string | null;
   routineRun?: { status: string; error: string | null };
   channel?: { task: string; assignments: string[] };
   next: string;
@@ -51,6 +54,8 @@ const CASES: Record<string, CaseOptions> = {
   "closed-output": { message: "CUT-PARTIAL please", staysAlive: true },
   stop: { message: "CUT-PARTIAL please", staysAlive: true, stop: true },
   queued: { message: "CUT-PARTIAL please", queued: true },
+  "unread-steer": { message: "CUT-PARTIAL please", queued: true, env: { FAKE_STEER: "unread" } },
+  "read-steer": { message: "CUT-PARTIAL please", queued: true, env: { FAKE_STEER: "read" } },
   relay: { message: "CUT-PARTIAL please", custom: true },
   custom: { message: "CUT-PARTIAL please", env: { FAKE_NO_LOAD: "1" }, custom: true },
   routine: { message: "CUT-PARTIAL please", kind: "routine" },
@@ -101,6 +106,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     browser: idleAgentBrowser,
     preferredProvider: provider,
     offProviders: AGENT_PROVIDERS.filter((id) => id !== provider),
+    busyMessageMode: () => (options.env?.FAKE_STEER ? "steer" : "queue"),
     credentials: { ...NO_PROVIDER_CREDENTIALS, customAgents: () => customAgents.configs() },
   });
   const errors: string[] = [];
@@ -208,7 +214,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       await Promise.all(ids.map((agentId) => runCauseEffect(agents.sendMessage({ agentId, text: options.message }))));
       if (options.queued) {
         await waitFor("the cut turn to start", async () => (await records()).length > before);
-        await runCauseEffect(agents.sendMessage({ agentId: first, text: "Second question." }));
+        await runCauseEffect(agents.sendMessage({ agentId: first, text: SECOND_MESSAGE }));
       }
     }
     await waitFor("the cut", async () => (await records()).some((record) => record.event === "cut"));
@@ -254,6 +260,8 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       continuationKnowsQuestion: continuations.every((record) => record.text?.includes("CUT-PARTIAL")),
       notices,
       partialShown,
+      secondPrompts: prompts.filter((record) => record.text?.includes(SECOND_MESSAGE)).length,
+      secondStatus: queue.find((delivery) => delivery.text === SECOND_MESSAGE)?.status ?? null,
       ...(run ? { routineRun: { status: run.status, error: run.error ?? null } } : {}),
       ...(channelId
         ? {
@@ -306,6 +314,8 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   "closed-output": { ...refused, partialShown: 1 },
   stop: { statuses: ["interrupted"], errors: [], prompts: 1, continuations: 0, notices: 0, partialShown: 1 },
   queued: { statuses: ["failed"], errors: [CUT_OFF], prompts: 2, continuations: 0, notices: 0, next: "completed" },
+  "unread-steer": { statuses: ["failed"], continuations: 0, notices: 0, secondPrompts: 1, secondStatus: "completed" },
+  "read-steer": { statuses: ["completed"], errors: [], continuations: 1, notices: 1, secondPrompts: 0 },
   relay: { ...continued, next: "completed" },
   custom: { ...continued, continuationKnowsQuestion: true, next: "completed" },
   routine: failedRun,

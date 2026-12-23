@@ -3909,6 +3909,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       !turn.stopped &&
       turn.textToolCallAt === null &&
       turn.sdkFailureAt === null &&
+      turn.unreadSteers.size === 0 &&
       turn.text.trim() !== ""
     );
   }

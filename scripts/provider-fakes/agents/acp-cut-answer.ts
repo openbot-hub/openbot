@@ -12,6 +12,7 @@ const cutLimit = Number(process.env.FAKE_CUTS ?? "1");
 const together = Number(process.env.FAKE_TOGETHER ?? "1");
 const loadsSessions = process.env.FAKE_NO_LOAD !== "1";
 const exitMode = process.env.FAKE_EXIT ?? "exit";
+const steer = process.env.FAKE_STEER;
 const models = {
   currentModelId: "opencode/big-pickle",
   availableModels: [{ modelId: "opencode/big-pickle", name: "Big Pickle" }],
@@ -34,6 +35,7 @@ serveFakeAcpAgent({
       agentCapabilities: loadsSessions
         ? { loadSession: true, sessionCapabilities: { resume: {} } }
         : { loadSession: false },
+      ...(steer ? { _meta: { steering: { supported: true } } } : {}),
     }),
   "session/new": (request, peer) => peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models }),
   "session/resume": (request, peer) => peer.reply(request, { models }),
@@ -59,7 +61,14 @@ serveFakeAcpAgent({
         rawInput: { command: "sleep 60" },
       });
     else peer.say(sessionId, "Here is the first part");
+    if (steer) return;
     waiting += 1;
     if (waiting >= together) setTimeout(end, 400);
+  },
+  "_session/steering": (request, peer) => {
+    logEntry({ event: "steering", pid: process.pid });
+    peer.reply(request, { outcome: "injected" });
+    if (steer === "read") setTimeout(() => peer.say(request.params.sessionId, " and the next part"), 200);
+    setTimeout(end, 600);
   },
 });
