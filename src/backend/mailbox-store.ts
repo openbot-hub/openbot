@@ -2933,7 +2933,8 @@ export class MailboxStore {
       const resumed =
         resumeAfterUsageLimit &&
         (delivery.turnId === messageId || resumeAfterUsageLimit.previousTurnIds.includes(messageId));
-      if (delivery.id === messageId || resumed || planContinuation?.turnIds.includes(messageId)) {
+      const restarted = delivery.turnId === messageId && this.#restarted(delivery);
+      if (delivery.id === messageId || resumed || restarted || planContinuation?.turnIds.includes(messageId)) {
         return this.#context(delivery);
       }
     }

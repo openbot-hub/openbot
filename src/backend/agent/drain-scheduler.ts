@@ -1483,13 +1483,15 @@ export class DrainScheduler {
             if (!grant || !current || !permitsMcpTasks(grant, current) || !permitsMcpTasks(grant, agent))
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
+          const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
           const params = {
             threadId: providerThreadId,
             model: agent.model,
             effort: agent.reasoningEffort,
             sessionSettings: sessionSettingsOverrides(this.#store.get(agent.id) ?? agent),
             clientUserMessageId: delivery.id,
-            ...((context.resumeAfterUsageLimit || planNote !== undefined) && client.provider !== "codex"
+            ...((context.resumeAfterUsageLimit || resendsPersonMessage || planNote !== undefined) &&
+            client.provider !== "codex"
               ? { clientTurnId: randomUUID() }
               : {}),
             answerOptional:
