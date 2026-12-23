@@ -2067,6 +2067,10 @@ as a provider error (`UsageLimitGate.failed`), puts the message back in the queu
 next ready backup runs it. Before, the message failed and the agent stayed on the model that did not
 answer, so each new message failed too. With no ready backup, the message fails with the error as
 before (#32557).
+The step in which a channel lead routes a message does the same when a request that starts its session
+(`initialize`, `config/read` or `thread/start`) has no answer in time (`routingStartTimeout`): the lead
+moves to its backup, and the message is routed again. With no ready backup, the task stops with
+`error.backend.channelLeadTimedOut` (#27961).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account
