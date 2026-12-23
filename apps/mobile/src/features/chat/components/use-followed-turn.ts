@@ -19,7 +19,11 @@ export function useFollowedTurnId(conversation: FollowedReply, openedTurnId: str
   if (followed !== null || !conversation.loaded) return followed;
   const { runningTurnId, replyMessages } = conversation;
   const isNew = (turnId: string | null) => turnId !== null && knownTurnIds !== null && !knownTurnIds.has(turnId);
-  const latest = conversation.replyExpected ? null : latestTurnId(replyMessages);
+  const pageReplaced =
+    knownTurnIds !== null &&
+    knownTurnIds.size > 0 &&
+    !replyMessages.some((message) => message.turnId && knownTurnIds.has(message.turnId));
+  const latest = conversation.replyExpected || pageReplaced ? null : latestTurnId(replyMessages);
   const running = !conversation.runningTurnMayBeOld || isNew(runningTurnId) ? runningTurnId : null;
   const next = running ?? (isNew(latest) ? latest : null);
   if (next !== null) setFollowed(next);
