@@ -467,6 +467,7 @@ export interface TurnHooks {
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
+  workflowRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   waitOpenInChat(agentId: string, taskId: string | null): boolean;
   waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
   routineRunEndedQuiet?(turnId: string): void;
@@ -1319,6 +1320,7 @@ export class TurnLifecycle {
   ): FinishCheckMode {
     if (deliveries.length === 0 || this.#planContinuation.limit <= 0) return "no";
     if (deliveries.every(({ delivery }) => this.#mailbox.isReminderDelivery(delivery.id))) return "no";
+    if (deliveries.every(({ workflowRunReport }) => workflowRunReport !== undefined)) return "no";
     if (
       !deliveries.every(
         ({ delivery, channelId }) =>
@@ -2226,7 +2228,8 @@ export class TurnLifecycle {
       this.#mailbox.awaitsTeammate(agentId, taskId, null) ||
       this.#teammateWorksInBackground(agentId, taskId) ||
       this.#hooks.awaitsChannelResult(agentId, taskId, null) ||
-      this.#hooks.briefedTaskWorks(agentId, taskId, null)
+      this.#hooks.briefedTaskWorks(agentId, taskId, null) ||
+      this.#hooks.workflowRunWorks(agentId, taskId, null)
     );
   }
 
@@ -4633,6 +4636,7 @@ export class TurnLifecycle {
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
+        !this.#hooks.workflowRunWorks(agentId, laneTaskId, requestTurns) &&
         !this.#onlyRepliesToWaitedRequest(agentId, deliveries)
           ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
