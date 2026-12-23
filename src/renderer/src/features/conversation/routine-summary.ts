@@ -1,5 +1,6 @@
 import type { RoutineFields, RoutineSchedule } from "@openbot/contracts/ipc";
 import type { EventRoutine } from "@openbot/contracts/ipc-events";
+import { sameZoneClock } from "@openbot/team-client/routine-schedule";
 import { routineDraftSummary } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import { routineScheduleToDraft } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { type RoutineText, routineScheduleSummary } from "@openbot/ui/features/conversation/routine-schedule-ui";
@@ -116,7 +117,7 @@ export function localTimeZone(): string {
 
 export function routineTimeZoneLabel(routine: Pick<RoutineFields, "timezone">, text: RoutineText): string | undefined {
   const timeZone = knownTimeZone(routine.timezone);
-  if (!timeZone || timeZone === localTimeZone()) return undefined;
+  if (!timeZone || sameZoneClock(timeZone, localTimeZone())) return undefined;
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ");
   return text.t("routine.card.timeZone", { city: city ?? timeZone });
 }

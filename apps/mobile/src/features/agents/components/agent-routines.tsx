@@ -1,5 +1,5 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceInstant, sameZoneClock } from "@openbot/team-client/routine-schedule";
 import {
   ROUTINE_EVERY_DAY,
   routineScheduleToDraft,
@@ -211,6 +211,6 @@ function otherZoneCity(timeZone: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone) return undefined;
+  if (sameZoneClock(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone)) return undefined;
   return (timeZone.split("/").at(-1) ?? timeZone).replaceAll("_", " ");
 }
