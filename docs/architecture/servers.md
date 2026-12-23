@@ -24,6 +24,39 @@ folder. `resolveAttachment` then returns null, so a file card shows "File not fo
 shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
 `logs/update`, `logs/providers`, `logs/agents` and `logs/main` files; it does not enter `logs/remote/transfers`. Runtimes are read-only.
 
+Data retention deletes old history on a server. `RetentionPolicyStore` keeps the policy in
+`openbot-retention-v1.json` in the profile folder of the host. It is off by default, and a file that
+does not decode also means off. `RetentionSweep` (`src/backend/retention/`) runs 5 minutes after the start,
+then each 24 hours, and after each change of the policy. It stops when the policy changes. The rules:
+
+- Side threads and automatic memories go to the archive after `archiveDays` with no activity. The sweep
+  deletes one when its last activity is older than `deleteDays` and it was in the archive for
+  `deleteDays - archiveDays`, so an item that was archived late keeps the full time to restore it.
+  With the policy off, or with side threads not selected, the hourly 14-day archive stays
+  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay.
+- Main chat and channel messages go by the age of each message. The sweep also deletes the copies in
+  the hidden threads of the channel members. A deleted channel message does not reset the channel summary
+  or the reading position of the members (`ChannelStore.expireMessages`), so the summary can still
+  mention it.
+- Routine runs, workflow runs and step tests go by their end time, with the messages of the
+  routine and workflow threads. The newest run of each routine stays, because the count of failures reads
+  it. The newest result of each workflow step stays, because the canvas shows it.
+- Pinned messages, side threads with a pinned message, threads that wait for a person, open runs, open channel tasks,
+  pending deliveries and threads linked to a messaging app stay. Direct messages between members are not part of the policy.
+- The removal of messages keeps their files: `keepFiles` moves the file records to the
+  generated attachments, so they stay in the Library. When `files` is on, a last step deletes only a file
+  with no other use: no chat or channel message, Library folder, workflow, workflow run or mailbox message.
+- Each step is a small transaction, then a rest of 4 times its work. `scrubDeletedEventBatch` removes
+  the text of deleted messages from the event log in batches of 25 ms. A sweep also repeats this for each thread with a deletion
+  in the last 2 days, so a stop in the middle leaves no text.
+
+The optional `retention-v1` capability (`team-protocol/retention-v1.ts`, protocol 10 only) adds
+`POST /v1/admin/host/retention`, `/update` and `/preview` for an owner or admin. The preview returns
+counts for each type and the number and size of the files, not names. A client of a host without the
+capability does not show the section. The phone has no Storage page, so it does not show the policy.
+`bun scripts/retention-e2e.ts` checks the rules on a real database, and
+`bun scripts/retention-routes-e2e.ts` checks the routes.
+
 `storage:*` IPC reaches the local service or a joined server. The optional `storage-v1` capability
 exposes `POST /v1/storage/usage`, `/v1/storage/delete-file` and `/v1/storage/clear` with the frozen
 codec in `team-protocol/storage-v1.ts`. The host advertises it only when its storage service
@@ -1608,6 +1641,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that OpenBot does not host advertises it | none: the client calls the account service |
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
+| `retention-v1` | Read, preview and set the data retention policy of the host. Protocol 10 only | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
 | `browsing-memory-v1` | Read and set whether the host records what a person does in an agent's browser tab that they hold, for the memory review of that agent. Protocol 9 only | `hostAdmin` |
 | `browser-teach-v1` | Start and stop the recording of a task that a member shows in an agent's browser tab. The steps go only to the session that started it. Protocol 9 only | none: each member, for a tab they can see |

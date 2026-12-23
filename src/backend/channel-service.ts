@@ -725,6 +725,41 @@ export class ChannelService {
       ),
   );
 
+  readonly expireMessages = Effect.fn("ChannelService.expireMessages")(function* (
+    this: ChannelService,
+    channelId: string,
+    before: string,
+  ): Effect.fn.Return<number, ChannelOperationError> {
+    let removed = 0;
+    yield* this.#serialize(
+      channelId,
+      Effect.gen({ self: this }, function* () {
+        if (this.#deletedChannels.has(channelId) || !(yield* channelSync(() => this.store.exists(channelId)))) return;
+        const open = (yield* channelSync(() => this.store.tasks(channelId))).filter((task) => !terminal(task));
+        const openTasks = new Set(open.map((task) => task.id));
+        const openMessages = new Set(open.flatMap((task) => [task.requestMessageId, ...task.sourceMessageIds]));
+        const ids = (yield* channelSync(() => this.store.messagesBefore(channelId, before)))
+          .filter(
+            (message) =>
+              message.status !== "streaming" &&
+              !openMessages.has(message.id) &&
+              !(message.taskId !== null && openTasks.has(message.taskId)),
+          )
+          .map((message) => message.id);
+        if (ids.length === 0) return;
+        yield* channelSync(() => this.store.expireMessages(this.store.get(channelId), ids));
+        yield* this.mailbox
+          .deleteChannelMessageCopies(channelId, ids, `mailbox:channel-messages-expired:${channelId}`, {
+            keepFiles: true,
+          })
+          .pipe(Effect.mapError(channelFailure));
+        removed = ids.length;
+      }).pipe(Effect.uninterruptible),
+    );
+    if (removed > 0) this.publish(channelId);
+    return removed;
+  });
+
   private readonly apply = Effect.fn("ChannelService.apply")(function* (
     this: ChannelService,
     command: ChannelServiceCommand,

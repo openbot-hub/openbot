@@ -131,6 +131,10 @@ const isWorkflowRunReport = Schema.is(WorkflowRunReport);
 
 const FAILED_HANDOFF_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
 
+export interface MessageRemovalOptions {
+  keepFiles?: boolean;
+}
+
 interface StoredMessage {
   channelId?: string | undefined;
   messaging?: MessagingOrigin;
@@ -1762,6 +1766,7 @@ export class MailboxStore {
     this: MailboxStore,
     agentId: string,
     taskId: string,
+    options: MessageRemovalOptions = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const teammateAnswer = (message: StoredMessage) =>
@@ -1792,7 +1797,9 @@ export class MailboxStore {
       const { ids, deliveries } = found();
       const previous = this.#stateBeforeRemoval();
       const previousChanges = this.#snapshotChanges();
-      const files = this.#state.messages.filter((message) => ids.has(message.id)).flatMap(messageFiles);
+      const removedMessages = this.#state.messages.filter((message) => ids.has(message.id));
+      const files = removedMessages.flatMap(messageFiles);
+      if (options.keepFiles) this.#keepFilesOf(removedMessages, agentId);
       this.#state.messages = this.#state.messages.filter((message) => !ids.has(message.id));
       this.#state.deliveries = this.#state.deliveries.filter((delivery) => !ids.has(delivery.messageId));
       const reactions = this.#state.reactions.filter((reaction) => ids.has(reaction.messageId));
@@ -1844,6 +1851,7 @@ export class MailboxStore {
     shownMessageIds: readonly string[],
     commandPrefix = `mailbox:history-deleted:${agentId}`,
     writeDeletion?: () => () => void,
+    options: MessageRemovalOptions = {},
   ): Effect.fn.Return<"busy" | "deleted", StoredStateFailure> {
     try {
       const shown = new Set(shownMessageIds);
@@ -1895,6 +1903,7 @@ export class MailboxStore {
       this.#state.deliveries = this.#state.deliveries.filter((candidate) => !removedDeliveryIds.has(candidate.id));
       for (const id of removedDeliveryIds) this.#changes.deliveryIds.add(id);
       if (removedMessageIds.size > 0) {
+        if (options.keepFiles) this.#keepFilesOf(lastOf, agentId);
         this.#state.messages = this.#state.messages.filter((candidate) => !removedMessageIds.has(candidate.id));
         for (const id of removedMessageIds) this.#changes.messageIds.add(id);
         this.#forgetIdempotencyKeysOf(removedMessageIds);
@@ -1950,6 +1959,7 @@ export class MailboxStore {
     channelId: string,
     messageIds: readonly string[] | "all",
     commandPrefix = `mailbox:channel-history-deleted:${channelId}`,
+    options: MessageRemovalOptions = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const named = messageIds === "all" ? null : new Set(messageIds);
@@ -1975,6 +1985,7 @@ export class MailboxStore {
       const removedIds = new Set(messages.map((message) => message.id));
       const previous = this.#stateBeforeRemoval();
       const previousChanges = this.#snapshotChanges();
+      if (options.keepFiles) this.#keepFilesOf(messages, null);
       this.#state.messages = this.#state.messages.filter((candidate) => !removed.has(candidate));
       for (const id of removedIds) this.#changes.messageIds.add(id);
       const reactions = this.#state.reactions.filter((reaction) => removedIds.has(reaction.messageId));
@@ -2954,7 +2965,10 @@ export class MailboxStore {
           [
             ...removedTransferRoots,
             ...removedGenerated
-              .map((attachment) => this.#files.generatedRootForPath(attachment.path))
+              .map(
+                (attachment) =>
+                  this.#files.generatedRootForPath(attachment.path) ?? this.#files.transferRootForPath(attachment.path),
+              )
               .filter((path): path is string => path !== null),
           ],
           true,
@@ -4482,6 +4496,25 @@ export class MailboxStore {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  messageFileIds(): Set<string> {
+    return new Set(this.#state.messages.flatMap(messageFiles).flatMap((file) => (file.deletedAt ? [] : [file.id])));
+  }
+
+  #keepFilesOf(messages: readonly StoredMessage[], recipientAgentId: string | null): void {
+    const known = new Set(this.#state.generatedAttachments.map((attachment) => attachment.id));
+    const kept: StoredGeneratedAttachment[] = [];
+    for (const message of messages) {
+      const ownerAgentId = message.sender.kind === "agent" ? message.sender.agentId : recipientAgentId;
+      for (const file of messageFiles(message)) {
+        if (file.deletedAt || known.has(file.id)) continue;
+        known.add(file.id);
+        kept.push({ ...file, ...(ownerAgentId ? { ownerAgentId } : {}), ownerThreadId: null });
+        this.#changes.generatedAttachmentIds.add(file.id);
+      }
+    }
+    if (kept.length > 0) this.#state.generatedAttachments = [...this.#state.generatedAttachments, ...kept];
+  }
 
   #fileRecords(): StoredAttachment[] {
     return [...this.#state.messages.flatMap(messageFiles), ...this.#state.generatedAttachments];

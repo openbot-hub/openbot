@@ -150,6 +150,18 @@ function deletedChannelMessage(entry: ChannelMessage): ChannelMessage & { delete
   };
 }
 
+export function scrubbedChannelEvent(payload: DynamicRecord, deletedIds: ReadonlySet<string>): DynamicRecord | null {
+  if (!Array.isArray(payload.messages)) return null;
+  let changed = false;
+  const messages = payload.messages.map((item) => {
+    const stored = repairedChannelMessage(item);
+    if (!stored || !deletedIds.has(stored.id) || isDeletedChannelMessage(stored)) return item;
+    changed = true;
+    return deletedChannelMessage(stored);
+  });
+  return changed ? { ...payload, messages } : null;
+}
+
 function isDeletedChannelMessage(entry: ChannelMessage): boolean {
   return isDynamicRecord(entry) && entry.deleted === true;
 }
@@ -1039,6 +1051,58 @@ export class ChannelStore {
             return { ...deleted, sequence: stored.sequence };
           });
           if (changed) update.run(JSON.stringify({ ...value, messages }), requiredNumberColumn(event, "sequence"));
+        }
+        return updated;
+      },
+    );
+  }
+
+  channelIds(): string[] {
+    return databaseRows(
+      this.database.connection.prepare("SELECT channel_id FROM projection_channels ORDER BY channel_id").all(),
+    ).map((row) => requiredStringColumn(row, "channel_id"));
+  }
+
+  messagesBefore(
+    channelId: string,
+    before: string,
+    limit = 200,
+  ): Array<{ id: string; taskId: string | null; status: string | null }> {
+    return databaseRows(
+      this.database.connection
+        .prepare(
+          `SELECT message_id, json_extract(message_json, '$.taskId') AS task_id,
+                  json_extract(message_json, '$.message.status') AS status
+           FROM projection_channel_messages
+           WHERE channel_id = ? AND ${SHOWN_MESSAGE_SQL} AND json_extract(message_json, '$.message.createdAt') < ?
+           ORDER BY sequence LIMIT ?`,
+        )
+        .all(channelId, before, limit),
+    ).map((row) => ({
+      id: requiredStringColumn(row, "message_id"),
+      taskId: isString(row.task_id) ? row.task_id : null,
+      status: isString(row.status) ? row.status : null,
+    }));
+  }
+
+  expireMessages(channel: Channel, messageIds: readonly string[]): void {
+    const updated = { ...channel, revision: channel.revision + 1 };
+    const change: ChannelChange = { channel: updated, messages: [], tasks: [], assignments: [] };
+    this.database.dispatch(
+      `channels:messages-expired:${channel.id}:${randomUUID()}`,
+      [{ aggregateType: "channel", aggregateId: channel.id, eventType: "channel.changed", payload: change }],
+      (db) => {
+        this.project(db, change);
+        const read = db.prepare(
+          "SELECT message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ?",
+        );
+        const write = db.prepare(
+          "UPDATE projection_channel_messages SET message_json = ? WHERE channel_id = ? AND message_id = ?",
+        );
+        for (const id of messageIds) {
+          const row = databaseRow(read.get(channel.id, id));
+          const entry = row ? repairedChannelMessage(JSON.parse(requiredStringColumn(row, "message_json"))) : undefined;
+          if (entry) write.run(JSON.stringify(deletedChannelMessage(entry)), channel.id, id);
         }
         return updated;
       },
