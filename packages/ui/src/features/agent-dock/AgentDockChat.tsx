@@ -749,17 +749,17 @@ export function AgentDockComposer(props: {
   const transcribing = () => voicePhase() === "transcribing";
   const disabled = () => props.disabled || transcribing();
   const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
+  const hasContent = () => !!props.draft.trim() || !!props.hasFiles;
   function submit(): void {
     if (recording()) {
       props.voice?.onSend();
       return;
     }
     if (transcribing()) return;
-    if (voiceDownloading() && !props.sending && props.draft.trim()) props.voice?.onCancel();
+    if (voiceDownloading() && !props.sending && hasContent()) props.voice?.onCancel();
     props.onSend();
   }
   function sendButton() {
-    const hasContent = () => !!props.draft.trim() || !!props.hasFiles;
     const label = () => (recording() ? t("composer.send.voice") : t("agent.dock.send"));
     const stop = () => (recording() || transcribing() || hasContent() ? undefined : props.stop);
     return (

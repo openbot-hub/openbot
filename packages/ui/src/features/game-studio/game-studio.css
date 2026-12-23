@@ -463,7 +463,7 @@
   overflow: hidden;
   aspect-ratio: 3 / 2;
   border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-elevated);
+  background: var(--openbot-bg-surface-raised);
 }
 
 .studio-page .studio-scene::after {

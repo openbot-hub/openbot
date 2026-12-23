@@ -61,13 +61,13 @@ export function StudioHistory(props: {
     release?.();
   });
 
-  async function select(entry: StudioVersion) {
+  async function select(entry: StudioVersion, latestId = current()?.id) {
     const ticket = ++previewId;
     release?.();
     release = undefined;
     setSelection(entry);
     setPreview(undefined);
-    if (entry.id === page()?.items[0]?.id) return;
+    if (entry.id === latestId) return;
     const value = await props
       .onRead({ kind: "preview", agentId: props.agentId, version: entry.id })
       .catch(() => undefined);
@@ -106,7 +106,7 @@ export function StudioHistory(props: {
     }
     const items = before ? [...(page()?.items ?? []), ...value.items] : value.items;
     setPage({ ...value, items });
-    if (!before && items[0]) void select(items[0]);
+    if (!before && items[0]) void select(items[0], items[0].id);
   }
 
   createEffect(

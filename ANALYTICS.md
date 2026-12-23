@@ -18,8 +18,8 @@ Every event has these low-cardinality properties:
 
 - `surface`: `desktop`, `desktop_host`, `landing`, `web`, `mobile`, `extension`, `account_api`, or `signal`;
 - `environment`: currently `production` only;
-- `event_schema_version`: the integer schema generation of that surface: currently `17` on `desktop`,
-  `32` on `desktop_host`, `10` on `landing`, `31` on `account_api`, `9` on `mobile`, `5` on `web`, `2` on `extension`, and `4` on
+- `event_schema_version`: the integer schema generation of that surface: currently `18` on `desktop`,
+  `32` on `desktop_host`, `10` on `landing`, `31` on `account_api`, `9` on `mobile`, `6` on `web`, `2` on `extension`, and `4` on
   `signal`;
 - `app_version` and `platform` on desktop surfaces, and on `extension` (`platform: chrome`);
 - `acquisition_source` on landing surfaces: `direct`, `search`, `social`, `github`, or `other`;

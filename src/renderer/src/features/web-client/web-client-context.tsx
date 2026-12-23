@@ -935,7 +935,10 @@ export function createWebWorkspace(
             draft.queues[snapshot.agentId] = snapshot;
           });
         }
-        if (event.type === "queue-invalidated" && state.agents.some((agent) => agent.id === event.agentId))
+        if (
+          event.type === "queue-invalidated" &&
+          [...state.agents, ...state.studioProjects].some((agent) => agent.id === event.agentId)
+        )
           loadQueues([event.agentId]);
         if (event.type === "sidebar-layout-changed")
           setState((draft) => {

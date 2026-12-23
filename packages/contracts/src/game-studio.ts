@@ -87,7 +87,8 @@ export function parseGameAppInput(value: unknown): { agentId: string } {
 
 export const GAME_ENGINE_VERSION = "4.8";
 export const GAME_ENGINE_SCRIPT = `openbot-game-engine://engine/${GAME_ENGINE_VERSION}/boot.js`;
-export const HOSTED_GAME_ENGINE_FOLDER = `/_openbot/game-engine/${GAME_ENGINE_VERSION}/`;
+const HOSTED_GAME_ENGINES = "/_openbot/game-engine/";
+export const HOSTED_GAME_ENGINE_FOLDER = `${HOSTED_GAME_ENGINES}${GAME_ENGINE_VERSION}/`;
 export const HOSTED_GAME_ENGINE_LICENSE = "LICENSE.txt";
 const PUBLIC_GAME_ENGINE_SCRIPT = `https://play.openbot.site${HOSTED_GAME_ENGINE_FOLDER}boot.js`;
 
@@ -107,8 +108,16 @@ export function hostedGameEngineType(file: string): string | undefined {
   return file === HOSTED_GAME_ENGINE_LICENSE ? "text/plain; charset=utf-8" : GAME_ENGINE_FILES.get(file)?.type;
 }
 
-export function hostedGameEngineKey(file: string): string {
-  return `engine/${GAME_ENGINE_VERSION}/${file}.gz`;
+export function hostedGameEngineKey(file: string, version = GAME_ENGINE_VERSION): string {
+  return `engine/${version}/${file}.gz`;
+}
+
+export function hostedGameEngineRequest(pathname: string): { key: string; type: string } | "unknown" | undefined {
+  if (!pathname.startsWith(HOSTED_GAME_ENGINES)) return undefined;
+  const [version = "", file = "", ...rest] = pathname.slice(HOSTED_GAME_ENGINES.length).split("/");
+  const type = hostedGameEngineType(file);
+  if (!type || rest.length || !/^\d{1,3}(?:\.\d{1,3}){1,2}$/.test(version)) return "unknown";
+  return { key: hostedGameEngineKey(file, version), type };
 }
 
 export const STUDIO_SHARE_KINDS = ["status", "share", "stop"] as const;

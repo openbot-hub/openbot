@@ -7,7 +7,7 @@ import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Fiber } from "effect";
 import { app, BrowserWindow, nativeImage } from "electron";
 import { z } from "zod";
-import { playtestGame } from "../src/backend/agent/game-playtest";
+import { GamePlaytestFailed, playtestGame } from "../src/backend/agent/game-playtest";
 import { GameWebTest } from "../src/main/game-web-test";
 import {
   argument,
@@ -82,8 +82,7 @@ void launchFixture(fixtureRoot, async () => {
     assert.equal((await run({})).success, false);
     await writeFile(index, game(true));
     assert.equal((await run({}, { ...testAgent, description: "Regular chat" })).success, false);
-    assert.equal((await run({ engine: "unreal" })).success, false);
-    recordCases("Only App Studio can read a test game. Joined requests cannot inspect a native process.");
+    recordCases("Only App Studio can read a test game.");
     if (process.platform !== "win32") {
       const outside = join(fixtureRoot, "other.html");
       await rename(index, outside);
@@ -104,6 +103,17 @@ void launchFixture(fixtureRoot, async () => {
     ])
       assert.equal((await run(input)).success, false);
     recordCases("Extra fields, OS keys, invalid coordinates and excessive inputs fail before launch.");
+    const unstarted = await Effect.runPromise(
+      playtestGame(
+        { play: () => Effect.fail(new GamePlaytestFailed({ reason: "The app did not start: mcp-fixture-token" })) },
+        testAgent,
+        {},
+        (text) => text.replaceAll("mcp-fixture-token", "private"),
+      ),
+    );
+    assert.equal(unstarted.success, false);
+    assert.match(JSON.stringify(unstarted), /did not start: private/u);
+    recordCases("A failed start keeps a saved secret out of the test result.");
     phase("reproduce");
     const broken = await run({ steps: [click] });
     const decode = (result: typeof broken) => {

@@ -119,7 +119,7 @@ export function StudioProjectView(props: {
     return reset ? t("app.gameStudio.limitReset", { reset }) : t("app.gameStudio.limit");
   };
   const lastMessageId = () => messages().at(-1)?.id;
-  const [hintHiddenAt, setHintHiddenAt] = createSignal<string>();
+  const [hintHiddenAt, setHintHiddenAt] = createSignal<string | null | undefined>(null);
   const hint = () => {
     if (!showIdeas() || unfinished() || hintHiddenAt() === lastMessageId()) return null;
     return props.suggestion ?? ideas().at(-1) ?? null;

@@ -1,5 +1,4 @@
-import { constants } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { isGameStudioProfile, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
@@ -9,6 +8,7 @@ import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
 import type { DynamicToolResult } from "../protocol";
 import { type GameBuildHost, gameProject } from "./game-build";
+import { readFile } from "./game-source-files";
 import { openBotToolFailure } from "./routine-tools";
 
 const key = z.string().regex(/^(?:[a-zA-Z0-9]|Arrow(?:Left|Right|Up|Down)|Space|Enter|Escape|Shift)$/u);
@@ -68,30 +68,9 @@ export class GamePlaytestFailed extends Schema.TaggedError<GamePlaytestFailed>()
 export type GamePlaytestHost = (test: WebPlaytest) => Effect.Effect<WebPlaytestResult, GamePlaytestFailed>;
 
 const readGame = (workspace: string) =>
-  Effect.tryPromise({
-    try: async () => {
-      const path = join(workspace, WEB_GAME_FILE);
-      const info = await lstat(path);
-      if (
-        !info.isFile() ||
-        !(await lstat(workspace)).isDirectory() ||
-        (await realpath(path)) !== join(await realpath(workspace), WEB_GAME_FILE)
-      )
-        return null;
-      if (info.size < 1 || info.size > PAGE_FILE_LIMIT) return null;
-      const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const current = await file.stat();
-        if (!current.isFile() || current.ino !== info.ino || current.dev !== info.dev || current.size !== info.size)
-          return null;
-        const bytes = Buffer.alloc(info.size);
-        const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
-        return bytesRead === info.size ? bytes.toString("utf8") : null;
-      } finally {
-        await file.close();
-      }
-    },
-    catch: () => new GamePlaytestFailed({ reason: "Could not read the app's index.html." }),
+  Effect.tryPromise(async () => {
+    const page = await readFile(join(await realpath(workspace), WEB_GAME_FILE), PAGE_FILE_LIMIT);
+    return page?.toString("utf8") ?? null;
   }).pipe(Effect.orElseSucceed(() => null));
 
 export const playtestGame = Effect.fn("GameStudio.playtest")(function* (
@@ -150,6 +129,8 @@ export const playtestGame = Effect.fn("GameStudio.playtest")(function* (
         ],
       }),
     ),
-    Effect.catchTag("GamePlaytestFailed", (failure) => Effect.succeed(openBotToolFailure(failure.reason))),
+    Effect.catchTag("GamePlaytestFailed", (failure) =>
+      Effect.succeed(openBotToolFailure(redact(redactText(failure.reason)))),
+    ),
   );
 });

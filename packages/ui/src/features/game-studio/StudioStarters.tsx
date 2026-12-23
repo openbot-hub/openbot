@@ -1,4 +1,4 @@
-import type { StudioStarterApp } from "@openbot/contracts/game-studio";
+import { STUDIO_STARTER_APPS, type StudioStarterApp } from "@openbot/contracts/game-studio";
 import { Button, Play } from "@openbot/ui";
 import { createSignal, For, Show } from "solid-js";
 import farm from "../../assets/game-studio/starter-farm.webp";
@@ -10,7 +10,7 @@ import racerMotion from "../../assets/game-studio/starter-racer-motion.webp";
 import rocket from "../../assets/game-studio/starter-rocket.webp";
 import rocketMotion from "../../assets/game-studio/starter-rocket-motion.webp";
 import { useText } from "../../text";
-import { STARTER_APPS, STARTERS } from "./starters";
+import { STARTERS } from "./starters";
 
 const PICTURES: Readonly<Record<StudioStarterApp, { still: string; motion: string }>> = {
   fox: { still: fox, motion: foxMotion },
@@ -56,7 +56,7 @@ function StarterCard(props: StudioStartersProps & { app: StudioStarterApp }) {
 export function StudioStarters(props: StudioStartersProps) {
   return (
     <div class="studio-starters">
-      <For each={STARTER_APPS}>
+      <For each={STUDIO_STARTER_APPS}>
         {(app) => <StarterCard app={app} disabled={props.disabled} onOpen={props.onOpen} />}
       </For>
     </div>

@@ -226,8 +226,9 @@ const Agents = createSimpleContext({
     }
 
     function hideAgent(agentId: string): (() => void) | null {
-      const index = agentList().findIndex((agent) => agent.id === agentId);
-      const agent = agentList()[index];
+      const profiles = allProfiles();
+      const index = profiles.findIndex((agent) => agent.id === agentId);
+      const agent = profiles[index];
       if (!agent) return null;
       hiddenAgentIds.add(agentId);
       setAgentList((current) => current.filter((candidate) => candidate.id !== agentId));

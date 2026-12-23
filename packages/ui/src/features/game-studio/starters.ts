@@ -1,12 +1,10 @@
-import { STUDIO_STARTER_APPS, type StudioStarterApp } from "@openbot/contracts/game-studio";
+import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { AppTextKey } from "@openbot/i18n";
 
 interface Starter {
   name: AppTextKey;
   changes: readonly AppTextKey[];
 }
-
-export const STARTER_APPS = STUDIO_STARTER_APPS;
 
 export const STARTERS: Readonly<Record<StudioStarterApp, Starter>> = {
   fox: {

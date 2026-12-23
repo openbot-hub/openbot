@@ -1,5 +1,6 @@
 import {
   CHAT_VISUAL_FRAME_SANDBOX,
+  CHAT_VISUAL_STANDALONE_FRAME,
   CHAT_VISUAL_STATIC_SANDBOX,
   type ChatVisualRect,
   type ChatVisualReplyResult,
@@ -9,7 +10,6 @@ import {
   chatVisualFrameHeight,
   chatVisualFrameUrl,
   chatVisualReplyMessage,
-  chatVisualStandaloneFrameUrl,
   chatVisualStaticDocument,
   chatVisualStaticFrameUrl,
   chatVisualThemeMessage,
@@ -129,7 +129,7 @@ function VisualFrame(props: ChatVisualProps) {
     const current = theme();
     if (!current || props.html !== undefined || props.src === undefined) return undefined;
     if (staticPage()) return chatVisualStaticFrameUrl(props.src, documentColorScheme());
-    return props.standalone ? chatVisualStandaloneFrameUrl(props.src) : chatVisualFrameUrl(props.src, current);
+    return props.standalone ? props.src : chatVisualFrameUrl(props.src, current);
   };
   const pageDocument = () => {
     const current = theme();
@@ -147,6 +147,7 @@ function VisualFrame(props: ChatVisualProps) {
     <iframe
       ref={(element) => (frame = element)}
       class={{ "chat-visual-frame": true, "chat-visual-frame-fill": filled() }}
+      name={props.standalone ? CHAT_VISUAL_STANDALONE_FRAME : undefined}
       title={props.title}
       sandbox={isStatic ? CHAT_VISUAL_STATIC_SANDBOX : CHAT_VISUAL_FRAME_SANDBOX}
       referrerpolicy="no-referrer"

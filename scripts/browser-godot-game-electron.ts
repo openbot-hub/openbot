@@ -340,6 +340,36 @@ void launchFixture(fixtureRoot, async () => {
     }
     recordCases("A change that does not work is shown and keeps the older game. A fix clears it.");
 
+    phase("engine scripts");
+    const outside = join(fixtureRoot, "outside.txt");
+    const writeOutside = `FileAccess.open(${JSON.stringify(outside)}, FileAccess.WRITE)`;
+    const autoload = join(workspacePath, "autoload.gd");
+    const writeAutoload = (content: string) => writeFile(autoload, content);
+    await writeFile(join(workspacePath, "project.godot"), `${PROJECT}\n[autoload]\nHelper="*res://autoload.gd"\n`);
+    await writeAutoload(`@tool\nextends Node\n\nfunc _init() -> void:\n\t${writeOutside}\n`);
+    const refusedScript = await Effect.runPromise(Effect.flip(builder.build(project)));
+    assert.match(refusedScript.reason, /autoload\.gd .*@tool/u);
+    await writeAutoload("extends Node\n");
+    for (const source of ["@tool", "@t\\ool", "\\u0040tool", "@t\\u006Fol"]) {
+      const scene = `${SCENE}\n[sub_resource type="GDScript" id="2"]\nscript/source = "${source}\nextends Node\n"\n`;
+      await writeFile(join(workspacePath, "main.tscn"), scene);
+      assert.match(
+        (await Effect.runPromise(Effect.flip(builder.build(project)))).reason,
+        /main\.tscn .*@tool/u,
+        source,
+      );
+    }
+    await writeFile(join(workspacePath, "main.tscn"), SCENE);
+    await writeAutoload(
+      `extends Node\n\nstatic var file := ${writeOutside}\n\nfunc _init() -> void:\n\t${writeOutside}\n`,
+    );
+    assert.deepEqual(await build(), []);
+    assert.equal(existsSync(outside), false);
+    await rm(autoload);
+    await writeFile(join(workspacePath, "project.godot"), PROJECT);
+    assert.deepEqual(await build(), []);
+    recordCases("A game script cannot run in the engine while OpenBot builds the game.");
+
     phase("save");
     const save = (title: string) => Effect.runPromise(builder.saveApp(project, title, saved));
     const native = await save("Star: Game");

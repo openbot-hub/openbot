@@ -1209,6 +1209,7 @@ function stepOnHold(button, step) {
 }
 
 function onKeyDown(event) {
+	if (event.metaKey || event.ctrlKey || event.altKey) return;
 	const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
 	const space = event.code === "Space" && !document.activeElement.closest("button");
 	if (step || space || event.repeat) event.preventDefault();

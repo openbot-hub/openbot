@@ -30,9 +30,10 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
 import { writeFileAtomically } from "../backend/atomic-json-file";
+import { canConfineProcesses, confineSpawnTarget } from "../backend/process-confinement";
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
 import { gamePage, gamePageSource } from "./game-page";
-import { EXPORT_FILE, type GameSource, gameSources, readTextFile, sourceHash } from "./game-sources";
+import { EXPORT_FILE, editorScript, type GameSource, gameSources, readTextFile, sourceHash } from "./game-sources";
 import { threeGameBuild } from "./three-game-builder";
 
 const logger = createOpenBotLogger("game-build");
@@ -144,6 +145,17 @@ function engineEnvironment(home: string): NodeJS.ProcessEnv {
     ...(SystemRoot ? { SystemRoot } : {}),
     ...(PATH ? { PATH } : {}),
   };
+}
+
+function engineCommand(editor: string, copy: { project: string; home: string }, action: string[]) {
+  const target = {
+    command: editor,
+    args: ["--headless", "--no-header", "--path", copy.project, ...action],
+    windowsVerbatimArguments: false,
+  };
+  return canConfineProcesses()
+    ? confineSpawnTarget(target, { writableRoots: [copy.project, copy.home] }, { writable: [], protected: [] })
+    : target;
 }
 
 function engineErrors(output: string) {
@@ -366,6 +378,16 @@ export class GameBuilder implements GameBuildHost {
       Effect.filterOrFail(hasStartScene, () =>
         failure("The game could not be built. Set run/main_scene in project.godot to a scene file that exists."),
       ),
+      Effect.tap((files) => {
+        const script = editorScript(files);
+        return script
+          ? Effect.fail(
+              failure(
+                `The game could not be built. ${script} has a script that runs in the engine. Remove @tool from it.`,
+              ),
+            )
+          : Effect.void;
+      }),
     );
 
   readonly #inCopy = <A>(
@@ -410,7 +432,8 @@ export class GameBuilder implements GameBuildHost {
     const issues = yield* Effect.tryPromise({
       try: async (signal) => {
         await writeFile(join(copy.project, EXPORT_FILE), presets);
-        const { stdout, stderr } = await run(editor, ["--headless", "--no-header", "--path", copy.project, ...action], {
+        const { command, args } = engineCommand(editor, copy, action);
+        const { stdout, stderr } = await run(command, args, {
           cwd: copy.home,
           env: engineEnvironment(copy.home),
           maxBuffer: 16 * 1024 * 1024,

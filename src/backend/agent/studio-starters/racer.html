@@ -1121,6 +1121,7 @@ function startRace() {
 
 const KEYS={ArrowLeft: "left",KeyA: "left",ArrowRight: "right",KeyD: "right",ArrowDown: "brake",KeyS: "brake",ArrowUp: "boost",KeyW: "boost",Space: "boost" };
 function onKeyDown(event) {
+	if (event.metaKey||event.ctrlKey||event.altKey) return;
 	const action=KEYS[event.code];
 	const confirm=["Space", "Enter"].includes(event.code);
 	wakeSound();
