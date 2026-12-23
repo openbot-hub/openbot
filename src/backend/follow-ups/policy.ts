@@ -4,7 +4,13 @@ import { sourceText } from "@openbot/i18n/source";
 import { followUpCheckBackAt, followUpLocalDate, followUpOrderAt, followUpRank } from "@openbot/team-client/follow-ups";
 import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import { Schema } from "effect";
-import type { FollowUpEntry, FollowUpParked, FollowUpSignal, FollowUpState } from "./store";
+import {
+  type FollowUpEntry,
+  type FollowUpParked,
+  type FollowUpSignal,
+  type FollowUpState,
+  readsMailbox,
+} from "./store";
 
 export class FollowUpChangeError extends Schema.TaggedError<FollowUpChangeError>()("FollowUpChangeError", {
   code: Schema.Literals(["invalid", "stale"]),
@@ -318,7 +324,8 @@ export function nextCheck(state: FollowUpState, now: number, checks: DeliveryChe
   for (const entry of state.items) {
     const { item, verifyAt } = entry;
     if (item.state !== "open" || !state.settings.enabled || !state.settings.topics.includes(item.topic)) continue;
-    if (entry.wait) next = Math.min(next, replyCutoff(entry, state.settings.timezone));
+    if (entry.wait && readsMailbox(state, entry.wait.mailboxId, item.agentId))
+      next = Math.min(next, replyCutoff(entry, state.settings.timezone));
     if (verifyAt) next = Math.min(next, Date.parse(verifyAt));
     if (item.snoozedUntil) next = Math.min(next, Date.parse(item.snoozedUntil));
     if (item.resumedAt && Date.parse(item.resumedAt) + DAY > now)

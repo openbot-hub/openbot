@@ -275,14 +275,17 @@ let signIns: McpSignInState[] = [google, outlook].map(({ id }) => ({ mcpServerId
 type CalendarReply = Effect.Success<ReturnType<CalendarServers["callTool"]>>;
 let reply: CalendarReply = { error: "unset" };
 const calendarCalls: { id: string; name: string; args: unknown }[] = [];
-const calendars = calendarApps(() => ({
-  list: () => [google, outlook, calendarConfig("notes", "https://notes.example.test/mcp")],
-  signIns: () => signIns,
-  callTool: ({ id }, name, args) => {
-    calendarCalls.push({ id, name, args });
-    return Effect.succeed(reply);
-  },
-}));
+const calendars = calendarApps(
+  () => ({
+    list: () => [google, outlook, calendarConfig("notes", "https://notes.example.test/mcp")],
+    signIns: () => signIns,
+    callTool: ({ id }, name, args) => {
+      calendarCalls.push({ id, name, args });
+      return Effect.succeed(reply);
+    },
+  }),
+  (id, agentId) => id === "google" || agentId === "ada",
+);
 const from = Date.parse("2028-01-03T08:00:00Z");
 const readCalendar = (id: string) => Effect.runPromise(calendars.readCalendar(id, from, from + 172_800_000));
 const structured = (events: readonly unknown[]) => ({
@@ -311,6 +314,8 @@ const googleEvents = [
   { ...googleMeeting, id: "all-day", start: { date: "2028-01-04" } },
   { ...googleMeeting, id: "focus", eventType: "FOCUS_TIME" },
 ];
+assert.equal(calendars.allowsCalendar("outlook", "ada"), true);
+assert.equal(calendars.allowsCalendar("outlook", "lee"), false);
 assert.deepEqual(calendars.calendars(), [
   { id: "google", name: "google", ready: true },
   { id: "outlook", name: "outlook", ready: true },

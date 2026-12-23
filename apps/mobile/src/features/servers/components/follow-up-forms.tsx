@@ -15,6 +15,7 @@ import {
   removesScope,
   removesSources,
   removeUnusedSources,
+  settingsWithSources,
   sourceDraftFor,
   sourcesChanged,
   sourcesToSave,
@@ -259,7 +260,7 @@ export function FollowUpSettings({
     (draft.agentIds ?? []).every((id) => agents.some((agent) => agent.id === id));
   const finish = useFinish(dirty, pending);
   const selected = followUpMailAgent(draft, agents);
-  const settings = removeUnusedSources(draft, agents);
+  const settings = controls ? settingsWithSources(draft, sources) : removeUnusedSources(draft, agents);
   const removed = controls
     ? removesSources(controls, sources) || removesScope({ ...base.settings, mailboxId: null }, settings)
     : removesScope(base.settings, settings);

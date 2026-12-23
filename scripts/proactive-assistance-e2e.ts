@@ -10,7 +10,7 @@ import {
   decodeAssistanceResponse,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
-import { followUpSourceStatus } from "@openbot/team-client/follow-ups";
+import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
@@ -3152,6 +3152,24 @@ try {
   pass(
     "The primary agent lists and finishes the work of every agent in a private chat. Another agent gets only its own work",
   );
+
+  const beforePrimary = await snapshot();
+  const primary = primaryAgentChoice(beforePrimary, second.id);
+  assert.ok(primary.kind === "change");
+  const chosen = await snapshot(owner, primary.change);
+  assert.equal(chosen.settings.agentId, second.id);
+  const reserve = beforePrimary.settings.reservePercent === 20 ? 30 : 20;
+  const adjusted = await snapshot(owner, {
+    kind: "settings",
+    revision: chosen.revision,
+    settings: { ...chosen.settings, reservePercent: reserve },
+  });
+  const undo = primaryAgentUndo(beforePrimary, adjusted, second.id);
+  assert.ok(undo);
+  const undone = await snapshot(owner, undo);
+  assert.deepEqual(undone.settings, { ...beforePrimary.settings, reservePercent: reserve });
+  assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
+  pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
 
   writeFileSync(
     join(output, "report.json"),

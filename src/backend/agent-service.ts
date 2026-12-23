@@ -1307,7 +1307,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agents: () => this.listAgents(),
       timezone: options.chosenTimezone,
       agent: (id) => store.get(id),
-      sources: options.followUpSources && { ...options.followUpSources, ...calendarApps(() => this.#mcp) },
+      sources: options.followUpSources && {
+        ...options.followUpSources,
+        ...calendarApps(
+          () => this.#mcp,
+          (id, agentId) => this.#mcpAgentAccess?.(id, agentId) ?? true,
+        ),
+      },
       idleMs: options.followUpIdleMs,
       review: followUpReviewer(followUpModel),
       routines: (id) => this.listRoutines(id),

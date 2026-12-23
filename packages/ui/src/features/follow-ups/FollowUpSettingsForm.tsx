@@ -12,6 +12,7 @@ import {
   removesScope,
   removesSources,
   removeUnusedSources,
+  settingsWithSources,
   sourceDraftFor,
   sourcesToSave,
   toggleChoice,
@@ -139,7 +140,8 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
     current().topics.length > 0 &&
     current().startHour < current().endHour &&
     ids().every((id) => props.agents.some((agent) => agent.id === id));
-  const pendingSettings = () => removeUnusedSources(current(), props.agents);
+  const pendingSettings = () =>
+    props.controls ? settingsWithSources(current(), sources()) : removeUnusedSources(current(), props.agents);
   async function save() {
     if (props.pending || stale()) return;
     const command: FollowUpChange =

@@ -252,7 +252,7 @@ function example(scenario: Example): MockOpenBotOptions {
         controls:
           scenario === "busy"
             ? {
-                calendarAccounts: [{ id: "work", name: "Google Calendar" }],
+                calendarAccounts: [{ id: "work", name: "Google Calendar", agentIds: null }],
                 calendars: [{ calendarId: "work", agentId: "chief" }],
                 events: [
                   {

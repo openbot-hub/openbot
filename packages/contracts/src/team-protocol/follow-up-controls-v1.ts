@@ -23,7 +23,7 @@ export const FOLLOW_UP_CONTROLS_ROUTES = {
 } as const;
 export const ATTENTION_LEVELS = ["off", "low", "normal", "high"] as const;
 export type AttentionLevel = (typeof ATTENTION_LEVELS)[number];
-export const FOLLOW_UP_CONTROL_LIMITS = { mailboxes: 10, calendars: 5, accounts: 50 } as const;
+export const FOLLOW_UP_CONTROL_LIMITS = { mailboxes: 10, calendars: 5, accounts: 50, accountAgents: 500 } as const;
 const CLEAR_ACTIONS = ["done", "dismiss"] as const;
 export type FollowUpClearAction = (typeof CLEAR_ACTIONS)[number];
 export const FOLLOW_UP_CALENDAR_ISSUES = ["connection", "access"] as const;
@@ -55,7 +55,7 @@ export interface FollowUpControls {
   attention: AttentionLevel;
   mailboxes: FollowUpMailboxSource[];
   calendars: FollowUpCalendarSource[];
-  calendarAccounts: { id: string; name: string }[];
+  calendarAccounts: { id: string; name: string; agentIds: string[] | null }[];
   calendarIssue: FollowUpCalendarIssue | null;
   events: FollowUpCalendarEvent[];
   cleared: { count: number; at: string } | null;
@@ -163,7 +163,14 @@ const snapshot = exact({
   attention,
   mailboxes,
   calendars,
-  calendarAccounts: list(exact({ id: identifier, name: string(160) }), FOLLOW_UP_CONTROL_LIMITS.accounts),
+  calendarAccounts: list(
+    exact({
+      id: identifier,
+      name: string(160),
+      agentIds: nullable(list(identifier, FOLLOW_UP_CONTROL_LIMITS.accountAgents)),
+    }),
+    FOLLOW_UP_CONTROL_LIMITS.accounts,
+  ),
   calendarIssue: nullable(oneOf(...FOLLOW_UP_CALENDAR_ISSUES)),
   events: list(
     exact({

@@ -59,6 +59,7 @@ export interface FollowUpSources {
   readPull(repo: string, number: number): Effect.Effect<PullCheck, unknown>;
   calendars?(): { id: string; name: string; ready: boolean }[] | null;
   readCalendar?(calendarId: string, from: number, to: number): Effect.Effect<CalendarCheck, unknown>;
+  allowsCalendar?(calendarId: string, agentId: string): boolean;
 }
 
 export function mailboxLabels(boxes: readonly FollowUpMailbox[], redact: (text: string) => string) {
@@ -300,6 +301,10 @@ export function selected(state: FollowUpState, settings: FollowUpSettings): Foll
   return {
     ...state,
     settings,
+    cleared: state.cleared && {
+      ...state.cleared,
+      items: state.cleared.items.map((row) => ({ ...row, entry: keepWait(row.entry) })),
+    },
     mailboxes: mailboxes?.length ? mailboxes : undefined,
     calendars: calendars?.length ? calendars : undefined,
     pending,
@@ -364,18 +369,20 @@ export function recordReview(state: FollowUpState, signal: FollowUpSignal, now: 
 export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
   const collect = new Map<string, string>();
   const retry = new Map<string, string>();
+  const batchKey = ({ agentId, result }: FollowUpSignal) => JSON.stringify([agentId, result === true]);
   for (const signal of pending) {
     if (signal.mail) continue;
-    const { agentId, retryAt } = signal;
+    const { retryAt } = signal;
+    const key = batchKey(signal);
     const until = signal.collectUntil ?? at;
-    const earliest = collect.get(agentId);
-    if (!earliest || until < earliest) collect.set(agentId, until);
-    if (retryAt && retryAt > (retry.get(agentId) ?? at)) retry.set(agentId, retryAt);
+    const earliest = collect.get(key);
+    if (!earliest || until < earliest) collect.set(key, until);
+    if (retryAt && retryAt > (retry.get(key) ?? at)) retry.set(key, retryAt);
   }
   let next: string | null = null;
   const available = pending.filter((signal) => {
-    const until = (signal.mail ? signal.collectUntil : collect.get(signal.agentId)) ?? at;
-    const after = signal.mail ? signal.retryAt : retry.get(signal.agentId);
+    const until = (signal.mail ? signal.collectUntil : collect.get(batchKey(signal))) ?? at;
+    const after = signal.mail ? signal.retryAt : retry.get(batchKey(signal));
     const ready = after && after > until ? after : until;
     if (ready <= at) return true;
     if (!next || ready < next) next = ready;

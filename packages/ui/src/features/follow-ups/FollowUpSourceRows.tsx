@@ -1,6 +1,6 @@
 import type { FollowUpControls } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UP_CONTROL_LIMITS } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
-import { calendarIssueLabel, type FollowUpSourceDraft } from "@openbot/team-client/follow-ups";
+import { calendarIssueLabel, type FollowUpSourceDraft, sourceAgents } from "@openbot/team-client/follow-ups";
 import {
   Button,
   buttonVariants,
@@ -18,6 +18,7 @@ import { useText } from "@openbot/ui/text";
 import { createMemo, createUniqueId, For, Show } from "solid-js";
 
 type Choice = { id: string; name: string };
+type SourceOption = Choice & { agentIds?: readonly string[] | null };
 type SourceRow = { id: string; agentId: string };
 
 function SourceGroup(props: {
@@ -27,7 +28,7 @@ function SourceGroup(props: {
   connect?: (() => void) | undefined;
   add: string;
   agentLabel: string;
-  options: readonly Choice[];
+  options: readonly SourceOption[];
   agents: readonly Choice[];
   rows: readonly SourceRow[];
   limit: number;
@@ -36,13 +37,17 @@ function SourceGroup(props: {
 }) {
   const { t } = useText();
   const titleId = createUniqueId();
-  const left = createMemo(() => props.options.filter((option) => !props.rows.some((row) => row.id === option.id)));
+  const agentsFor = (id: string, chosenId?: string) =>
+    sourceAgents(props.options.find((option) => option.id === id)?.agentIds, props.agents, chosenId);
+  const left = createMemo(() =>
+    props.options.filter((option) => !props.rows.some((row) => row.id === option.id) && agentsFor(option.id).length),
+  );
   const name = (id: string) => props.options.find((option) => option.id === id)?.name ?? props.title;
   const agent = (id: string) => props.agents.find((entry) => entry.id === id) ?? null;
   const assign = (id: string, agentId: string) =>
     props.onChange(props.rows.map((row) => (row.id === id ? { id, agentId } : row)));
   function add(id: string | undefined) {
-    const first = props.agents[0];
+    const first = id && agentsFor(id)[0];
     if (first && id) props.onChange([...props.rows, { id, agentId: first.id }]);
   }
   return (
@@ -109,7 +114,7 @@ function SourceGroup(props: {
                   <ItemTitle>
                     <bdi>{name(row().id)}</bdi>
                   </ItemTitle>
-                  <Show when={props.agents.length === 1 && agent(row().agentId)}>
+                  <Show when={agentsFor(row().id, row().agentId).length === 1 && agent(row().agentId)}>
                     {(only) => (
                       <ItemDescription>
                         <bdi>{only().name}</bdi>
@@ -118,14 +123,14 @@ function SourceGroup(props: {
                   </Show>
                 </ItemContent>
                 <ItemActions>
-                  <Show when={props.agents.length > 1}>
+                  <Show when={agentsFor(row().id, row().agentId).length > 1}>
                     <SearchSelect
                       class="settings-modal-select settings-modal-link-select"
                       size="sm"
                       placement="bottom-end"
                       mount={props.mount}
                       aria-label={`${props.agentLabel} · ${name(row().id)}`}
-                      options={[...props.agents]}
+                      options={[...agentsFor(row().id, row().agentId)]}
                       value={agent(row().agentId)}
                       label={(entry) => entry.name}
                       optionValue={(entry) => `id:${entry.id}`}

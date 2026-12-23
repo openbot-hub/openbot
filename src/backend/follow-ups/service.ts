@@ -632,6 +632,18 @@ export class FollowUps implements RoutineDueSource {
     return same ? null : { mailboxes: boxes, calendars };
   }
 
+  #allowsCalendar(calendarId: string, agentId: string) {
+    return this.options.sources?.allowsCalendar?.(calendarId, agentId) ?? true;
+  }
+
+  #calendarAgents(memberId: string, calendarId: string) {
+    const agents = this.options.agents().filter((agent) => this.#canChat(memberId, agent.id));
+    const allowed = agents.filter((agent) => this.#allowsCalendar(calendarId, agent.id));
+    return allowed.length === agents.length
+      ? null
+      : allowed.slice(0, FOLLOW_UP_CONTROL_LIMITS.accountAgents).map(({ id }) => id);
+  }
+
   #calendarAccounts(memberId: string) {
     const sources = this.options.sources;
     if (!sources?.canUseConnectors(memberId)) return [];
@@ -994,9 +1006,10 @@ export class FollowUps implements RoutineDueSource {
           const row = saved.get(current.item.id);
           if (row?.updatedAt !== current.item.updatedAt) return current;
           const updatedAt = iso(Math.max(now, Date.parse(row.updatedAt) + 1));
-          return { ...row.entry, item: { ...row.entry.item, updatedAt } };
+          const dueAt = current.calendar ? current.item.dueAt : row.entry.item.dueAt;
+          return { ...row.entry, item: { ...row.entry.item, dueAt, updatedAt } };
         });
-        return { ...state, items, cleared: undefined };
+        return checkCalendarsNow({ ...state, items, cleared: undefined }, now);
       }
     }
   }
@@ -1035,6 +1048,10 @@ export class FollowUps implements RoutineDueSource {
       change.calendars.some(
         ({ calendarId, agentId }) =>
           !allowed(agentId) ||
+          !(
+            this.#allowsCalendar(calendarId, agentId) ||
+            state.calendars?.some((source) => source.calendarId === calendarId && source.agentId === agentId)
+          ) ||
           !(
             accounts?.some((account) => account.id === calendarId) ??
             state.calendars?.some((source) => source.calendarId === calendarId)
@@ -1112,8 +1129,13 @@ export class FollowUps implements RoutineDueSource {
       calendars: calendars.map(({ calendarId, agentId }) => ({ calendarId, agentId })),
       calendarAccounts: (this.#calendarAccounts(memberId) ?? [])
         .filter(({ id, ready }) => ready || calendars.some((source) => source.calendarId === id))
-        .slice(0, FOLLOW_UP_CONTROL_LIMITS.accounts)
-        .map(({ id, name }) => ({ id, name: redact(name).slice(0, 160) })),
+        .map(({ id, name }) => ({
+          id,
+          name: redact(name).slice(0, 160),
+          agentIds: this.#calendarAgents(memberId, id),
+        }))
+        .filter(({ id, agentIds }) => agentIds?.length !== 0 || calendars.some((source) => source.calendarId === id))
+        .slice(0, FOLLOW_UP_CONTROL_LIMITS.accounts),
       calendarIssue: calendars.find(({ issue }) => issue)?.issue ?? null,
       events: selectedItems(state)
         .flatMap(({ calendar, item }) => {
@@ -1870,8 +1892,11 @@ export class FollowUps implements RoutineDueSource {
     const read = this.options.sources?.readCalendar;
     const before = current();
     if (!before) return;
-    if (!read || !this.#canChat(memberId, agentId))
-      return this.#save(memberId, deferCalendar(before, calendarId, this.#now(), calendar.issue), false);
+    const allowed = this.#allowsCalendar(calendarId, agentId);
+    if (!read || !allowed || !this.#canChat(memberId, agentId)) {
+      const issue = allowed ? calendar.issue : "access";
+      return this.#save(memberId, deferCalendar(before, calendarId, this.#now(), issue), false);
+    }
     const now = this.#now();
     const checked = yield* Effect.result(read(calendarId, now, now + CALENDAR_WINDOW));
     const state = current();

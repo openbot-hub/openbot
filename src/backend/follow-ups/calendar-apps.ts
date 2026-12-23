@@ -45,12 +45,14 @@ function resultEvents(kind: CalendarKind, result: unknown): CalendarEvent[] | nu
 
 export function calendarApps(
   servers: () => CalendarServers,
-): Required<Pick<FollowUpSources, "calendars" | "readCalendar">> {
+  allowsCalendar: (calendarId: string, agentId: string) => boolean,
+): Required<Pick<FollowUpSources, "calendars" | "readCalendar" | "allowsCalendar">> {
   const signedIn = (id: string) =>
     servers()
       .signIns()
       .some((state) => state.mcpServerId === id && state.signedIn);
   return {
+    allowsCalendar,
     calendars: () =>
       servers()
         .list()

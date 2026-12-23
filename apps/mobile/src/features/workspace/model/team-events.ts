@@ -90,7 +90,7 @@ export function syncEventQueries(
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpsReady(scope, serverId) });
   }
-  if (event.type === "agents-changed" || event.type === "follow-ups-changed") {
+  if (event.type === "agents-changed" || event.type === "follow-ups-changed" || event.type === "runtime-snapshot") {
     for (const queryKey of [queryKeys.assistance(scope, serverId), queryKeys.followUpControls(scope, serverId)]) {
       const query = { queryKey, exact: true };
       if (!queryClient.getQueryData(queryKey) && queryClient.isFetching(query)) void queryClient.resetQueries(query);

@@ -16,8 +16,10 @@ import { mobileTranslateFor } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import {
+  followUpClearBatches,
   followUpCoverage,
   followUpDueText,
+  followUpEventRows,
   followUpHours,
   followUpInstant,
   followUpLocalDate,
@@ -31,6 +33,7 @@ import {
   followUpTopics,
   followUpTopicTime,
   movedFollowUp,
+  settingsWithSources,
   snoozeUntil,
   withFollowUpTopic,
 } from "@openbot/team-client/follow-ups";
@@ -42,7 +45,7 @@ import type { CalendarCheck } from "../src/backend/follow-ups/calendar";
 import { DAY, FollowUpChangeError, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
 import type { ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
 import { FollowUps } from "../src/backend/follow-ups/service";
-import type { MailCheck, PullCheck } from "../src/backend/follow-ups/sources";
+import { type MailCheck, type PullCheck, reviewSchedule } from "../src/backend/follow-ups/sources";
 import { FollowUpStore } from "../src/backend/follow-ups/store";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -97,6 +100,7 @@ let due: string | null = "2027-01-04T11:00";
 let failing = false;
 let soleViewer = false;
 let calendarAccounts: { id: string; name: string; ready: boolean }[] | null = [];
+let calendarAgents: string[] | null = null;
 let calendarCheck: CalendarCheck | null = { kind: "events", events: [] };
 const calendarReads: { calendarId: string; from: string; to: string }[] = [];
 const secret = "synthetic-private-value";
@@ -127,6 +131,7 @@ function open(storage = database, local = true, chatQueue?: MailboxStore) {
       soleViewer: () => soleViewer,
       canUseConnectors: (member) => member === owner,
       calendars: () => calendarAccounts,
+      allowsCalendar: (_, agentId) => calendarAgents?.includes(agentId) ?? true,
       readCalendar: (calendarId, from, to) => {
         calendarReads.push({ calendarId, from: iso(from), to: iso(to) });
         return calendarCheck ? Effect.succeed(calendarCheck) : Effect.fail("unavailable");
@@ -2732,7 +2737,7 @@ try {
     };
     reset("2036-04-07T08:00:00.000Z");
     const reviewsBefore = requests.length;
-    assert.deepEqual(controls().calendarAccounts, [{ id: "google", name: "Google Calendar" }]);
+    assert.deepEqual(controls().calendarAccounts, [{ id: "google", name: "Google Calendar", agentIds: null }]);
     assert.deepEqual(controls(other).calendarAccounts, []);
     assert.throws(() => choose([], [google], other), code("invalid"));
     assert.throws(() => choose([], [{ calendarId: "missing", agentId: "ada" }]), code("invalid"));
@@ -2862,6 +2867,53 @@ try {
     await settle(2 * HOUR);
     assert.equal(controls().calendarIssue, null);
     assert.equal(controls().events[0]?.id, first.id);
+    calendarAgents = ["lee"];
+    const readsBefore = calendarReads.length;
+    await settle(2 * HOUR);
+    assert.equal(calendarReads.length, readsBefore);
+    assert.equal(controls().calendarIssue, "access");
+    assert.deepEqual(controls().calendars, [google]);
+    assert.deepEqual(controls().calendarAccounts, [{ id: "google", name: "Google Calendar", agentIds: ["lee"] }]);
+    choose([{ mailboxId: "sales", agentId: "ada" }], [google]);
+    choose([]);
+    assert.throws(() => choose([], [google]), code("invalid"));
+    calendarAgents = [];
+    assert.deepEqual(controls().calendarAccounts, []);
+    calendarAgents = null;
+    choose([], [google]);
+    await settle();
+    assert.equal(calendarReads.length, readsBefore + 1);
+    assert.equal(controls().calendarIssue, null);
+    pass(
+      "An agent without access to the calendar app does not read it. A saved calendar stays until the user removes it",
+    );
+
+    now = Date.parse("2036-04-22T08:00:00.000Z");
+    calendarCheck = { kind: "events", events: [open2] };
+    await settle();
+    const group = () => ({
+      id: "home",
+      name: "Home",
+      online: true,
+      failed: false,
+      snapshot: host.list(owner),
+      controls: controls(),
+    });
+    const call = controls().events.find(({ title }) => title === "Cancelled call");
+    assert.ok(call);
+    assert.deepEqual(followUpClearBatches([group()], "all", now), [{ serverId: "home", ids: [call.id] }]);
+    assert.equal(followUpEventRows([group()], now).length, 1);
+    assert.deepEqual(followUpClearBatches([group()], "all", Date.parse(open2.startAt)), []);
+    const clearedCall = host.controls(owner, { kind: "clear", ids: [call.id], action: "done" }).cleared;
+    assert.ok(clearedCall);
+    const movedStart = "2036-04-22T16:00:00.000Z";
+    calendarCheck = { kind: "events", events: [{ ...open2, startAt: movedStart }] };
+    await settle(2 * HOUR);
+    host.controls(owner, { kind: "restore", at: clearedCall.at });
+    const restoredCall = controls().events.find(({ id }) => id === call.id);
+    assert.deepEqual([restoredCall?.startAt, restoredCall?.state], [movedStart, "open"]);
+    pass("Clear counts only the meetings that the list shows. Undo keeps the new time of a meeting that moved");
+
     calendarAccounts = null;
     assert.deepEqual(controls().calendars, [google]);
     calendarAccounts = [];
@@ -2921,6 +2973,11 @@ try {
     assert.equal(requests.length, beforeResults);
     deliver("dismiss-result", result);
     assert.equal(host.list(owner).pending, 0);
+    const delivered = stored.read(owner)?.pending.find((signal) => signal.result);
+    assert.ok(delivered);
+    const later = iso(now + HOUR - 1);
+    const failedChat = { ...delivered, messageId: "failed-chat", result: undefined, retryAt: iso(now + HOUR) };
+    assert.deepEqual(reviewSchedule([failedChat, delivered], later).available, [delivered]);
     await settle(MINUTE);
     assert.equal(requests.length, beforeResults + 2);
     assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
@@ -3058,9 +3115,87 @@ try {
     assert.equal(controls().mailboxes.length, 2);
     pass("Each chosen mailbox gets reviews by its own agent. The source of an away agent stays saved and comes back");
 
-    reset("2036-05-20T08:00:00.000Z");
+    choose(boxes);
+    const onlyLee = settingsWithSources(
+      { ...host.list(owner).settings, agentIds: ["lee"] },
+      { mailboxes: boxes, calendars: [] },
+    );
+    assert.deepEqual([onlyLee.mailboxId, onlyLee.mailAgentId], ["support", "lee"]);
+    update(onlyLee);
+    assert.deepEqual(controls().mailboxes, [boxes[1]]);
+    pass("Removing the agent of the first mailbox gives no other agent access to that mailbox");
+
+    const waitForLeo = "I'm waiting for Leo to reply about invoice R-952 by 14:00 today.";
+    const support = { mailboxId: "support", agentId: "ada" };
+    const adaBoxes = [{ mailboxId: "sales", agentId: "ada" }, support];
+    const startWait = async (id: string) => {
+      ask(id, waitForLeo);
+      await settle(10 * MINUTE);
+      const entry = stored.read(owner)?.items.find(({ item, wait }) => item.state === "open" && wait);
+      assert.equal(entry?.wait?.mailboxId, "sales");
+      return entry.item.id;
+    };
+    reviewResult = ({ sources }) =>
+      sources[0]?.text === waitForLeo
+        ? {
+            items: [
+              {
+                source: 0,
+                topic: "waiting",
+                title: "Check invoice R-952",
+                reason: "Waiting for Leo.",
+                evidence: waitForLeo,
+                due: `${iso(now).slice(0, 10)}T14:00`,
+                dateQuote: "14:00 today",
+                draft: "Hi Leo, any news on invoice R-952?",
+                replaces: null,
+                wait: { person: "Leo", subject: "R-952", kind: "reply" },
+              },
+            ],
+            resolved: [],
+          }
+        : undefined;
+    reset("2036-05-21T09:00:00.000Z");
+    choose(adaBoxes);
+    const clearedWaitId = await startWait("wait-cleared");
+    const clearedWait = host.controls(owner, { kind: "clear", ids: [clearedWaitId], action: "done" }).cleared;
+    assert.ok(clearedWait);
+    choose([support]);
+    host.controls(owner, { kind: "restore", at: clearedWait.at });
+    const restoredItem = stored.read(owner)?.items.find(({ item }) => item.id === clearedWaitId);
+    assert.deepEqual([restoredItem?.item.state, restoredItem?.wait], ["open", undefined]);
+    pass("Undo does not start a reply check on a mailbox that the user removed after the clear");
+
+    reset("2036-05-22T09:00:00.000Z");
+    choose(adaBoxes);
+    const answeredId = await startWait("wait-second-box");
+    messagesByUid.set(506, {
+      kind: "pending",
+      text: "Leo\nRe: R-952\nI will check.",
+      sentSubject: "Invoice R-952",
+      sentName: "Leo Bell",
+      sender: "leo@example.test",
+      recipients: ["leo@example.test"],
+      receivedAt: iso(now),
+    });
+    host.arrived([
+      {
+        accountId: "support",
+        folderPath: "INBOX",
+        uid: 506,
+        messageId: "<506@example.test>",
+        at: iso(now),
+        automatic: null,
+      },
+    ]);
+    await settle();
+    assert.equal(host.list(owner).items.find(({ id }) => id === answeredId)?.reason, "Leo replied about “R-952”.");
+    reviewResult = () => undefined;
+    pass("A reply that arrives in another chosen mailbox of the same agent ends the wait");
+
+    reset("2036-05-23T08:00:00.000Z");
     calendarAccounts = [{ id: "google", name: "Google Calendar", ready: true }];
-    calendarCheck = { kind: "events", events: [{ ...meeting, startAt: "2036-05-21T14:00:00.000Z" }] };
+    calendarCheck = { kind: "events", events: [{ ...meeting, startAt: "2036-05-24T14:00:00.000Z" }] };
     update({ topics: ["waiting", "goal"] });
     choose(boxes, [google]);
     await settle();

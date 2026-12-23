@@ -101,7 +101,7 @@ export function matchingReply(state: FollowUpState, signal: FollowUpSignal, inco
     return (
       wait &&
       !wait.settledAt &&
-      wait.mailboxId === signal.mail?.mailboxId &&
+      readsMailbox(state, signal.mail?.mailboxId, item.agentId) &&
       readsMailbox(state, wait.mailboxId, item.agentId) &&
       item.agentId === signal.agentId &&
       entry.providerKey === signal.providerKey &&

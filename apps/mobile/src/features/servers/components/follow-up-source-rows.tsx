@@ -2,7 +2,7 @@ import {
   FOLLOW_UP_CONTROL_LIMITS,
   type FollowUpControls,
 } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
-import { calendarIssueLabel, type FollowUpSourceDraft } from "@openbot/team-client/follow-ups";
+import { calendarIssueLabel, type FollowUpSourceDraft, sourceAgents } from "@openbot/team-client/follow-ups";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -13,6 +13,7 @@ import { InlineAction } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 
 type Choice = { id: string; name: string };
+type SourceOption = Choice & { agentIds?: readonly string[] | null };
 type SourceRow = { id: string; agentId: string };
 
 function SourceGroup({
@@ -31,7 +32,7 @@ function SourceGroup({
   footer: string | undefined;
   add: string;
   agentLabel: string;
-  options: readonly Choice[];
+  options: readonly SourceOption[];
   agents: readonly Choice[];
   rows: readonly SourceRow[];
   limit: number;
@@ -40,16 +41,18 @@ function SourceGroup({
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
-  const [firstAgent] = agents;
-  const left = options.filter((option) => !rows.some((row) => row.id === option.id));
+  const agentsFor = (id: string, chosenId?: string) =>
+    sourceAgents(options.find((option) => option.id === id)?.agentIds, agents, chosenId);
+  const left = options.filter((option) => !rows.some((row) => row.id === option.id) && agentsFor(option.id).length);
   return (
     <SettingsSection title={title} footer={footer}>
       {rows.flatMap(({ id, agentId }) => {
         const name = options.find((option) => option.id === id)?.name ?? title;
+        const readers = agentsFor(id, agentId);
         const source = (
           <SettingsRow
             key={id}
-            supportingText={agents.length === 1 ? agents.find((agent) => agent.id === agentId)?.name : undefined}
+            supportingText={readers.length === 1 ? agents.find((agent) => agent.id === agentId)?.name : undefined}
             trailing={
               <InlineAction
                 danger
@@ -63,7 +66,7 @@ function SourceGroup({
             <Typography.Paragraph>{name}</Typography.Paragraph>
           </SettingsRow>
         );
-        if (agents.length < 2) return [source];
+        if (readers.length < 2) return [source];
         return [
           source,
           <SettingsRow
@@ -74,7 +77,7 @@ function SourceGroup({
                 dark={theme === "dark"}
                 value={agentId}
                 enabled={!pending}
-                options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
+                options={readers.map((agent) => ({ value: agent.id, label: agent.name }))}
                 onChange={(next: string) => onChange(rows.map((row) => (row.id === id ? { id, agentId: next } : row)))}
               />
             }
@@ -83,13 +86,16 @@ function SourceGroup({
           </SettingsRow>,
         ];
       })}
-      {firstAgent && left.length && rows.length < limit ? (
+      {left.length && rows.length < limit ? (
         <View className="flex-row px-4 py-3">
           <MenuButton
             label={add}
             disabled={pending}
             actions={left.map((option) => ({ id: option.id, title: option.name }))}
-            onAction={(id) => onChange([...rows, { id, agentId: firstAgent.id }])}
+            onAction={(id) => {
+              const [first] = agentsFor(id);
+              if (first) onChange([...rows, { id, agentId: first.id }]);
+            }}
           />
         </View>
       ) : null}

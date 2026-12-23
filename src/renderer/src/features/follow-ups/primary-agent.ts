@@ -1,6 +1,6 @@
 import type { FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
-import { primaryAgentChoice } from "@openbot/team-client/follow-ups";
+import { primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
 import { toast } from "@openbot/ui";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
@@ -23,6 +23,19 @@ export function createPrimaryAgent(source: PrimaryAgentSource) {
     const snapshot = await source.assistance(serverId).catch(() => null);
     if (mine === turn) setCurrent(snapshot && { serverId, agentId: snapshot.settings.agentId });
   }
+  let reading = false;
+  let changed = false;
+  async function refresh() {
+    changed = true;
+    if (reading) return;
+    reading = true;
+    while (changed) {
+      changed = false;
+      const serverId = untrack(source.serverId);
+      if (serverId) await read(serverId);
+    }
+    reading = false;
+  }
   createEffect(source.serverId, (serverId) => {
     if (serverId) void read(serverId);
     else {
@@ -32,7 +45,7 @@ export function createPrimaryAgent(source: PrimaryAgentSource) {
   });
   onSettled(() =>
     source.subscribe((serverId) => {
-      if (serverId === untrack(source.serverId)) void read(serverId);
+      if (serverId === untrack(source.serverId)) void refresh();
     }),
   );
   async function exclusively(work: () => Promise<void>) {
@@ -59,8 +72,8 @@ export function createPrimaryAgent(source: PrimaryAgentSource) {
     if (choice.kind !== "change") return;
     await save(serverId, choice.change);
     const undo = async () => {
-      const { revision, settings } = await source.assistance(serverId);
-      if (settings.agentId === agentId) await save(serverId, { kind: "settings", revision, settings: before.settings });
+      const change = primaryAgentUndo(before, await source.assistance(serverId), agentId);
+      if (change) await save(serverId, change);
     };
     toast.success(t("followUps.primarySaved", { agent: agentName }), {
       action: { label: t("followUps.undo"), onClick: () => void exclusively(undo) },

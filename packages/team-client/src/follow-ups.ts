@@ -444,6 +444,11 @@ function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
   return now - end > 86_400_000;
 }
 
+function upcomingEvents({ snapshot, controls }: FollowUpGroup, now: number) {
+  if (!snapshot?.included || !controls) return [];
+  return controls.events.filter((event) => event.state === "open" && Date.parse(event.startAt) > now);
+}
+
 export function followUpClearBatches(
   groups: readonly FollowUpGroup[],
   scope: "old" | "all",
@@ -458,7 +463,7 @@ export function followUpClearBatches(
           (item) => item.state === "open" && (scope === "all" || isOldFollowUp(item, snapshot.settings.timezone, now)),
         )
         .map((item) => item.id),
-      ...controls.events.filter((event) => event.state === "open" && scope === "all").map((event) => event.id),
+      ...(scope === "all" ? upcomingEvents(group, now) : []).map((event) => event.id),
     ].slice(0, FOLLOW_UP_LIMITS.items);
     return ids.length ? [{ serverId: group.id, ids }] : [];
   });
@@ -483,18 +488,16 @@ export interface FollowUpEventRow {
 export function followUpEventRows(groups: readonly FollowUpGroup[], now = Date.now()): FollowUpEventRow[] {
   return groups
     .flatMap((group) => {
-      const { snapshot, controls } = group;
-      if (!group.online || group.failed || !snapshot?.included || !controls) return [];
-      return controls.events
-        .filter((event) => event.state === "open" && Date.parse(event.startAt) > now)
-        .map((event) => ({
-          key: JSON.stringify([group.id, event.id]),
-          serverId: group.id,
-          serverName: group.name,
-          timezone: snapshot.settings.timezone,
-          agentName: snapshot.agents.find((agent) => agent.id === event.agentId)?.name,
-          event,
-        }));
+      const { snapshot } = group;
+      if (!group.online || group.failed || !snapshot) return [];
+      return upcomingEvents(group, now).map((event) => ({
+        key: JSON.stringify([group.id, event.id]),
+        serverId: group.id,
+        serverName: group.name,
+        timezone: snapshot.settings.timezone,
+        agentName: snapshot.agents.find((agent) => agent.id === event.agentId)?.name,
+        event,
+      }));
     })
     .sort((a, b) => a.event.startAt.localeCompare(b.event.startAt));
 }
@@ -557,6 +560,20 @@ export function sourceDraftFor(
   return { mailboxes: draft.mailboxes.filter(allowed), calendars: draft.calendars.filter(allowed) };
 }
 
+export function sourceAgents<T extends { id: string }>(
+  agentIds: readonly string[] | null | undefined,
+  agents: readonly T[],
+  chosenId?: string,
+): readonly T[] {
+  return agentIds ? agents.filter(({ id }) => id === chosenId || agentIds.includes(id)) : agents;
+}
+
+export function settingsWithSources(settings: FollowUpSettings, draft: FollowUpSourceDraft): FollowUpSettings {
+  const { mailboxes } = sourceDraftFor(draft, settings);
+  const first = mailboxes.find((source) => source.mailboxId === settings.mailboxId) ?? mailboxes[0];
+  return { ...settings, mailboxId: first?.mailboxId ?? null, mailAgentId: first?.agentId ?? null };
+}
+
 export function sourcesChanged(before: FollowUpSourceDraft, after: FollowUpSourceDraft): boolean {
   const key = (draft: FollowUpSourceDraft) =>
     JSON.stringify([
@@ -610,6 +627,20 @@ export function primaryAgentChoice(snapshot: AssistanceSnapshot, agentId: string
         contact: snapshot.settings.contact,
       },
     },
+  };
+}
+
+export function primaryAgentUndo(
+  before: AssistanceSnapshot,
+  latest: AssistanceSnapshot,
+  chosenId: string,
+): AssistanceChange | null {
+  if (latest.settings.agentId !== chosenId) return null;
+  const { agentId, selection, allowUnpriced, contact } = before.settings;
+  return {
+    kind: "settings",
+    revision: latest.revision,
+    settings: { ...latest.settings, agentId, selection, allowUnpriced, contact },
   };
 }
 
