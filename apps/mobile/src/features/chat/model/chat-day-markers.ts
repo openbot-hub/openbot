@@ -24,11 +24,11 @@ export function chatDayLabels(
     const day = messageDay(row.createdAt, timeZoneOffset);
     if (Number.isNaN(day)) continue;
     const at = messageTime(row.createdAt);
-    const pauseStartedAt = previousEndedAt <= at ? previousEndedAt : previousAt;
-    const continues = day === previousDay && Math.abs(at - pauseStartedAt) < TIME_GAP_MS;
+    const pause = Number.isNaN(previousEndedAt) ? Math.abs(at - previousAt) : at - previousEndedAt;
+    const continues = day === previousDay && pause < TIME_GAP_MS;
     previousDay = day;
     previousAt = at;
-    previousEndedAt = row.call?.lastMessageAt ? messageTime(row.call.lastMessageAt) : at;
+    previousEndedAt = row.call?.lastMessageAt ? messageTime(row.call.lastMessageAt) : Number.NaN;
     if (continues) continue;
     if (skipFirst) {
       skipFirst = false;

@@ -28,7 +28,8 @@ function rowEndedAt(message: AgentMessage): string | undefined {
 
 function pauseStartedAt(previous: AgentMessage, currentIso: string): string | undefined {
   const endedAt = rowEndedAt(previous);
-  return endedAt !== undefined && Date.parse(endedAt) <= Date.parse(currentIso) ? endedAt : previous.createdAt;
+  if (endedAt === undefined) return previous.createdAt;
+  return Date.parse(endedAt) > Date.parse(currentIso) ? currentIso : endedAt;
 }
 
 export function timeMarkerLabel(
