@@ -129,7 +129,8 @@ export function useDashboardPageDraft(
   const pendingComments = comments.filter((comment) => comment.sentIn === null && comment.text !== "");
   const pendingChoices = choices.filter((choice) => choice.sentIn === null);
   const editing = comments.find((comment) => comment.id === draft.editingId) ?? null;
-  const statusShown = draft.status && (draft.status.kind !== "waiting" || draft.status.updatedAt === updatedAt);
+  const awaitsPage = draft.status?.kind === "waiting" || draft.status?.kind === "sent";
+  const statusShown = !awaitsPage || draft.status?.updatedAt === updatedAt;
   const status = statusShown ? draft.status : null;
   const sending = status?.kind === "sending";
   const hasNotes = pendingComments.length > 0 || pendingChoices.length > 0;
@@ -166,11 +167,12 @@ export function useDashboardPageDraft(
       askOpen: current.askOpen && hasNotes,
       askFocus: false,
     }));
-  const saveComment = () =>
+  const saveComment = (typed?: string) =>
     update((current) => {
       if (current.editingId === null) return current;
-      const saved = withSavedComment(current);
-      return current.editingText.trim() === "" ? saved : { ...saved, askOpen: true, askFocus: false };
+      const editingText = typed ?? current.editingText;
+      const saved = withSavedComment({ ...current, editingText });
+      return editingText.trim() === "" ? saved : { ...saved, askOpen: true, askFocus: false };
     });
   const removeComment = (id: string) =>
     update((current) => ({
@@ -229,8 +231,8 @@ export function useDashboardPageDraft(
       text: joinedLines(current.text, text),
     }));
 
-  const send = async () => {
-    const request = draft.text.trim();
+  const send = async (typed: string) => {
+    const request = typed.trim();
     if (!page || key === null || sending || (request === "" && !hasNotes)) return;
     const message = dashboardPageRequest(
       page,

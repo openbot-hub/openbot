@@ -32,6 +32,28 @@ export function selectDashboardView(serverId: string, view: string | null): void
   SecureStore.setItemAsync(key, JSON.stringify(views)).catch(() => undefined);
 }
 
+function keepDashboardViews(test: (serverId: string) => boolean): void {
+  const { views } = useSelectedViews.getState();
+  const kept = views.filter(([server]) => test(server));
+  if (kept.length === views.length) return;
+  useSelectedViews.setState({ views: kept });
+  const write = kept.length ? SecureStore.setItemAsync(key, JSON.stringify(kept)) : SecureStore.deleteItemAsync(key);
+  write.catch(() => undefined);
+}
+
+export function forgetDashboardViews(serverIds: ReadonlySet<string>): void {
+  keepDashboardViews((serverId) => !serverIds.has(serverId));
+}
+
+export function retainDashboardViews(serverIds: readonly string[]): void {
+  const kept = new Set(serverIds);
+  keepDashboardViews((serverId) => kept.has(serverId));
+}
+
+export function deleteDashboardViews(): void {
+  keepDashboardViews(() => false);
+}
+
 export function leaveDashboardPage(serverId: string, pageId: string): void {
   const shown = useSelectedViews.getState().views.find(([server]) => server === serverId)?.[1];
   if (shown === pageId) selectDashboardView(serverId, null);

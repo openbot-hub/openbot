@@ -24,7 +24,7 @@ export function DashboardPublishScreen() {
   const { t } = useText();
   const { serverId, pageId } = useLocalSearchParams<{ serverId: string; pageId: string }>();
   const { query: list } = useDashboardPageList(serverId);
-  const { data: page } = useDashboardPage(serverId, pageId);
+  const { data: page, refetch } = useDashboardPage(serverId, pageId);
   const allowed = list.data?.canPublish === true;
   return (
     <SheetScrollView
@@ -34,7 +34,11 @@ export function DashboardPublishScreen() {
       keyboardShouldPersistTaps="handled"
     >
       {page && allowed ? (
-        <PublishForm serverId={serverId} page={page} />
+        <PublishForm
+          serverId={serverId}
+          opened={page}
+          loadLatest={async () => (await refetch({ cancelRefetch: false })).data ?? null}
+        />
       ) : (
         <Typography.Paragraph className="text-muted">
           {list.isPending || page === undefined ? t("common.loading") : t("dashboard.error.load")}
@@ -44,11 +48,18 @@ export function DashboardPublishScreen() {
   );
 }
 
-function PublishForm({ serverId, page: latest }: { serverId: string; page: DashboardPageView }) {
+function PublishForm({
+  serverId,
+  opened,
+  loadLatest,
+}: {
+  serverId: string;
+  opened: DashboardPageView;
+  loadLatest: () => Promise<DashboardPageView | null>;
+}) {
   const { t, errorMessage } = useText();
   const change = useDashboardPageChange(serverId);
-  const [reviewed, setReviewed] = useState<DashboardPageView | null>(latest);
-  const page = reviewed ?? latest;
+  const [page, setPage] = useState(opened);
   const [password, setPassword] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -85,8 +96,9 @@ function PublishForm({ serverId, page: latest }: { serverId: string; page: Dashb
       void haptics.notification("error");
       fail(error, errorMessage(error, t("dashboard.error.change")));
       pending.current = false;
-      setReviewed(null);
       setSaving(false);
+      const latest = await loadLatest();
+      if (latest && !pending.current) setPage(latest);
     }
   }
 

@@ -192,6 +192,8 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     scrollToPart(partId);
   };
   const { height: windowHeight } = useWindowDimensions();
+  const { headerHeight, ownsInset } = useLargeTitleScroll();
+  const contentTop = ownsInset ? headerHeight : 0;
   const chosenPart = useRef<string | null>(null);
   useEffect(() => {
     const view = chosenPart.current === null ? undefined : partViews.current.get(chosenPart.current);
@@ -201,14 +203,15 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       const covered = windowY + height + PART_BAR_GAP - (windowHeight - barHeight);
       if (covered <= 0 || !content.current) return;
       view.measureLayout(content.current, (_left, contentY) =>
-        scrollView.current?.scrollTo({ y: contentY - windowY + covered, animated: !reducedMotion }),
+        scrollView.current?.scrollTo({ y: contentTop + contentY - windowY + covered, animated: !reducedMotion }),
       );
     });
-  }, [barHeight, windowHeight, reducedMotion, scrollView]);
+  }, [barHeight, windowHeight, contentTop, reducedMotion, scrollView]);
   const partsDraft = {
     ...draft,
     choose: (...choice: Parameters<typeof draft.choose>) => {
-      chosenPart.current = choice[0].id;
+      const opensBar = !draft.askOpen && draft.choiceState(choice[0], choice[1], choice[2]) !== "chosen";
+      chosenPart.current = opensBar ? choice[0].id : null;
       draft.choose(...choice);
     },
   };

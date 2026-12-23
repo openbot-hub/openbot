@@ -142,6 +142,7 @@ function BarComposer({
   autoFocus,
   focusKey,
   sendsEmpty = false,
+  sending = false,
   retryVersion = 0,
   agent,
   fieldLabel,
@@ -154,13 +155,14 @@ function BarComposer({
   autoFocus: boolean;
   focusKey: string;
   sendsEmpty?: boolean;
+  sending?: boolean;
   retryVersion?: number;
   agent: string;
   fieldLabel: string;
   placeholder: string;
   sendLabel: string;
   onChange: (text: string) => void;
-  onSend: () => void;
+  onSend: (text: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const liquidGlass = useLiquidGlass();
@@ -200,8 +202,9 @@ function BarComposer({
       muted={muted}
       raised={raised}
       onChangeDraft={onChange}
-      onSend={() => {
-        afterKeyboardDismiss(onSend);
+      onSend={(text) => {
+        if (sending) return false;
+        afterKeyboardDismiss(() => onSend(text));
         return true;
       }}
       keyboardProgress={fullWidth}
@@ -392,13 +395,14 @@ export function DashboardAskBar({
           autoFocus={draft.askFocus}
           focusKey="ask"
           sendsEmpty={draft.hasNotes}
+          sending={draft.sending}
           retryVersion={draft.failures}
           agent={agent}
           fieldLabel={t("dashboard.doc.ask.label", { agent })}
           placeholder={draft.hasNotes ? t("dashboard.doc.ask.placeholderComments") : t("dashboard.doc.ask.placeholder")}
           sendLabel={t("dashboard.doc.ask.send")}
           onChange={draft.setText}
-          onSend={() => void draft.send()}
+          onSend={(text) => void draft.send(text)}
         />
       ) : null}
     </Animated.View>
