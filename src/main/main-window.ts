@@ -50,6 +50,7 @@ import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
+import { hasOpenFilePicker } from "./file-picker-dialogs";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
@@ -1278,13 +1279,14 @@ export function showMainWindow(window: BrowserWindow): void {
   cancelFullScreenHide(window);
   if (windowsKeptHidden) return;
   const waylandWindows = process.platform === "linux" && !usesX11Windows();
+  const mayHideVisibleWindow = !onTilingLinuxDesktop && !hasOpenFilePicker(window);
   if (!isMacDockHidden()) {
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows, mayHideVisibleWindow);
     return;
   }
   void showMacDock().then(() => {
     if (windowsKeptHidden || window.isDestroyed()) return;
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows, mayHideVisibleWindow);
     app.focus({ steal: true });
   });
 }

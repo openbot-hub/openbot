@@ -24,9 +24,10 @@ import {
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions } from "electron";
+import { app, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentImportService } from "../agent-import-service";
+import { showOpenDialog, showSaveDialog } from "../file-picker-dialogs";
 import { hermesRoot, profileRoot } from "../hermes-import-reader";
 import type { HermesImportService } from "../hermes-import-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
@@ -62,7 +63,7 @@ export function agentImportIpcHandlers({
       properties: ["openFile"],
       filters: [{ name: translate("dialog.filter.agentExports"), extensions: ["zip"] }],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
@@ -73,7 +74,7 @@ export function agentImportIpcHandlers({
       defaultPath: hermesRoot(),
       properties: ["openDirectory", "showHiddenFiles"],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
@@ -149,9 +150,7 @@ export function agentImportIpcHandlers({
           defaultPath: join(app.getPath("downloads"), "SKILL.md"),
           filters: [{ name: "Markdown", extensions: ["md"] }],
         };
-        const result = mainWindow
-          ? await dialog.showSaveDialog(mainWindow, options)
-          : await dialog.showSaveDialog(options);
+        const result = await showSaveDialog(mainWindow, options);
         if (result.canceled || !result.filePath) return { saved: false };
         await copyFile(join(exportSkillDirectory, source, "SKILL.md"), result.filePath);
         return { saved: true };

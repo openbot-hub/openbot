@@ -25,8 +25,9 @@ import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue, registerSecretValues } from "@openbot/logging";
 import type { Effect } from "effect";
-import { type BrowserWindow, clipboard, dialog, type OpenDialogOptions } from "electron";
+import { type BrowserWindow, clipboard, type OpenDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { showOpenDialog } from "../file-picker-dialogs";
 import type { ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteWorkflowError } from "../remote-service-effects";
@@ -99,7 +100,7 @@ export function vaultIpcHandlers({
       properties: ["openFile"],
       filters: [{ name: translate("dialog.filter.csv"), extensions: ["csv"] }],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 

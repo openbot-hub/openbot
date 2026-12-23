@@ -15,6 +15,7 @@ interface MainWindowPresentationTarget {
   isMinimized(): boolean;
   isVisible(): boolean;
   isFocused(): boolean;
+  isEnabled(): boolean;
   restore(): void;
   hide(): void;
   show(): void;
@@ -36,12 +37,19 @@ export function presentMainWindow(
   platform: NodeJS.Platform,
   showApplication: () => void,
   waylandWindows: boolean,
+  mayHideVisibleWindow: boolean,
 ): void {
   if (platform === "darwin") showApplication();
   if (window.isMinimized()) {
     window.restore();
     if (waylandWindows) window.hide();
-  } else if (waylandWindows && window.isVisible() && !window.isFocused()) {
+  } else if (
+    waylandWindows &&
+    mayHideVisibleWindow &&
+    window.isVisible() &&
+    !window.isFocused() &&
+    window.isEnabled()
+  ) {
     window.hide();
   }
   window.show();
