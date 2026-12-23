@@ -1603,6 +1603,11 @@ try {
       );
       assert.deepEqual(service.getRuntimeSnapshot().failedModels, [], "Other chats do not show the model as failed.");
       assert.deepEqual(
+        service.getRuntimeSnapshot().agentFailedModels,
+        [{ agentId: failer.id, provider: "claude", model: PRIMARY }],
+        "The settings of the failed agent show the model as failed.",
+      );
+      assert.deepEqual(
         await runs(failer.id, "during the hold"),
         [BACKUP],
         "A good answer of the other agent does not end the hold.",
@@ -2559,6 +2564,12 @@ try {
     assert.deepEqual(backupModels, [BACKUP], "The message ran only on the backup.");
     assert.ok(errorsFor(looper.id, since).length > 0, "The backup's error shows.");
     assert.deepEqual(service.getRuntimeSnapshot().failedModels, [], "Other chats do not show the backup as failed.");
+    assert.ok(
+      service
+        .getRuntimeSnapshot()
+        .agentFailedModels?.some((failed) => failed.agentId === looper.id && failed.model === BACKUP),
+      "The backup's failure is held for the agent.",
+    );
 
     const switchNotes = (await markers(looper.id, MODEL_SWITCH_ITEM_TYPES["provider-error"])).length;
     before = turns().length;

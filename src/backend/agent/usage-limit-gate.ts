@@ -573,6 +573,16 @@ export class UsageLimitGate {
       }));
   }
 
+  agentFailedModels(): NonNullable<AgentRuntimeSnapshot["agentFailedModels"]> {
+    return [...this.#failures.values()]
+      .flatMap(({ onlyAgentId, provider, model, accountId }) =>
+        onlyAgentId === null
+          ? []
+          : [{ agentId: onlyAgentId, provider, model, ...(accountId ? { providerAccountId: accountId } : {}) }],
+      )
+      .slice(0, INPUT_LIMITS.hostAgents);
+  }
+
   readonly reached = Effect.fn("UsageLimitGate.reached")(function* (
     this: UsageLimitGate,
     agentId: string,

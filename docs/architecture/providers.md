@@ -2450,9 +2450,12 @@ Two holds move an agent:
   after it goes back. An account error holds the model for every agent on that provider account: a
   limit, `billing`, `rate_limit`, `authentication`, a missing model or license, and an error with a
   reset time. An error of one turn (`TURN_FAILURE_CAUSES`: `provider_unavailable`,
-  `provider_internal_error`, `network`, `timeout`, `invalid_request` and `empty_answer`) holds it only
+  `provider_internal_error`, `network`, `timeout`, `invalid_request`, `empty_answer` and
+  `provider_exited`) holds it only
   for the agent whose turn failed (#20140). Only a completed turn of that agent ends such a hold early,
-  and `failedModels` does not list it, because that list has no agent. After an `empty_answer` the note
+  and `failedModels` does not list it, because that list has no agent. The optional `agentFailedModels`
+  lists it with the agent, so the Backup models page of that agent only shows the model as skipped.
+  After an `empty_answer` the note
   reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
 
