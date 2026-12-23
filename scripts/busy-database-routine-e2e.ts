@@ -27,6 +27,7 @@ const SCENARIOS = [
   "lock-before-delivery",
   "lock-before-attach",
   "end-date-before-attach",
+  "end-date-at-attach",
   "lock-at-end-date",
   "other-error",
   "channel-short-lock",
@@ -161,6 +162,12 @@ async function runScenario(name: Scenario) {
       .run(new Date(Date.now() - 1_000).toISOString(), routineId);
   };
 
+  const endAt = (routineId: string, fromNow: number) => {
+    database.connection
+      .prepare("UPDATE projection_agent_routines SET ends_at = ? WHERE routine_id = ?")
+      .run(new Date(Date.now() + fromNow).toISOString(), routineId);
+  };
+
   try {
     await runCauseEffect(agents.initialize());
     const agent = await runCauseEffect(
@@ -217,7 +224,8 @@ async function runScenario(name: Scenario) {
       );
     }
 
-    if (name === "lock-before-delivery" || name === "lock-before-attach" || name === "end-date-before-attach") {
+    const endsBeforeAttach = name === "end-date-before-attach" || name === "end-date-at-attach";
+    if (name === "lock-before-delivery" || name === "lock-before-attach" || endsBeforeAttach) {
       const scripts = join(agent.workspacePath, ROUTINE_CHECK_SCRIPT_FOLDER);
       const checks = join(agent.workspacePath, "checks.txt");
       mkdirSync(scripts, { recursive: true });
@@ -227,6 +235,7 @@ async function runScenario(name: Scenario) {
       const lockOnce = () => {
         if (!pending) return;
         pending = false;
+        if (name === "end-date-at-attach") endAt(routine.id, -1_000);
         lock(SHORT_LOCK_MS);
       };
       const enqueue = mailbox.enqueue;
@@ -239,14 +248,10 @@ async function runScenario(name: Scenario) {
               })
             : enqueue.apply(mailbox, input).pipe(Effect.tap(() => Effect.sync(lockOnce))),
       });
-      if (name === "end-date-before-attach") {
-        database.connection
-          .prepare("UPDATE projection_agent_routines SET ends_at = ? WHERE routine_id = ?")
-          .run(new Date(Date.now() + 4_000).toISOString(), routine.id);
-      }
+      if (name === "end-date-before-attach") endAt(routine.id, 4_000);
       makeDue("projection_routine_triggers", routine.id);
       agents.armRoutines();
-      if (name === "end-date-before-attach") {
+      if (endsBeforeAttach) {
         const run = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0];
         await waitFor("the run to end", () => run()?.status === "cancelled", 30_000);
         await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Next message." }));
@@ -261,9 +266,7 @@ async function runScenario(name: Scenario) {
 
     if (name === "lock-at-end-date") {
       const routine = createRoutine();
-      database.connection
-        .prepare("UPDATE projection_agent_routines SET ends_at = ? WHERE routine_id = ?")
-        .run(new Date(Date.now() - 1_000).toISOString(), routine.id);
+      endAt(routine.id, -1_000);
       const notices = () =>
         Number(
           database.connection

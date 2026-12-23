@@ -219,7 +219,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #dispatching = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
   readonly #checkScriptResults = new Map<string, boolean>();
-  readonly #unattachedDeliveries = new Map<string, string>();
+  readonly #sentDeliveries = new Map<string, string>();
   readonly #busyPeriods = new BusyDatabasePeriods();
 
   constructor(options: RoutineSchedulerOptions) {
@@ -664,7 +664,7 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   #deliveryIdOf(run: RoutineRun): string | null {
-    return run.deliveryId ?? this.#unattachedDeliveries.get(run.id) ?? null;
+    return run.deliveryId ?? this.#sentDeliveries.get(run.id) ?? null;
   }
 
   #pauses(agentId: string, routineId: string, active: boolean | undefined): boolean {
@@ -712,11 +712,9 @@ export class RoutineScheduler implements RoutineDueSource {
   #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
     const routine = this.#routines.getRecord(run.agentId, run.routineId);
     if (run.source === "test" || !routine || !routineEndReached(routine)) return null;
-    const unattachedId = this.#unattachedDeliveries.get(run.id);
-    if (unattachedId) {
-      if (this.#mailbox.getDelivery(unattachedId)?.delivery.status !== "queued") return null;
-      this.#mailbox.cancelNow(run.agentId, unattachedId);
-    }
+    const deliveryId = this.#deliveryIdOf(run);
+    if (deliveryId && this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return null;
+    if (deliveryId) this.#cancelRun(run);
     const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
     this.stateChanged(run.agentId);
     return cancelled;
@@ -1261,7 +1259,7 @@ export class RoutineScheduler implements RoutineDueSource {
 
   #forgetTry(runId: string): void {
     this.#checkScriptResults.delete(runId);
-    this.#unattachedDeliveries.delete(runId);
+    this.#sentDeliveries.delete(runId);
   }
 
   readonly #dispatchWaiting = Effect.fn("RoutineScheduler.dispatchWaiting")(function* (
@@ -1610,6 +1608,7 @@ export class RoutineScheduler implements RoutineDueSource {
       const deliveryId = receipt.deliveries[0]?.id;
       if (!deliveryId)
         return yield* new RoutineOperationFailed({ cause: new Error("Unable to create the routine delivery.") });
+      if (retriesWhenBusy) this.#sentDeliveries.set(run.id, deliveryId);
       const queued = yield* routineStep(() => {
         const active = this.#routines.activeRuns(run.agentId, run.routineId).some((entry) => entry.id === run.id);
         const endedWhileQueuing = active ? this.#cancelRunOfEnded(run) : null;
@@ -1634,10 +1633,7 @@ export class RoutineScheduler implements RoutineDueSource {
           if (delivery && delivery.status !== "queued") this.reconcileDeliveries(agent.id, [delivery]);
           return attached;
         } catch (error) {
-          if (triesAgain(error)) {
-            this.#unattachedDeliveries.set(run.id, deliveryId);
-            throw error;
-          }
+          if (triesAgain(error)) throw error;
           this.#cancelIfQueued(agent.id, deliveryId);
           if (this.#routines.getRecord(run.agentId, run.routineId)) throw error;
           throw new RoutineInputError(sourceText("error.backend.routineGone"));
