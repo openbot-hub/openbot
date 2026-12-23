@@ -4,7 +4,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 
 export const EMAIL_ERROR_KEYS = {
   auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
+  "app-password": "error.email.appPasswordRefused",
   "oauth-only": "error.email.oauthOnly",
   network: "error.email.network",
   tls: "error.email.tls",
