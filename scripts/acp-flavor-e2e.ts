@@ -435,7 +435,7 @@ async function runRelayPlanContinuation(
         preview: store.list().find((item) => item.id === reader.id)?.preview ?? "",
         hiddenNotes: (await prompts())
           .slice(readerPrompts)
-          .filter((prompt) => prompt.text?.includes("The user did not see your last message")).length,
+          .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
       };
     };
     const nextSteps: NextStepNotes[] = [];
@@ -779,7 +779,7 @@ try {
     const rows = (texts: readonly string[]) => (kind === "LATER" ? texts.toSorted() : texts);
     assert.deepEqual(rows(found.desktop), rows(shown), `${kind}: the messages of the desktop chat.`);
     assert.deepEqual(rows(found.phone), rows(shown), `${kind}: the messages of the phone chat.`);
-    assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages the user did not see.`);
+    assert.equal(found.hiddenNotes, hiddenNotes, `${kind}: the agent knows which messages do not stay in the chat.`);
     assert.ok(found.preview === shown.at(-1), `${kind}: the preview shows the answer.`);
   }
   const announcements = [2, 3, 4, 5].map(announced);

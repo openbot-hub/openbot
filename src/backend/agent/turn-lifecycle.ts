@@ -113,7 +113,7 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
-import { canBeNextStepNote, showLastNextStepNote, turnAnswerOrNextStepNote } from "./next-step-note";
+import { canBeNextStepNote, moveAnnouncementsToSteps, turnAnswerOrNextStepNote } from "./next-step-note";
 import {
   continuationPlan,
   earlierPlanOf,
@@ -4944,16 +4944,9 @@ export class TurnLifecycle {
                 step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
               ),
             });
-      const announcement =
-        latestAssistant !== undefined &&
-        canBeNextStepNote(latestAssistant, running?.client.provider) &&
-        deliveries.every(({ delivery }) => this.#mailbox.messagingOrigin(delivery.id) === null)
-          ? latestAssistant
-          : undefined;
       const doneBeforeCheck =
         proposed?.kind === "check" &&
         proposed.replaces !== "plan" &&
-        !(proposed.replaces === "nextStep" && announcement) &&
         checkedAnswer !== undefined &&
         latestAssistant !== undefined &&
         outcome === "completed" &&
@@ -5015,10 +5008,11 @@ export class TurnLifecycle {
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
       }
-      const restoredAnnouncement =
-        continuation || requeued || requestShowsResult
-          ? undefined
-          : showLastNextStepNote(snapshot.messages, requestTurnIds);
+      const provider = running?.client.provider;
+      if (outcome === "completed" && latestAssistant)
+        moveAnnouncementsToSteps(snapshot.messages, requestTurnIds.slice(1), provider);
+      if (continuation?.kind === "nextStep" && latestAssistant && canBeNextStepNote(latestAssistant, provider))
+        this.#planContinuation.hideAnswer(agentId, laneTaskId);
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
       if (deliveries.length > 0) {
         const terminal = outcome === "failed" ? "failed" : outcome === "interrupted" ? "interrupted" : "completed";
@@ -5127,22 +5121,16 @@ export class TurnLifecycle {
           else this.#lastResults.delete(resultsKey);
         }
       }
-      const hidesAnnouncement = continuation?.kind === "nextStep" && announcement !== undefined;
-      if (hidesAnnouncement) {
-        announcement.itemType = "commentary";
-        this.#planContinuation.hideAnswer(agentId, laneTaskId);
-      }
-      const shownAnswer = hidesAnnouncement ? undefined : (latestAssistant ?? restoredAnnouncement);
-      if (shownAnswer && !markerAnswer) {
+      if (latestAssistant && !markerAnswer) {
         if (!this.#conversation.isExecutionThread(snapshot.threadId)) {
           yield* this.#store
-            .updatePreview(agentId, withDashboardPageLinkTitles(shownAnswer.text))
+            .updatePreview(agentId, withDashboardPageLinkTitles(latestAssistant.text))
             .pipe(toTurnOperationFailed);
           this.#hooks.emit({ type: "agents-changed", agents: this.#hooks.listAgents() });
         }
         if (!quiet && outcome === "completed") {
-          const paths = answerFilePaths(shownAnswer.text);
-          if (paths.length) yield* this.#hooks.attachAnswerFiles(agentId, snapshot, shownAnswer, paths);
+          const paths = answerFilePaths(latestAssistant.text);
+          if (paths.length) yield* this.#hooks.attachAnswerFiles(agentId, snapshot, latestAssistant, paths);
         }
       }
       const quietRunSteps =
@@ -5197,7 +5185,6 @@ export class TurnLifecycle {
       ) {
         snapshot.messages.push(turnStoppedNotice(turnId));
       }
-      const provider = running?.client.provider;
       const signInExpired =
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });

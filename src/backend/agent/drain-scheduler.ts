@@ -75,7 +75,6 @@ import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-a
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
 import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
-import { showLastNextStepNote } from "./next-step-note";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
@@ -173,7 +172,6 @@ export interface DrainHooks {
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
-  answerRestored(agentId: string, text: string): Effect.Effect<void>;
   newChatBeforeQueued(agentId: string, deliveryIds: readonly string[]): boolean;
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
@@ -1010,16 +1008,13 @@ export class DrainScheduler {
         const taskThreadId = deliveryTaskId === null ? null : this.#tasks.threadId(deliveryTaskId);
         const snapshot =
           deliveryTaskId === null
-            ? this.#conversation.ensureSnapshot(agentId, null)
+            ? this.#conversation.loadedSnapshot(agentId)
             : taskThreadId
               ? this.#conversation.executionSnapshot(taskThreadId)
               : undefined;
         if (!snapshot) continue;
-        const turnIds = this.#mailbox.getDelivery(deliveryId)?.planContinuation?.turnIds ?? [];
-        const restored = showLastNextStepNote(snapshot.messages, turnIds);
         this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
         this.#conversation.emitConversation(snapshot);
-        if (restored && deliveryTaskId === null) yield* this.#hooks.answerRestored(agentId, restored.text);
       }
       this.#mailboxSync.emitQueue(agentId);
     },

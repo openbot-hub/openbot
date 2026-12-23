@@ -1130,7 +1130,7 @@ const NEXT_STEP_SHOWN_ANSWER_LINE =
   "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn.";
 
 const NEXT_STEP_HIDDEN_ANSWER_LINE =
-  "Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. The user did not see your last message. When the request is done, give the user the complete result, also when you already have it.";
+  "Do the next step now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. This note does not approve a risky action. Your last message does not stay in the chat. When the request is done, give the user the complete result, also when you already have it.";
 
 export function nextStepContinuationPrompt(
   position: ContinuationPosition,
