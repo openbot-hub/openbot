@@ -108,6 +108,8 @@ export const messages = {
     "Çalışma zamanı yüklenemedi, çünkü başka bir program dosyalarını açık tutuyor. Onu kapatıp tekrar deneyin.",
   "error.provider.runtimeInstallFailed":
     "İndirme tamamlandı, ancak OpenBot dosyaları yükleyemedi. Virüsten koruma yazılımı veya başka bir program onları engelliyor olabilir. Tekrar deneyin.",
+  "error.provider.runtimeStartTimedOut":
+    "İndirme tamamlandı, ancak program süresi içinde başlamadı. Bilgisayar yoğun olabilir. Tekrar deneyin. Bu yine olursa OpenBot'u çalıştıran bilgisayarı yeniden başlatın.",
   "error.provider.runtimeSetupFailed": "OpenBot kurulumu tamamlayamadı. Tekrar deneyin.",
   "error.provider.metadataHttp": "Çalışma zamanı meta verilerinin indirilmesi HTTP {status} ile başarısız oldu.",
   "error.provider.metadataIntegrity": "Çalışma zamanı meta verileri bütünlük denetiminden geçemedi.",

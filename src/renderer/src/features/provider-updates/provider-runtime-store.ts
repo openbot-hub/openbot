@@ -55,6 +55,7 @@ const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.windowsBlocked": "windows_blocked",
   "error.provider.windowsBlockedUpdate": "windows_blocked",
   "error.provider.runtimeInstallFailed": "runtime_install_failed",
+  "error.provider.runtimeStartTimedOut": "runtime_start_timed_out",
   "error.provider.runtimeSetupFailed": "runtime_setup_failed",
   "error.provider.cliUpdateFailed": "cli_update_failed",
   "error.provider.cliActivateFailed": "cli_activate_failed",

@@ -101,6 +101,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "تعذّر تثبيت بيئة التشغيل لأن برنامجًا آخر يفتح ملفاتها. أغلقه وأعد المحاولة.",
   "error.provider.runtimeInstallFailed":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات. قد يحظرها برنامج مكافحة الفيروسات أو برنامج آخر. حاول مرة أخرى.",
+  "error.provider.runtimeStartTimedOut":
+    "اكتمل التنزيل، لكن البرنامج لم يبدأ في الوقت المحدد. قد يكون الحاسوب مشغولًا. حاول مرة أخرى. إذا تكرر ذلك، فأعد تشغيل الحاسوب الذي يشغّل OpenBot.",
   "error.provider.runtimeSetupFailed": "تعذّر على OpenBot إكمال الإعداد. حاول مرة أخرى.",
   "error.provider.metadataHttp": "فشل تنزيل بيانات تعريف بيئة التشغيل برمز HTTP {status}.",
   "error.provider.metadataIntegrity": "فشلت بيانات تعريف بيئة التشغيل في فحص السلامة.",

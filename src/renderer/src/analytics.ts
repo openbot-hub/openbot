@@ -608,6 +608,7 @@ const SAFE_FAILURE_CODES = new Set([
   "ipv6_missing",
   "windows_blocked",
   "runtime_install_failed",
+  "runtime_start_timed_out",
   "runtime_setup_failed",
   "cli_update_failed",
   "cli_activate_failed",

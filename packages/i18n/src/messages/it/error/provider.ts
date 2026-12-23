@@ -111,6 +111,8 @@ export const messages = {
     "Installazione del runtime non riuscita: un altro programma sta usando i suoi file. Chiudilo e riprova.",
   "error.provider.runtimeInstallFailed":
     "Il download è completo, ma OpenBot non è riuscito a installare i file. Un antivirus o un altro programma può bloccarli. Riprova.",
+  "error.provider.runtimeStartTimedOut":
+    "Il download è completo, ma il programma non si è avviato entro il tempo previsto. Forse il computer è sotto carico. Riprova. Se succede di nuovo, riavvia il computer che esegue OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot non è riuscito a completare la configurazione. Riprova.",
   "error.provider.metadataHttp": "Il download dei metadati del runtime è fallito con HTTP {status}.",
   "error.provider.metadataIntegrity": "Il controllo di integrità dei metadati del runtime è fallito.",

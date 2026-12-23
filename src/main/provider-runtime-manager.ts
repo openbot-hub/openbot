@@ -1935,14 +1935,13 @@ function runtimeVersionOutput(
 }
 
 function explainsFailedStart(cause: unknown): boolean {
-  return (
-    cause instanceof Error &&
-    (cause.name === "TimeoutError" || (cause.cause !== undefined && matchingSourceKeys(cause.message).length > 0))
-  );
+  return cause instanceof Error && cause.cause !== undefined && matchingSourceKeys(cause.message).length > 0;
 }
 
-function versionCheckTimeout(): DOMException {
-  return new DOMException("The runtime version check did not finish in time", "TimeoutError");
+function versionCheckTimeout(): Error {
+  return new Error(sourceText("error.provider.runtimeStartTimedOut"), {
+    cause: new DOMException("The runtime version check did not finish in time", "TimeoutError"),
+  });
 }
 
 function unsupportedProcessorFailure(
