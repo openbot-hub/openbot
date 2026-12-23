@@ -126,7 +126,14 @@ import {
 } from "./plan-continuation";
 import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions } from "./prompt-suggestions";
-import { codexAppNeedsAutoReview, codexToolViewShown, TOOL_VIEW_NOTE_ID_PREFIX, toolViewNote } from "./prompts";
+import {
+  codexAppNeedsAutoReview,
+  codexToolFormShown,
+  codexToolViewShown,
+  TOOL_VIEW_NOTE_ID_PREFIX,
+  toolFormNote,
+  toolViewNote,
+} from "./prompts";
 import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
@@ -666,7 +673,7 @@ interface RunningTurn {
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
-  toolViewNoted: boolean;
+  toolNotes: Set<"form" | "view">;
 }
 
 export class TurnLifecycle {
@@ -1863,18 +1870,20 @@ export class TurnLifecycle {
 
   #noteToolView(client: AgentClient, threadId: string, turnId: string, item: unknown): void {
     const running = this.#runningTurns.get(turnId);
-    if (!running || running.toolViewNoted) return;
-    running.toolViewNoted = true;
+    const kind = codexToolFormShown(item) ? "form" : codexToolViewShown(item) ? "view" : null;
+    if (!running || !kind || running.toolNotes.has(kind)) return;
+    running.toolNotes.add(kind);
+    const note = kind === "form" ? toolFormNote : toolViewNote;
     const steer = {
       threadId,
       expectedTurnId: turnId,
       clientUserMessageId: `${TOOL_VIEW_NOTE_ID_PREFIX}${randomUUID()}`,
       hostNote: true,
-      input: [{ type: "text", text: toolViewNote(getString(item, "server"), getString(item, "tool")) }],
+      input: [{ type: "text", text: note(getString(item, "server"), getString(item, "tool")) }],
     };
     Effect.runFork(
       client.request("turn/steer", steer, decodeRecordResponse).pipe(
-        Effect.tapError(() => Effect.sync(() => (running.toolViewNoted = false))),
+        Effect.tapError(() => Effect.sync(() => running.toolNotes.delete(kind))),
         Effect.ignore,
       ),
     );
@@ -2928,7 +2937,7 @@ export class TurnLifecycle {
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
           taskReports: unprompted ? startedTaskReports(params) : new Map(),
-          toolViewNoted: false,
+          toolNotes: new Set(),
         });
         this.#traces.begin(turnId, new Date().toISOString(), source.provider);
         const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
@@ -2990,7 +2999,7 @@ export class TurnLifecycle {
           reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
             ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
             : reported;
-        if (notification.method === "item/completed" && source.provider === "codex" && codexToolViewShown(item))
+        if (notification.method === "item/completed" && source.provider === "codex")
           this.#noteToolView(source, threadId, turnId, item);
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
