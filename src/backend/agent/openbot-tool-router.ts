@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import {
   CHAT_BACKDROP_ITEM_TYPE,
   chatVisualItemType,
@@ -262,6 +263,7 @@ import {
   visualReplyFileName,
   visualReplyMessageId,
 } from "./delivery-content";
+import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
   type AgentEmail,
@@ -312,6 +314,7 @@ import {
   type ListedCustomEndpoint,
   listModelsPayload,
   modelList,
+  ownBackupNote,
   type ProviderAccountRows,
   type ProviderStatusRow,
   requestedAccount,
@@ -391,6 +394,7 @@ import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
+import type { WebhookRoutineRequester } from "./webhook-routine-tool";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -436,10 +440,15 @@ const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
 
 const LISTED_DESCRIPTION_LENGTH = 300;
 
-const READ_IMAGE_TIMEOUT_SECONDS = 60;
-const READ_IMAGE_STALLED = `The image file did not open in ${READ_IMAGE_TIMEOUT_SECONDS} seconds. The disk or a sync app can be slow. Copy the file into the workspace, or try again later.`;
-const READ_IMAGE_STILL_STALLED =
-  "An earlier image read has not finished, so the disk or a sync app is still slow. Copy the file into the workspace, or try again later.";
+const READ_FILE_TIMEOUT_SECONDS = 60;
+
+interface LocalFileKind {
+  name: "image" | "PDF";
+  maxBytes: number;
+}
+
+const IMAGE_FILE: LocalFileKind = { name: "image", maxBytes: READ_IMAGE_MAX_FILE_BYTES };
+const PDF_FILE: LocalFileKind = { name: "PDF", maxBytes: READ_DOCUMENT_MAX_FILE_BYTES };
 
 const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
@@ -640,12 +649,14 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
+  redactModelText(text: string): string;
   runsTurn(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -729,6 +740,7 @@ export interface OpenBotToolRouterOptions {
   clientComputer?: ClientComputer | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
   sentHere?: ((deliveryId: string) => boolean) | undefined;
+  channelPeople?: ((deliveryId: string) => ReadonlySet<string> | undefined) | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -799,6 +811,7 @@ export class OpenBotToolRouter {
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #sentHere: (deliveryId: string) => boolean;
+  readonly #channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
@@ -825,7 +838,7 @@ export class OpenBotToolRouter {
   readonly #screenCapture: ScreenCaptureHost | null;
   readonly #videoReader: VideoReaderHost | null;
   readonly #fitImage: ImageFitter | null;
-  readonly #stalledImageReads = new Map<string, number>();
+  readonly #stalledFileReads = new Map<string, number>();
   readonly #creditMediaTools: CreditMediaTools | null;
   readonly #avatarDecoder: AvatarImageDecoder | null;
   readonly #mcpServers: AgentMcpServers | null;
@@ -891,6 +904,7 @@ export class OpenBotToolRouter {
     this.#clientComputer = options.clientComputer ?? null;
     this.#fromChrome = options.fromChrome ?? (() => false);
     this.#sentHere = options.sentHere ?? (() => false);
+    this.#channelPeople = options.channelPeople ?? (() => undefined);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
@@ -1439,6 +1453,7 @@ export class OpenBotToolRouter {
               tool === "list_channels" ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
+              tool === "read_document" ||
               tool === "list_library_folders" ||
               tool === "organize_library" ||
               tool === "dashboard" ||
@@ -1464,13 +1479,20 @@ export class OpenBotToolRouter {
               ),
               Effect.tap((result) =>
                 Effect.sync(() => {
+                  if (result.success)
+                    this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
                   client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
                 }),
               ),
             );
             if (tool === "attach_files_to_response" || tool === "html_render" || tool === "set_backdrop")
               yield* Effect.uninterruptible(response);
-            else if (tool === "web_search" || tool === "read_video" || tool === "read_image") {
+            else if (
+              tool === "web_search" ||
+              tool === "read_video" ||
+              tool === "read_image" ||
+              tool === "read_document"
+            ) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
             } else yield* response;
@@ -1749,6 +1771,7 @@ export class OpenBotToolRouter {
         blockId: randomUUID(),
         spec,
         confirmed: {
+          sendsEmail: true,
           actionId: EMAIL_SEND_ACTION_ID,
           members: true,
           run: (responder) =>
@@ -1806,6 +1829,7 @@ export class OpenBotToolRouter {
       spec,
       ...(note ? { note } : {}),
       confirmed: {
+        sendsEmail: true,
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
@@ -1853,6 +1877,7 @@ export class OpenBotToolRouter {
       blockId: randomUUID(),
       spec,
       confirmed: {
+        sendsEmail: true,
         actionId: OUTLOOK_SEND_ACTION_ID,
         run: () =>
           sendOutlookDraft(draft, readAccounts ? readAccounts(agentId) : Effect.succeed([]), api).pipe(
@@ -2856,7 +2881,7 @@ export class OpenBotToolRouter {
         contentItems: [
           {
             type: "inputText",
-            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. Use openbot.send_message for direct teammate work.",
+            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. To post an update there that needs no work, call openbot.send_to_channel with note: true. Use openbot.send_message for direct teammate work.",
           },
         ],
       };
@@ -2895,6 +2920,7 @@ export class OpenBotToolRouter {
           "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
         );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
+      if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
         operationId: toolCallIdempotencyKey(params),
@@ -2938,6 +2964,10 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_image") {
       return yield* this.#readImage(senderAgentId, params);
+    }
+
+    if (params.tool === "read_document") {
+      return yield* this.#readDocument(senderAgentId, params);
     }
 
     if (params.tool === "list_sites") {
@@ -3289,8 +3319,11 @@ export class OpenBotToolRouter {
           ? "This run reported that the task could not be done. A failure is not a stop condition, so this routine stays on. Give your answer as usual."
           : "This run ended with nothing to report. Nothing to report is not a stop condition, so this routine stays on. This is not a failure: do not report one. End your turn now.",
       );
-    const routineResult = yield* this.#routines.handleTool(params, senderAgentId, () =>
-      this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
+    const routineResult = yield* this.#routines.handleTool(
+      params,
+      senderAgentId,
+      () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
+      () => this.#webhookRoutineRequester(senderAgentId, params.turnId, executionThreadId),
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -3402,6 +3435,12 @@ export class OpenBotToolRouter {
               toToolOperationFailed,
             ),
         this.#turnMemberAccess(senderAgentId, params.turnId),
+        {
+          agentId: senderAgentId,
+          taskId: this.#tasks.taskForThread(executionThreadId),
+          turnId: params.turnId,
+          requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+        },
       );
       if (workflowResult) return workflowResult;
     }
@@ -3610,12 +3649,13 @@ export class OpenBotToolRouter {
       }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers) {
+        const caller = { agentId: senderAgentId, threadId: executionThreadId };
         if (!inAgentTask)
-          return yield* marketplaceAppStatus(this.#mcpServers, installed, (config) =>
+          return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
           );
         let needsSignIn = false;
-        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, () =>
+        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, caller, () =>
           Effect.sync(() => {
             needsSignIn = true;
           }),
@@ -3771,9 +3811,15 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
-    const shown = this.#remoteChatContent()
-      ? { status: "shown", messageId }
-      : { status: "shown", messageId, static: true, note: STATIC_PAGE_NOTE };
+    const servesExternalChat =
+      Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
+      this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
+    const shown = {
+      status: "shown",
+      messageId,
+      ...(servesExternalChat ? {} : { link: chatPageLink(args.title, messageId) }),
+      ...(this.#remoteChatContent() ? {} : { static: true, note: STATIC_PAGE_NOTE }),
+    };
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
@@ -3886,29 +3932,9 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const fitImage = this.#fitImage;
     if (!fitImage) return openBotToolFailure("This OpenBot cannot open images.");
-    if (this.#stalledImageReads.has(senderAgentId)) return openBotToolFailure(READ_IMAGE_STILL_STALLED);
-    const read = { finished: false, stalled: false };
-    const reading = yield* this.#readImageBytes(senderAgentId, parsed.data.path).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          read.finished = true;
-          if (read.stalled) this.#changeStalledImageReads(senderAgentId, -1);
-        }),
-      ),
-      Effect.forkDetach,
-    );
-    const bytes = yield* Fiber.join(reading).pipe(
-      Effect.onInterrupt(() =>
-        Effect.sync(() => {
-          if (read.finished || read.stalled) return;
-          read.stalled = true;
-          this.#changeStalledImageReads(senderAgentId, 1);
-        }),
-      ),
-      Effect.timeoutOption(Duration.seconds(READ_IMAGE_TIMEOUT_SECONDS)),
-    );
-    if (Option.isNone(bytes)) return openBotToolFailure(READ_IMAGE_STALLED);
-    const image = fitImage(bytes.value);
+    const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, IMAGE_FILE);
+    if (Result.isFailure(file)) return openBotToolFailure(file.failure);
+    const image = fitImage(file.success);
     if (image === "unsupported")
       return openBotToolFailure("OpenBot can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
     if (image === "tooLarge")
@@ -3923,31 +3949,96 @@ export class OpenBotToolRouter {
     } satisfies DynamicToolResult;
   });
 
-  #changeStalledImageReads(agentId: string, change: number): void {
-    const count = (this.#stalledImageReads.get(agentId) ?? 0) + change;
-    if (count > 0) this.#stalledImageReads.set(agentId, count);
-    else this.#stalledImageReads.delete(agentId);
-  }
-
-  readonly #readImageBytes = Effect.fn("OpenBotToolRouter.readImageBytes")(function* (
+  readonly #readLocalFile = Effect.fn("OpenBotToolRouter.readLocalFile")(function* (
     this: OpenBotToolRouter,
     senderAgentId: string,
     path: string,
+    kind: LocalFileKind,
+  ) {
+    if (this.#stalledFileReads.has(senderAgentId))
+      return Result.fail(
+        "An earlier file read has not finished, so the disk or a sync app is still slow. Copy the file into the workspace, or try again later.",
+      );
+    const read = { finished: false, stalled: false };
+    const reading = yield* this.#readLocalFileBytes(senderAgentId, path, kind).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          read.finished = true;
+          if (read.stalled) this.#changeStalledFileReads(senderAgentId, -1);
+        }),
+      ),
+      Effect.forkDetach,
+    );
+    const bytes = yield* Fiber.join(reading).pipe(
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          if (read.finished || read.stalled) return;
+          read.stalled = true;
+          this.#changeStalledFileReads(senderAgentId, 1);
+        }),
+      ),
+      Effect.timeoutOption(Duration.seconds(READ_FILE_TIMEOUT_SECONDS)),
+    );
+    if (Option.isNone(bytes))
+      return Result.fail(
+        `The ${kind.name} file did not open in ${READ_FILE_TIMEOUT_SECONDS} seconds. The disk or a sync app can be slow. Copy the file into the workspace, or try again later.`,
+      );
+    return Result.succeed(bytes.value);
+  });
+
+  #changeStalledFileReads(agentId: string, change: number): void {
+    const count = (this.#stalledFileReads.get(agentId) ?? 0) + change;
+    if (count > 0) this.#stalledFileReads.set(agentId, count);
+    else this.#stalledFileReads.delete(agentId);
+  }
+
+  readonly #readLocalFileBytes = Effect.fn("OpenBotToolRouter.readLocalFileBytes")(function* (
+    this: OpenBotToolRouter,
+    senderAgentId: string,
+    path: string,
+    kind: LocalFileKind,
   ) {
     return yield* Effect.acquireUseRelease(
       this.#attachments.openSources(senderAgentId, [path], { allowAnyReadablePath: true }),
       ([source]) =>
         attachmentCall(async () => {
-          if (!source) throw new Error("The image file was not found.");
+          if (!source) throw new Error(`The ${kind.name} file was not found.`);
           const { size } = await source.handle.stat();
-          if (size === 0) throw new Error("The image file is empty. Ask the user to attach the image again.");
-          if (size > READ_IMAGE_MAX_FILE_BYTES)
-            throw new Error(`The image file is larger than ${READ_IMAGE_MAX_FILE_BYTES / 1024 / 1024} MB.`);
+          if (size === 0)
+            throw new Error(`The ${kind.name} file is empty. Ask the user to attach the ${kind.name} again.`);
+          if (size > kind.maxBytes)
+            throw new Error(`The ${kind.name} file is larger than ${kind.maxBytes / 1024 / 1024} MB.`);
           const bytes = Buffer.alloc(size);
           const { bytesRead } = await source.handle.read(bytes, 0, size, 0);
-          return bytes.subarray(0, bytesRead);
+          return new Uint8Array(bytes.buffer, bytes.byteOffset, bytesRead);
         }),
       (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
+    );
+  });
+
+  readonly #readDocument = Effect.fn("OpenBotToolRouter.readDocument")(function* (
+    this: OpenBotToolRouter,
+    senderAgentId: string,
+    params: DynamicToolCallParams,
+  ) {
+    const parsed = readDocumentToolSchema.safeParse(params.arguments, { reportInput: true });
+    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
+    if (Result.isFailure(file)) return openBotToolFailure(file.failure);
+    const { firstPage = 1, offset = 0 } = parsed.data;
+    return yield* readPdfText(file.success, { firstPage, offset }, (text) => this.#hooks.redactMcpForAgent(text)).pipe(
+      Effect.map(
+        ({ text, ...pages }): DynamicToolResult => ({
+          success: true,
+          contentItems: [
+            { type: "inputText", text: JSON.stringify(pages) },
+            { type: "inputText", text },
+          ],
+        }),
+      ),
+      Effect.catchTag("DocumentReadFailed", (failure) =>
+        Effect.succeed(openBotToolFailure(this.#hooks.redactMcp(failure.reason))),
+      ),
     );
   });
 
@@ -4176,6 +4267,7 @@ export class OpenBotToolRouter {
     return yield* handleMcpServerTool(agentServers, {
       tool: params.tool,
       agentId,
+      threadId,
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
@@ -4412,6 +4504,19 @@ export class OpenBotToolRouter {
     );
   }
 
+  #webhookRoutineRequester(agentId: string, turnId: string, threadId: string): WebhookRoutineRequester {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length === 0 || !deliveries.every(({ delivery }) => delivery.sender.kind === "user"))
+      return "not_person";
+    if (!this.#requestersCanAdminister(agentId, turnId)) return "member";
+    if (this.#requestedInPersonChat(agentId, turnId, threadId)) return "person";
+    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    return this.#messaging.store.linkForThread(executionThreadId) ||
+      this.#channels.store.channelForThread(executionThreadId)
+      ? "outside_chat"
+      : "agent_thread";
+  }
+
   #withBrowserPrimer(threadId: string, result: DynamicToolResult): DynamicToolResult {
     if (this.#browserSchemasGiven.has(threadId)) return result;
     rememberNewest(this.#browserSchemasGiven, threadId, REMEMBERED_THREAD_LIMIT);
@@ -4452,11 +4557,16 @@ export class OpenBotToolRouter {
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
   }
 
-  #turnRequesters(agentId: string, turnId: string): string[] {
+  #turnRequesters(
+    agentId: string,
+    turnId: string,
+    channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
+  ): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
       if (delivery.sender.kind !== "user") continue;
-      ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      const sender = this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+      for (const id of channelPeople(delivery.id) ?? [sender]) ids.add(id);
     }
     return [...ids];
   }
@@ -4478,7 +4588,7 @@ export class OpenBotToolRouter {
   #chromeRequesters(agentId: string, turnId: string): string[] {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return deliveries.some(({ delivery }) => this.#fromChrome(delivery.id))
-      ? this.#turnRequesters(agentId, turnId)
+      ? this.#turnRequesters(agentId, turnId, this.#channelPeople)
       : [];
   }
 
@@ -4987,11 +5097,12 @@ export class OpenBotToolRouter {
         model: target.model,
         providerAccountId: target.providerAccountId,
       };
-      const own =
+      const returnTo =
         target.usageLimitReturn && runtime.model === undefined && sameAgentModelChoice(after, current)
           ? target.usageLimitReturn
-          : after;
-      const backups =
+          : undefined;
+      const own = returnTo ?? after;
+      const requested =
         backupModels === undefined
           ? undefined
           : requestedBackupModels(
@@ -5002,6 +5113,7 @@ export class OpenBotToolRouter {
               statuses,
               target.backupModels,
             );
+      const backups = requested?.backups;
       const image =
         avatarPath === undefined
           ? undefined
@@ -5049,6 +5161,7 @@ export class OpenBotToolRouter {
               access: workspaceAccessEnforced(updated) ? "workspace" : "full",
               computerUse: agentComputerUseEnabled(updated),
               notifications: updated.notifications,
+              ...(requested?.ownRequested ? { note: ownBackupNote(own, returnTo !== undefined) } : {}),
             }),
           },
         ],
@@ -5138,6 +5251,39 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+
+  readonly #postChannelNote = Effect.fn("OpenBotToolRouter.postChannelNote")(function* (
+    this: OpenBotToolRouter,
+    params: DynamicToolCallParams,
+    senderAgentId: string,
+    args: z.infer<typeof sendToChannelToolSchema>,
+  ) {
+    const unsupported = [
+      ...(args.recipientAgentIds?.length ? ["recipientAgentIds"] : []),
+      ...(args.paths?.length ? ["paths"] : []),
+      ...(Object.keys(args.historyScope ?? {}).length ? ["historyScope"] : []),
+    ];
+    if (unsupported.length)
+      return openBotToolFailure(
+        `Nothing was posted. A note has only channelId and text, so it cannot use ${unsupported.join(", ")}. For an update, call openbot.send_to_channel again without them. To give members work or files, call it without note.`,
+      );
+    const outcome = yield* this.#channels.postAgentNote({
+      operationId: toolCallIdempotencyKey(params),
+      channelId: args.channelId,
+      agentId: senderAgentId,
+      text: this.#hooks.redactModelText(args.text),
+    });
+    if (outcome !== "posted")
+      return openBotToolFailure(
+        `Nothing was posted: this channel ${outcome === "archived" ? "is archived" : "does not exist"}. Call openbot.list_channels for the open channels.`,
+      );
+    return openBotToolResult({
+      status: "posted",
+      note: true,
+      channelId: args.channelId,
+      next: "The note is in the channel under your name. Nobody works on it and no answer comes back. Continue your own work. For work, call openbot.send_to_channel without note.",
+    });
+  });
 
   readonly #sendNoteToOwnChat = Effect.fn("OpenBotToolRouter.sendNoteToOwnChat")(
     function* (

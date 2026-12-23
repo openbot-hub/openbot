@@ -16,7 +16,6 @@ import {
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
-  decodeAgentProfileDraft,
   decodeAgentSteeringModels,
   decodeChannel,
   decodeChannelPage,
@@ -35,7 +34,6 @@ import {
   parseChannelCommand,
   parseChannelRead,
   parseCreditsAskMutedInput,
-  parseGenerateAgentProfile,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
   parseMeetModelRequest,
@@ -1154,17 +1152,6 @@ export function agentIpcHandlers({
         local: ({ items, folderItems }) =>
           runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items, new Set(), folderItems)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
-      }),
-      generateProfile: scopedHandler(parseGenerateAgentProfile, {
-        local: (input) => runCauseEffect(service.generateProfile(input, sidebarLayout.getSnapshot().sections)),
-        remote: (input, serverId) =>
-          runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.agents.generateProfile, decodeAgentProfileDraft, {
-              method: "POST",
-              body: input,
-              timeoutMs: 150_000,
-            }),
-          ),
       }),
       askSideQuestion: scopedHandler(parseAskSideQuestion, {
         local: (input) => runCauseEffect(service.askSideQuestion(input)),

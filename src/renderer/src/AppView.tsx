@@ -22,6 +22,7 @@ import { startupWindow } from "./features/window/startup-window";
 import { forgetSavedWindow } from "./features/window/startup-window-store";
 import { useI18n } from "./i18n-context";
 import { AccountLogin, InitialSetup, LanguageStep, WorkspaceFirstRun } from "./lazy-views";
+import { nativeBrowserPageShown } from "./native-browser-page";
 import { usePlatform } from "./platform";
 import { reportWorkspaceReady } from "./renderer-timing";
 import { startupLoadingScene } from "./startup-animation-preference";
@@ -49,7 +50,7 @@ export function AppAccessGate() {
   const detection = useProviderDetection();
   const settings = useSettings();
   const { joinRemoteDuringSetup, openServerDuringSetup } = useServerSelection();
-  const { servers, activeServerId } = useServers();
+  const { servers, activeServerId, holdVersionNotices } = useServers();
   const resume = createMemo(() => {
     const target = setup.firstChat();
     return target?.action === "resuming" &&
@@ -70,6 +71,12 @@ export function AppAccessGate() {
   const splashShownAtMount = !platform.landingPreview && !startsAfterRestart();
   if (!splashShownAtMount) startupSplashPlayed = true;
   const [splashShown, setSplashShown] = createSignal(splashShownAtMount);
+  createEffect(
+    () => splashShown() || nativeBrowserPageShown(),
+    (toastsCovered) => {
+      holdVersionNotices(toastsCovered);
+    },
+  );
   const splashExit = () => {
     if (platform.secondaryWindow) return undefined;
     if (startupSplashPlayed) return "fade";

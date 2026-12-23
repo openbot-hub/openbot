@@ -67,6 +67,7 @@ import { CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/cu
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
 import { CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
+import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
 import { CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { DASHBOARD_PAGES_ROUTES } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { DASHBOARD_ROUTES } from "@openbot/contracts/team-protocol/dashboard-v1";
@@ -156,6 +157,7 @@ import { VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WHATSAPP_AGENT_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
 import { WHATSAPP_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
@@ -315,6 +317,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   VAULT_V3_ROUTES.codes,
   VAULT_V4_ROUTES.list,
   VAULT_V4_ROUTES.codes,
+  VAULT_V5_ROUTES.list,
+  VAULT_V5_ROUTES.codes,
   AGENT_MEMORIES_PAGE_ROUTE,
   AGENT_MEMORY_SELECTION_PAGE_ROUTE,
   SKILLS_ADMIN_ROUTES.list,
@@ -328,6 +332,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CUSTOM_PROVIDER_EDIT_ROUTES.customList,
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customList,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList,
+  CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList,
   CUSTOM_AGENTS_ROUTES.list,
   PROVIDERS_ADMIN_ROUTES.runtimesStatus,
   PROVIDERS_RUNTIMES_V2_ROUTES.runtimesStatus,

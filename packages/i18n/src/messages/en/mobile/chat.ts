@@ -640,6 +640,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.thinking.statusLive": "Live · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Shows each thought of this turn",
   "mobile.chat.thinking.empty": "No thoughts to show for this turn.",
+  "mobile.chat.thinking.notStarted": "The reply has not started.",
   "mobile.chat.thinking.latest": "Latest",
   "mobile.chat.thinking.showError": "Show error",
   "mobile.chat.thinking.hideError": "Hide error",

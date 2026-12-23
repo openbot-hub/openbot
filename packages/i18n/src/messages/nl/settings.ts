@@ -905,7 +905,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":
-    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. Codex live spraak vindt het einde zelf.",
+    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. Codex en Gemini live spraak vinden het einde zelf.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Aangepast",
   "settings.voice.pause.range": "Voer een waarde van {min} tot {max} seconden in.",
@@ -1174,6 +1174,12 @@ export const messages = {
     "{server} heeft al agents met deze namen: {names}. De kopie voegt voor elk een tweede agent toe. Elke kopie is een aparte agent met eigen chats, bestanden en herinneringen.",
   "settings.transfer.copy.duplicatesConfirm": "Dubbele kopiëren",
   "settings.transfer.copy.copying": "Kopiëren…",
+  "settings.transfer.copy.preparing": "Agents voorbereiden op {server}…",
+  "settings.transfer.copy.downloading": "Agents ontvangen van {server}…",
+  "settings.transfer.copy.uploading": "Agents verzenden naar {server}…",
+  "settings.transfer.copy.installing": "Agents toevoegen aan {server}…",
+  "settings.transfer.copy.stalled":
+    "Al 30 seconden komen er geen gegevens. OpenBot probeert het opnieuw. Als de server niet antwoordt, stopt de kopie met een fout.",
   "settings.transfer.copy.done": {
     one: "{count} agent gekopieerd naar {server}.",
     other: "{count} agents gekopieerd naar {server}.",

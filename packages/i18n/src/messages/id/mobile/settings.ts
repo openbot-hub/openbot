@@ -739,6 +739,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "Dikte",
   "mobile.settings.voice.server.speech": "Balasan lisan",
   "mobile.settings.voice.server.missing": "Tidak di server ini",
+  "mobile.settings.voice.server.other": "Model lain di server ini",
   "mobile.settings.voice.server.saveFailed": "Gagal menyimpan server suara.",
   "mobile.settings.voice.server.remove": "Hapus server suara",
   "mobile.settings.voice.server.removeTitle": "Hapus server suara?",
@@ -854,9 +855,20 @@ export const messages = {
   "mobile.settings.shortcuts.open.detailAny": "Membuka obrolan",
   "mobile.settings.shortcuts.list.title": "Daftar Agen",
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
+  "mobile.settings.shortcuts.talk.description":
+    "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.message.description":
+    "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
+  "mobile.settings.shortcuts.open.description":
+    "Membuka obrolan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.list.description":
+    "Menampilkan agen OpenBot Anda. Ketuk agen untuk membuka obrolannya. Tombol pesan mengirim pesan tanpa membuka aplikasi.",
+  "mobile.settings.shortcuts.message.parameter": "Pesan",
+  "mobile.settings.shortcuts.message.question": "Apa isi pesannya?",
+  "mobile.settings.shortcuts.message.summary": "Kirim {message} ke agen saya",
   "mobile.settings.shortcuts.useWith": "Gunakan dengan",
   "mobile.settings.shortcuts.actionButton.title": "Tombol Tindakan",
-  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Aplikasi Pintasan",

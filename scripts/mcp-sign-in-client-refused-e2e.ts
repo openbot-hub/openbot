@@ -446,12 +446,16 @@ async function newRelicCase(
     storedClientRedirects = null,
     attempts = 1,
     offeredRedirect,
+    openedHere = false,
+    scopesSupported,
   }: {
     issuer?: string;
     mcpUrl?: string;
     storedClientRedirects?: string[] | null;
     attempts?: number;
     offeredRedirect?: string;
+    openedHere?: boolean;
+    scopesSupported?: string[];
   },
 ): Promise<Case> {
   const redirects: string[] = [];
@@ -476,6 +480,7 @@ async function newRelicCase(
           authorization_endpoint: `${issuer}/oauth2/auth`,
           token_endpoint: `${issuer}/oauth2/token`,
           registration_endpoint: NEW_RELIC_REGISTRATION,
+          ...(scopesSupported ? { scopes_supported: scopesSupported } : {}),
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token"],
@@ -523,10 +528,12 @@ async function newRelicCase(
         write: (resource, record) => Effect.sync(() => void records.set(resource, record)),
         clear: (resource) => Effect.sync(() => void records.delete(resource)),
       },
-      openExternal: async () => {
-        throw new Error("A relayed sign-in opened a page on the host.");
+      openExternal: async (page) => {
+        if (!openedHere) throw new Error("A relayed sign-in opened a page on the host.");
+        await relayed(page);
       },
       redirectUrl: "http://127.0.0.1:28417/mcp-auth",
+      ...(openedHere ? { deepLinkRedirectUrl: () => offeredRedirect } : {}),
       signInTimeoutMs: 10_000,
       lookup: () => Effect.succeed(["162.247.241.14"]),
     });
@@ -544,7 +551,7 @@ async function newRelicCase(
     const results: Case["attempts"] = [];
     try {
       for (attempt = 0; attempt < attempts; attempt++) {
-        const signIn = oauth.signIn(mcpUrl, relayed, offeredRedirect);
+        const signIn = openedHere ? oauth.signIn(mcpUrl) : oauth.signIn(mcpUrl, relayed, offeredRedirect);
         assert.ok(signIn, "the New Relic sign-in starts");
         const error = await runCauseEffect(
           Effect.gen(function* () {
@@ -574,6 +581,169 @@ async function newRelicCase(
       await runCauseEffect(oauth.close());
     }
   } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+const HEYGEN_MCP_URL = "https://mcp.heygen.com/mcp/v1/";
+const HEYGEN_ISSUER = "https://api2.heygen.com";
+const CLIENT_DOCUMENT_URL = "https://openbot.run/oauth/mcp-client.json";
+const HEYGEN_CLIENTS = { shared: "e2e-heygen-shared-client", app: "e2e-heygen-sign-in-app" } as const;
+
+async function heyGenCase(
+  name: string,
+  {
+    mcpUrl = HEYGEN_MCP_URL,
+    issuer = HEYGEN_ISSUER,
+    offeredRedirect,
+    document = "current",
+    documentSupported = true,
+    stored = null,
+    renew = false,
+  }: {
+    mcpUrl?: string;
+    issuer?: string;
+    offeredRedirect?: string;
+    document?: "current" | "loopback-only" | "unreachable";
+    documentSupported?: boolean;
+    stored?: "shared" | "document" | "app" | null;
+    renew?: boolean;
+  },
+): Promise<Case> {
+  const ownListener = "http://127.0.0.1:28417/mcp-auth";
+  const listed = [ownListener, MCP_SIGN_IN_RETURN_URLS.app, MCP_SIGN_IN_RETURN_URLS.web];
+  const steps: string[] = [];
+  const registrations: (string | null)[] = [];
+  const pages: string[] = [];
+  const clientName = (id: string | null) =>
+    id === CLIENT_DOCUMENT_URL ? "document" : id === HEYGEN_CLIENTS.shared ? "shared" : "app";
+  const accepts = (id: string | null, address: string) =>
+    address.startsWith("http://127.0.0.1:") || (id === CLIENT_DOCUMENT_URL && listed.includes(address));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      const target = new URL(input instanceof Request ? input.url : input);
+      if (target.href === CLIENT_DOCUMENT_URL) {
+        if (document === "unreachable") throw new TypeError("fetch failed");
+        return Response.json({
+          client_id: CLIENT_DOCUMENT_URL,
+          redirect_uris: document === "current" ? listed : [ownListener],
+        });
+      }
+      if (target.pathname.startsWith("/.well-known/oauth-protected-resource"))
+        return Response.json({ resource: new URL(mcpUrl).origin, authorization_servers: [issuer] });
+      if (target.pathname.startsWith("/.well-known/oauth-authorization-server"))
+        return Response.json({
+          issuer,
+          authorization_endpoint: `${issuer}/v1/oauth/authorize`,
+          token_endpoint: `${issuer}/v1/oauth/token`,
+          registration_endpoint: `${issuer}/v1/oauth/register`,
+          client_id_metadata_document_supported: documentSupported,
+          response_types_supported: ["code"],
+          code_challenge_methods_supported: ["S256"],
+          grant_types_supported: ["authorization_code", "refresh_token"],
+          token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+        });
+      if (target.href === `${issuer}/v1/oauth/register` && init?.method === "POST") {
+        const asked = registrationRequest.parse(JSON.parse(String(init.body)));
+        registrations.push(asked.token_endpoint_auth_method ?? null);
+        steps.push(`register ${asked.redirect_uris.join(" ")}`);
+        return Response.json(
+          {
+            client_id: HEYGEN_CLIENTS.shared,
+            client_name: "HeyGen MCP Default",
+            token_endpoint_auth_method: "none",
+            redirect_uris: asked.redirect_uris,
+          },
+          { status: 201 },
+        );
+      }
+      if (target.href === `${issuer}/v1/oauth/token` && init?.method === "POST") {
+        const form = new URLSearchParams(String(init.body));
+        const address = form.get("redirect_uri");
+        steps.push(["token", clientName(form.get("client_id")), address ?? form.get("grant_type")].join(" "));
+        return Response.json({
+          access_token: ACCESS_TOKEN,
+          refresh_token: "e2e-refresh-token",
+          token_type: "Bearer",
+          expires_in: renew && address ? 1 : 3600,
+        });
+      }
+      return Response.json({ error: "not_found" }, { status: 404 });
+    },
+    realFetch,
+  );
+  const key = mcpOAuthAccountKey(mcpUrl);
+  assert.ok(key, "McpOAuth takes the MCP address");
+  const records = new Map<string, McpOAuthRecord>();
+  if (stored === "app") records.set(key, { app: { clientId: HEYGEN_CLIENTS.app, issuer } });
+  else if (stored)
+    records.set(key, {
+      client: {
+        client_id: stored === "shared" ? HEYGEN_CLIENTS.shared : CLIENT_DOCUMENT_URL,
+        token_endpoint_auth_method: "none",
+        redirect_uris: [stored === "shared" ? (offeredRedirect ?? ownListener) : ownListener],
+        issuer,
+      },
+      discovery: { authorizationServerUrl: issuer },
+    });
+  const oauth: McpOAuth = new McpOAuth({
+    storage: {
+      read: (resource) => records.get(resource) ?? null,
+      write: (resource, record) => Effect.sync(() => void records.set(resource, record)),
+      clear: (resource) => Effect.sync(() => void records.delete(resource)),
+    },
+    openExternal: async () => {
+      throw new Error("A relayed sign-in opened a page on the host.");
+    },
+    redirectUrl: ownListener,
+    signInTimeoutMs: 10_000,
+    lookup: () => Effect.succeed(["162.247.241.14"]),
+  });
+  try {
+    const signIn = oauth.signIn(
+      mcpUrl,
+      async (page) => {
+        pages.push(page);
+        const { searchParams } = new URL(page);
+        const id = searchParams.get("client_id");
+        const address = searchParams.get("redirect_uri") ?? "";
+        const state = searchParams.get("state");
+        assert.ok(state, "the page has a state");
+        steps.push(`${accepts(id, address) ? "page" : "refused-page"} ${clientName(id)} ${address}`);
+        setTimeout(() => {
+          if (accepts(id, address)) oauth.receiveAuthorizationCode(state, "e2e-grant");
+          else oauth.cancelSignIn(mcpUrl);
+        }, 50);
+      },
+      offeredRedirect,
+    );
+    assert.ok(signIn, "the sign-in starts");
+    const error = await runCauseEffect(
+      Effect.gen(function* () {
+        if (!(yield* signIn.begin())) return "the sign-in did not open a page";
+        yield* signIn.complete();
+        return null;
+      }),
+    ).catch((failure: unknown) => (failure instanceof Error ? failure.message : String(failure)));
+    if (renew && error === null) await runCauseEffect(oauth.accessToken(mcpUrl));
+    return {
+      name,
+      attempts: [{ toolCount: 0, error }],
+      registrations,
+      registrationScopes: [],
+      pageScopes: pages.map((page) => new URL(page).searchParams.get("scope")),
+      tokenRequestsWithSecret: [],
+      toolLists: [],
+      pagesOpened: pages.length,
+      redirects: steps,
+      storedClient: records.get(key)?.client !== undefined,
+      signedIn: oauth.signedIn(mcpUrl),
+      previousSignInKept: false,
+      failures: [],
+    };
+  } finally {
+    await runCauseEffect(oauth.close());
     globalThis.fetch = realFetch;
   }
 }
@@ -1023,6 +1193,159 @@ async function main(): Promise<void> {
       check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
       check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
       check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
+
+    const octoparse = {
+      mcpUrl: "https://mcp.octoparse.com",
+      issuer: "https://identity.octoparse.com",
+      scopesSupported: ["openid", "profile", "offline_access"],
+    };
+    const link = "openbot://mcp-auth";
+    const tries = (...addresses: string[]) =>
+      addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
+    const octoparseCases = [
+      {
+        entry: await newRelicCase("octoparse-second-try-uses-the-link", {
+          ...octoparse,
+          attempts: 2,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, link),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-opened-elsewhere-second-try-uses-the-link", {
+          ...octoparse,
+          attempts: 2,
+          offeredRedirect: link,
+        }),
+        expected: tries(ownListener, link),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-unanswered-link-goes-back-to-loopback", {
+          ...octoparse,
+          attempts: 3,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, link, newRelicCallback),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-without-the-link-uses-localhost", {
+          ...octoparse,
+          attempts: 2,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, newRelicLocalhost),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("octoparse-web-client-keeps-hosted-return", {
+          ...octoparse,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+        }),
+        expected: tries(MCP_SIGN_IN_RETURN_URLS.web),
+        scope: "openid profile offline_access",
+      },
+      {
+        entry: await newRelicCase("canva-second-try-stays-on-localhost", {
+          mcpUrl: "https://mcp.canva.com/mcp",
+          issuer: "https://mcp.canva.com",
+          scopesSupported: ["read"],
+          attempts: 2,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: tries(newRelicCallback, newRelicLocalhost),
+        scope: null,
+      },
+    ];
+    for (const { entry, expected, scope } of octoparseCases) {
+      check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
+      check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
+      check(
+        entry,
+        entry.pageScopes.every((asked) => asked === scope),
+        `the pages asked for ${entry.pageScopes.join()}`,
+      );
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
+
+    const { web, app } = MCP_SIGN_IN_RETURN_URLS;
+    const withDocument = (address: string) => [`page document ${address}`, `token document ${address}`];
+    const withSharedClient = [`register ${ownListener}`, `page shared ${ownListener}`, `token shared ${ownListener}`];
+    const refusedOnPage = [`register ${web}`, `refused-page shared ${web}`];
+    const heyGenCases = [
+      { name: "heygen-web-client-uses-document", options: { offeredRedirect: web }, expected: withDocument(web) },
+      { name: "heygen-phone-uses-document", options: { offeredRedirect: app }, expected: withDocument(app) },
+      {
+        name: "heygen-address-without-last-slash-uses-document",
+        options: { offeredRedirect: web, mcpUrl: "https://mcp.heygen.com/mcp/v1" },
+        expected: withDocument(web),
+      },
+      {
+        name: "heygen-web-client-replaces-client-of-failed-try",
+        options: { offeredRedirect: web, stored: "shared" },
+        expected: withDocument(web),
+      },
+      {
+        name: "heygen-web-client-renews-with-document",
+        options: { offeredRedirect: web, renew: true },
+        expected: [...withDocument(web), "token document refresh_token"],
+      },
+      { name: "heygen-desktop-keeps-registration", options: {}, expected: withSharedClient },
+      {
+        name: "heygen-desktop-deep-link-offer-skips-document",
+        options: { offeredRedirect: "openbot://mcp-auth" },
+        expected: withSharedClient,
+      },
+      {
+        name: "heygen-desktop-after-web-registers-again",
+        options: { stored: "document" },
+        expected: withSharedClient,
+      },
+      {
+        name: "heygen-saved-sign-in-app-comes-first",
+        options: { offeredRedirect: web, stored: "app" },
+        expected: [`page app ${ownListener}`, `token app ${ownListener}`],
+      },
+      {
+        name: "heygen-unreachable-document-keeps-registration",
+        options: { offeredRedirect: web, document: "unreachable" },
+        expected: refusedOnPage,
+      },
+      {
+        name: "heygen-document-without-hosted-address-keeps-registration",
+        options: { offeredRedirect: web, document: "loopback-only" },
+        expected: refusedOnPage,
+      },
+      {
+        name: "heygen-without-document-support-keeps-registration",
+        options: { offeredRedirect: web, documentSupported: false },
+        expected: refusedOnPage,
+      },
+      {
+        name: "heygen-address-with-other-issuer-keeps-registration",
+        options: { offeredRedirect: web, issuer: "https://login.example.com" },
+        expected: refusedOnPage,
+      },
+      {
+        name: "other-server-with-document-support-keeps-registration",
+        options: { offeredRedirect: web, mcpUrl: "https://mcp.example.com/mcp" },
+        expected: refusedOnPage,
+      },
+    ] as const;
+    for (const { name, options, expected } of heyGenCases) {
+      const entry = await heyGenCase(name, options);
+      const refused = expected === refusedOnPage;
+      check(entry, entry.redirects.join() === expected.join(), `the steps were ${entry.redirects.join()}`);
+      check(entry, entry.signedIn === !refused, `the sign-in is ${entry.signedIn ? "" : "not "}saved`);
+      check(entry, (entry.attempts[0]?.error === null) === !refused, `the result was ${entry.attempts[0]?.error}`);
       report.cases.push(entry);
     }
 

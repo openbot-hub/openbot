@@ -86,6 +86,24 @@ async function discoverThroughTunnel(servers, slowNames) {
     slowNames.includes(server.name) ? throughSlowTunnel(server, listWithinLimit) : listWithinLimit(server)));
   return servers.filter((_, index) => loaded[index]);
 }
+const waits = new Map();
+function endsWait(method, sessionId, servers) {
+  if (!mode.startsWith("wait-ends") || mode === "wait-ends-after-history" || servers.length === 0) return false;
+  if (method === "session/new") return mode !== "wait-ends-saved";
+  const key = JSON.stringify([sessionId, servers]);
+  waits.set(key, (waits.get(key) ?? 0) + 1);
+  return mode === "wait-ends-always" || waits.get(key) === 1;
+}
+const lost = new Set();
+let listed = false;
+function losesGateway(method, servers) {
+  if (mode === "gateway-lost-always") return listed;
+  if (mode !== "gateway-lost" || !listed) return false;
+  const step = method + (servers.length === 0 ? " empty" : "");
+  if (lost.has(step)) return false;
+  lost.add(step);
+  return true;
+}
 const connected = new Set();
 async function listServers(servers) {
   for (const server of servers) {
@@ -146,10 +164,29 @@ async function handle(message) {
   if (message.method === "session/new" || message.method === "session/resume" || message.method === "session/load") {
     const sessionId = message.params.sessionId ?? "hermes-" + process.pid + "-" + ++opened;
     const servers = message.params.mcpServers ?? [];
+    if (endsWait(message.method, sessionId, servers)) {
+      log({ event: "wait-ended", method: message.method, sessionId });
+      return send({ jsonrpc: "2.0", id: message.id,
+        error: { code: -32603, message: "Internal error", data: { details: "" } } });
+    }
+    if (servers.length > 0) listed = true;
+    if (losesGateway(message.method, servers)) {
+      log({ event: "gateway-lost", method: message.method, sessionId });
+      return send({ jsonrpc: "2.0", id: message.id, error: { code: -32603, message: "Internal error",
+        data: { details: "Gateway disconnected; turn outcome is unknown. Resume the printed session ID." } } });
+    }
+    if (mode === "refuses" && message.method === "session/new" && servers.length > 0)
+      return send({ jsonrpc: "2.0", id: message.id,
+        error: { code: -32603, message: "Internal error", data: { details: "Gateway inaccessible" } } });
     if (message.method !== "session/new") loads.set(sessionId, (loads.get(sessionId) ?? 0) + 1);
     for (const entry of readHistories()[sessionId] ?? []) {
       update(sessionId, "user_message_chunk", entry.prompt);
       update(sessionId, "agent_message_chunk", entry.answer);
+    }
+    if (mode === "wait-ends-after-history" && message.method === "session/load" && loads.get(sessionId) === 1) {
+      log({ event: "wait-ended", method: message.method, sessionId });
+      return send({ jsonrpc: "2.0", id: message.id,
+        error: { code: -32603, message: "Internal error", data: { details: "" } } });
     }
     sessions.set(sessionId, await discover(servers, message.method, sessionId));
     log({ event: "open", method: message.method, sessionId, tools: sessions.get(sessionId).length });
@@ -187,7 +224,7 @@ const whoamiTools = {
 
 interface LogEntry {
   pid: number;
-  event: "start" | "open" | "prompt";
+  event: "start" | "open" | "wait-ended" | "gateway-lost" | "prompt";
   method?: string;
   sessionId?: string;
   tools?: number;
@@ -202,6 +239,7 @@ interface CaseReport {
   answeredAs: (string | null)[];
   warnings: string[];
   historyTurns: number | null;
+  failure: string | null;
   passed: boolean;
 }
 
@@ -350,6 +388,86 @@ const cases = [
     calls: false,
     warned: true,
   },
+  {
+    agent: "wait-ends-resume",
+    mode: "wait-ends-once",
+    resumes: "resume",
+    opens: ["session/new", "session/resume wait ended", "session/resume"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "wait-ends-load",
+    mode: "wait-ends-once",
+    resumes: "load",
+    opens: ["session/new", "session/load wait ended", "session/load"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "wait-ends-saved",
+    mode: "wait-ends-saved",
+    resumes: "resume",
+    opens: ["session/new", "session/resume wait ended", "session/resume"],
+    calls: true,
+    warned: false,
+    restarts: true,
+  },
+  {
+    agent: "wait-ends-after-history",
+    mode: "wait-ends-after-history",
+    resumes: "load",
+    opens: ["session/new", "session/load wait ended"],
+    calls: true,
+    warned: false,
+    historyTurns: 2,
+    historyFails: true,
+  },
+  {
+    agent: "wait-ends-always",
+    mode: "wait-ends-always",
+    resumes: "resume",
+    opens: ["session/new", ...Array.from({ length: 4 }, () => "session/resume wait ended")],
+    calls: false,
+    warned: false,
+    failure: sourceText("error.provider.acpSessionOpenTimedOut", { provider: "hermes" }),
+  },
+  {
+    agent: "gateway-lost",
+    mode: "gateway-lost",
+    resumes: "resume",
+    opens: ["session/new", "session/resume gateway lost", "session/resume"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "gateway-lost-always",
+    mode: "gateway-lost-always",
+    resumes: "resume",
+    opens: [],
+    calls: false,
+    warned: false,
+    failure: sourceText("error.provider.acpSessionOpenTimedOut", { provider: "hermes" }),
+  },
+  {
+    agent: "wait-ends-old-version",
+    mode: "wait-ends-once",
+    resumes: "resume",
+    version: "0.22.2",
+    opens: [],
+    calls: false,
+    warned: false,
+    failure: "Internal error",
+  },
+  {
+    agent: "refuses",
+    mode: "refuses",
+    resumes: "resume",
+    opens: [],
+    calls: false,
+    warned: false,
+    failure: "Internal error: Gateway inaccessible",
+  },
 ];
 const logs = Object.fromEntries(cases.map((item) => [item.agent, join(root, `${item.agent}.jsonl`)]));
 let client: AgentClient | undefined;
@@ -387,21 +505,88 @@ try {
   client = createClient();
   const agentClient = client;
   const warnings = new Map<string, string[]>();
-  agentClient.on("notification", (event: AppServerNotification) => {
+  const recordWarning = (event: AppServerNotification) => {
     if (event.method !== "warning") return;
     const threadId = getString(event.params, "threadId") ?? "";
     warnings.set(threadId, [...(warnings.get(threadId) ?? []), getString(event.params, "message") ?? ""]);
-  });
-  agentClient.on("request", (request: AppServerRequest) => {
-    if (request.method !== "item/tool/call") return;
-    agentClient.respond(request.id, {
-      success: true,
-      contentItems: [{ type: "inputText", text: getString(request.params, "threadId") ?? "" }],
+  };
+  const answerAndRecord = (target: AgentClient) => {
+    target.on("notification", recordWarning);
+    target.on("request", (request: AppServerRequest) => {
+      if (request.method !== "item/tool/call") return;
+      target.respond(request.id, {
+        success: true,
+        contentItems: [{ type: "inputText", text: getString(request.params, "threadId") ?? "" }],
+      });
     });
-  });
+  };
+  answerAndRecord(agentClient);
   agentClient.start();
 
+  const openResults: Partial<Record<LogEntry["event"], string>> = {
+    open: "",
+    "wait-ended": " wait ended",
+    "gateway-lost": " gateway lost",
+  };
+  const readOpens = (entries: LogEntry[], ownsSession: (sessionId: string) => boolean) =>
+    entries
+      .filter(
+        (entry) =>
+          entry.event in openResults &&
+          (entry.event === "open" || entry.method !== "session/new") &&
+          ownsSession(entry.sessionId ?? ""),
+      )
+      .map((entry) => `${entry.method}${openResults[entry.event]}`);
+
+  const runFailedStart = async (item: (typeof cases)[number], expected: string): Promise<CaseReport> => {
+    const failure = await runCauseEffect(
+      agentClient.request(
+        "thread/start",
+        { cwd: root, model: `${item.agent}/default`, dynamicTools: [whoamiTools, browserTools] },
+        (value) => value,
+      ),
+    ).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    const entries = await readLog(logs[item.agent] ?? "");
+    const attached = new Set(
+      entries.filter((entry) => entry.method === "session/resume").map((entry) => entry.sessionId),
+    );
+    const opens = readOpens(entries, (sessionId) => attached.has(sessionId));
+    return {
+      agent: item.agent,
+      mode: item.mode,
+      resumes: item.resumes,
+      opens,
+      answeredAs: [],
+      warnings: [],
+      historyTurns: null,
+      failure,
+      passed: failure === expected && JSON.stringify(opens) === JSON.stringify(item.opens),
+    };
+  };
+
+  const turnAfterRestart = async (threadId: string, model: string) => {
+    const restarted = createClient();
+    answerAndRecord(restarted);
+    restarted.start();
+    try {
+      await runCauseEffect(
+        restarted.request(
+          "thread/resume",
+          { threadId, cwd: root, model, dynamicTools: [whoamiTools, browserTools] },
+          (value) => value,
+        ),
+      );
+      await turn(restarted, threadId, model);
+    } finally {
+      await runCauseEffect(restarted.stop());
+    }
+  };
+
   const runCase = async (item: (typeof cases)[number]): Promise<CaseReport> => {
+    if (item.failure !== undefined) return runFailedStart(item, item.failure);
     const model = `${item.agent}/default`;
     const opened = await runCauseEffect(
       agentClient.request(
@@ -413,10 +598,12 @@ try {
     const threadId = isRecord(opened) ? getString(opened.thread, "id") : null;
     assert.ok(threadId, "thread/start must return an id.");
     await turn(agentClient, threadId, model);
-    await turn(agentClient, threadId, model);
+    if (item.restarts) await turnAfterRestart(threadId, model);
+    else await turn(agentClient, threadId, model);
     let historyTurns: number | null = null;
     if (item.historyTurns !== undefined) {
       const turnIds = new Set<string>();
+      let failed = false;
       const reader = createClient();
       reader.start();
       try {
@@ -427,16 +614,18 @@ try {
               return true;
             }),
           ) ?? Effect.void,
-        );
+        ).catch((error: unknown) => {
+          if (!item.historyFails) throw error;
+          failed = true;
+        });
+        assert.equal(failed, item.historyFails === true, `${item.agent}: the history read ends as expected.`);
       } finally {
         await runCauseEffect(reader.stop());
       }
       historyTurns = turnIds.size;
     }
     const entries = await readLog(logs[item.agent] ?? "");
-    const opens = entries
-      .filter((entry) => entry.event === "open" && threadId.endsWith(`:${entry.sessionId}`))
-      .map((entry) => entry.method ?? "");
+    const opens = readOpens(entries, (sessionId) => threadId.endsWith(`:${sessionId}`));
     const answeredAs = entries.filter((entry) => entry.event === "prompt").map((entry) => entry.answeredAs ?? null);
     const shown = warnings.get(threadId) ?? [];
     return {
@@ -447,6 +636,7 @@ try {
       answeredAs,
       warnings: shown,
       historyTurns,
+      failure: null,
       passed:
         (item.historyTurns === undefined || historyTurns === item.historyTurns) &&
         JSON.stringify(opens) === JSON.stringify(item.opens) &&

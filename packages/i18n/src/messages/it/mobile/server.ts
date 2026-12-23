@@ -361,12 +361,12 @@ export const messages = {
   "mobile.server.threads.stop": "Interrompi thread",
   "mobile.server.threads.close": "Archivia",
   "mobile.server.threads.reopen": "Ripristina",
-  "mobile.server.threads.closedNote": "Questo thread è archiviato. Ripristinalo per inviare un messaggio.",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
   "mobile.server.threads.failedBody": "Il provider non ha indicato un motivo. Invia un messaggio per riprovare.",
   "mobile.server.threads.messagePlaceholder": "Messaggio al thread",
   "mobile.server.threads.continuePlaceholder": "Continua il thread",
+  "mobile.server.threads.restorePlaceholder": "Invia un messaggio per ripristinare questo thread",
   "mobile.server.threads.notFound": "Questo thread non è più sul server.",
   "mobile.server.threads.error.start": "Impossibile avviare il thread.",
   "mobile.server.threads.error.send": "Impossibile inviare il messaggio al thread.",
@@ -828,6 +828,15 @@ export const messages = {
     "«Automatico» usa le impostazioni proxy del computer su cui gira il server. Una modifica chiude le schede aperte del profilo.",
   "mobile.server.browserProxies.shareHint": "Per usare il tuo computer, condividilo nell'app desktop di OpenBot.",
   "mobile.server.vault.importFailedTitle": "Impossibile importare le password",
+  "mobile.server.vault.payWithoutAsking": "Paga senza chiedere",
+  "mobile.server.vault.cardLimitPayment": "Limite per pagamento (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite al giorno (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Inserisci un importo maggiore di 0, ad esempio 50 o 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "È più del limite giornaliero.",
+  "mobile.server.vault.cardSpent": "{spent} di {limit} oggi",
+  "mobile.server.vault.cardAsks": "Gli agenti chiedono prima di ogni pagamento",
+  "mobile.server.vault.fillSitesFooter":
+    "Gli agenti chiedono al proprietario prima di usare questa carta su un altro sito.",
   "mobile.server.route.connectors": "Connettori",
   "mobile.server.connectors.unavailable":
     "Connettiti a questo server come proprietario o amministratore per gestirne i connettori.",
@@ -1360,6 +1369,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Aggiungi account con codice",
   "mobile.server.providers.addAccountWithKey": "Aggiungi account con chiave API",
   "mobile.server.providers.accountFailedTitle": "Impossibile cambiare l'account",
+  "mobile.server.providers.accountSignInAgain": "Accedi di nuovo",
   "mobile.server.providers.accountSignInWithCode": "Accedi con un codice",
   "mobile.server.providers.accountsKeyHint":
     "Ogni agente usa un account. Sceglilo nelle impostazioni dell'agente. Un nuovo account richiede una chiave API di quell'account.",
@@ -1510,6 +1520,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "Impossibile rimuovere il runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossibile annullare l'installazione",
   "mobile.server.customProviders.removeFailedTitle": "Impossibile rimuovere l'endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint senza nome",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot non riesce a leggere questo endpoint salvato, quindi gli agenti non possono usare i suoi modelli. Rimuovilo, poi aggiungilo di nuovo.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "L’indirizzo, i modelli e la chiave API salvati vengono eliminati. Non puoi annullare questa azione.",
   "mobile.server.mcp.unsupported": "Aggiorna OpenBot su questo server per gestire qui i suoi server MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Aggiorna OpenBot su questo server per scegliere chi riceve i suoi server MCP.",

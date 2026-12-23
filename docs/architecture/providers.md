@@ -103,6 +103,17 @@ same. For this reason OpenBot does not request thinking summaries. The history i
 the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
 CLI, and `scripts/claude-progress-bubbles-smoke.ts` runs real models.
 
+Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
+example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
+tool call comes before the new text, `claude-client.ts` closes the ended reply as a progress message with the id
+`<turn>:narration:reply:narration:<n>`, and the Natural and Classic styles show it. The id keeps the start that the
+history import reads and the end that released clients show. When only text follows, both texts stay one reply with an
+empty line between them, so chat apps, teammates, workflows and routines get the full text, and the history import
+finds that reply by the same separator. A follow-up that is only a silent marker (`NO_REPLY`, `[SILENT]` or
+`[[no-update]]`) is left out of that reply, because this marker on the last line would keep a chat app from posting
+the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
+Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
@@ -337,15 +348,26 @@ start old provider processes to get work steps. Existing stored conversations an
 Two deferred tools recover omitted text without model calls for search or summarization:
 
 - `history_search` searches the calling conversation, with five results by default and ten maximum.
+  A query can also match the redacted name and MIME type of a file attached to the message, together
+  with its text. Each result lists the attached files, as `history_read` does.
   A query can also match a saved tool name, its status and its redacted error in the same step.
   `matchedTools` gives up to three matching steps, completed steps first. Message offsets still
   refer to the chat text. Search reads the trace on the message and does not open provider files.
   Each excerpt is at most 400 characters. Its serialized tool result is at most 8,000 characters.
+  A query can also match a progress note: text that the agent wrote to the user inside a turn, before
+  its answer. The entry has a `progress` hint. Thinking, a streaming or empty note, and the notes of
+  the turn that runs now stay out (`AgentHistoryQueries`, with the ID rules of
+  `conversation-narration.ts`). One call scans 200 messages and at most 1,000 progress notes between
+  them; `nextCursor` continues after either limit.
 - `history_read` returns recent messages, a named message, or a page before a returned cursor or
   a returned `messageId` of the same conversation.
   A read of one visual reply by its `messageId` gives the page title and then the text of the page
   (`visual-page-text.ts`); a page with no text outside its scripts gives its source. In a list, a
   visual reply has only its title and a `page` hint.
+  A list leaves out progress notes, so a turn with many notes does not hide the user's messages. A
+  read by `messageId` opens one. `includeWorkSteps` gives the notes of the turn as `note:` lines, in
+  order with the tool steps. A saved capture can have cut or dropped a note; the full text then comes
+  from the database, and a dropped note goes first.
   It returns ten messages by default and twenty maximum, within a 16,000-character serialized result.
   `nextOffset` continues a large message. With `includeWorkSteps`, `nextWorkStepsOffset` can be passed
   as `workStepsOffset` to continue a large or heavily escaped capture. Captures contain selected work
@@ -601,6 +623,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
   idle Codex app server 30 minutes after its last use, not after the 10 minutes of the other
   provider CLIs (#16388). A Workspace only Codex process still stops after 10 minutes.
+- Codex shortens the input schema of an MCP tool that is larger than 5,000 bytes, and its nested fields
+  become `unknown` for the model. OpenBot raises this limit to 65,536 bytes
+  (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
+  they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
+  each request. Codex before 0.158.0 ignores the setting (#36206). `bun run test:codex-tool-schema-limit`
+  checks this.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
@@ -654,8 +682,10 @@ the number of turns that supplied a value. A zero count means the value is unkno
 ## Compaction ownership
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
-response. Claude manages compaction natively. OpenCode also uses turn events: `thread/compact/start`
-sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
+response. Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
+thrashing", OpenBot shows its own text, drops that Claude session, and the next message starts a new
+session with the history handoff (`scripts/claude-autocompact-stop-e2e.ts`). OpenCode also uses turn
+events: `thread/compact/start` sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
 ends it. OpenCode 1 (checked on 1.19.6) sends no marker. It sends the summary as answer text, then the
 token count of the summary request, and it ends the turn with `end_turn` also when the summary failed.
 Without a marker, the compaction is complete when there is summary text and that count is not 0; a
@@ -803,7 +833,10 @@ downloads the managed copy once per process when an agent uses ChatGPT, the prov
 managed copy is not downloaded, and the user did not choose "Use installed version". It checks
 again at each provider status and each change to the agent list, so a server's first ChatGPT agent
 starts the download without a restart. An explicit
-`OPENBOT_CODEX_PATH` is never `incomplete`. The download replaces the CLI as Download in Settings
+`OPENBOT_CODEX_PATH` is never `incomplete`. An installed Codex can lose this file while it is stopped for
+idleness. The start after an idle stop reuses the CLI that OpenBot found before, so it checks for the
+file again, and a missing file starts the full search (#36610). `bun scripts/codex-wake-missing-host-e2e.ts`
+checks this; CI does not run it. The download replaces the CLI as Download in Settings
 does. `bun run test:server-incomplete-codex` (`test:provider-update-busy` also runs it) checks
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
@@ -819,7 +852,7 @@ can also go away while OpenBot runs: a cleanup of AppData or an antivirus progra
 `codex-code-mode-host` and leave the `codex` program, which Windows keeps while it runs. Codex then
 fails each command, and the resolver does not check OpenBot's own copy for this file. When an
 agent starts a turn (`turn-started`), and at each provider status event,
-`repairDamagedCopies` checks the files that a descriptor lists in
+`repairDamagedCopies` checks the program file and the files that a descriptor lists in
 `requiredFiles` (Codex: the code-mode host and `rg`), for a ready copy that is in use and has no
 `OPENBOT_*_PATH`. When one is missing, it downloads the same release again, or the newer release
 that the release check knows. It runs the release lookup first when the known release is older,
@@ -1071,6 +1104,24 @@ organization's remote config comes before that file, so OpenBot's value replaces
 the real driver and CLI with a stdio MCP server in the global config, and writes
 `.openbot-build/opencode-idle-folder-mcp/<case>-<version>.json`.
 
+OpenCode 1 sends the input schema of each app tool to the model. OpenCode 2 keeps them out of the
+request (Code Mode), except for a server with `"codemode": false` in the user's own config. Some models,
+such as Muse, refuse the full request when one schema refers back to itself ("Recursive JSON schemas
+are not currently supported"), and others accept it, so OpenBot does not hold back such an app before
+the chat (#36418). On that refusal from OpenCode 1, `#leaveOutLoopingApps` in `acp-client.ts`
+checks the agent's apps with `McpToolCheck`, opens the session in its own process without the apps
+that have a loop, and sends `REPEATED_REQUEST_NOTE`. The note does not repeat the user's message,
+because OpenCode keeps a failed prompt in the session. A new process is necessary: OpenCode 1.18.35
+keeps an app for each directory, so the same process still sends its schemas after the session opens
+again without it. After an idle release the chat opens with
+the app again, and the same recovery runs. The check does not start the local apps of a confined agent.
+When it finds no app with a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
+`OPENCODE_CLI=<path> bun run test:opencode-looping-tool <case>` runs the real driver and CLI (`app`,
+`slow-app`, `stop`, `app-accepted` or `own-config`). On its first start, OpenCode 1 installs
+`@opencode-ai/plugin` in its config folder, which can take minutes and holds the session. To skip that,
+make a folder with `home`, `config`, `data`, `state` and `cache`, run `npm install --save-exact
+@opencode-ai/plugin@<OpenCode version>` in its `config/opencode`, and set `OPENCODE_SEED=<folder>`. The script writes `.openbot-build/opencode-looping-tool-e2e/<case>-<version>.json`.
+
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
 with error 5 while another process of the Store package runs (anomalyco/opencode#64803). When `pwsh` on
@@ -1285,6 +1336,14 @@ row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved k
 `error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
 status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
 
+OpenCode 2.2.5 sends an HTTP 400 of a provider as `-32603` `Internal error: Invalid request parameters`
+with `errorName` `provider.invalid-request`, and keeps the provider's reply only in the same row
+(`{"error":{"type":"provider.invalid-request","status":400,"response":{"body":…}}}`). For this error
+the flavor checks the stored body with the image-refusal diagnostics. A match, such as Venice's "Image
+content is not supported by this model", shows `error.provider.opencodeUnreadableContent` and starts a
+new session (#18983). No row, no body, or a body that matches nothing keeps
+`error.provider.opencodeSessionRejected`.
+
 OpenCode 2.3.0 also sends each HTTP 401 and 403 of a provider as this `-32000`, with no status, also
 when a firewall blocks a VPN address (#10166). The client's `providerKeyStored` option then reads
 OpenCode's own store (`hasOpenCodeProviderKey` in `opencode-usage.ts`): an active `credential` row
@@ -1371,7 +1430,13 @@ command that runs in the background does the same when it ends (#7713). The flag
   While a tool call is open, the turn uses the open-step limit of a prompted turn
   (`AcpFlavor.openToolStallMs`, 30 minutes for OpenCode). At that limit OpenBot sends
   `session/cancel` and ends the turn as failed ("stopped responding"), and the open tool calls end as
-  failed. Thus a stuck step does not show as completed work (#34872). A flavor with no open-step
+  failed. Thus a stuck step does not show as completed work (#34872). In OpenCode, a running command
+  has no limit, in a prompted turn also (`AcpFlavor.runsCommand`): OpenCode sends no update while a
+  command prints, so a silent command and a working one look the same (#30073). This applies only
+  while each open step is a started shell command, or an `execute` script that calls `tools.shell`.
+  A turn that OpenBot reads with `session/load` keeps the limit: its command can wait for an approval
+  that never comes (#28866).
+  The user can stop it. Each other step, such as an app call, keeps the limit. A flavor with no open-step
   limit, or a turn with an OpenBot tool call in progress, still ends as completed after the stall
   limit. A step that writes for longer can split one turn in two; nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
   after any turn that does not complete, a replay marks new entries as shown and does not show
@@ -1534,6 +1599,37 @@ discovery (`session/new`), not the auth methods advertised by `initialize`. A se
 refreshes the token when its session opens. When Google refuses it, 1.5.4 answers `session/new` with
 ACP's `authRequired` error and opens no browser; the flavor's `authRequiredSignsOut` then reports the
 sign-out. Runtime installation alone does not confirm authentication.
+A session process that already runs keeps its access token, so it still answers while each new process
+refuses. A process that refused never recovers. OpenBot closes an idle session after 5 minutes, so a
+routine run and also a chat message can need a new process. When a new process refuses, OpenBot reads
+the log of that process (`sessionSignInRefusal`, by its process ID) before it asks the main connection
+(#30384):
+
+- `token refresh failed: … "invalid_grant"`: Google ended the saved sign-in. Gemini reports the sign-out,
+  also when the main connection still accepts it. Chat messages and routine runs wait for the sign-in.
+- `token refresh failed due to network error`: Gemini stays signed in
+  (`ProviderSignInUnreachableError`). The message tries again after 15, 30 and 60 s. A routine run then
+  also waits 5, 15 and 30 minutes, with the same quick tries after each wait. The last failure shows
+  `error.provider.geminiSignInCheckUnreachable`.
+- No such line: the main connection decides. When it accepts the sign-in, only the refused process closes.
+
+An agent that just moved back up to Gemini does not wait in these two cases. It goes back down to the
+lower backup after the quick tries, or at once when Gemini needs a sign-in (`#leavesMoveUp`).
+
+CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
+`scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and
+`scripts/backup-model-failover-e2e.ts` checks the move back down.
+
+"Log in with code" (`acp --login`) succeeds before the CLI asks Google if the account can use Gemini. When
+Google then refuses the account or cannot be reached, `session/new` succeeds with no models, and only the
+log of that process has the reason, as `failed to get model config: ...` (seen with 1.6.2, #29760). So
+after a second empty list at the start, `antigravityNoModels` reads that log and selects a fixed text. A
+verification request wins, then another `PERMISSION_DENIED (code 403)`. The network text needs a network
+failure in each such line. A 401, a 503, an unknown line or no line keeps `error.provider.geminiNoModels`.
+No log text or link reaches the user. `authenticate` accepts a saved sign-in without a page, so Connect signs
+out first when Google refuses the account. The user can then choose a different one. An account that needs
+verification keeps its sign-in. Both texts stay after the start limit (`keepsStartReason`). `scripts/antigravity-empty-models-e2e.ts` checks each case.
+
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other
@@ -2136,6 +2232,14 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.
+The version probe, the agent processes and the sign-in of the CLI get the same `PATH` as
+`launchPath` (`cliLaunchPath`), so an npm `.cmd` launcher also finds a Node.js that was installed while
+OpenBot was open. The variable keeps the name that the process has (`Path`), because two names that
+differ only in case break some Windows tools. `cmd.exe` cannot find a program with a `PATH` of more
+than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom agents
+and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
+by the user and a new start of one provider for a waiting routine read the registry again.
+`bun run test:windows-registry-path-cli` checks this with a simulated Windows; CI does not run it.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
@@ -2389,8 +2493,37 @@ Two holds move an agent:
   messages go back to the queue and `UsageLimitGate.failed` passes over that model for 10 minutes.
   The next drain moves the agent, and the turn runs again on the backup with no error banner. The
   hold also ends when a turn on the model completes. A restart clears the holds, so the first drain
-  after it goes back. The return is marked `cause: "provider-error"`, so the notes read
+  after it goes back. An account error holds the model for every agent on that provider account: a
+  limit, `billing`, `rate_limit`, `authentication`, a missing model or license, and an error with a
+  reset time. An error of one turn (`TURN_FAILURE_CAUSES`: `provider_unavailable`,
+  `provider_internal_error`, `network`, `timeout`, `invalid_request`, `empty_answer` and
+  `provider_exited`) holds it only
+  for the agent whose turn failed (#20140). Only a completed turn of that agent ends such a hold early,
+  and `failedModels` does not list it, because that list has no agent. The optional `agentFailedModels`
+  lists it with the agent, so the Backup models page of that agent only shows the model as skipped.
+  After an `empty_answer` the note
+  reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
+
+An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
+current backup works, a message waits and no turn runs, `#higherBackupMove` moves it to the first higher
+backup that is ready and that has the same proof as a return (`UsageLimitGate.higherBackupCheck`).
+`usageLimitReturn` stays on the agent's own model, and the own model is always checked first. It
+does not move an agent with "Ask before switching" on, an agent on a model outside the order, or an agent
+whose Claude session still runs background work. It does not go back to a backup that failed for a
+`billing` cause or a spent balance with no reset time until a turn on that backup completes, its usage
+is reset or its sign-in changes (`UsageLimitGate.refused`). The same applies when a move up fails for
+`authentication` or `model_not_found`, and for that agent only when it fails for `invalid_request`. After
+another failed move up, the next one waits 20 minutes, then 40 and up to 4 hours, until a turn on that
+backup completes. After an account error, all agents share this wait, and the agents that moved up before
+it started do not make it longer. After another error, the wait is only for the agent that failed. These holds are not saved, so a restart allows one try. When a turn does not start or fails
+right after a move up, also for a channel or a chat app, its messages go back to the queue under the same
+rules as another failover, and the agent goes back down (`#leavesMoveUp` in `DrainScheduler`, `movedUp`
+in `TurnLifecycle`). When the message cannot run again, the next message goes back down. In an account pool, the position in the order is the provider and the model, not the account,
+and each ready account of a higher backup is a candidate. The chat note is `status.agent.modelReturnedWhenListed` when a turn or a
+usage reading showed that the backup works, `status.agent.modelReturnedAfterError` when only the hold of a
+provider error ended, or `status.agent.modelTriedAfterLimit` when the provider did not show that the limit
+ended.
 
 `ModelRecovery` (`src/backend/agent/model-recovery.ts`) decides when an agent goes back after a usage
 limit or a spent balance. Only positive proof lets it go back:
@@ -2400,6 +2533,15 @@ limit or a spent balance. Only positive proof lets it go back:
 - the reset time that the provider stated, after it passes, when no newer reading shows a full
   window;
 - a user action: a usage reset, a new key or a new sign-in.
+
+Google can refuse a Gemini (Antigravity) request while its usage still shows a small part of the
+quota, for example 0.3 % (#35663). So after a limit, `refusedWindowReset` keeps the hold on an
+Antigravity window that is 99 % used or more. The gate uses it for the 15 minute recheck and
+`ModelRecovery` for the return read, also after a restart. A full window or the reset time that the
+provider stated sets the end of the hold. When neither is known, the earliest reset of the nearly
+full windows sets it. When that time passes, only a full window holds the model, so a nearly used
+week does not hold it after a 5-hour limit ends.
+The other providers use 100 %.
 
 No reading, a failed reading and a timeout are not proof. The return read runs beside the backup's
 work and never holds the queue; it waits up to 35 s. A provider with a usage reader is read again
@@ -2701,6 +2843,13 @@ would inherit, so OpenBot starts each stdio server itself (`mcp-stdio-relay.ts`)
 in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session of the server
 starts its own process, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
+
+Pi reads its input only after the `session_start` handlers of its extensions end
+([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that
+waits for a dialog in that handler never gets an answer, and Pi exits with code 0. So each Pi that
+loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
+this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
+again without end cannot keep Pi busy. Later dialogs go to the user as before.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

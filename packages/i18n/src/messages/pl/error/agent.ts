@@ -155,6 +155,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "Zatrzymaj agenta i anuluj wiadomości w kolejce, zanim go usuniesz.",
   "error.agent.setupGuideProtected": "Możesz ukryć lub przenieść agenta OpenBot. Nie możesz go usunąć.",
   "error.agent.deleteIncomplete": "Nie udało się całkowicie usunąć danych agenta. Spróbuj ponownie usunąć agenta.",
+  "error.agent.deleteDataDamaged":
+    "Dane OpenBot na komputerze, na którym działa ten agent, są uszkodzone, dlatego nie udało się usunąć agenta. Ponowna próba nie pomoże. Niektóre pliki tego agenta mogły już zostać usunięte. Zachowaj kopię folderu danych OpenBot z tego komputera.",
+  "error.agent.deleteRepairLater":
+    "Dane OpenBot na komputerze, na którym działa ten agent, są uszkodzone i OpenBot nie mógł ich teraz naprawić. Agent nie został usunięty, ale niektóre jego pliki mogły już zostać usunięte. Upewnij się, że komputer ma wolne miejsce na dysku i nie jest obciążony, i usuń agenta ponownie później.",
   "error.agent.deleteFolderInUse":
     "Praca innego agenta nadal używa folderu tego agenta. Usuń agenta ponownie, gdy ta praca się zakończy, lub po ponownym uruchomieniu OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -207,6 +211,10 @@ export const messages = {
     "Tryb „Tylko obszar roboczy” wymaga narzędzia {tool}, którego OpenBot nie znalazł. Zainstaluj je lub wybierz pełny dostęp w ustawieniach agenta.",
   "error.agent.codexSandboxUnavailable":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Codex, której Codex nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
+  "error.agent.codexSandboxFolderRefused":
+    "„Tylko obszar roboczy” nie może użyć folderu „{folder}”: Windows nie pozwolił Codex go zabezpieczyć. OpenBot go pominął, więc wyślij wiadomość jeszcze raz. Aby agent mógł zmieniać tam pliki, wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
+  "error.agent.codexSandboxFoldersFailed":
+    "„Tylko obszar roboczy” nie może przygotować folderów tego agenta, więc jego polecenia kończą się błędem. W ustawieniach agenta usuń foldery, których nie ma na dysku tego komputera, albo wybierz „Najpierw pytaj” lub „Pełny dostęp”.",
   "error.agent.codexSandboxLinkRefused":
     "„Tylko obszar roboczy” nie może użyć jednego z folderów tego agenta, bo jego ścieżka prowadzi przez link, który agent z „Tylko obszar roboczy” może zmienić. Usuń ten link albo wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
   "error.agent.claudeSandboxUnavailable":
@@ -216,6 +224,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Claude, której Claude nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
   "error.agent.claudeModelRestricted": "Twoja organizacja nie zezwala na {requested}, więc Claude używa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "Ustawienia Claude Twojej organizacji nie pozwalają temu agentowi używać jego umiejętności na tym komputerze. Agent nadal może czatować i używać innych narzędzi.",
   "error.agent.screenCaptureOff":
     "Przechwytywanie ekranu jest wyłączone dla tego agenta. Użytkownik może włączyć Sterowanie komputerem w ustawieniach agenta.",
   "error.agent.screenCaptureUnavailable": "Przechwytywanie ekranu nie jest dostępne na tym komputerze.",

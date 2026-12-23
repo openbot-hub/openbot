@@ -169,6 +169,10 @@ export const messages = {
     "Vous pouvez masquer ou déplacer l’agent OpenBot. Vous ne pouvez pas le supprimer.",
   "error.agent.deleteIncomplete":
     "Les données de l’agent n’ont pas pu être entièrement supprimées. Relancez la suppression de l’agent.",
+  "error.agent.deleteDataDamaged":
+    "Les données d’OpenBot sur l’ordinateur sur lequel cet agent fonctionne sont endommagées, donc l’agent n’a pas pu être supprimé. Réessayer ne servira à rien. Certains fichiers de cet agent ont peut-être déjà été supprimés. Conservez une copie du dossier des données d’OpenBot de cet ordinateur.",
+  "error.agent.deleteRepairLater":
+    "Les données d’OpenBot sur l’ordinateur sur lequel cet agent fonctionne sont endommagées, et OpenBot n’a pas pu les réparer pour le moment. L’agent n’a pas été supprimé, mais certains de ses fichiers ont peut-être déjà été supprimés. Vérifiez que l’ordinateur a de l’espace disque libre et n’est pas surchargé, puis supprimez à nouveau l’agent plus tard.",
   "error.agent.deleteFolderInUse":
     "Le travail d'un autre agent utilise encore le dossier de cet agent. Supprimez à nouveau cet agent quand ce travail se termine, ou après avoir redémarré OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -224,6 +228,10 @@ export const messages = {
     "« Espace de travail uniquement » nécessite {tool}, qu’OpenBot n’a pas trouvé. Installez-le, ou choisissez « Accès complet » dans les réglages de l’agent.",
   "error.agent.codexSandboxUnavailable":
     "« Espace de travail uniquement » nécessite le bac à sable de Codex, que Codex ne peut pas démarrer sur cet ordinateur : les commandes de l’agent échouent. Choisissez « Demander d’abord » ou « Accès complet » dans les réglages de l’agent.",
+  "error.agent.codexSandboxFolderRefused":
+    "« Espace de travail seul » ne peut pas utiliser le dossier « {folder} » : Windows n’a pas laissé Codex le protéger. OpenBot l’a exclu : renvoyez votre message. Pour que l’agent y modifie des fichiers, choisissez « Demander d’abord » ou « Accès complet » dans ses réglages.",
+  "error.agent.codexSandboxFoldersFailed":
+    "« Espace de travail seul » n’a pas pu préparer les dossiers de cet agent : ses commandes échouent. Dans les réglages de l’agent, retirez les dossiers qui ne sont pas sur le disque de cet ordinateur, ou choisissez « Demander d’abord » ou « Accès complet ».",
   "error.agent.codexSandboxLinkRefused":
     "« Espace de travail seul » ne peut pas utiliser un dossier de cet agent, car son chemin passe par un lien qu’un agent en « Espace de travail seul » peut modifier. Supprimez ce lien, ou choisissez « Demander d’abord » ou « Accès complet » dans les réglages de l’agent.",
   "error.agent.claudeSandboxUnavailable":
@@ -234,6 +242,8 @@ export const messages = {
     "« Espace de travail uniquement » nécessite le bac à sable de Claude, que Claude ne peut pas démarrer sur cet ordinateur : les commandes de l’agent échouent. Choisissez « Accès complet » ou un autre fournisseur dans les réglages de l’agent.",
   "error.agent.claudeModelRestricted":
     "Votre organisation n’autorise pas {requested}, donc Claude utilise {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "Les paramètres Claude de votre organisation ne permettent pas à cet agent d'utiliser ses compétences sur cet ordinateur. L'agent peut toujours discuter et utiliser ses autres outils.",
   "error.agent.screenCaptureOff":
     "La capture d’écran est désactivée pour cet agent. L’utilisateur peut activer Computer Use dans les réglages de l’agent.",
   "error.agent.screenCaptureUnavailable": "La capture d’écran n’est pas disponible sur cet ordinateur.",

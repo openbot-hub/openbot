@@ -97,6 +97,11 @@ function ownSessionId(threadId: string, agentId: string, folder: string): string
   return threadId.startsWith(tagged) ? threadId.slice(tagged.length) : threadId.slice(agentId.length + 1);
 }
 
+function recordedSessionId(threadId: string, agentId: string): string {
+  const rest = threadId.slice(agentId.length + 1);
+  return /^[0-9a-f]{12}:/.test(rest) ? rest.slice(13) : rest;
+}
+
 interface HeldSession {
   readonly child: AgentClient;
   readonly sessionId: string;
@@ -352,6 +357,24 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     const remove = held?.child.deleteThread?.bind(held.child);
     if (held && remove) yield* remove(held.sessionId).pipe(toProviderClientOperationError);
     if (held && this.#sessions.get(externalThreadId) === held) this.#sessions.delete(externalThreadId);
+  });
+
+  readonly deleteSessionHistory = Effect.fn("CustomAcp.deleteSessionHistory")(function* (
+    this: CustomAcpAgentsClient,
+    externalThreadId: string,
+  ) {
+    const held = this.#sessions.get(externalThreadId);
+    if (held) {
+      const remove = held.child.deleteSessionHistory?.bind(held.child);
+      return remove ? yield* remove(held.sessionId).pipe(toProviderClientOperationError) : false;
+    }
+    const agentId = sessionAgent(externalThreadId);
+    if (!this.#running || !agentId) return false;
+    const child = yield* this.#child(agentId, null).pipe(toProviderClientOperationError);
+    const remove = child.deleteSessionHistory?.bind(child);
+    return remove
+      ? yield* remove(recordedSessionId(externalThreadId, agentId)).pipe(toProviderClientOperationError)
+      : false;
   });
 
   readonly readSessionSettings = Effect.fn("CustomAcp.readSessionSettings")(function* (

@@ -1574,6 +1574,12 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   stays on the computer that runs OpenBot.
 - `~/.claude` is owned by Claude CLI and contains its login and session data. OpenBot does not copy
   or manage Claude credentials.
+- When you delete an agent, OpenBot also deletes the history that its providers keep of the agent's
+  chats on the computer that runs OpenBot: the Claude transcripts in `~/.claude/projects`, the Pi
+  session files in `~/.pi/agent/sessions`, and the sessions of OpenCode and the other ACP providers.
+  It deletes only the sessions that it recorded for that agent. Codex chats stay archived in Codex,
+  and a session that a provider cannot delete at that time stays. When you delete the agent from an
+  older app that is connected to a server, the server keeps this history, as that app says.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or
@@ -3194,11 +3200,13 @@ server is only listed; OpenBot saves nothing until you select Add.
 
 When you add or edit an endpoint, Load models sends the key and headers you typed to that address.
 For a saved endpoint, OpenBot sends the stored key and headers only to the same origin as the saved
-address. For each saved endpoint that OpenCode runs, with an address that ends in `/v1` and a model
-with no saved efforts, OpenBot asks that origin if it is an Ollama server: `GET <origin>/api/version`
-when OpenBot starts and when you save an endpoint. At a start, it asks again at most 3 times in the
-first 90 seconds while the server does not answer. When the server is Ollama, OpenBot sends
-`POST <origin>/api/show` with the model ID for each such model, to learn if the model can reason.
+address. For each saved endpoint that OpenCode runs and that has a model with no saved efforts,
+OpenBot asks which reasoning efforts these models accept, when OpenBot starts and when you save an
+endpoint. At a start, it asks again at most 3 times in the first 90 seconds while the server does not
+answer. When the address ends in `/v1`, OpenBot first sends `GET <origin>/api/version` to learn if the
+server is an Ollama server. When it is, OpenBot sends `POST <origin>/api/show` with the model ID for
+each such model, to learn if the model can reason. For each other server, it sends
+`GET <address>/models`.
 These requests contain the stored key and headers and no conversation or file data. OpenBot does not
 follow a redirect and does not save the answers. Local detection can be turned off in Settings. Its switch, addresses, folders and hidden
 rows are in `openbot-provider-detection-v1.json` in the app profile.

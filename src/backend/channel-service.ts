@@ -60,7 +60,9 @@ import {
   type DeliveredChannelText,
   historyMessagePart,
   isMemberThinking,
+  isTaskAnswer,
   sameRequest,
+  separateRequestTasks,
 } from "./channel-history";
 import {
   type ChannelHistoryScopeInput,
@@ -109,6 +111,8 @@ export interface ChannelHooks {
   awaitDrain?(agentId: string): Effect.Effect<void, ChannelOperationError> | undefined;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
+  fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
+  steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
@@ -122,6 +126,7 @@ export interface ChannelHooks {
   spareGeneration?(): boolean;
   reportsCompactions?(agentId: string): boolean;
   provisionalAnswers?(agentId: string): boolean;
+  failedAttempt?(messageId: string): boolean;
   quietTurn?(turnId: string): boolean;
   channelNote?(turnId: string, messageId: string): "result" | "pending" | "running" | null;
   loadedSnapshot?(threadId: string): ConversationSnapshot | undefined;
@@ -156,12 +161,14 @@ class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("Cha
 }
 
 const TASK_EXPECTED_RESULT = "Complete the requested work and report the result.";
+const CHROME_MESSAGE_LIMIT = 200;
 const ROUTING_RECENT_MESSAGES = 5;
 const ROUTING_TEXT_CHARACTERS = 600;
 const ROUTING_REQUEST_BYTES = 20_000;
 const ROUTING_PROMPT_CHARACTERS = 120_000;
 const HANDOFF_TURN_LIMIT = 1_000;
 const QUEUE_START_NOTICE_MS = 60_000;
+const EARLIER_ANSWER_CHARACTERS = 2_000;
 
 const RoutingOutcomes = [
   Schema.Struct({
@@ -238,6 +245,7 @@ export class ChannelService {
   readonly #providerTurns = new Set<string>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
+  readonly #changedTurns = new Set<string>();
   readonly #deletedChannels = new Set<string>();
   readonly #tryTasks = new Set<string>();
   readonly #assignmentTerminalWaiters = new Map<string, Set<() => void>>();
@@ -249,6 +257,7 @@ export class ChannelService {
   readonly #resumedDeliveries = new Set<string>();
   readonly #heldStartTasks = new Map<string, Set<string>>();
   readonly #startNoticeTimers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+  readonly #chromeMessages = new Map<string, { memberId: string; owners: Map<string, string> }>();
 
   constructor(
     database: OpenBotDatabase,
@@ -275,10 +284,13 @@ export class ChannelService {
       command: ChannelCommand,
       actor: ChannelActor,
       beforeApply?: (command: ChannelCommand) => ChannelCommand | null,
+      fromChrome = false,
     ) => {
       const operation = channelSync(() => (beforeApply ? beforeApply(command) : command)).pipe(
         Effect.flatMap((pending) =>
-          pending === null ? channelSync(() => this.store.get(command.channelId)) : this.apply(pending, actor),
+          pending === null
+            ? channelSync(() => this.store.get(command.channelId))
+            : this.apply(pending, actor, [], fromChrome),
         ),
       );
       return command.type === "stop" || command.type === "archive"
@@ -358,7 +370,12 @@ export class ChannelService {
 
   readonly postNote = Effect.fn("ChannelService.postNote")(function* (
     this: ChannelService,
-    input: { operationId: string; channelId: string; author: { id: string; name: string }; text: string },
+    input: {
+      operationId: string;
+      channelId: string;
+      author: { kind?: "agent"; id: string; name: string };
+      text: string;
+    },
   ) {
     let result: "posted" | "missing" | "archived" = "posted";
     yield* this.#serialize(
@@ -376,12 +393,19 @@ export class ChannelService {
           return;
         }
         const author = { kind: "coordinator" as const, ...input.author };
-        this.store.update(channel, { messages: [this.message(channel.id, null, author, input.text)] }, operationId);
+        const note = this.message(channel.id, null, author, input.text);
+        if (author.kind === "agent") note.message.author = "assistant";
+        this.store.update(channel, { messages: [note] }, operationId);
         this.publish(channel.id);
       }),
     );
     return result;
   });
+
+  postAgentNote(input: { operationId: string; channelId: string; agentId: string; text: string }) {
+    const { agentId, ...note } = input;
+    return this.postNote({ ...note, author: { kind: "agent", id: agentId, name: this.memberName(agentId) } });
+  }
 
   readonly #serialize = Effect.fn("ChannelService.serialize")(
     <A extends Channel | void, E extends ChannelOperationError | MessageDeleteRefused = ChannelOperationError>(
@@ -709,6 +733,7 @@ export class ChannelService {
     command: ChannelServiceCommand,
     actor: ChannelActor,
     notes: ChannelMessage[] = [],
+    fromChrome = false,
   ): Effect.fn.Return<Channel, ChannelOperationError> {
     const operationId = `${actor.id}:${command.operationId}`;
     const receipt = yield* channelSync(() => this.store.database.commandResult(`channels:${operationId}`));
@@ -847,6 +872,7 @@ export class ChannelService {
       const recipientAgentId = command.recipientAgentId;
       if (recipientAgentId) yield* channelSync(() => this.requireMember(channel, recipientAgentId));
       const id = randomUUID();
+      if (fromChrome) this.#noteChromeMessage(id, actor.id);
       const committed = command.attachmentDraftIds.length
         ? yield* this.mailbox
             .commitChannelAttachments({
@@ -1496,6 +1522,18 @@ export class ChannelService {
     return [...new Set(owners)].map((agentId) => this.memberName(agentId));
   }
 
+  #earlierAnswer(task: ChannelTask): string {
+    const text =
+      this.store
+        .messagesMentioning(task.channelId, this.store.contextResetSequence(task.channelId), [task.id])
+        .findLast(
+          (message) => !message.superseded && message.message.author === "assistant" && isTaskAnswer(message, task.id),
+        )
+        ?.message.text.trim() ?? "(Its answer is not available.)";
+    const half = EARLIER_ANSWER_CHARACTERS / 2;
+    return text.length > EARLIER_ANSWER_CHARACTERS ? `${text.slice(0, half)}\n…\n${text.slice(-half)}` : text;
+  }
+
   private memberName(agentId: string): string {
     return this.hooks.agents().find((agent) => agent.id === agentId)?.name ?? agentId;
   }
@@ -1994,6 +2032,7 @@ export class ChannelService {
         const delivery = receipt.deliveries[0];
         if (!delivery) throw new Error(sourceText("error.backend.channelDeliveryNotCreated"));
         assignment.deliveryId = delivery.id;
+        this.#markFromChrome(delivery.id, assignment.agentId, task, request);
         const queuedDeliveryIds = this.mailbox.queuedDeliveryIds(assignment.agentId);
         if (queuedDeliveryIds[0] !== delivery.id)
           channelResult(
@@ -2363,6 +2402,20 @@ export class ChannelService {
     yield* this.#forkEvent(this.#releaseHeldAgents([assignment.agentId]));
     return true;
   });
+
+  answerMissing(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
+    const { channelId } = assignment;
+    const task = this.store.task(channelId, assignment.taskId);
+    if (task?.state !== "running" || task.revision !== assignment.taskRevision) return false;
+    if (task.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id))) return false;
+    if (this.store.message(channelId, channelResultId(assignment))) return false;
+    const root = this.store.task(channelId, task.rootTaskId);
+    const request = root ? this.store.message(channelId, root.requestMessageId) : null;
+    if (request && isRoutineRequest(request)) return false;
+    return assignment.turnId === null || !this.#changedTurns.has(assignment.turnId);
+  }
 
   readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
     this: ChannelService,
@@ -3074,6 +3127,7 @@ export class ChannelService {
       )
         continue;
       if (!original && isNoUpdateMarkerText(message) && !shownRoutineRun(assignment)) continue;
+      if (!original && this.hooks.failedAttempt?.(message.id) === true) continue;
       if (
         !original &&
         message.author === "assistant" &&
@@ -3164,6 +3218,7 @@ export class ChannelService {
       const assignment = (yield* channelSync(() => this.store.assignments(channelId))).find(
         (item) => item.turnId === turnId,
       );
+      this.#changedTurns.delete(turnId);
       if (!assignment || !activeAssignment(assignment)) return yield* this.wake();
       if (assignment.pendingRevision !== null && this.#steeringAssignments.has(assignment.id)) {
         yield* channelSync(() =>
@@ -3240,13 +3295,15 @@ export class ChannelService {
     channelId: string,
     taskId: string,
     agentId: string,
-    operationId: string,
+    turnId: string,
+    callId: string,
     person: { id: string; name: string },
     tool: string,
     args: DynamicRecord,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
     const agent = { id: agentId, name: this.memberName(agentId) };
     const note = (text: ChannelChangeNote): ChannelMessage => {
+      this.#changedTurns.add(turnId);
       const message = this.message(
         channelId,
         taskId,
@@ -3257,6 +3314,7 @@ export class ChannelService {
       );
       return { ...message, message: { ...message.message, source: "system" } };
     };
+    const operationId = `tool:${turnId}:${callId}`;
     const receipt = `${agentId}:${operationId}`;
     if ((yield* channelSync(() => this.store.database.commandResult(`channels:${receipt}`))) !== undefined)
       return { accepted: true };
@@ -3370,7 +3428,8 @@ export class ChannelService {
     channelId: string,
     callerTask: ChannelTask,
     agentId: string,
-    operationId: string,
+    turnId: string,
+    callId: string,
     person: { id: string; name: string },
     args: DynamicRecord,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
@@ -3380,7 +3439,7 @@ export class ChannelService {
     };
     if (!isString(args.taskId) || !args.taskId) return refuse("Provide the taskId of the run to cancel.", "no task id");
     const taskId = args.taskId;
-    const receipt = `${agentId}:${operationId}`;
+    const receipt = `${agentId}:tool:${turnId}:${callId}`;
     let result: unknown;
     yield* this.#serialize(
       channelId,
@@ -3451,6 +3510,7 @@ export class ChannelService {
         yield* this.#cancelTasks(channel, cancelled, receipt, [
           { ...note, message: { ...note.message, source: "system" } },
         ]);
+        this.#changedTurns.add(turnId);
         result = {
           accepted: true,
           cancelledTaskIds: [...ids],
@@ -3587,7 +3647,7 @@ export class ChannelService {
     const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
     const root = tasks.find((item) => item.id === task.rootTaskId);
     const request = root ? yield* channelSync(() => this.store.message(channelId, root.requestMessageId)) : null;
-    if (!root || request?.author.kind !== "member" || !request.author.id.startsWith("routine:")) return null;
+    if (!root || !request || !isRoutineRequest(request)) return null;
     return {
       part: task.parentTaskId === null ? ("owner" as const) : ("member" as const),
       quiet: this.hooks.quietRoutineRequest?.(root.requestMessageId) === true,
@@ -3616,12 +3676,12 @@ export class ChannelService {
     if (tool === "channel_cancel") {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_CANCEL_REQUIRED));
-      return yield* this.#cancelOwnRun(channelId, task, agentId, `tool:${turnId}:${callId}`, person, args);
+      return yield* this.#cancelOwnRun(channelId, task, agentId, turnId, callId, person, args);
     }
     if (CHANNEL_MANAGEMENT_TOOLS.has(tool)) {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
-      return yield* this.#manage(channelId, task.id, agentId, `tool:${turnId}:${callId}`, person, tool, args);
+      return yield* this.#manage(channelId, task.id, agentId, turnId, callId, person, tool, args);
     }
     if (tool === "channel_history") {
       const reset = yield* channelSync(() => this.store.contextResetSequence(channelId));
@@ -3927,22 +3987,30 @@ export class ChannelService {
       return refuse("A source message is unavailable. Use the ids of shared channel messages.");
     const root = tasks.find((item) => item.id === task.rootTaskId);
     if (!root) return yield* channelFailure(new Error("The root task is unavailable."));
-    if (
-      tasks.some(
-        (item) =>
-          item.id !== root.id &&
-          item.parentTaskId === null &&
-          item.ownerAgentId === recipientAgentId &&
-          item.requestMessageId === root.requestMessageId &&
-          item.state !== "cancelled" &&
-          item.state !== "failed" &&
-          item.state !== "paused",
-      )
-    )
+    const recipientTasks = separateRequestTasks(tasks, root, recipientAgentId);
+    if (recipientTasks.some((item) => item.state === "queued" || item.state === "running" || item.state === "waiting"))
       return refuse(
-        `${this.memberName(recipientAgentId)} already answers this request in its own task, and its answer shows in this chat. Do not give this request to it again, and do not write its part yourself: answer only your own part, or say in one short line that ${this.memberName(recipientAgentId)} answers it. Its answer does not come back to you.`,
+        `${this.memberName(recipientAgentId)} already answers this request in its own task, and its answer shows in this chat. Do not give this request to it again, and do not write its part yourself: answer only your own part, or say in one short line that ${this.memberName(recipientAgentId)} answers it. Its answer does not come back to you. If a later step of this request needs ${this.memberName(recipientAgentId)}, you can assign only that step after its task has ended. If you finish before that, say in your answer which step is still open.`,
         "The recipient already answers this request.",
       );
+    const answered = recipientTasks.findLast((item) => item.state === "completed");
+    const didLaterStep = tasks.some(
+      (item) =>
+        item.rootTaskId === root.id &&
+        item.parentTaskId !== null &&
+        item.ownerAgentId === recipientAgentId &&
+        item.requestMessageId === root.requestMessageId &&
+        item.state === "completed",
+    );
+    const followsAnswer = Array.isArray(args.dependencies) && args.dependencies.includes(answered?.id);
+    if (answered && !didLaterStep && !followsAnswer) {
+      const answer = yield* channelSync(() => this.#earlierAnswer(answered));
+      const name = this.memberName(recipientAgentId);
+      return refuse(
+        `${name} already answered this request in its own task:\n${answer}\n\nWhen this answer has what you need, use it and do not ask ${name} for it again. When ${name} must still do a later step that this answer leaves open, call ${tool} again with only that step and dependencies ["${answered.id}"].`,
+        "The recipient already answered this request.",
+      );
+    }
     if (root.assignmentCount >= CHANNEL_ASSIGNMENT_LIMIT) {
       yield* channelSync(() =>
         this.store.update(
@@ -4043,6 +4111,36 @@ export class ChannelService {
     };
   }).bind(this);
 
+  #noteChromeMessage(messageId: string, memberId: string): void {
+    this.#chromeMessages.set(messageId, { memberId, owners: new Map() });
+    for (const oldest of this.#chromeMessages.keys()) {
+      if (this.#chromeMessages.size <= CHROME_MESSAGE_LIMIT) break;
+      this.#chromeMessages.delete(oldest);
+    }
+  }
+
+  #markFromChrome(deliveryId: string, agentId: string, task: ChannelTask, request: ChannelMessage | null): void {
+    const mark = request ? this.#chromeMessages.get(request.id) : undefined;
+    const answersPerson = task.parentTaskId === null || request?.taskId === task.id;
+    if (!mark || !answersPerson || requestPerson(request)?.id !== mark.memberId) return;
+    const owner = mark.owners.get(task.id) ?? agentId;
+    if (owner !== agentId) return;
+    mark.owners.set(task.id, agentId);
+    this.hooks.fromChrome?.(deliveryId, this.#taskPeople(task).add(mark.memberId));
+  }
+
+  #taskPeople(task: ChannelTask): Set<string> {
+    const earlierRequests = this.store
+      .assignments(task.channelId)
+      .flatMap((item) => (item.taskId === task.id && item.requestMessageId ? [item.requestMessageId] : []));
+    const people = new Set<string>();
+    for (const messageId of new Set([...task.sourceMessageIds, ...earlierRequests])) {
+      const author = this.store.message(task.channelId, messageId)?.author;
+      if (!author || author.kind === "member") people.add(author?.id ?? messageId);
+    }
+    return people;
+  }
+
   readonly #steerEffect = Effect.fn("ChannelService.steer")(function* (
     this: ChannelService,
     channelId: string,
@@ -4097,6 +4195,10 @@ export class ChannelService {
     yield* channelSync(() =>
       this.store.update(this.store.get(channelId), { assignments: [{ ...current, pendingRevision: task.revision }] }),
     );
+    const startedId = current.requestMessageId;
+    const started = startedId ? yield* channelSync(() => this.store.message(channelId, startedId)) : null;
+    const samePerson = requestPerson(started)?.id === requestPerson(request)?.id;
+    if (current.deliveryId && !samePerson) this.hooks.steeredByOther?.(current.deliveryId, request.author.id);
     this.#steeringAssignments.add(current.id);
     const outcome = yield* steer(
       agent.id,
@@ -4108,6 +4210,9 @@ export class ChannelService {
       Effect.mapError(channelFailure),
       Effect.onError(() => Effect.sync(() => this.#steeringAssignments.delete(current.id))),
     );
+    const { deliveryId } = current;
+    if (outcome === "accepted" && samePerson && deliveryId)
+      yield* channelSync(() => this.#markFromChrome(deliveryId, current.agentId, task, request));
     if (
       (yield* channelSync(() => this.store.tasks(channelId))).find((item) => item.id === task.id)?.revision !==
       task.revision
@@ -4487,7 +4592,7 @@ const CHANNEL_LEAD_FAILURE_KEYS = [
   ["permission", "error.backend.channelLeadNotPermitted"],
   ["billing", "error.backend.channelLeadBilling"],
   ["usage_limit", "error.backend.channelLeadUsageLimit"],
-  ["content_blocked", "error.backend.channelLeadBlocked"],
+  ["content_blocked", "error.backend.channelLeadSafetyBlocked"],
   ["context_too_long", "error.backend.channelRoutingTooLong"],
   ["timeout", "error.backend.channelLeadTimedOut"],
   ["empty_answer", "error.backend.channelLeadNoAnswer"],
@@ -4565,6 +4670,10 @@ function holdsKeyToken(text: string, value: string): boolean {
       return true;
   }
   return false;
+}
+
+function isRoutineRequest({ author }: ChannelMessage): boolean {
+  return author.kind === "member" && author.id.startsWith("routine:");
 }
 
 export function channelResultId(assignment: ChannelAssignment): string {

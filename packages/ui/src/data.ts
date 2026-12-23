@@ -261,6 +261,7 @@ export interface AgentMessage {
   meetSpeaker?: string;
   id: string;
   turnId?: string | undefined;
+  turnStartedAt?: string | undefined;
   author: "you" | "agent";
   body: string;
   time: string;

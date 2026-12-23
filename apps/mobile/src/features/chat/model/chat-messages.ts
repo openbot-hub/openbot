@@ -83,6 +83,7 @@ import {
 } from "@openbot/team-client/meet-transcript";
 import { MOBILE_PLUGINS } from "../../marketplace/model/plugin-catalog.generated";
 import { isMobileConnectorId } from "../../servers/model/connectors";
+import type { MobileConversationMessage } from "../../workspace/model/conversation-store";
 import { thinkingRowId } from "./turn-thinking";
 
 export type RoutineMarkerEvent = RoutineConversationEventAction | RoutineRunStatus;
@@ -197,6 +198,7 @@ export type ChatMessage =
       superseded?: boolean;
       body: string;
       streaming: boolean;
+      shortened?: true;
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null | undefined;
       attachments?: AttachmentSummary[] | undefined;
@@ -1065,7 +1067,7 @@ function messageBody(message: ConversationMessage): string {
   return message.author === "user" ? message.text : cleanAgentMessageText(message.text);
 }
 
-function projectBubble(message: ConversationMessage, reader: Reader, replaced: boolean): ChatMessage {
+function projectBubble(message: MobileConversationMessage, reader: Reader, replaced: boolean): ChatMessage {
   const cached = projectedBubbles.get(message);
   if (cached?.readerKey === reader.key && cached.replaced === replaced) return cached.bubble;
   const sender = message.author === "user" ? message.senderMember : undefined;
@@ -1081,6 +1083,7 @@ function projectBubble(message: ConversationMessage, reader: Reader, replaced: b
       ...(ownSender ? { mine: true } : {}),
       body: message.exchange ? "" : messageBody(message),
       streaming: message.status === "streaming",
+      ...(message.shortened ? { shortened: true } : {}),
       status: message.status,
       attachments: message.attachments,
       ...visualReply(message),

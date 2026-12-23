@@ -162,6 +162,7 @@ probe are not changed.
 | Refused with 403 | A `Host` that is not `127.0.0.1:<port>` or `localhost:<port>`, an unknown path, a wrong bearer. |
 | Upstream | The row's URL and its headers, with the current token. The provider's `Authorization` and cookies are not sent. Only same-origin 307 and 308 redirects are followed, at most 3. |
 | Server answers 401 | One `McpOAuth.refreshAccessToken`, then one retry with the new token. |
+| Request size | A POST body is kept in memory, so the retry after a 401 and a redirect send it again. One body can be at most 64 MB. The proxy counts each body two times, because `fetch` makes its own copy while it sends, and all bodies at the same time can use at most 128 MB of memory. A body of 64 KB or less is not counted, so small requests go through also when the space is full. A larger `Content-Length` is refused before the body is kept. The proxy reads a refused body to its end, at most 256 MB, then answers JSON-RPC error `-32000` (`error.backend.mcpOAuthRequestTooLarge` or `error.backend.mcpOAuthProxyBusy`) with the request id, or 413 when it cannot find the id. The server's own size refusal comes back unchanged. The space of a body is free when the body went to the server, before the answer streams back. A Google tool call keeps its space until its answer is complete, because an approval sends the call again. The 5-minute wait for the answer headers grows by 1 second for each 128 KB of the body. |
 | No sign-in | Each request gets JSON-RPC error `-32001`, notifications get 202, GET and DELETE get 405. The proxy never answers 401, so the provider does not start its own sign-in. |
 | Server not reached | 502 with JSON-RPC error `-32603`. |
 
@@ -178,6 +179,15 @@ session at its next turn. A computer with no proxied row keeps its manifest.
 
 Run `bun run test:mcp-oauth` to check these paths against a local authorization server and a local
 MCP server.
+
+### Rules for one service
+
+An agent with an MCP server at `mcp.higgsfield.ai` gets one more rule in its instructions
+(`HIGGSFIELD_PROJECT_RULE` in `src/backend/agent/developer-instructions.ts`). It says how to put files
+and generations into a Higgsfield project, because Higgsfield answers "Project not found" for a contest
+project that exists. Other agents do not get this text. The rule is an instruction to the model;
+OpenBot does not change the calls. `scripts/higgsfield-contest-project-e2e.ts` runs a real Claude agent
+with and without the rule against a fake Higgsfield that spends nothing.
 
 ## Remote sign-in: the callback relay
 
@@ -200,7 +210,7 @@ three start routes, and `provider-account-relay-v1` and `-v2` add one more each.
 | `provider-account/start` | An account after the first of Codex or Claude (`PROVIDER_ACCOUNT_RELAY_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v1` adds this route ([`provider-account-relay-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v1.ts)) | It replays the query to the loopback listener of the account's CLI on the host, as for `provider/start`. |
 | `provider-account/v2/start` | An account after the first of Codex, Claude or Gemini (`PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v2` adds this route ([`provider-account-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v2.ts)). A host advertises it with v1, and a client uses the newest one that the host advertises | As for `provider-account/start`. |
 | `mcp/start-return` | As `mcp/start`, with `client` `web` or `app`. The separate capability `sign-in-relay-return-v1` adds this route ([`sign-in-relay-return-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-return-v1.ts)). The web client and the phone app send it. The host registers the hosted return address `https://openbot.run/mcp-sign-in/web` or `/mcp-sign-in/app` ([`mcp-sign-in-return.ts`](../../packages/contracts/src/mcp-sign-in-return.ts)) first, with the same fallback as the deep link: a server that refuses it at registration gets the loopback addresses, and the client shows the paste field. The host takes the site from its account service address (`api.openbot.run` gives `https://openbot.run`). A development stack uses its local API for the web page and the Mobile Connect API address (`OPENBOT_MOBILE_AUTH_API_URL`, a private network address) for the app address, so a real phone can reach it. The development LAN guard (`apps/auth-api/dev-network-access.ts`) lets a phone reach `/mcp-sign-in/app` only. The MCP sign-in waits 10 minutes, as long as a relay flow | The web page gives `{state, query}` to the web client tab of the same browser on the `openbot:mcp-sign-in` `BroadcastChannel`; with no tab, it shows the address to copy. The app address answers 303 to `openbot://mcp-sign-in?<query>`, which the phone's auth session takes. The client sends the query with `complete`; the host gives the code to `McpOAuth`. |
-| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209) | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
+| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209). For the servers in `HIDDEN_FRAME_RETURN_MCP_SERVERS` (Octoparse, #19918), one sign-in with no grant is enough | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
 
 ### Sequence
 
@@ -233,6 +243,7 @@ POST complete {flowId, query} ----------------> check state, give code to McpOAu
 | Host route (`requireAdmin` on every route) | [`src/main/team-api/route-sign-in-relay.ts`](../../src/main/team-api/route-sign-in-relay.ts) |
 | Host sign-in with no tab (`"relay"` mode) | [`src/main/host-sign-in-pages.ts`](../../src/main/host-sign-in-pages.ts), [`src/main/mcp-host-sign-ins.ts`](../../src/main/mcp-host-sign-ins.ts) |
 | Client flow (listen, open, complete, paste) | [`src/main/sign-in-relay-client.ts`](../../src/main/sign-in-relay-client.ts) |
+| Phone listener for a loopback return | [`apps/mobile/modules/sign-in-return`](../../apps/mobile/modules/sign-in-return), [`loopback-sign-in-return.ts`](../../apps/mobile/src/features/servers/model/loopback-sign-in-return.ts) |
 | Loopback listener checks (Host, method, path) | [`src/main/loopback-callback-server.ts`](../../src/main/loopback-callback-server.ts) |
 | Desktop IPC (`servers:mcp:sign-in-relay`, `servers:mcp:open-sign-in-relay`, `servers:mcp:complete-sign-in-relay`) | [`src/main/ipc/mcp-server-handlers.ts`](../../src/main/ipc/mcp-server-handlers.ts) |
 | Hosted return pages (`/mcp-sign-in/web`, `/mcp-sign-in/app`) | [`apps/auth-api/src/routes/mcp-sign-in/`](../../apps/auth-api/src/routes/mcp-sign-in/) |
@@ -258,6 +269,17 @@ The client tries these, in this order:
    return page found no tab, or the client is the browser client or the phone app on a host with no
    `sign-in-relay-return-v1`. The dialog asks the user to paste the address that the browser shows at the
    end. The client takes only the query and sends it with `complete`.
+
+The phone app listens too, when the page's `redirect_uri` is a loopback address with a `state` (Google
+and Outlook apps, and hosts with no `sign-in-relay-return-v1`). `modules/sign-in-return` binds
+`127.0.0.1:<port>` for the time of the sign-in, and the page opens in an auth session. The listener
+answers one GET with that exact path and `state` with a 303 to `openbot://mcp-sign-in?<query>`, which
+the auth session takes as it does for the hosted return. It refuses all other requests and logs
+nothing. The app starts it again when it comes back to the foreground, because iOS can close the
+socket of a suspended app. The phone uses the external browser and the paste field when the binary has
+no such module, the port is in use, or the user closes the session. Meta Ads returns through
+`openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
+drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
 A page with no callback, such as the Muse device page, has nothing to take. The client opens it and
 reads `status` until the CLI on the host ends the sign-in.
@@ -450,6 +472,16 @@ field (#36330). `scripts/mcp-sign-in-hosted-return-e2e.ts` checks these cases. A
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
 loopback address has another port, and a server that compares ports refuses it.
 
+The exception to "a server that offers registration keeps it" is `HOSTED_RETURN_DOCUMENT_MCP_SERVERS`
+in [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts), matched by resource and issuer.
+HeyGen (#36137) answers each registration with 201 and the same shared client, but its sign-in page
+refuses each address of that client that is not loopback. OpenBot does not see that refusal. HeyGen
+accepts the hosted addresses of the document, so a sign-in from the phone app or the web client uses
+the document there, and replaces a client that an earlier try saved. A desktop sign-in still
+registers. If the document cannot be read or does not list the hosted address, the registration stays.
+Do not use the document first for all servers: Canva and others list support for it and refuse the
+hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
+
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
 [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts)), chosen by the MCP server
@@ -574,8 +606,9 @@ keep the daily limit. `bun run test:team-api-routes` and `bun run test:mcp-googl
 it. The host charges and stops calls now. Google starts to bill the Scaled Tier in the month
 `GOOGLE_APPS_TIER_CHANGE_MONTH` (`2027-04`), so the free calls and the prices can change then.
 Before that month (`googleAppsTierChanged`), Server Settings > Google apps shows a notice about it on
-desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`: hosts on
-v0.88.0 do not buy credits before that month, so Signal must not stop them.
+desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`. The reason is
+hosts on v0.88.0 only: they do not buy credits before that month, so Signal must not stop them. Hosts
+on v0.89.0 or later buy credits and stop calls now, also before that month.
 
 When the meter refuses an agent's call with `limit` or `credits`, the host also posts one system
 message in the agent's main chat for each turn (`OpenBotToolRouter.postGoogleAppsStop`). Its
@@ -686,6 +719,10 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   `openbot.send_outlook_draft` (`src/backend/outlook-drafts.ts`), which displays the Send
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
+- `list_folders` reads the mail folders at every level, because `/me/mailFolders` returns only the
+  top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
+  reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
+  app and mailbox. Moves take a folder ID, not a name: two folders can have the same name.
 
 ## Add a connector
 
@@ -1172,6 +1209,10 @@ The extension is a remote client, so no new data channel is necessary:
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
   person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
   message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
+  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
+  that another person corrected, or a task that has a message from another person, counts as a turn of
+  two people, so it reaches no Chrome.
   On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`,
   `wait_for`, `run_script` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads,
   `evaluate`) gets a refusal, and so do a role target and `nth`.
@@ -1263,8 +1304,14 @@ window.
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
-  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. A download
+  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. Chrome
+  waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
+  download. So the worker reads the state of the download after the cancel. When the file is already
+  saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a
+  download that the person started, and the agent is told that the file is there. A download
   link asks before the click. A download that the person starts on such a site in those 30 s asks too.
+  `scripts/browser-extension-download-e2e.ts` checks each answer before and after the 15 s.
   The worker adds the listener only while such a 30 s window is open or a download waits for an
   answer, and removes it after: Chrome counts each answer of a listener, also an empty `suggest()`, as
   a filename choice, so a listener that stays on replaces the name and folder that other extensions
@@ -1295,7 +1342,7 @@ Chrome Web Store permission notes (for the store listing):
 | `tabs` | Lists the address and title of the user's open tabs for the user's agents, and opens or closes a tab when an agent asks. |
 | `tabGroups` | Puts the tabs that an agent works in into the "OpenBot" tab group, so the user sees them. |
 | `scripting` | After an install or update, loads the X reply script into the x.com and twitter.com tabs that are already open, so a mention works there without a page reload. Chrome shows no warning for it, and x.com and twitter.com in `host_permissions` are the hosts of the content script, so Chrome shows no new host warning. |
-| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. The extension does not read, open or list the user's files. |
+| `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. When Chrome saved the file before the user denied it, the extension deletes that file. It reads only the state of that download, and does not read, open or list the user's files. |
 
 The Team API E2E (`scripts/team-api-routes-e2e.ts`, "A member's shared Chrome tabs") checks the
 capability, presence, delivery to one session, foreign and late answers, denial, timeout, refusals,

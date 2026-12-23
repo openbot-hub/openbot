@@ -349,12 +349,12 @@ export const messages = {
   "mobile.server.threads.stop": "スレッドを停止",
   "mobile.server.threads.close": "アーカイブ",
   "mobile.server.threads.reopen": "復元",
-  "mobile.server.threads.closedNote": "このスレッドはアーカイブされています。メッセージを送るには復元してください。",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",
   "mobile.server.threads.messagePlaceholder": "スレッドにメッセージ",
   "mobile.server.threads.continuePlaceholder": "スレッドを続ける",
+  "mobile.server.threads.restorePlaceholder": "メッセージを送るとこのスレッドを復元します",
   "mobile.server.threads.notFound": "このスレッドはもうサーバーにありません。",
   "mobile.server.threads.error.start": "スレッドを開始できませんでした。",
   "mobile.server.threads.error.send": "スレッドにメッセージを送信できませんでした。",
@@ -812,6 +812,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
+  "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
+  "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",
+  "mobile.server.vault.cardLimitDay": "1 日の上限 (USD)",
+  "mobile.server.vault.cardLimitInvalid": "0 より大きい金額を入力してください (例: 50、12.50)。",
+  "mobile.server.vault.cardLimitOverDay": "1 日の上限を超えています。",
+  "mobile.server.vault.cardSpent": "今日 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "エージェントは支払いのたびに確認します",
+  "mobile.server.vault.fillSitesFooter": "ほかのサイトでこのカードを使う前に、エージェントは所有者に確認します。",
   "mobile.server.route.connectors": "コネクター",
   "mobile.server.connectors.unavailable":
     "コネクターを管理するには、オーナーまたは管理者としてこのサーバーに接続してください。",
@@ -1322,6 +1330,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "コードでアカウントを追加",
   "mobile.server.providers.addAccountWithKey": "API キーでアカウントを追加",
   "mobile.server.providers.accountFailedTitle": "アカウントを変更できませんでした",
+  "mobile.server.providers.accountSignInAgain": "もう一度サインイン",
   "mobile.server.providers.accountSignInWithCode": "コードでログイン",
   "mobile.server.providers.accountsKeyHint":
     "各エージェントは1つのアカウントを使います。エージェントの設定で選んでください。新しいアカウントには、そのアカウントの API キーが必要です。",
@@ -1468,6 +1477,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "ランタイムを削除できませんでした",
   "mobile.server.acpRegistry.cancelFailedTitle": "インストールをキャンセルできませんでした",
   "mobile.server.customProviders.removeFailedTitle": "エンドポイントを削除できませんでした",
+  "mobile.server.customProviders.unreadableUnnamed": "名前のないエンドポイント",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの OpenBot を更新してください。",

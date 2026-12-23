@@ -616,6 +616,7 @@
     "./features/vault/VaultRequestCard": "./src/features/vault/VaultRequestCard.tsx",
     "./features/conversation/HealthRequestCard": "./src/features/conversation/HealthRequestCard.tsx",
     "./features/vault/VaultNearWallet": "./src/features/vault/VaultNearWallet.tsx",
+    "./features/vault/CardPaymentCard": "./src/features/vault/CardPaymentCard.tsx",
     "./features/vault/NearPaymentCard": "./src/features/vault/NearPaymentCard.tsx",
     "./features/vault/NearPaymentRecordCard": "./src/features/vault/NearPaymentRecordCard.tsx",
     "./features/vault/vault.css": "./src/features/vault/vault.css",

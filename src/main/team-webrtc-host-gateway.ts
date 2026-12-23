@@ -292,12 +292,16 @@ export class TeamWebRtcHostGateway {
         ),
       ),
     );
+    this.#trackSignalRecovery(fiber);
+    yield* Fiber.join(fiber);
+  }).bind(this);
+
+  #trackSignalRecovery(fiber: Fiber.Fiber<void>): void {
     this.#signalRecovery = fiber;
     fiber.addObserver(() => {
       if (this.#signalRecovery === fiber) this.#signalRecovery = null;
     });
-    yield* Fiber.join(fiber);
-  }).bind(this);
+  }
 
   scheduleSignalHomeFollow(delayMs = SIGNAL_HOME_FOLLOW_DELAY_MS): void {
     this.#cancelSignalHomeFollow();
@@ -623,10 +627,7 @@ export class TeamWebRtcHostGateway {
         ),
       ),
     );
-    this.#signalRecovery = fiber;
-    fiber.addObserver(() => {
-      if (this.#signalRecovery === fiber) this.#signalRecovery = null;
-    });
+    this.#trackSignalRecovery(fiber);
   };
 
   readonly #onSignalGoAway = (peerId: string, withinMs: number): void => {
@@ -668,10 +669,7 @@ export class TeamWebRtcHostGateway {
         ),
       ),
     );
-    this.#signalRecovery = fiber;
-    fiber.addObserver(() => {
-      if (this.#signalRecovery === fiber) this.#signalRecovery = null;
-    });
+    this.#trackSignalRecovery(fiber);
   }
 
   readonly #onError = (peerId: string, code: string, _message: string, terminal = false): void => {
@@ -701,10 +699,7 @@ export class TeamWebRtcHostGateway {
         ),
       ),
     );
-    this.#signalRecovery = fiber;
-    fiber.addObserver(() => {
-      if (this.#signalRecovery === fiber) this.#signalRecovery = null;
-    });
+    this.#trackSignalRecovery(fiber);
   };
 
   #noteRenewalRefused(cause: unknown): boolean {

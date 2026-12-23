@@ -41,7 +41,11 @@ import {
   continuesSenderRun,
   groupedMessageIds,
 } from "@openbot/ui/features/conversation/chat-grouping";
-import { type MessageImageFile, markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
+import {
+  type MessageImageFile,
+  type MessagePages,
+  markdownPlainText,
+} from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { MeetTranscript } from "@openbot/ui/features/conversation/MeetTranscript";
 import { ReplyReturnButton, ScrollToLatestButton } from "@openbot/ui/features/conversation/MessageNavigation";
 import {
@@ -93,19 +97,23 @@ import {
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { AgentFirstTasks } from "./AgentFirstTasks";
 import { createApprovalProgress } from "./approval-progress";
-import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
+import { ChatVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
+import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
+import { shownVisualReply } from "./chat-visual-url";
 import {
   ApprovalCard,
+  CardPaymentCard,
   NearPaymentCard,
   preloadConversationCards,
   QuestionPromptBubble,
   UiBlockPrompt,
 } from "./conversation-cards";
 import { useConversationController } from "./conversation-controller-context";
+import { promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
 import { isIncomingAgentMessage } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
@@ -202,6 +210,7 @@ export function ConversationTimeline() {
     messageVirtualizer,
     newMessageCount,
     timelineMessages,
+    placedPages,
     openMeetTranscript,
     toggleRoutineRun,
     toggleActivityGroup,
@@ -256,6 +265,7 @@ export function ConversationTimeline() {
     updateScrollFade,
     updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
+    setLiveAreaElement,
     setChatSearchInputElement,
     setScrollElement,
     setStickToLatest,
@@ -267,6 +277,7 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    typedPromptAnswersOf,
   } = useConversationViewScope();
   const ChannelMessageStatus = channel?.MessageStatus;
   function promptHistory(
@@ -290,6 +301,7 @@ export function ConversationTimeline() {
                     onOpenLink={open}
                     resolution={value}
                     questions={question.questions}
+                    drafts={typedPromptAnswersOf(promptRequestKey(message()?.turnId, question.requestId))}
                     onSubmit={async () => false}
                   />
                 )}
@@ -316,6 +328,24 @@ export function ConversationTimeline() {
   const waitingProviderName = () => {
     const waiting = providerSilentMinutes() !== null || providerOffline();
     return waiting ? agentProviderName() : undefined;
+  };
+  const placedPage = (messageId: string, replyId: string) => {
+    const page = untrack(() => props.messages.find((message) => message.id === messageId));
+    const visual = page && shownVisualReply(page, runtime.visualPage);
+    if (!visual) return null;
+    const current = () => props.messages.find((message) => message.id === messageId) ?? page;
+    return (
+      <div data-chat-search-group={messageId}>
+        <ChatVisualReply
+          message={current()}
+          initial={visual}
+          onMessage={addPageText}
+          onContext={(text) => setPageContext(current(), text)}
+          onUse={() => keepPageDrawn(replyId)}
+          onQuote={quoteSelection}
+        />
+      </div>
+    );
   };
   const readAloudAction = (message: AgentMessage) => {
     const agentId = props.agent?.id;
@@ -448,6 +478,10 @@ export function ConversationTimeline() {
   const { payment: nearPayment, wallet: nearWallet } = useNearPaymentApproval(() =>
     nearWalletApi(props.server, props.runtime),
   );
+  const { pending: cardPayment, limitSaver: cardLimitSaver } = useCardPaymentApproval(
+    () => props.server,
+    () => props.runtime,
+  );
   const withdrawFeedback = createMemo(() => {
     const agentId = props.agent?.id;
     const server = props.server;
@@ -496,10 +530,10 @@ export function ConversationTimeline() {
       setAnsweredApproval(null);
     },
   );
-  const heldNearPayment = (approval: AgentApproval) => {
-    let last: ReturnType<typeof nearPayment>;
+  const heldPayment = <T,>(approval: AgentApproval, find: (approval: AgentApproval) => T | undefined) => {
+    let last: T | undefined;
     return () => {
-      const found = nearPayment(approval);
+      const found = find(approval);
       if (found) last = found;
       return found ?? (answeredApproval() === approval ? last : undefined);
     };
@@ -838,6 +872,7 @@ export function ConversationTimeline() {
     lines: () => props.turnStepLines,
     activeTurnId: () => props.activeTurnId,
     answerShown: (messageId) => timelineIndexById().has(messageId),
+    pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
   });
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
@@ -1430,7 +1465,7 @@ export function ConversationTimeline() {
                                             {(config) => (
                                               <McpSignInChatCard
                                                 config={config()}
-                                                signedIn={props.mcpSignedIn?.(config().id) ?? false}
+                                                signedIn={props.mcpSignedIn ? props.mcpSignedIn(config().id) : false}
                                                 onSignIn={
                                                   props.onOpenMcpSignIn
                                                     ? (trigger) => props.onOpenMcpSignIn?.(config().id, trigger)
@@ -1761,6 +1796,11 @@ export function ConversationTimeline() {
                     </div>
                   );
                 }
+                const pages = createMemo((): MessagePages | undefined => {
+                  const replyId = message()?.id;
+                  const ids = replyId === undefined ? undefined : placedPages().pagesByReply.get(replyId);
+                  return replyId !== undefined && ids ? { ids, render: (id) => placedPage(id, replyId) } : undefined;
+                });
                 const displayedReactions = createMemo(() => {
                   const currentMessage = message();
                   if (currentMessage?.reactions?.length) return currentMessage.reactions;
@@ -1937,6 +1977,7 @@ export function ConversationTimeline() {
                             downloads={attachmentDownloads}
                             macWindowControls={props.platform === "darwin"}
                             remoteContent={remoteContentShown()}
+                            pages={pages()}
                             loadImageFile={messageImageFiles && loadImageFile}
                             onDownloadImageFile={
                               messageImageFiles &&
@@ -2043,7 +2084,7 @@ export function ConversationTimeline() {
               }}
             </For>
           </div>
-          <div class="conversation-live">
+          <div class="conversation-live" ref={setLiveAreaElement}>
             <Show when={!compactionBefore()}>
               <CompactionMarker />
             </Show>
@@ -2061,10 +2102,25 @@ export function ConversationTimeline() {
             </Show>
             <Show keyed when={props.approval ?? heldFeedback() ?? answeredApproval()}>
               {(approval) => {
-                const payment = heldNearPayment(approval);
+                const payment = heldPayment(approval, nearPayment);
+                const paidByCard = heldPayment(approval, cardPayment);
+                const cardOrApproval = () => (
+                  <Show when={paidByCard()} fallback={approvalCard(approval)}>
+                    {(pending) => (
+                      <CardPaymentCard
+                        payment={pending().payment}
+                        card={pending().card}
+                        onSaveLimit={cardLimitSaver(pending().card)}
+                        onApprove={() => answerShownApproval(approval, props.approval, () => approve(approval))}
+                        onReject={() => props.onRespondToApproval("decline")}
+                        onHold={holdAnswered(approval)}
+                      />
+                    )}
+                  </Show>
+                );
                 return (
                   <Loading>
-                    <Show when={payment()} fallback={approvalCard(approval)}>
+                    <Show when={payment()} fallback={cardOrApproval()}>
                       {(pending) => (
                         <NearPaymentCard
                           payment={pending()}

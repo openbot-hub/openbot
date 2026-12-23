@@ -16,9 +16,6 @@ import type {
   MarketplaceSkillPage,
   MarketplaceSkillQuery,
   SetEnabledSkillInput,
-  SkillPackagePreview,
-  SkillSubmission,
-  SubmitSkillInput,
   UninstallSkillInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -27,12 +24,11 @@ import {
   decodeMarketplaceSkillPage,
   isGithubSkillId,
   isOtherGithubCommit,
-  isSkillCategory,
   marketplaceQueryParams,
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
 } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Cache, Effect, Exit, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
@@ -40,7 +36,6 @@ import type { SkillInstallSource } from "../backend/agent/skill-learning";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
-import { toArrayBuffer } from "./agent-marketplace-service";
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import {
@@ -52,7 +47,6 @@ import {
 import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import { listFolderSkills, listHomeFolderSkills } from "./skill-folder-discovery";
 import {
-  archiveDirectory,
   FINDER_METADATA_FILE,
   inspectArchive,
   inspectSkillMarkdown,
@@ -63,15 +57,9 @@ import {
   readSkillArchive,
 } from "./skill-package";
 
-const DRAFT_LIFETIME_MS = 30 * 60 * 1000;
 const CATALOG_VERSION_LIFETIME = "10 minutes";
 const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
-interface Draft {
-  bytes: Uint8Array;
-  preview: SkillPackagePreview;
-  createdAt: number;
-}
 const DISABLED_SKILL_FOLDER = ".openbot/skills-disabled";
 
 interface LockEntry {
@@ -99,7 +87,6 @@ interface SkillsLock {
 }
 
 export class SkillMarketplaceService {
-  readonly #drafts = new Map<string, Draft>();
   readonly #writes = new Map<string, { gate: Semaphore.Semaphore; users: number }>();
   readonly #catalogVersions = Effect.runSync(
     Cache.makeWith((skillId: string) => this.get(skillId).pipe(Effect.map((detail) => detail.version)), {
@@ -174,56 +161,6 @@ export class SkillMarketplaceService {
         iconUrl: this.absoluteUrl(detail.iconUrl),
         creatorAvatarUrl: this.absoluteUrl(detail.creatorAvatarUrl ?? null),
       };
-    });
-  }
-
-  listMine(): Effect.Effect<SkillSubmission[], SkillMarketplaceFailure> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<SkillSubmission[], SkillMarketplaceFailure> {
-      const submissions = yield* this.auth
-        .requestAuthorized("/v1/skills/mine", { method: "GET" }, decodeSubmissions)
-        .pipe(toSkillMarketplaceFailure);
-      return submissions.map((item) => ({ ...item, iconUrl: this.absoluteUrl(item.iconUrl) }));
-    });
-  }
-
-  stage(path: string): Effect.Effect<SkillPackagePreview, SkillMarketplaceFailure> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<SkillPackagePreview, SkillMarketplaceFailure> {
-      this.expireDrafts();
-      const stats = yield* skillIO(() => lstat(path));
-      const bytes = stats.isDirectory()
-        ? yield* archiveDirectory(path).pipe(Effect.mapError(({ cause }) => new SkillMarketplaceFailure({ cause })))
-        : new Uint8Array(yield* skillIO(() => readFile(path)));
-      const inspected = yield* skillSync(() => inspectArchive(bytes));
-      const draftId = randomUUID();
-      const preview = { draftId, ...inspected, size: bytes.byteLength };
-      this.#drafts.set(draftId, { bytes, preview, createdAt: Date.now() });
-      return preview;
-    });
-  }
-
-  submit(input: SubmitSkillInput): Effect.Effect<SkillSubmission, SkillMarketplaceFailure> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<SkillSubmission, SkillMarketplaceFailure> {
-      if (!isSkillCategory(input.category))
-        return yield* new SkillMarketplaceFailure({ cause: new Error("Unknown skill category.") });
-      const draft = this.#drafts.get(input.draftId);
-      if (!draft || Date.now() - draft.createdAt > DRAFT_LIFETIME_MS)
-        return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.draftExpired")) });
-      const form = new FormData();
-      form.set("category", input.category);
-      if (input.showCreatorAvatar !== undefined) form.set("showCreatorAvatar", String(input.showCreatorAvatar));
-      if (input.skillId) form.set("skillId", input.skillId);
-      form.set(
-        "bundle",
-        new Blob([toArrayBuffer(draft.bytes)], { type: "application/zip" }),
-        `${draft.preview.slug}.zip`,
-      );
-      if (input.icon)
-        form.set("icon", new Blob([toArrayBuffer(input.icon.bytes)], { type: input.icon.mimeType }), "icon");
-      const submission = yield* this.auth
-        .requestAuthorized("/v1/skills/", { method: "POST", body: form }, decodeSubmission, 30_000)
-        .pipe(toSkillMarketplaceFailure);
-      this.#drafts.delete(input.draftId);
-      return { ...submission, iconUrl: this.absoluteUrl(submission.iconUrl) };
     });
   }
 
@@ -401,25 +338,6 @@ export class SkillMarketplaceService {
         )
         .pipe(toSkillMarketplaceFailure);
       return yield* this.installResolved(agent, detail, bundle, input.replaceModified);
-    });
-  }
-
-  listPublishable(agentId: string): Effect.Effect<MarketplaceAgentSkill[], SkillMarketplaceFailure> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<MarketplaceAgentSkill[], SkillMarketplaceFailure> {
-      const agent = yield* skillSync(() => this.requireAgent(agentId));
-      const lock = yield* readLock(agent.workspacePath);
-      const result: MarketplaceAgentSkill[] = [];
-      for (const entry of Object.values(lock.skills)) {
-        if (entry.enabled === false) continue;
-        if (entry.skillId.startsWith("local-skill-"))
-          return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.publishLocalFirst")) });
-        if (isGithubSkillId(entry.skillId))
-          return yield* new SkillMarketplaceFailure({
-            cause: new Error(sourceText("error.skill.publishGithub", { name: entry.name })),
-          });
-        result.push(yield* this.publishedReferenceEffect(agent, entry));
-      }
-      return result.sort((a, b) => a.name.localeCompare(b.name));
     });
   }
 
@@ -850,10 +768,6 @@ export class SkillMarketplaceService {
 
   private absoluteUrl(value: string | null): string | null {
     return value ? this.auth.resolveApiUrl(value) : null;
-  }
-  private expireDrafts(): void {
-    for (const [id, draft] of this.#drafts)
-      if (Date.now() - draft.createdAt > DRAFT_LIFETIME_MS) this.#drafts.delete(id);
   }
 }
 
@@ -1345,35 +1259,9 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function decodeSubmissions(value: unknown): SkillSubmission[] {
-  if (!Array.isArray(value) || !value.every(isSkillSubmission)) throw new Error("Invalid skill submissions.");
-  return value;
-}
-function decodeSubmission(value: unknown): SkillSubmission {
-  if (!isSkillSubmission(value)) throw new Error("Invalid skill submission response.");
-  return value;
-}
 function decodeInstalledReceipt(value: unknown): { installed: true } {
   if (!isDynamicRecord(value) || value.installed !== true) throw new Error("Invalid install receipt response.");
   return { installed: true };
-}
-
-function isSkillSubmission(value: unknown): value is SkillSubmission {
-  return (
-    isDynamicRecord(value) &&
-    isString(value.id) &&
-    (value.showCreatorAvatar === undefined || isBoolean(value.showCreatorAvatar)) &&
-    isString(value.skillId) &&
-    isString(value.slug) &&
-    isString(value.name) &&
-    isString(value.description) &&
-    isSkillCategory(value.category) &&
-    isNumber(value.version) &&
-    isOneOf(["pending", "approved", "rejected"], value.status) &&
-    (value.rejectionNote === null || isString(value.rejectionNote)) &&
-    (value.iconUrl === null || isString(value.iconUrl)) &&
-    isString(value.createdAt)
-  );
 }
 
 function isLockEntry(value: unknown): value is LockEntry {

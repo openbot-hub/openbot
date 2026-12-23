@@ -92,6 +92,16 @@ export const messages = {
     "Il modello è al limite della capacità. Il provider riproverà tra qualche minuto. Per continuare ora, interrompi il turno e scegli un altro modello.",
   "error.backend.providerRetrying":
     "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingNetwork":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, la connessione al provider non è riuscita. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingTimeout":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il provider non ha risposto in tempo. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingRateLimited":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Al momento il provider limita le richieste, quindi potrebbero volerci alcuni minuti. Per continuare ora, interrompi il turno e scegli un altro modello.",
+  "error.backend.providerRetryingServerError":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il server del provider era occupato o ha avuto un errore. Se l'agente non continua, interrompi il turno.",
+  "error.backend.providerRetryingSignIn":
+    "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. L'ultima volta, il provider non ha accettato l'accesso. Se l'agente non continua, interrompi il turno.",
   "error.backend.providerRetryingLargeContext":
     "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Questa chat usa il {percent}% della finestra di contesto del modello. Se l'agente non continua, interrompi il turno: OpenBot compatterà la chat prima del prossimo messaggio.",
   "error.backend.sharedDataUnavailable": "Dati condivisi non disponibili.",
@@ -127,6 +137,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Questa richiesta supera il limite del contesto di instradamento. Scegli un membro oppure invia una richiesta più breve.",
   "error.backend.channelTaskMemberRequired": "Seleziona un membro per questa attività.",
+  "error.backend.channelPromptBlocked":
+    "Codex ha bloccato la richiesta prima di avviare l’attività. Modifica la richiesta o riassegna l’attività.",
   "error.backend.channelTaskStopped": "Interrotta. Continua o riassegna questa attività.",
   "error.backend.channelSteerUnconfirmed":
     "L’agente non ha confermato di aver ricevuto il tuo nuovo messaggio. Controlla la sua ultima risposta, poi continua o riassegna questa attività.",
@@ -155,6 +167,8 @@ export const messages = {
     "Il modello del responsabile ha raggiunto il limite di utilizzo. Scegli un membro o un altro modello per il responsabile.",
   "error.backend.channelLeadBlocked":
     "Il provider del responsabile ha bloccato questa richiesta. Modifica la richiesta o scegli un membro.",
+  "error.backend.channelLeadSafetyBlocked":
+    "Il modello del responsabile ha bloccato questa richiesta per le sue regole di sicurezza. Anche i messaggi precedenti di questo canale possono causarlo. Per continuare, riassegna questa attività a un membro. Oppure seleziona Annulla attività, avvia una nuova conversazione in Impostazioni di questo canale e invia di nuovo la richiesta con altre parole.",
   "error.backend.channelLeadNoAnswer":
     "Il modello del responsabile non ha dato una risposta. Riprova o scegli un membro.",
   "error.backend.channelLeadProviderError":
@@ -346,11 +360,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} si è fermato: questo server ha usato il suo limite mensile di crediti per le app Google. Un proprietario o un amministratore può cambiare il limite in Impostazioni server > App Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} si è fermato: questo server non ha crediti sufficienti per altre chiamate alle app Google. Un proprietario o un amministratore può acquistare crediti in Impostazioni server > App Google.",
+    "{service} si è fermato: questo server ha usato le chiamate gratuite alle app Google di questo mese e non ha crediti sufficienti per altre. Le nuove chiamate gratuite iniziano il mese prossimo. Un proprietario o un amministratore può acquistare crediti in Impostazioni server > App Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot non riesce a ottenere crediti per le chiamate a {service} ora. Riprova più tardi.",
   "error.backend.googleAppsMonthlyLimit":
     "Questo server non ha più chiamate pagate alle app Google questo mese. Aggiungi crediti, poi riprova.",
+  "error.backend.googleCalendarWithheld":
+    "Google ha rifiutato questa richiesta: una regola di protezione dei dati di Google protegge uno o più calendari o eventi inclusi. OpenBot non può cambiare questa regola. Per leggere gli eventi, riprova solo con il calendario principale o con un intervallo di tempo più breve.",
   "error.backend.mcpSignInAppRefused":
     "Il server di accesso non ha accettato l'app di accesso di questo server. Controlla l'ID client e il secret del client dell'app di accesso, poi accedi di nuovo.",
   "error.backend.mcpSignInAppSecretMissing":
@@ -390,6 +406,10 @@ export const messages = {
   "error.backend.mcpServerExited":
     "Il server si è fermato prima di rispondere. Esegui il comando in un terminale per vedere il suo errore.",
   "error.backend.mcpServerExitedWithOutput": "Il server si è fermato prima di rispondere. Ha scritto: {detail}",
+  "error.backend.mcpServerExitedWithCode":
+    "Il server si è fermato con il codice di uscita {code} prima di rispondere. Ha scritto: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "Il server si è fermato con il codice di uscita {code} prima di rispondere e non ha scritto alcun testo di errore. OpenBot lo avvia con meno variabili d'ambiente di un terminale, e non nella cartella del terminale. Se gli serve una variabile, come una chiave API, aggiungi il suo nome in Variabili d'ambiente passate: il server riceve allora il valore dal computer che esegue OpenBot. Se legge file da una cartella, imposta Directory di lavoro su quella cartella: allora solo gli agenti Claude e Codex ricevono questo server.",
   "error.backend.mcpServerDownloadFailed":
     "Il server non si è avviato perché il download non è riuscito. Controlla la connessione a internet, poi riprova.",
   "error.backend.mcpServerFailedToStart": "Il server non si è avviato: {reason}",
@@ -406,6 +426,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Il server MCP si è fermato prima di rispondere a questa chiamata.",
   "error.backend.mcpToolSchemaRefused":
     "Il suo strumento {tool} ha un formato di input che questo provider non riesce a leggere. Gli agenti con altri provider ricevono ancora il server.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Il modello di un agente OpenCode non riesce a leggere il formato di input dello strumento {tool} di {name}, quindi l'agente funziona senza {name} in quella chat. Per usare {name}, scegli un altro modello e avvia una nuova chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} non è riuscito a usare il server MCP {name} perché il server chiede l’accesso. Apri {name} in Marketplace, App, e scegli Accedi.",
   "error.backend.mcpServerKeyForProvider":
@@ -520,6 +542,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Solo i messaggi in coda possono essere indirizzati.",
   "error.backend.promptInactive": "Il prompt non è più attivo.",
   "error.backend.promptAnswerMismatch": "La risposta a un prompt non corrisponde a una domanda attiva.",
+  "error.backend.promptChoiceOnly": "Questa domanda accetta solo le opzioni elencate. Rispondi con una di queste.",
   "error.backend.approvalInactive": "L’approvazione non è più attiva.",
   "error.backend.feedbackNeedsPhone":
     "Solo l'app OpenBot del telefono può inviare questa segnalazione, perché aggiunge la versione e il log di assistenza del telefono. Apri questa chat sul telefono. Se vedi questo messaggio lì, aggiorna l'app del telefono.",

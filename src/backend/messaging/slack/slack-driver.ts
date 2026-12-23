@@ -316,22 +316,20 @@ class SlackAdapter implements MessagingAdapter {
     afterId: string | null,
     beforeId: string,
   ): Effect.fn.Return<ContextEntry[], MessagingAdapterError> {
-    const response = yield* this.#api.call("conversations.replies", {
-      channel: platformChannelId,
-      ts: threadKey,
-      latest: beforeId,
-      oldest: afterId ?? undefined,
-      inclusive: false,
-      limit: HISTORY_LIMIT,
+    const messages = yield* this.#threadReplies(platformChannelId, threadKey, {
+      range: { latest: beforeId, oldest: afterId ?? undefined, inclusive: false },
+      firstPage: {},
     });
-    const messages = Array.isArray(response.messages) ? response.messages.filter(isDynamicRecord) : [];
     const kept = messages.filter((message) => {
       const ts = message.ts;
       const user = message.user;
       if (!isString(ts) || !isString(user) || user === this.#botUserId || message.bot_id !== undefined) return false;
       return Number(ts) < Number(beforeId) && !(afterId && Number(ts) <= Number(afterId));
     });
-    return yield* this.#entries(kept, false);
+    const newest = kept.slice(-HISTORY_LIMIT);
+    const [first] = kept;
+    const shown = first?.ts === threadKey && !newest.includes(first) ? [first, ...newest.slice(1)] : newest;
+    return yield* this.#entries(shown, false);
   });
 
   readonly recent = Effect.fnUntraced(function* (
@@ -341,7 +339,7 @@ class SlackAdapter implements MessagingAdapter {
     limit: number,
   ): Effect.fn.Return<RecentMessages, MessagingAdapterError> {
     const messages = threadKey
-      ? yield* this.#threadReplies(platformChannelId, threadKey)
+      ? yield* this.#threadReplies(platformChannelId, threadKey, { range: {}, firstPage: { rateLimitRetries: 0 } })
       : yield* this.#api
           .call("conversations.history", { channel: platformChannelId, limit }, { rateLimitRetries: 0 })
           .pipe(Effect.map(responseMessages));
@@ -358,18 +356,24 @@ class SlackAdapter implements MessagingAdapter {
     this: SlackAdapter,
     platformChannelId: string,
     threadKey: string,
+    read: { range: DynamicRecord; firstPage: { rateLimitRetries?: number } },
   ): Effect.fn.Return<DynamicRecord[], MessagingAdapterError> {
     const messages: DynamicRecord[] = [];
+    const seen = new Set<unknown>();
     let cursor: string | undefined;
     for (let page = 0; page < RECENT_THREAD_PAGES; page += 1) {
-      const read = this.#api.call(
+      const reply = this.#api.call(
         "conversations.replies",
-        { channel: platformChannelId, ts: threadKey, limit: RECENT_THREAD_LIMIT, cursor },
-        { rateLimitRetries: 0 },
+        { ...read.range, channel: platformChannelId, ts: threadKey, limit: RECENT_THREAD_LIMIT, cursor },
+        page === 0 ? read.firstPage : { rateLimitRetries: 0 },
       );
-      const response = page === 0 ? yield* read : yield* read.pipe(Effect.catch(() => Effect.succeed(null)));
+      const response = page === 0 ? yield* reply : yield* reply.pipe(Effect.catch(() => Effect.succeed(null)));
       if (!response) break;
-      messages.push(...responseMessages(response));
+      for (const message of responseMessages(response)) {
+        if (seen.has(message.ts)) continue;
+        seen.add(message.ts);
+        messages.push(message);
+      }
       const metadata = isDynamicRecord(response.response_metadata) ? response.response_metadata : {};
       cursor = isString(metadata.next_cursor) && metadata.next_cursor ? metadata.next_cursor : undefined;
       if (!cursor) break;

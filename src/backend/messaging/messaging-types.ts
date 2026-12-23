@@ -40,6 +40,11 @@ export interface InboundFile {
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
 
+const CLAUDE_FOLDER_FAILURE_KEYS: readonly string[] = [
+  "error.provider.claudeFolderUnavailable",
+  "error.provider.claudeFolderReadOnly",
+];
+
 export function chatFailureReason(error: string | null | undefined): string | null {
   if (!error) return null;
   if (isFixedSourceText(error)) return matchingSourceKeys(error).some((key) => key.startsWith("error.")) ? error : null;
@@ -47,7 +52,18 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     (provider) => error === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
   );
   if (signInExpired) return error;
+  if (matchingSourceKeys(error).some((key) => CLAUDE_FOLDER_FAILURE_KEYS.includes(key)))
+    return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
+  const poolProvider = poolSignInProvider(error);
+  if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
   return stallReason(error);
+}
+
+function poolSignInProvider(error: string): string | null {
+  const values =
+    sourceTextValues(error, "error.provider.poolSignedOut") ??
+    sourceTextValues(error, "error.provider.poolSignedOutNamed");
+  return values?.provider ?? null;
 }
 
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
@@ -199,7 +215,10 @@ export interface MessagingAdapter {
   upload(
     target: MessageTarget,
     files: MessagingAnswerFile[],
-  ): Effect.Effect<{ skipped: string[]; firstId: string | null }, MessagingAdapterError>;
+  ): Effect.Effect<
+    { skipped: string[]; firstId: string | null; skipReasons?: readonly SkippedUpload[] },
+    MessagingAdapterError
+  >;
   postFileWithText?(
     target: MessageTarget,
     markdown: string,
@@ -309,6 +328,23 @@ export class WhatsAppPostUnconfirmed extends Error {
     this.name = "WhatsAppPostUnconfirmed";
     this.messageId = messageId;
   }
+}
+
+export class WhatsAppNoDeviceList extends Error {
+  constructor() {
+    super("no_device_list");
+    this.name = "WhatsAppNoDeviceList";
+  }
+}
+
+export type MessagingUploadSkip =
+  | { reason: "empty" | "unreadable" | "offline" | "no_answer" | "no_device_list" }
+  | { reason: "too_large"; limitBytes: number }
+  | { reason: "refused"; code: string };
+
+export interface SkippedUpload {
+  name: string;
+  skip: MessagingUploadSkip;
 }
 
 export class WhatsAppRefusedError extends Error {

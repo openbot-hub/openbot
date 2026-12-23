@@ -1,4 +1,5 @@
 import type { MessagingPlatform } from "@openbot/contracts/ipc";
+import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import { memoryPromptLine } from "../memory-store";
 
 export interface MessagingContextMessage {
@@ -51,6 +52,12 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
     "To mention a person so that WhatsApp notifies them, write @ and their WhatsApp user id, such as @15551234567.",
 };
 export const QUIET_ANSWER = "NO_REPLY";
+
+export function isQuietLine(text: string): boolean {
+  const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
+  return line === QUIET_ANSWER || isNoUpdateAnswer(line);
+}
+
 const CONTEXT_MESSAGES = 30;
 const CONTEXT_CHARACTERS = 12_000;
 export const REPLY_CHARACTERS = 4_000;

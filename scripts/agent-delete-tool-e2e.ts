@@ -407,7 +407,8 @@ try {
   const declined = await declinedCall;
   pass(
     "A deletion waits for the owner's card, which names the agents, also with Full access",
-    declinedCard.reason === sourceText("status.agent.deleteAgents", { agents: `Editor A, Editor B (${editorB.id})` }),
+    declinedCard.reason ===
+      sourceText("status.agent.deleteAgentsWithProviderHistory", { agents: `Editor A, Editor B (${editorB.id})` }),
     String(declinedCard.reason),
   );
   pass(

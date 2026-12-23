@@ -151,6 +151,7 @@ const report: {
   cases: Record<string, CaseResult>;
   failureNotices: { stored: string[]; history: string[]; afterRestart: string[] };
   storedNoUpdateCalls: Record<string, boolean>;
+  guardrail: Record<string, { status: string; error: string | null }>;
   passed: boolean;
   failures: string[];
   error?: string;
@@ -158,6 +159,7 @@ const report: {
   cases: {},
   failureNotices: { stored: [], history: [], afterRestart: [] },
   storedNoUpdateCalls: {},
+  guardrail: {},
   passed: false,
   failures: [],
 };
@@ -349,6 +351,62 @@ try {
         ? [entry.text]
         : [],
     );
+
+  const guarded = await runCauseEffect(
+    agents.createAgent({
+      name: "Guarded",
+      description: "Checks a request that the OpenRouter guardrail blocks.",
+      avatarSeed: "guarded",
+      avatarHue: null,
+      initialMessage: "First guarded message.",
+      provider: PROVIDER,
+      model: MODEL,
+    }),
+  );
+  await waitFor("the first guarded turn to end", () => idle(guarded.id));
+  const guardedCase = async (label: string, text: string, status: string, error: string | null, taskId?: string) => {
+    const receipt = await runCauseEffect(
+      agents.sendMessage({ agentId: guarded.id, text, ...(taskId ? { taskId } : {}) }),
+    );
+    const deliveryId = receipt.deliveries[0]?.id;
+    if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
+    const delivery = await waitFor(`the message "${text}" to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && idle(guarded.id) ? found : null;
+    });
+    report.guardrail[label] = { status: delivery.status, error: delivery.error };
+    if (delivery.status !== status || delivery.error !== error)
+      report.failures.push(`${label}: ${JSON.stringify(report.guardrail[label])}, not ${status} with ${error}.`);
+  };
+  const blocked = sourceText("error.provider.openrouterGuardrailBlockedPatterns", { patterns: "role_tag_injection" });
+  await guardedCase(
+    "another refusal",
+    "OTHER-REFUSAL",
+    "failed",
+    sourceText("error.provider.modelServiceRefusedReason", { reason: "This model is not available in your region" }),
+  );
+  const side = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "First side message." }));
+  await waitFor("the side thread to answer", () =>
+    agents.readTask(guarded.id, side.id).messages.some((message) => message.text === "Done."),
+  );
+  await guardedCase("a block in a side thread", "GUARDRAIL-TRIGGER side", "failed", blocked, side.id);
+  await guardedCase("a later message in the blocked side thread", "side again", "failed", blocked, side.id);
+  await guardedCase("the main chat beside a blocked side thread", "main message", "completed", null);
+  const nextSide = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "Next side message." }));
+  await waitFor("the new side thread to answer", () =>
+    agents.readTask(guarded.id, nextSide.id).messages.some((message) => message.text === "Done."),
+  );
+  await guardedCase(
+    "a block with no pattern names",
+    "GUARDRAIL-TRIGGER NO-PATTERNS",
+    "failed",
+    sourceText("error.provider.openrouterGuardrailBlocked"),
+  );
+  await guardedCase("a later message in the blocked main chat", "main again", "failed", blocked);
+  await runCauseEffect(agents.clearAgentContext(guarded.id));
+  await guardedCase("the main chat after New chat", "main after new chat", "completed", null);
+  await guardedCase("the blocked side thread after New chat", "side after new chat", "failed", blocked, side.id);
+
   await runCauseEffect(agents.stop());
   database.close();
   const reopened = new OpenBotDatabase(userData);

@@ -426,6 +426,7 @@ export interface ProbeOptions {
   laggingReplica?: "on";
   joined?: "hidden";
   localCache?: "on";
+  absenceCache?: "on";
   cuts?: string;
 }
 
@@ -956,6 +957,7 @@ export default {
       ...(body.options.memberships ? { MEMBERSHIP_TRUTH_MODE: body.options.memberships } : {}),
       ...(body.options.hostListCopy ? { HOST_LIST_COPY_MODE: body.options.hostListCopy } : {}),
       ...(body.options.localCache ? { TRUTH_LOCAL_CACHE: body.options.localCache } : {}),
+      ...(body.options.absenceCache ? { HOSTED_SERVER_D1_CUTS: body.options.absenceCache } : {}),
       ...webhook,
     };
     const plane = new RemoteControlPlane(bindings, {
