@@ -22,10 +22,6 @@ const handoff = {
     )
     .optional(),
   dependencies: z.array(z.string()).optional(),
-  afterTaskId: z
-    .string()
-    .describe("Only for a later step of a member that already answered: the task id that a refused call gave you.")
-    .optional(),
 };
 
 const PERSON_ONLY =

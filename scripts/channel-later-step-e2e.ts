@@ -163,7 +163,7 @@ try {
     };
     const handoff = async (turn: Awaited<ReturnType<typeof start>>, tool: string, afterTaskId?: string) =>
       turn.call(tool, {
-        ...(afterTaskId ? { afterTaskId } : {}),
+        ...(afterTaskId ? { dependencies: [afterTaskId] } : {}),
         recipientAgentId: ops.id,
         task: "The merge is done. Deploy it.",
         expectedResult: "The deploy result.",
@@ -180,7 +180,7 @@ try {
   type Channel = Awaited<ReturnType<typeof open>>;
   type Turn = Awaited<ReturnType<Channel["start"]>>;
   const showsAnswerFirst = async (channel: Channel, turn: Turn, tool: string, answeredTaskId: string) => {
-    for (const afterTaskId of [undefined, undefined, turn.taskId]) {
+    for (const afterTaskId of [undefined, undefined, "unknown-task"]) {
       const answer = await channel.handoff(turn, tool, afterTaskId);
       assert.equal(answer.accepted, false, `${tool} did not show the earlier answer.`);
       assert.ok(String(answer.reason).includes("I wait for the merge."));

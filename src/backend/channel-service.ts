@@ -30,7 +30,6 @@ import {
   type ConversationSnapshot,
   type CreateChannelMemoryInput,
   channelParallelLimit,
-  channelRoutingConversationEvent,
   channelRoutingConversationEventItemType,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -1503,10 +1502,7 @@ export class ChannelService {
       this.store
         .messagesMentioning(task.channelId, this.store.contextResetSequence(task.channelId), [task.id])
         .findLast(
-          (message) =>
-            !message.superseded &&
-            channelRoutingConversationEvent(message.message) === null &&
-            isTaskAnswer(message, task.id),
+          (message) => !message.superseded && message.message.author === "assistant" && isTaskAnswer(message, task.id),
         )
         ?.message.text.trim() ?? "(Its answer is not available.)";
     const half = EARLIER_ANSWER_CHARACTERS / 2;
@@ -3958,11 +3954,12 @@ export class ChannelService {
         item.requestMessageId === root.requestMessageId &&
         item.state === "completed",
     );
-    if (answered && !didLaterStep && args.afterTaskId !== answered.id) {
+    const followsAnswer = Array.isArray(args.dependencies) && args.dependencies.includes(answered?.id);
+    if (answered && !didLaterStep && !followsAnswer) {
       const answer = yield* channelSync(() => this.#earlierAnswer(answered));
       const name = this.memberName(recipientAgentId);
       return refuse(
-        `${name} already answered this request in its own task:\n${answer}\n\nWhen this answer has what you need, use it and do not ask ${name} for it again. When ${name} must still do a later step that this answer leaves open, call ${tool} again with only that step and afterTaskId "${answered.id}".`,
+        `${name} already answered this request in its own task:\n${answer}\n\nWhen this answer has what you need, use it and do not ask ${name} for it again. When ${name} must still do a later step that this answer leaves open, call ${tool} again with only that step and dependencies ["${answered.id}"].`,
         "The recipient already answered this request.",
       );
     }
