@@ -116,6 +116,16 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
+    const [, reply, words = ""] = /(SAY|REFUSE):([\s\S]+)/u.exec(text) ?? [];
+    if (reply === "REFUSE") {
+      peer.fail(request, { code: -32603, message: "Internal error", data: { message: words } });
+      return;
+    }
+    if (reply === "SAY") {
+      peer.say(sessionId, `\n\n${words}\n`);
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
     logEntry({ method: "session/prompt", text });
     if (text.includes("DISPATCH"))
       peer.update(sessionId, {
