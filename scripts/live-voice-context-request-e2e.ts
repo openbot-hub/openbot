@@ -77,6 +77,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   readonly stopAllowed = Deferred.makeUnsafe<void>();
   threadConfig: ReturnType<typeof getRecord> | null = null;
   threadModel: string | null = null;
+  voiceStart: ReturnType<typeof getRecord> | null = null;
   codexConfig: CodexVoiceConfig = {};
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
@@ -102,6 +103,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
         return decode({ thread: { id: THREAD } });
       }
       if (method === "thread/realtime/start") {
+        this.voiceStart = isRecord(params) ? params : null;
         this.managed = isRecord(params) && params.clientManagedHandoffs === true;
         this.emit("notification", { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } });
       }
@@ -177,6 +179,7 @@ const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
 const prepared: string[] = [];
 const routes: { provider: unknown; model: string | null }[] = [];
+let voiceModel: { model: unknown; voice: unknown } | null = null;
 const refusals: { signedOut: boolean; text: string | null }[] = [];
 const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
@@ -899,6 +902,11 @@ try {
   assert.deepEqual([keyedGatewayRoute.provider, keyedGatewayRoute.model], [null, agent.model]);
   routes.push(defaultRoute, gatewayRoute, realtimeGatewayRoute, keyedGatewayRoute);
 
+  assert.equal(server.voiceStart && "model" in server.voiceStart, false);
+  await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", model: "gpt-live-1.2" }, "maple", owner));
+  voiceModel = { model: server.voiceStart?.model, voice: server.voiceStart?.voice };
+  assert.deepEqual(voiceModel, { model: "gpt-live-1.2", voice: "maple" });
+
   const signedInText = await refusedText();
   assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
   signedOut = true;
@@ -922,6 +930,7 @@ const report = {
   summaries: summaries.length,
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),
+  voiceModel,
   refusals,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
