@@ -179,10 +179,13 @@ account to its commands.
    `gh pr create`, because this push sets no upstream branch.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Before a merge that the user asked for, do these checks on the head SHA:
+5. Before a merge that the user asked for, do these checks on the head SHA. To
+   turn on auto-merge is to merge, so do them before that too. After a later
+   push, do them again: when one fails, run
+   `GH_CONFIG_DIR=<folder> gh pr merge <pr> --disable-auto`.
    - `Check` and `NorbiAI review` are success, and no `blocker` finding or review
-     conversation is open. If not, do not merge. GitHub does not require the
-     NorbiAI review, so it does not stop the merge.
+     conversation is open. If not, do not merge directly. Auto-merge can be on
+     before that: GitHub requires both checks and waits for them.
    - The changes touch no protected area of Step 4, or a person approved this
      head SHA. If not, do not merge.
    - The pull request has an approval from `<account>`. If not, do Step 4. A

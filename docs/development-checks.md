@@ -273,7 +273,9 @@ renderer preview and web client and imports `apps/site-router/src`, so `api` rea
 
 `All required checks pass` needs every other check job and fails when one of them failed or was
 cancelled; a skipped lane counts as a pass. Add a new lane to its `needs` list. Branch protection on
-`main` requires `Check` and this job. A skipped required check counts as passed, so `Check`
+`main` requires `Check` and this job. The ruleset of `main` also requires `Main history` and the
+`NorbiAI review` commit status, so a pull request with no completed review cannot merge.
+A skipped required check counts as passed, so `Check`
 runs when `detect` did not succeed, and skips only when `detect` found no code change and no Markdown
 change. A Markdown-only change runs only its link check. The list of
 changed paths uses `git diff --no-renames`: a moved file then lists its old path as well, so a move
