@@ -69,7 +69,8 @@ export const messages = {
   "account.login.signInTitle": "ลงชื่อเข้าใช้ OpenBot",
   "account.login.connectingDescription": "กำลังเริ่มบริการบัญชี โดยปกติใช้เวลาไม่นาน",
   "account.login.unavailableDescription": "OpenBot เข้าถึงบริการบัญชีไม่ได้ในขณะนี้",
-  "account.login.signInDescription": "ใช้อีเมลเพื่อลงชื่อเข้าใช้หรือสร้างบัญชี",
+  "account.login.signInDescription": "ใช้อีเมลเพื่อลงชื่อเข้าใช้หรือสร้างบัญชี เราจะส่งรหัสแบบใช้ครั้งเดียวให้คุณ",
+  "account.login.emailStepDescription": "ใช้อีเมลเพื่อลงชื่อเข้าใช้หรือสร้างบัญชี",
   "account.login.keyringChangedDescription":
     "พวงกุญแจของระบบทำข้อมูลการลงชื่อเข้าใช้ครั้งล่าสุดหาย ตอนนี้ OpenBot เก็บข้อมูลการลงชื่อเข้าใช้ไว้ในไฟล์ของตัวเองบนคอมพิวเตอร์นี้ ลงชื่อเข้าใช้อีกครั้ง",
   "account.login.codeAccepted": "ยอมรับรหัสของคุณแล้ว",

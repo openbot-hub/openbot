@@ -72,7 +72,9 @@ export const messages = {
   "account.login.signInTitle": "OpenBot'ta oturum açın",
   "account.login.connectingDescription": "Hesap hizmeti başlatılıyor. Bu genellikle kısa sürer.",
   "account.login.unavailableDescription": "Şu anda OpenBot hesap hizmetine bağlanamıyor.",
-  "account.login.signInDescription": "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın.",
+  "account.login.signInDescription":
+    "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın. Size tek kullanımlık bir kod göndereceğiz.",
+  "account.login.emailStepDescription": "Oturum açmak veya hesap oluşturmak için e-postanızı kullanın.",
   "account.login.keyringChangedDescription":
     "Sistem anahtarlığı son oturumunuzu kaybetti. OpenBot artık oturumları bu bilgisayardaki kendi dosyasında saklıyor. Bir kez daha oturum açın.",
   "account.login.codeAccepted": "Kod kabul edildi.",

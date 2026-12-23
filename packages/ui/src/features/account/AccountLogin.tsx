@@ -217,8 +217,7 @@ export function AccountLogin(props: AccountLoginProps) {
     return issue && NEW_CODE_ISSUES.has(issue.code) ? sourceText(issue.message) : null;
   };
   const emailFormShown = () => !connecting() && !unavailable() && !companySignIn() && !challenge() && !verified();
-  const languageButtonShown = () =>
-    ["signed_out", "error"].includes(transition.formState().status) && pendingAction() === null;
+  const languageButtonShown = () => ["signed_out", "error"].includes(props.state.status) && pendingAction() === null;
   const otpStatus = (): OtpInputStatus => {
     if (verified()) return "success";
     if (codeBusy()) return "verifying";

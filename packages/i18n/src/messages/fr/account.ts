@@ -69,7 +69,9 @@ export const messages = {
   "account.login.signInTitle": "Se connecter à OpenBot",
   "account.login.connectingDescription": "Démarrage du service de compte. Cela prend en général un instant.",
   "account.login.unavailableDescription": "OpenBot ne peut pas joindre le service de compte pour le moment.",
-  "account.login.signInDescription": "Utilisez votre e-mail pour vous connecter ou créer un compte.",
+  "account.login.signInDescription":
+    "Utilisez votre e-mail pour vous connecter ou créer un compte. Nous vous enverrons un code à usage unique.",
+  "account.login.emailStepDescription": "Utilisez votre e-mail pour vous connecter ou créer un compte.",
   "account.login.keyringChangedDescription":
     "Le trousseau du système a perdu votre dernière connexion. OpenBot conserve désormais les connexions dans son propre fichier sur cet ordinateur. Connectez-vous encore une fois.",
   "account.login.codeAccepted": "Votre code a été accepté.",

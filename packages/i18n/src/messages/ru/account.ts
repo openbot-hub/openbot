@@ -74,7 +74,9 @@ export const messages = {
   "account.login.signInTitle": "Войдите в OpenBot",
   "account.login.connectingDescription": "Запускаем сервис аккаунтов. Обычно это занимает несколько секунд.",
   "account.login.unavailableDescription": "Сейчас OpenBot не может связаться с сервисом аккаунтов.",
-  "account.login.signInDescription": "Войдите или создайте аккаунт по электронной почте.",
+  "account.login.signInDescription":
+    "Войдите или создайте аккаунт по электронной почте. Мы отправим вам одноразовый код.",
+  "account.login.emailStepDescription": "Войдите или создайте аккаунт по электронной почте.",
   "account.login.keyringChangedDescription":
     "Связка ключей системы потеряла ваш последний вход. Теперь OpenBot хранит входы в собственном файле на этом компьютере. Войдите ещё раз.",
   "account.login.codeAccepted": "Мы приняли ваш код.",

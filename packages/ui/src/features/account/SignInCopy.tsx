@@ -30,7 +30,7 @@ export function SignInCopy(props: { state: CentralAuthState }) {
     if (state.status === "error" && signInView(state) === "unavailable") return sourceText(state.issue.message);
     if (state.status === "signed_out" && state.reason === "keyring_changed")
       return t("account.login.keyringChangedDescription");
-    return t("account.login.signInDescription");
+    return t("account.login.emailStepDescription");
   };
   const sentTo = () => {
     const state = props.state;

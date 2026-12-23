@@ -72,7 +72,9 @@ export const messages = {
   "account.login.signInTitle": "Bei OpenBot anmelden",
   "account.login.connectingDescription": "Der Kontodienst wird gestartet. Dies dauert normalerweise einen Moment.",
   "account.login.unavailableDescription": "OpenBot kann den Kontodienst gerade nicht erreichen.",
-  "account.login.signInDescription": "Melde dich mit deiner E-Mail an oder erstelle ein Konto.",
+  "account.login.signInDescription":
+    "Melde dich mit deiner E-Mail an oder erstelle ein Konto. Wir senden dir einen Einmalcode.",
+  "account.login.emailStepDescription": "Melde dich mit deiner E-Mail an oder erstelle ein Konto.",
   "account.login.keyringChangedDescription":
     "Der Schlüsselbund des Systems hat deine letzte Anmeldung verloren. OpenBot speichert Anmeldungen jetzt in einer eigenen Datei auf diesem Computer. Melde dich noch einmal an.",
   "account.login.codeAccepted": "Dein Code wurde akzeptiert.",

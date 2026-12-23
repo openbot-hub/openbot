@@ -69,7 +69,9 @@ export const messages = {
   "account.login.signInTitle": "Inloggen bij OpenBot",
   "account.login.connectingDescription": "De accountdienst wordt gestart. Dit duurt meestal even.",
   "account.login.unavailableDescription": "OpenBot kan de accountdienst nu niet bereiken.",
-  "account.login.signInDescription": "Gebruik je e-mailadres om in te loggen of een account te maken.",
+  "account.login.signInDescription":
+    "Gebruik je e-mailadres om in te loggen of een account te maken. We sturen je een eenmalige code.",
+  "account.login.emailStepDescription": "Gebruik je e-mailadres om in te loggen of een account te maken.",
   "account.login.keyringChangedDescription":
     "De sleutelhanger van het systeem is je laatste aanmelding kwijt. OpenBot bewaart aanmeldingen nu in een eigen bestand op deze computer. Log nog één keer in.",
   "account.login.codeAccepted": "Je code is geaccepteerd.",

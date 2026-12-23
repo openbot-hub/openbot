@@ -69,7 +69,9 @@ export const messages = {
   "account.login.signInTitle": "OpenBot にサインイン",
   "account.login.connectingDescription": "アカウントサービスを起動しています。通常はすぐに完了します。",
   "account.login.unavailableDescription": "OpenBot は現在アカウントサービスに接続できません。",
-  "account.login.signInDescription": "メールアドレスでサインイン、またはアカウントを作成できます。",
+  "account.login.signInDescription":
+    "メールアドレスでサインイン、またはアカウントを作成できます。ワンタイムコードをお送りします。",
+  "account.login.emailStepDescription": "メールアドレスでサインイン、またはアカウントを作成できます。",
   "account.login.keyringChangedDescription":
     "システムのキーリングが前回のサインインを失いました。OpenBot は今後、このコンピューター上の専用ファイルにサインインを保存します。もう一度サインインしてください。",
   "account.login.codeAccepted": "コードが承認されました。",

@@ -69,7 +69,9 @@ export const messages = {
   "account.login.signInTitle": "Masuk ke OpenBot",
   "account.login.connectingDescription": "Memulai layanan akun. Biasanya hanya perlu waktu sebentar.",
   "account.login.unavailableDescription": "Saat ini OpenBot tidak dapat menghubungi layanan akun.",
-  "account.login.signInDescription": "Gunakan email Anda untuk masuk atau membuat akun.",
+  "account.login.signInDescription":
+    "Gunakan email Anda untuk masuk atau membuat akun. Kami akan mengirimkan kode sekali pakai.",
+  "account.login.emailStepDescription": "Gunakan email Anda untuk masuk atau membuat akun.",
   "account.login.keyringChangedDescription":
     "Penyimpanan kunci sistem kehilangan data masuk terakhir Anda. Kini OpenBot menyimpan data masuk dalam file sendiri di komputer ini. Masuk sekali lagi.",
   "account.login.codeAccepted": "Kode Anda diterima.",

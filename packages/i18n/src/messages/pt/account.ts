@@ -72,7 +72,9 @@ export const messages = {
   "account.login.signInTitle": "Faça login no OpenBot",
   "account.login.connectingDescription": "Iniciando o serviço de conta. Isso costuma levar um instante.",
   "account.login.unavailableDescription": "O OpenBot não consegue acessar o serviço de conta no momento.",
-  "account.login.signInDescription": "Use seu e-mail para entrar ou criar uma conta.",
+  "account.login.signInDescription":
+    "Use seu e-mail para entrar ou criar uma conta. Enviaremos um código de uso único.",
+  "account.login.emailStepDescription": "Use seu e-mail para entrar ou criar uma conta.",
   "account.login.keyringChangedDescription":
     "O chaveiro do sistema perdeu seu último login. Agora o OpenBot guarda os logins em um arquivo próprio neste computador. Entre mais uma vez.",
   "account.login.codeAccepted": "O código foi aceito.",
