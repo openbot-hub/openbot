@@ -3124,13 +3124,17 @@ export class TurnLifecycle {
       case "openbot/context-compaction": {
         if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
         const status = getString(params, "status");
-        if (status !== "running" && status !== "completed" && status !== "failed") return;
+        if (status !== "running" && status !== "completed" && status !== "failed" && status !== "stopped") return;
         if (status === "completed")
           for (const turn of this.#runningTurns.values())
             if (turn.threadId === threadId && turn.client === source) turn.compacted = true;
         if (this.#compaction.requested(threadId)) {
           if (source.contextCompaction === "events" && status === "completed") this.#compaction.markCompacted(threadId);
           if (source.compactsOnDemand === true || source.contextCompaction === "events") return;
+        }
+        if (status === "stopped") {
+          this.#compaction.clearRunningCompaction(threadId);
+          return;
         }
         this.#compaction.observeCompaction(threadId, status, "none");
         if (status === "completed" && getString(params, "compactionId"))
