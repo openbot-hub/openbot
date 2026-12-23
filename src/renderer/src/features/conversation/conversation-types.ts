@@ -387,6 +387,13 @@ export interface ConversationThreads {
   onOpenRoutineRun: (routineId: string, messageId: string) => Promise<boolean>;
   focusMessage: { taskId: string; messageId: string; nonce: number } | null;
   onOpenMessage: (taskId: string | null, messageId: string) => Promise<boolean>;
+  takeoverTasks?: readonly TaskTakeover[] | undefined;
+}
+
+interface TaskTakeover {
+  id: string;
+  title: string;
+  onOpen: () => void;
 }
 
 interface ThreadQueueActions {

@@ -58,6 +58,8 @@ export const messages = {
   "prompt.browser.pendingBody": "開啟頁面，完成登入、驗證或授權，然後讓 {name} 繼續。",
   "prompt.browser.openPage": "開啟{title}",
   "prompt.browser.openFailed": "無法在主視窗中開啟頁面，請重試。",
+  "prompt.browser.inTask.title": "「{task}」需要你在瀏覽器中操作",
+  "prompt.browser.inTask.open": "開啟任務",
   "prompt.browser.done": "我做完了",
   "prompt.browser.pageFallback": "網頁",
   "prompt.browser.hostFallback": "該瀏覽器",

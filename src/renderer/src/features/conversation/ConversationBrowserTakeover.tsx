@@ -1,6 +1,6 @@
-import { BrowserTakeoverCard } from "@openbot/ui/features/conversation/ConversationPrompts";
+import { BrowserTakeoverCard, BrowserTakeoverInTaskCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { useText } from "@openbot/ui/text";
-import { Loading, Show } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { browserSecretVault } from "./browser-secret-vault";
@@ -48,8 +48,12 @@ export function ConversationBrowserTakeover() {
     );
   const agentName = () =>
     (channel ? channel.interactionAgentName() : props.agent?.name) ?? t("chat.message.agentFallback");
+  const taskTakeovers = () => (props.browserTakeover ? [] : (props.threads?.takeoverTasks ?? []));
   return (
     <>
+      <For each={taskTakeovers()} keyed={(task) => task.id}>
+        {(task) => <BrowserTakeoverInTaskCard task={task().title} onOpen={() => task().onOpen()} />}
+      </For>
       <Show when={props.browserTakeover}>
         <Loading>
           <BrowserTakeoverCard

@@ -339,6 +339,7 @@ import {
 import {
   apiKeyFormSpec,
   BROWSER_TAKEOVER_BLOCKS_TOOLS,
+  browserTakeoverBlocksInTask,
   browserUserControlResult,
   healthFormSpec,
   locationFormSpec,
@@ -1299,10 +1300,11 @@ export class OpenBotToolRouter {
               return;
             }
             const callTabId = isRecord(callArgs) && isString(callArgs.tabId) ? callArgs.tabId : undefined;
-            if (this.#attention.browserTakeoverBlocks(agentId, params.threadId, callTabId)) {
+            const blocker = this.#attention.browserTakeoverBlocker(agentId, params.threadId, callTabId);
+            if (blocker) {
               client.respond(toolRequest.id, {
                 success: false,
-                contentItems: [{ type: "inputText", text: BROWSER_TAKEOVER_BLOCKS_TOOLS }],
+                contentItems: [{ type: "inputText", text: this.#takeoverBlockText(agentId, params.threadId, blocker) }],
               });
               return;
             }
@@ -4521,6 +4523,16 @@ export class OpenBotToolRouter {
         { type: "inputText", text: JSON.stringify({ browserTools: browserToolsPrimer() }) },
       ],
     };
+  }
+
+  #takeoverBlockText(agentId: string, threadId: string, blocker: { threadId: string }): string {
+    if (blocker.threadId === threadId) return BROWSER_TAKEOVER_BLOCKS_TOOLS;
+    const taskId = this.#tasks.taskForThread(blocker.threadId);
+    return taskId !== null && this.#tasks.has(agentId, taskId)
+      ? browserTakeoverBlocksInTask(
+          this.#hooks.redactMcpForAgent(redactText(this.#tasks.require(agentId, taskId).title)),
+        )
+      : BROWSER_TAKEOVER_BLOCKS_TOOLS;
   }
 
   #channelBrowserRefusal(threadId: string, agentId: string): DynamicToolResult | null {

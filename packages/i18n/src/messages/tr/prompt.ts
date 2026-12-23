@@ -59,6 +59,8 @@ export const messages = {
     "Oturum açma, doğrulama veya onay adımını bitirmek için sayfayı açın. Sonra {name} devam etsin.",
   "prompt.browser.openPage": "{title} aç",
   "prompt.browser.openFailed": "Sayfa ana pencerede açılamadı. Yeniden deneyin.",
+  "prompt.browser.inTask.title": "“{task}” tarayıcıda seni bekliyor",
+  "prompt.browser.inTask.open": "Görevi aç",
   "prompt.browser.done": "Bitirdim",
   "prompt.browser.pageFallback": "Tarayıcıdaki sayfa",
   "prompt.browser.hostFallback": "tarayıcı",

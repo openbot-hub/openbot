@@ -1651,9 +1651,18 @@ export class AttentionRegistry {
   }
 
   browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
-    return [...this.#takeovers.values()].some(
-      ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
-    );
+    return this.browserTakeoverBlocker(agentId, threadId, tabId) !== undefined;
+  }
+
+  browserTakeoverBlocker(
+    agentId: string,
+    threadId: string,
+    tabId: string | undefined,
+  ): BrowserTakeoverRequest | undefined {
+    const blocking = [...this.#takeovers.values()]
+      .map(({ request }) => request)
+      .filter((request) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId));
+    return blocking.find((request) => request.threadId === threadId) ?? blocking[0];
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(

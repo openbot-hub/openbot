@@ -1239,6 +1239,10 @@ export function browserTakeoverResult(
 export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
   "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
+export function browserTakeoverBlocksInTask(task: string): string {
+  return `Browser tools are unavailable during user takeover. The browser card waits for the user in your task “${task}”, not in this chat. Tell the user in one short sentence to open that task and finish the step on the browser card there, or select “Cancel” to stop it. Do not call browser tools again until the user answers the card.`;
+}
+
 export function browserTakeoverWaitingResult(tool: string, tabId: string): DynamicToolResult {
   const value = {
     status: "waiting",
