@@ -1432,13 +1432,7 @@ export class MailboxStore {
 
   turnEnded(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
-    return (
-      delivery !== undefined &&
-      delivery.turnId !== null &&
-      delivery.status !== "queued" &&
-      delivery.status !== "starting" &&
-      delivery.status !== "running"
-    );
+    return delivery !== undefined && delivery.turnId !== null && !isActiveDelivery(delivery);
   }
 
   sentWaitReminders(agentId: string): ReadonlySet<string> {
