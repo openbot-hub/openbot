@@ -91,7 +91,7 @@ export class TeammateQuestionRelay {
     const answer = this.#hooks.redact(Object.values(answers).flat().join(", ")).replace(/\s+/gu, " ").trim();
     if (!answer) return;
     for (const wake of this.#wakes.values()) {
-      if (wake.requestId !== requestId || this.#stillQueued(wake.deliveryIds)) continue;
+      if (wake.requestId !== requestId || this.#waitsForFirstTurn(wake.deliveryIds)) continue;
       const key = teammatePairKey(wake.askerAgentId, wake.requesterAgentId);
       const earlier = this.#personAnswers.get(key);
       this.#personAnswers.set(key, {
@@ -114,32 +114,32 @@ export class TeammateQuestionRelay {
     for (const [messageId, wake] of this.#wakes) {
       if (wake.requestId !== requestId) continue;
       this.#wakes.delete(messageId);
-      this.#cancelQueued(wake.requesterAgentId, wake.deliveryIds);
+      this.#cancelWithoutTurn(wake.requesterAgentId, wake.deliveryIds);
     }
   }
 
   detached(requestId: RequestId): void {
     for (const [messageId, wake] of this.#wakes) {
-      if (wake.requestId !== requestId || !this.#stillQueued(wake.deliveryIds)) continue;
+      if (wake.requestId !== requestId || !this.#waitsForFirstTurn(wake.deliveryIds)) continue;
       this.#wakes.delete(messageId);
-      this.#cancelQueued(wake.requesterAgentId, wake.deliveryIds);
+      this.#cancelWithoutTurn(wake.requesterAgentId, wake.deliveryIds);
     }
   }
 
   dropIfClosed(deliveryId: string): boolean {
-    if (!this.#mailbox.isTeammateQuestion(deliveryId)) return false;
+    if (!this.#mailbox.isTeammateQuestion(deliveryId) || !this.#mailbox.waitsForFirstTurn(deliveryId)) return false;
     const context = this.#mailbox.getDelivery(deliveryId);
-    if (!context || context.planContinuation || context.resumeAfterUsageLimit?.workSteps) return false;
+    if (!context) return false;
     const { messageId, recipientAgentId } = context.delivery;
     const wake = this.#wakes.get(messageId);
     if (wake ? this.#attention.teammateQuestion(wake.requestId) : this.#mayBeUnregistered(recipientAgentId))
       return false;
     this.#wakes.delete(messageId);
-    return this.#cancelQueued(recipientAgentId, [deliveryId]);
+    return this.#cancelWithoutTurn(recipientAgentId, [deliveryId]);
   }
 
   cancelFromEarlierRun(): void {
-    for (const { agentId, deliveryId } of this.#mailbox.queuedTeammateQuestions())
+    for (const { agentId, deliveryId } of this.#mailbox.teammateQuestionsWithoutTurn())
       this.#mailbox.cancelNow(agentId, deliveryId);
   }
 
@@ -234,7 +234,7 @@ export class TeammateQuestionRelay {
     }
     if (!this.#attention.teammateQuestion(requestId)) {
       this.#wakes.delete(receipt.messageId);
-      this.#cancelQueued(requesterAgentId, deliveryIds);
+      this.#cancelWithoutTurn(requesterAgentId, deliveryIds);
       return;
     }
     for (const deliveryId of deliveryIds) yield* this.#hooks.steerAgentMessage(requesterAgentId, deliveryId);
@@ -246,18 +246,14 @@ export class TeammateQuestionRelay {
     return [...this.#enqueueing].some((enqueueing) => enqueueing.requesterAgentId === requesterAgentId);
   }
 
-  #stillQueued(deliveryIds: readonly string[]): boolean {
-    return this.#queued(deliveryIds).length > 0;
+  #waitsForFirstTurn(deliveryIds: readonly string[]): boolean {
+    return deliveryIds.some((deliveryId) => this.#mailbox.waitsForFirstTurn(deliveryId));
   }
 
-  #queued(deliveryIds: readonly string[]): string[] {
-    return deliveryIds.filter((deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued");
-  }
-
-  #cancelQueued(agentId: string, deliveryIds: readonly string[]): boolean {
-    const queued = this.#queued(deliveryIds);
-    if (queued.length === 0) return false;
-    for (const deliveryId of queued) this.#mailbox.cancelNow(agentId, deliveryId);
+  #cancelWithoutTurn(agentId: string, deliveryIds: readonly string[]): boolean {
+    const unstarted = deliveryIds.filter((deliveryId) => this.#mailbox.waitsForFirstTurn(deliveryId));
+    if (unstarted.length === 0) return false;
+    for (const deliveryId of unstarted) this.#mailbox.cancelNow(agentId, deliveryId);
     this.#mailboxSync.emitQueue(agentId);
     return true;
   }

@@ -256,6 +256,10 @@ function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" && delivery.planContinuation?.queued === true;
 }
 
+function waitsForFirstTurn(delivery: StoredDelivery): boolean {
+  return delivery.status === "queued" && !delivery.planContinuation && !delivery.resumeAfterUsageLimit?.workSteps;
+}
+
 export interface ReportBriefs {
   turnOfReport(messageId: string): string | null;
   stoppedTurns: readonly string[];
@@ -3384,9 +3388,14 @@ export class MailboxStore {
     return delivery !== undefined && this.#asksTeammateQuestion(delivery);
   }
 
-  queuedTeammateQuestions(): { agentId: string; deliveryId: string }[] {
+  waitsForFirstTurn(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery !== undefined && waitsForFirstTurn(delivery);
+  }
+
+  teammateQuestionsWithoutTurn(): { agentId: string; deliveryId: string }[] {
     return this.#state.deliveries
-      .filter((delivery) => delivery.status === "queued" && this.#asksTeammateQuestion(delivery))
+      .filter((delivery) => waitsForFirstTurn(delivery) && this.#asksTeammateQuestion(delivery))
       .map((delivery) => ({ agentId: delivery.recipientAgentId, deliveryId: delivery.id }));
   }
 

@@ -70,6 +70,14 @@ const finish = (threadId, turnId, text = "Done.") => {
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
+const reachLimit = (threadId, turnId) => {
+  const item = { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 };
+  const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+  write({ method: "item/started", params: { threadId, turnId, item: { ...item, status: "inProgress" } } });
+  write({ method: "item/completed", params: { threadId, turnId, item } });
+  write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+};
 const runStep = (threadId, turnId, input) => {
   const text = (input || []).map((item) => item.text || "").join("\\n");
   const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
@@ -77,7 +85,7 @@ const runStep = (threadId, turnId, input) => {
   const call = step ? read(PLAN)[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
   const run = () =>
-    call.tool
+    call.usageLimit ? reachLimit(threadId, turnId) : call.tool
       ? runTool(threadId, turnId, step, call, [...text.matchAll(/Message ID: (\\S+)/g)].at(-1)?.[1] ?? "none")
       : finish(threadId, turnId, call.text);
   if (!call.hold) return run();
@@ -265,7 +273,7 @@ interface ToolStep {
   holdSteer?: true;
   refuseStart?: true;
 }
-const plan: Record<string, { hold: true; text?: string } | ToolStep> = {};
+const plan: Record<string, { hold: true; text?: string; usageLimit?: true } | ToolStep> = {};
 const released: string[] = [];
 const savePlan = () => {
   writeFileSync(planFile, JSON.stringify(plan));
@@ -884,6 +892,56 @@ try {
     await runCauseEffect(agents.initialize());
     await idle(lead.id);
     check("A question from before the restart starts no turn", queued !== null && stepInput("r-wake") === null);
+  });
+
+  await scenario("usage limit in the woken turn", async (check) => {
+    const names = ["answer", "limit", "restart"] as const;
+    const pairs = await Promise.all(
+      names.map(async (name, index) => {
+        const [lead, worker] = [await create(`Lead${16 + index}`), await create(`Worker${16 + index}`)];
+        plan[`m-${name}-lead`] = ask(worker.id, `m-${name}-ask`);
+        plan[`m-${name}-ask`] = question(`m-${name}-wake`);
+        plan[`m-${name}-wake`] = { hold: true, usageLimit: true };
+        return { name, lead, worker };
+      }),
+    );
+    savePlan();
+    const wakes = await Promise.all(
+      pairs.map(async ({ name, lead, worker }) => {
+        await send(lead.id, `STEP:m-${name}-lead`);
+        const prompt = await promptOf(worker.id);
+        await waitFor("the woken turn", () => stepInput(`m-${name}-wake`));
+        const wake = fromAgent(lead.id, worker.id).find((delivery) => delivery.replyToMessageId === null);
+        return { name, prompt, deliveryId: wake?.id ?? "none" };
+      }),
+    );
+    for (const { name } of wakes) release(`m-${name}-wake`);
+    const keepsWork = (deliveryId: string) => {
+      const context = mailbox.getDelivery(deliveryId);
+      return context?.delivery.status === "queued" && Boolean(context.resumeAfterUsageLimit?.workSteps);
+    };
+    await waitFor("the turns to go back to the queue", () => wakes.every((wake) => keepsWork(wake.deliveryId)));
+    for (const { name } of wakes) delete plan[`m-${name}-wake`];
+    savePlan();
+    const answered = wakes.find((wake) => wake.name === "answer");
+    if (answered) await answerCard(answered.prompt, "Red");
+    await stepResult("m-answer-ask");
+    endAnswerLimits();
+    await stepResult("m-limit-ask");
+    await runCauseEffect(agents.stop());
+    agents = createService();
+    watch();
+    await runCauseEffect(agents.initialize());
+    for (const { lead } of pairs) await idle(lead.id);
+    const outcome = (name: (typeof names)[number]) => {
+      const wake = wakes.find((item) => item.name === name);
+      const status = wake && mailbox.getDelivery(wake.deliveryId)?.delivery.status;
+      return { resumed: status === "completed" && inputsWith(`STEP:m-${name}-wake`).length > 1, status };
+    };
+    const [answer, limit, restart] = names.map(outcome);
+    check("A turn with work continues after a person answers", answer?.resumed === true, answer?.status);
+    check("A turn with work continues after the answer limit", limit?.resumed === true, limit?.status);
+    check("A turn with work continues after a restart", restart?.resumed === true, restart?.status);
   });
 } catch (error) {
   report.checks.push({
