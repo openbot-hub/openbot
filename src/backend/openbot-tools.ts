@@ -22,7 +22,13 @@ import {
   HEALTH_WRITABLE_TYPES,
 } from "@openbot/contracts/health";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { API_KEY_NAME_PATTERN, CONNECTOR_IDS, VAULT_API_KEY_LIMIT, VAULT_NOTES_LIMIT } from "@openbot/contracts/ipc";
+import {
+  API_KEY_NAME_PATTERN,
+  CONNECTOR_IDS,
+  T3_CODE_SLUG,
+  VAULT_API_KEY_LIMIT,
+  VAULT_NOTES_LIMIT,
+} from "@openbot/contracts/ipc";
 import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
 import { isUiBlockId, UI_ACTION_STYLES, UI_BLOCK_LIMITS } from "@openbot/contracts/ui-blocks";
 import { z } from "zod";
@@ -381,6 +387,7 @@ export const MARKETPLACE_APP_IDS: readonly string[] = [
   ...pluginCatalog.plugins.map((plugin) => plugin.slug),
   OUTLOOK_MAIL_SLUG,
   OUTLOOK_CALENDAR_SLUG,
+  T3_CODE_SLUG,
   ...CONNECTOR_IDS,
 ];
 

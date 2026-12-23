@@ -1,5 +1,13 @@
 import { isBoundedString } from "./ipc-bounded-values";
+import type { McpServerConfig } from "./ipc-mcp-servers";
 import { isDynamicRecord } from "./runtime-values";
+
+export const T3_CODE_SLUG = "t3-code";
+export const T3_CODE_SERVER_NAME = "t3-code";
+
+export function isT3CodeRow(row: Pick<McpServerConfig, "name" | "transport">): boolean {
+  return row.name === T3_CODE_SERVER_NAME && row.transport === "http";
+}
 
 export interface T3CodeFoundFromMain {
   mcpUrl: string;

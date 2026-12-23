@@ -106,6 +106,7 @@ import {
   sameAgentModelChoice,
   settingLinkItemType,
   skillConversationEventItemType,
+  T3_CODE_SLUG,
   VAULT_CHANGE_ITEM_TYPE,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
@@ -3567,6 +3568,10 @@ export class OpenBotToolRouter {
       const channelPath = inChannel
         ? " An older OpenBot app shows no card in a channel, so always give the Marketplace path. A member who cannot manage apps asks an owner or admin of this server to do it."
         : "";
+      const computerPath =
+        appId === T3_CODE_SLUG
+          ? " The phone and older OpenBot apps do not show this card, so always give the path: in OpenBot on a computer, open Marketplace > Apps > T3 Code and click Connect."
+          : "";
       const askMainChat = () =>
         openBotToolResult({
           status: "ask_requester",
@@ -3675,7 +3680,7 @@ export class OpenBotToolRouter {
         next:
           args.app === "github"
             ? `The card is in ${cardPlace}. When you can do the task now another way, such as with gh, git, or public pages, do it, and tell the user in one sentence that connecting GitHub in Marketplace > Apps > GitHub also signs in gh and git. Otherwise end your answer: tell the user to connect GitHub there.${channelPath}`
-            : `The card is in ${cardPlace}. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.${channelPath}`,
+            : `The card is in ${cardPlace}. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.${channelPath}${computerPath}`,
       });
     }
 

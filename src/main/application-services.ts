@@ -48,11 +48,13 @@ import {
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
+  isT3CodeRow,
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type SidebarPin,
   sidebarPinKey,
+  T3_CODE_SLUG,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
@@ -2915,6 +2917,10 @@ export async function createApplicationServices({
       create: () => hostedServers.createServerClaim().pipe(toToolOperationFailed),
     },
     marketplaceAppServer: (appId) => {
+      if (appId === T3_CODE_SLUG) {
+        const config = service.listMcpServers().find(isT3CodeRow);
+        return config ? { config, setupSteps: [] } : null;
+      }
       const listed = pluginCatalog.servers().filter((server) => server.slug === appId);
       const [server] = listed;
       if (!server || listed.length !== 1) return null;

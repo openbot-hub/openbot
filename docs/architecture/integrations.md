@@ -670,6 +670,11 @@ with an OAuth sign-in. A catalog listing cannot ask for an address and then sign
 `t3-code`, and its row is the MCP server row named `t3-code`. The listing takes the address of that
 row, so the usual plugin matching, sign-in states, agent access and Disconnect work unchanged.
 
+The slug and the row check are in `packages/contracts/src/ipc-t3-code.ts`, because the host uses them
+too. `suggest_marketplace_app` accepts `t3-code` (`MARKETPLACE_APP_IDS`) and finds a connected T3 Code
+by its row, not by its address. The chat card gets the listing from `marketplacePlugins()`. The phone
+has no T3 Code page and shows no card, so the tool result also gives the Marketplace path.
+
 Connect opens a wizard (`packages/ui/src/features/marketplace/T3CodeConnect.tsx`):
 
 1. **Where it runs.** "This computer" is the computer that runs the host. The host reads

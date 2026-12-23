@@ -30,8 +30,10 @@ import {
   isOtherGithubCommit,
   isRemovableSkill,
   isSkillEnabled,
+  isT3CodeRow,
   LIBRARY_SKILL_DELETE_LIMIT,
   mcpConfigErrors,
+  T3_CODE_SLUG,
 } from "@openbot/contracts/ipc";
 import { createMarketplaceShareUrl, type MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import {
@@ -100,7 +102,7 @@ import {
   removalHeld,
   removalWaits,
 } from "./marketplace-skill-removals";
-import { isT3CodeRow, T3_CODE_SLUG, t3CodePlugin } from "./t3-code-app";
+import { t3CodePlugin } from "./t3-code-app";
 
 export type MarketplaceAgentRow = Pick<
   ClientAgentSummary,

@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { isT3CodeRow, type McpServerConfig, T3_CODE_SLUG } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
@@ -11,6 +11,7 @@ import { createEffect, createMemo } from "solid-js";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import { marketplacePlugins } from "../settings/marketplace-plugin-source";
 import { localizedPlugin } from "../settings/marketplace-plugin-text";
+import { t3CodePlugin } from "../settings/t3-code-app";
 import { useConversationViewScope } from "./conversation-scope";
 import { connectorConnectState, pluginConnectState } from "./marketplace-app-state";
 import { dismissMarketplaceSuggestion, marketplaceSuggestionDismissed } from "./marketplace-suggestion-dismissals";
@@ -29,7 +30,11 @@ export function marketplaceSuggestionKnown(appId: string): boolean {
 
 export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCardProps) {
   const { t } = useText();
-  const plugin = createMemo(() => marketplacePlugins().find((candidate) => candidate.slug === props.appId));
+  const plugin = createMemo(() =>
+    props.appId === T3_CODE_SLUG
+      ? t3CodePlugin(props.mcpServers?.find(isT3CodeRow)?.url)
+      : marketplacePlugins().find((candidate) => candidate.slug === props.appId),
+  );
   const connector = () => {
     const id = props.appId;
     return isConnectorId(id) ? (props.connectors?.get(id) ?? { id, access: "hidden" as const }) : undefined;

@@ -1,19 +1,13 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { T3_CODE_SERVER_NAME, T3_CODE_SLUG } from "@openbot/contracts/ipc";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 
-export const T3_CODE_SLUG = "t3-code";
 const T3_CODE_APP_ID = "app-t3-code-mcp";
-const T3_CODE_SERVER_NAME = "t3-code";
 export const T3_CODE_NAME = "T3 Code";
 const T3_CODE_DEFAULT_URL = "http://127.0.0.1:3773/mcp";
 
 export const T3_CODE_ICON = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="18" fill="#111"/><text x="40" y="44" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace,monospace" font-weight="700" font-size="30" fill="#fff">T3</text></svg>',
 )}`;
-
-export function isT3CodeRow(row: Pick<McpServerConfig, "name" | "transport">): boolean {
-  return row.name === T3_CODE_SERVER_NAME && row.transport === "http";
-}
 
 export function t3CodePlugin(url: string | undefined): MarketplacePluginDetail {
   return {
