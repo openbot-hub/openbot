@@ -37,6 +37,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Wykorzystano cały limit planu {provider}. Agenci używają Twoich kredytów do odnowienia: {reset}.",
   "composer.usageLimit.creditsTitle": "Używane są kredyty",
+  "composer.usageLimit.groupResets": "Wykorzystano cały limit {provider} dla {group}. Odnowienie: {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Wykorzystano cały limit {provider} dla {group}. Wybierz inny model, aby kontynuować.",
   "composer.usageLimit.resets": "Wykorzystano cały limit {provider}. Odnowienie: {reset}.",
   "composer.usageLimit.selectModel": "Wykorzystano cały limit {provider}. Wybierz inny model, aby kontynuować.",
   "composer.usageLimit.title": "Osiągnięto limit użycia",
@@ -140,6 +143,7 @@ export const messages = {
   "composer.error.editEnded": "Edycja w kolejce zakończyła się.",
   "composer.error.keepAttachments": "Nie udało się zachować tych załączników w edycji.",
   "composer.error.attachmentLimit": "Maksymalna liczba plików: {limit}.",
+  "composer.error.folderNotAttached": "Nie można załączać folderów: {name}. Załącz pliki z folderu.",
   "composer.error.queuedUnavailable": "Ta wiadomość z kolejki nie jest już dostępna.",
   "composer.error.holdQueued": "Nie udało się wstrzymać wiadomości z kolejki do edycji.",
   "composer.error.cancelEdit": "Nie udało się anulować edycji w kolejce. Spróbuj ponownie.",

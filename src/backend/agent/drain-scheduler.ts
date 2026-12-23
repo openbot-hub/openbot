@@ -1321,6 +1321,8 @@ export class DrainScheduler {
                 item.delivery.sender.kind === "routine" ? this.#routines.workflowRunSource(item.delivery.id) : null,
               workflowStepFeedsWork:
                 item.delivery.sender.kind === "routine" && this.#routines.workflowStepFeedsWork(item.delivery.id),
+              feedsNextAgent:
+                item.delivery.sender.kind === "routine" && this.#routines.feedsNextAgent(item.delivery.id),
               wokenWaits: item.delivery.sender.kind === "routine" ? this.#routines.wokenWaits(item.delivery.id) : [],
               continuesWait: item.delivery.sender.kind === "routine" && this.#routines.continuesWait(item.delivery.id),
               routineTimezone:
@@ -1487,13 +1489,15 @@ export class DrainScheduler {
             if (!grant || !current || !permitsMcpTasks(grant, current) || !permitsMcpTasks(grant, agent))
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
+          const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
           const params = {
             threadId: providerThreadId,
             model: agent.model,
             effort: agent.reasoningEffort,
             sessionSettings: sessionSettingsOverrides(this.#store.get(agent.id) ?? agent),
             clientUserMessageId: delivery.id,
-            ...((context.resumeAfterUsageLimit || planNote !== undefined) && client.provider !== "codex"
+            ...((context.resumeAfterUsageLimit || resendsPersonMessage || planNote !== undefined) &&
+            client.provider !== "codex"
               ? { clientTurnId: randomUUID() }
               : {}),
             answerOptional:

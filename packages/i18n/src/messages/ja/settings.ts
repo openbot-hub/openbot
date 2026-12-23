@@ -158,6 +158,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "{name} を開けませんでした",
   "settings.externalLinks.fallback.description": "リンクは既定のブラウザーで開きました。",
+  "settings.linkSource.title": "OpenBot からのアクセスであることをサイトに伝える",
+  "settings.linkSource.description": "チャットから開くウェブリンクに utm_source=openbot を追加します。",
   "settings.sendShortcut.title": "送信ショートカット",
   "settings.sendShortcut.description": "このデバイスとこのブラウザーでメッセージを送信するキーを選びます。",
   "settings.chatOrder.description":

@@ -263,6 +263,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Не удалось создать видео.",
   "error.backend.videoGenerationNoVideo": "Создание видео не вернуло видео.",
   "error.backend.videoGenerationInterrupted": "Создание видео прервано.",
+  "error.backend.imageGenerationNoReason": "Провайдер не создал изображение и не указал причину. Попробуйте ещё раз.",
+  "error.backend.imageGenerationNoImage": "Генерация изображения не вернула изображение.",
+  "error.backend.imageGenerationInterrupted": "Генерация изображения была прервана.",
   "error.backend.grokVideoNoQuota": "Ваш аккаунт Grok не может создавать видео. Создайте видео за кредиты.",
   "error.backend.attachmentNotRegularFile": "Прикрепить можно лишь обычные файлы: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot не удалось скопировать {name}.",
@@ -333,6 +336,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "В этом чате 50 закреплённых сообщений. Открепите одно, прежде чем закрепить другое.",
   "error.backend.routineFlowHandoffFailed": "Регулярной задаче не удалось передать работу этому агенту.",
+  "error.backend.routineFlowNoReport": "Предыдущий агент завершил работу без отчёта, поэтому этот агент её не начал.",
+  "error.backend.routineFlowEarlierAgentEnded": "Предыдущий агент не закончил работу, поэтому этот агент её не начал.",
   "error.backend.mcpServerLimit": "OpenBot хранит не больше MCP-серверов: {limit}.",
   "error.backend.mcpServerNameTaken": "MCP-сервер с именем {name} уже существует.",
   "error.backend.mcpServerInvalid": "OpenBot не может сохранить эту конфигурацию сервера MCP.",

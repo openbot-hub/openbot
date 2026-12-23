@@ -404,6 +404,7 @@ if (
 )
   process.exit(0);
 const startedOnXWayland = takeXWaylandRestartMarker(process.env, process.argv);
+const movedForSoftwareRendering = startedOnXWayland === "software-rendering";
 if (
   app.isPackaged &&
   !(serverMode || hostedServer || localServerChildEnvironment) &&
@@ -411,7 +412,7 @@ if (
     (await Effect.runPromise(
       restartOnXWaylandForSoftwareRendering(
         process.env,
-        !readLinuxGpuMode(app.getPath("userData"), false).hardwareAcceleration,
+        !readLinuxGpuMode(app.getPath("userData"), false, movedForSoftwareRendering).hardwareAcceleration,
       ),
     )) ||
     (await Effect.runPromise(restartOnXWaylandWithoutMonitor(process.env))))
@@ -478,15 +479,20 @@ if (hasSingleInstanceLock) {
     logger.warn("The Wayland session had no monitor, so OpenBot uses XWayland until the next start.");
   if (startedOnXWayland === "above-apps")
     logger.info("The agent dock or the Dynamic Island shows above other apps, so OpenBot uses XWayland.");
-  if (startedOnXWayland === "software-rendering")
-    logger.info("Software rendering is on, so OpenBot uses XWayland: on Wayland its window can stay empty.");
 }
 watchGpuInfo();
-configureLinuxGpu({
+const linuxGpuMode = configureLinuxGpu({
   userDataPath: app.getPath("userData"),
   ownsInstance: hasSingleInstanceLock,
   server: hostedServer !== null || serverMode !== null,
+  movedForSoftwareRendering,
 });
+if (hasSingleInstanceLock && movedForSoftwareRendering)
+  logger.info(
+    linuxGpuMode.hardwareAcceleration
+      ? "The GPU failed on Wayland, so OpenBot uses XWayland with the GPU."
+      : "Software rendering is on, so OpenBot uses XWayland: on Wayland its window can stay empty.",
+  );
 const windowsGpu = configureWindowsGpu({
   ownsInstance: hasSingleInstanceLock,
   userDataPath: app.getPath("userData"),
@@ -1332,7 +1338,7 @@ function registerIpcHandlers({
       messageLinks: new MessageLinkRelay({
         remoteServers,
         relay: signInRelayClient,
-        openUrl: (url) => openMessageLink(url, openLink),
+        openUrl: (url, showSource) => openMessageLink(url, showSource, openLink),
       }),
       openExternal: openLink,
       modelVisibility,

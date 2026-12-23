@@ -259,6 +259,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Video oluşturulamadı.",
   "error.backend.videoGenerationNoVideo": "Video oluşturma bir video döndürmedi.",
   "error.backend.videoGenerationInterrupted": "Video oluşturma kesintiye uğradı.",
+  "error.backend.imageGenerationNoReason": "Sağlayıcı görseli oluşturmadı ve nedenini belirtmedi. Tekrar deneyin.",
+  "error.backend.imageGenerationNoImage": "Görsel oluşturma bir görsel döndürmedi.",
+  "error.backend.imageGenerationInterrupted": "Görsel oluşturma kesintiye uğradı.",
   "error.backend.grokVideoNoQuota": "Grok hesabınız video oluşturamıyor. Bunun yerine videoyu kredilerle oluşturun.",
   "error.backend.attachmentNotRegularFile": "Sadece sıradan dosyalar eklenebilir: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot {name} öğesini kopyalayamadı.",
@@ -325,6 +328,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Bu sohbette 50 sabitlenmiş mesaj var. Başka bir mesaj sabitlemeden önce birini kaldırın.",
   "error.backend.routineFlowHandoffFailed": "Rutin işi bu ajana aktaramadı.",
+  "error.backend.routineFlowNoReport": "Önceki ajan rapor yazmadan bitirdi, bu yüzden bu ajan başlamadı.",
+  "error.backend.routineFlowEarlierAgentEnded": "Önceki ajan işini bitirmedi, bu yüzden bu ajan başlamadı.",
   "error.backend.mcpServerLimit": "OpenBot'ta en fazla {limit} MCP sunucusu kayıtlı olabilir.",
   "error.backend.mcpServerNameTaken": "{name} adlı bir MCP sunucusu zaten var.",
   "error.backend.mcpServerInvalid": "OpenBot bu MCP sunucusu yapılandırmasını kaydedemiyor.",

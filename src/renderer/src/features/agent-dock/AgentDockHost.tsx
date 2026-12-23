@@ -24,7 +24,6 @@ import {
   isAttachmentSummary,
   LOCAL_SERVER_ID,
   sameAgentModelChoice,
-  withOpenBotSource,
 } from "@openbot/contracts/ipc";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
@@ -54,6 +53,7 @@ import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Sh
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
+import { chatLinkAddress } from "../../link-source-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
@@ -958,7 +958,7 @@ function WindowAgentDock(props: { serverId: string }) {
       voice={voice}
       agents={dock.agents()}
       onSelectAgent={(agentId) => selectAgent(agentId)}
-      onOpenLink={(url) => void appPort().openUrl(withOpenBotSource(url))}
+      onOpenLink={(url) => void appPort().openUrl(chatLinkAddress(url))}
       onOpenSettings={() => openAppSettings(null, "agent-dock")}
       onHide={() => setAgentDockPreference({ shown: false })}
       results={dock.results()}
@@ -1056,7 +1056,7 @@ function ScreenAgentDock(props: { serverId: string }) {
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onAction((action) => {
       if (action.type === "open-link") {
-        void appPort().openUrl(withOpenBotSource(action.url));
+        void appPort().openUrl(chatLinkAddress(action.url));
         return;
       }
       if (action.type === "open-settings") {

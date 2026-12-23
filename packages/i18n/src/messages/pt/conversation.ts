@@ -164,6 +164,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "Apertar para falar",
   "conversation.voice.holdToTalk": "Segure para falar",
   "conversation.voice.downloading": "Preparando {progress}%",
+  "conversation.voice.liveCodexMissing.title": "A voz ao vivo do Codex não pode começar",
+  "conversation.voice.liveCodexMissing.description":
+    "O ChatGPT não foi baixado no computador que executa este agente. Esta conversa usa a voz do OpenBot.",
   "conversation.voice.spaceKey": "Espaço",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

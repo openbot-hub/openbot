@@ -72,6 +72,12 @@ export const messages = {
     "نموذج الوكيل المحدد «{model}» غير متاح: لا يُدرجه {provider}. استخدم إحدى هذه القيم التي يُدرجها {provider} لهذا النموذج: {models}.",
   "error.agent.modelProviderMismatch": "النموذج المحدد لا ينتمي إلى هذا المزوّد.",
   "error.agent.modelNotListed": "النموذج «{model}» غير متاح. النماذج المتاحة: {models}.",
+  "error.agent.modelEndpointLoading": "النموذج «{model}» غير متاح بعد. {reason} ثم حاول مرة أخرى.",
+  "error.agent.endpointLoading": "يقرأ {runner} آخر تغيير لنقطة النهاية هذه عندما تنتهي مهمته الحالية.",
+  "error.agent.endpointWaitsForAgents":
+    "لا يزال لدى {runner} عمل في الخلفية (أمر في الخلفية أو وكيل فرعي) في دردشات {agents}. يقرأ {runner} آخر تغيير لنقطة النهاية هذه عندما ينتهي ذلك العمل، خلال 30 دقيقة على الأكثر بعد أن يهدأ. إعادة تشغيل {runner} في {settings} تقرأ التغيير الآن وتوقف ذلك العمل.",
+  "error.agent.endpointWaitsForWork":
+    "لا يزال لدى {runner} عمل في الخلفية (أمر في الخلفية أو وكيل فرعي) في دردشاته. يقرأ {runner} آخر تغيير لنقطة النهاية هذه عندما ينتهي ذلك العمل، خلال 30 دقيقة على الأكثر بعد أن يهدأ. إعادة تشغيل {runner} في {settings} تقرأ التغيير الآن وتوقف ذلك العمل.",
   "error.agent.providerNotListed": "لا يتوفر أي نموذج من {provider} الآن. استدعِ list_models لعرض النماذج المتاحة.",
   "error.agent.providerNotReady": "لا يمكن تشغيل {provider} الآن: {reason} يصلح المستخدم ذلك في {settings}.",
   "error.agent.providerOff": "{provider} متوقف. يشغّله المستخدم في {settings}.",

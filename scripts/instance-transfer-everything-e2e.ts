@@ -306,7 +306,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
             ),
         }
       : {}),
-    skills: { library: () => library, installLocal: () => Effect.void },
+    skills: { library: () => library, installLocal: () => Effect.void, restoreCatalogSkill: () => Effect.void },
     sharedSkills: {
       list: () =>
         library.listWithUnreadable().pipe(
@@ -688,6 +688,14 @@ try {
     timezone: "UTC",
     schedule: { kind: "daily", time: "08:00" },
   });
+  const catalogLink = {
+    listingId: "curated-writer",
+    versionId: "writer-v3",
+    version: 3,
+    skillIds: ["writer-style"],
+    routineIds: [routine.id, "routine-not-in-file"],
+  };
+  source.agents.setMarketplaceSource(writer.id, catalogLink);
   await runCauseEffect(source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true }));
   const archivist = await create("Archivist");
   const keeper = await create("Keeper");
@@ -795,6 +803,12 @@ try {
   await runCauseEffect(
     source.agents.channels.command(
       { type: "set-parallel-limit", operationId: randomUUID(), channelId: channel.id, limit: 5 },
+      { id: "local", name: "You" },
+    ),
+  );
+  await runCauseEffect(
+    source.agents.channels.command(
+      { type: "set-assignment-limit", operationId: randomUUID(), channelId: channel.id, limit: 32 },
       { id: "local", name: "You" },
     ),
   );
@@ -1280,6 +1294,13 @@ try {
   };
   const newWriter = byName("Writer");
   const newRoutine = target.agents.listRoutines(newWriter.id).find((item) => item.name === "Morning notes");
+  pass(
+    "a catalog agent keeps its catalog link with the new routine IDs",
+    newRoutine !== undefined &&
+      JSON.stringify(newWriter.marketplaceSource) === JSON.stringify({ ...catalogLink, routineIds: [newRoutine.id] }) &&
+      byName("Editor").marketplaceSource === undefined,
+    JSON.stringify({ writer: newWriter.marketplaceSource, editor: byName("Editor").marketplaceSource }),
+  );
   const newRuns = newRoutine
     ? target.agents.listRoutineRuns({ agentId: newWriter.id, routineId: newRoutine.id }, true)
     : [];
@@ -1417,7 +1438,10 @@ try {
   );
   pass(
     "channel settings move",
-    newChannel.isolated === true && newChannel.icon?.name === "book" && newChannel.parallelLimit === 5,
+    newChannel.isolated === true &&
+      newChannel.icon?.name === "book" &&
+      newChannel.parallelLimit === 5 &&
+      newChannel.assignmentLimit === 32,
   );
   pass(
     "channel memory moves",

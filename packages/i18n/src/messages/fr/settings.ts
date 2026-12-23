@@ -161,6 +161,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Utiliser",
   "settings.externalLinks.fallback.title": "Impossible d’ouvrir {name}",
   "settings.externalLinks.fallback.description": "Le lien s’est ouvert dans le navigateur par défaut.",
+  "settings.linkSource.title": "Indiquer aux sites que vous venez d’OpenBot",
+  "settings.linkSource.description": "Ajoute utm_source=openbot aux liens web que vous ouvrez depuis une discussion.",
   "settings.sendShortcut.title": "Raccourci d’envoi",
   "settings.sendShortcut.description":
     "Choisissez les touches qui envoient un message sur cet appareil et dans ce navigateur.",

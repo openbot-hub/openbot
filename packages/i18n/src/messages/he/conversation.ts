@@ -165,6 +165,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "לחיצה כדי לדבר",
   "conversation.voice.holdToTalk": "להחזיק לחוץ כדי לדבר",
   "conversation.voice.downloading": "מתכונן {progress}%",
+  "conversation.voice.liveCodexMissing.title": "קול חי של Codex לא יכול להתחיל",
+  "conversation.voice.liveCodexMissing.description":
+    "ChatGPT לא הורד במחשב שמריץ את הסוכן הזה. השיחה הזו משתמשת בקול של OpenBot.",
   "conversation.voice.spaceKey": "מקש רווח",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

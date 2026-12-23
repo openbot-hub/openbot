@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Gunakan",
   "settings.externalLinks.fallback.title": "Gagal membuka {name}",
   "settings.externalLinks.fallback.description": "Tautan dibuka di browser bawaan.",
+  "settings.linkSource.title": "Beri tahu situs bahwa Anda datang dari OpenBot",
+  "settings.linkSource.description": "Menambahkan utm_source=openbot ke tautan web yang Anda buka dari obrolan.",
   "settings.sendShortcut.title": "Pintasan kirim",
   "settings.sendShortcut.description": "Pilih tombol untuk mengirim pesan di perangkat dan browser ini.",
   "settings.chatOrder.description":

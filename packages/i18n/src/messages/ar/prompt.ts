@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "رفض",
   "prompt.approval.cut":
     "تعرض هذه البطاقة بداية الطلب فقط، لذلك تقدّم الرفض فقط. إذا لم يظهر زر السماح قريبًا، فحدّث OpenBot على الخادم.",
+  "prompt.approval.skill.replaceTitle": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟",
+  "prompt.approval.skill.removeTitle": "هل تريد إزالة المهارة {skill}؟",
+  "prompt.approval.skill.editsLost": "ستفقد تعديلاتك في {files}.",
+  "prompt.approval.skill.keepEdits": "الاحتفاظ بتعديلاتي",
   "prompt.approval.report.bugHeadline": "وجدت خطأً؟ لنُصلحه.",
   "prompt.approval.report.ideaHeadline": "لديك فكرة؟ لنحققها.",
   "prompt.approval.report.dontSend": "ليس الآن",

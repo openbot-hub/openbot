@@ -949,6 +949,15 @@ host attaches again and sets the override again. A load of another origin clears
 remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
 server. If the host cannot set the override, the request gets Block.
 
+Electron can tell a page only `granted` or `denied`, so without help a page reads `denied` before a
+person answers. A site that checks first then turns its location button off and never asks. The tab
+preload (`src/preload/browser-page.ts`) makes `PermissionStatus.state` read `prompt` for `geolocation`
+until a location request of that page gets `PERMISSION_DENIED`. `granted`, the other permissions,
+pages with no secure context and frames that may not use the location keep the value from Electron.
+The preload has no IPC, so it does not know the answer of the host. After Block and a reload, and in
+a tab that always gets Block, the page reads `prompt` until it asks. The host then refuses at once
+and shows no question. `bun scripts/browser-fingerprint-e2e.ts` covers these states; CI does not run it.
+
 ### A press on the page takes control
 
 A click or a key press of a person on a page that an agent uses in the current turn starts user
@@ -1116,6 +1125,18 @@ tab ("openbot.run says"). It dims only the page: the tabs, the address and the c
 A click outside it does not answer it, and OK has the focus. Escape answers Cancel only when the focus
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
+
+### Files that an agent uploads
+
+`upload_files` (`src/backend/agent/browser-uploads.ts`) makes a temporary copy of the files and gives the
+copy to the page, so a later change to the file does not break the upload. The copies count toward the
+limits of the tab (250 MB), the chat (500 MB) and the host (2000 MB), and stay until the tab closes.
+
+If a file is larger than 100 MB, or the files of one call are larger than 250 MB in total, the page gets
+the original files. OpenBot makes no copy, so these uploads have no size limit, use no disk space and do
+not count toward the limits. The tool result tells the agent to keep the files and the tab until the site
+finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
+original file. `bun run test:browser --scenario=upload-quota` covers both paths.
 
 ### File windows in the live view
 

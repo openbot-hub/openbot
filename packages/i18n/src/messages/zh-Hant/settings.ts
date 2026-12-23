@@ -149,6 +149,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "無法開啟 {name}",
   "settings.externalLinks.fallback.description": "連結已在預設瀏覽器中開啟。",
+  "settings.linkSource.title": "告訴網站你來自 OpenBot",
+  "settings.linkSource.description": "在你從聊天中開啟的網頁連結中新增 utm_source=openbot。",
   "settings.sendShortcut.title": "傳送訊息的快速鍵",
   "settings.sendShortcut.description": "選擇在此裝置和瀏覽器上傳送訊息的按鍵。",
   "settings.chatOrder.description": "選擇此裝置的側欄如何排列聊天。選擇手動或最近活動會關閉未讀分組。",

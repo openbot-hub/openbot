@@ -61,6 +61,7 @@ import {
 } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-shortcut-preference";
+import { linkSourceShown } from "../../link-source-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { openEmailLink } from "../email/email-link-requests";
@@ -3064,7 +3065,10 @@ export function createConversationViewScope(props: ConversationProps) {
         return;
       }
       if (target && runtime.agent.openMessageLink) {
-        const page = await runtime.agent.openMessageLink({ agentId: target.agentId, url }, target.serverId);
+        const page = await runtime.agent.openMessageLink(
+          { agentId: target.agentId, url, showSource: linkSourceShown() },
+          target.serverId,
+        );
         if (page) setMessageLinkRelay({ url, target, page });
       } else await runtime.openUrl(url);
     } catch (error) {
@@ -3356,9 +3360,10 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = (agentId: string) =>
+  const startVoiceConversation = (agentId: string, startMuted: boolean) =>
     createVoiceConversation({
       agentId,
+      startMuted,
       serverId: props.server?.id ?? "local",
       voice: conversationRuntime(props).voice,
       agent: conversationRuntime(props).agent,

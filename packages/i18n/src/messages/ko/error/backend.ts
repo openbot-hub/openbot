@@ -252,6 +252,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "동영상을 생성하지 못했어요.",
   "error.backend.videoGenerationNoVideo": "동영상 생성 결과로 동영상이 오지 않았어요.",
   "error.backend.videoGenerationInterrupted": "동영상 생성이 중단됐어요.",
+  "error.backend.imageGenerationNoReason":
+    "제공자가 이미지를 만들지 않았고 이유도 알려 주지 않았어요. 다시 시도해 주세요.",
+  "error.backend.imageGenerationNoImage": "이미지 생성 결과로 이미지가 오지 않았어요.",
+  "error.backend.imageGenerationInterrupted": "이미지 생성이 중단됐어요.",
   "error.backend.grokVideoNoQuota": "이 Grok 계정으로는 동영상을 만들 수 없어요. 대신 크레딧으로 동영상을 생성하세요.",
   "error.backend.attachmentNotRegularFile": "일반 파일만 첨부할 수 있어요: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot이 {name}을(를) 복사할 수 없었어요.",
@@ -319,6 +323,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "이 채팅에는 고정된 메시지가 50개 있습니다. 다른 메시지를 고정하려면 먼저 하나를 해제하세요.",
   "error.backend.routineFlowHandoffFailed": "루틴이 이 에이전트에게 작업을 넘기지 못했어요.",
+  "error.backend.routineFlowNoReport": "앞의 에이전트가 보고 없이 끝나서 이 에이전트는 시작하지 않았어요.",
+  "error.backend.routineFlowEarlierAgentEnded": "앞의 에이전트가 작업을 끝내지 못해서 이 에이전트는 시작하지 않았어요.",
   "error.backend.mcpServerLimit": "OpenBot은 MCP 서버를 최대 {limit}개까지 유지해요.",
   "error.backend.mcpServerNameTaken": "{name}(이)라는 MCP 서버가 이미 있어요.",
   "error.backend.mcpServerInvalid": "OpenBot이 이 MCP 서버 설정을 저장할 수 없어요.",
