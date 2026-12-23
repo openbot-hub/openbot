@@ -297,8 +297,8 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
   let steady = 0;
   let last = performance.now();
   let request = 0;
-  let still = startsStill;
-  let stillAt = STILL_AT_MS;
+  let still = startsStill || seat.restedAt() !== undefined;
+  let stillAt = seat.restedAt() ?? STILL_AT_MS;
   let stopped = false;
 
   function aimNow(time: number): Aim {
@@ -356,6 +356,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
     last = now;
     if (wanted && (steady >= STEADY_FRAMES || now - wanted.since >= STEADY_LIMIT_MS)) startLanding(wanted.found, time);
     if (time >= RISE_MS && !landing && !wanted && pace.tooHeavy()) {
+      seat.rest(time);
       holdStill(time);
       return;
     }
@@ -430,7 +431,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
     drawing.sheets.flatMap((sheet) => sheet.marks),
   );
   theme.observe(document.documentElement, { attributes: true });
-  if (still) holdStill(STILL_AT_MS);
+  if (still) holdStill(stillAt);
   else run(performance.now());
   void loaded.then(() => {
     if (still && !stopped) paint(stillAt);

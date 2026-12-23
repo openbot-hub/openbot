@@ -6,6 +6,8 @@ const BUSY_SHARE = 0.5;
 const LATE_BEAT_MS = 22;
 const EARLY_MS = 4;
 const SAMPLES = 16;
+const FEWEST_SAMPLES = 4;
+const ROUND_LIMIT_MS = 700;
 const FIRST_RETRY_MS = 2000;
 const HEAVY_COST_MS = THIRTY_FPS_MS * 0.66;
 const HEAVY_ROUNDS = 2;
@@ -21,7 +23,7 @@ function median(values: readonly number[]): number {
 }
 
 function paceFor(cost: number, beat: number): number {
-  if (beat > LATE_BEAT_MS) return THIRTY_FPS_MS;
+  if (beat > LATE_BEAT_MS) return Math.min(beat, THIRTY_FPS_MS);
   return PACES_MS.find((pace) => cost <= Math.max(pace, beat) * BUSY_SHARE) ?? THIRTY_FPS_MS;
 }
 
@@ -36,6 +38,7 @@ export function startPace(): LayersPace {
   let lastPaint = Number.NEGATIVE_INFINITY;
   let paintStarted: number | undefined;
   let heavyRounds = 0;
+  let roundStarted = performance.now();
 
   function judge(now: number): void {
     const cost = median(costs);
@@ -43,11 +46,12 @@ export function startPace(): LayersPace {
     heavyRounds = cost > HEAVY_COST_MS ? heavyRounds + 1 : 0;
     costs = [];
     beats = [];
-    if (fit > pace) {
+    roundStarted = now;
+    if (fit > pace + EARLY_MS) {
       pace = fit;
       retryAt = now + retryWait;
       retryWait *= 2;
-    } else if (fit < pace && now >= retryAt) pace = fit;
+    } else if (fit < pace - EARLY_MS && now >= retryAt) pace = fit;
   }
 
   afterFrame.onmessage = () => {
@@ -55,7 +59,8 @@ export function startPace(): LayersPace {
     const now = performance.now();
     costs.push(now - paintStarted);
     paintStarted = undefined;
-    if (costs.length >= SAMPLES) judge(now);
+    const enough = now - roundStarted >= ROUND_LIMIT_MS ? FEWEST_SAMPLES : SAMPLES;
+    if (costs.length >= enough) judge(now);
   };
 
   return {
