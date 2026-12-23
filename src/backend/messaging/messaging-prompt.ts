@@ -1,4 +1,5 @@
 import type { MessagingPlatform } from "@openbot/contracts/ipc";
+import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import { memoryPromptLine } from "../memory-store";
 
 export interface MessagingContextMessage {
@@ -53,7 +54,8 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
 export const QUIET_ANSWER = "NO_REPLY";
 
 export function isQuietLine(text: string): boolean {
-  return text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "") === QUIET_ANSWER;
+  const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
+  return line === QUIET_ANSWER || isNoUpdateAnswer(line);
 }
 
 const CONTEXT_MESSAGES = 30;

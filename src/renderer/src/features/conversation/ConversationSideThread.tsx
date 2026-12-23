@@ -70,6 +70,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     openWaitingAgent,
     shownSubagentId,
     toggleSubagentPanel,
+    typedPromptAnswersOf,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
@@ -197,6 +198,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     agents: () => view.agents,
     onSelectAgent: (agentId) => view.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    typedAnswers: typedPromptAnswersOf,
   });
   const branch = () => {
     if (!view.threads?.onBranch) return undefined;

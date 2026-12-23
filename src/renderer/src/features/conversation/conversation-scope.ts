@@ -1563,21 +1563,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
-  const typedPromptAnswers = new Map<string, Record<string, string>>();
-  const typedPromptAnswersKey = () => {
-    const key = openPromptKey();
-    return key === null ? null : JSON.stringify([openChatKey(), key]);
-  };
-  const keepTypedPromptAnswers = (drafts: Record<string, string> | undefined) => {
-    const key = typedPromptAnswersKey();
-    if (key === null) return;
-    if (drafts) typedPromptAnswers.set(key, drafts);
-    else typedPromptAnswers.delete(key);
-  };
-  const typedPromptAnswersOfOpenPrompt = () => {
-    const key = typedPromptAnswersKey();
-    return key === null ? undefined : typedPromptAnswers.get(key);
-  };
+  const typedPromptAnswersKey = (promptKey: string) =>
+    JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
+  const typedPromptAnswersOf = (promptKey: string | null) =>
+    promptKey === null ? undefined : controller.typedPromptAnswers[typedPromptAnswersKey(promptKey)];
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
@@ -3637,8 +3626,9 @@ export function createConversationViewScope(props: ConversationProps) {
     setRequiredInteractionElement,
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
-    keepTypedPromptAnswers,
-    typedPromptAnswersOfOpenPrompt,
+    keepTypedPromptAnswers: controller.keepTypedPromptAnswers,
+    typedPromptAnswersKey,
+    typedPromptAnswersOf,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
     keepUnsavedKey,

@@ -479,6 +479,7 @@
     "test:cursor-empty-models": "bun scripts/cursor-empty-models-e2e.ts",
     "test:cursor-model-set": "bun scripts/cursor-model-set-e2e.ts",
     "test:cursor-workspace-trust": "bun scripts/cursor-workspace-trust-e2e.ts",
+    "test:discovery-folder": "bun scripts/discovery-folder-e2e.ts",
     "test:provider-launch-order": "bun scripts/provider-launch-order-e2e.ts",
     "test:provider-unused-release": "bun scripts/provider-unused-release-e2e.ts",
     "test:resource-local-server": "bun scripts/resource-local-server-e2e.ts",
