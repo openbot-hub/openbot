@@ -419,6 +419,7 @@ interface AcpTurn {
   eventRetries: number;
   textToolCallAt: number | null;
   answerMarkerTail: string;
+  answerMarkerMessageId: string | null;
   answerPaused: boolean;
   answerOptional: boolean;
   continuesWhenCut: boolean;
@@ -3558,6 +3559,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       eventRetries: 0,
       textToolCallAt: null,
       answerMarkerTail: "",
+      answerMarkerMessageId: null,
       answerPaused: false,
       answerOptional,
       continuesWhenCut: false,
@@ -3782,6 +3784,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           promptedAgain = true;
           continue;
         }
+        this.#settleAnswerMarker(thread, turn);
         this.#reportPromptUsage(thread, turn, response);
         response = providerResult(
           yield* this.#sendPrompt(thread, turn, [{ type: "text", text: BACKGROUND_WAKE_NOTE }], params),
@@ -3792,6 +3795,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         promptedAgain = true;
       }
       if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
+      this.#settleAnswerMarker(thread, turn);
       this.#reportPromptUsage(thread, turn, response);
       if (
         this.#flavor.holdsTurnWhileAsking &&
@@ -4041,10 +4045,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     for (const id of this.#threads.ids()) {
       const thread = this.#threads.get(id);
       const turn = thread?.activeTurn;
-      if (!thread || !turn || !this.#cutAnswer(thread, turn)) continue;
+      if (!thread || !turn) continue;
+      this.#settleAnswerMarker(thread, turn);
+      if (!this.#cutAnswer(thread, turn)) continue;
       turn.handedOver = true;
-      if (!this.#flavor.streamAnswerBeforePromptReturns)
-        this.#showAnswerText(thread, turn, this.#withoutAnswerMarkers(turn.text), true);
+      if (!this.#flavor.streamAnswerBeforePromptReturns) this.#showAnswerText(thread, turn, turn.text, true);
     }
   }
 
@@ -4744,6 +4749,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (active && !active.completing && STREAMED_REPLY_END_UPDATES.has(update.sessionUpdate)) {
+      this.#settleAnswerMarker(thread, active);
       active.replyStreaming = false;
       if (active.steerCut === "pending" && active.textMessageId === null) this.#closeReplyBeforeSteer(thread, active);
     }
@@ -4992,6 +4998,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       else if (id && taskTurns && !thread.shownIds.has(id)) thread.shownTail = EMPTY_SHOWN_TAIL;
       if (id) thread.shownIds.add(id);
     }
+    if (endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
     if (turn.steerCut === "pending" && endsSteeredReply(turn, update)) this.#closeReplyBeforeSteer(thread, turn);
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
       if (turn.stoppedAtUsageLimit) return;
@@ -5069,7 +5076,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (update.content.text) this.#completeThought(thread, turn);
       const messageId = contentMessageId(update);
-      let text = received;
+      let text = this.#holdAnswerMarker(turn, messageId, received);
+      if (!text && turn.answerMarkerTail) {
+        turn.replyStreaming = true;
+        return;
+      }
       if (turn.steerCut === "closed") {
         text = text.replace(/^\n+/u, "");
         if (text) turn.steerCut = "none";
@@ -5137,11 +5148,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#replaceRetriedAttempt(thread, turn);
         }
       }
-      if (this.#flavor.streamAnswerBeforePromptReturns && text && !held) {
-        const nothingShown = turn.text.length === turn.answerMarkerTail.length;
-        const delta = this.#shownAnswerDelta(turn, released + text);
-        if (delta) this.#showAnswerText(thread, turn, delta, nothingShown || released !== "");
-      }
+      if (this.#flavor.streamAnswerBeforePromptReturns && text && !held)
+        this.#showAnswerText(thread, turn, released + text, !turn.text || released !== "");
       turn.text += text;
       if (text) turn.replyStreaming = true;
       return;
@@ -5242,27 +5250,38 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #shownAnswerDelta(turn: AcpTurn, delta: string): string {
-    const markers = this.#flavor.trailingAnswerMarkers;
-    if (!markers) return delta;
-    const pending = turn.answerMarkerTail + delta;
-    const shownEnd = possibleMarkerStart(pending, markers);
-    turn.answerMarkerTail = pending.slice(shownEnd);
-    return pending.slice(0, shownEnd);
-  }
-
-  #withoutAnswerMarkers(text: string): string {
+  #holdAnswerMarker(turn: AcpTurn, messageId: string | null, text: string): string {
     const markers = this.#flavor.trailingAnswerMarkers;
     if (!markers) return text;
-    const answer = withoutTrailingMarkers(text, markers);
-    return answer.trim() ? answer : text;
+    const pending = turn.answerMarkerTail + text;
+    const blank = !turn.text.trim() && !pending.trim();
+    const tailAt = blank ? 0 : answerMarkerTailStart(pending, markers);
+    turn.answerMarkerTail = pending.slice(tailAt);
+    turn.answerMarkerMessageId = messageId;
+    return pending.slice(0, tailAt);
+  }
+
+  #settleAnswerMarker(thread: AcpThread, turn: AcpTurn): void {
+    const tail = turn.answerMarkerTail;
+    if (!tail) return;
+    turn.answerMarkerTail = "";
+    const held = turn.sdkFailureAt !== null || turn.textToolCallAt !== null;
+    if (isAnswerMarker(tail, this.#flavor.trailingAnswerMarkers ?? [])) {
+      turn.receivedOutput = true;
+      if (turn.stallCancel) turn.stallCancel = "answered";
+      if (!held && turn.text.trim()) turn.text = turn.text.trimEnd();
+      return;
+    }
+    if (tail.trim()) recordAnswerText(turn, "stream");
+    if (this.#flavor.streamAnswerBeforePromptReturns && !held) this.#showAnswerText(thread, turn, tail, !turn.text);
+    turn.text += tail;
   }
 
   #holdReply(turn: AcpTurn, phase?: "final_answer"): void {
     const item = {
       id: turn.itemId,
       type: "agentMessage",
-      text: this.#withoutAnswerMarkers(turn.text),
+      text: turn.text,
       ...(phase === undefined ? {} : { phase }),
     } satisfies ThreadItem;
     turn.messages.push(item);
@@ -5407,6 +5426,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     mark: { failureReport?: true; beforeWake?: true } = {},
   ): void {
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
+    this.#settleAnswerMarker(thread, turn);
     this.#settleHeldReplies(thread, turn, phase);
     const textToolCallAt = turn.textToolCallAt;
     if (textToolCallAt !== null) {
@@ -5435,7 +5455,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
     }
     if (!turn.text) return;
-    turn.text = this.#withoutAnswerMarkers(turn.text);
     const item = {
       id: turn.itemId,
       type: "agentMessage",
@@ -6404,6 +6423,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#releaseHeldToolFailures(thread, turn);
     this.#forgetUnshownTools(turn);
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
+    this.#settleAnswerMarker(thread, turn);
     turn.completing = true;
     endAnswerWait(turn);
     if (status === "completed" && turn.receivedOutput && !thread.throwaway && thread.currentModelId !== null)
@@ -7401,6 +7421,11 @@ function endsSteeredReply(turn: AcpTurn, update: SessionUpdate): boolean {
   return messageId !== null && turn.textMessageId !== null && messageId !== turn.textMessageId;
 }
 
+function endsAnswerMarker(turn: AcpTurn, update: SessionUpdate): boolean {
+  if (update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "tool_call") return true;
+  return update.sessionUpdate === "agent_message_chunk" && contentMessageId(update) !== turn.answerMarkerMessageId;
+}
+
 function answersSteer(turn: AcpTurn): boolean {
   return turn.steeredReplyId === turn.textMessageId && turn.sdkFailureAt === null && turn.textToolCallAt === null;
 }
@@ -7625,18 +7650,19 @@ function isAuthenticationError(error: unknown): boolean {
   return classifyUserError(text) === "auth" || /\bAPI key not valid\b|\bAPI_KEY_INVALID\b/u.test(text);
 }
 
-function possibleMarkerStart(text: string, markers: readonly string[]): number {
-  const start = text.lastIndexOf("<");
-  if (start < 0) return text.length;
-  const tail = text.slice(start);
-  const possible = markers.some(
-    (marker) => marker.startsWith(tail) || (tail.startsWith(marker) && !tail.slice(marker.length).trim()),
-  );
-  return possible ? start : text.length;
+function answerMarkerTailStart(text: string, markers: readonly string[]): number {
+  const open = text.lastIndexOf("<");
+  const last = open < 0 ? "" : text.slice(open);
+  const partial = last !== "" && markers.some((marker) => marker !== last && marker.startsWith(last));
+  let end = partial ? open : text.length;
+  for (;;) {
+    const before = text.slice(0, end).trimEnd();
+    const marker = markers.find((candidate) => before.endsWith(candidate));
+    if (!marker) return end === text.length ? end : before.length;
+    end = before.length - marker.length;
+  }
 }
 
-function withoutTrailingMarkers(text: string, markers: readonly string[]): string {
-  const trimmed = text.trimEnd();
-  const marker = markers.find((candidate) => trimmed.endsWith(candidate));
-  return marker ? withoutTrailingMarkers(trimmed.slice(0, -marker.length).trimEnd(), markers) : text;
+function isAnswerMarker(tail: string, markers: readonly string[]): boolean {
+  return tail.trim() !== "" && markers.reduce((rest, marker) => rest.replaceAll(marker, ""), tail).trim() === "";
 }

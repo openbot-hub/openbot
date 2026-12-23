@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
@@ -12,6 +13,7 @@ import {
   type AppServerNotification,
   decodeAccountReadResult,
   decodeModelListResponse,
+  getRecord,
   getString,
 } from "../src/backend/protocol";
 import {
@@ -51,19 +53,49 @@ const DRIVERS: readonly DriverCase[] = [
   },
 ];
 
-const GOAL_MARKER_REPLIES = [
-  {
-    chunks: ["Hello! How can I", " help you today?\n\n<!-", "- GOAL_COMPL", "ETE -->\n"],
-    streamed: "Hello! How can I help you today?\n\n",
-    reply: "Hello! How can I help you today?",
-  },
-  {
-    chunks: ["A goal ends with <!-- GOAL", "_COMPLETE --> and then", " stops."],
-    streamed: "A goal ends with <!-- GOAL_COMPLETE --> and then stops.",
-    reply: "A goal ends with <!-- GOAL_COMPLETE --> and then stops.",
-  },
-  { chunks: ["<!-- GOAL_CANCELLED -->"], streamed: "", reply: "<!-- GOAL_CANCELLED -->" },
-] as const;
+const GOAL_COMPLETE = "<!-- GOAL_COMPLETE -->";
+const RESPONSE_END: SessionUpdate = { sessionUpdate: "usage_update", used: 20, size: 1_000 };
+const FINISHED_COMMAND: readonly SessionUpdate[] = [
+  { sessionUpdate: "tool_call", toolCallId: "check", title: "ls", kind: "execute", status: "in_progress" },
+  { sessionUpdate: "tool_call_update", toolCallId: "check", status: "completed" },
+];
+
+function response(messageId: string, text: string): SessionUpdate[] {
+  return [{ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } }, RESPONSE_END];
+}
+
+const GOAL_MARKER_TURNS: readonly { steps: readonly (string | SessionUpdate)[]; streamed: string; shown: string[] }[] =
+  [
+    {
+      steps: ["Hello! How can I", " help you today?\n\n<!-", "- GOAL_COMPL", "ETE -->\n"],
+      streamed: "Hello! How can I help you today?",
+      shown: ["final_answer: Hello! How can I help you today?"],
+    },
+    {
+      steps: ["A goal ends with <!-- GOAL", "_COMPLETE --> and then", " stops."],
+      streamed: `A goal ends with ${GOAL_COMPLETE} and then stops.`,
+      shown: [`final_answer: A goal ends with ${GOAL_COMPLETE} and then stops.`],
+    },
+    { steps: ["Compare a <"], streamed: "Compare a <", shown: ["final_answer: Compare a <"] },
+    { steps: ["<!-- GOAL_CANCELLED -->"], streamed: "", shown: [] },
+    {
+      steps: [
+        ...response("step-3", "The answer is 42."),
+        ...FINISHED_COMMAND,
+        ...response("step-7", `\n\n${GOAL_COMPLETE}`),
+      ],
+      streamed: "The answer is 42.",
+      shown: ["commentary: The answer is 42."],
+    },
+    {
+      steps: [
+        ...response("step-5", `The report is ready.\n\n${GOAL_COMPLETE}`),
+        ...response("step-7", `\n\nThe command also ended.\n\n${GOAL_COMPLETE}`),
+      ],
+      streamed: "The report is ready.\n\nThe command also ended.",
+      shown: ["final_answer: The report is ready.\n\nThe command also ended."],
+    },
+  ];
 
 interface LogEntry {
   event: string;
@@ -83,12 +115,12 @@ interface DriverResult {
   resume: { restored: boolean; status: string | null };
   missingSession: boolean;
   signInRequired: boolean | string;
-  goalMarkers?: GoalMarkerReply[];
+  goalMarkers?: GoalMarkerTurn[];
 }
 
-interface GoalMarkerReply {
+interface GoalMarkerTurn {
   streamed: string;
-  reply: string;
+  shown: string[];
 }
 
 interface Report {
@@ -142,21 +174,25 @@ async function driverSetup(
   };
 }
 
-async function goalMarkerReplies(client: AgentClient, thread: string, model: string): Promise<GoalMarkerReply[]> {
-  const replies: GoalMarkerReply[] = [];
-  for (const { chunks, ...expected } of GOAL_MARKER_REPLIES) {
-    let streamed = "";
+async function goalMarkerTurns(client: AgentClient, thread: string, model: string): Promise<GoalMarkerTurn[]> {
+  const turns: GoalMarkerTurn[] = [];
+  for (const { steps, ...expected } of GOAL_MARKER_TURNS) {
+    const seen: GoalMarkerTurn = { streamed: "", shown: [] };
     const onNotification = ({ method, params }: AppServerNotification) => {
-      if (method === "item/agentMessage/delta") streamed += getString(params, "delta") ?? "";
+      if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
+      const item = method === "item/completed" ? getRecord(params, "item") : null;
+      if (getString(item, "type") === "agentMessage")
+        seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
     };
     client.on("notification", onNotification);
-    const turn = await runTurn(client, thread, { model, text: `say chunks: ${JSON.stringify(chunks)}` });
+    const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
     client.off("notification", onNotification);
     assert.equal(turn.error, null, "antigravity: a turn with a goal marker succeeds.");
-    assert.deepEqual({ streamed, reply: turn.reply }, expected);
-    replies.push({ streamed, reply: turn.reply });
+    assert.equal(turn.status, "completed", "antigravity: a turn with a goal marker completes.");
+    assert.deepEqual(seen, expected);
+    turns.push(seen);
   }
-  return replies;
+  return turns;
 }
 
 async function conform(driver: DriverCase): Promise<DriverResult> {
@@ -194,7 +230,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(switched.status, "completed", `${label}: the turn on the other model completes.`);
   assert.equal(switched.agentModel, "fake-beta", `${label}: the agent runs the selected model.`);
 
-  const goalMarkers = driver.provider === "antigravity" ? await goalMarkerReplies(client, thread, beta) : undefined;
+  const goalMarkers = driver.provider === "antigravity" ? await goalMarkerTurns(client, thread, beta) : undefined;
 
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
   await waitForEntry(log, (entry) => entry.event === "prompt" && entry.text?.trim() === "wait");
