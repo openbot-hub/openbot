@@ -78,7 +78,7 @@ interface FakeCall {
     pageId?: string;
     title?: string;
     markdown?: string;
-    forNextAgent?: string;
+    forNextAgent?: string | null;
   };
 }
 
@@ -1629,7 +1629,10 @@ try {
       last: found.find((step) => step.agentId === finisher.id),
     };
   };
-  const passOn = (forNextAgent: string): FakeCall => ({ tool: "routine_no_update", arguments: { forNextAgent } });
+  const passOn = (forNextAgent: string | null): FakeCall => ({
+    tool: "routine_no_update",
+    arguments: { forNextAgent },
+  });
   const promptOf = (turnId: string | null | undefined) =>
     fakeEntries().find((entry) => entry.method === "turn/start" && entry.turnId === turnId)?.text ?? "";
   const NO_REPORT = sourceText("error.backend.routineFlowNoReport");
@@ -1666,7 +1669,9 @@ try {
       ).includes(NEXT_AGENT_LINE),
   );
   for (const text of ["Nothing to report.", "Brak nowych wiadomości.", "[NO_UPDATE]"]) {
-    const nothingNew = await quietFlow(`Quiet: ${text}`, finalAnswer(text), [noUpdate]);
+    const nothingNew = await quietFlow(`Quiet: ${text}`, finalAnswer(text), [
+      text.startsWith("Nothing") ? passOn(null) : noUpdate,
+    ]);
     pass(
       `A quiet linked step that only writes "${text}" skips the next agent and says why (#22748)`,
       nothingNew.linked?.status === "succeeded" &&

@@ -164,7 +164,6 @@ import {
   removeApiKeyToolSchema,
   requestApiKeyToolSchema,
   requestLocationToolSchema,
-  routineNoUpdateToolSchema,
   routineReportFailureToolSchema,
   saveApiKeyToolSchema,
   saveGmailAttachmentsToolSchema,
@@ -191,6 +190,7 @@ import {
   type AppServerRequest,
   type DynamicToolCallParams,
   type DynamicToolResult,
+  getString,
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
@@ -3317,7 +3317,7 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === ROUTINE_NO_UPDATE_TOOL) {
-      const { forNextAgent } = routineNoUpdateToolSchema.parse(params.arguments ?? {});
+      const forNextAgent = getString(params.arguments, "forNextAgent")?.trim();
       const channelRun = channelId
         ? yield* this.#channels
             .routineRunPart(channelId, senderAgentId, params.turnId)
@@ -3352,13 +3352,11 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           "Send your result to the teammate who asked with openbot.send_message first, then call this tool again.",
         );
-      if (forNextAgent?.trim() && channelRun === null)
+      if (forNextAgent && channelRun === null)
         this.#routines.reportToNextAgent(
           senderAgentId,
           params.turnId,
-          redactSecretsKeepingUnscanned(
-            this.#hooks.redactModelText(forNextAgent.trim().slice(0, INPUT_LIMITS.messageText)),
-          ),
+          redactSecretsKeepingUnscanned(this.#hooks.redactModelText(forNextAgent.slice(0, INPUT_LIMITS.messageText))),
         );
       if (
         outcome === "quiet" &&

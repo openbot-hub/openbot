@@ -216,10 +216,6 @@ const uiActionSchema = z.strictObject({
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
 
-export const routineNoUpdateToolSchema = z.object({
-  forNextAgent: z.string().optional(),
-});
-
 export const routineReportFailureToolSchema = z.object({
   reason: z.string().trim().min(1).max(INPUT_LIMITS.routineFailureReason).describe("Why, in one short line"),
 });
@@ -800,7 +796,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
       "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update or task report with nothing new. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
-    shape: routineNoUpdateToolSchema.shape,
+    shape: { forNextAgent: z.string().optional() },
   },
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
