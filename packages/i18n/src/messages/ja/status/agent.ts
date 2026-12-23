@@ -110,6 +110,8 @@ export const messages = {
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",
   "status.agent.deleteAgentsWithProviderHistory":
     "{agents} をチャット、ファイル、プロバイダーの履歴ごと削除します。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。元に戻せません。",
+  "status.agent.skillReplaceEdits": "スキル「{skill}」を v{version} に置き換えますか？{files} の編集内容は失われます。",
+  "status.agent.skillRemoveEdits": "スキル「{skill}」を削除しますか？{files} の編集内容は失われます。",
   "status.agent.nearSignatureReceived": "OpenBot が署名を受け取りました。このタブは閉じてかまいません。",
   "status.agent.nearSignatureUnknown": "OpenBot はこの署名を待っていません。OpenBot でもう一度始めてください。",
   "status.agent.nearPayment":

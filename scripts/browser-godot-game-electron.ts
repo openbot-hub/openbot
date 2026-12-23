@@ -121,6 +121,7 @@ configureLinuxGpu({
   userDataPath: join(fixtureRoot, "profile"),
   ownsInstance: false,
   server: process.env.OPENBOT_GODOT_TEST_SERVER === "1",
+  movedForSoftwareRendering: false,
 });
 app.on("window-all-closed", () => undefined);
 

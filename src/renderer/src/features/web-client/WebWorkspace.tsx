@@ -2139,6 +2139,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const storageCalls: FilesPort = {
     agent: { listAgents: () => workspace.listAgentsAndGames() },
     hostAdmin: machineCalls.hostAdmin,
+    onFileTransfer: runtime.agent.onAttachmentDownload,
     onLibraryFoldersChanged: (_serverId, listener) =>
       workspace.onHostEvent((event) => {
         if (event.type === "library-folders-changed") listener();
@@ -2161,7 +2162,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         runTeamEffect(clearStorage(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
       openFile: async (input, serverId) => {
         hostRequest(serverId);
-        saveFile(await workspace.runtime.download(input.fileId));
+        const { fileId: attachmentId, size } = input;
+        await runtime.agent.openAttachment({
+          attachmentId,
+          action: "download",
+          ...(size === undefined ? {} : { size }),
+        });
       },
     },
     retention: {

@@ -76,10 +76,10 @@ voice prompts show an error. Use a newer distribution. The arm64 AppImage needs 
 
 On Linux, OpenBot uses the GPU until the GPU fails on your computer. If the GPU process crashes, or a
 start stops in its first 30 seconds, OpenBot writes `gpu-crash.json` or `gpu-start.json` in
-`~/.config/OpenBot`. While one of these files is there, OpenBot renders on the CPU. A start that
-stops with no crash, for example a kill or a power loss, gets one more try with the GPU; a second
-stop in a row turns it off. An update with a new Chromium version tries the GPU again. OpenBot
-ignores these files when OpenBot 0.75.0 or earlier wrote them: those versions could write them by
+`~/.config/OpenBot`. While one of these files is there, OpenBot renders on the CPU, except after a crash
+on Wayland (see below). A start that stops with no crash, for example a kill or a power loss, gets one
+more try with the GPU; a second stop in a row turns it off. An update with a new Chromium version tries
+the GPU again. OpenBot ignores these files when OpenBot 0.75.0 or earlier wrote them: those versions could write them by
 mistake after a reboot or a GPU reset. A GPU process restart after a lost GPU context, for example
 after suspend, does not count. A GPU process that stops while OpenBot quits or the computer shuts down
 or restarts does not count either. A server (`OPENBOT_SERVER=1` or a hosted server) always renders on the
@@ -97,6 +97,13 @@ avatars do not move, a theme change does not show its sweep, and the chat does n
 bottom edges. These effects used the most CPU time.
 The agents' browser keeps WebGL on the CPU (SwiftShader), so sites such as CapCut and the Figma editor
 still open.
+
+On a Wayland session, a GPU process crash first moves OpenBot to XWayland with the GPU on. Some GPU
+drivers fail only on Wayland, for example AMD Polaris cards with Mesa 26.3. `gpu-crash.json` names the
+platform of the crash. While it names `wayland`, each start uses XWayland and the GPU, and the log shows
+"The GPU failed on Wayland, so OpenBot uses XWayland with the GPU". If the GPU also fails on XWayland,
+OpenBot renders on the CPU. A file from an earlier version names no platform: OpenBot then tries the GPU
+on XWayland once.
 
 On a Wayland session, a start that renders on the CPU opens OpenBot again on XWayland: on Wayland,
 Chromium can leave the window empty, and KDE then shows only a 1x1 taskbar entry. The log then shows

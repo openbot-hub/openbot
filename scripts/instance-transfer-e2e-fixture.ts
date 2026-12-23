@@ -50,6 +50,10 @@ function offlineSkills(): TransferSkills {
       const cause = unexpected("installLocal");
       return Effect.fail(new SkillMarketplaceFailure({ cause }));
     },
+    restoreCatalogSkill() {
+      const cause = unexpected("restoreCatalogSkill");
+      return Effect.fail(new SkillMarketplaceFailure({ cause }));
+    },
     library: () => catalog,
   };
 }
@@ -106,6 +110,7 @@ export function emptyInstanceTransferService(
     },
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),
+    setMarketplaceSource: forbidden("setMarketplaceSource"),
     createRoutine: forbidden("createRoutine"),
     createMemory: forbidden("createMemory"),
     memoryLimit: forbidden("memoryLimit"),
