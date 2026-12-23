@@ -355,6 +355,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP 服务器在响应此次调用前停止了。",
   "error.backend.mcpToolSchemaRefused":
     "它的工具 {tool} 使用了这个提供方无法读取的输入格式。其他提供方的智能体仍会获得这个服务器。",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "某个 OpenCode 智能体的模型无法读取 {name} 中工具 {tool} 的输入格式，因此该智能体在那个聊天中不使用 {name}。要使用 {name}，请选择其他模型并开始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为该服务器要求登录。请在 市场、应用 中打开 {name} 并选择“登录”。",
   "error.backend.mcpServerKeyForProvider":

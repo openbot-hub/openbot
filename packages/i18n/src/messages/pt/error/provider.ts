@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "O {provider} perdeu a conexão, então o OpenBot encerrou o processo dele.",
   "error.provider.acpModelLimited":
     "O {provider} não pode executar este modelo agora. Tente de novo em instantes ou escolha outro modelo.",
+  "error.provider.acpStopUnfinished":
+    "O {provider} não terminou uma rodada interrompida, então o OpenBot encerrou o processo dele.",
   "error.provider.acpSettingsTimedOut": "O {provider} não respondeu a tempo. Tente novamente em instantes.",
   "error.provider.acpPlanUsedUp":
     "O {provider} informa que seu plano se esgotou. Escolha outro modelo ou faça upgrade do seu plano do {provider}.",
@@ -240,6 +242,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "O Codex neste computador usa outro provedor de modelos, e esse provedor não usa login do ChatGPT nem chave de API da OpenAI. Os agentes do ChatGPT já podem usar esse provedor. Para usar sua conta do ChatGPT, volte o provedor de modelos do Codex para OpenAI.",
   "error.provider.signInExpired": "Seu login em {provider} expirou. Entre novamente para continuar.",
+  "error.provider.claudeFolderUnavailable":
+    "O Claude não consegue renovar o login porque a pasta dele {path} não está disponível. Conecte o disco que contém essa pasta ou renomeie o link para que o Claude possa criar uma pasta nova. Depois, tente de novo.",
+  "error.provider.claudeFolderReadOnly":
+    "O Claude não consegue renovar o login porque não consegue gravar na pasta dele {path}. Dê à sua conta de usuário permissão de gravação nessa pasta e envie sua mensagem de novo.",
   "error.provider.cliActivateFailed": "O OpenBot não pôde ativar a CLI gerenciada.",
   "error.provider.noMainlandChinaSignIn": "{provider} não tem login para a China continental.",
   "error.provider.cliNewVersionNotStarted": "A nova versão não foi iniciada.",
@@ -326,6 +332,8 @@ export const messages = {
     "O OpenCode não conseguiu ler o raciocínio deste modelo com este esforço. Selecione um esforço menor ou outro modelo e envie sua mensagem de novo.",
   "error.provider.opencodeModelNotServed":
     "O provedor do modelo não oferece este modelo para a sua conta agora. Escolha outro modelo e envie sua mensagem de novo.",
+  "error.provider.opencodeToolFormatRefused":
+    "Este modelo não consegue ler o formato de entrada de uma ferramenta de um dos seus apps, então este agente não respondeu. Escolha outro modelo, ou desative um app por vez em Loja, Apps, e envie sua mensagem novamente. A ferramenta também pode vir de um servidor MCP nas suas próprias configurações do OpenCode.",
   "error.provider.opencodeSafetyBlocked":
     "O provedor do modelo bloqueou esta mensagem por causa das regras de segurança dele. Envie sua solicitação de novo com outras palavras. Se ele também bloquear suas próximas mensagens, inicie um novo chat ou escolha outro modelo.",
   "error.provider.opencodeNetwork":
@@ -366,9 +374,13 @@ export const messages = {
     "{provider} executou alguns passos e terminou o turno sem resposta. Pergunte ao agente o que ele fez antes de enviar o mesmo pedido de novo.",
   "error.provider.stepsWithoutAnswer":
     "{provider} executou alguns passos, mas não respondeu. Pergunte ao agente o que ele fez antes de tentar de novo.",
+  "error.provider.routineNoReport":
+    "{provider} executou alguns passos, mas não enviou nenhum relatório. Abra a execução para ver o que o agente fez antes de executar a rotina de novo.",
   "error.provider.acpRefusedNoReason": "{provider} parou sem resposta. Envie a mensagem novamente.",
   "error.provider.channelNoAnswer":
     "{provider} encerrou o turno sem resposta. No canal, clique em Continuar para executar a tarefa novamente, ou em Reatribuir para passá-la a outro membro.",
+  "error.provider.channelStepsWithoutAnswer":
+    "{provider} executou alguns passos, mas não respondeu. Com Continuar, esses passos podem se repetir.",
   "error.provider.acpProcessStopped": "{provider} parou antes de responder. Envie a mensagem novamente.",
   "error.provider.acpProcessStoppedWithOutput":
     "{provider} parou antes de responder. Envie a mensagem novamente. Escreveu: {detail}",
@@ -502,6 +514,8 @@ export const messages = {
   "error.provider.usageLimitReached": "A conta atingiu seu limite de uso.",
   "error.provider.claudeContextFull":
     "Este chat ficou longo demais para o Claude. O OpenBot iniciou uma nova sessão do Claude Code com o histórico do chat. Tente novamente.",
+  "error.provider.claudeCompactionStopped":
+    "O Claude compactou este chat várias vezes, mas ele continuou cheio demais. Sua próxima mensagem inicia uma nova sessão do Claude. O agente pode esquecer detalhes; repita o essencial. Se ocorrer de novo e o modelo permitir, aumente “Compactar chats em” em Configurações do servidor → Provedores.",
   "error.provider.codexContextFull":
     "Este chat ficou longo demais para o {provider}. O OpenBot iniciou uma nova sessão do {provider} com o histórico recente do chat. Envie sua mensagem de novo. Se esta mensagem aparecer de novo, abra as configurações do agente e inicie um novo chat.",
   "error.provider.codexContextRestarted":
@@ -701,6 +715,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "Esta conta de {provider} já está conectada.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "O Google entrou com uma conta de {provider} que já está conectada. O Google usa a conta conectada no seu navegador. Para adicionar outra conta, escolha Adicionar conta com código e depois a conta na página do Google.",
+  "error.provider.accountNeedsSignIn":
+    "Esta conta de {provider} já está na lista ({account}), mas precisa de um novo login. Escolha Entrar novamente nessa conta em Configurações do servidor → Provedores.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "O Google entrou com uma conta de {provider} que já está na lista ({account}), mas que precisa de um novo login. Escolha Entrar novamente nessa conta. Para adicionar outra conta, escolha Adicionar conta com código e depois a conta na página do Google.",
   "error.provider.accountDefault": "A primeira conta de {provider} não pode ser removida.",
   "error.provider.accountUsesKey":
     "Esta conta de {provider} usa a chave de API salva e não tem login. Altere a chave em Configurações do servidor → Provedores.",
@@ -716,6 +734,18 @@ export const messages = {
   "error.provider.accountsReadOnly":
     "As contas salvas do provedor não podem ser lidas. Atualize o OpenBot antes de alterá-las.",
   "error.provider.accountSignedOut": "A sessão desta conta de {provider} foi encerrada. Entre novamente.",
+  "error.provider.poolSignedOut": "A conta 1 de {provider} está desconectada. {reason}",
+  "error.provider.poolSignedOutNamed": 'A conta de {provider} "{account}" está desconectada. {reason}',
+  "error.provider.poolLeftOut":
+    "Todas as outras contas estão fora do grupo. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
+  "error.provider.poolLimited":
+    "Todas as outras contas atingiram o limite de uso. Entre novamente em Configurações de servidor > Provedores ou reenvie a mensagem depois que um limite for redefinido.",
+  "error.provider.poolLimitedUntil":
+    "Todas as outras contas atingiram o limite de uso. Entre novamente em Configurações de servidor > Provedores ou reenvie a mensagem depois deste horário: {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "As outras contas estão fora do grupo ou atingiram o limite de uso. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
+  "error.provider.poolNoneReady":
+    "Nenhuma outra conta do grupo está pronta. Entre novamente ou verifique as contas em Configurações de servidor > Provedores.",
   "error.provider.sessionSettingUnavailable": "Esta configuração não está disponível na sessão atual do provedor.",
   "error.provider.sessionSettingInvalid": "Este valor não está disponível para a configuração.",
   "error.provider.sessionSettingsBusy": "Aguarde o turno atual terminar antes de mudar uma configuração de sessão.",

@@ -175,6 +175,7 @@ export interface DeveloperInstructionOptions {
   computerUseForegroundInput?: boolean;
   httpMcpServers?: boolean;
   mcpApps?: boolean;
+  higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
   catalogAsMcpTools?: boolean;
@@ -189,6 +190,9 @@ export interface DeveloperInstructionOptions {
   memoryReview?: boolean;
   skillRevision?: boolean;
 }
+
+const HIGGSFIELD_PROJECT_RULE =
+  "Higgsfield: list_projects also returns contest projects (surface contests). For them, get_project and get_project_brief answer Project not found: this is not missing access and needs no sign-in or browser. Work through the project's root folder, whose id is the project id: read it with get_folder, attach files with attach_project_assets (a video is video_input; media_input answers Cinema resource not found), and confirm them with list_project_assets. To generate for any project that the user names, send its folder id as params.folder_id, not project_id. If the folder is refused, do not generate without it: that spends credits on a file outside the project. Stop and tell the user. After you generate, confirm with list_project_assets that the file is in the project.";
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
@@ -489,6 +493,14 @@ export const SESSION_RELOAD_NOTE = [
   "</openbot_session_reload>",
 ].join("\n");
 
+const REPEATED_REQUEST_START = "<openbot_repeated_request>";
+
+export const REPEATED_REQUEST_NOTE = [
+  REPEATED_REQUEST_START,
+  "OpenBot note, not a message from the user. Your model refused the last message of the user before you could read it, because of the input format of an app tool. OpenBot left that app out of this chat. Answer the last message of the user now. Do not mention this note.",
+  "</openbot_repeated_request>",
+].join("\n");
+
 const OPENBOT_STOP_START = "<openbot_stop>";
 
 export type OpenBotStop = "stalled" | "toolLoop" | "compaction" | "capacity" | "quiet" | "agent";
@@ -530,13 +542,14 @@ export function isTurnContextBlock(text: string): boolean {
     STEER_NOTE_START,
     BACKGROUND_WAKE_START,
     SESSION_RELOAD_START,
+    REPEATED_REQUEST_START,
     OPENBOT_STOP_START,
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
@@ -645,6 +658,7 @@ export function developerInstructionParts(
             'OpenBot does not show the views of MCP tools. When a tool result says that a diagram, chart, or other view is displayed, rendered, or shown, that is not true here: the user sees nothing. Then do not write that it is shown or that the diagram "shows" something. You must put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. A link that the tool returned can come in addition, not instead.',
           ]
         : []),
+      ...(options.higgsfieldApp ? [HIGGSFIELD_PROJECT_RULE] : []),
       ...(options.deferredMcpServers?.length
         ? [
             agent.provider === "opencode"

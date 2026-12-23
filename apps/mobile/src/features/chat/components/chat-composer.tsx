@@ -42,6 +42,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useStateLayer } from "@/shared/components/states/state-layer-store";
 import {
   COMPOSER_FIELD_VERTICAL_PADDING,
   COMPOSER_TOOLBAR_HEIGHT,
@@ -200,6 +201,8 @@ const TAG_GROUPS = [
 const FOCUS_RETRY_MS = 1500;
 const FOCUS_RETRY_INTERVAL_MS = 100;
 const REPLY_KEYBOARD_WAIT_MS = 400;
+
+const stateSheetOpen = () => useStateLayer.getState().sheets.length > 0;
 
 function useDictationSend() {
   const [pending, setPending] = useState(false);
@@ -726,6 +729,7 @@ export const ChatComposer = memo(function ChatComposer({
     sendGate.edit();
     if (!editAfterDictation.current) return;
     editAfterDictation.current = false;
+    if (stateSheetOpen()) return;
     inputRef.current?.focus();
   }, [dictationBusy, sendingDictation, sendGate]);
   const finishDictation = useCallback(() => {
@@ -769,7 +773,7 @@ export const ChatComposer = memo(function ChatComposer({
     const empty = attachments === 0 && !latestTextRef.current.trim();
     if (empty || blocked || draft === null) {
       editAfterDictation.current = !empty || !deferredExit.current;
-      return empty;
+      return empty && !stateSheetOpen();
     }
     sendGate.edit();
     const sent = await sendAndCloseField(draft);

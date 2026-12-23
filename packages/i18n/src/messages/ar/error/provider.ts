@@ -18,6 +18,7 @@ export const messages = {
   "error.provider.acpServerLostEnded": "فقد {provider} اتصاله، لذا أنهى OpenBot عمليته.",
   "error.provider.acpModelLimited":
     "لا يستطيع {provider} تشغيل هذا النموذج الآن. حاول مرة أخرى بعد قليل، أو اختر نموذجًا آخر.",
+  "error.provider.acpStopUnfinished": "لم يُنهِ {provider} دورًا متوقفًا، لذا أنهى OpenBot عمليته.",
   "error.provider.acpSettingsTimedOut": "لم يستجب {provider} في الوقت المحدد. حاول مرة أخرى بعد قليل.",
   "error.provider.acpPlanUsedUp": "يقول {provider} إن خطتك استُنفدت. اختر نموذجًا آخر، أو قم بترقية خطة {provider}.",
   "error.provider.acpMcpNotLoaded":
@@ -218,6 +219,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "يستخدم Codex على هذا الكمبيوتر مزوّد نماذج آخر، وهذا المزوّد لا يستخدم تسجيل الدخول إلى ChatGPT أو مفتاح OpenAI API. يمكن لوكلاء ChatGPT استخدام هذا المزوّد الآن. لاستخدام حساب ChatGPT، أعد مزوّد النماذج في Codex إلى OpenAI.",
   "error.provider.signInExpired": "انتهت صلاحية تسجيل دخولك إلى {provider}. سجّل الدخول مرة أخرى للمتابعة.",
+  "error.provider.claudeFolderUnavailable":
+    "لا يستطيع Claude تجديد تسجيل دخوله لأن مجلده {path} غير متاح. قم بتوصيل القرص الذي يحتوي على هذا المجلد، أو أعد تسمية الرابط حتى يتمكن Claude من إنشاء مجلد جديد. ثم حاول مرة أخرى.",
+  "error.provider.claudeFolderReadOnly":
+    "لا يستطيع Claude تجديد تسجيل دخوله لأنه لا يستطيع الكتابة في مجلده {path}. امنح حساب المستخدم الخاص بك إذن الكتابة في هذا المجلد، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.cliActivateFailed": "تعذّر على OpenBot تفعيل واجهة CLI المُدارة.",
   "error.provider.noMainlandChinaSignIn": "لا يوفر {provider} تسجيل دخول للصين القارية.",
   "error.provider.cliNewVersionNotStarted": "لم يبدأ تشغيل الإصدار الجديد.",
@@ -301,6 +306,8 @@ export const messages = {
     "تعذّر على OpenCode قراءة تفكير هذا النموذج بهذا المستوى من الجهد. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeModelNotServed":
     "لا يوفّر مزوّد النموذج هذا النموذج لحسابك الآن. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.opencodeToolFormatRefused":
+    "لا يستطيع هذا النموذج قراءة تنسيق الإدخال لأداة من أحد تطبيقاتك، لذلك لم يُجب هذا الوكيل. اختر نموذجًا آخر، أو أوقف تطبيقًا واحدًا في كل مرة في المتجر، التطبيقات، ثم أرسل رسالتك مرة أخرى. قد تأتي الأداة أيضًا من خادم MCP في إعدادات OpenCode الخاصة بك.",
   "error.provider.opencodeSafetyBlocked":
     "حظر مزوّد النموذج هذه الرسالة بسبب قواعد الأمان الخاصة به. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر رسائلك التالية أيضًا، فابدأ محادثة جديدة أو اختر نموذجًا آخر.",
   "error.provider.opencodeNetwork":
@@ -337,9 +344,13 @@ export const messages = {
     "نفّذ {provider} بعض الخطوات، ثم أنهى الدور بدون إجابة. اسأل الوكيل عمّا فعله قبل أن ترسل الطلب نفسه مرة أخرى.",
   "error.provider.stepsWithoutAnswer":
     "نفّذ {provider} بعض الخطوات لكنه لم يُجب. اسأل الوكيل عمّا فعله قبل أن تحاول مرة أخرى.",
+  "error.provider.routineNoReport":
+    "نفّذ {provider} بعض الخطوات لكنه لم يرسل تقريرًا. افتح التشغيل لترى ما فعله الوكيل قبل أن تشغّل الروتين مرة أخرى.",
   "error.provider.acpRefusedNoReason": "توقف {provider} بدون إجابة. أرسل الرسالة مرة أخرى.",
   "error.provider.channelNoAnswer":
     "أنهى {provider} الدور بدون إجابة. في القناة، انقر على «متابعة» لتشغيل المهمة مرة أخرى، أو على «إعادة الإسناد» لإعطائها لعضو آخر.",
+  "error.provider.channelStepsWithoutAnswer":
+    "نفّذ {provider} بعض الخطوات لكنه لم يُجب. قد يؤدي النقر على «متابعة» إلى تكرار هذه الخطوات.",
   "error.provider.acpProcessStopped": "توقف {provider} قبل أن يجيب. أرسل الرسالة مرة أخرى.",
   "error.provider.acpProcessStoppedWithOutput": "توقف {provider} قبل أن يجيب. أرسل الرسالة مرة أخرى. كتب: {detail}",
   "error.provider.lowMemoryStopped":
@@ -468,6 +479,8 @@ export const messages = {
   "error.provider.usageLimitReached": "بلغ الحساب حد الاستخدام.",
   "error.provider.claudeContextFull":
     "أصبحت هذه الدردشة طويلة جدًا على Claude. بدأ OpenBot جلسة Claude Code جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.claudeCompactionStopped":
+    "ضغط Claude هذه المحادثة مرارًا، لكنها بقيت ممتلئة جدًا. رسالتك التالية تبدأ جلسة Claude جديدة هنا. قد ينسى الوكيل بعض التفاصيل، لذا كرّر ما هو مهم. إذا تكرر ذلك وكان النموذج يسمح، فاختر حجمًا أكبر في «ضغط المحادثات عند» ضمن إعدادات الخادم ← المزوّدون.",
   "error.provider.codexContextFull":
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فافتح إعدادات الوكيل وابدأ دردشة جديدة.",
   "error.provider.codexContextRestarted":
@@ -663,6 +676,10 @@ export const messages = {
   "error.provider.accountAlreadyAdded": "حساب {provider} هذا مرتبط بالفعل.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "سجّل Google الدخول بحساب {provider} مرتبط بالفعل. يستخدم Google الحساب المسجّل دخوله في متصفح الويب. لإضافة حساب آخر، اختر «إضافة حساب برمز» ثم اختر الحساب في صفحة Google.",
+  "error.provider.accountNeedsSignIn":
+    "حساب {provider} هذا موجود بالفعل في القائمة ({account})، لكنه يحتاج إلى تسجيل دخول جديد. اختر «تسجيل الدخول مرة أخرى» لهذا الحساب في إعدادات الخادم ← المزوّدون.",
+  "error.provider.accountNeedsSignInFromBrowser":
+    "سجّل Google الدخول بحساب {provider} موجود بالفعل في القائمة ({account})، لكنه يحتاج إلى تسجيل دخول جديد. اختر «تسجيل الدخول مرة أخرى» لهذا الحساب. لإضافة حساب آخر، اختر «إضافة حساب برمز» ثم اختر الحساب في صفحة Google.",
   "error.provider.accountDefault": "لا يمكن إزالة حساب {provider} الأول.",
   "error.provider.accountUsesKey":
     "يستخدم حساب {provider} هذا مفتاح API المحفوظ وليس له تسجيل دخول. غيّر المفتاح في إعدادات الخادم ← المزوّدون.",
@@ -675,6 +692,18 @@ export const messages = {
   "error.provider.accountInUse": "يعمل وكيل على هذا الحساب. أعد المحاولة عندما يتوقف الوكيل.",
   "error.provider.accountsReadOnly": "تتعذّر قراءة حسابات المزوّد المحفوظة. حدّث OpenBot قبل تغييرها.",
   "error.provider.accountSignedOut": "تم تسجيل الخروج من حساب {provider} هذا. سجّل الدخول مرة أخرى.",
+  "error.provider.poolSignedOut": "تم تسجيل الخروج من الحساب 1 في {provider}. {reason}",
+  "error.provider.poolSignedOutNamed": "تم تسجيل الخروج من حساب {provider} «{account}». {reason}",
+  "error.provider.poolLeftOut":
+    "كل الحسابات الأخرى مستبعدة من المجموعة. سجّل الدخول مرة أخرى أو أعد حسابًا إلى المجموعة في إعدادات الخادم > المزوّدون.",
+  "error.provider.poolLimited":
+    "بلغت كل الحسابات الأخرى حد الاستخدام. سجّل الدخول مرة أخرى في إعدادات الخادم > المزوّدون، أو أعد إرسال الرسالة بعد إعادة ضبط أحد الحدود.",
+  "error.provider.poolLimitedUntil":
+    "بلغت كل الحسابات الأخرى حد الاستخدام. سجّل الدخول مرة أخرى في إعدادات الخادم > المزوّدون، أو أعد إرسال الرسالة بعد {time}.",
+  "error.provider.poolLeftOutOrLimited":
+    "الحسابات الأخرى مستبعدة من المجموعة أو بلغت حد الاستخدام. سجّل الدخول مرة أخرى أو أعد حسابًا إلى المجموعة في إعدادات الخادم > المزوّدون.",
+  "error.provider.poolNoneReady":
+    "لا يوجد حساب آخر جاهز في المجموعة. سجّل الدخول مرة أخرى أو تحقق من الحسابات في إعدادات الخادم > المزوّدون.",
   "error.provider.sessionSettingUnavailable": "هذا الإعداد غير متاح في جلسة المزوّد الحالية.",
   "error.provider.sessionSettingInvalid": "هذه القيمة غير متاحة لهذا الإعداد.",
   "error.provider.sessionSettingsBusy": "انتظر حتى ينتهي الدور الحالي قبل تغيير إعداد الجلسة.",

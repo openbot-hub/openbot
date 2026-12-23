@@ -426,6 +426,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Il server MCP si è fermato prima di rispondere a questa chiamata.",
   "error.backend.mcpToolSchemaRefused":
     "Il suo strumento {tool} ha un formato di input che questo provider non riesce a leggere. Gli agenti con altri provider ricevono ancora il server.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Il modello di un agente OpenCode non riesce a leggere il formato di input dello strumento {tool} di {name}, quindi l'agente funziona senza {name} in quella chat. Per usare {name}, scegli un altro modello e avvia una nuova chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} non è riuscito a usare il server MCP {name} perché il server chiede l’accesso. Apri {name} in Marketplace, App, e scegli Accedi.",
   "error.backend.mcpServerKeyForProvider":

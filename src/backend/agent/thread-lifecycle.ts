@@ -63,6 +63,7 @@ import {
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
 import { TimeoutError, withTimeout } from "../with-timeout";
+import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
@@ -228,7 +229,8 @@ export interface TestedMcpTools {
   tools: readonly string[];
 }
 
-function chatHasTestedTools(chat: readonly string[], tested: TestedMcpTools): boolean {
+function chatHasTestedTools(chat: readonly string[] | "loaded", tested: TestedMcpTools): boolean {
+  if (chat === "loaded") return true;
   const names = new Set(chat.map((name) => name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH)));
   return chat.length === tested.toolCount && tested.tools.every((name) => names.has(name));
 }
@@ -500,7 +502,7 @@ export class ThreadLifecycle {
     if (Result.isFailure(own)) return false;
     const chat: ThreadMcpTools = yield* client.threadMcpTools(
       externalThreadId,
-      codexMcpServerKey(config, own.success.transports),
+      client.sessionMcpServerName?.(config, agent.workspacePath) ?? codexMcpServerKey(config, own.success.transports),
     );
     if (chat === "pending") return false;
     const key = JSON.stringify([threadId, config.id]);
@@ -1058,6 +1060,7 @@ export class ThreadLifecycle {
     this.#sessionStarts.set(key, count);
     logger.info("Started a provider session.", { provider: client.provider, reason: startReason, count });
     const externalThreadId = response.thread.id;
+    if (!routine) this.#conversation.registerChatSession(externalThreadId);
     this.#keepSessionStart(externalThreadId, startReason);
     const prepared = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -1626,6 +1629,7 @@ export class ThreadLifecycle {
       workspaceSkills,
       httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
+      higgsfieldApp: mcpServers.some(isHiggsfieldServer),
       deferredMcpServers:
         client.provider === "codex"
           ? codexDeferredMcpServers(mcpServers).map((config) => config.name)
@@ -1787,9 +1791,9 @@ export class ThreadLifecycle {
     const givenContext = yield* this.#turnContextKey(agent, client);
     const threadParams = yield* this.threadParams(agent, client, externalThreadId);
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
-    const params = this.#hooks.isRoutineThread(publicThreadId)
-      ? this.#routineParams(agent.id, threadParams)
-      : threadParams;
+    const routine = this.#hooks.isRoutineThread(publicThreadId);
+    if (!routine) this.#conversation.registerChatSession(externalThreadId);
+    const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;
     const resumed = yield* Effect.result(
       client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),
     );

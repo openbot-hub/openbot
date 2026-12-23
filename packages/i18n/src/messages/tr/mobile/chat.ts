@@ -619,6 +619,7 @@ export const messages = {
   "mobile.chat.thinking.statusLive": "Canlı · {steps} · {duration}",
   "mobile.chat.thinking.openHint": "Bu turdaki her düşünceyi gösterir",
   "mobile.chat.thinking.empty": "Bu tur için gösterilecek düşünce yok.",
+  "mobile.chat.thinking.notStarted": "Yanıt başlamadı.",
   "mobile.chat.thinking.latest": "En yeni",
   "mobile.chat.thinking.showError": "Hatayı göster",
   "mobile.chat.thinking.hideError": "Hatayı gizle",

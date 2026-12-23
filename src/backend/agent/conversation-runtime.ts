@@ -154,6 +154,7 @@ export class ConversationRuntime {
   readonly #taskThreads = new Set<string>();
   readonly #channelThreads = new Map<string, string>();
   readonly #routineSessions = new Map<string, string>();
+  readonly #chatSessions = new Set<string>();
   readonly #beforePublishListeners = new Set<(snapshot: ConversationSnapshot) => void>();
   readonly #replacedMessageEmits = new Map<ConversationSnapshot, PendingReplacedMessageEmit>();
 
@@ -788,6 +789,7 @@ export class ConversationRuntime {
   }
 
   unbindThread(externalThreadId: string): void {
+    this.#chatSessions.delete(externalThreadId);
     this.#threadToAgent.delete(externalThreadId);
     this.#publicThreads.delete(externalThreadId);
   }
@@ -864,6 +866,14 @@ export class ConversationRuntime {
 
   isRoutineSession(externalThreadId: string): boolean {
     return this.#routineSessions.has(externalThreadId);
+  }
+
+  registerChatSession(externalThreadId: string): void {
+    this.#chatSessions.add(externalThreadId);
+  }
+
+  isChatSession(externalThreadId: string): boolean {
+    return this.#chatSessions.has(externalThreadId);
   }
 
   forgetExecutionThread(threadId: string): void {

@@ -406,6 +406,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP sunucusu bu çağrıya yanıt vermeden durdu.",
   "error.backend.mcpToolSchemaRefused":
     "Sunucunun {tool} aracının giriş biçimini bu sağlayıcı okuyamıyor. Diğer sağlayıcılardaki ajanlar sunucuyu almaya devam ediyor.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Bir OpenCode ajanının modeli, {name} içindeki {tool} aracının giriş biçimini okuyamıyor, bu yüzden ajan o sohbette {name} olmadan çalışır. {name} kullanmak için başka bir model seçin ve yeni bir sohbet başlatın.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}, {name} MCP sunucusunu kullanamadı, çünkü sunucu oturum açmanızı istiyor. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve Oturum aç'ı seçin.",
   "error.backend.mcpServerKeyForProvider":
