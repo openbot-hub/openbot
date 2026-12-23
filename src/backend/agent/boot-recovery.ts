@@ -315,6 +315,7 @@ export class BootRecovery {
         this.#leftToStart.add(delivery.id);
         continue;
       }
+      if (this.#providers.startsLate(this.#store.providerOf(delivery.recipientAgentId) ?? "codex")) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
       this.#recoveringDeliveryIds.add(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
