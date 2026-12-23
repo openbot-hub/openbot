@@ -29,10 +29,21 @@ interface HostListStart {
   readonly bookmark: D1SessionBookmark | null;
   readonly unbookmarked: D1SessionConstraint;
   readonly settles: boolean;
+  readonly noRecentWrites: boolean;
 }
 
-const PRIMARY: HostListStart = { bookmark: null, unbookmarked: "first-primary", settles: true };
-const ANY_REPLICA: HostListStart = { bookmark: null, unbookmarked: "first-unconstrained", settles: false };
+const PRIMARY: HostListStart = {
+  bookmark: null,
+  unbookmarked: "first-primary",
+  settles: true,
+  noRecentWrites: false,
+};
+const UNCHANGED_REPLICA: HostListStart = {
+  bookmark: null,
+  unbookmarked: "first-unconstrained",
+  settles: false,
+  noRecentWrites: true,
+};
 
 export class HostListReads {
   #bookmark: D1SessionBookmark | null = null;
@@ -68,7 +79,12 @@ export class HostListReads {
     const { value, bookmarks, primaryReads } = await withD1ReplicaReadsOn(
       [
         { source: main, bookmark: mainBookmark, unbookmarked: "first-unconstrained" },
-        { source: host, bookmark: start.bookmark, unbookmarked: start.unbookmarked },
+        {
+          source: host,
+          bookmark: start.bookmark,
+          unbookmarked: start.unbookmarked,
+          noRecentWrites: start.noRecentWrites,
+        },
       ],
       handle,
     );
@@ -87,10 +103,12 @@ export class HostListReads {
         bookmark: newerAccountBookmark(this.#bookmark, client?.host ?? null),
         unbookmarked: "first-unconstrained",
         settles: true,
+        noRecentWrites: false,
       };
     if (client === null || this.#changedRecently()) return PRIMARY;
-    if (client.host !== null) return { bookmark: client.host, unbookmarked: "first-unconstrained", settles: true };
-    return client.main === null ? ANY_REPLICA : PRIMARY;
+    if (client.host !== null)
+      return { bookmark: client.host, unbookmarked: "first-unconstrained", settles: true, noRecentWrites: false };
+    return client.main === null ? UNCHANGED_REPLICA : PRIMARY;
   }
 
   #changedRecently(): boolean {

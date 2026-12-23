@@ -200,6 +200,15 @@ has to hold still for the same reason: the packaged Linux build is an AppImage, 
 mounted somewhere else at each launch, so there the proxies are given a link below the profile that
 the runtime points at this run's driver.
 
+On macOS that directory is in `$TMPDIR`, and it can disappear while the driver runs (#31884). The
+process then stays alive, but each new call fails. So the runtime checks with `lstat` that `driver.sock`,
+`tap.sock` and each open agent socket are there: at each state read, and once a minute while the driver
+runs. When a file is gone (`ENOENT` only), it restarts the driver at the same paths, and an open `mcp`
+proxy connects again at its next call. A slow answer, a refused connection or a missing permission does
+not restart it. The minute check waits while an agent called Computer Use in the last 60 s, at most
+5 min, and repeated repairs wait 2 min, then twice as long each time, up to 1 h.
+`scripts/computer-use-lost-socket-e2e.ts` checks these rules; CI does not run it.
+
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
 Codex, Claude, and ACP all read. Two properties keep it there: the name is not in
@@ -315,6 +324,14 @@ driver opens no setup tab when remote debugging is already on, so the tab layout
 driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
 computer that has the browser, so an agent on a joined server gets the same hint. Check it with
 `bun run test:computer-use-browser-setup`.
+
+Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
+uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
+Windows looks for the prompt only in the window of the agent. When nobody answers in 2 minutes, the
+driver always says that it closed the prompt, also when `abandoned_consent_prompt.closed` in the detail
+is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes the automatic retry: the
+agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
+The detail can be inside `cause` when the driver also turned remote debugging on.
 
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,

@@ -17,6 +17,7 @@ interface RequestDatabase {
   readonly header: BookmarkHeader;
   readonly bookmark: D1SessionBookmark | null;
   readonly unbookmarked: D1SessionConstraint;
+  readonly noRecentWrites?: boolean;
 }
 
 function emptyResult(result: unknown): boolean {
@@ -103,10 +104,13 @@ class D1RequestSession {
     readonly bookmark: D1SessionBookmark | null,
     readonly clientBookmark: D1SessionBookmark | null = bookmark,
     readonly unbookmarked: D1SessionConstraint = "first-unconstrained",
+    readonly noRecentWrites = false,
   ) {}
 
   get showsClientWrites(): boolean {
-    return this.reads === "recheck" || this.bookmark !== null || this.unbookmarked === "first-primary";
+    return (
+      this.reads === "recheck" || this.bookmark !== null || this.unbookmarked === "first-primary" || this.noRecentWrites
+    );
   }
 
   get replicaMissedRow(): boolean {
@@ -269,6 +273,7 @@ export interface D1ReplicaRead {
   readonly source: D1Database;
   readonly bookmark: D1SessionBookmark | null;
   readonly unbookmarked: D1SessionConstraint;
+  readonly noRecentWrites?: boolean;
 }
 
 interface ReplicaReads<T> {
@@ -294,7 +299,14 @@ async function replicaReads<T>(
 ): Promise<ReplicaReads<T>> {
   const sessions = databases.map(
     (database) =>
-      new D1RequestSession(database.source, "replica", database.bookmark, database.bookmark, database.unbookmarked),
+      new D1RequestSession(
+        database.source,
+        "replica",
+        database.bookmark,
+        database.bookmark,
+        database.unbookmarked,
+        database.noRecentWrites,
+      ),
   );
   const value = await requestSessions.run(sessions, handle);
   if (sessions.some((session) => session.replicaMissedRow) && shouldRecheck && (await shouldRecheck(value))) {

@@ -3816,7 +3816,8 @@ export class BrowserHost {
         call.args.tabId,
         action.name,
         action.target,
-        (tab, deadline, markDispatched) => action.run(tab.engine, deadline, markDispatched),
+        (tab, deadline, markDispatched, keepPageLoading) =>
+          action.run(tab.engine, deadline, markDispatched, keepPageLoading),
         readResult,
         browserToolTimeout(call.args.timeoutMs),
         call.tool === "upload_files" ? hooks.onUploadOperationStarted : undefined,
@@ -4026,7 +4027,8 @@ export class BrowserHost {
       call.args.tabId,
       action.name,
       action.target,
-      (tab, deadline, markDispatched) => action.run(tab.engine, deadline, markDispatched),
+      (tab, deadline, markDispatched, keepPageLoading) =>
+        action.run(tab.engine, deadline, markDispatched, keepPageLoading),
       skipActionResult,
       browserToolTimeout(call.args.timeoutMs),
     );

@@ -511,7 +511,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "type",
-    description: `Type in a unique target via trusted CDP input. ${ACTION_RESULT} Omit target for keystrokes at focus. For a canvas grid, focus the cell first. Tab advances a column and newline commits a row. Check focus for the destination. Mode requires a target.`,
+    description: `Type in a unique target via trusted CDP input. ${ACTION_RESULT} Omit target to type at focus; check it first. Text fields keep newlines if text has no tab; submit or press sends. In grids, Tab moves a column, newline a row. Mode requires a target.`,
     shape: { tabId, ...typeFields, snapshot: actionSnapshot },
   }),
   fillFieldsTool,

@@ -257,6 +257,7 @@ import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attenti
 import {
   type ApprovalResponder,
   AttentionRegistry,
+  type LateAnswerKind,
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
@@ -418,7 +419,13 @@ import {
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
-import { runAccountOf, toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
+import {
+  type HigherBackupCheck,
+  runAccountOf,
+  toUsageReadFailed,
+  UsageLimitGate,
+  type UsageLimitKey,
+} from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { WebSearchFailed, type WebSearchFailureReason } from "./agent/web-search-failed";
@@ -1831,7 +1838,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId && !this.#tasks.isRoutineThreadId(publicThreadId) ? { taskId } : null;
       },
-      sendLateAnswer: (agentId, target, text, sender) =>
+      takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
+      sendLateAnswer: (agentId, target, text, sender, kind = "answer") =>
         Effect.runFork(
           this.#sendUserMessage(
             { agentId, text, ...target },
@@ -1841,7 +1849,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             false,
             false,
             undefined,
-            true,
+            kind,
           ).pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
@@ -2184,7 +2192,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     Effect.flatMap((windowReset) =>
                       windowReset !== null
                         ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run)
-                        : Effect.sync(() =>
+                        : Effect.sync(() => {
                             this.#usageLimits.failed(
                               lead.id,
                               lead.model,
@@ -2196,8 +2204,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                               isGeminiLicenseRefusal(lead.provider, failed.message),
                               failed.causeCode === "usage_limit",
                               run,
-                            ),
-                          ),
+                            );
+                            const balanceEmpty = resetDelayMs === null && (spent || failed.causeCode === "billing");
+                            this.#usageLimits.refused(lead.id, failed.causeCode, balanceEmpty, lead.model, run);
+                          }),
                     ),
                   );
                 }
@@ -5276,6 +5286,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const returning = move === "return" || move === "trial-return";
     const failingOver = move === "provider-error";
+    const steppingUp = isHigherBackupMove(move);
     const idleRefusal = (previous: AgentSummary) => {
       const hasPendingWork = this.#deliveryBlocksProviderChange(input.agentId, move);
       const activeTurn =
@@ -5512,7 +5523,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 ...(previous.fastMode ? { fastMode: true } : {}),
                 ...(previous.fastMode && previous.ultrafast ? { ultrafast: true } : {}),
               }))
-        : move === "pool"
+        : move === "pool" || steppingUp
           ? previous?.usageLimitReturn
           : returnWhenListed
             ? (previous?.usageLimitReturn ?? returnWhenListed)
@@ -5540,20 +5551,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     if (previous && !sameAgentBrowserProfile(agentBrowserProfile(previous), agentBrowserProfile(agent)))
       yield* this.#removal.closeBrowserTabs(agent);
-    if (moved && (leaving || returning))
+    if (moved && (leaving || returning || steppingUp))
       this.#appendModelSwitchMarker(
         agent,
         leaving
           ? providerErrorSwitch
             ? "provider-error"
             : "usage-limit"
-          : previous?.usageLimitReturn?.cause === "provider-error"
-            ? "provider-error-ended"
-            : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
-              ? "model-listed-again"
-              : move === "trial-return"
-                ? "usage-limit-trial"
-                : "usage-limit-ended",
+          : isHigherBackupMove(move)
+            ? HIGHER_BACKUP_NOTES[move]
+            : previous?.usageLimitReturn?.cause === "provider-error"
+              ? "provider-error-ended"
+              : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
+                ? "model-listed-again"
+                : move === "trial-return"
+                  ? "usage-limit-trial"
+                  : "usage-limit-ended",
         previousChoice,
         !leaving ? null : spentBalance ? "spent" : unlicensed ? "unlicensed" : null,
         leaving && failingOver,
@@ -5665,7 +5678,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const limited = !this.#usageLimits.mayDrain(agentId);
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     const failed = !limited && this.#usageLimits.passesOver(agentId);
-    if (!(limited || failed) || !this.#hasWaitingWork(agentId)) return null;
+    if (!this.#hasWaitingWork(agentId)) return null;
+    if (!limited && !failed) return this.#higherBackupMove(agent);
     const next = this.#usageLimitBackup(agentId, this.#queuedContinuation(agentId));
     return next
       ? {
@@ -5674,6 +5688,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           continuesStartedWork: agent.backupModels?.automatic === false,
         }
       : null;
+  }
+
+  #higherBackupMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
+    if (!agent.usageLimitReturn || !agent.backupModels?.automatic) return null;
+    const { order } = agent.backupModels;
+    const current = agentModelChoice(agent);
+    const position = order.findIndex(
+      (choice) =>
+        sameAgentModelChoice(choice, current) ||
+        (choice.provider === current.provider &&
+          choice.model === current.model &&
+          this.#pooled(current) &&
+          this.#pooled(choice)),
+    );
+    for (const choice of order.slice(0, Math.max(0, position))) {
+      if (workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)) continue;
+      const reasoningEffort = backupEffort(agent, choice);
+      for (const target of this.#higherBackupTargets({ ...choice, reasoningEffort })) {
+        if (!this.#usageLimitReady(target)) continue;
+        const check = this.#usageLimits.higherBackupCheck(agent.id, usageLimitOf(target));
+        if (check === "wait") continue;
+        return {
+          input: this.#moveInput(agent.id, target, reasoningEffort),
+          move: HIGHER_BACKUP_MOVES[check],
+        };
+      }
+    }
+    return null;
+  }
+
+  #higherBackupTargets(choice: AgentUsageLimitReturn): AgentModelChoice[] {
+    const { provider, model } = choice;
+    const preferred = this.#returnTarget(choice);
+    if (!this.#pooled(choice)) return [preferred];
+    const members = this.#readyPoolMembers(provider, model).map(({ accountId }) => ({
+      provider,
+      model,
+      ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+    }));
+    return [preferred, ...members];
   }
 
   #returnWithChosenSettings(
@@ -6133,8 +6187,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.gen({ self: this }, function* () {
           const move = this.#removal.deleting().has(agentId) ? null : this.#usageLimitMove(agentId, returnOnly);
           if (!move) return false;
-          if (move.move === "pool" && (yield* this.#poolMoveWaits(agentId))) {
-            logger.info("A pool move waits: the agent's Claude session still runs background work.", { agentId });
+          if ((move.move === "pool" || isHigherBackupMove(move.move)) && (yield* this.#poolMoveWaits(agentId))) {
+            logger.info("A model move waits: the agent's Claude session still runs background work.", {
+              agentId,
+              move: move.move,
+            });
             return false;
           }
           const moved = yield* this.#applyAgentUpdate(
@@ -6147,6 +6204,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             move.continuesStartedWork === true,
           );
           this.#usageLimits.trialStarted(agentId, usageLimitOf(agentModelChoice(moved)));
+          this.#usageLimits.moved(agentId, usageLimitOf(agentModelChoice(moved)), isHigherBackupMove(move.move));
           if (move.move === "pool" && move.input.provider) this.#refreshPoolInUse(move.input.provider);
           return true;
         }),
@@ -6297,7 +6355,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? "model-removed"
           : reason === "usage-limit-trial"
             ? "usage-limit-ended"
-            : reason
+            : reason === "higher-backup"
+              ? "provider-error-ended"
+              : reason
       ];
     const switchRow = (turnId?: string): ConversationMessage => ({
       id: `model-switch-${randomUUID()}`,
@@ -9274,7 +9334,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     welcome = false,
     agentSetup = false,
     relayed?: LiveVoiceRelayed,
-    lateAnswer = false,
+    lateAnswer: LateAnswerKind | false = false,
     fromScript = false,
     privileged = true,
     reaction = false,
@@ -9311,6 +9371,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("validate message recipient", validateRecipient);
+    const takeoverAnswer = lateAnswer === "takeover";
     const taskId = input.taskId;
     const task = taskId
       ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
@@ -9327,6 +9388,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(idempotencyKey ? { idempotencyKey } : {}),
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
+        ...(takeoverAnswer ? { takeoverAnswer } : {}),
       })
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
@@ -9360,8 +9422,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
-    if (!welcome && !agentSetup && delivery.delivery.sender.kind === "user") this.#checkFeedback(snapshot);
-    if (!task && !welcome) {
+    if (!welcome && !agentSetup && !takeoverAnswer && delivery.delivery.sender.kind === "user")
+      this.#checkFeedback(snapshot);
+    if (!task && !welcome && !takeoverAnswer) {
       const { text, attachments } = delivery.delivery;
       yield* this.#updateMessagePreview(
         agent.id,
@@ -10598,9 +10661,27 @@ const ENSURE_MESSAGE_PROVIDER = "ensure message provider";
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
 
-type ModelMove = "return" | "trial-return" | "provider-error" | "next-turn" | "pool";
+type ModelMove = "return" | "trial-return" | "provider-error" | "next-turn" | "pool" | HigherBackupMove;
 
-type ModelSwitchNote = ModelSwitchReason | "model-listed-again" | "usage-limit-trial";
+type HigherBackupMove = "higher-backup" | "unproven-higher-backup" | "trial-higher-backup";
+
+type ModelSwitchNote = ModelSwitchReason | "model-listed-again" | "usage-limit-trial" | "higher-backup";
+
+const HIGHER_BACKUP_MOVES = {
+  confirmed: "higher-backup",
+  unproven: "unproven-higher-backup",
+  trial: "trial-higher-backup",
+} as const satisfies Record<Exclude<HigherBackupCheck, "wait">, HigherBackupMove>;
+
+const HIGHER_BACKUP_NOTES = {
+  "higher-backup": "higher-backup",
+  "unproven-higher-backup": "provider-error-ended",
+  "trial-higher-backup": "usage-limit-trial",
+} as const satisfies Record<HigherBackupMove, ModelSwitchNote>;
+
+function isHigherBackupMove(move: ModelMove | null): move is HigherBackupMove {
+  return move !== null && move in HIGHER_BACKUP_NOTES;
+}
 
 function requiresHandover(previous: AgentSummary, target: AgentModelChoice, accountChanged: boolean): boolean {
   if (accountChanged || providerForAgent(previous) !== target.provider) return true;
@@ -10638,6 +10719,7 @@ const MODEL_SWITCH_TEXT = {
   "provider-error-ended": "status.agent.modelReturnedAfterError",
   "model-listed-again": "status.agent.modelReturnedWhenListed",
   "usage-limit-trial": "status.agent.modelTriedAfterLimit",
+  "higher-backup": "status.agent.modelReturnedWhenListed",
 } as const;
 
 function agentModelChoice(agent: AgentSummary): AgentModelChoice {

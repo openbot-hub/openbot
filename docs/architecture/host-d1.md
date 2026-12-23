@@ -571,7 +571,7 @@ where the `HOST_DB` session starts:
 | New or evicted object, last change less than 5 minutes ago | `first-primary` |
 | New or evicted object, client host bookmark | The client host bookmark |
 | New or evicted object, client with only the main bookmark | `first-primary` |
-| New or evicted object, client with no bookmark | `first-unconstrained` |
+| New or evicted object, client with no bookmark | `first-unconstrained`; an empty list is not read again |
 | New or evicted object, list over the live socket | `first-primary` |
 
 The object keeps the time of a change in SQLite (`host_list_change`, 1 row), so an eviction between a

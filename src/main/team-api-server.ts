@@ -558,6 +558,7 @@ import { AgentMemorySelectionError } from "../backend/agent-memory-store";
 import { AgentHostLimitError } from "../backend/agent-store";
 import { AgentThreadLimitError } from "../backend/agent-tasks/agent-tasks";
 import { crmChangedCustomerIds } from "../backend/crm/crm-changed-event";
+import { isDatabaseBusy } from "../backend/database/busy-database";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { FollowUpChangeError } from "../backend/follow-ups/policy";
 import { McpServerError } from "../backend/mcp-server-store";
@@ -2236,7 +2237,7 @@ export class TeamApiServer {
       const message =
         expected || (error instanceof Error && isFixedSourceText(error.message))
           ? error.message
-          : sourceText("error.team.requestFailed");
+          : sourceText(isDatabaseBusy(error) ? "error.kind.databaseBusy" : "error.team.requestFailed");
       const code = error instanceof RemoteScreenError ? error.code : undefined;
       if (!expected) (this.#options.logger ?? logger).error("Team API request failed:", toLogValue(error));
       if (response.headersSent) {

@@ -148,6 +148,16 @@ text is already in the field. The check also reads each frame element that holds
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
+call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
+line break goes in as one paste or one insert, as with a target. Otherwise a chat box would send each
+line as its own message. Google Sheets and xterm.js keep the focus in an editable field that is
+outside the page or has no size, so they still get Enter. Text with a tab also stays key by key,
+because Tab moves between fields and columns.
+`bun run test:browser --scenario=typing-at-focus` covers it and writes
+`.openbot-build/browser-typing-at-focus.json`.
+
 The browser session and service-worker fallback remove the `OpenBot/` and `Electron/` user-agent
 tokens. They keep the installed Chromium major version and host platform, and give the other version
 parts as `0.0.0` (`Chrome/156.0.0.0`), as Chrome does: some bot checks refuse the full version that

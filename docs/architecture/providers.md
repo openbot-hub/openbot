@@ -2419,6 +2419,26 @@ Two holds move an agent:
   after it goes back. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
 
+An agent on a lower backup also goes back up the order (#36171). When its own model is still held, its
+current backup works, a message waits and no turn runs, `#higherBackupMove` moves it to the first higher
+backup that is ready and that has the same proof as a return (`UsageLimitGate.higherBackupCheck`).
+`usageLimitReturn` stays on the agent's own model, and the own model is always checked first. It
+does not move an agent with "Ask before switching" on, an agent on a model outside the order, or an agent
+whose Claude session still runs background work. It does not go back to a backup that failed for a
+`billing` cause or a spent balance with no reset time until a turn on that backup completes, its usage
+is reset or its sign-in changes (`UsageLimitGate.refused`). The same applies when a move up fails for
+`authentication` or `model_not_found`, and for that agent only when it fails for `invalid_request`. After
+another failed move up, the next one waits 20 minutes, then 40 and up to 4 hours, until a turn on that
+backup completes. All agents share this wait, and the agents that moved up before it started do not make
+it longer. These holds are not saved, so a restart allows one try. When a turn does not start or fails
+right after a move up, also for a channel or a chat app, its messages go back to the queue under the same
+rules as another failover, and the agent goes back down (`#leavesMoveUp` in `DrainScheduler`, `movedUp`
+in `TurnLifecycle`). When the message cannot run again, the next message goes back down. In an account pool, the position in the order is the provider and the model, not the account,
+and each ready account of a higher backup is a candidate. The chat note is `status.agent.modelReturnedWhenListed` when a turn or a
+usage reading showed that the backup works, `status.agent.modelReturnedAfterError` when only the hold of a
+provider error ended, or `status.agent.modelTriedAfterLimit` when the provider did not show that the limit
+ended.
+
 `ModelRecovery` (`src/backend/agent/model-recovery.ts`) decides when an agent goes back after a usage
 limit or a spent balance. Only positive proof lets it go back:
 
@@ -2427,6 +2447,15 @@ limit or a spent balance. Only positive proof lets it go back:
 - the reset time that the provider stated, after it passes, when no newer reading shows a full
   window;
 - a user action: a usage reset, a new key or a new sign-in.
+
+Google can refuse a Gemini (Antigravity) request while its usage still shows a small part of the
+quota, for example 0.3 % (#35663). So after a limit, `refusedWindowReset` keeps the hold on an
+Antigravity window that is 99 % used or more. The gate uses it for the 15 minute recheck and
+`ModelRecovery` for the return read, also after a restart. A full window or the reset time that the
+provider stated sets the end of the hold. When neither is known, the earliest reset of the nearly
+full windows sets it. When that time passes, only a full window holds the model, so a nearly used
+week does not hold it after a 5-hour limit ends.
+The other providers use 100 %.
 
 No reading, a failed reading and a timeout are not proof. The return read runs beside the backup's
 work and never holds the queue; it waits up to 35 s. A provider with a usage reader is read again
@@ -2728,6 +2757,13 @@ would inherit, so OpenBot starts each stdio server itself (`mcp-stdio-relay.ts`)
 in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session of the server
 starts its own process, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
+
+Pi reads its input only after the `session_start` handlers of its extensions end
+([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that
+waits for a dialog in that handler never gets an answer, and Pi exits with code 0. So each Pi that
+loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
+this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
+again without end cannot keep Pi busy. Later dialogs go to the user as before.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

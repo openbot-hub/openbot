@@ -1,11 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type { CauseCode } from "@openbot/telemetry";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import type { ModelAccountUsage } from "./account-usage";
-import { ModelRecovery, type ReturnCheck, spentWindowReset } from "./model-recovery";
+import { ModelRecovery, type ReturnCheck, refusedWindowReset, spentWindowReset } from "./model-recovery";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
@@ -21,6 +22,10 @@ const PROVIDER_FAILURE_HOLD_MS = 10 * 60_000;
 const HELD_BACKUP_TRIAL_MS = 5 * 60_000;
 
 const REFUSED_CREDENTIAL_HOLD_MAX_MS = 60 * 60_000;
+
+const MOVE_UP_HOLD_MAX_MS = 4 * 60 * 60_000;
+
+const ACCOUNT_REFUSALS: ReadonlySet<CauseCode> = new Set(["authentication", "model_not_found"]);
 
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -72,6 +77,20 @@ interface ProviderFailure extends UsageLimitKey {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface MoveUp {
+  key: string;
+  at: number;
+  failed: boolean;
+}
+
+interface MoveUpHold {
+  failures: number;
+  startedAt: number;
+  endsAt: number;
+}
+
+export type HigherBackupCheck = ReturnCheck | "unproven";
+
 interface Refusal {
   count: number;
   endsAt: number;
@@ -105,6 +124,8 @@ export class UsageLimitGate {
   readonly #trials = new Map<string, string>();
   readonly #readReleased = new Map<string, number>();
   readonly #blindRechecks = new Map<string, number>();
+  readonly #movesUp = new Map<string, MoveUp>();
+  readonly #moveUpHolds = new Map<string, MoveUpHold>();
   readonly #recovery: ModelRecovery;
 
   constructor(options: UsageLimitGateOptions) {
@@ -141,6 +162,7 @@ export class UsageLimitGate {
 
   chosen(agentId: string, limit: UsageLimitKey): void {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
+    this.#movesUp.delete(agentId);
     if (this.isFailed(limit) && !this.#limits.has(key)) this.#tries.set(agentId, key);
   }
 
@@ -148,7 +170,10 @@ export class UsageLimitGate {
     const agent = this.#agent(agentId);
     if (!agent) return false;
     const limit = { provider: providerForAgent(agent), accountId: accountOf(agent), model: agent.model };
-    return this.isFailed(limit) && this.#tries.get(agentId) !== limitKey(limit.provider, limit.accountId, limit.model);
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const move = this.#movesUp.get(agentId);
+    const failedMoveUp = move?.key === key && move.failed;
+    return (failedMoveUp || this.isFailed(limit)) && this.#tries.get(agentId) !== key;
   }
 
   failedWithoutLimit(agentId: string): boolean {
@@ -211,6 +236,38 @@ export class UsageLimitGate {
 
   returnCheck(limit: UsageLimitKey): ReturnCheck {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
+  }
+
+  higherBackupCheck(agentId: string, limit: UsageLimitKey): HigherBackupCheck {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const holds = [key, agentHoldKey(key, agentId)].map((holdKey) => this.#moveUpHolds.get(holdKey)?.endsAt ?? 0);
+    if (Math.max(...holds) > Date.now()) return "wait";
+    const check = this.returnCheck(limit);
+    return check === "confirmed" && this.#recovery.lastFailed(key) ? "unproven" : check;
+  }
+
+  moved(agentId: string, limit: UsageLimitKey, up: boolean): void {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    if (up) this.#movesUp.set(agentId, { key, at: Date.now(), failed: false });
+    else if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
+  }
+
+  movedUpTo(agentId: string, model: string | null, run?: RunAccount): boolean {
+    const key = this.failureKey(agentId, model, run);
+    return key !== null && this.#movesUp.get(agentId)?.key === key;
+  }
+
+  moveUpFailed(agentId: string, model: string | null, run?: RunAccount): void {
+    const key = this.failureKey(agentId, model, run);
+    const move = this.#movesUp.get(agentId);
+    if (key === null || move?.key !== key || move.failed) return;
+    move.failed = true;
+    const last = this.#moveUpHolds.get(key);
+    if (last && move.at <= last.startedAt) return;
+    const failures = (last?.failures ?? 0) + 1;
+    const startedAt = Date.now();
+    const hold = Math.min(MOVE_UP_HOLD_MAX_MS, PROVIDER_FAILURE_HOLD_MS * 2 ** failures);
+    this.#moveUpHolds.set(key, { failures, startedAt, endsAt: startedAt + hold });
   }
 
   failureKey(agentId: string, model: string | null = null, run?: RunAccount): string | null {
@@ -304,6 +361,7 @@ export class UsageLimitGate {
         usageLimit || spent,
         resetDelayMs === null ? null : Date.now() + resetDelayMs + RESET_GRACE_MS,
       );
+    this.moveUpFailed(agentId, model, run);
     if (usageLimit) this.#lastAttempts.set(key, Date.now());
     if (this.#tries.get(agentId) === key) this.#tries.delete(agentId);
     if (previous) clearTimeout(previous.timer);
@@ -343,6 +401,21 @@ export class UsageLimitGate {
       timer: this.#armFailure(key, endsAt),
     });
     this.#hooks.emitRuntimeSnapshot();
+  }
+
+  refused(
+    agentId: string,
+    cause: CauseCode,
+    balanceEmpty: boolean,
+    model: string | null = null,
+    run?: RunAccount,
+  ): void {
+    const key = this.failureKey(agentId, model, run);
+    if (key === null) return;
+    const block = { failures: 0, startedAt: Date.now(), endsAt: Number.POSITIVE_INFINITY };
+    const movedUp = this.movedUpTo(agentId, model, run);
+    if (balanceEmpty || (movedUp && ACCOUNT_REFUSALS.has(cause))) this.#moveUpHolds.set(key, block);
+    else if (movedUp && cause === "invalid_request") this.#moveUpHolds.set(agentHoldKey(key, agentId), block);
   }
 
   notOffered(agentId: string, model: string | null = null, reason: string | null = null, run?: RunAccount): void {
@@ -513,6 +586,9 @@ export class UsageLimitGate {
       this.#blindRechecks.delete(key);
       this.#refusals.delete(key);
       this.#notOfferedStreaks.delete(key);
+      this.#moveUpHolds.delete(key);
+      this.#moveUpHolds.delete(agentHoldKey(key, agentId));
+      if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
       if (this.#failures.has(key)) yield* this.#releaseFailure(key);
@@ -537,6 +613,7 @@ export class UsageLimitGate {
     const account = limitKey(provider, accountId, "");
     for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#blindRechecks.keys()]) if (key.startsWith(account)) this.#blindRechecks.delete(key);
+    for (const key of [...this.#moveUpHolds.keys()]) if (key.startsWith(account)) this.#moveUpHolds.delete(key);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const [key, limit] of [...this.#limits])
       if (limit.provider === provider && limit.accountId === accountId) yield* this.#release(key, true);
@@ -548,6 +625,7 @@ export class UsageLimitGate {
     accountId: string | null,
   ) {
     const account = limitKey(provider, accountId, "");
+    for (const key of [...this.#moveUpHolds.keys()]) if (key.startsWith(account)) this.#moveUpHolds.delete(key);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
     for (const key of [...this.#notOfferedStreaks.keys()])
@@ -571,6 +649,8 @@ export class UsageLimitGate {
     this.#trials.clear();
     this.#readReleased.clear();
     this.#blindRechecks.clear();
+    this.#movesUp.clear();
+    this.#moveUpHolds.clear();
     yield* this.#recovery.dispose();
     this.#announced.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -663,7 +743,7 @@ export class UsageLimitGate {
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
     if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
-    const resetsAt = spentWindowReset(usage);
+    const resetsAt = refusedWindowReset(limit.provider, usage, limit.resetsAt);
     if (resetsAt === null) return usage.modelWindowUnknown ? undefined : null;
     if (named !== null) {
       this.#arm(key, limit);
@@ -672,6 +752,7 @@ export class UsageLimitGate {
     const changed = limit.resetsAt !== resetsAt;
     limit.resetsAt = resetsAt;
     limit.resetFromUsage = true;
+    this.#recovery.windowRead(key, resetsAt);
     this.#arm(key, limit);
     if (changed) this.#hooks.emitRuntimeSnapshot();
     return resetsAt;
@@ -736,6 +817,10 @@ export class UsageLimitGate {
 
 function limitKey(provider: AgentProvider, accountId: string | null, model: string): string {
   return `${provider}\u0000${accountId ?? ""}\u0000${model}`;
+}
+
+function agentHoldKey(key: string, agentId: string): string {
+  return `${key}\u0000${agentId}`;
 }
 
 export class UsageReadFailed extends Schema.TaggedError<UsageReadFailed>()("UsageReadFailed", {

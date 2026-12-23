@@ -145,6 +145,7 @@ interface StoredMessage {
   agentSetup?: true;
   reminder?: true;
   reminderRef?: ReminderReference;
+  takeoverAnswer?: true;
   createdAt: string;
 }
 
@@ -210,6 +211,7 @@ export interface MessagingReturnRequest {
 export interface TaskWork {
   queuedMessages: Array<{ deliveryId: string; text: string; createdAt: string }>;
   queue: QueueDelivery[];
+  queuedTakeoverAnswer: boolean;
   active: boolean;
 }
 
@@ -327,6 +329,7 @@ interface EnqueueInput {
   welcome?: boolean;
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
+  takeoverAnswer?: boolean;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
   sourcePaths?: string[];
@@ -364,6 +367,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedResult?: true;
   restartedTurnId?: string;
   turnStarts?: DeliveryTurnStarts;
+  takeoverAnswer?: true;
 }
 
 const EMPTY_STATE: StoredState = {
@@ -944,6 +948,7 @@ export class MailboxStore {
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
+        ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -1180,8 +1185,7 @@ export class MailboxStore {
       this.#state.messages,
       () => new Set(),
       (ids, message) => {
-        if (message.channelId || message.messaging || message.taskId || message.welcome || message.reminder)
-          ids.add(message.id);
+        if (message.channelId || message.messaging || message.taskId || isHiddenTrigger(message)) ids.add(message.id);
       },
     );
     return this.#keptExecutionMessageIds.index;
@@ -1338,6 +1342,15 @@ export class MailboxStore {
     return this.#messageOfDelivery(deliveryId)?.reminder === true;
   }
 
+  isTakeoverAnswerDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.takeoverAnswer === true;
+  }
+
+  isHiddenTriggerDelivery(deliveryId: string): boolean {
+    const message = this.#messageOfDelivery(deliveryId);
+    return message !== undefined && isHiddenTrigger(message);
+  }
+
   reminderReference(deliveryId: string): ReminderReference | undefined {
     return this.#messageOfDelivery(deliveryId)?.reminderRef;
   }
@@ -1439,7 +1452,7 @@ export class MailboxStore {
     const workOf = (taskId: string): TaskWork => {
       const existing = works.get(taskId);
       if (existing) return existing;
-      const work: TaskWork = { queuedMessages: [], queue: [], active: false };
+      const work: TaskWork = { queuedMessages: [], queue: [], queuedTakeoverAnswer: false, active: false };
       works.set(taskId, work);
       return work;
     };
@@ -1465,8 +1478,10 @@ export class MailboxStore {
       items.push({ delivery, message });
       queuedByTask.set(message.taskId, items);
     }
-    for (const [taskId, items] of queuedByTask) {
+    for (const [taskId, queuedItems] of queuedByTask) {
       const work = workOf(taskId);
+      const items = queuedItems.filter(({ message }) => !message.takeoverAnswer);
+      work.queuedTakeoverAnswer = items.length < queuedItems.length;
       const positions = new Map(items.map(({ delivery }, index) => [delivery.id, index + 1]));
       for (const { delivery, message } of items) {
         work.queuedMessages.push({ deliveryId: delivery.id, text: message.text, createdAt: message.createdAt });
@@ -2085,7 +2100,7 @@ export class MailboxStore {
     const failedAgentIds = new Set<string>();
     for (const { delivery, isCurrentFailure } of candidates) {
       const message = this.#listedMessage(delivery, messages);
-      if (!message || message.welcome || message.reminder) continue;
+      if (!message || isHiddenTrigger(message)) continue;
       const seenAgentIds = isCurrentFailure ? failedAgentIds : workingAgentIds;
       if (seenAgentIds.has(delivery.recipientAgentId)) continue;
       seenAgentIds.add(delivery.recipientAgentId);
@@ -2242,7 +2257,7 @@ export class MailboxStore {
               ? AGENT_EXCHANGE_ITEM_TYPE
               : message.sender.kind === "routine"
                 ? "routine"
-                : message.welcome || message.reminder
+                : isHiddenTrigger(message)
                   ? AGENT_WELCOME_ITEM_TYPE
                   : undefined,
         });
@@ -4752,6 +4767,7 @@ export class MailboxStore {
       ...(restarted ? { restartedResult: true as const } : {}),
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
+      ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
       managedAttachments: message.attachments.map((attachment) => ({
         ...toAttachmentSummary(attachment),
         path: attachment.path,
@@ -5472,6 +5488,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.agentSetup === undefined || value.agentSetup === true) &&
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
+    (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
     isString(value.createdAt)
   );
 }
@@ -5566,6 +5583,10 @@ function queueSaveHash(text: string, keepAttachmentIds: string[], attachmentDraf
 
 function recordFinishedQueueEdit(delivery: StoredDelivery, editId: string, outcome: StoredFinishedEdit): void {
   delivery.finishedEditOutcomes = { ...(delivery.finishedEditOutcomes ?? {}), [editId]: outcome };
+}
+
+function isHiddenTrigger(message: StoredMessage): boolean {
+  return message.welcome === true || message.reminder === true || message.takeoverAnswer === true;
 }
 
 function isChatMessageFromPerson(message: StoredMessage): boolean {

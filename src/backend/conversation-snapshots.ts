@@ -9,6 +9,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
+  AGENT_WELCOME_ITEM_TYPE,
   mergeImageGenerationInfo,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
@@ -198,7 +199,9 @@ export function promptMessage(
           itemType: AGENT_EXCHANGE_ITEM_TYPE,
           exchange: incomingAgentExchange(delivery, delivery.sender.agentId, context?.senderTaskId),
         }
-      : {}),
+      : context?.takeoverAnswer
+        ? { itemType: AGENT_WELCOME_ITEM_TYPE }
+        : {}),
   };
 }
 

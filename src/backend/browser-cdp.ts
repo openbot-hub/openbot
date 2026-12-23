@@ -124,6 +124,13 @@ import type { VaultCardSecret } from "./vault-items";
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
 
 const ACTION_TIMEOUT_MS = 10_000;
+const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
+const SELECT_RELOAD_UNKNOWN =
+  "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
+const SELECT_RELOAD_OUT_OF_REACH =
+  "The page reloads after each change of this select, so select_option could not reach the requested selection. The select now shows another selection. Use evaluate to select the options and send one change event.";
+const SELECT_RELOAD_OTHER_OPTION =
+  "The page reloaded after the select changed, and the select now shows another option. Call select_option again on the new page.";
 const WAIT_TIMEOUT_MS = 30_000;
 const BROWSER_LOCATION_DEFAULT_ACCURACY = 50;
 const PAGE_ANSWER_WAIT_MS = 2_000;
@@ -161,6 +168,18 @@ const waitForFrame = Effect.fn("Browser.waitForFrame")(function* (
 });
 
 type ActionDispatch = () => void;
+
+interface FocusLink {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  contextId: number;
+}
+
+interface FocusedField {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  chain: readonly FocusLink[];
+}
 
 export interface SnapshotReadResult {
   snapshot: BrowserSnapshot;
@@ -327,6 +346,27 @@ const HOLDS_FOCUS_FUNCTION = `function() {
   return true;
 }`;
 
+const FOCUSED_TEXT_FIELD_SCRIPT = `(() => {${FOCUSED_SELECTION}
+  if (active?.isContentEditable) return active;
+  if (!isField || active.readOnly || active.disabled) return null;
+  const types = ["text", "search", "tel", "url", "email", "password", "number"];
+  return active.tagName === "TEXTAREA" || types.includes(active.type) ? active : null;
+})()`;
+
+const MIN_VISIBLE_FIELD_SIZE = 8;
+const IN_VIEW_OF_USER_FUNCTION = `function() {
+  const box = this.getBoundingClientRect();
+  if (box.width < ${MIN_VISIBLE_FIELD_SIZE} || box.height < ${MIN_VISIBLE_FIELD_SIZE}) return false;
+  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  let { right, bottom } = box;
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
+  for (let node = parentOf(this); node; node = parentOf(node)) {
+    right += Math.max(0, node.scrollLeft);
+    bottom += Math.max(0, node.scrollTop);
+  }
+  return right > 0 && bottom > 0;
+}`;
+
 const SELECTION_TEXT_SCRIPT = `(max) => {${FOCUSED_SELECTION}
   const text = selected();
   return text.length > max ? null : text;
@@ -455,6 +495,20 @@ const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
 const DIALOG_FOR_PERSON_ERROR = "Only a person can answer this dialog in the tab. Ask the user to answer it.";
 
+function selectKeyPath(plan: DynamicRecord, enabledIndices: number[], desiredIndex: number): number[] {
+  const startIndex = isNumber(plan.selectedIndex) ? plan.selectedIndex : -1;
+  const cycleIndices = Array.isArray(plan.typeaheadCycleIndices) ? plan.typeaheadCycleIndices.filter(isNumber) : [];
+  if (cycleIndices.length > 0) {
+    const cycleFromStart = [
+      ...cycleIndices.filter((index) => index > startIndex),
+      ...cycleIndices.filter((index) => index <= startIndex),
+    ];
+    return cycleFromStart.slice(0, cycleFromStart.indexOf(desiredIndex) + 1);
+  }
+  const path = enabledIndices.slice(0, enabledIndices.indexOf(desiredIndex) + 1);
+  return path.length > 1 && path[0] === startIndex ? path.slice(1) : path;
+}
+
 export class BrowserCdpEngine {
   readonly #contents: WebContents;
   #viewButton: "left" | "middle" | "right" | null = null;
@@ -471,6 +525,8 @@ export class BrowserCdpEngine {
   #documentGeneration = 0;
   #readyDocument = -1;
   #committedDocument = 0;
+  #frameDocumentGeneration = 0;
+  #actionNote: string | undefined;
   #settleTimedOutDocument = -1;
   #readyWaitTimedOutDocument = -1;
   #emptyWaitedDocument = -1;
@@ -1099,6 +1155,7 @@ export class BrowserCdpEngine {
     contents.on("did-start-navigation", (details) => {
       if (details.isMainFrame) this.#navigationGeneration += 1;
       if (details.isMainFrame && !details.isSameDocument) this.#documentGeneration += 1;
+      if (!details.isSameDocument) this.#frameDocumentGeneration += 1;
       if (details.isMainFrame) {
         this.#targets.clear();
         this.#lastSnapshot = null;
@@ -1525,10 +1582,14 @@ export class BrowserCdpEngine {
     deadline?: number,
     onDispatch?: ActionDispatch,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const characters = [...text.replace(/\r\n?/g, "\n")];
+    const typed = text.replace(/\r\n?/g, "\n");
+    const characters = [...typed];
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => assertBeforeDeadline(deadline));
+        const field =
+          typed.includes("\n") && !typed.includes("\t") ? yield* this.#visibleFocusedField(send) : undefined;
+        if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
         for (const character of characters) {
@@ -1544,6 +1605,63 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #visibleFocusedField = Effect.fn("BrowserCdp.visibleFocusedField")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const probe = yield* send(
+      "Runtime.evaluate",
+      { expression: FOCUSED_TEXT_FIELD_SCRIPT, contextId, returnByValue: false },
+      sessionId,
+    );
+    const objectId = stringValue(recordValue(probe.result)?.objectId);
+    if (!objectId) return undefined;
+    const described = yield* send("DOM.describeNode", { objectId }, sessionId).pipe(
+      Effect.ensuring(send("Runtime.releaseObject", { objectId }, sessionId).pipe(Effect.ignore)),
+    );
+    const backendNodeId = numberValue(recordValue(described.node)?.backendNodeId);
+    if (!backendNodeId) return yield* browserFailure(new Error(sourceText("error.backend.browserTypingFocusMoved")));
+    const chain = yield* this.#focusChain(send, backendNodeId, sessionId);
+    for (const link of chain) {
+      const inView = yield* this.#callOnNode(
+        send,
+        link.backendNodeId,
+        IN_VIEW_OF_USER_FUNCTION,
+        [],
+        link.sessionId,
+        link.contextId,
+      );
+      if (inView !== true) return undefined;
+    }
+    return { backendNodeId, sessionId, chain };
+  });
+
+  readonly #insertAtFocus = Effect.fn("BrowserCdp.insertAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    { backendNodeId, sessionId, chain }: FocusedField,
+    text: string,
+    submit: boolean,
+    deadline?: number,
+    onDispatch?: ActionDispatch,
+  ) {
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+    yield* browserSync(() => assertBeforeDeadline(deadline));
+    onDispatch?.();
+    const pasted = yield* this.#callOnNode(send, backendNodeId, PASTE_TEXT_FUNCTION, [text], sessionId);
+    if (pasted !== true) {
+      yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+      yield* browserSync(() => assertBeforeDeadline(deadline));
+      yield* dispatchText(send, text, sessionId);
+    }
+    if (!submit) return;
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingSubmitSkipped"));
+    const total = [...text].length;
+    yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+    yield* dispatchShortcut(send, "Enter", sessionId);
   });
 
   readonly press = Effect.fn("BrowserCdp.press")(function* (
@@ -1633,7 +1751,16 @@ export class BrowserCdpEngine {
     values: string[],
     deadline?: number,
     onDispatch?: ActionDispatch,
+    keepPageLoading?: () => void,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    let reachedRequested = false;
+    let reload:
+      | {
+          navigated: () => boolean;
+          committed: Effect.Effect<boolean>;
+          follow: () => Effect.Effect<void, BrowserOperationError>;
+        }
+      | undefined;
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         const resolved = yield* this.#resolveElementEffect(send, target, deadline);
@@ -1680,6 +1807,10 @@ export class BrowserCdpEngine {
             typeaheadCycleIndices,
             enabledIndices,
             labels: Array.from(this.options, option => option.label || option.text),
+            values: Array.from(this.options, option => option.value),
+            id: this.id,
+            name: this.name,
+            topFrame: this.ownerDocument.defaultView === window.top,
             center: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
           };
         }`,
@@ -1698,8 +1829,49 @@ export class BrowserCdpEngine {
         }
         yield* browserSync(() => assertBeforeDeadline(deadline));
         onDispatch?.();
-        yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
+        const documentGeneration = this.#documentGeneration;
+        const frameDocumentGeneration = this.#frameDocumentGeneration;
+        const optionValues = Array.isArray(plan.values) ? plan.values.filter(isString) : [];
+        const inTopFrame = plan.topFrame === true && resolved.sessionId === undefined;
         let selectNodeId = resolved.backendNodeId;
+        const selectGone = Effect.suspend(() =>
+          this.#callOnNode(send, selectNodeId, "function() { return this.isConnected; }", [], resolved.sessionId),
+        ).pipe(
+          Effect.map((connected) => connected !== true),
+          Effect.catch(() => Effect.succeed(true)),
+        );
+        const navigated = () =>
+          inTopFrame
+            ? this.#documentGeneration !== documentGeneration
+            : this.#frameDocumentGeneration !== frameDocumentGeneration;
+        const committed = Effect.suspend(() => (navigated() ? selectGone : Effect.succeed(false)));
+        const path = plan.multiple ? desiredIndices : selectKeyPath(plan, enabledIndices, firstDesiredIndex);
+        const reloadedSelect = {
+          id: isString(plan.id) ? plan.id : "",
+          name: isString(plan.name) ? plan.name : "",
+          multiple: plan.multiple,
+          inTopFrame,
+          reachedByRepeat:
+            !plan.multiple && Array.isArray(plan.typeaheadCycleIndices) && plan.typeaheadCycleIndices.length > 0,
+        };
+        const valueAt = (index: number) => optionValues[index] ?? "";
+        reload = {
+          navigated,
+          committed,
+          follow: () =>
+            this.#confirmReloadedSelectEffect(
+              send,
+              reloadedSelect,
+              {
+                values: desiredIndices.map(valueAt),
+                passedValues: path.slice(0, -1).map(valueAt),
+                reached: reachedRequested || path.length === 1,
+              },
+              selectGone,
+              deadline,
+            ),
+        };
+        yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
           const cycleIndices = Array.isArray(plan.typeaheadCycleIndices)
             ? plan.typeaheadCycleIndices.filter(isNumber)
@@ -1748,7 +1920,8 @@ export class BrowserCdpEngine {
                 yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
                 continue;
               }
-              if (recordValue(state)?.selectedIndex === firstDesiredIndex || presses === cycleIndices.length) break;
+              reachedRequested = recordValue(state)?.selectedIndex === firstDesiredIndex;
+              if (reachedRequested || presses === cycleIndices.length) break;
               yield* browserSync(() => assertBeforeDeadline(deadline));
               yield* dispatchTextKey(send, initial, resolved.sessionId);
               presses++;
@@ -1756,6 +1929,7 @@ export class BrowserCdpEngine {
           } else if (firstDesiredIndex !== selectedIndex) {
             yield* dispatchShortcut(send, "Home", resolved.sessionId);
             for (let index = 0; index < targetRank; index++) {
+              if (yield* committed) break;
               yield* dispatchShortcut(send, "ArrowDown", resolved.sessionId);
             }
           }
@@ -1805,7 +1979,17 @@ export class BrowserCdpEngine {
             ),
           );
         }
-      }),
+        reachedRequested = true;
+        return path.length > 1 && inTopFrame && navigated() ? ("reloaded" as const) : undefined;
+      }).pipe(
+        Effect.catch((failure) =>
+          (reload?.committed ?? Effect.succeed(false)).pipe(
+            Effect.flatMap((committed) => (committed ? Effect.succeed("reloaded" as const) : Effect.fail(failure))),
+          ),
+        ),
+        Effect.flatMap((outcome) => (outcome === "reloaded" && reload ? reload.follow() : Effect.void)),
+        Effect.tapError(() => Effect.sync(() => (reload?.navigated() ? keepPageLoading?.() : undefined))),
+      ),
     );
   });
 
@@ -4097,6 +4281,61 @@ export class BrowserCdpEngine {
       return numberValue(recordValue(described.node)?.backendNodeId) || null;
     }).pipe(Effect.ensuring(send("Runtime.releaseObject", { objectId }, sessionId).pipe(Effect.ignore)));
   });
+
+  readonly #confirmReloadedSelectEffect = Effect.fn("BrowserCdp.confirmReloadedSelect")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    select: { id: string; name: string; multiple: boolean; inTopFrame: boolean; reachedByRepeat: boolean },
+    requested: { values: string[]; passedValues: string[]; reached: boolean },
+    selectGone: Effect.Effect<boolean>,
+    deadline: number | undefined,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    yield* this.#waitForDocumentReady(deadline ?? Date.now() + ACTION_TIMEOUT_MS).pipe(Effect.ignore);
+    if (this.#contents.isDestroyed() || !(yield* selectGone)) return;
+    const selectedValues =
+      !select.inTopFrame || !this.#documentReady() || (select.id === "" && select.name === "")
+        ? null
+        : yield* Effect.gen(function* () {
+            const executionContextId = yield* automationContextId(send);
+            const found = yield* send("Runtime.callFunctionOn", {
+              executionContextId,
+              functionDeclaration: `function(id, name, multiple) {
+                const matches = Array.from(document.querySelectorAll('select')).filter(select =>
+                  select.multiple === multiple && (id !== '' ? select.id === id : select.name === name));
+                return matches.length === 1 ? Array.from(matches[0].selectedOptions, option => option.value) : null;
+              }`,
+              arguments: [{ value: select.id }, { value: select.name }, { value: select.multiple }],
+              returnByValue: true,
+            });
+            const value = recordValue(found.result)?.value;
+            return Array.isArray(value) ? value.filter(isString) : null;
+          }).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (
+      selectedValues !== null &&
+      selectedValues.length === requested.values.length &&
+      selectedValues.every((value, position) => value === requested.values[position])
+    )
+      return;
+    const partValues = select.multiple ? requested.values : requested.passedValues;
+    const postedOnTheWay =
+      selectedValues !== null &&
+      selectedValues.length > 0 &&
+      selectedValues.every((value) => partValues.includes(value));
+    if (postedOnTheWay)
+      return yield* browserFailure(
+        new Error(select.reachedByRepeat ? SELECT_RELOAD_OTHER_OPTION : SELECT_RELOAD_OUT_OF_REACH),
+      );
+    if (!requested.reached) return yield* browserFailure(new Error(SELECT_RELOAD_UNKNOWN));
+    this.#actionNote = SELECT_RELOAD_UNCONFIRMED;
+  });
+
+  get actionNote(): string | undefined {
+    return this.#actionNote;
+  }
+
+  clearActionNote(): void {
+    this.#actionNote = undefined;
+  }
 
   readonly #optionBackendNodeIdEffect = Effect.fn("BrowserCdp.optionBackendNodeId")(function* (
     this: BrowserCdpEngine,

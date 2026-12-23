@@ -6,6 +6,7 @@ import { chatTagReferences, expandChatTagReferences } from "@openbot/contracts/c
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentProviderId,
   AgentSummary,
   AgentTaskHold,
   AgentWait,
@@ -146,6 +147,7 @@ export interface DeliveryPromptSources {
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
   sendsVoiceAudio?: boolean;
+  provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
@@ -316,6 +318,16 @@ const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
+const READ_PDF_FALLBACK_NOTE =
+  "If your own file reader cannot open an attached PDF, read its text with openbot.read_document.";
+const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = new Set<AgentProviderId>([
+  "codex",
+  "pi",
+  "inception",
+  "deepseek",
+  "openrouter",
+]);
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
@@ -878,6 +890,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
+    if (managedAttachments.some((item) => item.previewKind === "pdf"))
+      text += `\n${PROVIDERS_WITHOUT_PDF_READER.has(sources.provider) ? READ_PDF_NOTE : READ_PDF_FALLBACK_NOTE}`;
     text += pastedTextBlocks(context, sources);
   }
   const interrupted = context.resumeAfterUsageLimit;

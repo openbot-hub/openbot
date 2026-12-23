@@ -2328,6 +2328,9 @@ export class TurnLifecycle {
         usageLimit,
         run,
       );
+      const { causeCode } = failover.context;
+      const balanceEmpty = resetDelayMs === null && (spent || causeCode === "billing");
+      this.#usageLimits.refused(agentId, causeCode, balanceEmpty, model, run);
     }
     if (turn) turn.ownFailureAt = Date.now();
   });
@@ -4104,6 +4107,7 @@ export class TurnLifecycle {
       const run = this.#hooks.turnAccount(agentId, turnId);
       const failedKey = this.#usageLimits.failureKey(agentId, model, run);
       const channelTask = this.#channelTask(snapshot.threadId, deliveries);
+      const movedUp = this.#usageLimits.movedUpTo(agentId, model, run);
       const backupTakes = () =>
         ((mayRunAgain || failedAfterWork) && this.#hooks.mayFailOver(agentId)) ||
         (spentAfterWork && this.#hooks.mayContinueOnBackup(agentId));
@@ -4111,14 +4115,17 @@ export class TurnLifecycle {
         (mayRunAgain || mayContinue) &&
         failedKey !== null &&
         deliveries.length > 0 &&
-        !channelTask &&
+        (!channelTask || movedUp) &&
         deliveries.every(({ delivery }) => !this.#failoverRetries.get(delivery.id)?.has(failedKey)) &&
         backupTakes();
       const answeredDeliveries = movesToBackup
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
         : [];
       const openDeliveries = deliveries.filter((context) => !answeredDeliveries.includes(context));
-      const failedOver = movesToBackup && openDeliveries.length > 0;
+      const failedOver =
+        movesToBackup &&
+        openDeliveries.length > 0 &&
+        (!channelTask || (yield* this.#channelsKeepDeliveries(openDeliveries, true)));
       const answeredOnly = movesToBackup && openDeliveries.length === 0;
       const mayRunHere =
         !movesToBackup &&
@@ -4274,6 +4281,7 @@ export class TurnLifecycle {
         failedKey !== null &&
         ((mayRunAgain && taskTurn && this.#hooks.mayFailOver(agentId)) ||
           (channelTask && channelRetry !== "scheduled" && backupTakes()) ||
+          (movedUp && status === "failed") ||
           answeredOnly)
       )
         yield* this.#markFailed(
@@ -4284,6 +4292,7 @@ export class TurnLifecycle {
           yield* this.#spentWindowReset(agentId, model, run, failover),
           running,
         );
+      if (movedUp && status === "failed" && !limited) this.#usageLimits.moveUpFailed(agentId, model, run);
       if (failover && channelRetry !== "scheduled")
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)

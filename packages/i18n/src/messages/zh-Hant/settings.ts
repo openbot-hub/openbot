@@ -1100,6 +1100,11 @@ export const messages = {
     "{server} 上已有這些名稱的助手：{names}。複製會為每個再新增一個助手，每份都是獨立助手，擁有各自的對話、檔案和記憶。",
   "settings.transfer.copy.duplicatesConfirm": "複製副本",
   "settings.transfer.copy.copying": "正在複製…",
+  "settings.transfer.copy.preparing": "正在 {server} 上準備助手…",
+  "settings.transfer.copy.downloading": "正在從 {server} 接收助手…",
+  "settings.transfer.copy.uploading": "正在向 {server} 傳送助手…",
+  "settings.transfer.copy.installing": "正在將助手新增到 {server}…",
+  "settings.transfer.copy.stalled": "30 秒內沒有收到資料。OpenBot 正在重試。如果伺服器沒有響應，複製會停止並顯示錯誤。",
   "settings.transfer.copy.done": {
     one: "已將 {count} 個助手複製到 {server}。",
     other: "已將 {count} 個助手複製到 {server}。",

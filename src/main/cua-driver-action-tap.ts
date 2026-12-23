@@ -820,6 +820,11 @@ export class CuaDriverActionTap {
     return this.#address;
   }
 
+  openAddresses(): string[] {
+    const agents = [...this.#agents.values()].filter((agent) => agent.server.listening).map((agent) => agent.address);
+    return this.#address ? [this.#address, ...agents] : agents;
+  }
+
   addressFor(agentId: string): string | null {
     const stopped = this.#stoppedThreads.get(agentId) ?? new Set<string>();
     this.#stoppedThreads.set(agentId, stopped);
