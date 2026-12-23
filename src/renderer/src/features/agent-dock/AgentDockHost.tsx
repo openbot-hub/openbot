@@ -395,10 +395,12 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     const channelId = shownChannelId();
     const page = channelId ? channelPage(channelId) : null;
     if (!page) return [];
-    return withStepAnswers(
-      channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
-      new Set(channelWorkingTurns(page, new Set())),
-      (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+    return latestDockRows(
+      withStepAnswers(
+        channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
+        new Set(channelWorkingTurns(page, new Set())),
+        (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+      ),
     );
   });
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
@@ -434,7 +436,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       shownNotes.set(agentId, notes);
       return kept;
     }
-    return withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider);
+    return latestDockRows(
+      withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+    );
   };
   const openAgentRows = createMemo(() => {
     const agentId = openAgentId();
@@ -1181,7 +1185,7 @@ function openChats(
       threads: model.threads
         ? { activeId: model.threads.activeId, threads: model.threads.threads.map(dockThreadChoice) }
         : null,
-      messages: messages(seat).filter(isDockMessage).slice(-AGENT_DOCK_LIMITS.messages).map(dockMessage),
+      messages: messages(seat).map(dockMessage),
       working: model.working,
       wait: model.wait,
       approval: model.approval ? dockApproval(model.approval) : null,
@@ -1238,14 +1242,19 @@ function dockThreadChoice(thread: ThreadItem): AgentDockThreadChoice {
   };
 }
 
+function answeredTurns(messages: readonly AgentMessage[]): ReadonlySet<string> {
+  const answered = new Set<string>();
+  for (const message of messages)
+    if (message.turnId && message.author === "agent" && isDockAnswer(message)) answered.add(message.turnId);
+  return answered;
+}
+
 function withStepAnswers(
   messages: readonly AgentMessage[],
   running: ReadonlySet<string>,
   provider: (row: AgentMessage) => AgentProviderRef | undefined,
 ): AgentMessage[] {
-  const answered = new Set<string>();
-  for (const message of messages)
-    if (message.turnId && message.author === "agent" && isDockAnswer(message)) answered.add(message.turnId);
+  const answered = answeredTurns(messages);
   const notes: AgentMessage[][] = [];
   const rows = messages.flatMap((message) => {
     const turnId = message.turnId;
@@ -1273,23 +1282,28 @@ function naturalDockRows(
     askingTurnId,
     (thinking) => questionContextRows(thinking, provider),
   );
-  return withRoomForReplies(rows, messages);
+  const source = new Set(messages);
+  const notes = rows.filter((row) => !source.has(row) && isDockMessage(row));
+  const answered = answeredTurns(messages);
+  const lastNotes = new Map(notes.map((note) => [note.turnId, note]));
+  const extra = new Set(
+    notes.filter((note) => !note.turnId || answered.has(note.turnId) || lastNotes.get(note.turnId) !== note),
+  );
+  return latestDockRows(rows, extra);
 }
 
-function withRoomForReplies(rows: AgentMessage[], messages: readonly AgentMessage[]): AgentMessage[] {
-  const source = new Set(messages);
-  const latestTurnId = messages.findLast((message) => message.kind === "thinking")?.turnId;
-  const olderNote = (row: AgentMessage) => !source.has(row) && row.turnId !== latestTurnId && isDockMessage(row);
-  let room = AGENT_DOCK_LIMITS.messages - rows.filter((row) => isDockMessage(row) && !olderNote(row)).length;
-  const kept = new Set<AgentMessage>();
-  for (let index = rows.length - 1; index >= 0 && room > 0; index -= 1) {
-    const row = rows[index];
-    if (row && olderNote(row)) {
-      kept.add(row);
-      room -= 1;
-    }
-  }
-  return rows.filter((row) => !olderNote(row) || kept.has(row));
+function latestDockRows(
+  rows: readonly AgentMessage[],
+  extraNotes: ReadonlySet<AgentMessage> = new Set(),
+): AgentMessage[] {
+  const shown = rows.filter(isDockMessage);
+  const messages = shown.filter((row) => !extraNotes.has(row)).slice(-AGENT_DOCK_LIMITS.messages);
+  const oldest = messages[0];
+  const notes = (oldest ? shown.slice(shown.indexOf(oldest)) : shown)
+    .filter((row) => extraNotes.has(row))
+    .slice(-AGENT_DOCK_LIMITS.notes);
+  const kept = new Set([...messages, ...notes]);
+  return shown.filter((row) => kept.has(row));
 }
 
 function keepNoteIdentity(
