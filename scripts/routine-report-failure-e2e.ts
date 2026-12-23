@@ -37,6 +37,7 @@ const { AgentRoutineStore } = await import("../src/backend/agent-routine-store")
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { DashboardPagesStore } = await import("../src/backend/dashboard-pages-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
 const { RoutineFlowStore } = await import("../src/backend/routine-flows/routine-flow-store");
@@ -58,7 +59,8 @@ interface FakeCall {
     | "list_routines"
     | "send_message"
     | "update_routine"
-    | "await_event";
+    | "await_event"
+    | "dashboard_page";
   arguments: {
     reason?: string;
     routineId?: string;
@@ -69,6 +71,10 @@ interface FakeCall {
     expectsReply?: boolean;
     replyToMessageId?: string;
     note?: string;
+    action?: string;
+    pageId?: string;
+    title?: string;
+    markdown?: string;
   };
 }
 
@@ -217,10 +223,10 @@ const answer = (message) => {
       }
       const toolItem = /<<ITEM([\\s\\S]*?)ITEM>>/.exec(task);
       if (toolItem) {
-        const { tool, arguments: args, failed } = JSON.parse(toolItem[1]);
-        const call = { type: "dynamicToolCall", id: "tool-item-" + turnId, namespace: "openbot", tool, arguments: args, status: "inProgress" };
+        const { tool } = JSON.parse(toolItem[1]);
+        const call = { type: "dynamicToolCall", id: "tool-item-" + turnId, namespace: "openbot", tool, status: "inProgress" };
         write({ method: "item/started", params: { threadId: params.threadId, turnId, item: call } });
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { ...call, status: failed ? "failed" : "completed", success: !failed, contentItems: [] } } });
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { ...call, status: "completed", success: true, contentItems: [] } } });
       }
       if (task.includes("POST-CODE")) {
         const call = { type: "toolCall", id: "code-" + turnId, name: "execute", arguments: { code: "await tools.openbot.messaging_post({})" }, status: "inProgress" };
@@ -336,7 +342,17 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const pages = new DashboardPagesStore(join(root, "dashboard-pages.json"));
+await runCauseEffect(pages.initialize());
 const agents = new AgentService({
+  dashboardPages: {
+    getSnapshot: () => pages.getSnapshot(),
+    mutate: (...input) => pages.mutate(...input),
+    removeAgent: (agentId) => pages.removeAgent(agentId),
+    canPublish: () => false,
+    publish: unused,
+    unpublish: unused,
+  },
   store,
   mailbox,
   browser,
@@ -1152,59 +1168,66 @@ try {
     postedRun.run.status === "succeeded" && !postedRun.run.error && postedRun.run.quiet === undefined,
     postedRun.run,
   );
-  const bridged = (name: string, args: Record<string, string>) => ({
-    tool: "tool_call",
-    arguments: { name: `openbot.${name}`, arguments: args },
-  });
-  const outcomeRun = async (item: object, quiet: boolean) => {
-    const name = `Outcome ${JSON.stringify(item)}${quiet ? " quiet" : ""}`.slice(0, 80);
-    const routine = createRoutine(
-      checker.id,
-      name,
-      `Refresh the numbers. RUN-STEP NO-FINAL <<ITEM${JSON.stringify(item)}ITEM>> ${quiet ? calls(noUpdate) : ""}`,
+  const outcomeRun = async (name: string, script: string, ...items: FakeCall[]) => {
+    const instruction = `Refresh the numbers. RUN-STEP NO-FINAL ${script} ${calls(...items)}`;
+    const routine = createRoutine(checker.id, name, instruction);
+    const { run, delivery } = await automationRun(name, routine.id);
+    const results = fakeEntries().filter(
+      (entry) => entry.method === "tool-result" && entry.turnId === delivery.turnId && entry.tool === "dashboard_page",
     );
-    const { run } = await automationRun(name, routine.id);
-    return { item, status: run.status, quiet: run.quiet === true };
+    return {
+      name,
+      status: run.status,
+      quiet: run.quiet === true,
+      pageCalls: results.map((entry) => entry.result?.success === true),
+    };
   };
-  const outcomes = [];
-  for (const item of [
-    { tool: "dashboard_page", arguments: { action: "write", pageId: "page-1" } },
-    { tool: "home_screen_widget", arguments: { action: "values", widgetId: "widget-1" } },
-    { tool: "dashboard", arguments: { action: "update", cardId: "card-1" } },
-    bridged("home_screen_widget", { action: "refresh" }),
-  ])
-    outcomes.push({ silent: await outcomeRun(item, false), signaled: await outcomeRun(item, true) });
+  const item = (tool: string) => `<<ITEM${JSON.stringify({ tool })}ITEM>>`;
+  const pageId = "prices-page";
+  await runCauseEffect(
+    pages.mutate({
+      type: "write",
+      page: { id: pageId, agentId: checker.id, title: "Prices", markdown: "Bread: 2" },
+    }),
+  );
+  const pageCall = (action: string, extra: FakeCall["arguments"] = {}): FakeCall => ({
+    tool: "dashboard_page",
+    arguments: { action, ...extra },
+  });
+  const refresh = (markdown: string) => pageCall("write", { pageId, markdown });
+  const refreshed = [
+    await outcomeRun("Page refresh", item("dashboard_page"), refresh("Bread: 3")),
+    await outcomeRun("Page refresh, then quiet", item("dashboard_page"), refresh("Bread: 4"), noUpdate),
+  ];
   pass(
-    "A run that refreshed a Dashboard page, card or widget and ends with no text succeeds, and is never nothing new",
-    outcomes.every(
-      ({ silent, signaled }) =>
-        silent.status === "succeeded" && !silent.quiet && signaled.status === "succeeded" && !signaled.quiet,
+    "A run that refreshed a Dashboard page and ends with no text succeeds, and is never nothing new",
+    refreshed.every(
+      ({ status, quiet, pageCalls }) => status === "succeeded" && !quiet && pageCalls.length === 1 && pageCalls[0],
     ),
-    outcomes,
+    refreshed,
   );
-  const savedRows = { tool: "execute_data", arguments: { sql: "INSERT INTO prices VALUES (1)" } };
-  const savedSilent = await outcomeRun(savedRows, false);
-  const savedSignaled = await outcomeRun(savedRows, true);
-  pass(
-    "A run that saved rows and ends with no text succeeds, and with routine_no_update it had nothing new",
-    savedSilent.status === "succeeded" &&
-      !savedSilent.quiet &&
-      savedSignaled.status === "succeeded" &&
-      savedSignaled.quiet,
-    { savedSilent, savedSignaled },
+  const onlyRead = [
+    await outcomeRun("Page read", item("dashboard_page"), pageCall("read", { pageId })),
+    await outcomeRun("Page list", item("dashboard_page"), pageCall("list")),
+    await outcomeRun("Memory", item("remember")),
+  ];
+  const refused = await outcomeRun(
+    "Refused refresh",
+    item("dashboard_page"),
+    pageCall("write", { pageId: "page-gone", markdown: "Bread: 5" }),
   );
-  const noOutcomes = [];
-  for (const item of [
-    { tool: "dashboard_page", arguments: { action: "read", pageId: "page-1" } },
-    bridged("dashboard_page", { action: "list" }),
-    { tool: "home_screen_widget", arguments: { action: "values", widgetId: "widget-1" }, failed: true },
-    { tool: "remember", arguments: { text: "The feed moved." } },
-  ])
-    noOutcomes.push(await outcomeRun(item, false));
   pass(
-    "A run that only read a page, failed to refresh a widget or saved a memory still fails with no report",
-    noOutcomes.every(({ status }) => status === "failed"),
-    noOutcomes,
+    "A run that only read a page, saved a memory or could not refresh a page still fails with no report",
+    [...onlyRead, refused].every(({ status }) => status === "failed") && refused.pageCalls[0] === false,
+    { onlyRead, refused },
+  );
+  const readQuiet = await outcomeRun("Page read, then quiet", item("dashboard_page"), pageCall("list"), noUpdate);
+  const savedSilent = await outcomeRun("Saved rows", item("execute_data"));
+  const savedQuiet = await outcomeRun("Saved rows, then quiet", item("execute_data"), noUpdate);
+  pass(
+    "A run that only read a page or saved rows had nothing new after routine_no_update, and saved rows are not a missing report",
+    readQuiet.quiet && savedQuiet.quiet && savedSilent.status === "succeeded" && !savedSilent.quiet,
+    { readQuiet, savedSilent, savedQuiet },
   );
   const quietFailedRun = await settledRun(
     "Quiet failed",

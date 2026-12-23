@@ -1,7 +1,6 @@
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 
-export const ROUTINE_RUN_OUTCOMES = ["shown", "saved"] as const;
+const ROUTINE_RUN_OUTCOMES = ["shown", "saved"] as const;
 export type RoutineRunOutcome = (typeof ROUTINE_RUN_OUTCOMES)[number];
 
 interface OutcomeTool {
@@ -41,11 +40,15 @@ export function isRoutineRunOutcome(value: unknown): value is RoutineRunOutcome 
   return isOneOf(ROUTINE_RUN_OUTCOMES, value);
 }
 
-export function outcomeOfTool(tool: string | null, args: DynamicRecord | null): RoutineRunOutcome | null {
+export function outcomeOfTool(tool: string | null): RoutineRunOutcome | null {
   const entry = tool === null ? undefined : OUTCOME_TOOLS.get(tool);
-  if (!entry) return null;
-  const action = args?.action;
-  return isString(action) && entry.readActions?.has(action) ? null : entry.outcome;
+  return entry && !entry.readActions ? entry.outcome : null;
+}
+
+export function outcomeOfAction(tool: string, args: unknown): RoutineRunOutcome | null {
+  const entry = OUTCOME_TOOLS.get(tool);
+  if (!entry?.readActions || !isDynamicRecord(args) || !isString(args.action)) return null;
+  return entry.readActions.has(args.action) ? null : entry.outcome;
 }
 
 export function strongerOutcome(outcomes: Iterable<RoutineRunOutcome | null | undefined>): RoutineRunOutcome | null {

@@ -105,13 +105,14 @@ A run that did steps and then ended with no text and no no-update signal did not
 failed run with a reason (`#noteRunWithoutReport`, #21359). Its delivery stays completed: the steps do
 not run again and memory changes stay. This applies to the providers in `NO_ANSWER_CHECKED_PROVIDERS`.
 The run does not fail when it shows a file, an image or a question, sends a message to a teammate, or
-waits for work that it started. It also does not fail when an OpenBot tool left an outcome
-(`routine-run-outcome.ts`): "shown" is a result that people see, such as a chat-app post, an email, or a
-Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows, Library files
-or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no outcome
-(`#runDeliveredOrWaits`). Steps of a workflow or of a routine handoff keep their own result. A result that the
-agent sent with a tool of another MCP server is not known, so such a run fails when it also ends with no
-text and no signal; the run prompt tells the agent this.
+waits for work that it started (`#runDeliveredOrWaits`). It also does not fail when an OpenBot tool left
+an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such as a chat-app post, an
+email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
+Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
+outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
+the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
+with no text and no signal; the run prompt tells the agent this.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the

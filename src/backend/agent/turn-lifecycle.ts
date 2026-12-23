@@ -163,7 +163,7 @@ import {
   type RoutineReportCheckInput,
   type RoutineReportCheckResult,
 } from "./routine-report-check";
-import { outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
+import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
   endCodexChild,
@@ -184,7 +184,6 @@ import {
   isToolItem,
   isToolLoading,
   openBotTool,
-  openBotToolArguments,
   refusedSessionFailure,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
@@ -2247,6 +2246,15 @@ export class TurnLifecycle {
         provider: agentProviderDescriptor(source.provider).displayName,
       }),
     );
+  }
+
+  toolSucceeded(turnId: string, tool: string, args: unknown): void {
+    this.#noteOutcome(turnId, outcomeOfAction(tool, args));
+  }
+
+  #noteOutcome(turnId: string, outcome: RoutineRunOutcome | null): void {
+    const strongest = strongerOutcome([outcome, this.#turnOutcomes.get(turnId)]);
+    if (strongest) keepBounded(this.#turnOutcomes, turnId, strongest);
   }
 
   #runOutcome(turnId: string, deliveries: readonly DeliveryContext[]): RoutineRunOutcome | null {
@@ -6128,9 +6136,7 @@ export class TurnLifecycle {
         this.#noUpdateSteps.set(turnId, (this.#noUpdateSteps.get(turnId) ?? new Set()).add(item.id));
       if (this.#hooks.checkFinish !== undefined && isSearchTool(item)) keepBounded(this.#searchTurns, turnId, true);
       const failed = completed && toolFailed(item);
-      const outcome = completed && !failed ? outcomeOfItem(item) : null;
-      if (outcome)
-        keepBounded(this.#turnOutcomes, turnId, strongerOutcome([outcome, this.#turnOutcomes.get(turnId)]) ?? outcome);
+      if (completed && !failed) this.#noteOutcome(turnId, outcomeOfItem(item));
       this.#traces.observe(turnId, item.id, "tool", {
         completed,
         failed,
@@ -6511,14 +6517,7 @@ function codeModeCalls(item: ThreadItem): readonly unknown[] {
 
 function outcomeOfItem(item: ThreadItem): RoutineRunOutcome | null {
   const codeCalls = codeModeCalls(item).filter((call) => getString(call, "status") !== "error");
-  return strongerOutcome([
-    outcomeOfTool(openBotTool(item), openBotToolArguments(item)),
-    ...codeCalls.map((call) => {
-      const input = getRecord(call, "input");
-      const bridged = getString(call, "tool") === "openbot.tool_call";
-      return outcomeOfTool(codeModeOpenBotTool(call), bridged ? getRecord(input, "arguments") : input);
-    }),
-  ]);
+  return strongerOutcome([openBotTool(item), ...codeCalls.map(codeModeOpenBotTool)].map(outcomeOfTool));
 }
 
 function codeModeOpenBotTool(call: unknown): string | null {
