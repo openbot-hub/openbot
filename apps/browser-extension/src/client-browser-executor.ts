@@ -1822,10 +1822,34 @@ function pageLocate(input: {
     )
       .replace(/\s+/g, " ")
       .trim();
-  const searchName = (element: Element) =>
-    element instanceof HTMLSelectElement && input.purpose === "click"
+  const shownName = (element: Element) =>
+    element instanceof HTMLSelectElement
       ? (element.getAttribute("aria-label") || element.innerText || element.title).replace(/\s+/g, " ").trim()
       : nameOf(element);
+  const searchName = input.purpose === "click" ? shownName : nameOf;
+  const fields = "input, textarea, select, [contenteditable=''], [contenteditable=true]";
+  const fieldOf = (element: Element) => {
+    const labelled = element.closest("label")?.control;
+    let field = element.matches(fields)
+      ? element
+      : (element.querySelector(fields) ??
+        element.closest(fields) ??
+        (labelled?.matches(fields) ? labelled : null) ??
+        element);
+    while (!field.matches(fields) && field.shadowRoot) {
+      const inner = field.shadowRoot.querySelector(fields);
+      if (!inner) break;
+      field = inner;
+    }
+    return field;
+  };
+  const takesText = (element: Element) => {
+    const field = fieldOf(element);
+    return (
+      !(field instanceof HTMLSelectElement) &&
+      field.matches(`${fields}, [role=textbox], [role=combobox], [role=searchbox]`)
+    );
+  };
   let element: Element | null = null;
   if ("ref" in target) {
     const found = globalThis.openbotRefs?.get(target.ref)?.deref();
@@ -1839,16 +1863,21 @@ function pageLocate(input: {
   } else if ("text" in target) {
     const wanted = target.text.replace(/\s+/g, " ").trim().toLowerCase();
     let loose: Element | null = null;
+    let namedDropdown: HTMLSelectElement | null = null;
     for (const candidate of document.querySelectorAll(input.interactive)) {
       if (!visible(candidate)) continue;
       const name = searchName(candidate).toLowerCase();
+      if (input.purpose === "type" && candidate instanceof HTMLSelectElement) {
+        if (name === wanted) namedDropdown ??= candidate;
+        continue;
+      }
       if (name === wanted) {
         element = candidate;
-        break;
+        if (input.purpose !== "type" || takesText(candidate)) break;
       }
-      const typesAtDropdown = input.purpose === "type" && candidate instanceof HTMLSelectElement;
-      if (!loose && !typesAtDropdown && name.includes(wanted)) loose = candidate;
+      if (!loose && name.includes(wanted)) loose = candidate;
     }
+    if (namedDropdown && shownName(namedDropdown).toLowerCase() === wanted) element ??= namedDropdown;
     element ??= loose;
     if (!element && document.body) {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -1860,6 +1889,7 @@ function pageLocate(input: {
         }
       }
     }
+    if (namedDropdown && !(element && takesText(element))) element = namedDropdown;
   } else {
     element =
       document.elementsFromPoint(target.x, target.y).find((found) => found.localName !== "openbot-agent-overlay") ??
@@ -1871,19 +1901,7 @@ function pageLocate(input: {
     }
   }
   if (!element) return { found: false };
-  const fields = "input, textarea, select, [contenteditable=''], [contenteditable=true]";
-  const labelled = element.closest("label")?.control;
-  let field = element.matches(fields)
-    ? element
-    : (element.querySelector(fields) ??
-      element.closest(fields) ??
-      (labelled?.matches(fields) ? labelled : null) ??
-      element);
-  while (!field.matches(fields) && field.shadowRoot) {
-    const inner = field.shadowRoot.querySelector(fields);
-    if (!inner) break;
-    field = inner;
-  }
+  const field = fieldOf(element);
   globalThis.openbotField = new WeakRef(field);
   const opaque = (node: Element) =>
     node instanceof HTMLIFrameElement ||

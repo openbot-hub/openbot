@@ -127,6 +127,9 @@ const top = Bun.serve({
 <select id="unnamed"><option>Region one</option><option>Region two</option></select>
 <label>Region <select id="region"><option>North</option><option>South</option></select></label>
 <label>Card year <select id="year" autocomplete="cc-exp-year"><option>2027</option><option>2028</option></select></label>
+<label for="dial">Mobile number</label><select id="dial"><option>+48</option><option>+55</option></select><input id="mobile" placeholder="Mobile number">
+<label>Postcode <input id="postcode"></label><label for="postcode-type">Postcode</label><select id="postcode-type"><option>Home</option></select>
+<a href="#help">Currency</a><label for="currency">Currency</label><select id="currency"><option>EUR</option></select>
 <p>Tell us your timezone here.</p><input id="zone-code" placeholder="Timezone code"><select id="zone" aria-label="Timezone"><option>UTC</option></select>
 <select id="reach" aria-label="Reach"><option>By phone or letter</option></select>
 <label>Phone <input id="phone"></label><label>Phone type <select id="phone-type"><option>Mobile</option><option>Desk</option></select></label>
@@ -349,6 +352,31 @@ try {
     [nameBefore, ""],
     "The refused text goes into no other field.",
   );
+  for (const [text, field] of [
+    ["Mobile number", "#mobile"],
+    ["Postcode", "#postcode"],
+  ] as const) {
+    await command(`type at ${text}, also the name of a dropdown`, {
+      kind: "type",
+      tabId,
+      target: { text },
+      text: "123",
+      submit: false,
+    });
+    assert.equal(
+      await page.locator(field).inputValue(),
+      "123",
+      "The text field wins over a dropdown of the same name.",
+    );
+  }
+  const typedAtCurrency = await command("type at the name of a link and a dropdown", {
+    kind: "type",
+    tabId,
+    target: { text: "Currency" },
+    text: "x",
+    submit: false,
+  });
+  assert.match(typedAtCurrency, /^Error: This field is a dropdown/);
   const typedNowhere = await command("type at no field", {
     kind: "type",
     tabId,

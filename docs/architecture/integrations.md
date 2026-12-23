@@ -1257,9 +1257,10 @@ window.
   the page changes the dropdown again, the answer says what it shows now. `type` at a `<select>` fails
   and names `select_option`: Chrome would put the text into the field that had the focus before. A text
   target of `select` finds only dropdowns, by the text of their label. A text target of `click` works
-  as before. For `type`, a dropdown matches only its exact name, so that a field with a similar name
-  wins. `snapshot` lists at most 30 options of each dropdown, except for a payment field.
-  `scripts/browser-extension-select-e2e.ts` checks this in Chromium.
+  as before. For `type`, a text field wins over a dropdown with the same or a similar label; without
+  such a field, the exact name of a dropdown refuses the text. `snapshot` lists at most 30 options of
+  each dropdown, except for a payment field. `scripts/browser-extension-select-e2e.ts` checks this in
+  Chromium.
   A page dialog (`alert`, `confirm`, `prompt`, `beforeunload`, also from a frame) stops the tab. The
   executor never answers it: each command on that tab except `close_tab` then fails at once, also a
   `navigate`, which would close the dialog for the person. The text first tells the
