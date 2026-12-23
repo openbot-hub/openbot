@@ -257,7 +257,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && collected.value.length > 0) hasPageContent = true;
+      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenFileInput)) hasPageContent = true;
       for (const candidate of collected.value) {
         const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
         const states = properties
@@ -902,6 +902,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     name: string;
     visibleText: string;
     rangeValue: string | null;
+    hiddenFileInput: boolean;
   }> = [];
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
   const collection = yield* send(
@@ -949,7 +950,8 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                     functionDeclaration: `function() {
                       const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
-                      return { text, rangeValue: rangeInput ? String(this.value) : null };
+                      const hiddenFileInput = this.localName === 'input' && this.type === 'file' && !this.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+                      return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenFileInput };
                     }`,
                     returnByValue: true,
                   },
@@ -968,9 +970,10 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
             const visibleText = stringValue(pageRead?.text);
             const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
+            const hiddenFileInput = pageRead?.hiddenFileInput === true;
             const { role, name } = controlIdentity(node, ax, visibleText);
             if (!ACTIONABLE_ROLES.has(role)) return null;
-            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue };
+            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue, hiddenFileInput };
           }),
         ),
         { concurrency: "unbounded" },

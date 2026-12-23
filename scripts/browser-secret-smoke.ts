@@ -1382,6 +1382,22 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         () => false,
         () => true,
       );
+      const snapshotNames = async (body: string) => {
+        await modalContents.executeJavaScript(`document.body.innerHTML = ${JSON.stringify(body)}; true`, true);
+        const { elements } = await runCauseEffect(browser.snapshot(modalTab.id));
+        return elements.map((element) => element.name);
+      };
+      const upload = (name: string) => `<label for="file">${name}</label><input id="file" type="file" hidden>`;
+      const strayInputKeepsHiddenPage = (
+        await snapshotNames(
+          '<input type="file" hidden aria-label="Stray"><main aria-hidden="true"><button>Main</button></main>',
+        )
+      ).includes("Main");
+      const hiddenDialogUploadListed = (
+        await snapshotNames(
+          `<p>Page</p><div role="dialog" aria-hidden="true" style="position:fixed;inset:0">${upload("Dialog file")}</div>`,
+        )
+      ).includes("Dialog file");
       const report = {
         status:
           submission === "submitted" &&
@@ -1399,6 +1415,8 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           transparentUploadWorks &&
           hiddenRefClickRefused &&
           inputBehindModalHidden &&
+          strayInputKeepsHiddenPage &&
+          hiddenDialogUploadListed &&
           hiddenUploadsReachPage
             ? "passed"
             : "issues_found",
@@ -1417,6 +1435,8 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         transparentUploadWorks,
         hiddenRefClickRefused,
         inputBehindModalHidden,
+        strayInputKeepsHiddenPage,
+        hiddenDialogUploadListed,
         uploadedNames,
       };
       await mkdir(".openbot-build", { recursive: true });
