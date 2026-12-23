@@ -34,7 +34,7 @@ and state which default you set aside. Do not argue by citing this file.
   it, and CI refuses a minimum that is less than 60 days old. Decided by the developer on 2026-11-17
   (plan 011).
 - **Keep the renderer-to-main trust boundary:** Electron sandboxing, context isolation, navigation
-  policy, IPC sender validation, and their tests. Coding agents already have `danger-full-access`.
+  policy, IPC sender validation, and their tests. Coding agents already have full access by default.
 - **Redact secrets** on every log, export, and send path, including diagnostics and analytics.
   Exception: an agent's chat-app post (`redactPostText`) masks known key formats and a saved secret
   only as a whole token, not inside a word, an email address or a domain, and not labeled passwords
