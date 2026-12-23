@@ -133,6 +133,14 @@ threads of that agent.
   A completed, read thread shows “Done” in muted text. The “more” link also uses muted text.
 - A title that the model still names shows the thinking shine. The new title fades in.
 - The threads of one agent show its picture beside the big title. Neither screen shows the server name.
+- The order of the agents and threads stays the same while the screen is open, so a row cannot move
+  under the finger just before a tap (`features/workspace/components/use-held-order.ts`). The status,
+  time and unread marks stay live. The list takes the order when its threads, unread replies and
+  requests are loaded. It sorts again when the user comes back to the screen or the app, and after a
+  reconnect. A new thread goes below the threads of its agent. A thread that arrives or leaves waits
+  while a finger is on the list or the list scrolls.
+- The thread menu in the chat header keeps its order in the same way while the chat is open. It sorts
+  again when the user comes back to the chat or opens a different thread.
 - The rows move with `LinearTransition` on the UI thread.
 - The + of all threads opens the agent search sheet (`new-task`); an agent opens its draft thread, the
   same page as "New thread" in the agent chat. The + of one agent opens that draft thread directly.

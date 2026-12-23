@@ -2180,6 +2180,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.chatMediaFiles(hostId),
           queryKeys.chatAttachments(hostId),
           queryKeys.chatAttachmentCopies(hostId),
+          queryKeys.widgetRoutines(queryScope, hostId),
         ])
           void queryClient.refetchQueries(
             {
@@ -2209,6 +2210,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       limitFirstConnection,
       backgroundRefreshStatus,
       queryClient,
+      queryScope,
       resendFailedReads,
     ],
   );

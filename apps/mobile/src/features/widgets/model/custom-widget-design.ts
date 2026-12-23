@@ -181,6 +181,7 @@ interface DesignFamilyProps {
 
 export interface CustomWidgetDesignProps {
   background: DesignPaint;
+  seeThrough?: Ground;
   picture: string;
   dim: number;
   families: Record<WidgetDesignFamily, DesignFamilyProps>;
@@ -844,6 +845,13 @@ function isPictureBackground(value: WidgetBackground): value is WidgetPictureBac
   return typeof value !== "string" && "picture" in value;
 }
 
+function seeThroughColors(value: WidgetBackground): Ground | undefined {
+  if (typeof value !== "string" && ("picture" in value || "gradient" in value)) return undefined;
+  if (isSemantic(value)) return undefined;
+  const { light, dark } = typeof value === "string" ? { light: value, dark: value } : value;
+  return [light, dark].some((color) => channels(color)[3] < 1) ? { light, dark } : undefined;
+}
+
 function hasRefreshIcon(node: DesignNode): boolean {
   if (node.type === "icon") return node.url !== "";
   return "children" in node && node.children.some(hasRefreshIcon);
@@ -888,9 +896,11 @@ export function resolveCustomWidgetDesign(input: DesignResolveInput): CustomWidg
   const dim = isPictureBackground(base) ? (base.dim ?? 0) : 0;
   const tone = isPictureBackground(base) ? dimmed(PICTURE_TONES[base.tone], dim) : "";
   const background = isPictureBackground(base) ? solid(tone, tone, "quaternary") : paintOf(base, neutral, "back");
+  const seeThrough = seeThroughColors(base);
   const family = (name: WidgetDesignFamily) => familyProps(input, name, context, background, picture, dim);
   return {
     background,
+    ...(seeThrough ? { seeThrough } : {}),
     picture,
     dim,
     families: {
