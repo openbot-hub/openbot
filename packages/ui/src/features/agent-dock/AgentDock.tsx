@@ -214,6 +214,7 @@ export interface AgentDockProps {
   agents: ComposerAgent[];
   onSelectAgent?: ((agentId: string) => void) | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
+  onOpenDashboardPage?: ((pageId: string) => void) | undefined;
   answers?: AgentDockChatAnswers | undefined;
   onOpenSettings?: (() => void) | undefined;
   onHide?: (() => void) | undefined;
@@ -1691,6 +1692,12 @@ export function AgentDock(props: AgentDockProps) {
                       props.onSelectAgent?.(agentId);
                     }}
                     onOpenLink={(url) => props.onOpenLink?.(url)}
+                    onOpenDashboardPage={(pageId) => {
+                      closeChat(false);
+                      const openDashboardPage = props.onOpenDashboardPage;
+                      if (openDashboardPage) openDashboardPage(pageId);
+                      else props.onOpenInMain(refOfKey(id));
+                    }}
                     answers={props.answers}
                   />
                 )}

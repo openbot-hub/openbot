@@ -4930,6 +4930,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         setMobilePane("conversation");
                         void select(task.agentId);
                       }}
+                      onOpenDashboardPage={dashboardPageOpener()}
                       sendShortcut={deviceSendShortcut()}
                     />
                   </Loading>
@@ -5018,6 +5019,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       <Conversation
                         runtime={runtime}
                         appSettingOpener={webSettingOpener}
+                        onOpenDashboardPage={dashboardPageOpener()}
                         channel={channelView.source}
                         notice={<ChannelErrorNotice />}
                         connectors={connectors}

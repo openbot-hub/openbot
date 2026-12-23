@@ -59,6 +59,7 @@ const THUMB_INSET_PX = 6;
 const THUMB_MIN_PX = 24;
 const THUMB_HIDE_MS = 900;
 const SCROLL_INPUT_MS = 1000;
+const NO_TAG_KINDS = [] as const;
 
 export interface AgentDockChatModel {
   thread?: { taskId: string; title: string } | null | undefined;
@@ -217,6 +218,7 @@ export function AgentDockChat(props: {
   agents: ComposerAgent[];
   onSelectAgent?: ((agentId: string) => void) | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
+  onOpenDashboardPage: (pageId: string) => void;
   answers?: AgentDockChatAnswers | undefined;
 }) {
   const { t } = useText();
@@ -243,6 +245,9 @@ export function AgentDockChat(props: {
     return choices && onOpen && onNew ? { choices, onOpen, onNew } : undefined;
   };
   const chatId = () => (props.seat.kind === "agent" ? props.seat.agent.id : props.seat.channel.id);
+  const openTag = (kind: "tab" | "thread" | "dashboard", id: string) => {
+    if (kind === "dashboard") props.onOpenDashboardPage(id);
+  };
   const composerPlaceholder = () => {
     if (props.chat.threads?.activeId === DRAFT_THREAD_ID)
       return t("conversation.threads.view.newPlaceholder", { name: name() });
@@ -540,6 +545,8 @@ export function AgentDockChat(props: {
                                   onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
                                   onOpenAttachment={() => props.onOpenInMain()}
                                   onOpenLink={(url) => props.onOpenLink?.(url)}
+                                  onOpenTag={openTag}
+                                  openableTagKinds={NO_TAG_KINDS}
                                 />
                               </div>
                             </Show>

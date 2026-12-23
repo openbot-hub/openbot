@@ -12,6 +12,7 @@ import { Conversation } from "../conversation/Conversation";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
+import { useDashboardPageOpener } from "../dashboard/dashboard-page-opener";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
   remoteMcpSignIn,
@@ -135,6 +136,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const shownAgentStatus = (): AgentStatus =>
     scope.loaded() ? agentStatus() : { ...agentStatus(), phase: "starting" };
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const dashboardPageOpener = useDashboardPageOpener(activeServer);
   return (
     <Conversation
       channel={view.source}
@@ -150,6 +152,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
         }),
         openAppSettingRow,
       )}
+      onOpenDashboardPage={dashboardPageOpener()}
       agentStatus={shownAgentStatus()}
       agent={undefined}
       agents={agentList()}
