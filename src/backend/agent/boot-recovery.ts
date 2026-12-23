@@ -611,6 +611,7 @@ export class BootRecovery {
             .messages.some((message) => message.id === stoppedLineId)
             ? {
                 id: stoppedLineId,
+                ...(target.turnId ? { turnId: target.turnId } : {}),
                 author: "system",
                 source: "system",
                 status: "completed",
