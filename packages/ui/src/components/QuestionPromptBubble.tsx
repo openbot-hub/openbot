@@ -4,7 +4,7 @@ import {
   type AgentPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
-import { Bubble, BubbleContent, Button, CopyButton, Kbd, Questionnaire, Spinner, toast, X } from "@openbot/ui";
+import { Bubble, BubbleContent, Button, Check, CopyButton, Kbd, Questionnaire, Spinner, toast, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
@@ -587,6 +587,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     );
   }
 
+  function answeredBy(): string | undefined {
+    const current = resolution();
+    return current?.status === "answered" ? current.answeredBy : undefined;
+  }
+
   function summaryRows(question: AgentPromptQuestion): Array<{ letter: string | null; text: string }> | null {
     const current = resolution();
     if (current?.status !== "answered") return null;
@@ -612,6 +617,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     if (closed?.status === "cancelled")
       return t(closed.closedBy === "message" ? "status.agent.uiBlockClosedByMessage" : "prompt.question.cancelled");
     if (closed?.status === "expired") return t("prompt.question.expired");
+    const name = answeredBy();
+    if (name) return t("status.agent.teammateAnswered", { name });
     return t("prompt.question.answersSent");
   };
 
@@ -666,10 +673,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       >
         <Show when={resolved()}>
           <Show
-            when={resolution()?.status === "answered"}
+            when={resolution()?.status === "answered" && !answeredBy()}
             fallback={
               <p class="question-prompt-closed" role="status">
-                <X aria-hidden="true" />
+                <Show when={answeredBy()} fallback={<X aria-hidden="true" />}>
+                  <Check aria-hidden="true" />
+                </Show>
                 {statusTitle()}
               </p>
             }

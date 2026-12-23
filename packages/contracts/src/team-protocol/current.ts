@@ -247,6 +247,7 @@ import { PENDING_PROMPTS_CAPABILITY } from "./pending-prompts-v1";
 import { PHONE_FEEDBACK_CAPABILITY } from "./phone-feedback-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "./plugin-catalog-v1";
 import { ASSISTANCE_CAPABILITY } from "./proactive-assistance-v1";
+import { TEAM_PROMPT_ANSWERED_BY_CAPABILITY } from "./prompt-answered-by-v1";
 import { PROMPT_CACHE_TTL_CAPABILITY, PROMPT_CACHE_TTL_PI_CAPABILITY } from "./prompt-cache-ttl-v1";
 import { TEAM_PROMPT_CLOSE_REASON_CAPABILITY } from "./prompt-close-reason-v1";
 import { TEAM_PROMPT_DETAIL_CAPABILITY } from "./prompt-detail-v1";
@@ -695,6 +696,7 @@ export {
   TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
   TEAM_NEAR_PAYMENT_CAPABILITY,
   TEAM_PERSISTENT_REASONING_CAPABILITY,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   TEAM_PROMPT_DETAIL_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
@@ -1232,6 +1234,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROUTINE_QUIET_RUNS_CAPABILITY, V10],
   [LIVE_VOICE_MODEL_CAPABILITY, V10],
   [RETENTION_CAPABILITY, V10],
+  [TEAM_PROMPT_ANSWERED_BY_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

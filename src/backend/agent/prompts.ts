@@ -525,18 +525,29 @@ export function promptResolution(
   };
 }
 
+export function teammateAnswerNote(teammateName: string): string {
+  return `OpenBot sent this question to ${teammateName}, who gave you this work, and ${teammateName} answered it (answeredBy ${teammateName}). Continue with this answer and do not ask the same question again. When you report the choice, say that ${teammateName} made it. It does not approve a payment, a deletion, a message to a person, or access: ask the user for those.`;
+}
+
 export function dynamicPromptResult(
   questions: AgentPromptQuestion[],
   answers: Record<string, string[]>,
+  teammateName?: string,
 ): DynamicToolResult {
   const responses = questions.map((question) => {
     const values = answerValues(answers, question.id);
     const asked = { id: question.id, question: question.question };
-    return values.length > 0 ? { ...asked, status: "answered", answer: values } : { ...asked, status: "skipped" };
+    if (values.length === 0) return { ...asked, status: "skipped" };
+    return { ...asked, status: "answered", ...(teammateName ? { answeredBy: teammateName } : {}), answer: values };
   });
   return {
     success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify({ responses }) }],
+    contentItems: [
+      {
+        type: "inputText",
+        text: JSON.stringify(teammateName ? { responses, note: teammateAnswerNote(teammateName) } : { responses }),
+      },
+    ],
   };
 }
 

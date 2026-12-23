@@ -194,6 +194,7 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Memorie: {saved} salvate, {updated} aggiornate, {forgotten} dimenticate, {notChanged} non modificate perché un altro thread le ha modificate prima.",
   "status.agent.mcpToolCall": "Eseguire lo strumento {tool} del server MCP {name}.",
+  "status.agent.teammateAnswered": "{name} ha risposto a questa domanda.",
   "status.agent.uiBlockClosedByMessage": "Chiuso da un nuovo messaggio",
   "status.agent.emailClosedByMessage": "L'email non è stata inviata. Chiuso da un nuovo messaggio.",
   "status.agent.apiKeyScope.label": "Salva per",

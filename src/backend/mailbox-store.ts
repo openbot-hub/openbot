@@ -73,6 +73,7 @@ export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 export const SHOWN_TASK_REPORT_KEY_PREFIX = "shown-task-report:";
+export const TEAMMATE_QUESTION_KEY_PREFIX = "teammate-question:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
@@ -1637,6 +1638,79 @@ export class MailboxStore {
     );
   }
 
+  awaitedTeammates(): Map<string, Set<string>> {
+    const messages = this.#messagesById();
+    const awaited = new Map<string, Set<string>>();
+    const followed = new Set<string>();
+    const waitingTurns: { agentId: string; turnId: string }[] = [];
+    const follow = (messageId: string) => {
+      const sender = messages.get(messageId)?.sender;
+      const turnId = this.#sourceTurnIds().get(messageId);
+      if (sender?.kind !== "agent" || !turnId || followed.has(turnId)) return;
+      followed.add(turnId);
+      waitingTurns.push({ agentId: sender.agentId, turnId });
+    };
+    const add = (requesterId: string, { recipientAgentId, messageId }: StoredDelivery) => {
+      awaited.set(requesterId, (awaited.get(requesterId) ?? new Set()).add(recipientAgentId));
+      follow(messageId);
+    };
+    for (const delivery of this.#openDeliveries()) {
+      const request = messages.get(delivery.messageId);
+      if (request?.sender.kind !== "agent") continue;
+      if (request.replyToMessageId) follow(request.replyToMessageId);
+      const requesterId = teammateRequester(request, delivery);
+      if (requesterId && !this.hasReplyFrom(delivery.recipientAgentId, request.id)) add(requesterId, delivery);
+    }
+    for (const delivery of this.#heldRequestDeliveries()) {
+      const requesterId = teammateRequester(messages.get(delivery.messageId), delivery);
+      if (requesterId) add(requesterId, delivery);
+    }
+    for (const { agentId, turnId } of waitingTurns)
+      for (const delivery of this.#deliveriesFor(agentId)) {
+        if (delivery.turnId !== turnId || (delivery.status !== "completed" && !isActiveDelivery(delivery))) continue;
+        const requesterId = teammateRequester(messages.get(delivery.messageId), delivery);
+        if (requesterId && !this.#answeredByTeammate(delivery)) add(requesterId, delivery);
+      }
+    return awaited;
+  }
+
+  #heldRequestDeliveries(): StoredDelivery[] {
+    const awaitingTasks = new Set(
+      this.awaitedThreadRequests().map(({ senderAgentId, taskId }) => `${senderAgentId}:${taskId}`),
+    );
+    const workingTasks = new Map<string, boolean>();
+    const stillWorks = (agentId: string, taskId: string) => {
+      const key = `${agentId}:${taskId}`;
+      const works = workingTasks.get(key) ?? (awaitingTasks.has(key) || this.#taskWorksItself(agentId, taskId));
+      workingTasks.set(key, works);
+      return works;
+    };
+    return [...this.#requestHolders()].flatMap(([key, taskIds]) => {
+      const split = key.lastIndexOf(":");
+      const agentId = key.slice(0, split);
+      const requestId = key.slice(split + 1);
+      if (this.hasReplyFrom(agentId, requestId)) return [];
+      if (![...taskIds].some((taskId) => stillWorks(agentId, taskId))) return [];
+      return this.#deliveriesOfMessage(requestId).filter(
+        (delivery) => delivery.recipientAgentId === agentId && delivery.status === "completed",
+      );
+    });
+  }
+
+  #answeredByTeammate({ recipientAgentId, messageId }: StoredDelivery): boolean {
+    return (
+      this.#answeredKeys().has(`${messageId}:${recipientAgentId}`) &&
+      this.#state.messages.some(
+        (message) =>
+          message.replyToMessageId === messageId &&
+          message.sender.kind === "agent" &&
+          message.sender.agentId === recipientAgentId &&
+          isAnswer(message) &&
+          !this.#queuedWithKeyPrefix(message.id, AUTO_RESULT_KEY_PREFIX),
+      )
+    );
+  }
+
   taskRequesterIds(taskId: string): string[] {
     const ids = new Set<string>();
     for (const message of this.#state.messages)
@@ -1772,8 +1846,7 @@ export class MailboxStore {
 
   #taskHasOwnWork(agentId: string, taskId: string): boolean {
     const messages = this.#messagesById();
-    return this.#deliveriesFor(agentId).some((delivery) => {
-      if (!isActiveDelivery(delivery)) return false;
+    return this.#openDeliveriesOf(agentId).some((delivery) => {
       const message = messages.get(delivery.messageId);
       return (
         message?.taskId === taskId ||
@@ -3213,6 +3286,39 @@ export class MailboxStore {
     );
   }
 
+  isTeammateQuestion(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery !== undefined && this.#asksTeammateQuestion(delivery);
+  }
+
+  queuedTeammateQuestions(): { agentId: string; deliveryId: string }[] {
+    return this.#state.deliveries
+      .filter((delivery) => delivery.status === "queued" && this.#asksTeammateQuestion(delivery))
+      .map((delivery) => ({ agentId: delivery.recipientAgentId, deliveryId: delivery.id }));
+  }
+
+  #asksTeammateQuestion(delivery: StoredDelivery): boolean {
+    const message = this.#messageById(delivery.messageId);
+    return message !== undefined && this.#isForwardedQuestion(message);
+  }
+
+  #isForwardedQuestion(message: StoredMessage): boolean {
+    return (
+      message.sender.kind === "agent" &&
+      message.expectsReply === false &&
+      message.replyToMessageId === null &&
+      this.#queuedWithKeyPrefix(message.id, TEAMMATE_QUESTION_KEY_PREFIX)
+    );
+  }
+
+  #messageIdsWithKeyPrefix(prefix: string): ReadonlySet<string> {
+    return new Set(
+      Object.entries(this.#state.idempotency).flatMap(([key, messageId]) =>
+        key.startsWith(prefix) ? [messageId] : [],
+      ),
+    );
+  }
+
   #queuedWithKeyPrefix(messageId: string, prefix: string): boolean {
     return Object.entries(this.#state.idempotency).some(([key, id]) => id === messageId && key.startsWith(prefix));
   }
@@ -3439,7 +3545,10 @@ export class MailboxStore {
       if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
       if (turnIds.get(message.id) !== turnId || !counts(message)) return false;
       if (message.replyToMessageId !== null && turnRequestIds.has(message.replyToMessageId)) return false;
-      return this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId);
+      return (
+        this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId) &&
+        !this.#isForwardedQuestion(message)
+      );
     });
   }
 
@@ -3460,7 +3569,10 @@ export class MailboxStore {
     return this.#state.messages
       .filter(
         (message) =>
-          message.sender.kind === "agent" && message.sender.agentId === agentId && turnIds.get(message.id) === turnId,
+          message.sender.kind === "agent" &&
+          message.sender.agentId === agentId &&
+          turnIds.get(message.id) === turnId &&
+          !this.#isForwardedQuestion(message),
       )
       .map((message) => ({
         recipientAgentIds: this.#deliveriesOfMessage(message.id).map((delivery) => delivery.recipientAgentId),
@@ -3532,9 +3644,11 @@ export class MailboxStore {
     for (const delivery of this.#state.deliveries) add(deliveriesOf, delivery.messageId, delivery);
     const answersTo = new Map<string, StoredMessage[]>();
     const updatesFrom = new Map<string, StoredMessage[]>();
+    const forwardedQuestions = this.#messageIdsWithKeyPrefix(TEAMMATE_QUESTION_KEY_PREFIX);
     for (const message of this.#state.messages) {
       if (isAnswer(message)) add(answersTo, message.replyToMessageId, message);
       const turnId = sourceTurnIds.get(message.id);
+      if (forwardedQuestions.has(message.id)) continue;
       if (message.sender.kind === "agent" && message.expectsReply === false && turnId)
         add(updatesFrom, `${message.sender.agentId}:${turnId}`, message);
     }
@@ -5585,6 +5699,11 @@ function sourceTurnIdOfKey(key: string): string | undefined {
 
 function isTaskRequest(message: StoredMessage): message is TaskRequestMessage {
   return Boolean(message.senderTaskId) && message.sender.kind === "agent" && message.expectsReply !== false;
+}
+
+function teammateRequester(request: StoredMessage | undefined, delivery: StoredDelivery): string | null {
+  if (request?.sender.kind !== "agent" || request.expectsReply === false) return null;
+  return request.sender.agentId === delivery.recipientAgentId ? null : request.sender.agentId;
 }
 
 function heldTaskId(message: StoredMessage): string | undefined {

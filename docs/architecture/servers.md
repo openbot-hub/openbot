@@ -1319,6 +1319,15 @@ copies it, in the same places as `prompt-detail-v1`, for the message with the sa
 "Closed by a new message" for it. It ignores any other value, and without the capability it shows the
 text of a cancelled card as before.
 
+### Prompt answering agent
+
+`prompt-answered-by-v1` (protocol 10) carries `answeredBy`, the name of the agent that answered, on the
+`answered` resolution of an agent question (see `team-protocol/prompt-answered-by-v1.ts`). The host saves
+it when a teammate answers with `openbot.answer_teammate_question`. The frozen codecs leave it out. The
+host adds it back, and each client copies it, in the same places as `prompt-close-reason-v1`. A client
+shows "{name} answered this question" in the card. Both sides keep only a nonempty string of at most
+`INPUT_LIMITS.identifier` characters. Without the capability the card shows the answer with no name.
+
 ### Reasoning efforts
 
 `reasoning-efforts-v1` lets an agent `reasoningEffort`, a model `defaultReasoningEffort` and each of

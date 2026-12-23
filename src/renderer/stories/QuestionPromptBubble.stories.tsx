@@ -229,6 +229,17 @@ export const PersistedAnswered: Story = {
   },
 };
 
+export const PersistedAnsweredByTeammate: Story = {
+  args: {
+    questions: multiSelectQuestion,
+    resolution: {
+      status: "answered",
+      answeredBy: "Lead",
+      responses: { checks: { status: "answered", answers: ["Unit tests"] } },
+    },
+  },
+};
+
 export const PersistedMultiSelect: Story = {
   args: {
     questions: multiSelectQuestion,

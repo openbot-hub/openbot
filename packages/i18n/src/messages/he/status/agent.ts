@@ -187,6 +187,7 @@ export const messages = {
   "status.agent.mcpServerRemove": "הסרת שרת MCP {name} וההתחברות שלו מכל סוכן בשרת הזה.",
   "status.agent.mcpToolCall": "הפעלת הכלי {tool} של שרת MCP {name}.",
   "status.agent.mcpSignInRequested": "שרת MCP {name} דורש התחברות. אפשר להתחבר מהחנות, אפליקציות, {name}.",
+  "status.agent.teammateAnswered": "התשובה לשאלה הזאת התקבלה מ-{name}.",
   "status.agent.uiBlockClosedByMessage": "נסגר בגלל הודעה חדשה",
   "status.agent.emailClosedByMessage": "האימייל לא נשלח. נסגר בגלל הודעה חדשה.",
   "status.agent.vaultAdded": "נשמר בכספת: {name}",

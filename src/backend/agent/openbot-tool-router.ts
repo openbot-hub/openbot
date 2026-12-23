@@ -369,6 +369,7 @@ import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./side
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
+import { ANSWER_TEAMMATE_QUESTION_TOOL, type TeammateQuestionRelay } from "./teammate-question-relay";
 import { isDynamicToolCall } from "./thread-items";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import {
@@ -692,6 +693,7 @@ export interface OpenBotToolRouterOptions {
   memories: AgentMemories;
   waits: AgentWaits;
   tasks: AgentTasks;
+  teammateQuestions: TeammateQuestionRelay;
   messagePins: MessagePins;
   drain: DrainScheduler;
   tables: AgentTables | null;
@@ -878,6 +880,7 @@ export class OpenBotToolRouter {
   readonly #vaultItems: VaultItems | null;
   readonly #hooks: OpenBotToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
+  readonly #teammateQuestions: TeammateQuestionRelay;
   readonly #browserSchemasGiven = new Set<string>();
 
   constructor(options: OpenBotToolRouterOptions) {
@@ -962,6 +965,7 @@ export class OpenBotToolRouter {
     this.#outlookApi = options.outlookApi ?? {};
     this.#vaultItems = options.vaultItems ?? null;
     this.#hooks = options.hooks;
+    this.#teammateQuestions = options.teammateQuestions;
     this.#interruptTool = new AgentInterruptTool({
       store: options.store,
       mailbox: options.mailbox,
@@ -1463,6 +1467,7 @@ export class OpenBotToolRouter {
               tool === "dashboard_page" ||
               tool === CUSTOM_WIDGET_TOOL ||
               tool === "send_message" ||
+              tool === ANSWER_TEAMMATE_QUESTION_TOOL ||
               tool === "messaging_post" ||
               tool === "web_search" ||
               tool === "list_sites" ||
@@ -3125,9 +3130,14 @@ export class OpenBotToolRouter {
     if (params.tool === "list_agents") {
       const unresolved = this.#mailbox.unresolvedAgentIds();
       const openWaits = this.#waits.countByAgent();
+      const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       const storedActivity = this.#hooks.storedActivity();
-      const agents = this.#reachableAgents(senderAgentId, requesterIds).map((agent) => {
+      const reachable = this.#reachableAgents(senderAgentId, requesterIds);
+      const reachableIds = new Set(reachable.map((agent) => agent.id));
+      const agents = reachable.map((agent) => {
+        const awaited = awaitedTeammates.get(agent.id);
+        const waitingForAgents = [...(awaited ?? [])].filter((id) => reachableIds.has(id));
         const deliveries = this.#mailbox.listQueue(agent.id).deliveries;
         const queuedMessages = deliveries.filter((delivery) => delivery.status === "queued").length;
         const working = this.#hooks.runsTurn(agent.id) || unresolved.has(agent.id);
@@ -3147,10 +3157,11 @@ export class OpenBotToolRouter {
           name: agent.name,
           title: agent.title,
           description: listedDescription(agent.description),
-          status: working ? "working" : queuedMessages > 0 ? "queued" : "ready",
+          status: working ? "working" : queuedMessages > 0 ? "queued" : awaited ? "waiting" : "ready",
           queuedMessages,
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
+          ...(waitingForAgents.length > 0 ? { waitingForAgents } : {}),
           ...(lastActivity > 0 ? { lastActivityAt: new Date(lastActivity).toISOString() } : {}),
           ...(openWaits.has(agent.id) ? { openWaits: openWaits.get(agent.id) } : {}),
         };
@@ -3181,6 +3192,13 @@ export class OpenBotToolRouter {
         },
       );
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
+    }
+
+    if (params.tool === ANSWER_TEAMMATE_QUESTION_TOOL) {
+      const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
+      return yield* this.#teammateQuestions.answer(params, senderAgentId, (agentId) =>
+        this.#reachableAgents(senderAgentId, requesterIds).some((agent) => agent.id === agentId),
+      );
     }
 
     if (params.tool === "interrupt_agent")

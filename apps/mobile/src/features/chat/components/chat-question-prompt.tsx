@@ -167,7 +167,9 @@ export function ChatQuestionPrompt({
                       { outcome: promptAnswerLabel(prompt.questions[0], resolution, t) },
                     )
                   : promptAnswerLabel(prompt.questions[0], resolution, t)
-                : t("mobile.chat.question.answersSent")
+                : resolution.answeredBy
+                  ? t("status.agent.teammateAnswered", { name: resolution.answeredBy })
+                  : t("mobile.chat.question.answersSent")
               : resolution.status === "cancelled"
                 ? (closedByMessageText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
                 : t("mobile.chat.question.formExpired")}

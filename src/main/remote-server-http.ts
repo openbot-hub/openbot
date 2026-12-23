@@ -9,6 +9,10 @@ import {
 import { type TeamCurrentCapability, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
 import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
+import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
@@ -220,6 +224,7 @@ export function decodeRemoteBody<T>(
   if (capabilities?.includes(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(decoded, input);
+  if (capabilities?.includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(decoded, input);
   if (capabilities?.includes(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(decoded, input);
   addVoiceRecordings(decoded, input);

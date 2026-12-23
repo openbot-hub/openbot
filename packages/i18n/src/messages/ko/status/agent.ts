@@ -192,6 +192,7 @@ export const messages = {
   "status.agent.mcpToolCall": "MCP 서버 {name}의 도구 {tool}을(를) 실행해요.",
   "status.agent.mcpSignInRequested":
     "MCP 서버 {name}에 로그인이 필요해요. 마켓플레이스, 앱, {name}에서 로그인해 주세요.",
+  "status.agent.teammateAnswered": "{name}님이 이 질문에 답했어요.",
   "status.agent.uiBlockClosedByMessage": "새 메시지로 종료되었어요",
   "status.agent.emailClosedByMessage": "이메일이 전송되지 않았어요. 새 메시지로 종료되었어요.",
   "status.agent.apiKeyScope.label": "저장 대상",

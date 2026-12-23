@@ -8,6 +8,7 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
+  type QueueDelivery,
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -145,6 +146,7 @@ export interface DrainHooks {
   sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
+  personAnswers(delivery: QueueDelivery): readonly string[];
   chatGuidance: ChatGuidance;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
@@ -1285,6 +1287,8 @@ export class DrainScheduler {
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
               shownTaskReport: this.#mailbox.isShownTaskReport(item.delivery.id),
+              teammateQuestion: this.#mailbox.isTeammateQuestion(item.delivery.id),
+              personAnswers: this.#hooks.personAnswers(item.delivery),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],
@@ -1884,7 +1888,7 @@ export class DrainScheduler {
           );
           attempt.ended = true;
           this.#hooks.startEnded(delivery.recipientAgentId, ids);
-          if (unstarted.length > 0)
+          if (unstarted.length > 0 && !this.#hooks.isStopping())
             yield* Effect.forkDetach(
               this.#settleStalledStart(
                 { agentId: delivery.recipientAgentId, taskId: laneId },
