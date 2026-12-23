@@ -104,6 +104,33 @@ const CASES: Case[] = [
     preview: "Prix : 5 $; puis 7 Md$ ici. 5 $. Puis 7 Md$ ici.",
     liveActivity: "**Prix :** 5 $; puis 7 Md$ ici. 5 $. Puis 7 Md$ ici.",
   },
+  {
+    name: "amounts-with-a-unit-before-the-sign",
+    input:
+      "7 Md$, soit 12 % selon [la source](https://example.com), contre 6 Md$ en 2025.\n\nDe 1,5 M$, en 2025, à 2 M$. Coût : 250 k$. Gain : 1,2 M$. Entre 7 Md$–8 Md$ ici.",
+    math: [],
+    links: ["https://example.com"],
+    preview:
+      "7 Md$, soit 12 % selon la source, contre 6 Md$ en 2025. De 1,5 M$, en 2025, à 2 M$. Coût : 250 k$. Gain : 1,2 M$. Entre 7 Md$–8 Md$ ici.",
+    liveActivity:
+      "7 Md$, soit 12 % selon la source, contre 6 Md$ en 2025. De 1,5 M$, en 2025, à 2 M$. Coût : 250 k$. Gain : 1,2 M$. Entre 7 Md$–8 Md$ ici.",
+  },
+  {
+    name: "amounts-next-to-bold-brackets-quotes-and-rates",
+    input: '**5** $, soit 7 Md$ ici.\n\n(5 Mrd. $), dann 7 Mrd$.\n\n"7 M$", puis 6 M$.\n\n1 000 $/mois, puis 7 M$/an.',
+    math: [],
+    links: [],
+    preview: '5 $, soit 7 Md$ ici. (5 Mrd. $), dann 7 Mrd$. "7 M$", puis 6 M$. 1 000 $/mois, puis 7 M$/an.',
+    liveActivity: '**5** $, soit 7 Md$ ici. (5 Mrd. $), dann 7 Mrd$. "7 M$", puis 6 M$. 1 000 $/mois, puis 7 M$/an.',
+  },
+  {
+    name: "formulas-that-look-like-a-sentence",
+    input: "Soit $f$ et $: X \\to Y$ sur $] 0 ; 1 [$ avec $!n$.",
+    math: ["f", ": X \\to Y", "] 0 ; 1 [", "!n"],
+    links: [],
+    preview: "Soit f et : X \\to Y sur ] 0 ; 1 [ avec !n.",
+    liveActivity: "Soit f et : X → Y sur \\] 0 ; 1 \\[ avec !n.",
+  },
 ];
 
 interface CaseResult {

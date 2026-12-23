@@ -9,24 +9,11 @@ const DISPLAY_DELIMITERS = [
   ["\\[", "\\]"],
 ] as const;
 
-const DIGIT_BEFORE_DOLLAR = /\d[ \u00a0\u2009\u202f]?$/u;
-const CUT_TEXT_BEFORE_DOLLAR = /^[ \u00a0\u2009\u202f]?$/u;
-const TEXT_AFTER_AMOUNT = /^(?:[\s,.;:!?)\]}]|$)/u;
-const TEXT_AFTER_POSSIBLE_AMOUNT = /^[,.;:!?)]*(?:\s|$)/u;
+const SENTENCE_AFTER_AMOUNT = /^(?:[,.;:!?…)"'’”»*]+\s|[，。、；：！？）–—]|\/\p{L}|\][^[\]]+$)/u;
 
 export function chatMathStart(source: string): number | undefined {
-  for (const match of source.matchAll(/\$|\\[([]/gu)) {
-    if (!isAmountDollar(source, match.index)) return match.index;
-  }
-  return undefined;
-}
-
-function isAmountDollar(source: string, index: number): boolean {
-  if (source[index] !== "$") return false;
-  const before = source.slice(Math.max(0, index - 2), index);
-  const after = source.slice(index + 1);
-  if (DIGIT_BEFORE_DOLLAR.test(before)) return TEXT_AFTER_AMOUNT.test(after);
-  return CUT_TEXT_BEFORE_DOLLAR.test(before) && TEXT_AFTER_POSSIBLE_AMOUNT.test(after);
+  const index = source.search(/\$|\\[([]/u);
+  return index === -1 ? undefined : index;
 }
 
 export function inlineChatMath(source: string): ChatMath | null {
@@ -48,7 +35,9 @@ export function inlineChatMath(source: string): ChatMath | null {
     const before = source[index - 1] ?? "";
     const after = source[index + 1] ?? "";
     if (/\s/u.test(before) || /\d/u.test(after)) return null;
-    return { raw: source.slice(0, index + 1), tex: source.slice(1, index), display: false };
+    const tex = source.slice(1, index);
+    if (!tex.includes("\\") && SENTENCE_AFTER_AMOUNT.test(tex)) return null;
+    return { raw: source.slice(0, index + 1), tex, display: false };
   }
   return null;
 }
