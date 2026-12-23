@@ -81,6 +81,7 @@ export class RemoteEventRefresh {
   readonly #browserPageStates = new Map<string, ReadonlyMap<string, { canGoBack: boolean; canGoForward: boolean }>>();
   readonly #browserPermissions = new Map<string, ReadonlyMap<string, BrowserPermissionRequest>>();
   readonly #browserHttpSignIns = new Map<string, ReadonlyMap<string, BrowserHttpSignIn>>();
+  readonly #browserAppLinks = new Map<string, ReadonlyMap<string, { id: string }>>();
   readonly #browserElementNotes = new Map<string, ReadonlyMap<string, BrowserElementNotes>>();
   readonly #browserStates = new Map<string, { tabs: BrowserTab[]; activeTabId: string | null }>();
   readonly #agentColors = new Map<string, ReadonlyMap<string, AvatarColor>>();
@@ -135,6 +136,7 @@ export class RemoteEventRefresh {
       event.type === "browser-page-state-changed" ||
       event.type === "browser-permissions-changed" ||
       event.type === "browser-http-sign-in-changed" ||
+      event.type === "browser-app-links-changed" ||
       event.type === "browser-element-notes-changed"
     ) {
       if (event.type === "browser-user-control-changed") this.#browserHolds.set(serverId, new Set(event.tabIds));
@@ -145,6 +147,8 @@ export class RemoteEventRefresh {
           serverId,
           new Map(event.requests.map(({ tabId, ...request }) => [tabId, request])),
         );
+      else if (event.type === "browser-app-links-changed")
+        this.#browserAppLinks.set(serverId, new Map(event.tabs.map(({ tabId, id }) => [tabId, { id }])));
       else if (event.type === "browser-element-notes-changed")
         this.#browserElementNotes.set(
           serverId,
@@ -191,6 +195,7 @@ export class RemoteEventRefresh {
     const pageStates = this.#browserPageStates.get(serverId);
     const permissions = this.#browserPermissions.get(serverId);
     const httpSignIns = this.#browserHttpSignIns.get(serverId);
+    const appLinks = this.#browserAppLinks.get(serverId);
     const elementNotes = this.#browserElementNotes.get(serverId);
     const tabs = state.tabs.map((tab) => {
       const {
@@ -199,12 +204,14 @@ export class RemoteEventRefresh {
         canGoForward: _forward,
         permissionRequest: _permissionRequest,
         httpSignIn: _signIn,
+        appLink: _appLink,
         elementNotes: _elementNotes,
         ...rest
       } = tab;
       const pageState = pageStates?.get(tab.id);
       const permissionRequest = permissions?.get(tab.id);
       const httpSignIn = httpSignIns?.get(tab.id);
+      const appLink = appLinks?.get(tab.id);
       const notes = elementNotes?.get(tab.id);
       return {
         ...rest,
@@ -212,6 +219,7 @@ export class RemoteEventRefresh {
         ...(pageState ? { canGoBack: pageState.canGoBack, canGoForward: pageState.canGoForward } : {}),
         ...(permissionRequest ? { permissionRequest } : {}),
         ...(httpSignIn ? { httpSignIn } : {}),
+        ...(appLink ? { appLink } : {}),
         ...(notes ? { elementNotes: notes } : {}),
       };
     });
@@ -446,6 +454,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.delete(serverId);
     this.#browserPermissions.delete(serverId);
     this.#browserHttpSignIns.delete(serverId);
+    this.#browserAppLinks.delete(serverId);
     this.#browserElementNotes.delete(serverId);
     this.#browserStates.delete(serverId);
     this.#runtimeSnapshots.delete(serverId);
@@ -477,6 +486,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.clear();
     this.#browserPermissions.clear();
     this.#browserHttpSignIns.clear();
+    this.#browserAppLinks.clear();
     this.#browserElementNotes.clear();
     this.#browserStates.clear();
     this.#runtimeSnapshots.clear();

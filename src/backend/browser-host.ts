@@ -107,6 +107,7 @@ import {
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
 import {
+  appLinkScheme,
   browserLoadOptions,
   browserRequestHeaders,
   diagnosticUrl,
@@ -2446,6 +2447,20 @@ export class BrowserHost {
     return true;
   }
 
+  #noteAppLink(tab: BrowserHostTab, url: string): boolean {
+    const scheme = appLinkScheme(url);
+    if (!scheme || tab.secret || tab.keptSecrets || !this.#personAtTab(tab)) return false;
+    const schemes = tab.appLink?.schemes ?? new Set<string>();
+    if (schemes.has(scheme)) return true;
+    tab.appLink = { id: randomUUID(), schemes: new Set([...schemes, scheme]) };
+    this.#emitChanged();
+    return true;
+  }
+
+  #personAtTab(tab: BrowserHostTab): boolean {
+    return this.#tabWatched(tab) || this.#takeoverTabIds.has(tab.id) || this.#userControlTabIds.has(tab.id);
+  }
+
   #requireNoFilledCard(tab: BrowserHostTab, action: string): void {
     if (tab.filledCard)
       throw new Error(`${action} is unavailable while the page shows a filled card. Use snapshots until it navigates.`);
@@ -4550,6 +4565,10 @@ export class BrowserHost {
         this.#askLocation(webContents, callback);
         return;
       }
+      if (permission === "openExternal" && "externalURL" in details && details.externalURL) {
+        const tab = [...this.#tabs.values()].find((candidate) => candidate.contents === webContents);
+        if (tab) this.#noteAppLink(tab, details.externalURL);
+      }
       callback(
         isAllowedBrowserPermission(permission) || this.#recorder.allowsTabCapture(webContents, permission, details),
       );
@@ -4955,6 +4974,7 @@ export class BrowserHost {
       if (this.#locations.navigated(tab.id, locationOrigin(url)) && this.#sharedLocations.delete(tab.id))
         void runCauseEffect(tab.engine.setLocation(null)).catch(() => {});
       tab.documents += 1;
+      tab.appLink = undefined;
       this.#releaseScriptedDocument(tab);
       if (tab.secretDocument) {
         tab.secretDocument = false;
@@ -4994,17 +5014,22 @@ export class BrowserHost {
       if (isMainFrame) this.#schedulePersist();
     });
     contents.on("will-navigate", (event, url) => {
-      if (!isAllowedMainUrl(url)) event.preventDefault();
+      if (isAllowedMainUrl(url)) return;
+      event.preventDefault();
+      this.#noteAppLink(tab, url);
     });
     contents.on("will-frame-navigate", (event) => {
       this.#blockKeptSecretNavigation(tab, event);
     });
     contents.on("will-redirect", (event) => {
       if (this.#blockKeptSecretNavigation(tab, event) || !event.isMainFrame) return;
-      if (!isAllowedMainUrl(event.url)) event.preventDefault();
+      if (isAllowedMainUrl(event.url)) return;
+      event.preventDefault();
+      this.#noteAppLink(tab, event.url);
     });
     contents.setWindowOpenHandler(({ url, referrer, postBody, disposition }) => {
       if (this.#destroying || this.#tabs.get(tab.id) !== tab) return { action: "deny" };
+      if (this.#noteAppLink(tab, url)) return { action: "deny" };
       const unsupported = !["foreground-tab", "background-tab", "new-window"].includes(disposition);
       const failure =
         tab.secret || keptSecretIn(tab, url)

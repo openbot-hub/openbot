@@ -63,6 +63,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot n’a pas pu ouvrir la fenêtre du navigateur.",
   "browser.popupBlocked.title": "Fenêtre contextuelle bloquée",
   "browser.popupBlocked.dismiss": "Ignorer le message de fenêtre contextuelle",
+  "browser.appLink.title": "App non ouverte",
+  "browser.appLink.description":
+    "Cette page a essayé d’ouvrir une app, mais le navigateur d’OpenBot ne peut pas ouvrir d’apps. Si la page permet de continuer dans le navigateur, choisissez cette option. Sinon, recommencez sur un appareil où l’app est installée.",
   "browser.liveView.label": "Vue en direct de la page sur le serveur",
   "browser.liveView.connecting": "Connexion à la page sur le serveur…",
   "browser.liveView.failed": "Impossible d’afficher cette page en direct.",

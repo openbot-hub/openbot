@@ -62,6 +62,9 @@ export const messages = defineMessages("browser", {
   "browser.window.openFailed": "OpenBot could not open the browser window.",
   "browser.popupBlocked.title": "Popup blocked",
   "browser.popupBlocked.dismiss": "Dismiss popup message",
+  "browser.appLink.title": "App not opened",
+  "browser.appLink.description":
+    "This page tried to open an app, but the OpenBot browser cannot open apps. If the page has an option to continue in the browser, use it. Otherwise, start again on a device that has the app.",
   "browser.liveView.label": "Live view of the page on the server",
   "browser.liveView.connecting": "Connecting to the page on the server…",
   "browser.liveView.failed": "This page could not be shown live.",

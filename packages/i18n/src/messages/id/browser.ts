@@ -60,6 +60,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot tidak dapat membuka jendela browser.",
   "browser.popupBlocked.title": "Pop-up diblokir",
   "browser.popupBlocked.dismiss": "Tutup pesan pop-up",
+  "browser.appLink.title": "Aplikasi tidak dibuka",
+  "browser.appLink.description":
+    "Halaman ini mencoba membuka aplikasi, tetapi browser OpenBot tidak dapat membuka aplikasi. Jika halaman ini memiliki opsi untuk melanjutkan di browser, gunakan opsi itu. Jika tidak, mulai lagi di perangkat yang memiliki aplikasi tersebut.",
   "browser.liveView.label": "Tampilan langsung halaman di server",
   "browser.liveView.connecting": "Menghubungkan ke halaman di server…",
   "browser.liveView.failed": "Halaman ini tidak dapat ditampilkan secara langsung.",

@@ -60,6 +60,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot이 브라우저 창을 열지 못했어요.",
   "browser.popupBlocked.title": "팝업 차단됨",
   "browser.popupBlocked.dismiss": "팝업 메시지 닫기",
+  "browser.appLink.title": "앱이 열리지 않음",
+  "browser.appLink.description":
+    "이 페이지가 앱을 열려고 했지만 OpenBot 브라우저에서는 앱을 열 수 없어요. 페이지에 브라우저에서 계속하는 옵션이 있으면 사용하세요. 없으면 그 앱이 있는 기기에서 다시 시작하세요.",
   "browser.liveView.label": "서버에 있는 페이지의 실시간 화면",
   "browser.liveView.connecting": "서버의 페이지에 연결 중…",
   "browser.liveView.failed": "이 페이지를 실시간으로 표시할 수 없어요.",

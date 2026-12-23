@@ -63,6 +63,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot tarayıcı penceresini açamadı.",
   "browser.popupBlocked.title": "Bir açılır pencere engellendi",
   "browser.popupBlocked.dismiss": "Açılır pencere uyarısını kapat",
+  "browser.appLink.title": "Uygulama açılmadı",
+  "browser.appLink.description":
+    "Bu sayfa bir uygulama açmaya çalıştı, ancak OpenBot tarayıcısı uygulama açamaz. Sayfada tarayıcıda devam etme seçeneği varsa onu kullanın. Yoksa uygulamanın bulunduğu bir cihazda yeniden başlayın.",
   "browser.liveView.label": "Sunucudaki sayfanın canlı görünümü",
   "browser.liveView.connecting": "Sunucudaki sayfaya bağlanılıyor…",
   "browser.liveView.failed": "Bu sayfa canlı gösterilemedi.",

@@ -6,6 +6,11 @@ import {
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
   decodeBrowserElementNotesChange,
@@ -215,6 +220,20 @@ export function browserIpcHandlers({
         : tab;
     };
   };
+  const appLinksUpdate = async (serverId: string): Promise<TabUpdate> => {
+    if (!remoteServers.supportsCapability(serverId, BROWSER_APP_LINKS_CAPABILITY)) return keepTab;
+    const snapshot = await runCauseEffect(
+      remoteServers.request(serverId, BROWSER_APP_LINKS_ROUTES.state, decodeBrowserAppLinksSnapshot, {
+        method: "POST",
+        body: {},
+      }),
+    );
+    const notices = new Map(snapshot.tabs.map((notice) => [notice.tabId, notice.id]));
+    return (tab) => {
+      const id = notices.get(tab.id);
+      return id ? { ...tab, appLink: { id } } : tab;
+    };
+  };
   const elementNotesUpdate = async (serverId: string): Promise<TabUpdate> => {
     if (!remoteServers.supportsCapability(serverId, BROWSER_ELEMENT_NOTES_CAPABILITY)) return keepTab;
     const snapshot = await runCauseEffect(
@@ -235,6 +254,7 @@ export function browserIpcHandlers({
       pageStateUpdate(serverId),
       permissionsUpdate(serverId),
       httpSignInUpdate(serverId),
+      appLinksUpdate(serverId),
       elementNotesUpdate(serverId),
     ]);
     return tabs.map((tab) => updates.reduce((updated, update) => update(updated), tab));

@@ -65,6 +65,9 @@ export const messages = {
   "browser.window.openFailed": "Nie udało się otworzyć okna przeglądarki.",
   "browser.popupBlocked.title": "Zablokowano wyskakujące okno",
   "browser.popupBlocked.dismiss": "Zamknij komunikat o wyskakującym oknie",
+  "browser.appLink.title": "Nie otwarto aplikacji",
+  "browser.appLink.description":
+    "Ta strona próbowała otworzyć aplikację, ale przeglądarka OpenBot nie może otwierać aplikacji. Jeśli strona pozwala kontynuować w przeglądarce, użyj tej opcji. W przeciwnym razie zacznij od nowa na urządzeniu, które ma tę aplikację.",
   "browser.liveView.label": "Podgląd na żywo strony na serwerze",
   "browser.liveView.connecting": "Łączenie ze stroną na serwerze…",
   "browser.liveView.failed": "Nie udało się pokazać tej strony na żywo.",

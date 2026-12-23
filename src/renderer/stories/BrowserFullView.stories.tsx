@@ -228,6 +228,10 @@ export const PopupBlocked: Story = {
   },
 };
 
+export const AppLinkBlocked: Story = {
+  args: { activeTab: { ...tab, appLink: { id: "app-link" } } },
+};
+
 const siteSignInTab = {
   ...tab,
   title: "401 Unauthorized",

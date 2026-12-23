@@ -63,6 +63,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot kon het browservenster niet openen.",
   "browser.popupBlocked.title": "Pop-up geblokkeerd",
   "browser.popupBlocked.dismiss": "Pop-upmelding sluiten",
+  "browser.appLink.title": "App niet geopend",
+  "browser.appLink.description":
+    "Deze pagina probeerde een app te openen, maar de OpenBot-browser kan geen apps openen. Kun je op de pagina doorgaan in de browser? Gebruik dan die optie. Begin anders opnieuw op een apparaat met de app.",
   "browser.liveView.label": "Live weergave van de pagina op de server",
   "browser.liveView.connecting": "Verbinden met de pagina op de server…",
   "browser.liveView.failed": "Deze pagina kan niet live worden getoond.",

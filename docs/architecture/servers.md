@@ -1437,6 +1437,17 @@ closes the prompt, and a cancel keeps the page. The desktop and the web client s
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
 
+`browser-app-links` (protocol 10) tells the person that a page tried to open another app, such as
+`globalprotectcallback:`, `zoommtg:` or `mailto:` (#30373). The browser opens no app: the navigation and
+permission policy did not change, and before this the click showed nothing. The host notes the try
+(`#noteAppLink` in `src/backend/browser-host.ts`) for a link, a redirect, a popup and a frame, only while
+a person watches or controls the tab, and once for each scheme until the page changes. A tab with
+secure input gets no note. An app link can hold a sign-in token, so neither the link nor its scheme
+leaves the host: `POST /v1/browser/app-links` (empty body) answers with `{ tabs: [{ tabId, id }] }`, and
+each change sends `browser-app-links-changed` with the same list, filtered like the page state. The
+desktop and the web client show a message above the page, and mobile shows a sheet with Close. A peer
+without the capability shows nothing, as before.
+
 `browser-vault-skip-v1` (protocol 9 only) adds `vaultSkip` beside the frozen takeover projection, in
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`. The host sets it on a password
 or code card when the host did not fill a saved login (#7262): `agent-script` or `field-kind` when

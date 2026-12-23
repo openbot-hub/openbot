@@ -80,6 +80,7 @@ import { ATTENTION_QUEUE_CAPABILITY } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
+import { BROWSER_APP_LINKS_CAPABILITY } from "./browser-app-links-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "./browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "./browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "./browser-http-sign-in-v1";
@@ -509,6 +510,7 @@ export {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_PROCESSES_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
+  BROWSER_APP_LINKS_CAPABILITY,
   BROWSER_EGRESS_CAPABILITY,
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
@@ -1218,6 +1220,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [WORKSPACE_PATH_FIND_CAPABILITY, V10],
   [VAULT_V5_CAPABILITY, V10],
   [AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY, V10],
+  [BROWSER_APP_LINKS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

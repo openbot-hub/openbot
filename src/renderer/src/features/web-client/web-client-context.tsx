@@ -867,6 +867,7 @@ export function createWebWorkspace(
                 ...(kept?.canGoBack === undefined ? {} : { canGoBack: kept.canGoBack }),
                 ...(kept?.canGoForward === undefined ? {} : { canGoForward: kept.canGoForward }),
                 ...(kept?.httpSignIn === undefined ? {} : { httpSignIn: kept.httpSignIn }),
+                ...(kept?.appLink === undefined ? {} : { appLink: kept.appLink }),
                 ...(kept?.elementNotes === undefined ? {} : { elementNotes: kept.elementNotes }),
               };
             });
@@ -891,6 +892,14 @@ export function createWebWorkspace(
                     httpSignIn: { origin: prompt.origin, ...(prompt.refused ? { refused: true as const } : {}) },
                   }
                 : tab;
+            });
+          });
+        if (event.type === "browser-app-links-changed")
+          setState((draft) => {
+            const notices = new Map(event.tabs.map((notice) => [notice.tabId, notice.id]));
+            draft.browserTabs = draft.browserTabs.map(({ appLink: _appLink, ...tab }) => {
+              const id = notices.get(tab.id);
+              return id ? { ...tab, appLink: { id } } : tab;
             });
           });
         if (event.type === "browser-element-notes-changed")

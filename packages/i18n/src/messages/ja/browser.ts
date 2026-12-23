@@ -62,6 +62,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot はブラウザーのウィンドウを開けませんでした。",
   "browser.popupBlocked.title": "ポップアップがブロックされました",
   "browser.popupBlocked.dismiss": "ポップアップのメッセージを閉じる",
+  "browser.appLink.title": "アプリは開かれませんでした",
+  "browser.appLink.description":
+    "このページはアプリを開こうとしましたが、OpenBot のブラウザではアプリを開けません。ページにブラウザで続ける方法があれば、それを使ってください。ない場合は、そのアプリがあるデバイスで最初からやり直してください。",
   "browser.liveView.label": "サーバー上のページのライブビュー",
   "browser.liveView.connecting": "サーバー上のページに接続しています…",
   "browser.liveView.failed": "このページはライブで表示できませんでした。",

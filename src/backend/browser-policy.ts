@@ -100,6 +100,30 @@ export function isAllowedMainUrl(value: string): boolean {
   return value === "about:blank" || isPersistableBrowserUrl(value);
 }
 
+const PAGE_SCHEMES: ReadonlySet<string> = new Set([
+  "about:",
+  "blob:",
+  "chrome:",
+  "chrome-error:",
+  "chrome-extension:",
+  "data:",
+  "devtools:",
+  "file:",
+  "filesystem:",
+  "ftp:",
+  "http:",
+  "https:",
+  "javascript:",
+  "view-source:",
+  "ws:",
+  "wss:",
+]);
+
+export function appLinkScheme(value: string): string | null {
+  const scheme = URL.parse(value)?.protocol;
+  return scheme && !PAGE_SCHEMES.has(scheme) ? scheme : null;
+}
+
 export function isAllowedBrowserPermission(permission: string): boolean {
   return permission === "clipboard-sanitized-write" || permission === "storage-access";
 }

@@ -276,6 +276,7 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     canGoBack,
     canGoForward,
     httpSignIn,
+    appLink,
     elementNotes,
   } = tab;
   if (recording !== undefined && !isBoolean(recording)) throw new Error("Invalid recording.");
@@ -302,6 +303,9 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     ...(canGoBack === undefined ? {} : { canGoBack }),
     ...(canGoForward === undefined ? {} : { canGoForward }),
     ...(httpSignIn === undefined ? {} : { httpSignIn: httpSignInOf(httpSignIn) }),
+    ...(appLink === undefined
+      ? {}
+      : { appLink: { id: requiredString(decodeRecord(appLink, "browser app link"), "id") } }),
     ...(elementNotes === undefined ? {} : { elementNotes: elementNotesOf(elementNotes) }),
   };
 }

@@ -2,7 +2,7 @@ import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { type PlanLimits, withUsageEvent } from "@openbot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { type QueryClient, type QueryFilters, replaceEqualDeep } from "@tanstack/react-query";
-import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
+import { decodeMobileBrowserTabs, mobileAppLinks, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
 import { AGENT_SETTINGS_PARTS, type QueryScope, queryKeys, syncedFollowUps } from "./query-keys";
@@ -47,6 +47,8 @@ export function applyBrowserEvent(liveState: LiveWorkspaceStore, serverId: strin
     liveState.update("browserPermissions", (current) => ({ ...current, [serverId]: event.requests }));
   } else if (event.type === "browser-http-sign-in-changed") {
     liveState.update("browserHttpSignIns", (current) => ({ ...current, [serverId]: mobileHttpSignIns(event.tabs) }));
+  } else if (event.type === "browser-app-links-changed") {
+    liveState.update("browserAppLinks", (current) => ({ ...current, [serverId]: mobileAppLinks(event.tabs) }));
   }
 }
 

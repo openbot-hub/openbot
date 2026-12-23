@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type BrowserControlState,
   type BrowserTab,
+  browserAppLinks,
   browserElementNotes,
   browserHttpSignInPrompts,
   canAdministerServer,
@@ -9,6 +10,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
@@ -268,6 +273,12 @@ export async function routeBrowser(
     return json(200, {
       requests: browserPermissionRequests(browser.listTabs().filter((tab) => !hidden(tab.id))),
     });
+  }
+
+  if (method === "POST" && url.pathname === BROWSER_APP_LINKS_ROUTES.state) {
+    if (!capabilities.has(BROWSER_APP_LINKS_CAPABILITY)) throw new HttpError(400, "Browser app links are unavailable.");
+    await readJson(request);
+    return json(200, { tabs: browserAppLinks(browser.listTabs().filter((tab) => !hidden(tab.id))) });
   }
 
   if (method === "POST" && Object.values(BROWSER_HTTP_SIGN_IN_ROUTES).some((path) => path === url.pathname)) {

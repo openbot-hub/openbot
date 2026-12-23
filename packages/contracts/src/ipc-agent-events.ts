@@ -210,6 +210,7 @@ export type AgentEvent =
       type: "browser-page-state-changed";
       tabs: { tabId: string; canGoBack: boolean; canGoForward: boolean }[];
     }
+  | { type: "browser-app-links-changed"; tabs: { tabId: string; id: string }[] }
   | { type: "browser-http-sign-in-changed"; tabs: { tabId: string; origin: string; refused: boolean }[] }
   | { type: "browser-element-notes-changed"; tabs: { tabId: string; picking: boolean; notes: BrowserElementNote[] }[] }
   | {
@@ -465,6 +466,11 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
             isString(request.origin) &&
             request.permission === "geolocation",
         )
+      );
+    case "browser-app-links-changed":
+      return (
+        Array.isArray(value.tabs) &&
+        value.tabs.every((tab) => isDynamicRecord(tab) && isString(tab.tabId) && isString(tab.id))
       );
     case "browser-http-sign-in-changed":
       return (

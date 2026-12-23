@@ -62,6 +62,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot 无法打开浏览器窗口。",
   "browser.popupBlocked.title": "弹窗已被拦截",
   "browser.popupBlocked.dismiss": "关闭弹窗消息",
+  "browser.appLink.title": "应用未打开",
+  "browser.appLink.description":
+    "此页面尝试打开一个应用，但 OpenBot 浏览器无法打开应用。如果页面上有在浏览器中继续的选项，请使用该选项。否则，请在装有该应用的设备上重新开始。",
   "browser.liveView.label": "服务器上页面的实时画面",
   "browser.liveView.connecting": "服务器上的页面连接中…",
   "browser.liveView.failed": "无法实时显示此页面。",
