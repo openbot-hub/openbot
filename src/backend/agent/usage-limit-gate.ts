@@ -331,10 +331,6 @@ export class UsageLimitGate {
     return reason?.agentId === agentId ? reason.text : null;
   }
 
-  isBackupWait(limit: UsageLimitKey): boolean {
-    return this.#limits.get(limitKey(limit.provider, limit.accountId, limit.model))?.backupWait === true;
-  }
-
   fixedReturnMinutes(limit: UsageLimitKey, agentId: string): number | null {
     const own = this.#ownFailure(limit, agentId);
     const failure = this.#failureFor(limit, agentId);

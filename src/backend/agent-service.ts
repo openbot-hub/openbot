@@ -5603,8 +5603,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       failingOver && previousChoice !== undefined && this.#usageLimits.isSpent(usageLimitOf(previousChoice));
     const unlicensed =
       failingOver && previousChoice !== undefined && this.#usageLimits.isUnlicensed(usageLimitOf(previousChoice));
-    const leavesBackupWait =
-      !failingOver && previousChoice !== undefined && this.#usageLimits.isBackupWait(usageLimitOf(previousChoice));
+    const leavesBackupWait = !failingOver && this.#usageLimits.waitsForBackup(input.agentId);
     const noAnswer =
       failingOver &&
       previousChoice !== undefined &&
