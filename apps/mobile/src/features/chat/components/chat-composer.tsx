@@ -42,6 +42,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useStateLayer } from "@/shared/components/states/state-layer-store";
 import {
   COMPOSER_FIELD_VERTICAL_PADDING,
   COMPOSER_TOOLBAR_HEIGHT,
@@ -726,6 +727,7 @@ export const ChatComposer = memo(function ChatComposer({
     sendGate.edit();
     if (!editAfterDictation.current) return;
     editAfterDictation.current = false;
+    if (useStateLayer.getState().sheets.length > 0) return;
     inputRef.current?.focus();
   }, [dictationBusy, sendingDictation, sendGate]);
   const finishDictation = useCallback(() => {
