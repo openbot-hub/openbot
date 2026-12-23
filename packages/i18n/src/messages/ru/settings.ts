@@ -435,6 +435,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Перезапустить",
   "settings.notch.idle.title": "Показывать остров в покое",
   "settings.notch.idle.description": "Когда нет активного статуса, показывать логотип OpenBot и приветствие.",
+  "settings.notch.idle.descriptionNotch":
+    "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
   "settings.notch.haptics.title": "Вибрация",
