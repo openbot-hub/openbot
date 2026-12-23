@@ -3425,6 +3425,12 @@ export class OpenBotToolRouter {
               toToolOperationFailed,
             ),
         this.#turnMemberAccess(senderAgentId, params.turnId),
+        {
+          agentId: senderAgentId,
+          taskId: this.#tasks.taskForThread(executionThreadId),
+          turnId: params.turnId,
+          requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+        },
       );
       if (workflowResult) return workflowResult;
     }

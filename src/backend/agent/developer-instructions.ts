@@ -175,6 +175,7 @@ export interface DeveloperInstructionOptions {
   computerUseForegroundInput?: boolean;
   httpMcpServers?: boolean;
   mcpApps?: boolean;
+  higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
   catalogAsMcpTools?: boolean;
@@ -189,6 +190,9 @@ export interface DeveloperInstructionOptions {
   memoryReview?: boolean;
   skillRevision?: boolean;
 }
+
+const HIGGSFIELD_PROJECT_RULE =
+  "Higgsfield: list_projects also returns contest projects (surface contests). For them, get_project and get_project_brief answer Project not found: this is not missing access and needs no sign-in or browser. Work through the project's root folder, whose id is the project id: read it with get_folder, attach files with attach_project_assets (a video is video_input; media_input answers Cinema resource not found), and confirm them with list_project_assets. To generate for any project that the user names, send its folder id as params.folder_id, not project_id. If the folder is refused, do not generate without it: that spends credits on a file outside the project. Stop and tell the user. After you generate, confirm with list_project_assets that the file is in the project.";
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
@@ -654,6 +658,7 @@ export function developerInstructionParts(
             'OpenBot does not show the views of MCP tools. When a tool result says that a diagram, chart, or other view is displayed, rendered, or shown, that is not true here: the user sees nothing. Then do not write that it is shown or that the diagram "shows" something. You must put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. A link that the tool returned can come in addition, not instead.',
           ]
         : []),
+      ...(options.higgsfieldApp ? [HIGGSFIELD_PROJECT_RULE] : []),
       ...(options.deferredMcpServers?.length
         ? [
             agent.provider === "opencode"
