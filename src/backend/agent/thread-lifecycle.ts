@@ -410,6 +410,7 @@ export class ThreadLifecycle {
 
   computerUseAwaitsRefresh(agentId: string, threadId: string, externalThreadId: string): boolean {
     return (
+      !this.#mcpTaskThread(threadId) &&
       this.#sessionsWithoutComputerUse.has(externalThreadId) &&
       this.runtimeRefreshPendingSince(agentId, threadId) !== null
     );

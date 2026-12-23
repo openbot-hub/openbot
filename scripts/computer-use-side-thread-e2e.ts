@@ -283,13 +283,13 @@ async function startLinkedTask(agentId: string, label: string) {
     join(store.mcpRoot, "grants", `${grantId}.json`),
     JSON.stringify({ name: "peer", agentIds: [agentId], expiresAt: null }),
   );
-  await runCauseEffect(
+  const task = await runCauseEffect(
     agents.startTask(
       { agentId, text: `${CALL_MARK} <<LABEL${label}LABEL>>` },
       { id: mcpTaskSenderId(grantId), name: "MCP · peer" },
     ),
   );
-  return profileRead(label);
+  return { ...(await profileRead(label)), taskId: task.id };
 }
 
 async function readInTurn(label: string, taskId: string | null, duringTurn: () => Promise<void>, readAgentId?: string) {
@@ -400,6 +400,16 @@ try {
     JSON.stringify(stopped),
   );
 
+  const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
+  const linkedReply = await readInTurn("heldLinkedReply", linked.taskId, refreshForAnotherReason);
+  pass(
+    "A reply of the user in a task from a linked server gets no note, because that task never gets Computer Use",
+    linkedReply.servers?.length === 0 &&
+      linkedReply.body?.computerUseReady === true &&
+      linkedReply.body.computerUseNext === undefined,
+    JSON.stringify(linkedReply),
+  );
+
   const becomeReady = async () => {
     computerUseReady = true;
     await runCauseEffect(agents.notifyComputerUseChanged("after-background-work"));
@@ -413,9 +423,7 @@ try {
       readyInTurn.body.computerUseNext?.includes("from your next turn") === true,
     JSON.stringify(readyInTurn),
   );
-  const nextTurn = await readInTurn("heldNext", readyInTurn.taskId, async () => {
-    await runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
-  });
+  const nextTurn = await readInTurn("heldNext", readyInTurn.taskId, refreshForAnotherReason);
   pass(
     "The next turn has the Computer Use server, and another pending refresh gives no such note",
     nextTurn.servers?.includes(COMPUTER_USE_MCP_SERVER_NAME) === true &&
