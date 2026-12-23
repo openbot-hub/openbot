@@ -195,7 +195,7 @@ export class AgentTasks implements TaskLanes {
   readonly #archiveWhenIdle = new Map<string, string>();
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
   readonly #briefTurns = new Map<string, TaskBrief>();
-  readonly #reportBriefTurns = new Map<string, string>();
+  readonly #briefTurnsByMessage = new Map<string, string>();
   readonly #notedReports = new Set<string>();
   readonly #directReports = new Set<string>();
   readonly #branches = Semaphore.makeUnsafe(1);
@@ -911,7 +911,7 @@ export class AgentTasks implements TaskLanes {
         ),
       );
     if (queued === false) return openBotToolFailure(sourceText("error.backend.taskMessageFailed"));
-    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
+    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId }, idempotencyKey);
     this.changed(caller.agentId);
     if (queued) this.#hooks.messagedTask(caller.agentId, task.threadId, queued);
     this.#hooks.queued(caller.agentId);
@@ -992,7 +992,7 @@ export class AgentTasks implements TaskLanes {
       if (archived.length > 0) this.changed(caller.agentId);
       return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
     }
-    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
+    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId }, idempotencyKey);
     this.changed(caller.agentId);
     this.#hooks.queued(caller.agentId);
     yield* Effect.yieldNow;
@@ -1295,7 +1295,7 @@ export class AgentTasks implements TaskLanes {
         Effect.tap((receipt) =>
           Effect.sync(() => {
             this.#rememberReportResults(task, receipt.messageId, resultsShown);
-            if (briefTurn !== null) this.#rememberReportBriefTurn(receipt.messageId, briefTurn);
+            if (briefTurn !== null) this.#rememberBriefTurn(receipt.messageId, briefTurn);
           }),
         ),
         Effect.as(true),
@@ -1365,7 +1365,9 @@ export class AgentTasks implements TaskLanes {
     return false;
   }
 
-  #briefedIn(taskId: string, brief: TaskBrief): void {
+  #briefedIn(taskId: string, brief: TaskBrief, messageKey: string): void {
+    const messageId = this.#mailbox.deliveryForKey(messageKey)?.delivery.messageId;
+    if (messageId && brief.laneTaskId === null) this.#rememberBriefTurn(messageId, brief.turnId);
     this.#briefTurns.delete(taskId);
     this.#briefTurns.set(taskId, brief);
     const oldest = this.#briefTurns.keys().next().value;
@@ -1374,22 +1376,20 @@ export class AgentTasks implements TaskLanes {
 
   #briefTurnOfReport(task: AgentThreadRecord): string | null {
     const brief = this.#briefTurns.get(task.taskId);
-    return !brief ||
-      brief.laneTaskId !== null ||
-      [...this.#userStops.keys()].some((taskId) => this.#briefTurns.get(taskId)?.turnId === brief.turnId) ||
-      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
+    return !brief || brief.laneTaskId !== null || this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
       ? null
       : brief.turnId;
   }
 
-  reportBriefTurn(reportMessageId: string): string | null {
-    return this.#reportBriefTurns.get(reportMessageId) ?? null;
+  briefTurnOfMessage(messageId: string): string | null {
+    return this.#briefTurnsByMessage.get(messageId) ?? null;
   }
 
-  #rememberReportBriefTurn(reportMessageId: string, turnId: string): void {
-    this.#reportBriefTurns.set(reportMessageId, turnId);
-    const oldest = this.#reportBriefTurns.keys().next().value;
-    if (this.#reportBriefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#reportBriefTurns.delete(oldest);
+  #rememberBriefTurn(messageId: string, turnId: string): void {
+    this.#briefTurnsByMessage.set(messageId, turnId);
+    const oldest = this.#briefTurnsByMessage.keys().next().value;
+    if (this.#briefTurnsByMessage.size > BRIEF_TURNS_KEPT && oldest !== undefined)
+      this.#briefTurnsByMessage.delete(oldest);
   }
 
   #briefedWithOtherTasks(taskId: string): boolean {

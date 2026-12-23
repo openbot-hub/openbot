@@ -498,7 +498,7 @@ export interface TurnHooks {
   taskOpen(taskId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
-  reportBriefTurn(reportMessageId: string): string | null;
+  briefTurnOfMessage(messageId: string): string | null;
   taskFailed(taskId: string, message: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -1351,13 +1351,14 @@ export class TurnLifecycle {
   #userRequestOfReplies(
     agentId: string,
     deliveries: readonly DeliveryContext[],
-    reportBriefTurn?: (reportMessageId: string) => string | null,
+    briefTurnOfMessage?: (messageId: string) => string | null,
   ): DeliveryContext | null {
-    const origins = deliveries.map(({ delivery }) => {
+    const origins = deliveries.map(({ delivery, senderTaskId }) => {
       if (delivery.sender.kind !== "agent") return null;
-      if (delivery.sender.agentId !== agentId)
-        return this.#mailbox.userRequestOfReply(agentId, delivery.messageId, reportBriefTurn);
-      return reportBriefTurn ? this.#mailbox.userRequestOfReport(agentId, delivery.messageId, reportBriefTurn) : null;
+      const own = delivery.sender.agentId === agentId;
+      const request = own ? null : this.#mailbox.userRequestOfReply(agentId, delivery.messageId);
+      if (request || !briefTurnOfMessage || (own && senderTaskId === undefined)) return request;
+      return this.#mailbox.userRequestThroughReport(agentId, delivery.messageId, briefTurnOfMessage);
     });
     const first = origins[0] ?? null;
     return first !== null && origins.every((origin) => origin?.delivery.id === first.delivery.id) ? first : null;
@@ -4662,9 +4663,7 @@ export class TurnLifecycle {
       const origin =
         continueMode === "no"
           ? null
-          : this.#userRequestOfReplies(agentId, deliveries, (reportMessageId) =>
-              this.#hooks.reportBriefTurn(reportMessageId),
-            );
+          : this.#userRequestOfReplies(agentId, deliveries, (messageId) => this.#hooks.briefTurnOfMessage(messageId));
       const requestTurnIds = [turnId, ...deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])];
       const turnShowsResult =
         latestAssistant !== undefined ||

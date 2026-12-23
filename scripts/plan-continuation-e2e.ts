@@ -2262,14 +2262,25 @@ try {
 
   await check("a task report does not continue a request that the user stopped", async () => {
     const lead = await createAgent("Halter");
+    const helper = await createAgent("Assistant");
     const release = join(root, "stopped-request-task-turn");
     const mark = loggedTurns().length;
     const checks = loggedChecks().length;
     const summary = "Stage 1 moved 40 tables and checked each row count. ".repeat(24).trim();
-    const taskAnswer = `Stage 1 is complete. ${plan({ steps: [], answer: summary }, { steps: [], answer: "Stage 2 is done." })}`;
+    const helperAnswer = `Stage 1 has no gaps. ${plan({ steps: [], answer: summary }, { steps: [], answer: "Stage 2 is done." })}`;
+    const taskAnswer = `Stage 1 is complete. ${plan({
+      steps: [],
+      answer: "I asked for a check of stage 1.",
+      calls: [
+        {
+          tool: "send_message",
+          arguments: { recipientAgentIds: [helper.id], text: plan({ steps: [], answer: helperAnswer }) },
+        },
+      ],
+    })}`;
     const id = await send(
       lead.id,
-      `Migrate it until I stop you. ${verdicts({ verdict: "continue", missing: "Start stage 2." })} ${plan({
+      `Migrate it until I stop you. ${plan({
         steps: [],
         delayMs: 30_000,
         calls: [
@@ -2287,13 +2298,17 @@ try {
     await runCauseEffect(current.service.interrupt(lead.id, leadTurn.turnId));
     assert.equal(await settled(id), "interrupted", "The request ends as stopped.");
     await writeFile(release, "");
-    await waitFor("the report turn", () => chatMessages(lead.id).some((message) => message.text === summary), 30_000);
-    await waitFor("the report turn to settle", () =>
+    await waitFor(
+      "the turn of the helper's answer",
+      () => chatMessages(lead.id).some((message) => message.text === summary),
+      30_000,
+    );
+    await waitFor("the turn of the helper's answer to settle", () =>
       current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
     );
     const stoppedChecks = loggedChecks()
       .slice(checks)
-      .filter((entry) => entry.text.includes("Migrate it until I stop you."));
+      .filter((entry) => /<request>\n([\s\S]*?)\n<\/request>/.exec(entry.text)?.[1]?.includes("Migrate it until"));
     assert.equal(stoppedChecks.length, 0, "No finish check judges the stopped request.");
     assert.equal(turnsSince(mark).filter((turn) => turn.note).length, 0, "The agent does not continue.");
     return { turns: turnsSince(mark).length };

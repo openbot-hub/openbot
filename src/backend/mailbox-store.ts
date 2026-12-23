@@ -3043,24 +3043,24 @@ export class MailboxStore {
   userRequestOfReply(
     agentId: string,
     messageId: string,
-    reportBriefTurn?: (reportMessageId: string) => string | null,
+    briefTurnOfMessage?: (messageId: string) => string | null,
   ): DeliveryContext | null {
-    return this.userRequestsOfReply(agentId, messageId, reportBriefTurn)[0] ?? null;
+    return this.userRequestsOfReply(agentId, messageId, briefTurnOfMessage)[0] ?? null;
   }
 
-  userRequestOfReport(
+  userRequestThroughReport(
     agentId: string,
-    reportMessageId: string,
-    reportBriefTurn: (reportMessageId: string) => string | null,
+    messageId: string,
+    briefTurnOfMessage: (messageId: string) => string | null,
   ): DeliveryContext | null {
-    const request = this.userRequestOfReply(agentId, reportMessageId, reportBriefTurn);
+    const request = this.userRequestOfReply(agentId, messageId, briefTurnOfMessage);
     if (!request) return null;
     const requestId = request.delivery.id;
     const stopped = this.#deliveriesFor(agentId).some(
       (delivery) =>
-        delivery.status === "interrupted" &&
+        (delivery.status === "interrupted" || delivery.status === "cancelled") &&
         (delivery.id === requestId ||
-          this.userRequestOfReply(agentId, delivery.messageId, reportBriefTurn)?.delivery.id === requestId),
+          this.userRequestOfReply(agentId, delivery.messageId, briefTurnOfMessage)?.delivery.id === requestId),
     );
     return stopped ? null : request;
   }
@@ -3068,17 +3068,17 @@ export class MailboxStore {
   userRequestsOfReply(
     agentId: string,
     messageId: string,
-    reportBriefTurn?: (reportMessageId: string) => string | null,
+    briefTurnOfMessage?: (messageId: string) => string | null,
   ): DeliveryContext[] {
-    const turnBehind = (id: string): string | null => {
+    const turnBehind = (id: string, first: boolean): string | null => {
       const message = this.#messageById(id);
       if (!message) return null;
-      if (!isAnswer(message)) return reportBriefTurn?.(id) ?? null;
+      if (!isAnswer(message)) return first || message.senderTaskId ? (briefTurnOfMessage?.(id) ?? null) : null;
       const request = this.#answeredRequestOf(agentId, message);
       return (request && this.#sourceTurnIds().get(request.id)) ?? null;
     };
     const seen = new Set<string>();
-    let turnId = turnBehind(messageId);
+    let turnId = turnBehind(messageId, true);
     while (turnId && !seen.has(turnId)) {
       const current = turnId;
       seen.add(current);
@@ -3095,7 +3095,8 @@ export class MailboxStore {
         return fromUser[0]?.channelId === undefined
           ? fromUser.filter((context) => context.channelId === undefined)
           : [];
-      turnId = started.map((delivery) => turnBehind(delivery.messageId)).find((behind) => behind !== null) ?? null;
+      turnId =
+        started.map((delivery) => turnBehind(delivery.messageId, false)).find((behind) => behind !== null) ?? null;
     }
     return [];
   }
