@@ -1340,6 +1340,15 @@ function pageSnapshot(input: { text: number; elements: number; interactive: stri
   const refs = new Map<string, WeakRef<Element>>();
   globalThis.openbotRefs = refs;
   const lines: string[] = [];
+  const labelWithoutOptions = (select: HTMLSelectElement) => {
+    const label = select.labels[0];
+    if (!label) return "";
+    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      if (!node.parentElement?.closest("select")) text += node.textContent ?? "";
+    return text.trim();
+  };
   let optionRoom = 6_000;
   const optionList = (select: HTMLSelectElement) => {
     const labels = [...select.options]
@@ -1374,8 +1383,8 @@ function pageSnapshot(input: { text: number; elements: number; interactive: stri
     const payment = tokens.some((token) => token.startsWith("cc-"));
     const name = clean(
       element.getAttribute("aria-label") ||
-        ((field ?? select)?.labels?.[0]?.innerText ?? "") ||
-        (select ? "" : element.innerText) ||
+        (field?.labels?.[0]?.innerText ?? "") ||
+        (select ? labelWithoutOptions(select) : element.innerText) ||
         element.getAttribute("placeholder") ||
         element.getAttribute("title") ||
         (field && (field.type === "submit" || field.type === "button") ? field.value : ""),
@@ -1779,11 +1788,23 @@ function pageLocate(input: { target: ClientBrowserTarget; focus: boolean; intera
     const style = getComputedStyle(element);
     return box.width >= 1 && box.height >= 1 && style.visibility !== "hidden" && style.display !== "none";
   };
+  const labelWithoutOptions = (select: HTMLSelectElement) => {
+    const label = select.labels[0];
+    if (!label) return "";
+    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      if (!node.parentElement?.closest("select")) text += node.textContent ?? "";
+    return text.trim();
+  };
   const nameOf = (element: Element) =>
     (
       element.getAttribute("aria-label") ||
-      (element instanceof HTMLSelectElement ? element.labels[0]?.innerText : "") ||
-      (element instanceof HTMLElement ? element.innerText : "") ||
+      (element instanceof HTMLSelectElement
+        ? labelWithoutOptions(element)
+        : element instanceof HTMLElement
+          ? element.innerText
+          : "") ||
       (element instanceof HTMLInputElement ? element.value || element.placeholder : "") ||
       element.getAttribute("title") ||
       ""
