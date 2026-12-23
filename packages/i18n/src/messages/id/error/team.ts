@@ -50,6 +50,8 @@ export const messages = {
   "error.team.agentNotFound": "Agen tidak ditemukan.",
   "error.team.routeNotFound": "Rute tidak ditemukan.",
   "error.team.requestFailed": "Permintaan gagal.",
+  "error.team.browserPageNotOpened":
+    "Browser di server tidak dapat membuka halaman ini. Pastikan alamat ini berfungsi di server.",
   "error.team.tooManySignInAttempts": "Terlalu banyak percobaan masuk. Coba lagi nanti.",
   "error.team.newAddressSignInLimit":
     "Alamat email ini belum memiliki akun OpenBot sehingga hanya menerima beberapa kode masuk. Coba lagi nanti.",
