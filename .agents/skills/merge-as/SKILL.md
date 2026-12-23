@@ -1,181 +1,166 @@
 ---
 name: merge-as
-description: Merge an open pull request with a second GitHub account. Sign in to that account with gh, make it the author of the developer's commits, wait for CI and the NorbiAI review, approve, and squash-merge. Use only when the user types /merge-as or $merge-as with an account name.
+description: Switch the current branch to a second GitHub account. Sign in to that account with gh, make it the author of the developer's commits, and save it for the branch, so the ship and babysit skills use it. Never merges. Use only when the user types /merge-as with an account name.
 disable-model-invocation: true
 ---
 
 # Merge as
 
-`/merge-as <account> [<pr>]` finishes one open pull request with the GitHub
-account `<account>`. Without `<pr>`, use the pull request of the current
-branch. Work in the current thread: its context has the test results and the
-items that nobody checked.
+`/merge-as <account>` gives the current branch to the GitHub account
+`<account>`. It signs in, changes the commit author, and saves the account for
+this branch. The skills that open, review and merge the pull request then use
+that account.
 
-When the user invokes this skill, they approve these actions for this pull
-request only:
+This skill never merges, approves, or opens a pull request. For that, the user
+runs `ship` or `smoke-and-ship` after it.
 
-- one or more author rewrites, each with one `--force-with-lease` push;
-- an approval and a squash merge from `<account>`, when each check below passes.
+When the user invokes this skill, they approve one author rewrite of this
+branch and one `--force-with-lease` push of it. The owner of `<account>` gives
+their consent for this branch when they approve the sign-in. Never ask for
+their password or token.
 
-The owner of `<account>` gives their consent when they approve the sign-in.
-Never ask for their password or token.
+In the commands below, write the real values in place of `<...>`. Do not keep
+them in shell variables: a later command does not see them.
 
-The approval on the pull request is not an independent review when the same
-agent wrote the change. Do not call it one in the review text or the report.
-
-## Before you start
-
-1. Read the pull request:
-   `gh pr view <pr> --json number,state,isDraft,author,headRefName,headRefOid,baseRefName,isCrossRepository,commits,files`.
-   Stop when it is not open, is a draft, comes from a fork, or does not have
-   the base `main`. When the branch has no pull request, stop and name the
-   `ship` skill.
-2. Check out the head branch in this worktree. Confirm that `git status` is
-   clean and that `HEAD` is `headRefOid`.
-3. Stop and ask when the change touches a database migration, `AGENTS.md`,
-   secret redaction, or the renderer-to-main trust boundary. A person must
-   review it.
-4. Write down the default account: `gh api user --jq .login`.
+- `<branch>`: `git branch --show-current`. Stop when it is `main`.
+- `<folder>`: `~/.config/gh-<account>-<branch>`, with `-` for each `/` in the
+  branch name.
 
 ## Step 1: Sign in
 
-Keep the second account in its own folder. Other sessions on this computer
-use the default account at the same time. Never run `gh auth switch` to the
-second account, and never sign out an account.
+Each branch has its own sign-in folder. Other sessions on this computer use the
+default account at the same time. Never run `gh auth switch` to the second
+account, and never sign out the default account.
+
+1. Write down the default account: `gh api user --jq .login`.
+2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it prints
+   `<account>`, the owner already signed in for this branch. Go to item 6. Do
+   not use the sign-in of a different branch.
+3. Start the sign-in in the background:
 
 ```
-AS=~/.config/gh-<account>
-GH_CONFIG_DIR=$AS gh api user --jq .login
-```
-
-When this prints `<account>`, the saved sign-in is valid. Go to the checks
-below. If not, start the sign-in in the background:
-
-```
-mkdir -p "$AS" && chmod 700 "$AS"
-GH_CONFIG_DIR=$AS BROWSER=true timeout 960 gh auth login --hostname github.com \
+mkdir -p <folder> && chmod 700 <folder>
+GH_CONFIG_DIR=<folder> BROWSER=true gh auth login --hostname github.com \
   --git-protocol https --skip-ssh-key --insecure-storage --web \
-  </dev/null >"$AS/login.log" 2>&1
+  </dev/null ><folder>/login.log 2>&1
 ```
 
-`--insecure-storage` keeps the token as plain text in this private folder. The
-system keychain is shared by all folders, so a second sign-in there can change
-the default account.
-
-Read the link and the one-time code from `login.log`. Show both to the user
-before you wait, and say that the browser must be signed in as `<account>`.
-The code expires after 15 minutes. When the command ends, delete `login.log`.
-When the sign-in is not possible or expires, stop and give the reason.
-
-Do these checks each time:
-
-1. `GH_CONFIG_DIR=$AS gh api user --jq .login` prints `<account>`. For a
-   different account, stop.
-2. `gh api user --jq .login` still prints the default account. If not, run
+   `--insecure-storage` keeps the token as plain text in this private folder.
+   The system keychain is shared by all folders, so a second sign-in there can
+   change the default account.
+4. Read the link and the one-time code from `<folder>/login.log`. Show both to
+   the user before you wait, and say that the browser must be signed in as
+   `<account>`. The code expires after 15 minutes.
+5. When the command ends, delete `<folder>/login.log`. When the sign-in is not
+   possible or expires, stop and give the reason. Change nothing else.
+6. `GH_CONFIG_DIR=<folder> gh api user --jq .login` must print `<account>`. For
+   a different account, sign out of `<folder>` and stop.
+7. `gh api user --jq .login` must still print the default account. If not, run
    `gh auth switch --user <default account>` and check again.
-3. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
-   prints `write` or `admin`. If not, stop.
-
-Put `GH_CONFIG_DIR=$AS` before each command that must use the second account.
-Do not export it: the push uses the default account.
+8. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
+   must print `write` or `admin`. If not, stop.
 
 ## Step 2: Change the author
 
-Change only the commits of the developer who runs this skill. When a commit
-has another person as its author, keep it and name it in the report.
+Change only the commits of the developer who runs this skill. When a commit has
+another person as its author, keep it and name it in the report.
 
-1. Run `git fetch origin main`. List the commits with
-   `git log --format='%h %an <%ae>' origin/main..HEAD`. When `<account>` is
-   already the author of each commit of the developer, go to Step 3.
-2. Get the public address of the account. Do not use a private address:
-   `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
-3. Rewrite the author. The files, the messages and the committer do not
-   change, and merge commits stay:
+1. Confirm that `git status --short` prints nothing. Run `git fetch origin main`.
+2. Get the head on GitHub: `git ls-remote origin refs/heads/<branch>`. When it
+   prints a SHA that is not `git rev-parse HEAD`, stop and ask.
+3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
+   `<account>` is already the author of each commit of the developer, go to
+   Step 3.
+4. Get `<email>`, the public address of the account. Do not use a private
+   address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
+5. Write down `<old-sha>`: `git rev-parse HEAD`.
+6. Rewrite the author. The files, the messages and the committer do not change,
+   and merge commits stay:
 
 ```
-OLD=$(git rev-parse HEAD)
-FILTER_BRANCH_SQUELCH_WARNING=1 OLD_EMAIL='<developer address>' \
-NEW_NAME='<account>' NEW_EMAIL='<public address>' \
-git filter-branch -f --env-filter '
-  if [ "$GIT_AUTHOR_EMAIL" = "$OLD_EMAIL" ]; then
-    export GIT_AUTHOR_NAME="$NEW_NAME" GIT_AUTHOR_EMAIL="$NEW_EMAIL"
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
+  if [ "$GIT_AUTHOR_EMAIL" = "<developer email>" ]; then
+    export GIT_AUTHOR_NAME="<account>" GIT_AUTHOR_EMAIL="<email>"
   fi' origin/main..HEAD
 ```
 
-4. Compare the two histories. The `diff` must print nothing:
+7. Compare the two histories. `git rev-parse HEAD` must not be `<old-sha>`, and
+   this command must print nothing:
 
 ```
-diff <(git log --format='%T %B' origin/main..$OLD) <(git log --format='%T %B' origin/main..HEAD)
+diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %B' origin/main..HEAD)
 ```
 
-   When it prints a difference, run `git reset --keep $OLD` and stop.
-5. Push with a lease on the old head:
-   `git push --force-with-lease=refs/heads/<branch>:$OLD origin HEAD:refs/heads/<branch>`.
-   When the lease fails, another person pushed. Stop and ask.
+   If not, run `git reset --keep <old-sha>` and stop.
+8. When the branch is on GitHub, push it with a lease:
+   `GH_CONFIG_DIR=<folder> git push --force-with-lease=refs/heads/<branch>:<old-sha> origin HEAD:refs/heads/<branch>`.
+   When the lease fails, another person pushed. Stop and ask. When the branch
+   is not on GitHub, do not push: `ship` does it.
 
-## Step 3: Wait for the checks
-
-The push starts CI and the NorbiAI review again. Do "While you wait", Gate 3
-and Gate 4 of the `ship` skill. The `pull_request` runs can start some minutes
-after the push.
-
-Make each fix commit with `--author='<account> <public address>'`, so Step 2
-is not necessary again.
-
-## Step 4: Decide
-
-Read the full diff again on the current head. Approve and merge only when all
-of these are true on that same SHA:
-
-- `mergeStateStatus` is `CLEAN`.
-- `Check` and `NorbiAI review` are success, and no check failed.
-- No finding and no review conversation is open.
-- The tests in this thread show that the change works. An item that nobody
-  could check is permitted when the pull request names it.
-
-If not, stop. Do not approve. Give the reason.
-
-## Step 5: Approve and merge
-
-Merge immediately after the approval. `--match-head-commit` stops the merge
-when a new push arrived. When the approval fails, do not merge.
+## Step 3: Save the account for the branch
 
 ```
-GH_CONFIG_DIR=$AS gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
+git config branch.<branch>.mergeAs <account>
+git config branch.<branch>.mergeAsEmail <email>
+git config branch.<branch>.mergeAsFolder <folder>
+```
+
+Then stop and give the report. Do not start `ship` unless the user asked for it
+in the same message.
+
+## Use the account
+
+This section is for each skill that commits, pushes, or uses `gh` on a branch
+with a saved account, until the pull request is merged.
+
+1. Read the three values with `git config --get-regexp '^branch\.<branch>\.mergeas'`.
+2. Run `GH_CONFIG_DIR=<folder> gh api user --jq .login`. When it does not print
+   `<account>`, stop and ask the user to run `/merge-as <account>` again. Do
+   not use the default account.
+3. Put `GH_CONFIG_DIR=<folder>` before each `gh` command and each `git push`.
+   Do not export it.
+4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
+   `git commit` and `git merge`.
+5. Approve the pull request only when the user asked for an approval. GitHub
+   refuses an approval from the account that opened the pull request: then skip
+   it and say so. Approve the head SHA immediately before the merge, when each
+   merge condition is true:
+
+```
+GH_CONFIG_DIR=<folder> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
   -f commit_id=<head-sha> -f event=APPROVE -f body='<text>' --jq '{state, user: .user.login}'
-GH_CONFIG_DIR=$AS gh pr merge <pr> --squash --match-head-commit <head-sha>
 ```
 
-- In the review text, write one or two sentences: what was checked and what
-  was not checked.
-- GitHub refuses an approval from the account that opened the pull request.
-  When `<account>` opened it, skip the approval and merge. `main` does not
-  need an approval.
-- Do not use `--admin`. When the merge fails, stop and give the message.
-
-## After the merge
-
-1. Confirm `MERGED` with `gh pr view <pr> --json state,mergedBy,mergeCommit`.
-2. Read the author on `main`:
+   In the text, write what was checked and what was not checked. The approval
+   is not an independent review when the same agent wrote the change. Do not
+   call it one.
+6. After the merge, read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
-   A squash merge makes the account that opened the pull request the author.
-   `<account>` is then a co-author. Do not rewrite `main`. To make `<account>`
-   the author on `main`, it must open the pull request.
-3. Confirm that `gh api user --jq .login` prints the default account.
+   Then remove the account as "Remove the account" says.
+
+## Remove the account
+
+Do this after the merge, or when the user asks to stop the use of the account:
+
+```
+GH_CONFIG_DIR=<folder> gh auth logout --hostname github.com --user <account>
+git config --unset branch.<branch>.mergeAs
+git config --unset branch.<branch>.mergeAsEmail
+git config --unset branch.<branch>.mergeAsFolder
+```
 
 ## Report format
 
 | Step | Result | Evidence |
 | --- | --- | --- |
-| Sign-in | saved / new, active account | account name |
-| Author | changed / already correct | head SHA |
-| CI and NorbiAI | success | run link |
-| Approval | done / skipped, with the reason | account name |
-| Merge | merged | merge SHA, author on `main` |
+| Sign-in | new / already done for this branch | active account, default account |
+| Author | changed / already correct | old SHA, new SHA |
+| Saved | yes | branch name |
 
-Then list the items that nobody checked. Tell the user that the sign-in stays
-in `~/.config/gh-<account>`, and give the command that removes it:
+Then state:
 
-```
-GH_CONFIG_DIR=~/.config/gh-<account> gh auth logout --hostname github.com --user <account>
-```
+- the commits of other people that did not change;
+- the author on `main` after a squash merge. It is the account that opens the
+  pull request. When a different account already opened it, `<account>` is only
+  a co-author;
+- the next command: `/ship` or `/smoke-and-ship`.

@@ -21,6 +21,9 @@ Do this once, not in each loop.
   `blocker` vs `advisory` severity, and what counts as a valid rebuttal.
 - Find the pull request number and the branch. Check `git status`.
   Commit or stash unrelated work first.
+- When `git config --get branch.<branch>.mergeAs` prints an account, obey "Use
+  the account" in `.agents/skills/merge-as/SKILL.md` for each commit, push and
+  `gh` command.
 - Confirm `gh` can read the pull request. You need the latest review
   comment and the `NorbiAI review` commit status on the head SHA.
 - A push to a fork PR gets no review. Read the diff, then approve each
