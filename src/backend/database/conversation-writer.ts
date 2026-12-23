@@ -945,6 +945,7 @@ function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMe
     id: existing.id,
     author: existing.author,
     createdAt: updated.delivery ? updated.createdAt : existing.createdAt,
+    steered: updated.delivery ? updated.steered : (updated.steered ?? existing.steered),
     ...(turnId === undefined ? {} : { turnId }),
   };
 }

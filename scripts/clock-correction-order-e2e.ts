@@ -223,6 +223,29 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     await chat.restart();
     chat.expectOrder(expected, "after the restart");
   },
+  "steered message returns to the queue, restart after the clock catches up": async (chat) => {
+    await chatAfterCorrection(chat);
+    const first = await chat.send("task");
+    await chat.start(first, "turn-task");
+    await chat.say("turn-task", "working");
+    const steer = await chat.send("steer");
+    await chat.steer(steer, "turn-task");
+    await chat.returnToQueue(steer, "turn-task");
+    await chat.say("turn-task", "done");
+    await chat.finish(first);
+    await chat.start(steer, "turn-steer");
+    await chat.say("turn-steer", "steer answer");
+    await chat.finish(steer);
+    const expected = [
+      ...turns("before", "fast clock", "corrected"),
+      ...["task", "working", "done", "steer", "steer answer"],
+    ];
+    chat.expectOrder(expected, "before the clock catches up");
+    clockOffsetMs = 4 * HOUR_MS;
+    await chat.restart();
+    chat.expectOrder(expected, "after the restart");
+    chat.expectOrder(expected, "after the second read");
+  },
   "normal clock, steered message returns to the queue": async (chat) => {
     const first = await chat.send("task");
     await chat.start(first, "turn-task");
