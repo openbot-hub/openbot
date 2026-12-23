@@ -92,9 +92,9 @@ export function speechReading(): SpeechReading | null {
   return state.reading;
 }
 
-export function untilSpeechStopsPlaying(): Promise<void> {
-  if (!reading || reading.paused) return Promise.resolve();
-  return new Promise((resolve) => speechWaiters.push(resolve));
+export async function untilSpeechStopsPlaying(): Promise<void> {
+  while (reading && (!reading.paused || reading.held))
+    await new Promise<void>((resolve) => speechWaiters.push(resolve));
 }
 
 function releaseSpeechWaiters(): void {
@@ -220,6 +220,7 @@ export function releaseSpeech(agent: SpeechAgent, resume: boolean): void {
   if (!own?.held) return;
   own.held = false;
   if (resume) resumeSpeech();
+  else releaseSpeechWaiters();
 }
 
 export function seekSpeech(seconds: number): void {
