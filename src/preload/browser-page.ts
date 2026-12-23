@@ -104,17 +104,23 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   };
 
   const securityKeyTransports = new Set(["usb", "nfc", "ble", "smart-card"]);
+  const onlySecurityKeyCanAnswer = (publicKey: PublicKeyCredentialRequestOptions): boolean => {
+    const hints: unknown[] = "hints" in publicKey && Array.isArray(publicKey.hints) ? publicKey.hints : [];
+    if (hints.includes("security-key") && !hints.includes("client-device") && !hints.includes("hybrid")) return true;
+    const credentials = Array.from(publicKey.allowCredentials ?? []);
+    return (
+      credentials.length > 0 &&
+      credentials.every((credential) => {
+        const transports = Array.from(credential.transports ?? []);
+        return transports.length > 0 && transports.every((transport) => securityKeyTransports.has(transport));
+      })
+    );
+  };
   const opensPasskeyDialog = (options: CredentialRequestOptions | undefined): boolean => {
     try {
       const publicKey = options?.publicKey;
       if (!publicKey || options.mediation === "conditional" || options.signal?.aborted) return false;
-      if ("hints" in publicKey && Array.isArray(publicKey.hints) && publicKey.hints.includes("security-key")) {
-        return false;
-      }
-      return !Array.from(publicKey.allowCredentials ?? []).some((credential) => {
-        const transports = Array.from(credential.transports ?? []);
-        return transports.length === 0 || transports.some((transport) => securityKeyTransports.has(transport));
-      });
+      return !onlySecurityKeyCanAnswer(publicKey);
     } catch {
       return false;
     }

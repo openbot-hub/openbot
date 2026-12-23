@@ -205,7 +205,13 @@ the screen position, `window.chrome` and the passkey dialog. It also makes `wind
 nothing in each window that it installs in: the page, a frame that loads, and a blank frame that the
 page reaches through `contentWindow` or `contentDocument`. Thus a page in an agent tab cannot open the
 system Print dialog over the app, also not for a person in takeover. In the same windows,
-`navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
+`navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. On macOS and Linux, Electron
+has no passkey window, so a passkey request that reaches it shows nothing and can wait for 3 minutes
+or more. There, the preload refuses a passkey sign-in request at once with `NotAllowedError`, and the
+site can show its other sign-in methods. A request goes to Electron only when each listed credential
+names only security key transports (`usb`, `nfc`, `ble`, `smart-card`), or when the hints name
+`security-key` and not `client-device` or `hybrid`. Autofill (`mediation: "conditional"`), cancelled
+requests, `navigator.credentials.create()` and Windows do not change. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
 workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
 macOS), and no web page must change it. `showOpenFilePicker()` opens the file window of an
