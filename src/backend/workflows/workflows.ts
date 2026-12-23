@@ -1316,9 +1316,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             const output = runs.output(step.id);
             if (output?.status !== "pending") return yield* resumeOutput(step);
             const files = yield* outputFiles(step);
-            if (Result.isFailure(files)) {
+            const error = Result.isFailure(files)
+              ? files.failure
+              : !output.text && files.success.files.length === 0
+                ? sourceText("error.workflow.mediaInputMissing")
+                : null;
+            if (Result.isFailure(files) || error) {
               runs.endOutput(step.id, "failed", null, now());
-              return settle(step, { status: "failed", error: files.failure });
+              return settle(step, { status: "failed", error });
             }
             return yield* resumeOutput(step, postOutput(output, files.success));
           }

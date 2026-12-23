@@ -38,6 +38,7 @@ type PostAnswer = { posted: true; skippedFiles?: readonly string[] } | { failure
 let answer: "posted" | MessagingPostFailure | "hang" = "posted";
 let postStarted = false;
 let skipped: string[] = [];
+const library = new Set(["picture-file", "late-file"]);
 
 const graphOf = (text: string, output: WorkflowNode["fields"]): WorkflowGraph => ({
   nodes: [
@@ -85,7 +86,7 @@ async function open() {
           .get(connectionId) !== undefined,
       attachmentFile: (attachmentId) =>
         Effect.succeed(
-          attachmentId === "picture-file"
+          library.has(attachmentId)
             ? { name: "menu.png", path: join(directory, "menu.png"), mimeType: "image/png" }
             : null,
         ),
@@ -267,6 +268,10 @@ try {
     { step, post: report.posts.at(-1) },
   );
 
+  const late = await workflowWith(workflows, "Late picture", pictureGraph(null, "late-file"));
+  const latePicture = await outputStep(workflows, (await runOnce(workflows, late)).id, ended);
+  check("a second picture with no text is sent alone", latePicture.status === "done", latePicture);
+
   const lost = await workflowWith(workflows, "Lost picture", pictureGraph("New menu.", "deleted-file"));
   step = await outputStep(workflows, (await runOnce(workflows, lost)).id, ended);
   check(
@@ -348,15 +353,18 @@ try {
        VALUES (?, ?, ?, 'Kept before the restart.', 'pending', ?, ?)`,
     )
     .run(waiting.id, CONNECTION, PLACE, now, now);
-  database.connection
-    .prepare("UPDATE workflow_steps SET status = 'running', ended_at = NULL, output = NULL WHERE step_id = ?")
-    .run(pictureDone.id);
-  database.connection
-    .prepare("UPDATE workflow_runs SET status = 'running', ended_at = NULL WHERE run_id = ?")
-    .run(pictureDone.runId);
-  database.connection
-    .prepare("UPDATE workflow_output_deliveries SET status = 'pending', sent_at = NULL WHERE step_id = ?")
-    .run(pictureDone.id);
+  for (const { id, runId } of [pictureDone, latePicture]) {
+    database.connection
+      .prepare("UPDATE workflow_steps SET status = 'running', ended_at = NULL, output = NULL WHERE step_id = ?")
+      .run(id);
+    database.connection
+      .prepare("UPDATE workflow_runs SET status = 'running', ended_at = NULL WHERE run_id = ?")
+      .run(runId);
+    database.connection
+      .prepare("UPDATE workflow_output_deliveries SET status = 'pending', sent_at = NULL WHERE step_id = ?")
+      .run(id);
+  }
+  library.delete("late-file");
   database.connection.prepare("UPDATE workflow_output_deliveries SET status = 'sending' WHERE step_id = ?").run(cut.id);
   database.close();
   database = new OpenBotDatabase(directory);
@@ -387,6 +395,15 @@ try {
       report.posts
         .slice(postsRestart)
         .some((post) => post.markdown === "**Lunch**\n\nNew menu." && post.files.join() === "menu.png"),
+    { step, posts: report.posts.slice(postsRestart) },
+  );
+  step = await outputStep(workflows, latePicture.runId ?? "", ended);
+  check(
+    "after a restart a picture with no text that is gone fails the step and posts nothing",
+    step.status === "failed" &&
+      step.error === sourceText("error.workflow.mediaInputMissing") &&
+      deliveryOf(step.id)?.status === "failed" &&
+      !report.posts.slice(postsRestart).some((post) => post.markdown === ""),
     { step, posts: report.posts.slice(postsRestart) },
   );
   check("both runs end", (await runEnd(workflows, cutRun.id)) === "failed");
