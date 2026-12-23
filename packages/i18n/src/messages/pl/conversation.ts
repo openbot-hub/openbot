@@ -52,6 +52,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modele będą dostępne po połączeniu CLI agenta.",
   "conversation.header.modelNextTurn": "Po tej turze",
   "conversation.header.modelNextTurnDetail": "{running} kończy tę turę. {next} zacznie od następnej.",
+  "conversation.header.modelAfterThreads": "Po bocznych wątkach",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelKeepRunning": "Zostaw {running}",
   "conversation.sidePanel.label": "Panel boczny",
   "conversation.sidePanel.open": "Otwórz panel boczny",
   "conversation.sidePanel.close": "Zamknij panel boczny",
@@ -112,6 +116,7 @@ export const messages = {
   "conversation.threads.branch.from": "Odgałęzienie z: {title}",
   "conversation.threads.branch.fromDeleted": "Odgałęzienie z usuniętego wątku",
   "conversation.threads.view.newPlaceholder": "Nowy wątek z: {name}",
+  "conversation.threads.view.restorePlaceholder": "Wyślij wiadomość, aby przywrócić ten wątek",
   "conversation.threads.view.placeholder": "Napisz do: {name} w tym wątku",
   "conversation.threads.view.queued": "Wiadomości czekające w tym wątku",
   "conversation.threads.view.failed": "Wątek nie powiódł się",

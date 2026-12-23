@@ -190,7 +190,7 @@ export const messages = {
     "Gemini、Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。メモにはエージェントの思考が含まれることがあります。",
   "mobile.settings.appearance.fullVisuals": "ビジュアルのプレビューを全体表示",
   "mobile.settings.appearance.fullVisualsFooter":
-    "エージェントのビジュアルをチャットに全体の高さで表示します。オフのときは高いビジュアルが途中で切れます。タップすると全体を表示します。",
+    "エージェントのビジュアル、HTML プレビュー、図をチャットに全体の高さで表示します。オフのときは高いものが途中で切れます。タップすると全体を表示します。",
   "mobile.settings.gestures.title": "ジェスチャー",
   "mobile.settings.gestures.drawerSwipe": "戻るスワイプでサイドバーを開く",
   "mobile.settings.gestures.drawerSwipeFooter":
@@ -620,6 +620,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "自動",
   "mobile.settings.voice.gptLive.choiceFooter":
     "次の音声会話で OpenAI がこの声で話します。「自動」では OpenAI が声を選びます。「音声会話」で独自の声を持つエージェントは、その声を使います。",
+  "mobile.settings.voice.gptLive.model": "モデル",
+  "mobile.settings.voice.gptLive.modelAutomatic": "自動",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "次の音声会話から適用されます。「自動」では標準モデルのままです。古いバージョンの OpenBot のサーバーも標準モデルを使います。",
   "mobile.settings.voice.gptLive.serversTitle": "サーバー",
   "mobile.settings.voice.gptLive.serversFooter":
     "サインインが必要なサーバーをタップすると、Codex を ChatGPT アカウントに接続できます。サーバーのサインインはオーナーと管理者にだけ表示されます。",
@@ -645,6 +649,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "音声入力",
   "mobile.settings.voice.server.speech": "読み上げ",
   "mobile.settings.voice.server.missing": "このサーバーにはありません",
+  "mobile.settings.voice.server.other": "このサーバーのその他のモデル",
   "mobile.settings.voice.server.saveFailed": "音声サーバーを保存できませんでした。",
   "mobile.settings.voice.server.remove": "音声サーバーを削除",
   "mobile.settings.voice.server.removeTitle": "音声サーバーを削除しますか？",
@@ -748,20 +753,31 @@ export const messages = {
   "mobile.settings.shortcuts.unavailable": "エージェントを使用できません",
   "mobile.settings.shortcuts.search": "エージェントを検索",
   "mobile.settings.shortcuts.noMatches": "この検索に一致するエージェントはありません。",
-  "mobile.settings.shortcuts.talk.title": "Talk to Agent",
+  "mobile.settings.shortcuts.talk.title": "エージェントと話す",
   "mobile.settings.shortcuts.talk.detail": "{name} との音声会話を始めます",
   "mobile.settings.shortcuts.talk.detailAny": "音声会話を始めます",
-  "mobile.settings.shortcuts.message.title": "Send Message",
+  "mobile.settings.shortcuts.message.title": "メッセージを送信",
   "mobile.settings.shortcuts.message.detail": "アプリを開かずに {name} に送信します",
   "mobile.settings.shortcuts.message.detailAny": "アプリを開かずにメッセージを送信します",
-  "mobile.settings.shortcuts.open.title": "Open Agent",
+  "mobile.settings.shortcuts.open.title": "エージェントを開く",
   "mobile.settings.shortcuts.open.detail": "{name} とのチャットを開きます",
   "mobile.settings.shortcuts.open.detailAny": "チャットを開きます",
-  "mobile.settings.shortcuts.list.title": "List Agents",
+  "mobile.settings.shortcuts.list.title": "エージェントを表示",
   "mobile.settings.shortcuts.list.detail": "すべてのエージェント（音声とメッセージのボタン付き）",
+  "mobile.settings.shortcuts.talk.description":
+    "OpenBot の設定 > ショートカットで選んだエージェントと音声会話を始めます。",
+  "mobile.settings.shortcuts.message.description":
+    "OpenBot の設定 > ショートカットで選んだエージェントにメッセージを送信します。アプリは開きません。",
+  "mobile.settings.shortcuts.open.description":
+    "OpenBot の設定 > ショートカットで選んだエージェントのチャットを開きます。",
+  "mobile.settings.shortcuts.list.description":
+    "OpenBot のエージェントを表示します。エージェントをタップするとチャットが開きます。メッセージボタンを使うと、アプリを開かずに送信できます。",
+  "mobile.settings.shortcuts.message.parameter": "メッセージ",
+  "mobile.settings.shortcuts.message.question": "メッセージの内容は？",
+  "mobile.settings.shortcuts.message.summary": "{message}をエージェントに送信",
   "mobile.settings.shortcuts.useWith": "使用場所",
   "mobile.settings.shortcuts.actionButton.title": "アクションボタン",
-  "mobile.settings.shortcuts.actionButton.detail": "設定 > アクションボタン > ショートカット > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "設定 > アクションボタン > ショートカット > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "ショートカットアプリ",

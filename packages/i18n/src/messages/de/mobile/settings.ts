@@ -194,7 +194,7 @@ export const messages = {
     "Zeigt die Notizen, die Gemini, Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten. Manche Notizen enthalten die Überlegungen des Agenten.",
   "mobile.settings.appearance.fullVisuals": "Ganze visuelle Vorschauen zeigen",
   "mobile.settings.appearance.fullVisualsFooter":
-    "Ein Visual eines Agenten erscheint im Chat in voller Höhe. Wenn dies aus ist, wird ein hohes Visual abgeschnitten. Tippe darauf, um alles zu sehen.",
+    "Ein Visual, eine HTML-Vorschau oder ein Diagramm eines Agenten erscheint im Chat in voller Höhe. Wenn dies aus ist, wird ein hohes Element abgeschnitten. Tippe darauf, um alles zu sehen.",
   "mobile.settings.gestures.title": "Gesten",
   "mobile.settings.gestures.drawerSwipe": "Zurückwischen öffnet die Seitenleiste",
   "mobile.settings.gestures.drawerSwipeFooter":
@@ -638,6 +638,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Automatisch",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI spricht im nächsten Sprachgespräch mit dieser Stimme. Bei „Automatisch“ wählt OpenAI die Stimme. Ein Agent mit eigener Stimme unter „Sprachgespräch“ verwendet diese Stimme.",
+  "mobile.settings.voice.gptLive.model": "Modell",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Automatisch",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Gilt ab dem nächsten Sprachgespräch. „Automatisch“ behält das Standardmodell bei. Ein Server mit einer älteren OpenBot-Version nutzt ebenfalls das Standardmodell.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
   "mobile.settings.voice.gptLive.serversFooter":
     "Tippe auf einen Server, der eine Anmeldung braucht, um Codex mit einem ChatGPT-Konto zu verbinden. Nur ein Eigentümer oder Admin sieht die Anmeldung eines Servers.",
@@ -664,6 +668,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "Diktieren",
   "mobile.settings.voice.server.speech": "Gesprochene Antworten",
   "mobile.settings.voice.server.missing": "Nicht auf diesem Server",
+  "mobile.settings.voice.server.other": "Weitere Modelle auf diesem Server",
   "mobile.settings.voice.server.saveFailed": "Der Sprachserver konnte nicht gespeichert werden.",
   "mobile.settings.voice.server.remove": "Sprachserver entfernen",
   "mobile.settings.voice.server.removeTitle": "Sprachserver entfernen?",
@@ -769,21 +774,31 @@ export const messages = {
   "mobile.settings.shortcuts.unavailable": "Agent nicht verfügbar",
   "mobile.settings.shortcuts.search": "Agenten suchen",
   "mobile.settings.shortcuts.noMatches": "Kein Agent passt zu dieser Suche.",
-  "mobile.settings.shortcuts.talk.title": "Talk to Agent",
+  "mobile.settings.shortcuts.talk.title": "Mit Agent sprechen",
   "mobile.settings.shortcuts.talk.detail": "Startet ein Sprachgespräch mit {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Startet ein Sprachgespräch",
-  "mobile.settings.shortcuts.message.title": "Send Message",
+  "mobile.settings.shortcuts.message.title": "Nachricht senden",
   "mobile.settings.shortcuts.message.detail": "Sendet an {name}, ohne die App zu öffnen",
   "mobile.settings.shortcuts.message.detailAny": "Sendet eine Nachricht, ohne die App zu öffnen",
-  "mobile.settings.shortcuts.open.title": "Open Agent",
+  "mobile.settings.shortcuts.open.title": "Agent öffnen",
   "mobile.settings.shortcuts.open.detail": "Öffnet den Chat mit {name}",
   "mobile.settings.shortcuts.open.detailAny": "Öffnet den Chat",
-  "mobile.settings.shortcuts.list.title": "List Agents",
+  "mobile.settings.shortcuts.list.title": "Agenten anzeigen",
   "mobile.settings.shortcuts.list.detail": "Alle Agenten, mit Sprach- und Nachrichtentasten",
+  "mobile.settings.shortcuts.talk.description":
+    "Startet ein Sprachgespräch mit dem Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast.",
+  "mobile.settings.shortcuts.message.description":
+    "Sendet eine Nachricht an den Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast. Die App öffnet sich nicht.",
+  "mobile.settings.shortcuts.open.description":
+    "Öffnet den Chat des Agents, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast.",
+  "mobile.settings.shortcuts.list.description":
+    "Zeigt deine OpenBot-Agenten. Tippe auf einen Agent, um seinen Chat zu öffnen. Die Nachrichtentaste sendet eine Nachricht, ohne die App zu öffnen.",
+  "mobile.settings.shortcuts.message.parameter": "Nachricht",
+  "mobile.settings.shortcuts.message.question": "Was soll in der Nachricht stehen?",
+  "mobile.settings.shortcuts.message.summary": "{message} an meinen Agent senden",
   "mobile.settings.shortcuts.useWith": "Nutzen mit",
   "mobile.settings.shortcuts.actionButton.title": "Aktionstaste",
-  "mobile.settings.shortcuts.actionButton.detail":
-    "Einstellungen > Aktionstaste > Kurzbefehl > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Einstellungen > Aktionstaste > Kurzbefehl > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Kurzbefehle-App",

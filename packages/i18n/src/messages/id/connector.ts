@@ -310,8 +310,10 @@ export const messages = {
     "Tautkan nomor WhatsApp ke server ini. WhatsApp Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
   "connector.whatsapp.statusConnected": "Terhubung",
   "connector.whatsapp.statusAttention": "Perlu perhatian",
+  "connector.whatsapp.statusReconnecting": "Menghubungkan kembali",
   "connector.whatsapp.summaryConnected": { other: "{count} nomor · WhatsApp Orchestrator membalas" },
   "connector.whatsapp.summaryNoAgent": { other: "{count} nomor · Belum ada agen yang membalas" },
+  "connector.whatsapp.summaryReconnecting": "OpenBot menghubungkan kembali ke WhatsApp",
   "connector.whatsapp.attentionTitle": { other: "{count} nomor perlu perhatian" },
   "connector.whatsapp.attentionDescription": "Status di bawah menunjukkan tindakan yang perlu dilakukan.",
   "connector.whatsapp.connect": "Tautkan WhatsApp",
@@ -329,6 +331,8 @@ export const messages = {
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "connector.whatsapp.helpError":
     "OpenBot tidak dapat mengakses WhatsApp di nomor ini. Hubungkan kembali atau putuskan koneksi nomor.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot kehilangan koneksi ke WhatsApp dan menghubungkan kembali secara otomatis. Postingan agen menunggu beberapa menit.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "connector.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
@@ -400,6 +404,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp menolak penautan. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.failedBusy": "Penautan lain sedang berlangsung. Tunggu hingga selesai, lalu coba lagi.",
   "connector.whatsapp.failedUnavailable": "OpenBot tidak dapat menghubungi WhatsApp. Periksa koneksi internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp tidak menerima koneksi dari OpenBot. Tunggu beberapa menit, lalu coba lagi.",
   "connector.whatsapp.tryAgain": "Coba lagi",
   "connector.whatsapp.agentStepTitle": "Tambah WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":

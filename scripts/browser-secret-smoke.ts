@@ -1,5 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { type WebContents, webContents } from "electron";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { nativeImage, type WebContents, webContents } from "electron";
 import { z } from "zod";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -377,6 +379,127 @@ async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
   }
 }
 
+const CAPTCHA_PAGE_VARIANTS = {
+  separate: { visible: true, body: "" },
+  "password-text": { visible: false, body: "document.querySelector('#puzzle').append(value);" },
+  "split-password-text": {
+    visible: false,
+    body: "for (const letter of value) { const span = document.createElement('span'); span.textContent = letter; document.querySelector('#puzzle').append(span); }",
+  },
+  "password-field": {
+    visible: false,
+    body: "document.querySelector('#password').style.cssText = 'position:absolute;left:220px;top:220px';",
+  },
+  "other-frame": {
+    visible: false,
+    body: "const frame = document.createElement('iframe'); frame.srcdoc = value; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
+  },
+  "vendor-name-in-address": {
+    visible: false,
+    body: "const frame = document.createElement('iframe'); frame.src = 'https://login.openbot.test/frame-form?next=hcaptcha.com/recaptcha/api2/'; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
+  },
+  "no-captcha": { visible: false, body: "document.querySelector('#captcha-box').remove();" },
+} as const;
+
+function captchaAfterPasswordPage(variant: string): string {
+  const body = Object.entries(CAPTCHA_PAGE_VARIANTS).find(([name]) => name === variant)?.[1].body ?? "";
+  return `<!doctype html><body style="margin:0;background:#f00;height:700px">
+    <label>Password<input id="password" type="password"></label>
+    <button id="sign-in" onclick="signIn()">Sign in</button>
+    <div id="captcha-box" hidden style="position:absolute;left:200px;top:200px;width:300px;height:200px;background:#0f0">
+      <div id="puzzle"></div>
+      <button id="tile" onclick="document.title = 'Solved'" style="position:absolute;left:240px;top:150px;width:40px;height:30px;border:0;background:#0f0"></button>
+    </div>
+    <script>function signIn() { const value = document.querySelector('#password').value; document.querySelector('#captcha-box').hidden = false; ${body} }</script></body>`;
+}
+
+async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<void> {
+  const secret = "fixture-password-318846";
+  const results: object[] = [];
+  let passed = true;
+  for (const [variant, { visible }] of Object.entries(CAPTCHA_PAGE_VARIANTS)) {
+    const tab = await runCauseEffect(
+      browser.open(
+        `https://authentication.openbot.test/captcha-after-password?variant=${variant}`,
+        "secret-thread",
+        "secret-agent",
+      ),
+    );
+    try {
+      const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
+      if (!contents) throw new Error("Missing CAPTCHA fixture.");
+      await waitForPresentedFrame(contents);
+      const params = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
+        namespace: "openbot_browser",
+        tool,
+        threadId: "secret-thread",
+        ownerAgentId: "secret-agent",
+        turnId: "secret-turn",
+        callId: `captcha-${variant}-${tool}`,
+        arguments: args,
+      });
+      const handoff = await runCauseEffect(
+        browser.prepareSecret(
+          params("submit_secret", {
+            tabId: tab.id,
+            method: "password",
+            targets: [{ kind: "css", selector: "#password" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#sign-in" },
+          }),
+        ),
+      );
+      const outcome = await runCauseEffect(handoff.submit(secret, false));
+      const shot = await runCauseEffect(browser.handleDynamicTool(params("screenshot", { tabId: tab.id }))).then(
+        (result) => (result.success ? result : null),
+        () => null,
+      );
+      const full = await runCauseEffect(browser.screenshot(tab.id)).then(
+        () => true,
+        () => false,
+      );
+      const item = shot?.contentItems.find((content) => content.type === "inputImage");
+      const text = shot?.contentItems.find((content) => content.type === "inputText")?.text ?? "";
+      const image = item ? nativeImage.createFromDataURL(item.imageUrl) : null;
+      const size = image?.getSize() ?? null;
+      const pixels = image?.toBitmap();
+      const outside = pixels
+        ? Array.from({ length: pixels.length / 4 }, (_, index) => index * 4).filter(
+            (offset) => (pixels[offset + 1] ?? 0) < 200 || (pixels[offset + 2] ?? 0) > 80,
+          ).length
+        : null;
+      const offset = /at x (\d+), y (\d+) of the page/u.exec(text);
+      let solved = false;
+      if (offset) {
+        await runCauseEffect(
+          browser.handleDynamicTool(
+            params("click", {
+              tabId: tab.id,
+              target: { kind: "point", x: Number(offset[1]) + 260, y: Number(offset[2]) + 165 },
+            }),
+          ),
+        );
+        solved = (await contents.executeJavaScript("document.title", true)) === "Solved";
+      }
+      const ok =
+        !full &&
+        (visible
+          ? shot !== null && size?.width === 300 && size.height === 200 && outside === 0 && solved
+          : shot === null);
+      if (!ok) passed = false;
+      results.push({ variant, ok, outcome, shown: shot !== null, fullPageShown: full, size, outside, solved });
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(
+    ".openbot-build/browser-captcha-after-password.json",
+    JSON.stringify({ status: passed ? "passed" : "issues_found", variants: results }, null, 2),
+  );
+  if (!passed) throw new Error(`The CAPTCHA image after a password was wrong: ${JSON.stringify(results)}`);
+}
+
 async function runStayedCodeScenario(browser: BrowserHost): Promise<void> {
   const tab = await runCauseEffect(
     browser.open("https://authentication.openbot.test/wrong-code", "secret-thread", "secret-agent"),
@@ -455,6 +578,10 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         { headers: { "Content-Type": "text/html" } },
       );
     if (url.hostname !== "authentication.openbot.test") return new Response("Not found", { status: 404 });
+    if (url.pathname === "/captcha-after-password")
+      return new Response(captchaAfterPasswordPage(url.searchParams.get("variant") ?? "separate"), {
+        headers: { "Content-Type": "text/html" },
+      });
     if (url.pathname === "/wrong-code")
       return new Response(
         `<!doctype html><body>
@@ -509,11 +636,14 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       modalPageLoads += 1;
       return new Response(
         `<!doctype html><body>
+        <label for="behind">Upload Behind</label><input id="behind" type="file" style="display:none">
         <dialog id="verify"><form method="dialog">
         <label>Password<input id="password" type="password" oninput="const copy = document.querySelector('#strength'); copy.dataset.value = this.value; copy.textContent = this.value; document.title = this.value"></label>
         <label>Code<input id="code" inputmode="numeric"></label>
         <span id="strength"></span>
-        <button id="validate" type="button">Validate</button></form></dialog></body>`,
+        <button id="validate" type="button">Validate</button>
+        <label for="resume">Upload Resume</label><input id="resume" type="file" style="display:none">
+        <label for="cover">Upload Cover Letter</label><input id="cover" type="file" style="opacity:0"></form></dialog></body>`,
         { headers: { "Content-Type": "text/html" } },
       );
     }
@@ -557,8 +687,8 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       <label>Password<input id="password" type="password"></label>
       <label>Code<input id="code" inputmode="numeric"></label>
       ${
-        url.pathname === "/combined"
-          ? `<label>Authenticator code<input id="combined-code" autocomplete="one-time-code" inputmode="numeric"></label>
+        url.pathname.startsWith("/combined")
+          ? `<label>Authenticator code<input id="combined-code" ${url.pathname === "/combined-masked" ? 'type="password"' : 'autocomplete="one-time-code"'} inputmode="numeric"></label>
       <button id="combined-submit" onclick="if (document.querySelector('#password').value && /^[0-9]{6}$/.test(document.querySelector('#combined-code').value)) location.href = '/complete'">Sign in with code</button>`
           : ""
       }
@@ -587,6 +717,12 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       <section><p>Use an authenticator app</p><div role="dialog"><p>Enter the code</p><input id="plain-dialog-code" aria-label="Code" type="text"></div></section>
       <section><p>Use an authenticator app</p><div><p>We emailed you a code.</p><input id="emailed-page-code" aria-label="Code" type="text"></div></section>
       <div><section><h2>Two-step verification</h2><p>Enter the code.</p><input id="headed-code" aria-label="Code" type="text"></section><p>Use an authenticator app instead</p></div>
+      <form><p>Use your authenticator app</p><label for="sign_in_totp_code">Authenticator code</label><input id="sign_in_totp_code" name="user[totp_code]" type="password" maxlength="6" autocomplete="off"></form>
+      <form><label>One-time password<input id="masked-otp" type="password"></label></form>
+      <form><label>Backup code<input id="masked-backup" name="otp_backup" type="password"></label></form>
+      <form><p>Open your authenticator app</p><label>Code<input id="masked-plain-code" type="password"></label></form>
+      <form><label>Password for two-factor account<input id="two-factor-password" type="password"></label></form>
+      <form><label>Secret<input id="mfa-login" type="password" autocomplete="current-password"></label></form>
       <form method="post" action="/session"><label>Post password<input id="post-password" type="password"></label></form>
       <form method="post" action="/session"><label>Masked password<input id="masked-password" type="text" style="-webkit-text-security: disc"></label></form>
       <form action="/search" onsubmit="event.preventDefault(); location.href = '/complete'"><label>Script password<input id="script-password" name="password" type="password"></label></form>
@@ -603,6 +739,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
   await runCauseEffect(browser.close(seed.id));
   try {
     await runStayedCodeScenario(browser);
+    await runCaptchaAfterPasswordScenario(browser);
     await runBitwardenBrowserSmoke(browser);
     for (const [method, path] of [
       ["password", "login"],
@@ -758,9 +895,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     }
     const combinedPassword = "fixture-combined-password-418";
     const combinedCode = "604213";
-    {
+    for (const path of ["combined", "combined-masked"]) {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/combined", "secret-thread", "secret-agent"),
+        browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
       );
       try {
         const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
@@ -811,10 +948,10 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     const vaultPassword = "fixture vault+password/518302";
     for (const [selector, fillable, path, outcome] of [
       ["#code", false, undefined, undefined],
-      ["#get-password", true, "/login", "takeover"],
-      ["#default-password", true, "/login", "takeover"],
-      ["#override-password", true, "/login", "takeover"],
-      ["#checked-password", true, "/login", "takeover"],
+      ["#get-password", true, "/login", "address-blocked"],
+      ["#default-password", true, "/login", "address-blocked"],
+      ["#override-password", true, "/login", "address-blocked"],
+      ["#checked-password", true, "/login", "address-blocked"],
       ["#post-password", true, "/session", "submitted"],
       ["#masked-password", true, "/session", "submitted"],
       ["#script-password", true, "/complete", "submitted"],
@@ -912,6 +1049,13 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         ["#plain-dialog-code", false],
         ["#emailed-page-code", false],
         ["#headed-code", false],
+        ["#sign_in_totp_code", true],
+        ["#masked-otp", true],
+        ["#masked-backup", false],
+        ["#masked-plain-code", false],
+        ["#two-factor-password", false],
+        ["#mfa-login", false],
+        ["#post-password", false],
       ] as const) {
         const handoff = await runCauseEffect(
           browser.prepareSecret({
@@ -1172,7 +1316,8 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       const read = await runCauseEffect(browser.snapshot(modalTab.id));
       const snapshot = JSON.stringify(read);
       const listed = JSON.stringify(browser.listTabs().find((tab) => tab.id === modalTab.id));
-      const tool = (name: string, args: DynamicToolCallParams["arguments"]) =>
+      let dialogCall = 0;
+      const run = (name: string, args: DynamicToolCallParams["arguments"]) =>
         runCauseEffect(
           browser.handleDynamicTool({
             namespace: "openbot_browser",
@@ -1180,13 +1325,18 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
             threadId: "secret-thread",
             ownerAgentId: "secret-agent",
             turnId: "secret-turn",
-            callId: `dialog-${name}`,
+            callId: `dialog-${name}-${++dialogCall}`,
             arguments: args,
           }),
         ).then(
-          (result) => result.success,
-          () => false,
+          (result) => ({
+            success: result.success,
+            text: result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join(" "),
+          }),
+          (error: unknown) => ({ success: false, text: String(error) }),
         );
+      const tool = (name: string, args: DynamicToolCallParams["arguments"]) =>
+        run(name, args).then((result) => result.success);
       const partialWaitRefused = !(await tool("wait_for", {
         tabId: modalTab.id,
         text: secret.slice(0, 4),
@@ -1203,10 +1353,84 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           tabId: modalTab.id,
           target: { kind: "ref", ref: validate.ref, revision: read.revision },
         }));
+      const freshRef = async (name: string) => {
+        const fresh = await runCauseEffect(browser.snapshot(modalTab.id));
+        const element = fresh.elements.find((item) => item.name === name);
+        return element && { kind: "ref", ref: element.ref, revision: fresh.revision };
+      };
+      const uploadRoot = await mkdtemp(join(tmpdir(), "openbot-secret-upload-"));
+      const inputBehindModalHidden = (await freshRef("Upload Behind")) === undefined;
+      const { hiddenUploadWorks, transparentUploadWorks, hiddenRefClickRefused, uploadedNames } = await (async () => {
+        try {
+          const resumePath = join(uploadRoot, "resume.txt");
+          await writeFile(resumePath, "resume fixture");
+          const uploadByRef = async (name: string) => {
+            const target = await freshRef(name);
+            return (
+              target !== undefined && (await tool("upload_files", { tabId: modalTab.id, target, paths: [resumePath] }))
+            );
+          };
+          const hiddenTarget = await freshRef("Upload Resume");
+          const hiddenClick = hiddenTarget && (await run("click", { tabId: modalTab.id, target: hiddenTarget }));
+          return {
+            hiddenUploadWorks: await uploadByRef("Upload Resume"),
+            transparentUploadWorks: await uploadByRef("Upload Cover Letter"),
+            hiddenRefClickRefused:
+              hiddenClick !== undefined && !hiddenClick.success && hiddenClick.text.includes("Use upload_files"),
+            uploadedNames: z
+              .array(z.string())
+              .parse(
+                await modalContents.executeJavaScript(
+                  "['#resume', '#cover'].map((selector) => document.querySelector(selector).files[0]?.name ?? '')",
+                  true,
+                ),
+              ),
+          };
+        } finally {
+          await rm(uploadRoot, { recursive: true, force: true });
+        }
+      })();
+      const hiddenUploadsReachPage = uploadedNames.every((name) => name === "resume.txt");
       const screenshotRefused = await runCauseEffect(browser.screenshot(modalTab.id)).then(
         () => false,
         () => true,
       );
+      const snapshotNames = async (body: string, script = "") => {
+        await modalContents.executeJavaScript(
+          `document.body.innerHTML = ${JSON.stringify(body)}; ${script}; true`,
+          true,
+        );
+        const { elements } = await runCauseEffect(browser.snapshot(modalTab.id));
+        return elements.map((element) => element.name);
+      };
+      const upload = (name: string) => `<label for="file">${name}</label><input id="file" type="file" hidden>`;
+      const strayInputKeepsHiddenPage = (
+        await snapshotNames(
+          '<input type="file" hidden aria-label="Stray"><main aria-hidden="true"><button>Main</button></main>',
+        )
+      ).includes("Main");
+      const ariaHiddenInputKeepsHiddenPage = (
+        await snapshotNames(
+          '<input type="file" aria-hidden="true" aria-label="Stray"><main aria-hidden="true"><button>Main</button></main>',
+        )
+      ).includes("Main");
+      const modalNames = await snapshotNames(
+        `<input type="file" aria-label="Behind"><dialog><button>First</button></dialog><dialog><button>Second</button>${upload("Top file")}</dialog>`,
+        "document.querySelectorAll('dialog').forEach((dialog) => dialog.showModal())",
+      );
+      const shownInputBehindModalHidden = modalNames.includes("Second") && !modalNames.includes("Behind");
+      const topModalUploadListed = modalNames.includes("Top file");
+      const formFieldNamesKeepUpload = (
+        await snapshotNames(
+          `<dialog><form><input name="matches"><input name="getRootNode"><input name="parentElement">${upload("Form file")}</form></dialog>`,
+          "document.querySelector('dialog').showModal()",
+        )
+      ).includes("Form file");
+      const hiddenDialogUploadListed = (
+        await snapshotNames(
+          `<p>Page</p><div role="dialog" aria-hidden="true" style="position:fixed;inset:0">${upload("Dialog file")}</div>`,
+        )
+      ).includes("Dialog file");
       const report = {
         status:
           submission === "submitted" &&
@@ -1219,7 +1443,18 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
           screenshotRefused &&
           partialWaitRefused &&
           cssTargetRefused &&
-          refClickWorks
+          refClickWorks &&
+          hiddenUploadWorks &&
+          transparentUploadWorks &&
+          hiddenRefClickRefused &&
+          inputBehindModalHidden &&
+          strayInputKeepsHiddenPage &&
+          ariaHiddenInputKeepsHiddenPage &&
+          shownInputBehindModalHidden &&
+          topModalUploadListed &&
+          formFieldNamesKeepUpload &&
+          hiddenDialogUploadListed &&
+          hiddenUploadsReachPage
             ? "passed"
             : "issues_found",
         submission,
@@ -1233,6 +1468,17 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         partialWaitRefused,
         cssTargetRefused,
         refClickWorks,
+        hiddenUploadWorks,
+        transparentUploadWorks,
+        hiddenRefClickRefused,
+        inputBehindModalHidden,
+        strayInputKeepsHiddenPage,
+        ariaHiddenInputKeepsHiddenPage,
+        shownInputBehindModalHidden,
+        topModalUploadListed,
+        formFieldNamesKeepUpload,
+        hiddenDialogUploadListed,
+        uploadedNames,
       };
       await mkdir(".openbot-build", { recursive: true });
       await writeFile(".openbot-build/browser-secret-dialog.json", JSON.stringify(report, null, 2));
@@ -1311,7 +1557,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       await runCauseEffect(browser.close(stuckTab.id));
     }
     const lostResults: Record<string, { passed: boolean; [detail: string]: boolean | number | string }> = {};
-    for (const ending of ["after-fill", "during-fill"] as const) {
+    for (const ending of ["after-fill", "after-fill-online", "during-fill"] as const) {
       lostPageOffline = false;
       const lostTab = await runCauseEffect(
         browser.open("https://authentication.openbot.test/lost", "secret-thread", "secret-agent"),
@@ -1339,12 +1585,30 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         const loadsBefore = lostPageLoads;
         const title = () => browser.listTabs().find((tab) => tab.id === lostTab.id)?.title;
         let protectedAfterFill = false;
-        if (ending === "after-fill") {
+        let recovery: { cleared: boolean; agentSnapshotAtOnce: boolean } | undefined;
+        if (ending !== "during-fill") {
           await runCauseEffect(handoff.submit("fixture-password-118204", true)).catch(() => undefined);
           protectedAfterFill = title() === "Secure authentication";
-          lostPageOffline = true;
+          lostPageOffline = ending === "after-fill";
           await runCauseEffect(browser.beginTakeover(lostTab.id));
-          browser.endTakeover(lostTab.id);
+          browser.endTakeover(lostTab.id, true);
+          const recovered = browser.takeoverRecovery(lostTab.id);
+          const cleared = recovered ? await runCauseEffect(recovered) : undefined;
+          const agentSnapshot = await runCauseEffect(
+            browser.handleDynamicTool({
+              namespace: "openbot_browser",
+              tool: "snapshot",
+              threadId: "secret-thread",
+              ownerAgentId: "secret-agent",
+              turnId: "secret-turn",
+              callId: `lost-snapshot-${ending}`,
+              arguments: { tabId: lostTab.id },
+            }),
+          ).then(
+            (result) => result.success,
+            () => false,
+          );
+          recovery = cleared === undefined ? undefined : { cleared, agentSnapshotAtOnce: agentSnapshot };
         } else {
           const fill = runCauseEffect(handoff.submit("fixture-password-118204", true)).catch(() => undefined);
           browser.endTakeover(lostTab.id);
@@ -1374,9 +1638,14 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
             result.success || result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join(" "),
           (error: unknown) => (error instanceof Error ? error.message : String(error)),
         );
+        const recoveryPassed =
+          ending === "during-fill" ||
+          (recovery?.agentSnapshotAtOnce === true && recovery.cleared === (ending === "after-fill"));
         lostResults[ending] = {
-          passed: protectedAfterFill && released && snapshotWorks && closed === true,
+          passed: protectedAfterFill && released && snapshotWorks && closed === true && recoveryPassed,
           protectedAfterFill,
+          recoveryCleared: recovery === undefined ? "none" : recovery.cleared,
+          agentSnapshotAtOnce: recovery?.agentSnapshotAtOnce ?? "none",
           reloadAttempts: lostPageLoads - loadsBefore,
           released,
           snapshotWorks,

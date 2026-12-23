@@ -276,7 +276,7 @@ export const messages = {
     "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan. Beberapa catatan berisi penalaran agen.",
   "mobile.settings.appearance.fullVisuals": "Tampilkan pratinjau visual lengkap",
   "mobile.settings.appearance.fullVisualsFooter":
-    "Visual dari agen ditampilkan dengan tinggi penuh di obrolan. Jika opsi ini nonaktif, visual yang tinggi dipotong dan Anda dapat mengetuknya untuk melihat seluruhnya.",
+    "Visual, pratinjau HTML, atau diagram dari agen ditampilkan dengan tinggi penuh di obrolan. Jika opsi ini nonaktif, yang tinggi dipotong dan Anda dapat mengetuknya untuk melihat seluruhnya.",
   "mobile.settings.gestures.title": "Gerakan",
   "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",
   "mobile.settings.gestures.drawerSwipeFooter":
@@ -714,6 +714,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Otomatis",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI menggunakan suara ini dalam percakapan suara Anda berikutnya. Jika Anda memilih Otomatis, OpenAI memilih suaranya. Agen yang memiliki suara sendiri di Percakapan suara menggunakan suara tersebut.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Otomatis",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Berlaku untuk percakapan suara Anda berikutnya. Otomatis mempertahankan model standar. Server dengan versi OpenBot yang lebih lama juga menggunakan model standar.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
   "mobile.settings.voice.gptLive.serversFooter":
     "Ketuk server yang memerlukan proses masuk untuk menghubungkan Codex dengan akun ChatGPT. Hanya pemilik atau admin yang dapat melihat data masuk server.",
@@ -739,6 +743,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "Dikte",
   "mobile.settings.voice.server.speech": "Balasan lisan",
   "mobile.settings.voice.server.missing": "Tidak di server ini",
+  "mobile.settings.voice.server.other": "Model lain di server ini",
   "mobile.settings.voice.server.saveFailed": "Gagal menyimpan server suara.",
   "mobile.settings.voice.server.remove": "Hapus server suara",
   "mobile.settings.voice.server.removeTitle": "Hapus server suara?",
@@ -854,9 +859,20 @@ export const messages = {
   "mobile.settings.shortcuts.open.detailAny": "Membuka obrolan",
   "mobile.settings.shortcuts.list.title": "Daftar Agen",
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
+  "mobile.settings.shortcuts.talk.description":
+    "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.message.description":
+    "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
+  "mobile.settings.shortcuts.open.description":
+    "Membuka obrolan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.list.description":
+    "Menampilkan agen OpenBot Anda. Ketuk agen untuk membuka obrolannya. Tombol pesan mengirim pesan tanpa membuka aplikasi.",
+  "mobile.settings.shortcuts.message.parameter": "Pesan",
+  "mobile.settings.shortcuts.message.question": "Apa isi pesannya?",
+  "mobile.settings.shortcuts.message.summary": "Kirim {message} ke agen saya",
   "mobile.settings.shortcuts.useWith": "Gunakan dengan",
   "mobile.settings.shortcuts.actionButton.title": "Tombol Tindakan",
-  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Aplikasi Pintasan",

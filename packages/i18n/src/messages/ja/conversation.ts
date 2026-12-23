@@ -53,6 +53,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",
+  "conversation.header.modelAfterThreads": "サイドスレッドの後",
+  "conversation.header.modelAfterThreadsDetail":
+    "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.sidePanel.label": "サイドパネル",
   "conversation.sidePanel.open": "サイドパネルを開く",
   "conversation.sidePanel.close": "サイドパネルを閉じる",
@@ -108,6 +112,7 @@ export const messages = {
   "conversation.threads.branch.from": "{title} から分岐",
   "conversation.threads.branch.fromDeleted": "削除されたスレッドから分岐",
   "conversation.threads.view.newPlaceholder": "{name} との新しいスレッド",
+  "conversation.threads.view.restorePlaceholder": "メッセージを送るとこのスレッドを復元します",
   "conversation.threads.view.placeholder": "このスレッドで {name} にメッセージを送る",
   "conversation.threads.view.queued": "このスレッドで待機中のメッセージ",
   "conversation.threads.view.failed": "スレッドが失敗しました",

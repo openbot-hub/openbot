@@ -44,6 +44,14 @@ export const messages = {
   "error.import.entryDamaged": "File dalam ekspor rusak.",
   "error.import.foldersSkipped":
     "Sebanyak {number} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  "error.import.fullPathsSkipped": {
+    other: "Sebanyak {count} file tidak disertakan karena namanya berupa path lengkap komputer.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
+  },
+  "error.import.onlyFullPaths":
+    "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
   "error.import.empty": "Ekspor kosong.",
   "error.import.remoteZipTooLarge":
     "Untuk mengimpor ke server yang Anda ikuti, gunakan file ekspor .zip berukuran kurang dari 100 MB.",
@@ -102,6 +110,14 @@ export const messages = {
     "{name}: hanya {limit} keahlian pertama dari {total} keahlian yang disertakan dalam file karena satu agen dapat memiliki {limit} keahlian.",
   "error.import.transferFilesGone":
     "Sebanyak {number} file dihapus selama ekspor sehingga tidak disertakan dalam file hasil ekspor.",
+  "error.import.transferFileBusy":
+    "Program lain sedang menggunakan “{item}”, sehingga ekspor tidak dapat membacanya. Tutup program tersebut, lalu coba lagi.",
+  "error.import.transferFileNoAccess":
+    "OpenBot tidak memiliki izin untuk membaca “{item}”. Ubah izinnya, lalu coba lagi.",
+  "error.import.transferFilePathLong":
+    "Jalur “{item}” terlalu panjang, sehingga ekspor tidak dapat membacanya. Pindahkan atau ganti namanya agar jalurnya lebih pendek, lalu coba lagi.",
+  "error.import.transferFileUnreadable":
+    "Ekspor tidak dapat membaca “{item}”. Tutup program yang menggunakannya, atau pindahkan dari folder ini, lalu coba lagi.",
   "error.import.transferProviderKey": "{name}: masukkan kembali kunci API di Pengaturan.",
   "error.import.transferAgentEnv": "{name}: masukkan kembali nilai {names} di Pengaturan.",
   "error.import.transferMcpValues":

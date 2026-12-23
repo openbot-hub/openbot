@@ -25,7 +25,6 @@ import type {
   DirectConversationPage,
   DirectConversationPageAnchor,
   DirectConversationReadState,
-  DirectConversationSnapshot,
   DirectMessage,
   DirectMessageRealtimeEvent,
   DirectThreadSummary,
@@ -46,6 +45,7 @@ import type {
   MarkDirectReadInput,
   RemoteDesktopSession,
   SendDirectMessageInput,
+  ServerConnectionIssue,
   ServerNotificationLevel,
   ServerSummary,
   SetAgentChatColorInput,
@@ -198,7 +198,6 @@ import {
   decodeConversationWithReadState,
   decodeDirectConversationPage,
   decodeDirectConversationReadState,
-  decodeDirectConversationSnapshot,
   decodeDirectMessage,
   decodeDirectThreadSummaries,
 } from "./remote-conversation-decoding";
@@ -291,6 +290,7 @@ interface RemoteServerManagerOptions {
   appVersion?: string;
   webrtcTransport?: TeamWebRtcClientTransport;
   getLocalHostId?: () => string | null;
+  isOwnerSignedOutHere?: (serverId: string) => boolean;
   hostedServers?: HostedServerWakeHooks;
   connectTrace?: HostDirectoryTrace;
   accountReady?: Effect.Effect<unknown, RemoteWorkflowError>;
@@ -398,6 +398,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #workflowSpotSends = new Map<string, WorkflowSpotControl | null>();
   readonly #getLocalHostId: () => string | null;
   readonly #removedLocalHostId: string | null;
+  readonly #isOwnerSignedOutHere: (serverId: string) => boolean;
   #localMemberLimit: Pick<ServerSummary, "memberLimit" | "licenseRaisesMemberLimit"> = {};
   #keyChangedAt = new Map<string, number>();
   #accountHidden: ReadonlyMap<string, boolean> = new Map();
@@ -429,6 +430,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #accountReady: Effect.Effect<unknown, RemoteWorkflowError>;
   #muteExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #rejectedHostKeys = new Set<string>();
+  readonly #linkChecks = new Set<string>();
   readonly #hostPresence = createHostPresenceRouter({
     known: (hostId) => this.#followsHostPresence(hostId),
     offline: (hostId) => this.#presenceOffline(hostId),
@@ -460,6 +462,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#webrtcTransport = options.webrtcTransport ?? null;
     this.#removedLocalHostId = options.removedLocalHostId ?? null;
     this.#getLocalHostId = options.getLocalHostId ?? (() => null);
+    this.#isOwnerSignedOutHere = options.isOwnerSignedOutHere ?? (() => false);
     this.#hostedServers = options.hostedServers ?? null;
     this.#connectTrace = options.connectTrace;
     this.#accountReady = options.accountReady ?? Effect.void;
@@ -562,6 +565,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     });
     this.sync.agentPages.onPage((serverId, _agentId, page) => {
       this.emit("agent", serverId, { type: "conversation-page", page });
+    });
+    this.sync.agentPages.onStale((serverId, agentId, meta) => {
+      this.#background(this.#owned(this.#refresh.refreshConversationPage(serverId, agentId, meta.revision)));
     });
     this.sync.agents.onSynced((serverId, agents) => this.#refresh.rememberSyncedRoster(serverId, agents));
     this.#events = new RemoteEventStream({
@@ -682,13 +688,59 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           ),
         );
       }
-      if (
-        !this.#connections.reportTransportError(serverId, code, message) &&
-        !this.#webrtcTransport?.isWaitingForHost(serverId)
-      )
-        this.#events.scheduleReconnect(serverId);
+      const suspended = this.#connections.reportTransportError(serverId, code, message);
+      if (!suspended && !this.#webrtcTransport?.isWaitingForHost(serverId)) this.#events.scheduleReconnect(serverId);
+      if (!suspended) this.#checkLinkAfterError(serverId);
       if (code === "session_revoked") this.emit("directoryInvalidated");
     });
+  }
+
+  #linkCheckApplies(serverId: string): boolean {
+    return (
+      this.#connections.stateFor(serverId) === "error" &&
+      this.#connections.issueFor(serverId)?.reference?.startsWith("transport/") === true &&
+      !this.#events.isReconnectSuspended(serverId) &&
+      !this.#awaitsHostedStart(serverId) &&
+      this.#connections.hostRestartFor(serverId)?.state !== "restarting"
+    );
+  }
+
+  #checkLinkAfterError(serverId: string): void {
+    const transport = this.#webrtcTransport;
+    if (!transport?.isConnected(serverId) || this.#linkChecks.has(serverId) || !this.#linkCheckApplies(serverId))
+      return;
+    const issue = this.#connections.issueFor(serverId);
+    this.#linkChecks.add(serverId);
+    this.#background(
+      this.#owned(
+        transport.checkLink(serverId).pipe(
+          Effect.ensuring(Effect.sync(() => this.#linkChecks.delete(serverId))),
+          Effect.map((answered) => this.#finishLinkCheck(serverId, issue, answered)),
+        ),
+      ),
+    );
+  }
+
+  #finishLinkCheck(serverId: string, issue: ServerConnectionIssue | null, answered: boolean): void {
+    const server = this.#store.find(serverId);
+    if (!answered || !server || !this.#linkCheckApplies(serverId)) return;
+    if (this.#connections.issueFor(serverId) !== issue) {
+      this.#checkLinkAfterError(serverId);
+      return;
+    }
+    this.#events.clearReconnectBackoff(serverId);
+    this.#restoreConnected(server);
+  }
+
+  #restoreConnected(server: StoredRemoteServerView): void {
+    const hostRestart = this.#connections.hostRestartFor(server.id);
+    const compatibility = this.#connections.compatibilityFor(server.id);
+    this.#connections.markConnected(server.id);
+    this.#connections.setHostRestart(server.id, hostRestart);
+    if (compatibility) this.#connections.setCompatibility(server.id, compatibility);
+    const capabilityRead = this.#connections.startCapabilityRead(server.id);
+    this.#emitChanged();
+    this.#background(this.#owned(this.#readCapabilities(server, capabilityRead)));
   }
 
   #reportHostWaiting(serverId: string): void {
@@ -889,6 +941,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return binding;
   }
 
+  #stoppedByOwnerSignOut(serverId: string, issue: ServerConnectionIssue | null): boolean {
+    return issue?.reference === "signal/host_unavailable" && this.#isOwnerSignedOutHere(serverId);
+  }
+
   list(): ServerSummary[] {
     return remoteServerSummaries(
       this.#store.servers,
@@ -902,8 +958,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       .map((server) => {
         const mute = this.#store.muteState(server.id);
         const hidden = this.#accountHidden.get(server.id);
+        const { issue } = server;
         return {
           ...server,
+          ...(issue && this.#stoppedByOwnerSignOut(server.id, issue)
+            ? { issue: { ...issue, message: sourceText("error.remote.ownerSignedOutHere") } }
+            : {}),
           ...(server.active && this.mobileConnectHost() ? { mobileConnectAvailable: true as const } : {}),
           notificationsMuted: mute.muted,
           notificationsMutedUntil: mute.mutedUntil,
@@ -1645,6 +1705,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (!current) return;
       this.#clearServerConnectionState(serverId);
       if (forget) {
+        this.#syncedLevels.delete(serverId);
         this.#forgetPictures(serverId);
         yield* this.#store.remove(serverId);
       } else {
@@ -1797,16 +1858,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
             this.#emitChanged();
           }
           yield* transport.retry(serverId);
-          if (this.#connections.stateFor(serverId) === "connecting" && transport.isConnected(serverId)) {
-            const hostRestart = this.#connections.hostRestartFor(serverId);
-            const compatibility = this.#connections.compatibilityFor(serverId);
-            this.#connections.markConnected(serverId);
-            this.#connections.setHostRestart(serverId, hostRestart);
-            if (compatibility) this.#connections.setCompatibility(serverId, compatibility);
-            const capabilityRead = this.#connections.startCapabilityRead(serverId);
-            this.#emitChanged();
-            this.#background(this.#owned(this.#readCapabilities(server, capabilityRead)));
-          }
+          if (this.#connections.stateFor(serverId) === "connecting" && transport.isConnected(serverId))
+            this.#restoreConnected(server);
           return yield* remoteDecode(() => requiredServerSummary(this.list(), serverId));
         }
         if (online) return yield* remoteDecode(() => requiredServerSummary(this.list(), serverId));
@@ -1818,7 +1871,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (Result.isFailure(attempt1)) {
         const error = attempt1.failure.cause;
         this.#connections.reportError(serverId, error, blockedState);
+        const stoppedByOwnerSignOut = this.#stoppedByOwnerSignOut(serverId, this.#connections.issueFor(serverId));
         if (!this.#events.isReconnectSuspended(serverId)) yield* this.#events.restart(serverId);
+        if (stoppedByOwnerSignOut)
+          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.ownerSignedOutHere")) });
         return yield* new RemoteWorkflowError({ cause: error });
       } else if (attempt1.success !== undefined) return attempt1.success;
       return yield* remoteDecode(() => requiredServerSummary(this.list(), serverId));
@@ -1849,6 +1905,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         yield* this.request(serverId, path, decodeVoid, { method: "POST" }).pipe(Effect.catch(() => Effect.void));
       }
       this.#clearServerConnectionState(serverId);
+      this.#syncedLevels.delete(serverId);
       this.#forgetPictures(serverId);
       yield* this.#store.remove(serverId);
       this.#emitChanged();
@@ -2287,13 +2344,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.request(serverId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
   }
 
-  readDirectConversation(
-    memberId: string,
-    serverId = this.#store.activeServerId,
-  ): Effect.Effect<DirectConversationSnapshot, RemoteWorkflowError> {
-    return this.request(serverId, TEAM_API_ROUTES.direct.conversation(memberId), decodeDirectConversationSnapshot);
-  }
-
   readDirectConversationPage(
     memberId: string,
     anchor: DirectConversationPageAnchor = { type: "latest" },
@@ -2698,6 +2748,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this: RemoteServerManager,
       serverId: string,
       part: { exportId: string; index: number },
+      progress?: RemoteFileProgress,
     ): Effect.fn.Return<Uint8Array, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const url = new URL(INSTANCE_TRANSFER_CHUNKS_ROUTES.exportChunk, server.apiUrl);
@@ -2707,9 +2758,14 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) },
         true,
         INSTANCE_TRANSFER_PART_TIMEOUT_MS,
+        progress,
       );
       yield* this.#rejectHostError(response, url);
-      return new Uint8Array(yield* remoteCall(() => response.arrayBuffer()));
+      return yield* remoteCall((signal) =>
+        progress && server.transport !== "webrtc-v2"
+          ? countedResponseBytes(response, progress, signal)
+          : response.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
+      );
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -3047,6 +3103,23 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  readonly attachmentPresence = Effect.fn("RemoteManager.attachmentPresence")(
+    function* (
+      this: RemoteServerManager,
+      attachmentId: string,
+      serverId: string,
+    ): Effect.fn.Return<number, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const route = this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY)
+        ? TEAM_API_ROUTES.attachmentPreview(attachmentId)
+        : TEAM_API_ROUTES.attachment(attachmentId);
+      const response = yield* this.#client.fetch(server, new URL(route, server.apiUrl));
+      void response.body?.cancel();
+      return response.status;
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   stopAttachmentDownload(attachmentId: string, serverId: string): void {
     for (const stop of this.#attachmentStops.get(JSON.stringify([serverId, attachmentId])) ?? [])
       Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause: new AttachmentDownloadStopped() })));
@@ -3207,6 +3280,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
       yield* this.#pictures.clear();
+      for (const server of this.#store.servers)
+        if (server.transport === "webrtc-v2") this.#syncedLevels.delete(server.id);
       if (!transport) return;
       yield* transport.forgetStoredSessions().pipe(
         Effect.andThen(() =>
@@ -3272,6 +3347,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     for (const serverId of removedHostIds) {
       yield* transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void));
       this.#clearServerConnectionState(serverId);
+      this.#syncedLevels.delete(serverId);
       this.#forgetPictures(serverId);
     }
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);

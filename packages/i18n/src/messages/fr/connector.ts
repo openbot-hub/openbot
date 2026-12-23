@@ -350,6 +350,7 @@ export const messages = {
     "Associez un numéro WhatsApp à ce serveur. Le WhatsApp Orchestrator sollicite le bon agent et répond.",
   "connector.whatsapp.statusConnected": "Connecté",
   "connector.whatsapp.statusAttention": "Action requise",
+  "connector.whatsapp.statusReconnecting": "Reconnexion",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numéro · Le WhatsApp Orchestrator répond",
     other: "{count} numéros · Le WhatsApp Orchestrator répond",
@@ -358,6 +359,7 @@ export const messages = {
     one: "{count} numéro · Aucun agent ne répond encore",
     other: "{count} numéros · Aucun agent ne répond encore",
   },
+  "connector.whatsapp.summaryReconnecting": "OpenBot se reconnecte à WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numéro demande votre attention",
     other: "{count} numéros demandent votre attention",
@@ -378,6 +380,8 @@ export const messages = {
     "WhatsApp a retiré ce serveur des appareils connectés. Associez à nouveau le numéro.",
   "connector.whatsapp.helpError":
     "OpenBot ne peut pas joindre WhatsApp sur ce numéro. Reconnectez-le ou déconnectez-le.",
+  "connector.whatsapp.helpReconnecting":
+    "OpenBot a perdu la connexion à WhatsApp et se reconnecte tout seul. Les publications des agents attendent quelques minutes.",
   "connector.whatsapp.helpKeysUnreadable":
     "OpenBot ne peut pas lire les clés enregistrées de ce numéro. Associez à nouveau le numéro.",
   "connector.whatsapp.retryAt": "WhatsApp a demandé à OpenBot de patienter. Nouvel essai à {time}.",
@@ -452,6 +456,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp a refusé l’association. Patientez quelques minutes, puis réessayez.",
   "connector.whatsapp.failedBusy": "Une autre association est en cours. Attendez qu’elle se termine, puis réessayez.",
   "connector.whatsapp.failedUnavailable": "OpenBot ne peut pas joindre WhatsApp. Vérifiez la connexion Internet.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp n’a pas accepté la connexion d’OpenBot. Patientez quelques minutes, puis réessayez.",
   "connector.whatsapp.tryAgain": "Réessayer",
   "connector.whatsapp.agentStepTitle": "Ajouter le WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":

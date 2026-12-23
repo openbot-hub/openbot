@@ -53,6 +53,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Les modèles sont disponibles après la connexion d’une CLI d’agent.",
   "conversation.header.modelNextTurn": "Après ce tour",
   "conversation.header.modelNextTurnDetail": "{running} termine ce tour. {next} commence au suivant.",
+  "conversation.header.modelAfterThreads": "Après les fils secondaires",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} commence quand les fils secondaires sont terminés. D’ici là, les nouveaux messages attendent.",
+  "conversation.header.modelKeepRunning": "Garder {running}",
   "conversation.sidePanel.label": "Panneau latéral",
   "conversation.sidePanel.open": "Ouvrir le panneau latéral",
   "conversation.sidePanel.close": "Fermer le panneau latéral",
@@ -111,6 +115,7 @@ export const messages = {
   "conversation.threads.branch.from": "Dérivé de {title}",
   "conversation.threads.branch.fromDeleted": "Dérivé d’un fil supprimé",
   "conversation.threads.view.newPlaceholder": "Nouveau fil avec {name}",
+  "conversation.threads.view.restorePlaceholder": "Envoyez un message pour restaurer ce fil",
   "conversation.threads.view.placeholder": "Écrire à {name} dans ce fil",
   "conversation.threads.view.queued": "Messages en attente dans ce fil",
   "conversation.threads.view.failed": "Le fil a échoué",

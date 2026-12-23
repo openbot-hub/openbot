@@ -269,6 +269,7 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Скрыть вывод",
   "mobile.workflow.run.answerYes": "Ответ: да",
   "mobile.workflow.run.answerNo": "Ответ: нет",
+  "mobile.workflow.run.inputShortened": "Входные данные были слишком длинными. Этот шаг получил их не полностью.",
   "mobile.workflow.run.approve": "Одобрить",
   "mobile.workflow.run.decline": "Отклонить",
   "mobile.workflow.run.retry": "Повторить шаг",
@@ -355,6 +356,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot не видит {repository} на GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot не может изменять задачи и пул-реквесты в {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub пока не присылает события из {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot сейчас не получает события из {repository}. Новые события не запустят выполнение, пока соединение не восстановится.",
   "mobile.workflow.github.alert.noEvent":
     "Триггер не является событием GitHub. Выберите репозиторий и берите номер из входа.",
   "mobile.workflow.github.alert.pullRequestOnly":
@@ -456,6 +459,8 @@ export const messages = {
   "mobile.workflow.telegram.event.mention": "Упоминание OpenBot",
   "mobile.workflow.telegram.text": "Текст содержит",
   "mobile.workflow.telegram.anyText": "Любой текст",
+  "mobile.workflow.telegram.directChatText": "В личном чате с ботом сообщение с этим текстом запускает процесс.",
+  "mobile.workflow.telegram.directChatNoText": "Чтобы запускать процесс из личного чата с ботом, добавьте текст выше.",
   "mobile.workflow.telegram.on": "Где",
   "mobile.workflow.telegram.sameMessage": "То же сообщение",
   "mobile.workflow.telegram.action": "Действие",

@@ -52,6 +52,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Модели появятся после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
+  "conversation.header.modelAfterThreads": "После боковых тредов",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
+  "conversation.header.modelKeepRunning": "Оставить {running}",
   "conversation.sidePanel.label": "Боковая панель",
   "conversation.sidePanel.open": "Открыть боковую панель",
   "conversation.sidePanel.close": "Закрыть боковую панель",
@@ -112,6 +116,7 @@ export const messages = {
   "conversation.threads.branch.from": "Ответвление от: {title}",
   "conversation.threads.branch.fromDeleted": "Ответвление от удалённой ветки",
   "conversation.threads.view.newPlaceholder": "Новая ветка с {name}",
+  "conversation.threads.view.restorePlaceholder": "Отправьте сообщение, чтобы восстановить ветку",
   "conversation.threads.view.placeholder": "Написать {name} в этой ветке",
   "conversation.threads.view.queued": "Сообщения, ожидающие в этой ветке",
   "conversation.threads.view.failed": "Ветка не удалась",

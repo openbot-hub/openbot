@@ -93,6 +93,16 @@ export const messages = {
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingNetwork":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, koneksi ke penyedia gagal. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingTimeout":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menjawab tepat waktu. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingRateLimited":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Penyedia sedang membatasi permintaan, jadi ini bisa memakan waktu beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerRetryingServerError":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, server penyedia sedang sibuk atau mengalami kesalahan. Jika agen tidak melanjutkan, hentikan giliran.",
+  "error.backend.providerRetryingSignIn":
+    "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Terakhir kali, penyedia tidak menerima proses masuk. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingLargeContext":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Obrolan ini menggunakan {percent}% jendela konteks model. Jika agen tidak melanjutkan, hentikan giliran. OpenBot akan memadatkan obrolan sebelum pesan berikutnya.",
   "error.backend.sharedDataUnavailable": "Data bersama tidak tersedia.",
@@ -129,6 +139,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Permintaan ini melebihi batas konteks perutean. Pilih anggota atau kirim permintaan yang lebih singkat.",
   "error.backend.channelTaskMemberRequired": "Pilih anggota untuk tugas ini.",
+  "error.backend.channelPromptBlocked":
+    "Codex memblokir permintaan sebelum tugas dimulai. Ubah permintaan ini atau alihkan tugas ke anggota lain.",
   "error.backend.channelTaskStopped": "Dihentikan. Lanjutkan tugas ini atau alihkan ke anggota lain.",
   "error.backend.channelSteerUnconfirmed":
     "Agen belum mengonfirmasi penerimaan pesan baru Anda. Periksa balasan terakhirnya, lalu lanjutkan tugas ini atau alihkan ke anggota lain.",
@@ -151,6 +163,8 @@ export const messages = {
   "error.backend.channelLeadUsageLimit":
     "Model pemimpin mencapai batas penggunaan. Pilih anggota atau pilih model lain untuk pemimpin.",
   "error.backend.channelLeadBlocked": "Penyedia pemimpin memblokir permintaan ini. Ubah permintaan atau pilih anggota.",
+  "error.backend.channelLeadSafetyBlocked":
+    "Model pemimpin memblokir permintaan ini karena aturan keamanannya. Pesan sebelumnya di saluran ini juga dapat menyebabkannya. Untuk melanjutkan, alihkan tugas ini ke anggota. Atau pilih Batalkan tugas, mulai percakapan baru di Pengaturan saluran, lalu kirim lagi permintaan dengan kata-kata lain.",
   "error.backend.channelLeadNoAnswer": "Model pemimpin tidak memberikan jawaban. Coba lagi atau pilih anggota.",
   "error.backend.channelLeadProviderError":
     "Terjadi kesalahan pada penyedia pemimpin. Coba lagi dalam beberapa menit atau pilih anggota.",
@@ -272,6 +286,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Dalam giliran ini, agen memproses pesan Anda serta pesan dari pengguna atau agen lain. Hanya pengguna yang dapat menghentikannya dengan memilih Hentikan agen di obrolan agen itu.",
   "error.backend.interruptStarting": "Agen ini masih memulai giliran. Coba lagi setelah giliran dimulai.",
+  "error.backend.interruptStartingCancelled":
+    "Permintaan Anda dalam antrean telah dibatalkan. Giliran masih dimulai. Untuk menghentikannya, coba lagi setelah giliran dimulai.",
   "error.backend.interruptNoSession":
     "OpenBot tidak dapat menghentikan agen ini karena sesi penyedianya tidak tersedia.",
   "error.backend.memoryTextRequired": "Masukkan teks memori.",
@@ -321,6 +337,8 @@ export const messages = {
     "Server tidak menerima data masuk. Masuk lagi. Jika masalah berlanjut, pastikan akun Anda berada di situs atau wilayah yang sama dengan aplikasi ini.",
   "error.backend.mcpSignInAccountRefused":
     "Server menolak akun yang Anda gunakan untuk masuk. Pastikan akun ini dapat menggunakan layanan tersebut. Untuk menggunakan akun lain, keluar lalu masuk lagi.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Server menolak akun ini. Periksa apakah akun ini memiliki akses, atau ganti akun di browser Anda, lalu coba lagi.",
   "error.backend.mcpSignInClientRefused":
     "Server masuk menolak OpenBot saat menyelesaikan proses masuk. Masuk lagi agar OpenBot mendaftar ulang ke server.",
   "error.backend.googleSignInNeedsAccount":
@@ -332,16 +350,20 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} berhenti karena server ini mencapai batas kredit bulanan untuk aplikasi Google. Pemilik atau admin dapat mengubah batas di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} berhenti karena kredit server ini tidak cukup untuk panggilan aplikasi Google berikutnya. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
+    "{service} berhenti karena server ini sudah memakai panggilan gratis aplikasi Google untuk bulan ini dan kreditnya tidak cukup untuk panggilan berikutnya. Panggilan gratis baru tersedia bulan depan. Pemilik atau admin dapat membeli kredit di Pengaturan server > Aplikasi Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot belum dapat memperoleh kredit untuk panggilan {service}. Coba lagi nanti.",
   "error.backend.googleAppsMonthlyLimit":
     "Jatah panggilan aplikasi Google berbayar server ini sudah habis bulan ini. Tambahkan kredit, lalu coba lagi.",
+  "error.backend.googleCalendarWithheld":
+    "Google menolak permintaan ini: aturan perlindungan data Google melindungi satu atau beberapa kalender atau acara di dalamnya. OpenBot tidak dapat mengubah aturan ini. Untuk membaca acara, coba lagi hanya dengan kalender utama atau rentang waktu yang lebih pendek.",
   "error.backend.mcpSignInAppRefused":
     "Server masuk tidak menerima aplikasi masuk server ini. Periksa ID klien dan rahasia klien aplikasi masuk, lalu masuk lagi.",
   "error.backend.mcpSignInAppSecretMissing":
     "Server masuk memerlukan rahasia klien. Masukkan rahasia klien di aplikasi masuk server ini, lalu masuk lagi.",
   "error.backend.mcpCommandNotFound": "Perintah tidak ditemukan: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot tidak dapat menemukan Paper. Instal Paper Desktop di komputer yang menjalankan OpenBot. Jalankan Paper Desktop, buka file, lalu hubungkan lagi. Atau hubungkan aplikasi Paper Cloud, yang berfungsi tanpa Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Jumlah server MCP yang dapat digunakan agen ini terbatas. Untuk menggunakan server ini, nonaktifkan server MCP yang tidak dibutuhkan agen.",
   "error.backend.mcpRegistrationRefused":
@@ -358,6 +380,8 @@ export const messages = {
   "error.backend.mcpSignInRequired": "Server ini meminta Anda masuk. Pilih Masuk untuk melanjutkan di browser.",
   "error.backend.mcpSignInOnHost":
     "Server ini meminta Anda masuk. Masuk ke server ini melalui OpenBot di komputer host.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot tidak dapat memperbarui sesi masuk ke server ini sekarang karena layanan masuknya tidak menjawab. Anda masih masuk. Coba lagi dalam beberapa menit.",
   "error.backend.mcpSignInNeedsHttps":
     "Server ini meminta Anda masuk dan OpenBot hanya dapat masuk melalui https. Ubah URL menjadi {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -373,6 +397,10 @@ export const messages = {
   "error.backend.mcpServerExited":
     "Server berhenti sebelum merespons. Jalankan perintah di terminal untuk melihat kesalahannya.",
   "error.backend.mcpServerExitedWithOutput": "Server berhenti sebelum merespons. Pesan server: {detail}",
+  "error.backend.mcpServerExitedWithCode":
+    "Server berhenti dengan kode keluar {code} sebelum merespons. Pesan server: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "Server berhenti dengan kode keluar {code} sebelum merespons dan tidak menulis teks kesalahan. OpenBot menjalankannya dengan lebih sedikit variabel lingkungan daripada terminal, dan tidak di folder terminal. Jika server memerlukan variabel, seperti kunci API, tambahkan nama variabel di Variabel lingkungan yang diteruskan: server lalu mendapat nilainya dari komputer yang menjalankan OpenBot. Jika server membaca file dari sebuah folder, atur Direktori kerja ke folder tersebut: maka hanya agen Claude dan Codex yang mendapat server ini.",
   "error.backend.mcpServerDownloadFailed":
     "Server gagal dimulai karena unduhan gagal. Periksa koneksi internet, lalu coba lagi.",
   "error.backend.mcpServerFailedToStart": "Server gagal dimulai: {reason}",
@@ -389,6 +417,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "Server MCP berhenti sebelum menjawab panggilan ini.",
   "error.backend.mcpToolSchemaRefused":
     "Format masukan alat {tool} tidak dapat dibaca penyedia ini. Agen dengan penyedia lain tetap mendapatkan akses ke server.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Model agen OpenCode tidak dapat membaca format masukan alat {tool} dari {name} sehingga agen bekerja tanpa {name} di obrolan itu. Untuk menggunakan {name}, pilih model lain dan mulai obrolan baru.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} gagal menggunakan server MCP {name} karena server meminta Anda masuk. Buka {name} di Marketplace > Aplikasi, lalu pilih Masuk.",
   "error.backend.mcpServerKeyForProvider":
@@ -421,6 +451,8 @@ export const messages = {
     "OpenBot gagal memulai koneksi masuk lokal untuk server ini. Mulai ulang OpenBot, lalu coba lagi.",
   "error.backend.mcpOAuthSignInNeeded":
     "Sesi masuk ke server MCP ini telah berakhir. Pengguna harus masuk lagi ke server melalui OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot tidak dapat memperbarui sesi masuk ke server MCP ini sekarang. Sesi masuk tetap disimpan, dan permintaan berikutnya akan mencoba lagi. Jika kesalahan ini terus terjadi, pengguna dapat keluar dari server di OpenBot lalu masuk lagi.",
   "error.backend.mcpOAuthRequestRefused":
     "Server MCP menolak permintaan ini, tetapi sesi masuknya masih aktif. Akun mungkin tidak dapat menggunakan alat ini atau izin yang diberikan saat masuk belum lengkap. Pengguna dapat memeriksa paket dan akses akun di layanan tersebut atau masuk lagi ke server melalui OpenBot dan mengizinkan semua akses yang diminta.",
   "error.backend.mcpOAuthScopeNeeded":
@@ -519,6 +551,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Hanya pesan dalam antrean yang dapat digunakan untuk mengarahkan agen.",
   "error.backend.promptInactive": "Prompt ini sudah tidak aktif.",
   "error.backend.promptAnswerMismatch": "Salah satu jawaban tidak sesuai dengan pertanyaan yang aktif.",
+  "error.backend.promptChoiceOnly": "Pertanyaan ini hanya menerima pilihan yang tercantum. Jawab dengan salah satunya.",
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",
@@ -600,6 +633,8 @@ export const messages = {
     "Halaman memindahkan fokus dari target sebelum pengetikan dimulai. Tidak ada teks yang diketik. Ambil snapshot baru.",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "Halaman memindahkan fokus sebelum seluruh teks selesai diketik. Hanya bagian awal teks yang masuk ke kolom. Ambil snapshot baru dan periksa kolom sebelum mengetik lagi.",
+  "error.backend.browserScreenshotViewportCut":
+    "Tangkapan layar tidak dapat menampilkan seluruh viewport yang diemulasikan, karena ukuran tampilan browser berubah selama pengambilan. Ambil tangkapan layar lagi.",
   "error.backend.browserTypingSubmitSkipped":
     "Teks sudah ada di kolom, tetapi halaman memindahkan fokus sehingga Enter tidak dikirim. Jangan ketik ulang teks. Ambil snapshot baru.",
   "error.backend.mcpServerHttpCredentials":

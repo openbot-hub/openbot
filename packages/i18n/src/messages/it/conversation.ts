@@ -53,6 +53,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "I modelli sono disponibili dopo la connessione di una CLI dell’agente.",
   "conversation.header.modelNextTurn": "Dopo questo turno",
   "conversation.header.modelNextTurnDetail": "{running} completa questo turno. {next} inizia dal prossimo.",
+  "conversation.header.modelAfterThreads": "Dopo i thread laterali",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next} inizia quando i thread laterali finiscono. Fino ad allora i nuovi messaggi aspettano.",
+  "conversation.header.modelKeepRunning": "Mantieni {running}",
   "conversation.sidePanel.label": "Pannello laterale",
   "conversation.sidePanel.open": "Apri il pannello laterale",
   "conversation.sidePanel.close": "Chiudi il pannello laterale",
@@ -111,6 +115,7 @@ export const messages = {
   "conversation.threads.branch.from": "Ramificato da {title}",
   "conversation.threads.branch.fromDeleted": "Ramificato da un thread eliminato",
   "conversation.threads.view.newPlaceholder": "Nuovo thread con {name}",
+  "conversation.threads.view.restorePlaceholder": "Invia un messaggio per ripristinare questo thread",
   "conversation.threads.view.placeholder": "Scrivi a {name} in questo thread",
   "conversation.threads.view.queued": "Messaggi in attesa in questo thread",
   "conversation.threads.view.failed": "Il thread non è riuscito",

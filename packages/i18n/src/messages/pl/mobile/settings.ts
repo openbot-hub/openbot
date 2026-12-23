@@ -210,7 +210,7 @@ export const messages = {
     "Pokazuje jako wiadomości czatu notatki, które Gemini, Grok i inni agenci ACP piszą między krokami. Niektóre notatki zawierają myślenie agenta.",
   "mobile.settings.appearance.fullVisuals": "Pokazuj pełne podglądy wizualne",
   "mobile.settings.appearance.fullVisualsFooter":
-    "Wizualizacja od agenta ma w czacie pełną wysokość. Gdy to jest wyłączone, wysoka wizualizacja jest przycięta. Dotknij jej, aby zobaczyć całość.",
+    "Wizualizacja, podgląd HTML lub diagram od agenta ma w czacie pełną wysokość. Gdy to jest wyłączone, wysoki element jest przycięty. Dotknij go, aby zobaczyć całość.",
   "mobile.settings.gestures.title": "Gesty",
   "mobile.settings.gestures.drawerSwipe": "Gest cofania otwiera pasek boczny",
   "mobile.settings.gestures.drawerSwipeFooter":
@@ -661,6 +661,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Automatyczny",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI mówi tym głosem w następnej rozmowie głosowej. Przy opcji Automatyczny OpenAI wybiera głos. Agent z własnym głosem w Rozmowie głosowej używa tego głosu.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Automatyczny",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Dotyczy następnej rozmowy głosowej. Opcja Automatyczny zachowuje model standardowy. Serwer ze starszą wersją OpenBot też używa modelu standardowego.",
   "mobile.settings.voice.gptLive.serversTitle": "Serwery",
   "mobile.settings.voice.gptLive.serversFooter":
     "Dotknij serwera, który wymaga logowania, aby połączyć Codex z kontem ChatGPT. Logowanie serwera widzi tylko właściciel lub administrator.",
@@ -686,6 +690,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "Dyktowanie",
   "mobile.settings.voice.server.speech": "Odpowiedzi głosowe",
   "mobile.settings.voice.server.missing": "Nie ma na tym serwerze",
+  "mobile.settings.voice.server.other": "Inne modele na tym serwerze",
   "mobile.settings.voice.server.saveFailed": "Nie udało się zapisać serwera głosowego.",
   "mobile.settings.voice.server.remove": "Usuń serwer głosowy",
   "mobile.settings.voice.server.removeTitle": "Usunąć serwer głosowy?",
@@ -793,20 +798,30 @@ export const messages = {
   "mobile.settings.shortcuts.unavailable": "Agent niedostępny",
   "mobile.settings.shortcuts.search": "Szukaj agentów",
   "mobile.settings.shortcuts.noMatches": "Żaden agent nie pasuje do wyszukiwania.",
-  "mobile.settings.shortcuts.talk.title": "Talk to Agent",
+  "mobile.settings.shortcuts.talk.title": "Porozmawiaj z agentem",
   "mobile.settings.shortcuts.talk.detail": "Zaczyna rozmowę głosową: {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Zaczyna rozmowę głosową",
-  "mobile.settings.shortcuts.message.title": "Send Message",
+  "mobile.settings.shortcuts.message.title": "Wyślij wiadomość",
   "mobile.settings.shortcuts.message.detail": "Wysyła bez otwierania aplikacji: {name}",
   "mobile.settings.shortcuts.message.detailAny": "Wysyła wiadomość bez otwierania aplikacji",
-  "mobile.settings.shortcuts.open.title": "Open Agent",
+  "mobile.settings.shortcuts.open.title": "Otwórz agenta",
   "mobile.settings.shortcuts.open.detail": "Otwiera czat: {name}",
   "mobile.settings.shortcuts.open.detailAny": "Otwiera czat",
-  "mobile.settings.shortcuts.list.title": "List Agents",
+  "mobile.settings.shortcuts.list.title": "Pokaż agentów",
   "mobile.settings.shortcuts.list.detail": "Wszyscy agenci, z przyciskami głosu i wiadomości",
+  "mobile.settings.shortcuts.talk.description":
+    "Zaczyna rozmowę głosową z agentem wybranym w OpenBot w Ustawienia > Skróty.",
+  "mobile.settings.shortcuts.message.description":
+    "Wysyła wiadomość do agenta wybranego w OpenBot w Ustawienia > Skróty. Aplikacja się nie otwiera.",
+  "mobile.settings.shortcuts.open.description": "Otwiera czat agenta wybranego w OpenBot w Ustawienia > Skróty.",
+  "mobile.settings.shortcuts.list.description":
+    "Pokazuje Twoich agentów OpenBot. Stuknij agenta, aby otworzyć jego czat. Przycisk wiadomości wysyła wiadomość bez otwierania aplikacji.",
+  "mobile.settings.shortcuts.message.parameter": "Wiadomość",
+  "mobile.settings.shortcuts.message.question": "Co ma być w wiadomości?",
+  "mobile.settings.shortcuts.message.summary": "Wyślij {message} do mojego agenta",
   "mobile.settings.shortcuts.useWith": "Używaj z",
   "mobile.settings.shortcuts.actionButton.title": "Przycisk czynności",
-  "mobile.settings.shortcuts.actionButton.detail": "Ustawienia > Przycisk czynności > Skrót > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Ustawienia > Przycisk czynności > Skrót > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Aplikacja Skróty",

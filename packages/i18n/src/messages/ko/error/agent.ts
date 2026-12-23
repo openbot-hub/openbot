@@ -91,6 +91,7 @@ export const messages = {
   "error.agent.reasoningEffortUnsupported":
     '모델 "{model}"은(는) 추론 강도 "{effort}"을(를) 지원하지 않아요. 지원하는 강도: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable": '모델 "{model}"에는 추론 강도 설정이 없어서 강도를 바꿀 수 없어요.',
+  "error.agent.providerNotConnected": "{provider}에 연결되어 있지 않아요. 서버 설정 → 제공자에서 연결하세요.",
   "error.agent.noStartingModelInSettings":
     "{provider}에 사용할 수 있는 모델이 없고, 로그인된 다른 제공자에도 없어요. 제공자에 로그인하거나 서버 설정 → 제공자에서 기본 제공자를 변경하세요.",
   "error.agent.noStartingModel":
@@ -125,6 +126,8 @@ export const messages = {
     "{provider}이(가) 실패한 단계를 여러 번 반복해서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.agent.repeatedStepStopped":
     "{provider}이(가) 같은 단계를 여러 번 반복해서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
+  "error.agent.repetitionStopped":
+    "{provider}이(가) 같은 텍스트를 계속 반복해서 써서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.agent.answerCutOff": "에이전트가 답변을 마치기 전에 멈춰서 답변이 완전하지 않습니다. 메시지를 다시 보내세요.",
   "error.agent.compactionConnectionLost":
     "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겨 작업이 멈췄어요. 인터넷 연결을 확인한 다음 메시지를 보내 계속해 주세요.",
@@ -148,7 +151,12 @@ export const messages = {
   "error.agent.profileNotStarted": "제공자가 프로필 생성을 시작하지 못했어요.",
   "error.agent.deletionBusy": "에이전트를 이미 삭제하는 중이에요.",
   "error.agent.stopBeforeDelete": "삭제하기 전에 에이전트를 중지하고 대기 중인 메시지를 취소해 주세요.",
+  "error.agent.setupGuideProtected": "OpenBot 에이전트를 숨기거나 이동할 수 있어요. 삭제할 수는 없어요.",
   "error.agent.deleteIncomplete": "에이전트 데이터를 완전히 제거하지 못했어요. 에이전트 삭제를 다시 시도해 주세요.",
+  "error.agent.deleteDataDamaged":
+    "이 에이전트가 실행되는 컴퓨터의 OpenBot 데이터가 손상되어 에이전트를 삭제하지 못했어요. 다시 시도해도 해결되지 않아요. 이 에이전트의 일부 파일은 이미 삭제되었을 수 있어요. 그 컴퓨터의 OpenBot 데이터 폴더를 복사해 보관해 주세요.",
+  "error.agent.deleteRepairLater":
+    "이 에이전트가 실행되는 컴퓨터의 OpenBot 데이터가 손상되었고, OpenBot이 지금은 복구하지 못했어요. 에이전트는 삭제되지 않았지만 일부 파일은 이미 삭제되었을 수 있어요. 그 컴퓨터에 디스크 여유 공간이 있고 사용량이 많지 않은지 확인한 뒤 나중에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deleteFolderInUse":
     "다른 에이전트의 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나거나 OpenBot을 다시 시작한 뒤에 다시 삭제해 주세요.",
   "error.agent.deleteFolderLocked":
@@ -156,7 +164,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deleteWhenFolderFree":
-    "다른 에이전트의 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요.",
+    "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",
   "error.agent.waitBeforeDuplicate": "복제하기 전에 에이전트가 끝나고 대기열이 비워질 때까지 기다려 주세요.",
   "error.agent.saveOtherAgent": "이 저장은 다른 에이전트의 것이에요.",
@@ -201,6 +209,10 @@ export const messages = {
     "워크스페이스 전용 모드에는 {tool}이(가) 필요한데 OpenBot이 찾지 못했어요. 설치하거나 에이전트 설정에서 전체 접근 권한을 선택하세요.",
   "error.agent.codexSandboxUnavailable":
     "워크스페이스 전용 모드에는 Codex 샌드박스가 필요하지만 이 컴퓨터에서는 Codex가 샌드박스를 시작할 수 없어서 에이전트의 명령이 실패해요. 에이전트 설정에서 먼저 묻기나 전체 접근을 선택하세요.",
+  "error.agent.codexSandboxFolderRefused":
+    "'워크스페이스만'에서 '{folder}' 폴더를 사용할 수 없어요. Windows에서 Codex가 이 폴더를 보호하도록 허용하지 않았어요. OpenBot이 폴더를 제외했으니 메시지를 다시 보내세요. 에이전트가 그곳의 파일을 바꾸게 하려면 에이전트 설정에서 '먼저 묻기'나 '전체 접근'을 선택하세요.",
+  "error.agent.codexSandboxFoldersFailed":
+    "'워크스페이스만'에서 이 에이전트의 폴더를 준비하지 못해 명령이 실패해요. 에이전트 설정에서 이 컴퓨터의 디스크에 없는 폴더를 제거하거나 '먼저 묻기' 또는 '전체 접근'을 선택하세요.",
   "error.agent.codexSandboxLinkRefused":
     "이 에이전트의 폴더 하나는 경로가 '워크스페이스만' 에이전트가 바꿀 수 있는 링크를 거치므로 '워크스페이스만'에서 사용할 수 없습니다. 그 링크를 제거하거나 에이전트 설정에서 '먼저 묻기' 또는 '전체 접근'를 선택하세요.",
   "error.agent.claudeSandboxUnavailable":
@@ -211,6 +223,8 @@ export const messages = {
     "워크스페이스 전용 모드에는 Claude 샌드박스가 필요하지만 이 컴퓨터에서는 Claude가 샌드박스를 시작할 수 없어서 에이전트의 명령이 실패해요. 에이전트 설정에서 전체 접근 권한이나 다른 제공자를 선택하세요.",
   "error.agent.claudeModelRestricted":
     "조직에서 {requested} 사용을 허용하지 않아서 Claude가 {effective}을(를) 사용해요.",
+  "error.agent.claudeSkillsBlocked":
+    "조직의 Claude 설정 때문에 이 컴퓨터에서는 이 에이전트가 스킬을 사용할 수 없습니다. 에이전트는 계속 채팅하고 다른 도구를 사용할 수 있습니다.",
   "error.agent.screenCaptureOff":
     "이 에이전트는 화면 캡처가 꺼져 있어요. 사용자가 에이전트 설정에서 컴퓨터 제어를 켤 수 있어요.",
   "error.agent.screenCaptureUnavailable": "이 컴퓨터에서는 화면 캡처를 사용할 수 없어요.",
@@ -246,6 +260,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "화면 캡처에 실패했어요. 다시 시도해 주세요.",
   "error.agent.screenCaptureDenied":
     "데스크톱에서 OpenBot의 스크린샷을 허용하지 않았어요. 데스크톱의 개인 정보 설정에서 OpenBot의 스크린샷을 허용한 다음 다시 시도해 주세요.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "시스템이 어떤 모니터를 캡처했는지 OpenBot이 알 수 없어요. 대신 스크린샷을 채팅에 첨부해 주세요.",
   "error.agent.terminalNoAgent": "이 에이전트의 폴더가 이 컴퓨터에 없습니다.",
   "error.agent.terminalFailed": "터미널을 시작할 수 없습니다.",
   "error.agent.retryUnavailable": "지금은 이 턴을 다시 시도할 수 없습니다.",

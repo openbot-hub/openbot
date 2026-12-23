@@ -52,6 +52,10 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modeller, bir ajan CLI'ı bağlandıktan sonra kullanılabilir.",
   "conversation.header.modelNextTurn": "Bu turdan sonra",
   "conversation.header.modelNextTurnDetail": "{running} bu turu bitirir. {next} bir sonrakiyle başlar.",
+  "conversation.header.modelAfterThreads": "Yan konulardan sonra",
+  "conversation.header.modelAfterThreadsDetail":
+    "{next}, yan konular bitince başlar. O zamana kadar yeni mesajlar bekler.",
+  "conversation.header.modelKeepRunning": "{running} kalsın",
   "conversation.sidePanel.label": "Yan panel",
   "conversation.sidePanel.open": "Yan paneli aç",
   "conversation.sidePanel.close": "Yan paneli kapat",
@@ -110,6 +114,7 @@ export const messages = {
   "conversation.threads.branch.from": "Dallandırıldığı yer: {title}",
   "conversation.threads.branch.fromDeleted": "Silinmiş bir mesaj dizisinden dallandırıldı",
   "conversation.threads.view.newPlaceholder": "{name} ile yeni mesaj dizisi",
+  "conversation.threads.view.restorePlaceholder": "Bu mesaj dizisini geri yüklemek için mesaj gönder",
   "conversation.threads.view.placeholder": "Bu mesaj dizisinde {name} adlı ajana mesaj yaz",
   "conversation.threads.view.queued": "Bu mesaj dizisinde bekleyen mesajlar",
   "conversation.threads.view.failed": "Mesaj dizisi başarısız oldu",
