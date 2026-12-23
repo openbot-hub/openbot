@@ -442,6 +442,10 @@ export const messages = {
     'Cursor model listesini göndermedi. Cursor’a yeniden giriş yapmak için "Bağlan"ı seçin. Bu mesaj kalırsa Cursor planınızın modelleri içerdiğini kontrol edin.',
   "error.provider.geminiNoModels":
     'Gemini model listesini göndermedi. Google ile yeniden giriş yapmak için "Bağlan"ı seçin. Bu mesaj kalırsa Google hesabınızın Gemini kullanabildiğini kontrol edin.',
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini'nin bu Google hesabını kullanabilmesi için Google'ın hesabı doğrulaması gerekiyor. Google Antigravity uygulamasına bu hesapla giriş yapın ve doğrulama adımlarını tamamlayın. Ardından \"Bağlan\"ı seçin.",
+  "error.provider.geminiModelsAccountRefused":
+    'Google, bu Google hesabının Gemini\'yi kullanmasına izin vermiyor. Bu hesapla yeniden giriş yapmak işe yaramaz. "Bağlan"ı seçin ve başka bir Google hesabıyla giriş yapın.',
   "error.provider.clineArchivePath": "Cline arşivinde beklenmeyen bir yol var.",
   "error.provider.clinePackageMismatch": "Cline paketi, çalışma zamanı kataloğuyla uyuşmuyor.",
   "error.provider.clineChecksum": "Cline çalışma zamanı sağlama toplamı uyuşmuyor.",

@@ -455,6 +455,10 @@ export const messages = {
     "Cursor からモデルの一覧が届きませんでした。「接続」を選んで、もう一度 Cursor にサインインしてください。このメッセージが消えない場合は、Cursor のプランでモデルを使えるか確認してください。",
   "error.provider.geminiNoModels":
     "Gemini からモデルの一覧が届きませんでした。「接続」を選んで、もう一度 Google でサインインしてください。このメッセージが消えない場合は、Google アカウントで Gemini を使えるか確認してください。",
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini がこの Google アカウントを使うには、Google でアカウントの確認が必要です。このアカウントで Google Antigravity アプリにサインインし、確認の手順を完了してください。その後、「接続」を選んでください。",
+  "error.provider.geminiModelsAccountRefused":
+    "Google は、この Google アカウントでの Gemini の利用を許可していません。このアカウントでもう一度サインインしても解決しません。「接続」を選んで、別の Google アカウントでサインインしてください。",
   "error.provider.clineArchivePath": "Cline のアーカイブに予期しないパスがあります。",
   "error.provider.clinePackageMismatch": "Cline のパッケージがランタイムカタログと一致しません。",
   "error.provider.clineChecksum": "Cline ランタイムのチェックサムが一致しません。",

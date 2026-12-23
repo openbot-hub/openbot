@@ -438,6 +438,10 @@ export const messages = {
     "Cursor nie wysłał listy modeli. Wybierz „Połącz”, aby ponownie zalogować się do Cursor. Jeśli ten komunikat nie znika, sprawdź, czy Twój plan Cursor obejmuje modele.",
   "error.provider.geminiNoModels":
     "Gemini nie wysłał listy modeli. Wybierz „Połącz”, aby ponownie zalogować się przez Google. Jeśli ten komunikat nie znika, sprawdź, czy Twoje konto Google może korzystać z Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google musi zweryfikować to konto Google, zanim Gemini będzie mógł z niego korzystać. Zaloguj się na to konto w aplikacji Google Antigravity i dokończ kroki weryfikacji. Potem wybierz „Połącz”.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google nie pozwala temu kontu Google korzystać z Gemini. Ponowne logowanie na to konto nie pomoże. Wybierz „Połącz” i zaloguj się na inne konto Google.",
   "error.provider.clineArchivePath": "Archiwum Cline ma nieoczekiwaną ścieżkę.",
   "error.provider.clinePackageMismatch": "Pakiet Cline nie pasuje do katalogu środowisk uruchomieniowych.",
   "error.provider.clineChecksum": "Niezgodna suma kontrolna środowiska uruchomieniowego Cline.",

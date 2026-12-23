@@ -432,6 +432,10 @@ export const messages = defineMessages("error.provider", {
     "Cursor did not send its list of models. Select Connect to sign in to Cursor again. If this message stays, check that your Cursor plan includes models.",
   "error.provider.geminiNoModels":
     "Gemini did not send its list of models. Select Connect to sign in with Google again. If this message stays, check that your Google account can use Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google must verify this Google account before Gemini can use it. Sign in to the Google Antigravity app with this account and finish the steps to verify it. Then select Connect.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google does not let this Google account use Gemini. Signing in again with this account does not help. Select Connect and sign in with a different Google account.",
   "error.provider.clineArchivePath": "The Cline archive has an unexpected path.",
   "error.provider.clinePackageMismatch": "The Cline package does not match the runtime catalog.",
   "error.provider.clineChecksum": "Cline runtime checksum mismatch.",

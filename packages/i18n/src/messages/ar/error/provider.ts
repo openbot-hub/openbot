@@ -415,6 +415,10 @@ export const messages = {
     "لم يرسل Cursor قائمة النماذج. اختر «اتصال» لتسجيل الدخول إلى Cursor مرة أخرى. إذا بقيت هذه الرسالة، فتحقق من أن خطة Cursor تتضمن نماذج.",
   "error.provider.geminiNoModels":
     "لم يرسل Gemini قائمة النماذج. اختر «اتصال» لتسجيل الدخول باستخدام Google مرة أخرى. إذا بقيت هذه الرسالة، فتحقق من أن حسابك في Google يمكنه استخدام Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "يجب أن تتحقق Google من حساب Google هذا قبل أن يتمكن Gemini من استخدامه. سجّل الدخول إلى تطبيق Google Antigravity بهذا الحساب وأكمل خطوات التحقق منه. ثم اختر «اتصال».",
+  "error.provider.geminiModelsAccountRefused":
+    "لا تسمح Google لحساب Google هذا باستخدام Gemini. لن يفيد تسجيل الدخول مرة أخرى بهذا الحساب. اختر «اتصال» وسجّل الدخول بحساب Google آخر.",
   "error.provider.clineArchivePath": "يحتوي أرشيف Cline على مسار غير متوقع.",
   "error.provider.clinePackageMismatch": "لا تطابق حزمة Cline كتالوج بيئات التشغيل.",
   "error.provider.clineChecksum": "عدم تطابق المجموع الاختباري لبيئة تشغيل Cline.",

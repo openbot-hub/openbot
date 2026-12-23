@@ -1590,6 +1590,15 @@ lower backup after the quick tries, or at once when Gemini needs a sign-in (`#le
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
 `scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and
 `scripts/backup-model-failover-e2e.ts` checks the move back down.
+
+"Log in with code" (`acp --login`) succeeds before the CLI asks Google if the account can use Gemini. When
+Google then refuses the account or cannot be reached, `session/new` succeeds with no models, and only the
+log of that process has the reason, as `failed to get model config: ...` (seen with 1.6.2, #29760). So
+after a second empty list at the start, `antigravityNoModels` reads that log and selects a fixed text. A
+verification request wins, then another `PERMISSION_DENIED (code 403)`. The network text needs a network
+failure in each such line. A 401, a 503, an unknown line or no line keeps `error.provider.geminiNoModels`.
+No log text or link reaches the user. `scripts/antigravity-empty-models-e2e.ts` checks each case.
+
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other

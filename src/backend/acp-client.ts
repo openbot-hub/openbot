@@ -1992,7 +1992,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       if (this.#models.length === 0 && !this.options.allowNoModels) {
-        throw new Error(noModelsAfterRetry?.() ?? sourceText("error.provider.acpNoModels"));
+        throw new Error(
+          noModelsAfterRetry?.(this.options.argv, this.#transport) ?? sourceText("error.provider.acpNoModels"),
+        );
       }
       if (yield* this.options.savedSignInCheck?.refusedAtStart() ?? Effect.succeed(false)) {
         this.#models = [];

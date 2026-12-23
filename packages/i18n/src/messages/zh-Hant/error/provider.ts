@@ -390,6 +390,10 @@ export const messages = {
     "Cursor 沒有傳送模型清單。請選擇「連線」，重新登入 Cursor。如果此訊息仍然存在，請確認你的 Cursor 方案包含模型。",
   "error.provider.geminiNoModels":
     "Gemini 沒有傳送模型清單。請選擇「連線」，重新使用 Google 登入。如果此訊息仍然存在，請確認你的 Google 帳號可以使用 Gemini。",
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini 使用該 Google 帳號前，Google 需要驗證該帳號。使用該帳號登入 Google Antigravity 應用，並完成驗證步驟。然後選擇「連線」。",
+  "error.provider.geminiModelsAccountRefused":
+    "Google 不允許該 Google 帳號使用 Gemini。使用該帳號重新登入無法解決問題。請選擇「連線」，然後使用其他 Google 帳號登入。",
   "error.provider.clineArchivePath": "Cline 壓縮檔的路徑不符合預期。",
   "error.provider.clinePackageMismatch": "Cline 軟體包與執行環境目錄不匹配。",
   "error.provider.clineChecksum": "Cline 執行環境的校驗和不匹配。",

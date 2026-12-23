@@ -461,6 +461,10 @@ export const messages = {
     "Cursor n’a pas envoyé sa liste de modèles. Choisissez « Connecter » pour vous reconnecter à Cursor. Si ce message reste, vérifiez que votre forfait Cursor inclut des modèles.",
   "error.provider.geminiNoModels":
     "Gemini n’a pas envoyé sa liste de modèles. Choisissez « Connecter » pour vous reconnecter avec Google. Si ce message reste, vérifiez que votre compte Google peut utiliser Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google doit vérifier ce compte Google avant que Gemini puisse l’utiliser. Connectez-vous à l’application Google Antigravity avec ce compte et terminez les étapes de vérification. Choisissez ensuite « Connecter ».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google ne permet pas à ce compte Google d’utiliser Gemini. Vous reconnecter avec ce compte ne résout rien. Choisissez « Connecter » et connectez-vous avec un autre compte Google.",
   "error.provider.clineArchivePath": "L’archive Cline contient un chemin inattendu.",
   "error.provider.clinePackageMismatch":
     "Le paquet Cline ne correspond pas au catalogue des environnements d’exécution.",

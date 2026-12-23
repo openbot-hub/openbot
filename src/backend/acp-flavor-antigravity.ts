@@ -7,6 +7,7 @@ import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { type AcpFlavor, shownFailureDetail } from "./acp-flavor";
+import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_INVALID_ARGUMENT,
@@ -358,6 +359,28 @@ function antigravitySessionSignInRefusal(argv: readonly string[], pid: number, s
   return null;
 }
 
+const GEMINI_MODEL_LOAD_FAILURE = /\bfailed to get model config: [^\n]+/gu;
+const GEMINI_MODEL_LOAD_REFUSED = /\bPERMISSION_DENIED \(code 403\)/u;
+const GEMINI_MODEL_LOAD_TIMED_OUT = /\bTLS handshake timeout\b|\bcontext deadline exceeded\b|: EOF\s*$/u;
+
+function geminiModelLoadUnreachable(failure: string): boolean {
+  return [NETWORK_FAILURE_TEXT, GEMINI_NETWORK_FAILURE, GEMINI_MODEL_LOAD_TIMED_OUT].some((cause) =>
+    cause.test(failure),
+  );
+}
+
+function antigravityNoModels(argv: readonly string[], process: { pid: number | null; startedAt: number }): string {
+  const logs = process.pid === null ? [] : [...antigravityRecentLogs(argv, process.startedAt, `-${process.pid}.log`)];
+  const failures = logs.flatMap((log) => log.match(GEMINI_MODEL_LOAD_FAILURE) ?? []);
+  if (failures.some((failure) => GEMINI_VERIFICATION_REQUIRED.test(failure)))
+    return sourceText("error.provider.geminiModelsVerifyAccount");
+  if (failures.some((failure) => GEMINI_MODEL_LOAD_REFUSED.test(failure)))
+    return sourceText("error.provider.geminiModelsAccountRefused");
+  if (failures.length > 0 && failures.every(geminiModelLoadUnreachable))
+    return sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" });
+  return sourceText("error.provider.geminiNoModels");
+}
+
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
@@ -608,5 +631,5 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   keepModelsOnRefreshFailure: true,
   modelHearsAudio: (modelId) => modelId.startsWith("gemini-"),
   quietAnswerMarker: true,
-  noModelsAfterRetry: () => sourceText("error.provider.geminiNoModels"),
+  noModelsAfterRetry: antigravityNoModels,
 };

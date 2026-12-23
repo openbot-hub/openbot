@@ -456,6 +456,10 @@ export const messages = {
     "Cursor non ha inviato l’elenco dei modelli. Scegli «Connetti» per accedere di nuovo a Cursor. Se questo messaggio resta, controlla che il tuo piano Cursor includa dei modelli.",
   "error.provider.geminiNoModels":
     "Gemini non ha inviato l’elenco dei modelli. Scegli «Connetti» per accedere di nuovo con Google. Se questo messaggio resta, controlla che il tuo account Google possa usare Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google deve verificare questo account Google prima che Gemini possa usarlo. Accedi all’app Google Antigravity con questo account e completa i passaggi di verifica. Poi scegli «Connetti».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google non permette a questo account Google di usare Gemini. Accedere di nuovo con questo account non serve. Scegli «Connetti» e accedi con un altro account Google.",
   "error.provider.clineArchivePath": "L’archivio di Cline contiene un percorso inatteso.",
   "error.provider.clinePackageMismatch": "Il pacchetto di Cline è diverso da quello indicato nel catalogo dei runtime.",
   "error.provider.clineChecksum": "Il checksum del runtime di Cline non corrisponde.",

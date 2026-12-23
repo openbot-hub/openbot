@@ -444,6 +444,10 @@ export const messages = {
     "Cursor heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden bij Cursor. Blijft dit bericht staan, controleer dan of je Cursor-abonnement modellen bevat.",
   "error.provider.geminiNoModels":
     "Gemini heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden met Google. Blijft dit bericht staan, controleer dan of je Google-account Gemini kan gebruiken.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Meld je met dit account aan bij de app Google Antigravity en rond de stappen voor de verificatie af. Kies daarna 'Verbinden'.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google laat dit Google-account Gemini niet gebruiken. Opnieuw aanmelden met dit account helpt niet. Kies 'Verbinden' en meld je aan met een ander Google-account.",
   "error.provider.clineArchivePath": "Het Cline-archief heeft een onverwacht pad.",
   "error.provider.clinePackageMismatch": "Het Cline-pakket komt niet overeen met de runtimecatalogus.",
   "error.provider.clineChecksum": "Checksum van de Cline-runtime komt niet overeen.",

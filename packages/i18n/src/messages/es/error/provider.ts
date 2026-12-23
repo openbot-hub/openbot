@@ -450,6 +450,10 @@ export const messages = {
     "Cursor no envió su lista de modelos. Elige «Conectar» para volver a iniciar sesión en Cursor. Si este mensaje sigue apareciendo, comprueba que tu plan de Cursor incluye modelos.",
   "error.provider.geminiNoModels":
     "Gemini no envió su lista de modelos. Elige «Conectar» para volver a iniciar sesión con Google. Si este mensaje sigue apareciendo, comprueba que tu cuenta de Google puede usar Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google debe verificar esta cuenta de Google antes de que Gemini pueda usarla. Inicia sesión en la aplicación Google Antigravity con esta cuenta y completa los pasos para verificarla. Después, elige «Conectar».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google no permite que esta cuenta de Google use Gemini. Volver a iniciar sesión con esta cuenta no sirve. Elige «Conectar» e inicia sesión con otra cuenta de Google.",
   "error.provider.clineArchivePath": "El archivo de Cline tiene una ruta inesperada.",
   "error.provider.clinePackageMismatch": "El paquete de Cline no coincide con el catálogo de entornos de ejecución.",
   "error.provider.clineChecksum": "La suma de comprobación del entorno de ejecución de Cline no coincide.",

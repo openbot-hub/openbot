@@ -437,6 +437,10 @@ export const messages = {
     "Cursor не прислал список моделей. Выберите «Подключить», чтобы снова войти в Cursor. Если это сообщение не исчезает, проверьте, что ваш тариф Cursor включает модели.",
   "error.provider.geminiNoModels":
     "Gemini не прислал список моделей. Выберите «Подключить», чтобы снова войти через Google. Если это сообщение не исчезает, проверьте, что ваш аккаунт Google может использовать Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google нужно подтвердить этот аккаунт Google, прежде чем Gemini сможет его использовать. Войдите в приложение Google Antigravity с этим аккаунтом и завершите шаги подтверждения. Затем выберите «Подключить».",
+  "error.provider.geminiModelsAccountRefused":
+    "Google не разрешает этому аккаунту Google использовать Gemini. Повторный вход с этим аккаунтом не поможет. Выберите «Подключить» и войдите с другим аккаунтом Google.",
   "error.provider.clineArchivePath": "Архив Cline содержит неожиданный путь.",
   "error.provider.clinePackageMismatch": "Пакет Cline не совпадает с записью в каталоге сред выполнения.",
   "error.provider.clineChecksum": "Контрольная сумма среды выполнения Cline не совпала.",

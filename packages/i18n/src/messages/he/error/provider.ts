@@ -418,6 +418,10 @@ export const messages = {
     'Cursor לא שלח את רשימת המודלים שלו. בחרו "חיבור" כדי להתחבר שוב ל-Cursor. אם ההודעה הזו נשארת, בדקו שהתוכנית שלכם ב-Cursor כוללת מודלים.',
   "error.provider.geminiNoModels":
     'Gemini לא שלח את רשימת המודלים שלו. בחרו "חיבור" כדי להתחבר שוב עם Google. אם ההודעה הזו נשארת, בדקו שחשבון Google שלכם יכול להשתמש ב-Gemini.',
+  "error.provider.geminiModelsVerifyAccount":
+    'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. התחברו לאפליקציה Google Antigravity עם החשבון הזה והשלימו את שלבי האימות. לאחר מכן בחרו "חיבור".',
+  "error.provider.geminiModelsAccountRefused":
+    'חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. התחברות חוזרת עם החשבון הזה לא תעזור. בחרו "חיבור" והתחברו עם חשבון Google אחר.',
   "error.provider.clineArchivePath": "בארכיון של Cline יש נתיב לא צפוי.",
   "error.provider.clinePackageMismatch": "החבילה של Cline אינה תואמת לקטלוג סביבות ההרצה.",
   "error.provider.clineChecksum": "סכום הביקורת של סביבת ההרצה של Cline אינו תואם.",

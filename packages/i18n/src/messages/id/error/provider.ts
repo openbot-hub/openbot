@@ -444,6 +444,10 @@ export const messages = {
     "Cursor tidak mengirim daftar modelnya. Pilih Hubungkan untuk masuk lagi ke Cursor. Jika pesan ini tetap muncul, pastikan paket Cursor Anda mencakup model.",
   "error.provider.geminiNoModels":
     "Gemini tidak mengirim daftar modelnya. Pilih Hubungkan untuk masuk lagi dengan Google. Jika pesan ini tetap muncul, pastikan akun Google Anda dapat menggunakan Gemini.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google harus memverifikasi akun Google ini sebelum Gemini dapat menggunakannya. Masuk ke aplikasi Google Antigravity dengan akun ini dan selesaikan langkah verifikasinya. Lalu pilih Hubungkan.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google tidak mengizinkan akun Google ini menggunakan Gemini. Masuk lagi dengan akun ini tidak membantu. Pilih Hubungkan dan masuk dengan akun Google lain.",
   "error.provider.clineArchivePath": "Arsip Cline memiliki jalur yang tidak sesuai.",
   "error.provider.clinePackageMismatch": "Paket Cline tidak sesuai dengan katalog runtime.",
   "error.provider.clineChecksum": "Checksum runtime Cline tidak cocok.",

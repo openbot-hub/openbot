@@ -394,6 +394,10 @@ export const messages = {
     "Cursor ไม่ได้ส่งรายการโมเดลมา เลือก “เชื่อมต่อ” เพื่อลงชื่อเข้าใช้ Cursor อีกครั้ง หากข้อความนี้ยังอยู่ ให้ตรวจสอบว่าแพ็กเกจ Cursor ของคุณมีโมเดล",
   "error.provider.geminiNoModels":
     "Gemini ไม่ได้ส่งรายการโมเดลมา เลือก “เชื่อมต่อ” เพื่อลงชื่อเข้าใช้ด้วย Google อีกครั้ง หากข้อความนี้ยังอยู่ ให้ตรวจสอบว่าบัญชี Google ของคุณใช้ Gemini ได้",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google ต้องยืนยันบัญชี Google นี้ก่อนที่ Gemini จะใช้งานได้ ลงชื่อเข้าใช้แอป Google Antigravity ด้วยบัญชีนี้และทำตามขั้นตอนการยืนยันให้เสร็จ แล้วเลือก “เชื่อมต่อ”",
+  "error.provider.geminiModelsAccountRefused":
+    "Google ไม่อนุญาตให้บัญชี Google นี้ใช้ Gemini การลงชื่อเข้าใช้ด้วยบัญชีนี้อีกครั้งไม่ช่วยแก้ปัญหา เลือก “เชื่อมต่อ” แล้วลงชื่อเข้าใช้ด้วยบัญชี Google อื่น",
   "error.provider.clineArchivePath": "ไฟล์บีบอัดของ Cline มีพาธที่ไม่คาดคิด",
   "error.provider.clinePackageMismatch": "แพ็กเกจ Cline ไม่ตรงกับแค็ตตาล็อกรันไทม์",
   "error.provider.clineChecksum": "checksum ของรันไทม์ Cline ไม่ตรงกัน",

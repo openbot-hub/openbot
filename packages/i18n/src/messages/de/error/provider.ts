@@ -458,6 +458,10 @@ export const messages = {
     "Cursor hat seine Modellliste nicht gesendet. Wähle „Verbinden“, um dich erneut bei Cursor anzumelden. Wenn diese Meldung bleibt, prüfe, ob dein Cursor-Tarif Modelle enthält.",
   "error.provider.geminiNoModels":
     "Gemini hat seine Modellliste nicht gesendet. Wähle „Verbinden“, um dich erneut mit Google anzumelden. Wenn diese Meldung bleibt, prüfe, ob dein Google-Konto Gemini nutzen kann.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Google muss dieses Google-Konto bestätigen, bevor Gemini es nutzen kann. Melde dich mit diesem Konto in der App Google Antigravity an und schließe die Schritte zur Bestätigung ab. Wähle dann „Verbinden“.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google lässt dieses Google-Konto Gemini nicht nutzen. Eine erneute Anmeldung mit diesem Konto hilft nicht. Wähle „Verbinden“ und melde dich mit einem anderen Google-Konto an.",
   "error.provider.clineArchivePath": "Das Cline-Archiv hat einen unerwarteten Pfad.",
   "error.provider.clinePackageMismatch": "Das Cline-Paket stimmt nicht mit dem Laufzeitkatalog überein.",
   "error.provider.clineChecksum": "Die Prüfsumme der Cline-Laufzeit stimmt nicht überein.",

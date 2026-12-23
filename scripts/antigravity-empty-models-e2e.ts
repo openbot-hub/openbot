@@ -12,6 +12,41 @@ import { installFakeAgent, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-empty-models-e2e");
 
+const LOAD_CODE_ASSIST = "failed to get load code assist response: ";
+const POST = `${LOAD_CODE_ASSIST}Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": `;
+const VERIFY = `${LOAD_CODE_ASSIST}PERMISSION_DENIED (code 403): Verify your account to continue.`;
+const REFUSED = `${LOAD_CODE_ASSIST}PERMISSION_DENIED (code 403): The caller does not have permission`;
+const PROXY_REFUSED = `${POST}proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused`;
+const SIGN_IN_REFUSED = `${LOAD_CODE_ASSIST}UNAUTHENTICATED (code 401): Request had invalid authentication credentials.`;
+const NO_MODELS = sourceText("error.provider.geminiNoModels");
+const VERIFY_ACCOUNT = sourceText("error.provider.geminiModelsVerifyAccount");
+const ACCOUNT_REFUSED = sourceText("error.provider.geminiModelsAccountRefused");
+const UNREACHABLE = sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" });
+
+const REASONS = [
+  { name: "verify", failures: [VERIFY], text: VERIFY_ACCOUNT },
+  { name: "refused", failures: [REFUSED], text: ACCOUNT_REFUSED },
+  {
+    name: "terms-of-service",
+    failures: [
+      `${LOAD_CODE_ASSIST}PERMISSION_DENIED (code 403): This service has been disabled in this account for violation of Terms of Service.`,
+    ],
+    text: ACCOUNT_REFUSED,
+  },
+  { name: "refusal-after-network", failures: [PROXY_REFUSED, REFUSED], text: ACCOUNT_REFUSED },
+  { name: "proxy-refused", failures: [PROXY_REFUSED, PROXY_REFUSED], text: UNREACHABLE },
+  { name: "tls-timeout", failures: [`${POST}net/http: TLS handshake timeout`], text: UNREACHABLE },
+  { name: "closed-connection", failures: [`${POST}EOF`], text: UNREACHABLE },
+  { name: "sign-in-refused", failures: [SIGN_IN_REFUSED], text: NO_MODELS },
+  { name: "sign-in-refused-and-network", failures: [SIGN_IN_REFUSED, PROXY_REFUSED], text: NO_MODELS },
+  {
+    name: "service-busy",
+    failures: [`${LOAD_CODE_ASSIST}UNAVAILABLE (code 503): The service is currently unavailable.`],
+    text: NO_MODELS,
+  },
+  { name: "other-process", failures: [VERIFY], logPid: "1", text: NO_MODELS },
+] as const;
+
 interface StartResult {
   sessions: number;
   models: string[];
@@ -22,6 +57,7 @@ interface Report {
   passed: boolean;
   emptyOnce?: StartResult;
   alwaysEmpty?: StartResult;
+  reasons?: Record<string, StartResult>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-empty-models-e2e-"));
@@ -29,12 +65,17 @@ process.env.GEMINI_HOME = join(root, "gemini");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 
-async function startAntigravity(name: string, emptySessions: number): Promise<StartResult> {
+async function startAntigravity(
+  name: string,
+  emptySessions: number,
+  env: Readonly<Record<string, string>> = {},
+): Promise<StartResult> {
   const executable = join(root, name, "bin", "antigravity");
   const sessionLog = join(root, name, "sessions.log");
   await installFakeAgent(executable, "antigravity-empty-models", {
     FAKE_ANTIGRAVITY_EMPTY_SESSIONS: String(emptySessions),
     FAKE_ANTIGRAVITY_SESSION_LOG: sessionLog,
+    ...env,
   });
   const client = requireProviderDriver("antigravity").createClient(
     { executable, version: "1.5.18", source: "managed" },
@@ -69,6 +110,22 @@ try {
     !report.alwaysEmpty.error?.includes(sourceText("error.provider.acpNoModels")),
     "The error has no protocol words.",
   );
+
+  report.reasons = Object.fromEntries(
+    await Promise.all(
+      REASONS.map(async (reason) => {
+        const failureFile = join(root, `${reason.name}.failures`);
+        await writeFile(failureFile, reason.failures.join("\n"));
+        const result = await startAntigravity(reason.name, Number.MAX_SAFE_INTEGER, {
+          FAKE_ANTIGRAVITY_FAILURE_FILE: failureFile,
+          ...("logPid" in reason ? { FAKE_ANTIGRAVITY_LOG_PID: reason.logPid } : {}),
+        });
+        return [reason.name, result] as const;
+      }),
+    ),
+  );
+  for (const { name, text } of REASONS)
+    assert.equal(report.reasons[name]?.error, text, `The text matches the reason in the Gemini log: ${name}`);
 
   report.passed = true;
 } finally {

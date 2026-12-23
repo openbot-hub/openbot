@@ -440,6 +440,10 @@ export const messages = {
     "Cursor가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Cursor에 다시 로그인하세요. 이 메시지가 계속 표시되면 Cursor 요금제에 모델이 포함되어 있는지 확인하세요.",
   "error.provider.geminiNoModels":
     "Gemini가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Google로 다시 로그인하세요. 이 메시지가 계속 표시되면 Google 계정에서 Gemini를 사용할 수 있는지 확인하세요.",
+  "error.provider.geminiModelsVerifyAccount":
+    "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 이 계정으로 Google Antigravity 앱에 로그인하고 확인 단계를 완료하세요. 그런 다음 '연결'을 선택하세요.",
+  "error.provider.geminiModelsAccountRefused":
+    "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 이 계정으로 다시 로그인해도 해결되지 않아요. '연결'을 선택하고 다른 Google 계정으로 로그인하세요.",
   "error.provider.clineArchivePath": "Cline 아카이브에 예상하지 못한 경로가 있어요.",
   "error.provider.clinePackageMismatch": "Cline 패키지가 런타임 카탈로그와 일치하지 않아요.",
   "error.provider.clineChecksum": "Cline 런타임 체크섬이 일치하지 않아요.",

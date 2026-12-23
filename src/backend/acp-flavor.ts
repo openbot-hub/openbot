@@ -148,7 +148,7 @@ export interface AcpFlavor {
   keepModelsOnRefreshFailure?: true;
   unloadableOnBareRestoreError?: true;
   partialModelsAtStart?: true;
-  noModelsAfterRetry?(): string;
+  noModelsAfterRetry?(argv: readonly string[], process: { pid: number | null; startedAt: number }): string;
   processWideModel?: true;
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
