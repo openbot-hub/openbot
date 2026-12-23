@@ -43,6 +43,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL аватара аккаунта недопустим.",
   "error.team.serverNameLength": "Имя сервера должно содержать от {min} до {max} символов.",
   "error.team.serverNameHostname": "Из имени сервера должно получаться допустимое публичное имя хоста.",
+  "error.team.serverNameControlCharacters": "Удалите из имени сервера переносы строк и управляющие символы.",
   "error.team.usernameInvalid":
     "Имя пользователя: от 3 до 32 символов, допускаются буквы, цифры, точки, дефисы и подчёркивания.",
   "error.team.passwordLength": "Длина пароля: от 12 до 256 символов.",
@@ -161,6 +162,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Это подключение не поддерживает серверы на этом компьютере.",
   "error.team.routineResultsUnsupported": "Это подключение не поддерживает места отправки рутин.",
   "error.team.agentMemoryLimitUnsupported": "Это подключение не поддерживает лимит памяти агентов.",
+  "error.team.retentionUnsupported": "Это подключение не поддерживает настройки хранения данных.",
   "error.team.agentMemoryArchiveUnsupported": "Этот сервер не может архивировать записи памяти. Обновите сервер.",
   "error.team.agentFoldersUnsupported": "Это подключение не поддерживает папки агентов.",
   "error.team.channelFoldersUnsupported": "Это подключение не поддерживает папки каналов.",

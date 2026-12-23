@@ -312,10 +312,15 @@ export const messages = {
   "connector.telegram.connectTitle": "קישור צ'אט של Telegram",
   "connector.telegram.connectDescription":
     "אפשר להוסיף את הבוט של OpenBot לקבוצה או לפתוח איתו צ'אט ישיר. בוט אחד משרת את כל הצ'אטים שלך.",
-  "connector.telegram.connectStepBrowser": "Telegram נפתח בדפדפן",
+  "connector.telegram.connectStepBrowser": "הדפדפן פותח את הקישור ל-Telegram",
   "connector.telegram.connectStepPick": "יש לבחור את הקבוצה, או ללחוץ על התחלה (Start) בצ'אט הישיר",
   "connector.telegram.connectStepReturn": "החלון הזה ממשיך כשהצ'אט מקושר",
   "connector.telegram.connectWaiting": "ממתין ל-Telegram. יש לבחור את הצ'אט ב-Telegram.",
+  "connector.telegram.qrLabel": "קוד QR של הקישור ל-Telegram",
+  "connector.telegram.linkScan": "Telegram לא נפתח? יש לסרוק את הקוד הזה באפליקציית Telegram בטלפון.",
+  "connector.telegram.copyLink": "העתקת הקישור",
+  "connector.telegram.openAgain": "פתיחה מחדש",
+  "connector.telegram.linkExpired": "תוקף הקישור פג. יש לבחור כפתור למטה כדי לקבל קישור חדש.",
   "connector.telegram.agentStepTitle": "הוספת מתזמר Telegram",
   "connector.telegram.agentStepDescription":
     "הסוכן החדש הזה עונה על ההודעות ל-OpenBot ב-{chat} ובכל צ'אט שיקושר בהמשך.",
@@ -439,6 +444,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp דחה את הקישור. יש להמתין כמה דקות ולנסות שוב.",
   "connector.whatsapp.failedBusy": "קישור אחר מתבצע. יש להמתין לסיומו ולנסות שוב.",
   "connector.whatsapp.failedUnavailable": "OpenBot לא מצליח להגיע ל-WhatsApp. יש לבדוק את החיבור לאינטרנט.",
+  "connector.whatsapp.failedDeclined": "WhatsApp לא קיבל את החיבור מ-OpenBot. יש להמתין כמה דקות ולנסות שוב.",
   "connector.whatsapp.tryAgain": "ניסיון חוזר",
   "connector.whatsapp.agentStepTitle": "הוספת מתזמר WhatsApp",
   "connector.whatsapp.agentStepDescription":

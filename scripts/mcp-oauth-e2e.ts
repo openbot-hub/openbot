@@ -1144,6 +1144,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
         handleMcpServerTool(mcpServersFromGateway(gateway), {
           tool: "test_mcp_server",
           agentId: "chief",
+          threadId: "chief",
           inAgentTask: false,
           arguments: { name: config.name },
           approve: () => Effect.succeed(false),

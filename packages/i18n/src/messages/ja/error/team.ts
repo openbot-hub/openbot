@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "アカウントのアバター URL が無効です。",
   "error.team.serverNameLength": "サーバー名は {min}〜{max} 文字にしてください。",
   "error.team.serverNameHostname": "サーバー名から有効な公開ホスト名を作成できる必要があります。",
+  "error.team.serverNameControlCharacters": "サーバー名から改行と制御文字を削除してください。",
   "error.team.usernameInvalid": "ユーザー名は 3〜32 文字の英字、数字、ドット、ハイフン、アンダースコアにしてください。",
   "error.team.passwordLength": "パスワードは 12〜256 文字にしてください。",
   "error.team.bindFailed": "チーム API をバインドできませんでした。",
@@ -156,6 +157,7 @@ export const messages = {
   "error.team.localServersUnsupported": "この接続はこのコンピュータ上のサーバーに対応していません。",
   "error.team.routineResultsUnsupported": "この接続はルーティンの送信先に対応していません。",
   "error.team.agentMemoryLimitUnsupported": "この接続はエージェントのメモリー上限に対応していません。",
+  "error.team.retentionUnsupported": "この接続はデータの保持の設定に対応していません。",
   "error.team.agentMemoryArchiveUnsupported":
     "このサーバーはメモリーをアーカイブできません。サーバーを更新してください。",
   "error.team.agentFoldersUnsupported": "この接続はエージェントのフォルダーに対応していません。",

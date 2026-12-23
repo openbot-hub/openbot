@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "URL awatara konta jest nieprawidłowy.",
   "error.team.serverNameLength": "Nazwa serwera musi mieć od {min} do {max} znaków.",
   "error.team.serverNameHostname": "Nazwa serwera musi tworzyć prawidłową publiczną nazwę hosta.",
+  "error.team.serverNameControlCharacters": "Usuń z nazwy serwera podziały wierszy i znaki sterujące.",
   "error.team.usernameInvalid":
     "Nazwa użytkownika musi mieć od 3 do 32 znaków: liter, cyfr, kropek, myślników lub podkreśleń.",
   "error.team.passwordLength": "Hasło musi mieć od 12 do 256 znaków.",
@@ -157,6 +158,7 @@ export const messages = {
   "error.team.localServersUnsupported": "To połączenie nie obsługuje serwerów na tym komputerze.",
   "error.team.routineResultsUnsupported": "To połączenie nie obsługuje miejsc docelowych rutyn.",
   "error.team.agentMemoryLimitUnsupported": "To połączenie nie obsługuje limitu wspomnień agentów.",
+  "error.team.retentionUnsupported": "To połączenie nie obsługuje ustawień przechowywania danych.",
   "error.team.agentMemoryArchiveUnsupported": "Ten serwer nie może archiwizować wspomnień. Zaktualizuj serwer.",
   "error.team.agentFoldersUnsupported": "To połączenie nie obsługuje folderów agentów.",
   "error.team.channelFoldersUnsupported": "To połączenie nie obsługuje folderów kanałów.",

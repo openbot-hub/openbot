@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "عنوان URL لصورة الحساب غير صالح.",
   "error.team.serverNameLength": "يجب أن يحتوي اسم الخادم على {min} إلى {max} حرفًا.",
   "error.team.serverNameHostname": "يجب أن ينتج اسم الخادم اسم مضيف عامًا صالحًا.",
+  "error.team.serverNameControlCharacters": "أزل فواصل الأسطر وأحرف التحكم من اسم الخادم.",
   "error.team.usernameInvalid":
     "يجب أن يحتوي اسم المستخدم على 3 إلى 32 من الأحرف أو الأرقام أو النقاط أو الشرطات أو الشرطات السفلية.",
   "error.team.passwordLength": "يجب أن تحتوي كلمة المرور على 12 إلى 256 حرفًا.",
@@ -152,6 +153,7 @@ export const messages = {
   "error.team.localServersUnsupported": "الخوادم على هذا الحاسوب غير مدعومة في هذا الاتصال.",
   "error.team.routineResultsUnsupported": "وجهات المهام الدورية غير مدعومة في هذا الاتصال.",
   "error.team.agentMemoryLimitUnsupported": "حد ذاكرة الوكيل غير مدعوم في هذا الاتصال.",
+  "error.team.retentionUnsupported": "إعدادات الاحتفاظ بالبيانات غير مدعومة في هذا الاتصال.",
   "error.team.agentMemoryArchiveUnsupported": "لا يمكن لهذا الخادم أرشفة الذكريات. حدّث الخادم.",
   "error.team.agentFoldersUnsupported": "مجلدات الوكيل غير مدعومة في هذا الاتصال.",
   "error.team.channelFoldersUnsupported": "مجلدات القناة غير مدعومة في هذا الاتصال.",

@@ -273,11 +273,17 @@ function isOpenCodeSafetyRefusal(error: unknown): boolean {
 function isReasoningEffortRefusal(error: unknown): boolean {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
   return (
-    /\breasoning[_ .]?effort\b/iu.test(error.message) &&
+    /\b(?:reasoning|thinking)[_ .]?effort\b/iu.test(error.message) &&
     /\b(?:does not support|doesn't support|not supported|unsupported|unrecognized|unknown|unexpected|invalid|not allowed|not permitted|must be|should be|expected)\b/iu.test(
       error.message,
     )
   );
+}
+
+const TOOL_LOOP_REFUSED = /\brecursive JSON schemas are not (?:currently )?supported\b/iu;
+
+function isToolLoopRefusal(error: unknown): boolean {
+  return error instanceof RequestError && error.code === -32603 && TOOL_LOOP_REFUSED.test(error.message);
 }
 
 const OPENCODE_REQUEST_FAILURES = [
@@ -341,6 +347,10 @@ function openCodeRequestFailure(
   }
   if (!(error instanceof RequestError) || error.code !== -32603) return detail;
   const reason = error.message.replace(/^Internal error:\s*/u, "");
+  if (isToolLoopRefusal(error)) {
+    logger.warn("An OpenCode model refused the input format of a tool.", { reason: redact(reason) });
+    return sourceText("error.provider.opencodeToolFormatRefused");
+  }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
     return sourceText("error.provider.opencodeFreeLimit");
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
@@ -431,10 +441,22 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   SseError: "provider_internal_error",
 };
 
+const OPENCODE_PLAN_LIMITS: ReadonlySet<string> = new Set(["provider.go-limit", "provider.budget-limit"]);
+
+function isOpenCodePlanLimit(error: unknown): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    typeof error.data.errorName === "string" &&
+    OPENCODE_PLAN_LIMITS.has(error.data.errorName)
+  );
+}
+
 function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null): CauseCode | null {
   if (!(error instanceof RequestError)) return null;
   if (isKeylessEndpointRefusal(error, endpoint)) return "authentication";
   if (isOpenCodeSafetyRefusal(error)) return "content_blocked";
+  if (isToolLoopRefusal(error)) return "invalid_request";
   if (NVIDIA_MODEL_NOT_SERVED.test(error.message)) return "model_not_found";
   if (NVIDIA_MODEL_DEGRADED.test(error.message)) return "provider_unavailable";
   if (!isRecord(error.data)) return null;
@@ -499,6 +521,9 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal);
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
+  planLimit: isOpenCodePlanLimit,
+  continuesAfterWork: (error) =>
+    error instanceof RequestError && isRecord(error.data) && error.data.errorName === "output-limit",
   serverLost: isOpenCodeServerLost,
   startUnreachable: (error) =>
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
@@ -549,6 +574,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   openToolStallMs: 30 * 60_000,
   runsCommand: runsOpenCodeCommand,
   relayStdioMcpServers: true,
+  toolLoopRefusal: { refused: isToolLoopRefusal, sentBefore: "2.0.0" },
   computerUseSessionProcesses: true,
   childSessionUpdates: true,
   promptMediaBase64Bytes: OPENCODE_PROMPT_MEDIA_BASE64_BYTES,

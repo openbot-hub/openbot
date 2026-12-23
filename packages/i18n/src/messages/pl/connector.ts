@@ -348,10 +348,15 @@ export const messages = {
   "connector.telegram.connectTitle": "Połącz czat Telegram",
   "connector.telegram.connectDescription":
     "Dodaj bota OpenBot do grupy lub otwórz z nim czat prywatny. Jeden bot obsługuje wszystkie twoje czaty.",
-  "connector.telegram.connectStepBrowser": "Telegram otworzy się w przeglądarce",
+  "connector.telegram.connectStepBrowser": "Przeglądarka otworzy link do Telegrama",
   "connector.telegram.connectStepPick": "Wybierz grupę lub naciśnij Start w czacie prywatnym",
   "connector.telegram.connectStepReturn": "To okno przejdzie dalej, gdy czat zostanie połączony",
   "connector.telegram.connectWaiting": "Czekanie na Telegram. Wybierz czat w Telegramie.",
+  "connector.telegram.qrLabel": "Kod QR linku do Telegrama",
+  "connector.telegram.linkScan": "Telegram się nie otworzył? Zeskanuj ten kod aplikacją Telegram w telefonie.",
+  "connector.telegram.copyLink": "Kopiuj link",
+  "connector.telegram.openAgain": "Otwórz ponownie",
+  "connector.telegram.linkExpired": "Link wygasł. Wybierz przycisk poniżej, aby dostać nowy link.",
   "connector.telegram.agentStepTitle": "Dodaj Telegram Orchestrator",
   "connector.telegram.agentStepDescription":
     "Ten nowy agent odpowiada na wiadomości do OpenBot w czacie {chat} i w każdym czacie, który połączysz później.",
@@ -487,6 +492,8 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp odrzucił połączenie. Odczekaj kilka minut i spróbuj ponownie.",
   "connector.whatsapp.failedBusy": "Trwa inne łączenie. Poczekaj, aż się skończy, i spróbuj ponownie.",
   "connector.whatsapp.failedUnavailable": "OpenBot nie może połączyć się z WhatsApp. Sprawdź połączenie z internetem.",
+  "connector.whatsapp.failedDeclined":
+    "WhatsApp nie przyjął połączenia z OpenBot. Odczekaj kilka minut i spróbuj ponownie.",
   "connector.whatsapp.tryAgain": "Ponów",
   "connector.whatsapp.agentStepTitle": "Dodaj WhatsApp Orchestrator",
   "connector.whatsapp.agentStepDescription":
