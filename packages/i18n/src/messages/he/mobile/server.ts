@@ -1816,6 +1816,11 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "סוכנים בשרת הזה לא יוכלו עוד להשתמש במודלים שלה.",
   "mobile.server.customProviders.removeFailed": "OpenBot לא הצליח להסיר את נקודת הקצה הזו.",
   "mobile.server.customProviders.removeFailedTitle": "לא ניתן להסיר את נקודת הקצה",
+  "mobile.server.customProviders.unreadableUnnamed": "נקודת קצה ללא שם",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
   "mobile.server.mcp.unsupported": "יש לעדכן את OpenBot בשרת הזה כדי לנהל כאן את שרתי ה-MCP שלו.",
   "mobile.server.mcp.accessUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לבחור מי מקבל את שרתי ה-MCP שלו.",
   "mobile.server.mcp.loading": "טוען שרתי MCP…",

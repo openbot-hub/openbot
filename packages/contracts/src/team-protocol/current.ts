@@ -147,6 +147,7 @@ import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "./custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "./custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "./custom-provider-harness-v1";
 import { CUSTOM_PROVIDER_MODEL_SETTINGS_CAPABILITY } from "./custom-provider-model-settings-v1";
+import { CUSTOM_PROVIDER_UNREADABLE_CAPABILITY } from "./custom-provider-unreadable-v1";
 import { CUSTOM_WIDGETS_CAPABILITY } from "./custom-widgets-v1";
 import { DASHBOARD_PAGES_CAPABILITY } from "./dashboard-pages-v1";
 import {
@@ -1218,6 +1219,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [WORKSPACE_PATH_FIND_CAPABILITY, V10],
   [VAULT_V5_CAPABILITY, V10],
   [AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY, V10],
+  [CUSTOM_PROVIDER_UNREADABLE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

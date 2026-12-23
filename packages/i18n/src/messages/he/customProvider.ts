@@ -267,4 +267,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "להסיר את {name}?",
   "customProvider.list.confirmDescription":
     "מפתח ה-API שלו יימחק, המודלים שלו ייעלמו מהבורר, וכל סוכן שמשתמש באחד מהם יחזור למודל ברירת מחדל.",
+  "customProvider.unreadable.unnamed": "נקודת קצה ללא שם",
+  "customProvider.unreadable.description":
+    "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
+  "customProvider.unreadable.confirmDescription":
+    "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
 } as const satisfies PartialTranslation<typeof source>;

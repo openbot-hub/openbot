@@ -147,6 +147,15 @@ export interface CustomProviderSummary {
   harness?: CustomProviderHarness;
 }
 
+export interface UnreadableCustomProvider {
+  key: string;
+  name: string | null;
+}
+
+export interface RemoveUnreadableCustomProviderInput {
+  key: string;
+}
+
 export const CUSTOM_PROVIDER_RESTARTS = ["restarted", "skipped-busy", "not-running"] as const;
 export type CustomProviderRestart = (typeof CUSTOM_PROVIDER_RESTARTS)[number];
 
@@ -183,6 +192,14 @@ export function isCustomProviderSummary(value: unknown): value is CustomProvider
     Array.isArray(value.models) &&
     value.models.length <= CUSTOM_PROVIDER_LIMITS.models &&
     value.models.every(isCustomProviderModel)
+  );
+}
+
+export function isUnreadableCustomProvider(value: unknown): value is UnreadableCustomProvider {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.key, INPUT_LIMITS.identifier) &&
+    (value.name === null || isBoundedString(value.name, INPUT_LIMITS.agentName))
   );
 }
 

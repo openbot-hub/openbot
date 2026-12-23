@@ -1916,6 +1916,11 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "Agen di server ini tidak lagi dapat menggunakan modelnya.",
   "mobile.server.customProviders.removeFailed": "OpenBot gagal menghapus endpoint ini.",
   "mobile.server.customProviders.removeFailedTitle": "Gagal menghapus endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint tanpa nama",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
   "mobile.server.mcp.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola server MCP dari sini.",
   "mobile.server.mcp.accessUnsupported":
     "Perbarui OpenBot di server ini untuk memilih siapa yang mendapat akses ke server MCP.",

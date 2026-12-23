@@ -31,6 +31,7 @@ import {
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   providerEnvironmentProblem,
+  type UnreadableCustomProvider,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -194,6 +195,8 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   usagePace?: AccountUsagePaceChoice | undefined;
   menuMount?: HTMLElement | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
+  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
+  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
   onAddCustomProvider?: (() => void) | undefined;
   onEditCustomProvider?: ((provider: CustomProviderSummary) => void) | undefined;
   customProviderHarnesses?: boolean | undefined;
@@ -2824,6 +2827,21 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       name: agentProviderName(endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS),
     });
   const [confirming, setConfirming] = createSignal<CustomProviderSummary | null>(null);
+  const unreadable = () => props.unreadableCustomProviders ?? [];
+  const unreadableName = (endpoint: UnreadableCustomProvider) =>
+    endpoint.name ?? t("customProvider.unreadable.unnamed");
+  const [confirmingUnreadable, setConfirmingUnreadable] = createSignal<UnreadableCustomProvider | null>(null);
+  const [removingUnreadable, setRemovingUnreadable] = createSignal<string | null>(null);
+  async function removeUnreadable(endpoint: UnreadableCustomProvider) {
+    setRemovingUnreadable(endpoint.key);
+    try {
+      await props.onRemoveUnreadableCustomProvider?.(endpoint.key);
+    } catch (error) {
+      toast.error(errorMessage(error, t("customProvider.removeFailed", { name: unreadableName(endpoint) })));
+    } finally {
+      setRemovingUnreadable(null);
+    }
+  }
   return (
     <>
       <DetailHeader
@@ -2899,7 +2917,7 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       >
         <ItemGroup class="settings-modal-card" aria-label={t("customProvider.list.label")}>
           <Show
-            when={endpoints().length > 0}
+            when={endpoints().length > 0 || unreadable().length > 0}
             fallback={
               <Item class="server-settings-empty-row">
                 <ItemContent>
@@ -2958,9 +2976,50 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                 </Item>
               )}
             </For>
+            <For each={unreadable()} keyed={(endpoint) => endpoint.key}>
+              {(endpoint) => (
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{unreadableName(endpoint())}</ItemTitle>
+                    <ItemDescription>{t("customProvider.unreadable.description")}</ItemDescription>
+                  </ItemContent>
+                  <Show when={props.onRemoveUnreadableCustomProvider}>
+                    <ItemActions>
+                      <Button
+                        type="button"
+                        variant="destructive-ghost"
+                        size="sm"
+                        aria-label={t("customProvider.list.deleteLabel", { name: unreadableName(endpoint()) })}
+                        loading={removingUnreadable() === endpoint().key}
+                        disabled={props.disabled || removingUnreadable() !== null}
+                        onClick={() => setConfirmingUnreadable(endpoint())}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        {t("common.remove")}
+                      </Button>
+                    </ItemActions>
+                  </Show>
+                </Item>
+              )}
+            </For>
           </Show>
         </ItemGroup>
       </SettingsSection>
+      <ConfirmDialog
+        open={confirmingUnreadable() !== null}
+        tone="destructive"
+        title={t("customProvider.list.confirmTitle", {
+          name: confirmingUnreadable()?.name ?? t("customProvider.unreadable.unnamed"),
+        })}
+        description={t("customProvider.unreadable.confirmDescription")}
+        confirmLabel={t("common.remove")}
+        onCancel={() => setConfirmingUnreadable(null)}
+        onConfirm={() => {
+          const target = confirmingUnreadable();
+          setConfirmingUnreadable(null);
+          if (target) void removeUnreadable(target);
+        }}
+      />
       <ConfirmDialog
         open={confirming() !== null}
         tone="destructive"

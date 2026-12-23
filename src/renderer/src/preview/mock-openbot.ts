@@ -230,6 +230,7 @@ import {
   savedCustomModelId,
   type TeamPresenceSnapshot,
   type TerminalOutput,
+  type UnreadableCustomProvider,
   type UpdateAgentInput,
   type UpdatePreference,
   type UpdateQueuedMessageInput,
@@ -369,6 +370,7 @@ export interface MockOpenBotOptions
   dashboard?: DashboardSnapshot;
   dashboardPages?: DashboardPageView[];
   customProviders?: CustomProviderSummary[];
+  unreadableCustomProviders?: UnreadableCustomProvider[];
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
   storyForeignAgent?: boolean;
@@ -933,6 +935,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     installedVersion: null,
     customAgentId: null,
   };
+  let unreadableCustomProviders = clone(options.unreadableCustomProviders ?? []);
   let customProviders = clone(
     options.customProviders ?? [
       {
@@ -2138,6 +2141,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     hostedServers: createMockHostedServers(billingPlans),
     customProviders: {
       list: async () => clone(customProviders),
+      listUnreadable: async () => clone(unreadableCustomProviders),
+      removeUnreadable: async ({ key }) => {
+        unreadableCustomProviders = unreadableCustomProviders.filter((provider) => provider.key !== key);
+        return clone(unreadableCustomProviders);
+      },
       save: async (input) => {
         if (customProviders.some((provider) => provider.id === input.id)) {
           throw new Error("An endpoint with this provider ID is already saved. Remove it first, or use another ID.");
@@ -2356,6 +2364,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       saveCustomProvider: (input) => api.customProviders.save(input),
       updateCustomProvider: (input) => api.customProviders.update(input),
       deleteCustomProvider: (input) => api.customProviders.delete(input),
+      listUnreadableCustomProviders: () => api.customProviders.listUnreadable(),
+      removeUnreadableCustomProvider: (input) => api.customProviders.removeUnreadable(input),
       providerUse: async () => (agentStatus.providers ?? []).filter((row) => row.off).map((row) => row.id),
       setProviderUse: async (input) =>
         ((await api.setProviderOn(input)).providers ?? []).filter((row) => row.off).map((row) => row.id),

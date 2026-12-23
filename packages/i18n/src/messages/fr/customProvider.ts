@@ -274,4 +274,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "Supprimer {name} ?",
   "customProvider.list.confirmDescription":
     "Sa clé API est effacée, ses modèles disparaissent du sélecteur, et tout agent qui en utilise un revient à un modèle par défaut.",
+  "customProvider.unreadable.unnamed": "Point de terminaison sans nom",
+  "customProvider.unreadable.description":
+    "OpenBot ne peut pas lire ce point de terminaison enregistré, donc les agents ne peuvent pas utiliser ses modèles. Supprimez-le, puis ajoutez-le de nouveau.",
+  "customProvider.unreadable.confirmDescription":
+    "Son adresse, ses modèles et sa clé API enregistrés sont supprimés. Vous ne pouvez pas annuler cette action.",
 } as const satisfies PartialTranslation<typeof source>;

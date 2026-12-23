@@ -861,6 +861,10 @@ function ServerSettings() {
       get customProviders() {
         return endpoints.customProviders();
       },
+      get unreadableCustomProviders() {
+        return endpoints.unreadableCustomProviders();
+      },
+      onRemoveUnreadableCustomProvider: endpoints.removeUnreadableCustomProvider,
       onAddCustomProvider: endpoints.saveCustomProvider,
       onDeleteCustomProvider: endpoints.deleteCustomProvider,
       get onUpdateCustomProvider() {

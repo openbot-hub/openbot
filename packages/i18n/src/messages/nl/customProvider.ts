@@ -263,4 +263,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "{name} verwijderen?",
   "customProvider.list.confirmDescription":
     "De API-sleutel wordt verwijderd, de modellen verdwijnen uit de kiezer, en elke agent die er een gebruikt, valt terug op een standaardmodel.",
+  "customProvider.unreadable.unnamed": "Endpoint zonder naam",
+  "customProvider.unreadable.description":
+    "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
+  "customProvider.unreadable.confirmDescription":
+    "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
 } as const satisfies PartialTranslation<typeof source>;

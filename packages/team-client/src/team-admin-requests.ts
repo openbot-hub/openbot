@@ -154,6 +154,7 @@ import {
   decodeSignInRelayFlow,
   decodeSignInRelayStatus,
   decodeStorageUsage,
+  decodeUnreadableCustomProviders,
   decodeVoiceAudioSetting,
   type GetStorageUsageInput,
   type GitHubConnectorRepositories,
@@ -252,6 +253,7 @@ import {
   type RemoveMcpServerInput,
   type RemoveNotificationExceptionInput,
   type RemoveProviderAccountInput,
+  type RemoveUnreadableCustomProviderInput,
   type RemoveWhatsAppSenderInput,
   type RenameProviderAccountInput,
   type ResetAgentSessionSettingInput,
@@ -302,6 +304,7 @@ import {
   type SubmitProviderCodeLoginInput,
   type TestMcpServerInput,
   type UninstallSkillInput,
+  type UnreadableCustomProvider,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentBrowserProfileInput,
   type UpdateAgentMemorySourceInput,
@@ -414,6 +417,7 @@ import {
   decodeCustomProviderModelSettingsResult,
   decodeCustomProviderModelSettingsSummaries,
 } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
+import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
@@ -2365,6 +2369,23 @@ export function deleteCustomProvider(
   routes: CustomProviderRoutes = PROVIDERS_ADMIN_ROUTES,
 ): Effect.Effect<CustomProviderResult, TeamAdminRequestError> {
   return adminCall(() => request("POST", routes.customDelete, customResultDecoder(routes), { id: input.id }));
+}
+
+export function listUnreadableCustomProviders(
+  request: TeamApiRequest,
+): Effect.Effect<UnreadableCustomProvider[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, decodeUnreadableCustomProviders, {}),
+  );
+}
+
+export function removeUnreadableCustomProvider(
+  request: TeamApiRequest,
+  { key }: RemoveUnreadableCustomProviderInput,
+): Effect.Effect<UnreadableCustomProvider[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, decodeUnreadableCustomProviders, { key }),
+  );
 }
 
 export function listCustomAgents(request: TeamApiRequest): Effect.Effect<CustomAgentSummary[], TeamAdminRequestError> {

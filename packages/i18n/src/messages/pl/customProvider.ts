@@ -287,4 +287,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "Usunąć {name}?",
   "customProvider.list.confirmDescription":
     "Jego klucz API zostanie odrzucony, modele znikną z listy wyboru, a każdy agent, który ich używa, przejdzie na model domyślny.",
+  "customProvider.unreadable.unnamed": "Endpoint bez nazwy",
+  "customProvider.unreadable.description":
+    "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
+  "customProvider.unreadable.confirmDescription":
+    "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
 } as const satisfies PartialTranslation<typeof source>;

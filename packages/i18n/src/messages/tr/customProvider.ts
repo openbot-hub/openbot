@@ -277,4 +277,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "{name} silinsin mi?",
   "customProvider.list.confirmDescription":
     "API anahtarı silinir, modelleri seçiciden kalkar ve onlardan birini kullanan her ajan varsayılan bir modele döner.",
+  "customProvider.unreadable.unnamed": "Adsız uç nokta",
+  "customProvider.unreadable.description":
+    "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
+  "customProvider.unreadable.confirmDescription":
+    "Kayıtlı adresi, modelleri ve API anahtarı silinir. Bunu geri alamazsınız.",
 } as const satisfies PartialTranslation<typeof source>;

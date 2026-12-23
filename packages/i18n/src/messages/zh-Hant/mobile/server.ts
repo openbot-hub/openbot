@@ -1399,6 +1399,10 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "無法移除執行環境",
   "mobile.server.acpRegistry.cancelFailedTitle": "無法取消安裝",
   "mobile.server.customProviders.removeFailedTitle": "無法移除端點",
+  "mobile.server.customProviders.unreadableUnnamed": "未命名的端點",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
+  "mobile.server.customProviders.unreadableRemoveBody": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
   "mobile.server.mcp.unsupported": "請更新此伺服器上的 OpenBot，才能在這裡管理其 MCP 伺服器。",
   "mobile.server.mcp.accessUnsupported": "請更新該伺服器上的 OpenBot，才能選擇誰獲得其 MCP 伺服器。",
   "mobile.server.mcp.loading": "MCP 伺服器載入中…",

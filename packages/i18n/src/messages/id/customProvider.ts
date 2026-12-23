@@ -247,4 +247,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "Hapus {name}?",
   "customProvider.list.confirmDescription":
     "Kunci API akan dihapus, modelnya hilang dari daftar pilihan, dan agen yang menggunakannya beralih ke model bawaan.",
+  "customProvider.unreadable.unnamed": "Endpoint tanpa nama",
+  "customProvider.unreadable.description":
+    "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
+  "customProvider.unreadable.confirmDescription":
+    "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
 } as const satisfies PartialTranslation<typeof source>;

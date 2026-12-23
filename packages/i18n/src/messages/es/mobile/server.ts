@@ -1522,6 +1522,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "No se pudo quitar el entorno de ejecución",
   "mobile.server.acpRegistry.cancelFailedTitle": "No se pudo cancelar la instalación",
   "mobile.server.customProviders.removeFailedTitle": "No se pudo quitar el endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint sin nombre",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot no puede leer este endpoint guardado, así que los agentes no pueden usar sus modelos. Elimínalo y vuelve a añadirlo.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Se eliminan su dirección, sus modelos y su clave de API guardados. No puedes deshacerlo.",
   "mobile.server.mcp.unsupported": "Actualiza OpenBot en este servidor para gestionar sus servidores MCP aquí.",
   "mobile.server.mcp.accessUnsupported":
     "Actualiza OpenBot en este servidor para elegir quién recibe sus servidores MCP.",

@@ -1476,6 +1476,11 @@ export const messages = {
   "mobile.server.acpRegistry.removeFailedTitle": "ランタイムを削除できませんでした",
   "mobile.server.acpRegistry.cancelFailedTitle": "インストールをキャンセルできませんでした",
   "mobile.server.customProviders.removeFailedTitle": "エンドポイントを削除できませんでした",
+  "mobile.server.customProviders.unreadableUnnamed": "名前のないエンドポイント",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの OpenBot を更新してください。",

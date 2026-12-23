@@ -1992,6 +1992,11 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "لن يتمكن الوكلاء على هذا الخادم من استخدام نماذجه بعد الآن.",
   "mobile.server.customProviders.removeFailed": "تعذّر على OpenBot إزالة نقطة النهاية هذه.",
   "mobile.server.customProviders.removeFailedTitle": "تعذّرت إزالة نقطة النهاية",
+  "mobile.server.customProviders.unreadableUnnamed": "نقطة نهاية بلا اسم",
+  "mobile.server.customProviders.unreadable":
+    "لا يستطيع OpenBot قراءة نقطة النهاية المحفوظة هذه، لذلك لا يمكن للوكلاء استخدام نماذجها. أزلها، ثم أضفها مرة أخرى.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "يؤدي هذا إلى حذف عنوانها ونماذجها ومفتاح API المحفوظ. لا يمكنك التراجع عن ذلك.",
   "mobile.server.mcp.unsupported": "حدّث OpenBot على هذا الخادم لإدارة خوادم MCP من هنا.",
   "mobile.server.mcp.accessUnsupported": "حدّث OpenBot على هذا الخادم لاختيار من يحصل على خوادم MCP.",
   "mobile.server.mcp.loading": "جارٍ تحميل خوادم MCP…",

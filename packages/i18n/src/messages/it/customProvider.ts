@@ -272,4 +272,9 @@ export const messages = {
   "customProvider.list.confirmTitle": "Vuoi rimuovere {name}?",
   "customProvider.list.confirmDescription":
     "La sua chiave API viene scartata, i suoi modelli scompaiono dal selettore e ogni agente che ne usa uno passa a un modello predefinito.",
+  "customProvider.unreadable.unnamed": "Endpoint senza nome",
+  "customProvider.unreadable.description":
+    "OpenBot non riesce a leggere questo endpoint salvato, quindi gli agenti non possono usare i suoi modelli. Rimuovilo, poi aggiungilo di nuovo.",
+  "customProvider.unreadable.confirmDescription":
+    "L’indirizzo, i modelli e la chiave API salvati vengono eliminati. Non puoi annullare questa azione.",
 } as const satisfies PartialTranslation<typeof source>;
