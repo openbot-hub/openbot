@@ -443,7 +443,7 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/typing-at-focus") {
     response.setHeader("content-type", "text/html; charset=utf-8");
-    response.end(typingAtFocusPage(url.searchParams.has("framed")));
+    response.end(typingAtFocusPage(url.searchParams.get("frame"), request.socket.localPort));
     return;
   }
   if (url.pathname === "/keys") {
@@ -2675,8 +2675,12 @@ const receiverObservation = z.object({
   events: z.array(z.boolean()),
 });
 
-function typingAtFocusPage(framed: boolean): string {
-  if (framed) return `<!doctype html><iframe id="frame" src="/typing-at-focus" width="700" height="500"></iframe>`;
+const suggestedWords = ["ติดขัด", "ที่นี่", "น้ำผึ้ง", "สำเร็จ", "हिन्दी", "مُحَمَّد"];
+
+function typingAtFocusPage(frame: string | null, port: number | undefined): string {
+  const frameOrigin = frame === "cross-origin" ? `http://localhost:${port}` : "";
+  if (frame)
+    return `<!doctype html><iframe id="frame" src="${frameOrigin}/typing-at-focus" width="700" height="500"></iframe>`;
   return `<!doctype html><style>
       [contenteditable], textarea, input { display: block; width: 300px; min-height: 30px; white-space: pre-wrap }
       .offscreen { position: absolute; top: -10000px; width: 0 }
@@ -2693,7 +2697,22 @@ function typingAtFocusPage(framed: boolean): string {
     <div id="reversed"><div class="spacer"></div><textarea id="edited"></textarea></div>
     <div id="sheet" class="offscreen" contenteditable></div>
     <textarea id="terminal" class="helper"></textarea>
+    <div id="suggesting" contenteditable></div>
+    <div id="suggestingSheet" class="offscreen" contenteditable></div>
     <script>
+      const words = ${JSON.stringify(suggestedWords)};
+      let composed = false;
+      let enterWhileComposing = false;
+      window.addEventListener('compositionstart', () => { composed = true; }, true);
+      window.addEventListener('keydown', (event) => { enterWhileComposing ||= event.key === 'Enter' && event.isComposing; }, true);
+      for (const id of ['suggesting', 'suggestingSheet']) document.querySelector('#' + id).addEventListener('input', (event) => {
+        const cell = event.currentTarget;
+        const typed = cell.textContent;
+        const word = words.find((candidate) => candidate.length > typed.length && candidate.startsWith(typed));
+        if (event.isComposing || !typed || !word) return;
+        cell.textContent = word;
+        getSelection().setBaseAndExtent(cell.firstChild, typed.length, cell.firstChild, word.length);
+      });
       document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML = '<textarea id="shadow"></textarea>';
       const find = (id) => document.getElementById(id) ?? document.querySelector('#host').shadowRoot.getElementById(id);
       const read = (field) => 'value' in field ? field.value : field.innerText;
@@ -2715,6 +2734,8 @@ function typingAtFocusPage(framed: boolean): string {
       });
       window.prepare = (id, text, caret) => {
         sent = [];
+        composed = false;
+        enterWhileComposing = false;
         field = find(id);
         if ('value' in field) field.value = text; else field.textContent = text;
         field.focus();
@@ -2722,20 +2743,28 @@ function typingAtFocusPage(framed: boolean): string {
         if (id === 'scrolled') document.querySelector('#scroller').scrollTop = 400;
         return true;
       };
-      window.observe = () => ({ sent, text: read(field) });
+      window.observe = () => ({ sent, text: read(field), composed, enterWhileComposing });
     </script>`;
 }
 
-const typingAtFocusObservation = z.object({ sent: z.array(z.string()), text: z.string() });
+const typingAtFocusObservation = z.object({
+  sent: z.array(z.string()),
+  text: z.string(),
+  composed: z.boolean(),
+  enterWhileComposing: z.boolean(),
+});
+
+const typingAtFocusFrames = ["none", "same-origin", "cross-origin"] as const;
 
 const typingAtFocusTrials: ReadonlyArray<{
   name: string;
   field: string;
-  framed?: boolean;
+  frame?: (typeof typingAtFocusFrames)[number];
   before?: string;
   caret?: number;
   text: string;
   submit?: boolean;
+  composed?: boolean;
   sent: string[];
   left: string;
 }> = [
@@ -2753,39 +2782,90 @@ const typingAtFocusTrials: ReadonlyArray<{
   { name: "plain editable", field: "editable", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "editor with a paste handler", field: "editor", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "shadow root", field: "shadow", text: "one\ntwo", sent: [], left: "one\ntwo" },
-  { name: "frame", field: "textarea", framed: true, text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "frame", field: "textarea", frame: "same-origin", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "scrolled out of view", field: "scrolled", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "reversed chat list", field: "edited", text: "one\ntwo", sent: [], left: "one\ntwo" },
   { name: "single-line input", field: "input", text: "one\n", sent: [], left: "one" },
   { name: "single line keeps keys", field: "textarea", text: "one", submit: true, sent: ["one"], left: "" },
   { name: "sheet cell editor", field: "sheet", text: "one\ntwo\n", sent: ["one", "two"], left: "" },
   { name: "terminal input", field: "terminal", text: "one\ntwo\n", sent: ["one", "two"], left: "" },
+  {
+    name: "suggested words in a sheet cell",
+    field: "suggestingSheet",
+    text: `${[...suggestedWords, "สวย", "ID ติดขัด 2026"].join("\n")}\n`,
+    composed: true,
+    sent: [...suggestedWords, "สวย", "ID ติดขัด 2026"],
+    left: "",
+  },
+  {
+    name: "suggested word in a visible field",
+    field: "suggesting",
+    text: "ติดขัด",
+    composed: true,
+    sent: [],
+    left: "ติดขัด",
+  },
+  {
+    name: "submit after a composition",
+    field: "editable",
+    text: "สวัสดี ok ครับ",
+    submit: true,
+    composed: true,
+    sent: ["สวัสดี ok ครับ"],
+    left: "",
+  },
+  ...(["same-origin", "cross-origin"] as const).map((frame) => ({
+    name: `suggested words in a ${frame} frame`,
+    field: "suggestingSheet",
+    frame,
+    text: "ติดขัด\nहिन्दी\n",
+    composed: true,
+    sent: ["ติดขัด", "हिन्दी"],
+    left: "",
+  })),
+  {
+    name: "other scripts keep keys",
+    field: "editable",
+    text: "日本語 한국어 résumé n.º 1ª ❤️ 1️⃣ 👨‍👩‍👧",
+    sent: [],
+    left: "日本語 한국어 résumé n.º 1ª ❤️ 1️⃣ 👨‍👩‍👧",
+  },
+  { name: "Thai in a textarea keeps keys", field: "textarea", text: "ติดขัด ok", sent: [], left: "ติดขัด ok" },
+  { name: "Thai in a terminal keeps keys", field: "terminal", text: "ติดขัด\nok\n", sent: ["ติดขัด", "ok"], left: "" },
 ];
 
 async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): Promise<void> {
   const cases = [];
-  for (const framed of [false, true]) {
+  for (const frame of typingAtFocusFrames) {
     const { tab, contents } = await openTabWithContents(
       browser,
-      new URL(`/typing-at-focus${framed ? "?framed" : ""}`, origin).href,
+      new URL(`/typing-at-focus${frame === "none" ? "" : `?frame=${frame}`}`, origin).href,
       "smoke-thread",
       "smoke-bot",
     );
-    const page = framed ? "document.querySelector('#frame').contentWindow" : "window";
     try {
       await waitForKeyInput(browser, tab.id, contents);
-      for (const trial of typingAtFocusTrials.filter((candidate) => (candidate.framed === true) === framed)) {
+      const page = frame === "none" ? contents.mainFrame : contents.mainFrame.frames[0];
+      assert.ok(page, `No ${frame} frame`);
+      for (const trial of typingAtFocusTrials.filter((candidate) => (candidate.frame ?? "none") === frame)) {
         const prepared = [trial.field, trial.before ?? "", trial.caret ?? 0].map((value) => JSON.stringify(value));
-        await contents.executeJavaScript(`${page}.prepare(${prepared.join(",")})`, true);
+        await page.executeJavaScript(`window.prepare(${prepared.join(",")})`, true);
         const result = await callBrowserTool(browser, "type", {
           tabId: tab.id,
           text: trial.text,
           submit: trial.submit ?? false,
         });
-        const observed = typingAtFocusObservation.parse(await contents.executeJavaScript(`${page}.observe()`, true));
+        const observed = typingAtFocusObservation.parse(await page.executeJavaScript("window.observe()", true));
         cases.push({
           name: trial.name,
-          safe: result.success && isDeepStrictEqual(observed, { sent: trial.sent, text: trial.left }),
+          safe:
+            result.success &&
+            isDeepStrictEqual(observed, {
+              sent: trial.sent,
+              text: trial.left,
+              composed: trial.composed === true,
+              enterWhileComposing: false,
+            }),
           observed,
           error: result.success ? "" : toolError(result),
         });

@@ -35,12 +35,14 @@ import {
 } from "./browser-card-fill";
 import {
   buttonMask,
+  dispatchComposition,
   dispatchKeyedText,
   dispatchMouseClick,
   dispatchPointerMove,
   dispatchShortcut,
   dispatchText,
   dispatchTextKey,
+  focusedTextPieces,
   modifierMask,
   namedKey,
   type PointerPoint,
@@ -351,6 +353,10 @@ const FOCUSED_TEXT_FIELD_SCRIPT = `(() => {${FOCUSED_SELECTION}
   if (!isField || active.readOnly || active.disabled) return null;
   const types = ["text", "search", "tel", "url", "email", "password", "number"];
   return active.tagName === "TEXTAREA" || types.includes(active.type) ? active : null;
+})()`;
+
+const FOCUS_IS_RICH_TEXT_SCRIPT = `(() => {${FOCUSED_SELECTION}
+  return active?.isContentEditable === true;
 })()`;
 
 const MIN_VISIBLE_FIELD_SIZE = 8;
@@ -1592,12 +1598,21 @@ export class BrowserCdpEngine {
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
-        for (const character of characters) {
-          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-          if (character === "\n") yield* dispatchShortcut(send, "Enter");
-          else if (character === "\t") yield* dispatchShortcut(send, "Tab");
-          else yield* dispatchTextKey(send, character);
-          sent += 1;
+        for (const piece of focusedTextPieces(typed)) {
+          const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
+          if (richText) {
+            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+            yield* dispatchComposition(send, piece.text, richText.sessionId);
+            sent += [...piece.text].length;
+            continue;
+          }
+          for (const character of piece.text) {
+            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+            if (character === "\n") yield* dispatchShortcut(send, "Enter");
+            else if (character === "\t") yield* dispatchShortcut(send, "Tab");
+            else yield* dispatchTextKey(send, character);
+            sent += 1;
+          }
         }
         if (submit) {
           yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
@@ -1605,6 +1620,19 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #focusedRichText = Effect.fn("BrowserCdp.focusedRichText")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const probe = yield* send(
+      "Runtime.evaluate",
+      { expression: FOCUS_IS_RICH_TEXT_SCRIPT, contextId, returnByValue: true },
+      sessionId,
+    );
+    return recordValue(probe.result)?.value === true ? { sessionId } : undefined;
   });
 
   readonly #visibleFocusedField = Effect.fn("BrowserCdp.visibleFocusedField")(function* (

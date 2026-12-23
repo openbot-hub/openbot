@@ -155,6 +155,15 @@ line break goes in as one paste or one insert, as with a target. Otherwise a cha
 line as its own message. Google Sheets and xterm.js keep the focus in an editable field that is
 outside the page or has no size, so they still get Enter. Text with a tab also stays key by key,
 because Tab moves between fields and columns.
+
+Thai, Hindi, Arabic and other scripts with combining marks go to a rich-text field as one input-method
+composition for each run (`dispatchComposition`), not key by key. Google Sheets completes a cell from
+its column after each key. Its selection cannot start inside a visible character, so the mark of the
+suggestion stayed and the next key doubled it: `ติดขัด` became `ติิดขัด`. This applies to a visible
+field too, because an open cell has the same fault. Such a page gets composition events and no key
+press events for this text. Inputs, text areas and all other scripts keep one key for each character:
+xterm.js mixes up a composition with the keys that follow it. Sheets can still complete a short word
+to a longer one from the column, in all languages, as it does for a person.
 `bun run test:browser --scenario=typing-at-focus` covers it and writes
 `.openbot-build/browser-typing-at-focus.json`.
 
