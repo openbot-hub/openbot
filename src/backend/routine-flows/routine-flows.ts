@@ -460,10 +460,10 @@ function sweepWindow(swept: SweepMark | null, at: number): { since: number; full
 }
 
 function skipReason(sources: readonly RoutineFlowStep[]): string {
-  if (sources.some((step) => step.status === "failed" || step.status === "cancelled"))
-    return sourceText("error.backend.routineFlowEarlierAgentEnded");
-  if (sources.some((step) => step.status === "succeeded")) return sourceText("error.backend.routineFlowNoReport");
-  return sources.find((step) => step.error)?.error ?? sourceText("error.backend.routineFlowEarlierAgentEnded");
+  return sources.some((step) => step.status === "succeeded") &&
+    !sources.some((step) => step.status === "failed" || step.status === "cancelled")
+    ? sourceText("error.backend.routineFlowNoReport")
+    : sourceText("error.backend.routineFlowEarlierAgentEnded");
 }
 
 function handoffText(

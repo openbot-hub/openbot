@@ -7,7 +7,7 @@ import {
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { readCommandResults } from "./database/database-core";
 import {
   databaseRow,
@@ -215,7 +215,7 @@ export class AgentRoutineStore extends RoutineStore {
     if (!Array.isArray(hidden)) return null;
     const ids = new Set(hidden.filter(isString));
     const report = messages.filter((message) => ids.has(message.id)).map((message) => message.text.trim());
-    return report.length > 0 ? redactText(report.join("\n\n")) : null;
+    return report.length > 0 ? redactSecretsKeepingUnscanned(report.join("\n\n")) : null;
   }
 
   pendingRuns(): RoutineRun[] {

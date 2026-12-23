@@ -25,7 +25,7 @@ export const ROUTINE_FLOW_TOOL_DEFINITIONS = [
   {
     name: "list_routine_flows",
     description:
-      "List the routines on an agent's routine canvas, yours when you omit agentId, and the links of each routine. A link hands one agent's answer in a routine run to the next agent.",
+      "List an agent's routines, yours when you omit agentId, with links and last-run steps, and why any step was skipped. A link hands one agent's answer in a run to the next agent.",
     shape: listSchema.shape,
   },
   {

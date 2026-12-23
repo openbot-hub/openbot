@@ -1649,11 +1649,14 @@ try {
       placeholder,
     );
   }
-  const secretReport = await quietFlow("Quiet report with a key", finalAnswer(`The key is ${SECRET}. Build passed.`));
+  const secretReport = await quietFlow(
+    "Quiet report with a key",
+    finalAnswer(`The key is ${SECRET}. Build passed. Tell jane@example.com.`),
+  );
   pass(
     "A hidden report goes on without a secret and without the progress notes (#22748)",
     secretReport.last?.status === "succeeded" &&
-      secretReport.last.input.includes("Build passed.") &&
+      secretReport.last.input.includes("Build passed. Tell jane@example.com.") &&
       !secretReport.last.input.includes(SECRET),
     secretReport,
   );

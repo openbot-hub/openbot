@@ -1016,7 +1016,8 @@ names the agent whose flows changed.
   report, but the flow hands it on (`AgentRoutineStore.answerToHandOn`). Quiet settlement gives
   reports and progress notes the same item type, so the host first keeps the message IDs of the
   report in the receipt `routine:hidden-report:<agent ID>:<turn ID>`. Progress notes, markers and
-  filler such as "no reply" are not in it. A step with no report skips the agents after it.
+  filler such as "no reply" are not in it. Text before a tool call is a progress note for Claude and
+  ACP agents, so a report written there does not go on. A step with no report skips the agents after it.
 - A skipped step keeps its reason in `error`: the agent before it ended without a report, or did not
   finish. `list_routine_flows` gives the steps of the last run of each routine, with these reasons.
 - A handoff is a mailbox delivery from the routine (`RoutineScheduler.enqueueHandoff`). It names the
