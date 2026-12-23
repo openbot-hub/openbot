@@ -239,6 +239,10 @@ export const messages = {
   "error.provider.codexModelProvider":
     "Codex di komputer ini menggunakan penyedia model lain yang tidak menggunakan akun ChatGPT atau kunci API OpenAI. Agen ChatGPT kini dapat menggunakan penyedia itu. Untuk menggunakan akun ChatGPT Anda, kembalikan pengaturan penyedia model Codex ke OpenAI.",
   "error.provider.signInExpired": "Sesi masuk {provider} Anda kedaluwarsa. Masuk lagi untuk melanjutkan.",
+  "error.provider.claudeFolderUnavailable":
+    "Claude tidak dapat memperbarui sesi masuknya karena foldernya {path} tidak tersedia. Hubungkan drive yang berisi folder ini, atau ganti nama tautannya agar Claude dapat membuat folder baru. Lalu coba lagi.",
+  "error.provider.claudeFolderReadOnly":
+    "Claude tidak dapat memperbarui sesi masuknya karena tidak dapat menulis ke foldernya {path}. Beri akun pengguna Anda akses tulis ke folder ini, lalu kirim pesan Anda lagi.",
   "error.provider.cliActivateFailed": "OpenBot gagal mengaktifkan CLI terkelola.",
   "error.provider.noMainlandChinaSignIn": "{provider} tidak menyediakan metode masuk untuk Tiongkok daratan.",
   "error.provider.cliNewVersionNotStarted": "Versi baru gagal dimulai.",

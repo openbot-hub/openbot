@@ -40,6 +40,11 @@ export interface InboundFile {
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
 
+const CLAUDE_FOLDER_FAILURE_KEYS: readonly string[] = [
+  "error.provider.claudeFolderUnavailable",
+  "error.provider.claudeFolderReadOnly",
+];
+
 export function chatFailureReason(error: string | null | undefined): string | null {
   if (!error) return null;
   if (isFixedSourceText(error)) return matchingSourceKeys(error).some((key) => key.startsWith("error.")) ? error : null;
@@ -47,6 +52,8 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     (provider) => error === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
   );
   if (signInExpired) return error;
+  if (matchingSourceKeys(error).some((key) => CLAUDE_FOLDER_FAILURE_KEYS.includes(key)))
+    return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
   if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
   return stallReason(error);
