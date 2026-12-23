@@ -577,6 +577,7 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_ROUTES,
   type LiveVoiceEvent,
   liveVoiceEvent,
@@ -23284,6 +23285,37 @@ try {
           false,
         ]),
       [summary(noSignIn), callsOf("startLiveVoice").at(-1)],
+    );
+    const v10 = {
+      capabilities: [LIVE_VOICE_CAPABILITY, LIVE_VOICE_MODEL_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const startsBeforeModel = starts();
+    const wrongModel = await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-6.3-astra" },
+    });
+    const startsAfterWrongModel = starts();
+    await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+    });
+    check(
+      "a member starts live voice with a GPT-Live model, a protocol 9 peer does not see the choice, and another model starts no voice (#37766)",
+      list(field(current.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(LIVE_VOICE_MODEL_CAPABILITY) &&
+        wrongModel.status === 400 &&
+        startsAfterWrongModel === startsBeforeModel &&
+        isDeepStrictEqual(callsOf("startLiveVoice").at(-1), [
+          { agentId: "agent-ada", sdp: "offer-without-sign-in", model: "gpt-live-1.2" },
+          null,
+          bobId,
+          bobId,
+          false,
+        ]),
+      [summary(wrongModel), callsOf("startLiveVoice").at(-1)],
     );
     const codexFailed = await call("POST", LIVE_VOICE_ROUTES.start, {
       token: bobToken,

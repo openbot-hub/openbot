@@ -254,6 +254,11 @@ function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" && delivery.planContinuation?.queued === true;
 }
 
+export interface ReportBriefs {
+  turnOfReport(messageId: string): string | null;
+  stoppedTurns: readonly string[];
+}
+
 function isActiveDelivery(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running";
 }
@@ -1568,10 +1573,13 @@ export class MailboxStore {
     return [...new Set(turnIds)];
   }
 
-  laneQueuedIds(agentId: string, taskId: string | null): string[] {
+  laneQueuedIds(agentId: string, taskId: string | null, withContinuations = false): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
-      .filter((delivery) => !waitsForPlanContinuation(delivery) && this.#laneOf(delivery, messages) === taskId)
+      .filter(
+        (delivery) =>
+          (withContinuations || !waitsForPlanContinuation(delivery)) && this.#laneOf(delivery, messages) === taskId,
+      )
       .map((delivery) => delivery.id);
   }
 
@@ -3089,24 +3097,51 @@ export class MailboxStore {
     return reply !== undefined && isAnswer(reply) && this.#answeredRequestOf(agentId, reply) !== undefined;
   }
 
-  userRequestOfReply(agentId: string, messageId: string): DeliveryContext | null {
-    return this.userRequestsOfReply(agentId, messageId)[0] ?? null;
+  userRequestOfReply(agentId: string, messageId: string, briefs?: ReportBriefs): DeliveryContext | null {
+    return this.userRequestsOfReply(agentId, messageId, briefs)[0] ?? null;
   }
 
-  userRequestsOfReply(agentId: string, messageId: string): DeliveryContext[] {
-    const sourceTurnIds = this.#sourceTurnIds();
+  userRequestsOfReply(agentId: string, messageId: string, briefs?: ReportBriefs): DeliveryContext[] {
+    return this.#userRequestsOfTurn(agentId, this.#turnBehind(agentId, messageId, briefs), briefs);
+  }
+
+  userRequestThroughReport(agentId: string, messageId: string, briefs: ReportBriefs): DeliveryContext | null {
+    const request = this.userRequestOfReply(agentId, messageId, briefs);
+    if (!request) return null;
+    const isRequest = (other: DeliveryContext | null | undefined) => other?.delivery.id === request.delivery.id;
+    const stopped =
+      request.delivery.status === "interrupted" ||
+      briefs.stoppedTurns.some((turnId) => isRequest(this.#userRequestsOfTurn(agentId, turnId, briefs)[0])) ||
+      this.#deliveriesFor(agentId).some(
+        (delivery) =>
+          delivery.status === "interrupted" && isRequest(this.userRequestOfReply(agentId, delivery.messageId, briefs)),
+      );
+    return stopped ? null : request;
+  }
+
+  #turnBehind(agentId: string, messageId: string, briefs: ReportBriefs | undefined): string | null {
+    const message = this.#messageById(messageId);
+    if (!message) return null;
+    if (!isAnswer(message)) return briefs?.turnOfReport(messageId) ?? null;
+    const request = this.#answeredRequestOf(agentId, message);
+    return (request && this.#sourceTurnIds().get(request.id)) ?? null;
+  }
+
+  #userRequestsOfTurn(
+    agentId: string,
+    firstTurnId: string | null,
+    briefs: ReportBriefs | undefined,
+  ): DeliveryContext[] {
     const seen = new Set<string>();
-    let reply = this.#messageById(messageId);
-    while (reply && isAnswer(reply) && !seen.has(reply.id)) {
-      seen.add(reply.id);
-      const request = this.#answeredRequestOf(agentId, reply);
-      const turnId = request ? sourceTurnIds.get(request.id) : undefined;
-      if (!turnId) return [];
+    let turnId = firstTurnId;
+    while (turnId && !seen.has(turnId)) {
+      const current = turnId;
+      seen.add(current);
       const started = this.#deliveriesFor(agentId).filter(
         (delivery) =>
-          delivery.turnId === turnId ||
-          delivery.planContinuation?.turnIds.includes(turnId) === true ||
-          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
+          delivery.turnId === current ||
+          delivery.planContinuation?.turnIds.includes(current) === true ||
+          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(current) === true,
       );
       const fromUser = started
         .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
@@ -3115,9 +3150,10 @@ export class MailboxStore {
         return fromUser[0]?.channelId === undefined
           ? fromUser.filter((context) => context.channelId === undefined)
           : [];
-      reply = started
-        .map((delivery) => this.#messageById(delivery.messageId))
-        .find((message) => message !== undefined && isAnswer(message) && this.#answeredRequestOf(agentId, message));
+      turnId =
+        started
+          .map((delivery) => this.#turnBehind(agentId, delivery.messageId, briefs))
+          .find((behind) => behind !== null) ?? null;
     }
     return [];
   }

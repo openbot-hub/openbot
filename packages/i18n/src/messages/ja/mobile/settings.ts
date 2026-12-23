@@ -620,6 +620,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "自動",
   "mobile.settings.voice.gptLive.choiceFooter":
     "次の音声会話で OpenAI がこの声で話します。「自動」では OpenAI が声を選びます。「音声会話」で独自の声を持つエージェントは、その声を使います。",
+  "mobile.settings.voice.gptLive.model": "モデル",
+  "mobile.settings.voice.gptLive.modelAutomatic": "自動",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "次の音声会話から適用されます。「自動」では標準モデルのままです。古いバージョンの OpenBot のサーバーも標準モデルを使います。",
   "mobile.settings.voice.gptLive.serversTitle": "サーバー",
   "mobile.settings.voice.gptLive.serversFooter":
     "サインインが必要なサーバーをタップすると、Codex を ChatGPT アカウントに接続できます。サーバーのサインインはオーナーと管理者にだけ表示されます。",

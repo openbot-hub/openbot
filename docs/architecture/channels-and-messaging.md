@@ -1058,9 +1058,12 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   left to its `app_mention` event, so the order of the two events does not decide the route.
 - **Quiet answer.** In Slack threads the guidance lets the agent answer only `NO_REPLY` when a
   message needs no answer. In WhatsApp chats it does so when the agent must not answer, for example
-  when its instructions say not to answer a contact. The routine marker `[[no-update]]` works the same
-  way here (`isQuietLine`), because users put it in the instructions of an agent, and `messaging_post`
-  refuses a text that is only one of these tokens. `finalPost` then keeps the reaction and posts
+  when its instructions say not to answer a contact. On a personal number it also does so when a
+  contact asks for a human. In each WhatsApp chat with another person, the prompt says that a post to the
+  "Message yourself" chat does not alert the owner, so the agent says only that it left a note. The
+  routine marker `[[no-update]]` works the same way here (`isQuietLine`), because users put it in the
+  instructions of an agent, and `messaging_post` refuses a text that is only one of these tokens.
+  `finalPost` then keeps the reaction and posts
   nothing, and the adapter's `remove` deletes the status post. An adapter without `remove` edits it
   to the no-answer text.
 - **Quiet end.** On a personal WhatsApp number, a post in another person's chat shows as the
