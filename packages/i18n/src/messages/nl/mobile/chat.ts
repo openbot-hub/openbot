@@ -421,6 +421,12 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Kan afbeeldingen niet delen",
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Voor het delen van meerdere afbeeldingen is de nieuwste versie van de app nodig.",
+  "mobile.chat.fileGallery.count": { one: "{count} bestand", other: "{count} bestanden" },
+  "mobile.chat.fileGallery.options": "Bestandsopties",
+  "mobile.chat.fileGallery.downloadAll": "Alles downloaden",
+  "mobile.chat.fileGallery.download": "{name} downloaden",
+  "mobile.chat.fileGallery.stopped": "Gestopt · Tik om opnieuw te proberen",
+  "mobile.chat.fileGallery.cancelDownload": "Download van {name} annuleren",
   "mobile.chat.video.play": "Speel {name} af",
   "mobile.chat.video.retry": "Laad video opnieuw",
   "mobile.chat.video.downloaded": "{received} van {total}",

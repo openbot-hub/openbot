@@ -70,6 +70,7 @@ import {
   assignAgentSectionToolSchema,
   createSectionToolSchema,
   deleteSectionToolSchema,
+  moveSectionToolSchema,
   renameSectionToolSchema,
 } from "./agent/sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
@@ -540,8 +541,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_section",
     description:
-      "Create a sidebar section (folder) to group agents and channels. List sections first; reuse a matching one.",
+      "Create a sidebar section (folder) to group agents and channels, inside parentId if set. List sections first; reuse a matching one.",
     shape: createSectionToolSchema.shape,
+  },
+  {
+    name: "move_section",
+    description:
+      "Move a sidebar section (folder) and all it holds into parentId. Null parentId moves it to the top level.",
+    shape: moveSectionToolSchema.shape,
   },
   {
     name: "rename_section",

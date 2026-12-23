@@ -823,6 +823,7 @@
     "jsdom": "catalog:",
     "katex": "catalog:",
     "knip": "6.42.1",
+    "miniflare": "5.20261019.2-beta",
     "node-datachannel": "0.33.6",
     "opencc-js": "1.4.2",
     "oxc-parser": "0.157.0",
@@ -873,7 +874,8 @@
     "expo-speech-recognition@58.2.0": "patches/expo-speech-recognition@58.2.0.patch",
     "expo-network@58.0.6": "patches/expo-network@58.0.6.patch",
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
-    "@legendapp/list@3.9.4": "patches/@legendapp%2Flist@3.9.4.patch"
+    "@legendapp/list@3.9.4": "patches/@legendapp%2Flist@3.9.4.patch",
+    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

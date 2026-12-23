@@ -1427,6 +1427,89 @@ try {
     return { ran, results, switchErrors };
   });
 
+  await check(
+    "a channel task whose model switch the provider refuses at a limit runs on the backup model",
+    async () => {
+      const switcher = await withBackup("ChannelSwitcher");
+      failing([PRIMARY]);
+      const moved = await send(switcher.id, "work");
+      assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+      assert.equal(agentOf(switcher.id).model, BACKUP, "The provider error moved the agent to its backup.");
+      failing([]);
+      const channelId = randomUUID();
+      const actor = { id: "local", name: "Alex" };
+      await runCauseEffect(
+        service.channels.command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId,
+            draft: {
+              name: "Refused switch",
+              title: "",
+              instructions: "Finish the assigned work.",
+              members: [{ agentId: switcher.id }],
+              leadAgentId: switcher.id,
+            },
+          },
+          actor,
+        ),
+      );
+      const assign = async (text: string) => {
+        const known = new Set(service.channels.store.tasks(channelId).map((task) => task.id));
+        await runCauseEffect(
+          service.channels.command(
+            {
+              type: "send",
+              operationId: randomUUID(),
+              channelId,
+              text,
+              recipientAgentId: switcher.id,
+              replyToMessageId: null,
+              attachmentDraftIds: [],
+            },
+            actor,
+          ),
+        );
+        return waitFor(`the channel task "${text}" to end`, () =>
+          service.channels.store
+            .tasks(channelId)
+            .find((task) => !known.has(task.id) && ["completed", "failed", "paused", "cancelled"].includes(task.state)),
+        );
+      };
+      const first = await assign("channel work on the backup");
+      assert.equal(first.state, "completed", `The first channel task completes: ${first.error}`);
+      refuseModelSwitch([PRIMARY]);
+      await runCauseEffect(service.updateAgent({ agentId: switcher.id, provider: "claude", model: PRIMARY }));
+      const before = turns().length;
+      const task = await assign("channel work after the refused switch");
+      assert.equal(task.state, "completed", `The channel task completes: ${task.error}`);
+      const ran = turns()
+        .slice(before)
+        .filter((turn) => turn.input.includes("channel work after the refused switch"))
+        .map((turn) => turn.model);
+      assert.deepEqual(ran, [BACKUP], "The backup runs the channel task.");
+      assert.equal(agentOf(switcher.id).model, BACKUP, "The agent is on its backup model.");
+      failing([BACKUP]);
+      const held = await assign("channel work that holds the backup");
+      assert.equal(held.state, "failed", "The backup fails and is held.");
+      await runCauseEffect(service.updateAgent({ agentId: switcher.id, provider: "claude", model: PRIMARY }));
+      const beforeBlocked = turns().length;
+      const blocked = await assign("channel work with no ready backup");
+      assert.equal(blocked.state, "failed", "The channel task fails.");
+      assert.equal(
+        blocked.error,
+        sourceText("error.agent.backupModelsAtLimit"),
+        "The task says why no backup runs it.",
+      );
+      assert.equal(turns().length, beforeBlocked, "No model runs the task.");
+      failing([]);
+      refuseModelSwitch([]);
+      await restart();
+      return { ran, state: task.state, held: held.error, blocked: blocked.error };
+    },
+  );
+
   await check("a model switch that the provider refuses at a limit shows the error with no backup model", async () => {
     const lone = await create("Lone");
     await waitFor("the first turn of Lone to end", () =>
@@ -3173,6 +3256,98 @@ try {
       assert.deepEqual(errorsFor(agent.id, since), [], "The message does not fail with the Grok timeout.");
       return { status, provider: agentOf(agent.id).provider };
     } finally {
+      writeFileSync(grokControl, "");
+    }
+  });
+
+  await check("a backup that does not answer before a channel turn passes the task to the next backup", async () => {
+    await restart();
+    writeFileSync(grokControl, "hang");
+    try {
+      const agent = await createCodex("Grok channel timeout", {
+        automatic: true,
+        order: [
+          { provider: "grok", model: GROK_MODEL },
+          { provider: "claude", model: PRIMARY },
+        ],
+      });
+      const channelId = randomUUID();
+      const actor = { id: "local", name: "Alex" };
+      await runCauseEffect(
+        service.channels.command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId,
+            draft: {
+              name: "Silent backup",
+              title: "",
+              instructions: "Finish the assigned work.",
+              members: [{ agentId: agent.id }],
+              leadAgentId: agent.id,
+            },
+          },
+          actor,
+        ),
+      );
+      const assign = async (text: string) => {
+        const known = new Set(service.channels.store.tasks(channelId).map((task) => task.id));
+        await runCauseEffect(
+          service.channels.command(
+            {
+              type: "send",
+              operationId: randomUUID(),
+              channelId,
+              text,
+              recipientAgentId: agent.id,
+              replyToMessageId: null,
+              attachmentDraftIds: [],
+            },
+            actor,
+          ),
+        );
+        return waitFor(
+          `the channel task "${text}" to end`,
+          () =>
+            service.channels.store
+              .tasks(channelId)
+              .find(
+                (task) => !known.has(task.id) && ["completed", "failed", "paused", "cancelled"].includes(task.state),
+              ),
+          GROK_REQUEST_TIMEOUT_MS + 20_000,
+        );
+      };
+      const silentStarts = () =>
+        readLog<{ event: string; hang?: boolean }>(grokLog).filter(
+          (entry) => entry.event === "session/set_model" && entry.hang === true,
+        ).length;
+      const silentBefore = silentStarts();
+      const before = turns().length;
+      const moved = await assign("usage-limited case:grok-channel-timeout");
+      assert.equal(moved.state, "completed", `The channel task runs on the next backup: ${moved.error}`);
+      assert.equal(silentStarts(), silentBefore + 1, "Grok got the task first and did not answer its model setting.");
+      assert.deepEqual(
+        turns()
+          .slice(before)
+          .map((turn) => turn.model),
+        [PRIMARY],
+      );
+      assert.equal(agentOf(agent.id).provider, "claude", "The agent stays on the backup that answered.");
+      failing([PRIMARY]);
+      const held = await assign("channel work that holds the last backup");
+      assert.equal(held.state, "failed", "The last backup fails and is held.");
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "grok", model: GROK_MODEL }));
+      const blocked = await assign("channel work with a silent model and no ready backup");
+      assert.equal(silentStarts(), silentBefore + 2, "Grok got the task and did not answer.");
+      assert.equal(blocked.state, "failed", "The channel task fails.");
+      assert.equal(
+        blocked.error,
+        sourceText("error.agent.backupModelsAtLimit"),
+        "The task says why no backup runs it.",
+      );
+      return { moved: moved.state, blocked: blocked.error };
+    } finally {
+      failing([]);
       writeFileSync(grokControl, "");
     }
   });

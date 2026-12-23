@@ -219,6 +219,13 @@ export const messages = {
     other: "Zmień {count} agenta",
   },
   "settings.agentModels.newModel": "Nowy model",
+  "settings.agentModels.keepEffort": "Zachowaj obecny",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent dostanie poziom {effort}, bo {model} nie ma jego obecnego poziomu wysiłku.",
+    few: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    many: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    other: "{count} agenta dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent już go używa.",
     few: "{count} agentów już go używa.",

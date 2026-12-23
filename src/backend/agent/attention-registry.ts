@@ -91,6 +91,7 @@ import {
   type AppServerRequest,
   type DynamicToolCallParams,
   type DynamicToolResult,
+  decodeRecordResponse,
   getArray,
   getRecord,
   getString,
@@ -138,7 +139,9 @@ import {
   closedQuestionTitle,
   commandText,
   confirmedActionPromptResult,
+  DENIAL_NOTE_ID_PREFIX,
   declinedMcpElicitationText,
+  denialNote,
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
@@ -746,6 +749,12 @@ function heldTakeoverKey(tabId: string, threadId: string): string {
   return JSON.stringify([tabId, threadId]);
 }
 
+const DENIAL_NOTE_TIMEOUT = "3 seconds";
+
+function declinedThreadKey(agentId: string, threadId: string): string {
+  return JSON.stringify([agentId, threadId]);
+}
+
 interface HeldTakeoverResult {
   tabId: string;
   threadId: string;
@@ -894,6 +903,7 @@ export class AttentionRegistry {
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
+  readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
   readonly #heldTakeoverResults = new Map<string, HeldTakeoverResult>();
   readonly #recoveringTakeovers = new Map<
@@ -1131,6 +1141,10 @@ export class AttentionRegistry {
           pending.subagent !== true,
       )
     );
+  }
+
+  takeUserDecline(agentId: string, threadId: string): boolean {
+    return this.#userDeclinedThreads.delete(declinedThreadKey(agentId, threadId));
   }
 
   hasAttentionForTurn(threadId: string, turnId: string): boolean {
@@ -1609,20 +1623,44 @@ export class AttentionRegistry {
         )
         .pipe(toAttentionOperationFailed);
     } else {
-      if (input.decision === "accept") {
-        this.#approvals.delete(input.requestId);
-        yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
-      }
-      pending.client.respond(
-        pending.id,
-        approvalReply(pending.method, pending.params, input.decision, "The user declined this action."),
-      );
+      this.#approvals.delete(input.requestId);
+      if (input.decision === "accept") yield* this.#beforeAccept(pending.client, pending.approval, pending.params);
+      else yield* this.#noteDenial(pending);
+      if (input.decision === "accept" || pending.client.running)
+        pending.client.respond(
+          pending.id,
+          approvalReply(
+            pending.method,
+            pending.params,
+            input.decision,
+            "The user declined this action. Do not try it again or in another way.",
+          ),
+        );
     }
+    const declinedThreadId = getString(pending.params, "threadId") ?? getString(pending.params, "conversationId");
+    if (input.decision === "decline" && declinedThreadId)
+      this.#userDeclinedThreads.add(declinedThreadKey(pending.approval.agentId, declinedThreadId));
     this.#approvals.delete(input.requestId);
     this.#emitInputResolved("approval", input.requestId, pending.approval.agentId);
     this.#emitRuntimeSnapshot();
     if (allowance) this.#answerAllowedForRequest(allowance, responder);
   }, Effect.uninterruptible).bind(this);
+
+  #noteDenial({ approval, client, params }: PendingApproval): Effect.Effect<void> {
+    const threadId = getString(params, "threadId");
+    const turnId = getString(params, "turnId");
+    if (client.provider !== "codex" || !threadId || !turnId) return Effect.void;
+    const note = {
+      threadId,
+      expectedTurnId: turnId,
+      clientUserMessageId: `${DENIAL_NOTE_ID_PREFIX}${randomUUID()}`,
+      hostNote: true,
+      input: [{ type: "text", text: denialNote(approval) }],
+    };
+    return client
+      .request("turn/steer", note, decodeRecordResponse)
+      .pipe(Effect.timeoutOption(DENIAL_NOTE_TIMEOUT), Effect.ignore);
+  }
 
   #requestAllowance(pending: PendingApproval): string | null {
     if (pending.alwaysAsk || pending.ownerOnly || pending.needsPhone || pending.media || pending.creditsHold)

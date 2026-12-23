@@ -580,7 +580,8 @@ change.
   Interrupt by speaking on and an echo canceller on the phone, the conversation uses the call audio
   mode, replies play as voice communication, and the microphone that waits for an interruption uses
   `VOICE_COMMUNICATION` with `AcousticEchoCanceler` and `NoiseSuppressor`.
-- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, and only when
+- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, or while the agent
+  works after a spoken progress update (the bar then shows Thinking), and only when
   `conversationDuplex` is true (echo canceller or headphones), a `monitor` capture runs. After a
   grace of 800 ms, 400 ms of the user's voice in 500 ms pauses the reply (`onInterruption`), and
   the next capture starts with the audio from just before the interruption. JavaScript then waits

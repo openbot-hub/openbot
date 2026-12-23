@@ -42,6 +42,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { openTurnActivity } from "@/features/workspace/model/agent-activity";
+import type { LatestPageState } from "@/features/workspace/model/conversation-store";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
@@ -51,11 +52,14 @@ import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { ArrowDown, ChevronDown, ChevronRight, Puzzle } from "@/shared/ui/icons";
 import { ChatMarkdown } from "../components/chat-markdown";
+import { useShownAfterDelay } from "../components/chat-sync-status";
 import { turnDuration } from "../components/chat-turn-steps-row";
-import { firstParam, useAgentConversation } from "../components/use-conversation-message";
+import { firstParam, useAgentConversation, useLatestPageState } from "../components/use-conversation-message";
 import { type FollowedReply, useFollowedTurnId, useReplyMissing } from "../components/use-followed-turn";
 import {
   latestTurnId,
+  type RunningTurnProof,
+  runningTurnProof,
   type TurnThinkingStep,
   turnStartLoaded,
   turnThinkingSteps,
@@ -103,7 +107,7 @@ function dotEntering() {
 
 function useElapsedSeconds(startedAt: number | null, running: boolean): number | null {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!running) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -236,6 +240,8 @@ const TimelineStep = memo(
 );
 
 interface TurnConversation extends FollowedReply {
+  latestPage: LatestPageState;
+  liveTurnId: string | null;
   messages: readonly ConversationMessage[];
   activeTurnId: string | null;
   hasOlder: boolean;
@@ -296,6 +302,8 @@ function useChannelTurnConversation(
     const activity = memberActivity();
     return {
       messages: shown.map((entry) => entry.message),
+      latestPage: "current",
+      liveTurnId: activity?.turnId ?? null,
       activeTurnId: activity ? (activity.turnId ?? latestTurnId(replyMessages)) : null,
       hasOlder: page?.olderCursor != null,
       olderLoading: older === "loading",
@@ -314,6 +322,7 @@ function useChannelTurnConversation(
 function useTurnConversation(agentId: string, serverId: string, taskId: string | undefined): TurnConversation {
   const queryScope = useQueryScope();
   const conversation = useAgentConversation(agentId);
+  const latestPage = useLatestPageState(agentId);
   const liveActivity = openTurnActivity(useAgentActivity(agentId), conversation);
   const loadOlderMessages = useMobileWorkspaceSelector((current) => current.loadOlderMessages);
   const loadOlder = useCallback(() => loadOlderMessages(agentId, serverId), [loadOlderMessages, agentId, serverId]);
@@ -340,6 +349,8 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
     );
     return {
       messages,
+      latestPage,
+      liveTurnId: liveActivity?.turnId ?? null,
       activeTurnId,
       hasOlder: Boolean(conversation?.pageInfo.hasOlder && !conversation.detached),
       olderLoading: conversation?.olderLoading ?? false,
@@ -357,6 +368,8 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
   const messages = taskOlder.messages ?? NO_MESSAGES;
   return {
     messages,
+    latestPage: "current",
+    liveTurnId: activeTurnId,
     activeTurnId,
     hasOlder: taskOlder.hasOlder,
     olderLoading: taskOlder.olderLoading,
@@ -368,6 +381,12 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
     runningTurnMayBeOld: false,
     replyMessages: messages,
   };
+}
+
+function waitingText(proof: RunningTurnProof) {
+  if (proof === "offline") return "mobile.chat.history.waiting";
+  if (proof === "checking") return "mobile.chat.history.syncing";
+  return proof === "failed" ? "mobile.chat.history.loadFailed" : null;
 }
 
 interface StepWindow {
@@ -418,9 +437,21 @@ export function TurnThinkingScreen() {
   const steps = useMemo(() => turnThinkingSteps(messages, turnId, lines), [messages, turnId, lines]);
   const times = useMemo(() => turnTimes(messages, turnId), [messages, turnId]);
   const running = followedTurnId !== null && activeTurnId === followedTurnId;
-  const live = running || awaitingReply;
-  const elapsed = useElapsedSeconds(times?.startedAt ?? null, running);
-  const seconds = running ? elapsed : times ? Math.round((times.endedAt - times.startedAt) / 1000) : null;
+  const connected = useMobileWorkspaceSelector(
+    (current) => current.servers.find((server) => server.id === serverId)?.state === "online",
+  );
+  const proof = runningTurnProof({
+    connected,
+    latestPage: turnConversation.latestPage,
+    turnId: activeTurnId,
+    liveTurnId: turnConversation.liveTurnId,
+  });
+  const confirmed = running && proof === "confirmed";
+  const live = confirmed || awaitingReply;
+  const waitingKey = running ? waitingText(proof) : null;
+  const waitingShown = useShownAfterDelay(waitingKey !== null);
+  const elapsed = useElapsedSeconds(times?.startedAt ?? null, confirmed);
+  const seconds = times ? Math.round((times.endedAt - times.startedAt) / 1000) : null;
   const reducedMotion = useReducedMotion();
   const [foreground, muted, accent, rail] = useThemeColor(["foreground", "muted", "accent", "separator"]);
   const needsEarlier = followedTurnId !== null && hasOlder && !turnStartLoaded(messages, turnId);
@@ -543,11 +574,11 @@ export function TurnThinkingScreen() {
       contentHeight.current = height;
       if (!opened.current) {
         opened.current = true;
-        following.current = live;
+        following.current = running || awaitingReply;
       }
       follow();
     },
-    [live, follow],
+    [running, awaitingReply, follow],
   );
   const toLatest = useCallback(() => {
     following.current = true;
@@ -556,19 +587,27 @@ export function TurnThinkingScreen() {
   }, [reducedMotion]);
 
   const stepCount = t("mobile.chat.thinking.steps", { count: steps.length });
-  const title = live
-    ? t("mobile.chat.thinking.titleLive")
-    : seconds !== null
-      ? t("mobile.chat.thinking.titleDone", { duration: turnDuration(seconds, text) })
-      : t("mobile.app.route.thinking");
-  const status = running
+  const title =
+    running || awaitingReply
+      ? t("mobile.chat.thinking.titleLive")
+      : seconds !== null
+        ? t("mobile.chat.thinking.titleDone", { duration: turnDuration(seconds, text) })
+        : t("mobile.app.route.thinking");
+  const status = confirmed
     ? t("mobile.chat.thinking.statusLive", {
         steps: stepCount,
         duration: elapsed === null ? "" : turnDuration(elapsed, text),
       })
     : followedTurnId === null
       ? null
-      : stepCount;
+      : [stepCount, waitingKey && waitingShown ? t(waitingKey) : null].filter(Boolean).join(" · ");
+  const emptyText = live
+    ? t("mobile.chat.activity.thinking")
+    : replyMissing
+      ? t("mobile.chat.thinking.notStarted")
+      : running
+        ? null
+        : t("mobile.chat.thinking.empty");
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
@@ -589,11 +628,7 @@ export function TurnThinkingScreen() {
           </View>
           {steps.length === 0 ? (
             <Typography.Paragraph type="body-sm" className="text-muted">
-              {live
-                ? t("mobile.chat.activity.thinking")
-                : replyMissing
-                  ? t("mobile.chat.thinking.notStarted")
-                  : t("mobile.chat.thinking.empty")}
+              {emptyText}
             </Typography.Paragraph>
           ) : (
             shownSteps.map((step, index) => (

@@ -89,6 +89,10 @@ export const messages = {
     "El proveedor no pudo compactar este chat y lo intenta de nuevo. Los mensajes nuevos de este chat esperan hasta que termine la compactación. Si no termina pronto, OpenBot la detiene y envía tus mensajes.",
   "error.backend.contextCompactionFailed":
     "La compactación de este chat falló. El chat no cambió. Los mensajes en espera se envían ahora al agente.",
+  "error.backend.contextCompactionRefused":
+    "{provider} ha rechazado compactar este chat. El chat no cambió. Los mensajes en espera se envían ahora al agente. Selecciona «Compactar ahora» para intentarlo de nuevo o inicia un chat nuevo.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} ha rechazado compactar este chat. Dos compactaciones seguidas de este chat fallaron, así que OpenBot deja de compactarlo automáticamente. Selecciona «Compactar ahora» para intentarlo de nuevo o inicia un chat nuevo.",
   "error.backend.contextCompactionTimedOut":
     "La compactación de este chat tardó demasiado, así que OpenBot la detuvo. El chat no cambió. Los mensajes en espera se envían ahora al agente.",
   "error.backend.providerModelAtCapacity":
@@ -360,7 +364,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} se detuvo: este servidor usó su límite mensual de créditos para las apps de Google. Un propietario o administrador puede cambiar el límite en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} se detuvo: este servidor usó sus llamadas gratis a las apps de Google de este mes y no tiene créditos suficientes para más. El próximo mes habrá nuevas llamadas gratis. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
+    "{service} se detuvo: este servidor no tiene créditos suficientes para más llamadas a las apps de Google. Un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} se detuvo: este servidor usó sus llamadas gratis a las apps de Google de este mes y no tiene créditos suficientes para más. El próximo mes habrá nuevas llamadas gratis. En un ordenador, un propietario o administrador puede comprar créditos en Ajustes del servidor > Apps de Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot no puede obtener créditos para las llamadas a {service} ahora. Inténtalo de nuevo más tarde.",
   "error.backend.googleAppsMonthlyLimit":

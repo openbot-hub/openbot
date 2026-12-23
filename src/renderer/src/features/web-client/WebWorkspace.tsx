@@ -361,6 +361,7 @@ import {
   agentErrorDetails,
   claimErrorToast,
   createTurnErrorBanners,
+  isCompactionRefusal,
   isRetryNotice,
   readableAgentError,
   remoteAgentError,
@@ -2792,10 +2793,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const details = agentErrorDetails(event.message, message);
         const link = event.link;
         const notice = isRetryNotice(event.message);
+        const compactionRefusal = isCompactionRefusal(event.message);
         const retry = event.retry;
         const provider = event.provider ? providerDisplayName(event.provider) : null;
         controller.setConversationErrorRuns((current) => {
-          if (link || details || notice || retry)
+          if (link || details || notice || compactionRefusal || retry)
             return {
               ...current,
               [key]: {
@@ -2804,6 +2806,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 ...(link ? { link } : {}),
                 ...(details ? { details } : {}),
                 ...(notice ? { notice } : {}),
+                ...(compactionRefusal ? { compactionRefusal } : {}),
                 ...(retry ? { retry: { offer: retry, provider } } : {}),
               },
             };

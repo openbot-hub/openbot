@@ -348,7 +348,9 @@ and message identifiers. The budget reserves 24,000 for recent messages, 4,000 f
 2,000 for captured work steps, and 2,000 for instructions and references. Unused space can hold more
 recent text. Large latest user and assistant messages keep their start and end. Excerpts are not
 semantic summaries. Handoff construction stops reading pages when its packet is full and does not
-start old provider processes to get work steps. Existing stored conversations and summaries remain.
+start old provider processes to get work steps. When a Codex session replaces a Codex session that
+has no saved work steps, the running Codex App Server reads them from its history.
+Existing stored conversations and summaries remain.
 
 Two deferred tools recover omitted text without model calls for search or summarization:
 
@@ -1085,6 +1087,21 @@ stdio servers that each chat and subagent started stayed until OpenCode stopped 
 starts each stdio server itself (`mcp-stdio-relay.ts`) and gives OpenCode a Streamable HTTP URL on
 127.0.0.1 with a bearer token. The sessions of one directory share the relay of each server, and the
 last of them to close stops it and its process group.
+
+OpenCode also has no way to remove a server from a directory: a new session with a shorter
+`mcpServers` list keeps the servers it got before. The ACP client records the server names it sent to
+the shared process for each directory and the agents that opened sessions there
+(`holdsRetiredMcpServers`). In the same step it leaves out a server that the agent lost while the
+session opened. A session with Computer Use has its own process, so it is not in the record. After an MCP
+change (access narrowed, a server turned off or removed), `AgentService` asks `ProviderRuntime` to
+restart each provider that still holds a server none of those agents may use, with
+`restartProviderWhenIdle`: running turns finish, new turns wait, and the new process gets only the
+allowed servers (#25191). An agent with its own process (Workspace only on macOS, or its own provider
+account) gets a new process at its next turn (`ensureAgentClient`). While another turn of that agent
+runs or starts, the drain holds its new turns (`retiredAgentProcessInUse`), so no turn uses the old
+process and no running turn loses it.
+Added access does not restart. `scripts/opencode-mcp-access-narrow-e2e.ts`
+drives the real OpenCode CLI.
 
 OpenCode also keeps one `openbot` server for each directory, so the sessions of one directory share
 its token in the local MCP bridge. OpenCode gives a server 30 s to connect, then continues without it

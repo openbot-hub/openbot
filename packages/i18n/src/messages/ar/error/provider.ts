@@ -485,6 +485,10 @@ export const messages = {
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فافتح إعدادات الوكيل وابدأ دردشة جديدة.",
   "error.provider.codexContextRestarted":
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير وأرسل رسالتك مرة أخرى.",
+  "error.provider.codexCompactionRefused":
+    "رفض {provider} ضغط هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. قد ينسى الوكيل التفاصيل الأقدم. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فابدأ دردشة جديدة.",
+  "error.provider.codexCompactionRestarted":
+    "رفض {provider} ضغط هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير وأرسل رسالتك مرة أخرى. قد ينسى الوكيل التفاصيل الأقدم.",
   "error.provider.claudeApiKeyNoCredit":
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
   "error.provider.claudeAccountNoCredit":

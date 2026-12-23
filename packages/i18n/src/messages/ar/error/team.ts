@@ -41,6 +41,7 @@ export const messages = {
   "error.team.avatarUrlInvalid": "عنوان URL لصورة الحساب غير صالح.",
   "error.team.serverNameLength": "يجب أن يحتوي اسم الخادم على {min} إلى {max} حرفًا.",
   "error.team.serverNameHostname": "يجب أن ينتج اسم الخادم اسم مضيف عامًا صالحًا.",
+  "error.team.serverNameControlCharacters": "أزل فواصل الأسطر وأحرف التحكم من اسم الخادم.",
   "error.team.usernameInvalid":
     "يجب أن يحتوي اسم المستخدم على 3 إلى 32 من الأحرف أو الأرقام أو النقاط أو الشرطات أو الشرطات السفلية.",
   "error.team.passwordLength": "يجب أن تحتوي كلمة المرور على 12 إلى 256 حرفًا.",

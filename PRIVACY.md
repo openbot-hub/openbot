@@ -432,7 +432,10 @@ contact sales, provider usage limit, agent template, phone connection, connector
 permission, help link, channel, server export and import, Usage view, and confirmed
 application-version-change actions. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. The app records when it shows the license
+not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
+tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
+suggested agents you added. They never send the text that you typed, your name, or anything from your
+coding history. The app records when it shows the license
 reminder, how you close it, and whether you open or close the purchase dialog, select checkout
 or contact sales from the reminder. These events contain no message counts, message dates or email
 domains. Connector events name only the connector type,
@@ -2818,13 +2821,17 @@ select Skip.
 
 ## Agent access
 
-Agents currently use `danger-full-access` with `approvalPolicy: never`. They can read and modify local
-files, run programs, use the network, and control the embedded browser without an OpenBot confirmation
-dialog. This is an explicit product behavior, not a host security boundary. Keep backups and do not
-give an agent a task you would not allow a local command-line tool to perform.
+By default, agents have Full access. They can read and modify local files, run programs, use the
+network, and control the embedded browser without an OpenBot confirmation dialog. This is an explicit
+product behavior, not a host security boundary. To limit an agent, select **Workspace only** or
+**Ask first** under **Permissions** in its settings. The options depend on the provider and operating
+system. Keep backups and do not give an agent a task you would not allow a local command-line tool to
+perform.
 
-On first launch, OpenBot explains this access and does not start the agent services until you
-explicitly accept it. The acceptance record stays in OpenBot's local application-support directory.
+During setup, OpenBot links to the Terms of Service, which describe this access, and to this policy.
+When you continue, you accept the terms. There is no separate acceptance step for agent access, and
+the local agent service starts when the app opens. When you finish setup, OpenBot saves the time and
+your selected provider and model in its local application-support directory.
 
 You can turn on **Read selected text aloud** in **Settings → Keyboard**. It is off by default.
 When this setting is on, OpenBot checks for changes to the selection in the active app.

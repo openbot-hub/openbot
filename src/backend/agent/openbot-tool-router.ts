@@ -2559,7 +2559,7 @@ export class OpenBotToolRouter {
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
     const args = serverInstallCommandToolSchema.parse(params.arguments ?? {}, { reportInput: true });
     const name = parseHostedServerName(args.name);
-    if (!name) return openBotToolFailure("Use a server name of 6 to 32 characters, with letters or digits.");
+    if (!name) return openBotToolFailure("Use a server name of 6 to 32 characters, with no line breaks.");
     const claims = this.#serverClaims;
     if (!claims)
       return openBotToolFailure(
@@ -4659,7 +4659,7 @@ export class OpenBotToolRouter {
     this.#postSystemCard(agentId, threadId, turnId, {
       itemType: googleAppsStopItemType(stop),
       text: sourceText(
-        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsNoCredits",
+        stop.stop === "limit" ? "error.backend.googleAppsLimitReached" : "error.backend.googleAppsBuyOnComputer",
         { service: GOOGLE_APP_NAMES[stop.app] },
       ),
       eventType: "google-apps.stopped",
