@@ -211,20 +211,16 @@ export function SignInScreen(props: SignInScreenProps) {
     setStep("start");
   }
 
-  function leaveAppSignIn() {
+  function leaveAppSignIn(startOther: () => void) {
+    if (step() === "approved") return;
     if (step() === "waiting") cancel();
     else setStep("start");
+    startOther();
   }
 
   const otherWays: OtherSignInWays = {
-    onWeb: () => {
-      leaveAppSignIn();
-      void signIn();
-    },
-    onEmailCode: () => {
-      leaveAppSignIn();
-      setWithCode(true);
-    },
+    onWeb: () => leaveAppSignIn(() => void signIn()),
+    onEmailCode: () => leaveAppSignIn(() => setWithCode(true)),
   };
 
   async function finish(session: ExtensionSession) {
