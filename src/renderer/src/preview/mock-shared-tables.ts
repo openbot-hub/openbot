@@ -21,20 +21,6 @@ const START = Date.UTC(2026, 6, 6);
 const day = (offset: number) => new Date(START + offset * DAY).toISOString().slice(0, 10);
 const pick = <T>(items: readonly [T, ...T[]], index: number): T => items[index % items.length] ?? items[0];
 
-function table(
-  name: string,
-  ownerAgentId: string | null,
-  columns: readonly string[],
-  rows: readonly (readonly SharedTableCell[])[],
-): MockTable {
-  return {
-    name,
-    ownerAgentId,
-    columns,
-    rows,
-  };
-}
-
 const PROJECT_BOARD: readonly (readonly SharedTableCell[])[] = [
   [
     "Confirm launch date with legal",
@@ -173,22 +159,32 @@ const QUOTES = Array.from({ length: 12 }, (_, index): SharedTableCell[] => [
 ]);
 
 const TABLES: readonly MockTable[] = [
-  table("content_plan", "research", ["title", "channel", "publish_on", "status"], []),
-  table("handled_mail", null, ["subject", "sender", "result", "handled_on"], MAIL),
-  table(
-    "leads",
-    "sales",
-    ["company", "contact", "score", "stage", "yearly_value", "website", "last_contact", "notes"],
-    LEADS,
-  ),
-  table("project_board", "chief", ["task", "status", "owner", "due", "next_step", "updated"], PROJECT_BOARD),
-  table("supplier_invoices", "chief", ["number", "supplier", "amount", "issued", "paid_on", "status"], INVOICES),
-  table(
-    "weekly_quote_tracking_by_customer_and_region",
-    "removed-agent",
-    ["customer", "region", "week_of", "quote", "status"],
-    QUOTES,
-  ),
+  { name: "content_plan", ownerAgentId: "research", columns: ["title", "channel", "publish_on", "status"], rows: [] },
+  { name: "handled_mail", ownerAgentId: null, columns: ["subject", "sender", "result", "handled_on"], rows: MAIL },
+  {
+    name: "leads",
+    ownerAgentId: "sales",
+    columns: ["company", "contact", "score", "stage", "yearly_value", "website", "last_contact", "notes"],
+    rows: LEADS,
+  },
+  {
+    name: "project_board",
+    ownerAgentId: "chief",
+    columns: ["task", "status", "owner", "due", "next_step", "updated"],
+    rows: PROJECT_BOARD,
+  },
+  {
+    name: "supplier_invoices",
+    ownerAgentId: "chief",
+    columns: ["number", "supplier", "amount", "issued", "paid_on", "status"],
+    rows: INVOICES,
+  },
+  {
+    name: "weekly_quote_tracking_by_customer_and_region",
+    ownerAgentId: "removed-agent",
+    columns: ["customer", "region", "week_of", "quote", "status"],
+    rows: QUOTES,
+  },
 ];
 
 export const STORY_SHARED_TABLES: SharedTable[] = TABLES.map(({ name, ownerAgentId, rows }) => ({

@@ -50,6 +50,7 @@ export interface AgentDatabaseWriteResult {
 
 const DIRECTORY = "Data";
 const FILE_NAME = "agent-data.db";
+const SECRET_MARGIN_CHARS = 16_000;
 
 const HIDDEN_TABLES = `name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name <> '${AGENT_DATABASE_METADATA_TABLE}'`;
 
@@ -160,7 +161,7 @@ export class AgentTables {
         limits: {
           ...AGENT_DATABASE_LIMITS,
           maxResultBytes: SHARED_TABLE_READ_LIMITS.pageBytes,
-          maxCellChars: SHARED_TABLE_READ_LIMITS.cellText,
+          maxCellChars: SHARED_TABLE_READ_LIMITS.cellText + SECRET_MARGIN_CHARS,
         },
       });
       return result.ok ? result.value : yield* new AgentTablesError({ message: redactPostText(result.message) });
@@ -538,9 +539,14 @@ function likePatterns(text: string): string[] {
   return [...spellings].map((spelling) => `%${spelling.replace(/[\\%_]/gu, "\\$&")}%`);
 }
 
+function shortText(text: string): string {
+  const limit = SHARED_TABLE_READ_LIMITS.cellText;
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
 function cellForUser(value: AgentDatabaseValue): SharedTableCell {
   if (value === null) return null;
-  if (typeof value === "string") return redactPostText(value);
+  if (typeof value === "string") return shortText(redactPostText(value));
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   return { bytes: value.blobBytes };
 }

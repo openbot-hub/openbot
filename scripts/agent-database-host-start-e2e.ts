@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import type { ReadSharedTableInput, SharedTableFilter } from "@openbot/contracts/ipc";
+import { type ReadSharedTableInput, SHARED_TABLE_READ_LIMITS, type SharedTableFilter } from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -145,6 +145,17 @@ async function checkUserPages(tables: AgentTables) {
   );
   const long = await read("user_long");
   assert.ok(long.rows.length < 100 && long.next === long.rows.length, "a page over the byte limit did not continue");
+  await write("CREATE TABLE user_cut (body TEXT)");
+  const cutAt = SHARED_TABLE_READ_LIMITS.cellText;
+  for (const start of [cutAt - 10, cutAt - savedSecret.length - 1, cutAt + 5])
+    await write("INSERT INTO user_cut VALUES (?)", [
+      `${"word ".repeat(cutAt).slice(0, start - 1)} ${savedSecret}${" more".repeat(40)}`,
+    ]);
+  const cut = await read("user_cut");
+  assert.ok(
+    cut.rows.every(([body]) => typeof body === "string" && body.length === cutAt + 1 && !body.includes("saved-")),
+    "a secret at the cut of a long text was shown in part",
+  );
   const refusals: string[] = [];
   for (const name of ["openbot_metadata", "sqlite_master", "not_there"])
     refusals.push(
@@ -154,7 +165,7 @@ async function checkUserPages(tables: AgentTables) {
       ),
     );
   assert.deepEqual(new Set(refusals), new Set(["This table no longer exists."]));
-  for (const name of [table, "user_keys", "user_long"]) await Effect.runPromise(tables.removeAsUser(name));
+  for (const name of [table, "user_keys", "user_long", "user_cut"]) await Effect.runPromise(tables.removeAsUser(name));
   return { rows: seen.length, longPageRows: long.rows.length, refusals };
 }
 

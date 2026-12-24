@@ -60,6 +60,7 @@ export function isFiltered(query: TableQuery): boolean {
 
 export function tableQuery(name: string, sheet: SheetState, search: string): TableQuery {
   const columns = new Set([...Object.keys(sheet.find), ...Object.keys(sheet.range)]);
+  for (const hidden of sheet.hidden) columns.delete(hidden);
   return {
     name,
     search: searchText(search),
