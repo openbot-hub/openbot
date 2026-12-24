@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "03890a0750c506dbcd10a18c2ac78a89ead61f1defc929b10341ea36e6a16d9f",
+  catalogSha256: "2d89843d0b72724b159e0c81259ac9c8f5d22f3b697b1874aca5a313a6278ca2",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -955,6 +955,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "7e48d3086d60aa5d569b09c9edaf759eaf04dc72a3041f74547bc0206adbfd6b",
+    },
+    {
+      slug: "intervals-icu",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "15150d35d6e97088cc2e195478edc458eb9dffa2ae768b0121fbb1f15c5667ef",
     },
     {
       slug: "invideo",
@@ -7419,6 +7425,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.intercom.com",
     privacyPolicyUrl: "https://www.intercom.com/legal/privacy",
     termsUrl: "https://www.intercom.com/legal/terms-and-policies",
+    skills: [],
+  },
+  "intervals-icu": {
+    slug: "intervals-icu",
+    name: "Intervals.icu",
+    tagline: "Training, fitness, and workout planning",
+    description:
+      "Intervals.icu lets agents read the user's activities, intervals, fitness and form, wellness, zones, and planned workouts. Agents can also add, move, and delete calendar entries, log wellness, and change sport settings; the connector confirms only some of these changes, such as races and sport settings, and leaves the others to the agent. The official connector is in beta for Intervals.icu Supporters, and each user signs in to their own Intervals.icu account through the browser.",
+    category: "other",
+    creatorName: "Intervals.icu",
+    iconUrl: "https://www.intervals.icu/favicon.ico",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-last-ride", text: "Summarize my last ride: intervals, power, and how hard it was." },
+      { id: "prompt-form", text: "How have my fitness, fatigue, and form changed over the last six weeks?" },
+      { id: "prompt-next-week", text: "Show me my planned workouts for next week without changing anything." },
+    ],
+    apps: [
+      {
+        id: "app-intervals-icu-mcp",
+        name: "Intervals.icu",
+        description:
+          "Activities, fitness, wellness, and calendar, over the official Intervals MCP Connector with browser sign-in.",
+        iconUrl: "https://www.intervals.icu/favicon.ico",
+        server: {
+          name: "intervals-icu",
+          transport: "http",
+          url: "https://mcp.intervals.icu/mcp",
+          auth: [{ id: "intervals-icu-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://www.intervals.icu/connector/",
+    privacyPolicyUrl: "https://www.intervals.icu/privacy-policy/",
+    termsUrl: "https://www.intervals.icu/terms-of-service/",
     skills: [],
   },
   invideo: {
