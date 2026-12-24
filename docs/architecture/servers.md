@@ -616,8 +616,17 @@ When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/a
 request. The host sends the request to the agent as the member's message, as Codex live voice does.
 When the delivery settles, the host sends the redacted answer in the `gemini-live-voice` event
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
-(`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary. The same
-request again while the first waits gets the same answer and is not sent again.
+(`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
+
+Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
+cancelled. The same request again while the first waits is not sent again: the earlier call gets
+`[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) at once. When the agent takes a later request
+into its running turn, both requests have the answer of that turn: the later call gets it, and the
+earlier call gets the mark. The client sends the mark with `scheduling: "SILENT"`
+on the `FunctionResponse` itself, so Google starts no speech for it. Google refuses `scheduling` when the
+setup asks for a thinking level above minimal; the client then resumes the session and sends
+that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
+normal result.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,
@@ -1675,6 +1684,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-sign-out-v1` | Sign the host's own Claude or Codex sign-in out. The host's other accounts stay | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
+| `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |

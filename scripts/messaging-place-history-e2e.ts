@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -21,7 +21,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
 import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import { type MessagingAnswerFile, MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import {
   DiscordApiError,
   MessagingAdapterError,
@@ -192,6 +192,7 @@ signal.handle(
 );
 const signalApi = makeDiscordApi(rest, signal);
 
+let relayRefusal: DiscordApiErrorCode | null = null;
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "online",
@@ -206,6 +207,7 @@ const ingress: MessagingIngress = {
     const decoded = decodeDiscordApiRequest(JSON.parse(JSON.stringify(request)));
     const refused = (code: DiscordApiErrorCode) =>
       Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(request.op, code) }));
+    if (relayRefusal) return refused(relayRefusal);
     if (!decoded) return refused("invalid_request");
     return signalApi.call(decoded, null).pipe(
       Effect.map((result) => decode(JSON.parse(JSON.stringify(result)))),
@@ -290,9 +292,10 @@ async function call(
   args: DynamicRecord,
   turn = ROUTINE_TURN,
   agentId = AGENT,
+  files: MessagingAnswerFile[] = [],
 ) {
   const before = { requests: hostRequests.length, reads: reads.length };
-  const response = await runCauseEffect(threads.outboundTool(agentId, turn, tool, args, () => Effect.succeed([])));
+  const response = await runCauseEffect(threads.outboundTool(agentId, turn, tool, args, () => Effect.succeed(files)));
   return {
     success: response.success,
     result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")),
@@ -484,6 +487,56 @@ try {
         "A read reached Signal.",
       );
       return read.result;
+    });
+
+    await step("a call that the OpenBot service refuses does not blame Discord or the place ids", async () => {
+      const errors: string[] = [];
+      try {
+        for (const code of ["unauthorized", "unavailable"] as const) {
+          relayRefusal = code;
+          for (const [tool, args] of [
+            ["messaging_list_places", { connection }],
+            ["messaging_history", { connection, place: CHANNEL }],
+            ["messaging_post", { connection, place: CHANNEL, text: "The report is ready." }],
+          ] as const) {
+            const refused = await call(threads, tool, args);
+            const error = String(refused.result.error);
+            assert.equal(refused.success, false, `${tool} accepted a refused call.`);
+            assert.match(error, /Discord did not refuse this call/u);
+            assert.doesNotMatch(error, /The platform refused the call/u);
+            errors.push(`${code} ${tool}: ${error}`);
+          }
+        }
+      } finally {
+        relayRefusal = null;
+      }
+      return { errors };
+    });
+
+    await step("a file with text that the OpenBot service refuses is not sent a second time", async () => {
+      const report = join(root, "report.txt");
+      await writeFile(report, "All checks passed.");
+      relayRefusal = "unauthorized";
+      try {
+        const refused = await call(
+          threads,
+          "messaging_post",
+          { connection, place: CHANNEL, text: "The report is ready.", files: [report] },
+          ROUTINE_TURN,
+          AGENT,
+          [{ path: report, name: "report.txt", mimeType: "text/plain" }],
+        );
+        const error = String(refused.result.error);
+        assert.equal(refused.success, false, "A refused post was accepted.");
+        assert.match(error, /it can be done already/u);
+        assert.deepEqual(
+          refused.requests.map((request) => request.op),
+          ["upload"],
+        );
+        return { error, requests: refused.requests.length };
+      } finally {
+        relayRefusal = null;
+      }
     });
 
     await step("wrong arguments and an unknown connection are refused before Signal", async () => {

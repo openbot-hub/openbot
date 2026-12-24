@@ -1,4 +1,9 @@
-import { type AgentProviderId, agentProviderDescriptor, agentProviderName } from "@openbot/contracts/ipc";
+import {
+  type AccountUsageMoneyKind,
+  type AgentProviderId,
+  agentProviderName,
+  showsAccountUsage,
+} from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import {
   type PlanLimitListedWindow,
@@ -64,7 +69,7 @@ export function usePlanLimits(serverId: string) {
 
 function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly PlanLimitRow[]): AgentProviderId[] {
   return (accounts ?? []).flatMap(({ provider, accounts: list }) =>
-    !agentProviderDescriptor(provider).reportsUsage &&
+    !showsAccountUsage(provider) &&
     !rows.some((row) => row.provider === provider) &&
     list.some((account) => account.state === "connected" && !isProviderKeyAccount(provider, account.id))
       ? [provider]
@@ -115,6 +120,18 @@ export function mostLeftAccountPerProvider(rows: readonly PlanLimitRow[]): PlanL
     if (!current || ringRemainingPercent(row) > ringRemainingPercent(current)) best.set(row.provider, row);
   }
   return lowestPlanLimitsFirst([...best.values()]);
+}
+
+const MONEY_LABELS = {
+  balance: "mobile.server.planLimits.money.balance",
+  spentThisMonth: "mobile.server.planLimits.money.spentThisMonth",
+} as const satisfies Record<AccountUsageMoneyKind, string>;
+
+export function planLimitMoney(row: PlanLimitRow, { t, format }: Pick<MobileText, "t" | "format">) {
+  return row.money.map((money) => ({
+    label: t(MONEY_LABELS[money.kind]),
+    amount: format.number(money.amount, { style: "currency", currency: money.currency }),
+  }));
 }
 
 export const PLAN_LIMIT_RESET_FORMAT: Intl.DateTimeFormatOptions = {

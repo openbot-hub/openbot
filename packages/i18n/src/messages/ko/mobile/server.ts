@@ -1610,6 +1610,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "전체",
   "mobile.server.planLimits.window.cursorModels": "Cursor 모델",
   "mobile.server.planLimits.window.otherModels": "기타 모델",
+  "mobile.server.planLimits.money.balance": "잔액",
+  "mobile.server.planLimits.money.spentThisMonth": "이번 달 사용액",
   "mobile.server.settings.updates": "업데이트",
   "mobile.server.settings.updateAvailable": "업데이트 가능",
   "mobile.server.route.updates": "업데이트",

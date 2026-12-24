@@ -1,4 +1,5 @@
 import {
+  type AccountUsageMoney,
   type AgentProviderId,
   isAgentProvider,
   PROVIDER_USAGE_RESET_OUTCOMES,
@@ -162,6 +163,7 @@ export interface AccountRateLimitsReadResult {
   groups?: AccountRateLimitGroupResult[] | undefined;
   modelWindows?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
+  money?: AccountUsageMoney[] | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
   rateLimitResetCredits?: { availableCount: number } | null | undefined;

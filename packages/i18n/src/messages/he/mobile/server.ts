@@ -1976,6 +1976,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "סך הכול",
   "mobile.server.planLimits.window.cursorModels": "מודלים של Cursor",
   "mobile.server.planLimits.window.otherModels": "מודלים אחרים",
+  "mobile.server.planLimits.money.balance": "יתרה",
+  "mobile.server.planLimits.money.spentThisMonth": "הוצאה החודש",
   "mobile.server.settings.updates": "עדכונים",
   "mobile.server.settings.updateAvailable": "עדכון זמין",
   "mobile.server.route.updates": "עדכונים",

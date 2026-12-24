@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -79,6 +80,7 @@ import {
   disconnectedPasswordManager,
   EMAIL_PICTURE_ERROR,
   EMAIL_TEMPLATE_LIMITS,
+  GEMINI_LIVE_ANSWERED_MARK,
   type GeminiLiveEvent,
   type HermesImportPreview,
   type HiddenAgentsSnapshot,
@@ -1628,6 +1630,7 @@ let queueSnapshotChannelRequests: QueueChannelRequest[] | null = null;
 
 let groupedUsageLimit: AccountUsageLimit | null = null;
 let readFailedUsageLimit: AccountUsageLimit | null = null;
+let moneyUsageLimits: AccountUsageLimit[] = [];
 
 const ANTIGRAVITY_GROUPS = [
   {
@@ -2376,6 +2379,7 @@ const fakeAgents: TeamApiAgents = {
         { id: "codex", accountId: "a0123456789abcdef", primary: null, secondary: SPENT_WEEK, creditsAvailable: false },
         ...(groupedUsageLimit ? [groupedUsageLimit] : []),
         ...(readFailedUsageLimit ? [readFailedUsageLimit] : []),
+        ...moneyUsageLimits,
       ],
     }),
   getAnalytics: unused("getAnalytics"),
@@ -3956,6 +3960,7 @@ let geminiSendGate: Promise<void> | null = null;
 let geminiSendsStarted = 0;
 const geminiSends: { agentId: string; relayed: LiveVoiceRelayed; senderId: string | null; privileged: boolean }[] = [];
 const geminiReplies = new Map<string, LiveVoiceReply>();
+const geminiTurns = new Map<string, string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -3977,6 +3982,7 @@ const geminiVoice = new GeminiLiveVoice({
       ),
     ),
   reply: (_agentId, deliveryId) => geminiReplies.get(deliveryId) ?? null,
+  turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
   emit: (event, memberId) => {
     for (const listener of geminiListeners) listener(event, memberId);
   },
@@ -13195,6 +13201,58 @@ try {
       [summary(withoutReason), eventWithout],
     );
     readFailedUsageLimit = null;
+  }
+
+  {
+    const path = TEAM_API_ROUTES.agents.usage;
+    const openRouter: AccountUsageLimit = {
+      id: "openrouter",
+      primary: { usedPercent: 75, windowDurationMins: 43_200, resetsAt: null },
+      secondary: null,
+      money: [{ kind: "spentThisMonth", amount: 7.25, currency: "USD" }],
+    };
+    const deepSeek: AccountUsageLimit = {
+      id: "deepseek",
+      primary: null,
+      secondary: null,
+      money: [{ kind: "balance", amount: 110, currency: "CNY" }],
+    };
+    const { money: _money, ...openRouterWithoutMoney } = openRouter;
+    moneyUsageLimits = [openRouter, deepSeek];
+    const read = (token: string, capabilities: readonly string[]) =>
+      call("GET", path, {
+        token,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      });
+    const keyLimits = (body: unknown) =>
+      isDynamicRecord(body) && Array.isArray(body.limits)
+        ? body.limits.filter((limit) => isDynamicRecord(limit) && (limit.id === "openrouter" || limit.id === "deepseek"))
+        : "no limits";
+    const admin = await read(adaToken, TEAM_CURRENT_CAPABILITIES);
+    const member = await read(bobToken, TEAM_CURRENT_CAPABILITIES);
+    const olderAdmin = await read(
+      adaToken,
+      TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== TEAM_USAGE_MONEY_CAPABILITY),
+    );
+    const v9Admin = await call("GET", path, { token: adaToken, protocol: TEAM_PROTOCOL_V9 });
+    const decoded =
+      admin.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, admin.body) : null;
+    check(
+      "an admin with usage-money-v1 reads the spend and the balance, and the decoder keeps them",
+      admin.status === 200 &&
+        isAccountUsage(decoded) &&
+        isDeepStrictEqual(keyLimits(decoded), [openRouter, deepSeek]),
+      [summary(admin), decoded],
+    );
+    check(
+      "a member, and an admin without usage-money-v1, read the percentage only and no balance-only row",
+      [member, olderAdmin, v9Admin].every(
+        (answer) => answer.status === 200 && isDeepStrictEqual(keyLimits(answer.body), [openRouterWithoutMoney]),
+      ),
+      [summary(member), summary(olderAdmin), summary(v9Admin)],
+    );
+    moneyUsageLimits = [];
   }
 
   {
@@ -24439,17 +24497,20 @@ try {
       () => bobSocket.events.filter((event) => event.kind === "answer").length >= 2,
     );
     check(
-      "when the agent answers, both waiting calls get the redacted answer, only on the member's event connection",
+      "when the agent answers, only the repeated call gets the redacted answer, and the first call has the answered mark",
       answered &&
         isDeepStrictEqual(
           bobSocket.events.filter((event) => event.kind === "answer"),
-          ["call-1", "call-1b"].map((callId) => ({
+          [
+            { callId: "call-1", text: GEMINI_LIVE_ANSWERED_MARK },
+            { callId: "call-1b", text: "Milk and REDACTED." },
+          ].map(({ callId, text }) => ({
             type: GEMINI_LIVE_VOICE_EVENT,
             kind: "answer",
             sessionId,
             callId,
             success: true,
-            text: "Milk and REDACTED.",
+            text,
           })),
         ),
       bobSocket.events,
@@ -24493,21 +24554,77 @@ try {
       const [one, two] = await Promise.all([firstAsk, secondAsk]);
       geminiReplies.set(`gemini-delivery-${sendsBefore + 1}`, { success: true, text: "Booked." });
       geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
-      const bothAnswered = await bobSocket.until(
-        () => bobSocket.events.filter((event) => event.kind === "answer" && event.text === "Booked.").length >= 2,
-      );
+      const raceTexts = () =>
+        bobSocket.events.flatMap((event) =>
+          event.kind === "answer" && event.sessionId === raceSessionId ? [event.text] : [],
+        );
+      await bobSocket.until(() => raceTexts().length >= 2);
       check(
-        "two calls with the same request at the same time send it to the agent once, and both get the answer",
+        "two calls with the same request at the same time send it to the agent once, and one gets the answer",
         raceStart.status === 200 &&
           answeredFirst.status === 200 &&
           one.status === 200 &&
           two.status === 200 &&
           geminiSendsStarted === startedBefore + 1 &&
           geminiSends.length === sendsBefore + 1 &&
-          bothAnswered,
-        [summary(raceStart), geminiSendsStarted - startedBefore, geminiSends.length - sendsBefore],
+          isDeepStrictEqual(raceTexts(), [GEMINI_LIVE_ANSWERED_MARK, "Booked."]),
+        [summary(raceStart), raceTexts(), geminiSendsStarted - startedBefore, geminiSends.length - sendsBefore],
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: raceSessionId } });
+    }
+    {
+      const sharedStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });
+      const sharedSessionId = String(field(sharedStart.body, "sessionId"));
+      const askShared = async (callId: string, request: string, turnId: string, reply: LiveVoiceReply) => {
+        await call("POST", route.ask, {
+          token: bobToken,
+          ...v10,
+          json: { sessionId: sharedSessionId, callId, request, heard: [] },
+        });
+        const deliveryId = `gemini-delivery-${geminiSends.length}`;
+        geminiTurns.set(deliveryId, turnId);
+        return () => geminiReplies.set(deliveryId, reply);
+      };
+      const done: LiveVoiceReply = { success: true, text: "Done." };
+      const stoppedReply: LiveVoiceReply = { success: false, text: "The user stopped the agent." };
+      const settle = [
+        await askShared("shared-1", "Check my mail", "turn-1", done),
+        await askShared("shared-2", "I signed in, go on", "turn-1", done),
+        await askShared("shared-3", "Water the plants", "turn-2", done),
+        await askShared("shared-4", "Call a taxi", "turn-3", stoppedReply),
+        await askShared("shared-5", "Make it a big one", "turn-3", stoppedReply),
+        await askShared("shared-6", "Send it", "turn-3", { success: false, text: "The mail server refused it." }),
+        await askShared("shared-7", "Find a hotel", "turn-4", done),
+        await askShared("shared-8", "Near the station", "turn-4", done),
+      ];
+      await call("POST", route.ask, {
+        token: bobToken,
+        ...v10,
+        json: { sessionId: sharedSessionId, callId: "shared-9", request: "find a hotel", heard: [] },
+      });
+      for (const answer of settle) answer();
+      geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+      const sharedAnswers = () =>
+        bobSocket.events.flatMap((event) =>
+          event.kind === "answer" && event.sessionId === sharedSessionId ? [[event.callId, event.text]] : [],
+        );
+      await bobSocket.until(() => sharedAnswers().length > settle.length);
+      check(
+        "the newest call of one agent turn gets its answer or failure; another turn and another failure are still said",
+        isDeepStrictEqual(sharedAnswers(), [
+          ["shared-7", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-1", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-2", "Done."],
+          ["shared-3", "Done."],
+          ["shared-4", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-5", "The user stopped the agent."],
+          ["shared-6", "The mail server refused it."],
+          ["shared-8", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-9", "Done."],
+        ]),
+        sharedAnswers(),
+      );
+      await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: sharedSessionId } });
     }
     await call("POST", route.key, { token: adaToken, json: { key: "rejected-key" }, ...v10 });
     const rejected = await call("POST", route.start, { token: bobToken, ...v10, json: start });

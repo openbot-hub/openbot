@@ -247,6 +247,36 @@ export interface AccountUsageGroup {
   secondary: AccountUsageWindow | null;
 }
 
+export const ACCOUNT_USAGE_MONEY_KINDS = ["balance", "spentThisMonth"] as const;
+export type AccountUsageMoneyKind = (typeof ACCOUNT_USAGE_MONEY_KINDS)[number];
+
+export interface AccountUsageMoney {
+  kind: AccountUsageMoneyKind;
+  amount: number;
+  currency: string;
+}
+
+export const MAX_USAGE_MONEY = 8;
+
+export function isUsageCurrency(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Z]{3}$/u.test(value);
+}
+
+export function isAccountUsageMoneyList(value: unknown): value is AccountUsageMoney[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= MAX_USAGE_MONEY &&
+    value.every(
+      (money) =>
+        isDynamicRecord(money) &&
+        isOneOf(ACCOUNT_USAGE_MONEY_KINDS, money.kind) &&
+        isFiniteNumber(money.amount) &&
+        isUsageCurrency(money.currency),
+    )
+  );
+}
+
 export interface AccountUsageLimit {
   id: string;
   accountId?: string;
@@ -257,6 +287,7 @@ export interface AccountUsageLimit {
   modelWindows?: AccountUsageGroup[];
   sharedQuotaWith?: AgentProviderId;
   creditsAvailable?: boolean;
+  money?: AccountUsageMoney[];
   readFailed?: true;
   readFailedReason?: AccountUsageReadFailedReason;
 }
@@ -289,6 +320,7 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
             limit.groups.every(isAccountUsageGroup))) &&
         (limit.sharedQuotaWith === undefined || isAgentProvider(limit.sharedQuotaWith)) &&
         (limit.creditsAvailable === undefined || typeof limit.creditsAvailable === "boolean") &&
+        (limit.money === undefined || isAccountUsageMoneyList(limit.money)) &&
         (limit.readFailed === undefined || limit.readFailed === true) &&
         (limit.readFailedReason === undefined ||
           (limit.readFailed === true && isAccountUsageReadFailedReason(limit.readFailedReason))),

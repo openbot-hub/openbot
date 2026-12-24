@@ -1,6 +1,7 @@
 import {
   type AccountUsage,
   type AccountUsageLimit,
+  type AccountUsageMoneyKind,
   type AccountUsageWindow,
   type AgentProviderId,
   agentProviderDescriptor,
@@ -9,7 +10,9 @@ import {
   isAgentProvider,
   type ProviderAccountPool,
   type ProviderAccountStatus,
+  showsAccountUsage,
 } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   type PlanLimitTone,
   planLimitWindowKind,
@@ -35,6 +38,11 @@ export interface AccountUsageWindowRow {
   resetsAtLabel: string | null;
 }
 
+export interface AccountUsageMoneyRow {
+  label: string;
+  amount: string;
+}
+
 export interface AccountUsageProviderRow {
   provider: AgentProviderId;
   accountId: string | null;
@@ -45,6 +53,7 @@ export interface AccountUsageProviderRow {
   tone: AccountUsageTone;
   windows: AccountUsageWindowRow[];
   ringWindows: AccountUsageWindowRow[];
+  money: AccountUsageMoneyRow[];
   reportsUsage: boolean;
   sharedQuotaWith: AgentProviderId | null;
   readFailed: boolean;
@@ -118,6 +127,15 @@ export function accountUsageRowKey(row: AccountUsageProviderRow): string {
 export interface AccountUsagePaceChoice {
   shown: readonly string[];
   onChange: (key: string, shown: boolean) => void;
+}
+
+const MONEY_LABELS = {
+  balance: "account.usage.money.balance",
+  spentThisMonth: "account.usage.money.spentThisMonth",
+} as const satisfies Record<AccountUsageMoneyKind, AppTextKey>;
+
+export function accountUsageRowHasReading(row: AccountUsageProviderRow): boolean {
+  return row.windows.length > 0 || row.money.length > 0;
 }
 
 function usageRow(
@@ -201,7 +219,11 @@ function usageRow(
     tone: usageTone(remainingPercent),
     windows,
     ringWindows,
-    reportsUsage: agentProviderDescriptor(provider).reportsUsage,
+    money: (limit?.money ?? []).map((money) => ({
+      label: text.t(MONEY_LABELS[money.kind]),
+      amount: text.format.number(money.amount, { style: "currency", currency: money.currency }),
+    })),
+    reportsUsage: showsAccountUsage(provider),
     sharedQuotaWith: limit?.sharedQuotaWith ?? null,
     readFailed: limit?.readFailed === true && windows.length === 0,
     verifyAccount: limit?.readFailedReason === "accountVerification" && windows.length === 0,
@@ -261,12 +283,13 @@ export function formatUsageResetIn(
 export function accountUsageRowLabel(row: AccountUsageProviderRow, text: UsageText = currentText()): string {
   const { t } = text;
   if (!row.reportsUsage) return t("account.usage.row.notReported", { name: row.name });
-  if (row.remainingPercent === null && row.windows.length === 0)
+  if (row.remainingPercent === null && !accountUsageRowHasReading(row))
     return t("account.usage.row.unavailable", { name: row.name });
   const parts = [row.name];
   for (const window of row.windows) {
     parts.push(t("account.usage.row.window", { window: window.label, percent: window.remainingPercent }));
     if (window.resetsAtLabel) parts.push(t("account.usage.row.resets", { time: window.resetsAtLabel }));
   }
+  for (const money of row.money) parts.push(t("account.usage.row.money", { ...money }));
   return parts.join(", ");
 }
