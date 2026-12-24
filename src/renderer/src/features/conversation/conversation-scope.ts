@@ -3925,6 +3925,7 @@ export function createConversationViewScope(props: ConversationProps) {
     quoteRequest,
     quoteSelection,
     openQuote,
+    leaveLatest,
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,

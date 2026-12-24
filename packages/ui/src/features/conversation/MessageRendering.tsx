@@ -300,6 +300,7 @@ export function MessageBody(props: {
   onDownloadImageFile?: ((file: MessageImageFile) => void) | undefined;
   macWindowControls?: boolean | undefined;
   showFull?: boolean | undefined;
+  onShowFull?: (() => void) | undefined;
   open?: boolean | undefined;
   remoteContent?: boolean | undefined;
   pages?: MessagePages | undefined;
@@ -345,8 +346,10 @@ export function MessageBody(props: {
   });
   const toggleExpanded = () => {
     const next = !expanded();
-    if (next) expandedLongMessages.add(props.message.id);
-    else expandedLongMessages.delete(props.message.id);
+    if (next) {
+      expandedLongMessages.add(props.message.id);
+      props.onShowFull?.();
+    } else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
   };
   const generatedImageShown = createMemo(() => {

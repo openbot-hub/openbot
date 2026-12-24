@@ -40,6 +40,7 @@ export interface ChatMessageRowProps {
   showAuthor?: boolean | undefined;
   showTime?: boolean | undefined;
   showFull?: boolean | undefined;
+  onShowFull?: (() => void) | undefined;
   open?: boolean | undefined;
   animate?: boolean;
   textAtOnce?: boolean | undefined;
@@ -203,6 +204,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     <MessageBody
       frame={frame}
       showFull={props.showFull}
+      onShowFull={props.onShowFull}
       open={props.open}
       animate={props.animate === true && props.textAtOnce !== true}
       message={props.message}

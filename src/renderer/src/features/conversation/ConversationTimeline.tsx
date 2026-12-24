@@ -236,6 +236,7 @@ export function ConversationTimeline() {
     openSharedFile,
     openWorkspaceFile,
     openQuote,
+    leaveLatest,
     openTaggedReference,
     pendingSendFor,
     pendingSendsHeldByFailed,
@@ -674,6 +675,7 @@ export function ConversationTimeline() {
               onOpenSharedFile={(path, _asWritten, cutPath) => openSharedFile(path, "tab", undefined, cutPath)}
               onOpenWorkspaceFile={(path) => openWorkspaceFile(path, undefined, current().exchange?.senderAgentId)}
               onOpenQuote={openQuote}
+              onShowFull={leaveLatest}
               onOpenTag={openTaggedReference}
               macWindowControls={props.platform === "darwin"}
               remoteContent={remoteContentShown()}
@@ -695,6 +697,7 @@ export function ConversationTimeline() {
               onAttachmentAction={attachmentAction}
               onOpenWorkspaceFile={(path) => openWorkspaceFile(path, undefined, props.agent?.id)}
               onOpenQuote={openQuote}
+              onShowFull={leaveLatest}
               onOpenTag={openTaggedReference}
               macWindowControls={props.platform === "darwin"}
               remoteContent={remoteContentShown()}
@@ -2061,6 +2064,7 @@ export function ConversationTimeline() {
                                 : undefined
                             }
                             onOpenQuote={openQuote}
+                            onShowFull={leaveLatest}
                             onOpenTag={openTaggedReference}
                             onDownload={(attachment) => attachmentAction(attachment, "download")}
                             mediaSource={runtime.attachmentMedia}
