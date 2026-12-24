@@ -1020,7 +1020,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #announcedPoolRoom = "";
-  #announcedWorkingAgentIds = new Set<string>();
+  #announcedWorkingAgentIds: ReadonlySet<string> = new Set();
+  readonly #readWorkingAgentIds = new Set<string>();
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -3632,7 +3633,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agentsWithPoolRoom: this.#agentsWithPoolRoom(),
       workingAgentIds: this.#workingAgentIds(),
     });
-    for (const { agentId } of snapshot.workingAgents ?? []) this.#announcedWorkingAgentIds.add(agentId);
+    for (const { agentId } of snapshot.workingAgents ?? []) this.#readWorkingAgentIds.add(agentId);
     return snapshot;
   }
 
@@ -8785,9 +8786,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #announceWorkingAgents(clientsMissedStart: boolean): void {
     if (this.#stopping) return;
     const working = this.#workingAgentIds();
-    const announced = this.#announcedWorkingAgentIds;
-    const stopped = [...announced].some((agentId) => !working.has(agentId));
-    const started = clientsMissedStart && [...working].some((agentId) => !announced.has(agentId));
+    const stopped = [...this.#announcedWorkingAgentIds, ...this.#readWorkingAgentIds].some(
+      (agentId) => !working.has(agentId),
+    );
+    const started = clientsMissedStart && [...working].some((agentId) => !this.#announcedWorkingAgentIds.has(agentId));
     if (stopped || started) this.#emitRuntimeSnapshot();
   }
 
@@ -11612,6 +11614,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const snapshot = this.getRuntimeSnapshot();
     this.#announcedPoolRoom = (snapshot.agentsWithPoolRoom ?? []).join();
     this.#announcedWorkingAgentIds = new Set((snapshot.workingAgents ?? []).map(({ agentId }) => agentId));
+    this.#readWorkingAgentIds.clear();
     this.#emit({ type: "runtime-snapshot", snapshot });
   }
 
@@ -11697,6 +11700,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#conversation.forgetExecutionThread(threadId);
     this.#turn.fileHistory.forgetThread(threadId);
+    this.#announceWorkingAgents(false);
   }, Effect.uninterruptible);
 }
 

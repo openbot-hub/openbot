@@ -700,6 +700,7 @@ export class ContextCompaction {
     ) {
       if (budget?.phase === "requested") this.observeCompaction(threadId, "failed");
       this.#release(agentId, threadId);
+      this.#changed();
       return "providerUnavailable" as const;
     }
     if (client.contextCompaction === "handoff") {
