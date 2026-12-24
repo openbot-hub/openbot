@@ -6,6 +6,7 @@ import {
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
 import { chatTagReferenceAt } from "@openbot/contracts/chat-tag-references";
+import { formattedHtmlBlocks } from "@openbot/contracts/html-block-tokens";
 import { replyTables } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -199,6 +200,11 @@ export function parseFinishedChatMarkdown(body: string, looseTables = false, age
   if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
   parsedBodies.set(key, tokens);
   return tokens;
+}
+
+export function formatsChatHtml(body: string, looseTables = false): boolean {
+  const tokens = parseFinishedChatMarkdown(body, looseTables);
+  return formattedHtmlBlocks(tokens) !== tokens;
 }
 
 export function parseInlineChatMarkdown(body: string): Token[] {

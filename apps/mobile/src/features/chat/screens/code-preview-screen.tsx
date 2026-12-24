@@ -221,6 +221,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             source={entry.source}
             remoteContent={remoteContent}
             looseTables={entry.looseTables === true}
+            formatHtml={entry.formatHtml === true}
             insets={{ top: headerBottom, bottom: insets.bottom }}
           />
         ) : entry.kind === "chart" ? (
@@ -427,11 +428,13 @@ function MarkdownPreview({
   source,
   remoteContent,
   looseTables,
+  formatHtml,
   insets,
 }: {
   source: string;
   remoteContent: boolean;
   looseTables: boolean;
+  formatHtml: boolean;
   insets: { top: number; bottom: number };
 }) {
   const sides = useSafeAreaInsets();
@@ -472,6 +475,7 @@ function MarkdownPreview({
               selectable
               remoteContent={remoteContent}
               looseTables={looseTables}
+              formatHtml={formatHtml}
             />
           )}
         </View>

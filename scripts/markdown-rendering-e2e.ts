@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
 import {
+  formatsChatHtml,
   parseFinishedChatMarkdown,
   parseStreamingChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
@@ -14,6 +15,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/markdown-rendering-e
 const { storybook, browserExecutable } = dockStoryOptions();
 
 const REVIEW = "conversation-messagebody--markdown-review";
+const HTML_PREVIEW = "conversation-uiblocks--confirm-html-preview";
 const GUIDE = "https://openbot.run/docs";
 const TABLE = ["| Check | Result |", "| --- | ---: |", "| [Import][guide] | Passed |", "| Export | Pending |"].join(
   "\n",
@@ -389,6 +391,41 @@ async function checkFile(page: Page) {
   report.checks.push("The last code sample is available before scrolling and after a round trip to source.");
 }
 
+async function checkConfirmHtml(page: Page) {
+  await open(page, HTML_PREVIEW);
+  const preview = page.locator(".message-markdown");
+  await preview.getByRole("heading", { name: "Acceptance criteria" }).waitFor();
+  assert.deepEqual(await preview.getByRole("listitem").allTextContents(), ["show an error & a hint", "keep the email"]);
+  assert.equal(await preview.getByText("login", { exact: true }).evaluate((node) => node.tagName), "STRONG");
+  assert.equal(await preview.getByRole("link", { name: "the guide" }).getAttribute("href"), GUIDE);
+  const shown = (await preview.textContent()) ?? "";
+  assert.ok(shown.includes("page [Draft] must:") && !/[<>]/u.test(shown), shown);
+  await page.screenshot({ path: resolve(OUT, "confirm-html.png") });
+  await page.getByRole("button", { name: "Edit text" }).press("Enter");
+  const source = await page.getByRole("textbox").inputValue();
+  assert.ok(source.startsWith("<h3>Acceptance criteria</h3>"), source);
+  assert.ok(formatsChatHtml(source));
+  report.checks.push("A confirm card shows simple HTML as headings, lists and links. Edit shows its source.");
+
+  const samples = {
+    "a page": "<html>\n<body>\n\n<h1>Title</h1>\n\n<p>Text</p>\n\n</body>\n</html>",
+    "a script": "<p>Text</p>\n\n<script>alert(1)</script>",
+    "a picture": '<h1>Title</h1>\n\n<div><img src="https://openbot.run/a.png"></div>',
+    "a link with a hidden target": '<p>Text</p>\n\n<p><a href="mailto:a@example.test">Write</a></p>',
+    "a table": "<h1>Title</h1>\n\n<table><tr><td>a</td></tr></table>",
+    "an open tag": "<p>Text</p>\n\n<ul><li>one",
+  };
+  for (const [name, body] of Object.entries(samples)) {
+    await updateStoryArgs(page, HTML_PREVIEW, {
+      spec: { type: "confirm", title: name, preview: body, actions: [{ id: "ok", label: "OK" }] },
+    });
+    await page.getByText(name, { exact: true }).waitFor();
+    assert.equal((await preview.textContent())?.replace(/\s/gu, ""), body.replace(/\s/gu, ""), name);
+    assert.equal(formatsChatHtml(body), false, name);
+  }
+  report.checks.push("Other HTML in a confirm card stays complete source text.");
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(
   browserExecutable ? { executablePath: resolve(browserExecutable) } : { channel: "chrome" },
@@ -424,6 +461,7 @@ try {
   await page.setViewportSize({ width: 980, height: 850 });
   await checkFile(page);
   await checkDiagramPermission(page);
+  await checkConfirmHtml(page);
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } catch (error) {

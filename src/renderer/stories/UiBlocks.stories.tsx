@@ -10,9 +10,10 @@ import {
   UiBlockingBlock,
   type UiBlockingBlockProps,
 } from "@openbot/ui/features/conversation/ui-blocks/UiBlockingBlock";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { UiBlockPrompt } from "../src/features/conversation/UiBlockPrompt";
 
 type Example = Pick<UiBlockingBlockProps, "spec" | "state" | "onRespond" | "canEditPreview"> & { width?: string };
 
@@ -84,6 +85,49 @@ export const ConfirmLongPreview: Story = {
       preview: Array.from({ length: 10 }, (_, i) => `Test ${i + 1}\n${message.preview}`).join("\n\n"),
     },
   },
+};
+export const ConfirmHtmlPreview: Story = {
+  args: {
+    canEditPreview: true,
+    spec: {
+      ...message,
+      title: "Update the work item?",
+      fields: [],
+      preview: [
+        "<h3>Acceptance criteria</h3>",
+        "<p>The <b>login</b> page [Draft] must:</p>",
+        "",
+        "<ul>",
+        "<li>show an error &amp; a hint</li>",
+        "<li>keep the email</li>",
+        "</ul>",
+        '<p>See <a href="https://openbot.run/docs">the guide</a>.</p>',
+        "",
+        "<p>&nbsp;</p>",
+      ].join("\n"),
+      actions: [
+        { id: "update", style: "primary", label: "Update" },
+        { id: UI_CONFIRM_EDIT_ACTION_ID, label: "Edit text" },
+        { id: "cancel", style: "ghost", label: "Cancel" },
+      ],
+    },
+  },
+  render: (args) => (
+    <main class="foundation-story">
+      <Show when={args.spec} keyed>
+        {(spec) => (
+          <UiBlockPrompt
+            block={{ version: 1, blockId: "html-preview", spec, state: { status: "pending" } }}
+            agents={[]}
+            canEditPreview={args.canEditPreview}
+            onSelectAgent={fn()}
+            onOpenLink={fn()}
+            onAnswer={async () => true}
+          />
+        )}
+      </Show>
+    </main>
+  ),
 };
 export const ConfirmDangerHold: Story = {
   args: {

@@ -4,6 +4,8 @@ import { chatMathStart } from "@openbot/contracts/chat-math";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
+import { formattedHtmlBlocks } from "@openbot/contracts/html-block-tokens";
+import { decodeHtmlEntities } from "@openbot/contracts/html-entities";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import {
   isWordStarEmphasis,
@@ -38,7 +40,6 @@ import {
   StreamingTailText,
   StreamRevealProvider,
 } from "@/features/chat/components/streaming-tail-text";
-import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
 import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { ChartView } from "@/shared/components/chart-view";
@@ -780,13 +781,13 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
     } else if (tokenIs(token, "codespan") || isFileLink(token)) {
       run = [];
       line.push([token], run);
-    } else if (tokenIs(token, "text") && !token.tokens) {
+    } else if (tokenIs(token, "escape") || (tokenIs(token, "text") && !token.tokens)) {
       for (const word of token.text.split(/(?<=\s)/u)) {
         if (run.length) {
           run = [];
           line.push(run);
         }
-        run.push({ type: "text", raw: word, text: word, escaped: false });
+        run.push({ ...token, raw: word, text: word });
       }
       run = [];
       line.push(run);
@@ -1518,6 +1519,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   literalWordStars = false,
   looseTables = false,
   agentReply = false,
+  formatHtml = false,
 }: {
   body: string;
   blocks?: Token[];
@@ -1533,6 +1535,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   literalWordStars?: boolean;
   looseTables?: boolean;
   agentReply?: boolean;
+  formatHtml?: boolean;
   fontWeight?: TextStyle["fontWeight"];
   inline?: boolean;
   compact?: boolean;
@@ -1548,14 +1551,12 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const textReveal = useLoopingMotionPreference("textReveal");
   const fontScale = useFontScale();
   const { t } = useText();
-  const tokens = useMemo(
-    () =>
-      blocks ??
-      (inlineOnly
-        ? parseInlineChatMarkdown(body)
-        : splitChatPages(parseChatBody(body, finished, looseTables, agentReply), pageIds)),
-    [blocks, body, finished, inlineOnly, looseTables, agentReply, pageIds],
-  );
+  const tokens = useMemo(() => {
+    if (blocks) return blocks;
+    if (inlineOnly) return parseInlineChatMarkdown(body);
+    const parsed = parseChatBody(body, finished, looseTables, agentReply);
+    return splitChatPages(formatHtml ? formattedHtmlBlocks(parsed) : parsed, pageIds);
+  }, [blocks, body, finished, inlineOnly, looseTables, agentReply, formatHtml, pageIds]);
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
     [tokens, finished],

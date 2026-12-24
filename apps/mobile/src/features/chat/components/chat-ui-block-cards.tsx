@@ -28,6 +28,7 @@ import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill"
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
 import { copyToClipboard } from "@/features/chat/components/use-copy-message";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
+import { formatsChatHtml } from "@/features/chat/model/chat-markdown-parser";
 import { storeCodePreview } from "@/features/chat/model/code-preview-store";
 import { promptAnswerLabel } from "@/features/chat/model/question-prompt";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
@@ -153,11 +154,13 @@ function ConfirmPreview({
   title,
   remoteContent = false,
   looseTables = false,
+  formatHtml = false,
 }: {
   markdown: string;
   title?: string;
   remoteContent?: boolean;
   looseTables?: boolean;
+  formatHtml?: boolean;
 }) {
   const { t } = useText();
   const [cutOff, setCutOff] = useState(() => knownCutOff.get(markdown) ?? false);
@@ -181,6 +184,7 @@ function ConfirmPreview({
             linkFavicons={false}
             remoteContent={remoteContent}
             looseTables={looseTables}
+            formatHtml={formatHtml}
           />
         </View>
       </View>
@@ -197,6 +201,7 @@ function ConfirmPreview({
                 title,
                 remoteContent,
                 looseTables,
+                formatHtml: formatHtml && formatsChatHtml(markdown, looseTables),
               });
               router.push({ pathname: "/code-preview/[previewId]", params: { previewId } });
             }}
@@ -340,7 +345,7 @@ export function ConfirmBody({
         </View>
       ) : null}
       {previewEditor ??
-        (spec.preview && !compact ? <ConfirmPreview markdown={spec.preview} title={spec.title} /> : null)}
+        (spec.preview && !compact ? <ConfirmPreview markdown={spec.preview} title={spec.title} formatHtml /> : null)}
     </View>
   );
 }

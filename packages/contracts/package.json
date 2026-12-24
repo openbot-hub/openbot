@@ -70,6 +70,8 @@
     "./mcp-accounts": "./src/mcp-accounts.ts",
     "./markdown-preview-text": "./src/markdown-preview-text.ts",
     "./markdown-tables": "./src/markdown-tables.ts",
+    "./html-block-tokens": "./src/html-block-tokens.ts",
+    "./html-entities": "./src/html-entities.ts",
     "./markdown-wrapper-tags": "./src/markdown-wrapper-tags.ts",
     "./coordinator-text": "./src/coordinator-text.ts",
     "./selection-instruction": "./src/selection-instruction.ts",

@@ -9,6 +9,7 @@ import {
 } from "@openbot/contracts/chat-math";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
+import { formattedHtmlBlocks } from "@openbot/contracts/html-block-tokens";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -53,6 +54,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   cut?: boolean | undefined;
   pages?: MessagePages | undefined;
   imagesAsLinks?: boolean | undefined;
+  formatHtml?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
   excerpt?: boolean | undefined;
   document?: boolean | undefined;
@@ -66,7 +68,7 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut" | "formatHtml"
 > & {
   fileDirectory: FileDirectoryContext | null;
 };
@@ -288,7 +290,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     return tokens;
   });
   const shownTokens = createMemo(() => {
-    const all = tokens();
+    const all = props.formatHtml ? formattedHtmlBlocks(tokens()) : tokens();
     if (props.excerpt)
       return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
     return splitChatPages(all, props.pages?.ids);
