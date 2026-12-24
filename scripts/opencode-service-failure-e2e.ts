@@ -8,11 +8,13 @@ import { Effect } from "effect";
 import { shownFailureDetail } from "../src/backend/acp-flavor";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { CONTINUED_REQUEST_NOTE, withoutTurnContext } from "../src/backend/agent/developer-instructions";
+import { generateTextWithoutTools, ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
 import { providerResetDelayMs, reportedRetryAfter } from "../src/backend/agent/provider-diagnostics";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
 import { USAGE_LIMIT_METHOD } from "../src/backend/agent/usage-limit-gate";
+import { workflowGenerationError } from "../src/backend/agent/workflow-generation-error";
 import { type AgentClient, ProviderModelNotOfferedError } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
@@ -65,6 +67,7 @@ interface Report {
   passed: boolean;
   turn?: { error: string };
   oversizedEvent?: { error: string };
+  workflowSteps?: Record<string, string>;
   usageLimits?: Record<string, string[]>;
   resetDelays?: Record<string, number | null>;
   storageFailure?: { error: string; diagnostics: string[] };
@@ -181,6 +184,33 @@ async function runInvalidRequestTurn(status: number, reason: string): Promise<In
   return { status, reason, error, causes, newSession };
 }
 
+async function workflowStepError(name: string, env: Record<string, string>): Promise<[string, string]> {
+  const executable = join(root, `step ${name}`, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-service-failure", env);
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version: "2.6.6", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  const failure = await Effect.runPromise(
+    generateTextWithoutTools(
+      client,
+      {
+        id: "opencode/big-pickle",
+        provider: "opencode",
+        name: "Big Pickle",
+        description: "",
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["medium"],
+      },
+      "Translate this line.",
+    ).pipe(Effect.flip),
+  );
+  assert.ok(failure instanceof ProfileGenerationFailed, `The ${name} step fails as a generation.`);
+  return [name, workflowGenerationError(failure.cause, "opencode")];
+}
+
 async function startWithActivationFailures(
   name: string,
   activationFailures: number,
@@ -286,6 +316,37 @@ try {
     "A turn that OpenCode stopped for an oversized event names the large file.",
   );
   report.oversizedEvent = { error: oversizedError };
+
+  const refusal = (errorName: string, message: string) => ({
+    FAKE_OPENCODE_ERROR_NAME: errorName,
+    FAKE_OPENCODE_ERROR_MESSAGE: `Internal error: ${message}`,
+  });
+  report.workflowSteps = Object.fromEntries(
+    await Promise.all([
+      workflowStepError("service failure", {}),
+      workflowStepError("no answer", { FAKE_OPENCODE_PROMPT: "empty" }),
+      workflowStepError("stopped", { FAKE_OPENCODE_PROMPT: "exit" }),
+      workflowStepError("output limit", refusal("output-limit", "The reply is too long.")),
+      workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
+      workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
+      workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
+    ]),
+  );
+  assert.deepEqual(
+    report.workflowSteps,
+    {
+      "service failure": sourceText("error.provider.opencodeServiceFailure"),
+      "no answer": sourceText("error.workflow.modelNoAnswer"),
+      stopped: sourceText("error.workflow.modelStopped"),
+      "output limit": sourceText("error.provider.opencodeOutputLimitNoLowerEffort"),
+      "out of memory": sourceText("error.provider.opencodeOutOfMemory"),
+      "provider reason": sourceText("error.workflow.providerRefused", {
+        reason: "Internal error: The widget is upside down.",
+      }),
+      "no credit": sourceText("error.workflow.providerBilling"),
+    },
+    "A failed workflow model step says why, and keeps a reason that it showed before.",
+  );
 
   const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {
     const limitExecutable = join(root, errorName, "bin", "opencode");

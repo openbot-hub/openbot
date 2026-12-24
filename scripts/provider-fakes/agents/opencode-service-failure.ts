@@ -13,7 +13,9 @@ serveFakeAcpAgent({
       models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
     });
   },
-  "session/prompt": (request, peer) =>
+  "session/prompt": (request, peer) => {
+    if (process.env.FAKE_OPENCODE_PROMPT === "empty") return peer.reply(request, { stopReason: "end_turn" });
+    if (process.env.FAKE_OPENCODE_PROMPT === "exit") return process.exit(1);
     peer.fail(request, {
       code: -32603,
       message: process.env.FAKE_OPENCODE_ERROR_MESSAGE ?? "Internal error: Internal service failure",
@@ -24,5 +26,6 @@ serveFakeAcpAgent({
           : {}),
         ...(process.env.FAKE_OPENCODE_ERROR_STATUS ? { status: Number(process.env.FAKE_OPENCODE_ERROR_STATUS) } : {}),
       },
-    }),
+    });
+  },
 });
