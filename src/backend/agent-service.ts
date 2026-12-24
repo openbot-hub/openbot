@@ -1899,7 +1899,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         codexTurnContext: new TurnContext(),
         claudeTurnContext: new TurnContext(),
         waitsForPerson: (threadId, turnId) => this.#attention.hasAttentionForTurn(threadId, turnId),
-        openBotAgents: (agentId) => this.#tools.reachableTeammates(agentId),
+        openBotAgents: (agentId, turnId) => this.#tools.reachableTeammates(agentId, turnId),
         mcpServers: (agentId) => this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(), agentId)),
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),

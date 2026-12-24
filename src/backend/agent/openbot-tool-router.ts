@@ -5168,9 +5168,8 @@ export class OpenBotToolRouter {
       .some(({ delivery }) => this.#remoteMember(delivery.messageId));
   }
 
-  reachableTeammates(agentId: string): AgentSummary[] {
-    const turnId = this.#conversation.workingSnapshot(agentId)?.activeTurnId;
-    return this.#reachableAgents(agentId, turnId ? this.#memberRequesters(agentId, turnId) : []);
+  reachableTeammates(agentId: string, turnId: string): AgentSummary[] {
+    return this.#reachableAgents(agentId, this.#memberRequesters(agentId, turnId));
   }
 
   postGoogleAppsStop(agentId: string, stop: GoogleAppsStopEvent): void {

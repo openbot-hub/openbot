@@ -1301,10 +1301,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const workspace = config.workspaceOnly
       ? claudeWorkspaceHooks(config.cwd, config.additionalDirectories, config.excludedFolders, () => config.writeAreas)
       : {};
+    const { agentId } = config;
     const teammateSend =
-      config.profileGeneration || config.agentId === null
+      config.profileGeneration || config.channelTools || agentId === null
         ? null
-        : claudeTeammateSendHooks(config.agentId, this.#openBotAgents);
+        : claudeTeammateSendHooks(agentId, () => {
+            const turnId = this.#threads.get(threadId)?.activeTurn?.id;
+            return turnId ? this.#openBotAgents(agentId, turnId) : [];
+          });
     const preToolUse = [...(workspace.PreToolUse ?? []), ...(teammateSend ? [teammateSend.PreToolUse] : [])];
     const hooks: NonNullable<Options["hooks"]> = {
       ...workspace,

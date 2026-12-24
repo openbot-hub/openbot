@@ -7,7 +7,7 @@ interface OpenBotAgentName {
   readonly name: string;
 }
 
-export type OpenBotAgentNames = (agentId: string) => readonly OpenBotAgentName[];
+export type OpenBotAgentNames = (agentId: string, turnId: string) => readonly OpenBotAgentName[];
 
 export interface ClaudeTeammateSendHooks {
   readonly PreToolUse: HookCallbackMatcher;
@@ -30,7 +30,10 @@ function refusal(target: string, teammates: readonly OpenBotAgentName[]): string
   });
 }
 
-export function claudeTeammateSendHooks(selfAgentId: string, agents: OpenBotAgentNames): ClaudeTeammateSendHooks {
+export function claudeTeammateSendHooks(
+  selfAgentId: string,
+  reachableAgents: () => readonly OpenBotAgentName[],
+): ClaudeTeammateSendHooks {
   const subagentNames = new Set<string>();
   const recordSubagent = async (input: HookInput) => {
     if (input.hook_event_name !== "PostToolUse" || !isDynamicRecord(input.tool_input)) return {};
@@ -43,7 +46,7 @@ export function claudeTeammateSendHooks(selfAgentId: string, agents: OpenBotAgen
     if (!isDynamicRecord(input.tool_input) || !isString(input.tool_input.to)) return {};
     const target = targetKey(input.tool_input.to);
     if (target === CLAUDE_PARENT_TARGET || subagentNames.has(target)) return {};
-    const teammates = agents(selfAgentId).filter(
+    const teammates = reachableAgents().filter(
       (agent) => agent.id !== selfAgentId && (targetKey(agent.id) === target || targetKey(agent.name) === target),
     );
     if (teammates.length === 0) return {};
