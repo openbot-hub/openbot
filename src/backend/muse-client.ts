@@ -780,7 +780,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       const opened = this.#children.get(id);
       return opened
         ? opened.#openThread(params, true)
-        : this.#awaitHolderExit(id).pipe(
+        : this.#freeSession(id).pipe(
             Effect.andThen(
               Effect.suspend(() =>
                 this.#released()
@@ -798,12 +798,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     );
   });
 
-  readonly #awaitHolderExit = Effect.fn("MuseAgentClient.awaitHolderExit")(function* (
-    this: MuseAgentClient,
-    id: string,
-  ) {
+  readonly #freeSession = Effect.fn("MuseAgentClient.freeSession")(function* (this: MuseAgentClient, id: string) {
     const holder = museSessionHolders.get(id);
-    if (!holder || !(holder.owner.#released() || holder.child.#released())) return;
+    if (!holder) return;
+    const released = () => holder.owner.#released() || holder.child.#released();
+    if (!released()) yield* holder.owner.releaseThread(id).pipe(Effect.ignore, Effect.uninterruptible);
+    if (!released()) return;
     yield* Effect.promise(() => holder.child.#exited()).pipe(Effect.timeoutOption(MUSE_HOLDER_EXIT_WAIT_MS));
   });
 

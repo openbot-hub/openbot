@@ -292,6 +292,20 @@ try {
   await answers(replacement, first, "A new client resumes a chat that a stopping client still holds.");
   await stopping;
 
+  const moved = startClient(30_000);
+  await resume(moved, first);
+  await answers(moved, first, "A chat moves to another client while its earlier client keeps running.");
+  assert.equal(replacement.running, true, "The earlier client keeps running.");
+  await runCauseEffect(moved.releaseThread(first));
+  await resume(replacement, first);
+
+  const busy = await startThread(moved, params);
+  const approval = new Promise<string | number>((settle) => {
+    moved.once("request", (request) => settle(request.id));
+  });
+  const busyTurn = runTurn(moved, busy, { text: "late-approval", timeoutMs: 40_000 });
+  const approvalId = await approval;
+
   await runCauseEffect(replacement.releaseThread(first));
   const holdChat = async (threadId: string, seconds: number) => {
     const holder = spawn("sleep", [String(seconds)], { stdio: "ignore" });
@@ -299,14 +313,21 @@ try {
     await writeFile(join(home, `${threadId}.lock`), String(holder.pid));
   };
   await Promise.all([holdChat(first, 3), holdChat(second, 120)]);
-  const [, refused] = await Promise.all([
+  const [, busyRefusal, refused] = await Promise.all([
     resume(replacement, first),
+    resume(replacement, busy).then(
+      () => null,
+      (error: unknown) => error,
+    ),
     resume(replacement, second).then(
       () => null,
       (error: unknown) => error,
     ),
   ]);
   await answers(replacement, first, "The chat answers after another process lets it go.");
+  assert.ok(busyRefusal instanceof MuseSessionInUseError, "A chat with a running turn does not move.");
+  moved.respond(approvalId, { decision: "accept" });
+  assert.equal((await busyTurn).status, "completed", "The running turn is not cut.");
   assert.ok(refused instanceof MuseSessionInUseError, "A chat that another process keeps gives a typed error.");
   report.heldChatError = refused.message;
   assert.equal(report.heldChatError, sourceText("error.provider.museSessionInUse"), "The user reads plain text.");
