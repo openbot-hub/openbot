@@ -1,5 +1,7 @@
 import type { AgentMessage } from "@openbot/ui/data";
 import { createEffect, createMemo, createSignal } from "solid-js";
+import { findPromptMessage } from "../../app-message-projection";
+import { promptRequestKey } from "./conversation-keys";
 import type { ConversationProps } from "./conversation-types";
 
 type Prompt = NonNullable<ConversationProps["prompt"]>;
@@ -27,16 +29,10 @@ interface ShownPrompt {
 }
 
 const samePrompt = (left: Prompt, right: Prompt): boolean =>
-  left.turnId === right.turnId && String(left.requestId) === String(right.requestId);
+  promptRequestKey(left.turnId, left.requestId) === promptRequestKey(right.turnId, right.requestId);
 
-function recorded(prompt: Prompt, messages: readonly AgentMessage[]): boolean {
-  return messages.some(
-    ({ turnId, questionPrompt }) =>
-      turnId === prompt.turnId &&
-      questionPrompt?.resolution &&
-      String(questionPrompt.requestId) === String(prompt.requestId),
-  );
-}
+const recorded = (prompt: Prompt, messages: readonly AgentMessage[]): boolean =>
+  Boolean(findPromptMessage(messages, prompt)?.questionPrompt?.resolution);
 
 export function createAnsweredPrompt(source: PromptSource): AnsweredPrompt {
   const [givenUp, setGivenUp] = createSignal<ShownPrompt>();
