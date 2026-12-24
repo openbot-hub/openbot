@@ -358,6 +358,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     if (kind === "site" && (await approvedSites()).includes(site)) return;
     const deadline = deadlines.get(event.id) ?? Number.POSITIVE_INFINITY;
     if (Date.now() >= deadline) throw new BrowserCommandError("timeout", LATE);
+    const guardedSites = [...downloadGuards.values()].flatMap((guard) => (guard.event === event ? guard.site : []));
     const choice = await ask(
       {
         id: crypto.randomUUID(),
@@ -376,7 +377,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     if (choice === "timeout")
       throw new BrowserCommandError("timeout", "The person did not answer in time. Ask the person in the chat first.");
     if (choice === "deny") throw new BrowserCommandError("denied", "The person denied it.");
-    if (kind !== "download") guardSite(site, event, labels);
+    if (kind !== "download") for (const guarded of guardedSites) guardSite(guarded, event, labels);
     if (choice === "always" && kind === "site") {
       const stored = (await chrome.storage.local.get(SITES_KEY))[SITES_KEY];
       const sites = isDynamicRecord(stored) ? stored : {};

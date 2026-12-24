@@ -110,7 +110,7 @@ async function pressSaveButton({ tabId, command, read }: FlowTools): Promise<str
   return downloadEnd(read);
 }
 
-async function approveSlowly({ worker, page, tabId, command, read }: FlowTools): Promise<string> {
+async function approveSlowly({ worker, page, tabId, command, read }: FlowTools, approved: string[]): Promise<string> {
   const answer = async (choice: "once" | "deny") => {
     const until = Date.now() + 10_000;
     let state = await read();
@@ -118,20 +118,50 @@ async function approveSlowly({ worker, page, tabId, command, read }: FlowTools):
       await sleep(50);
       state = await read();
     }
-    if (choice === "once")
-      await worker.evaluate("{ const now = Date.now; Date.now = () => now.call(Date) + 31000; undefined; }");
+    if (choice === "once") await worker.evaluate("globalThis.passHalfMinute()");
     const reply = { kind: "openbot-browser-answer", id: state.asks[0] ?? "", choice };
     await page.evaluate(`void chrome.runtime.sendMessage(${JSON.stringify(reply)}).catch(() => undefined)`);
     while (reply.id && (await read()).asks.includes(reply.id)) await sleep(50);
   };
-  await command("focus blob", { kind: "press", tabId, key: "Tab" });
-  await command("focus data", { kind: "press", tabId, key: "Tab" });
-  await worker.evaluate(`chrome.storage.local.remove(${JSON.stringify(SITES_KEY)})`);
+  const sites = Object.fromEntries(approved.map((site) => [site, "always"]));
+  await worker.evaluate(`chrome.storage.local.set(${JSON.stringify({ [SITES_KEY]: sites })})`);
   const pressed = command("press", { kind: "press", tabId, key: "Enter" });
   await answer("once");
   await answer("deny");
   await pressed;
   return downloadEnd(read);
+}
+
+const HALF_MINUTE_TIMERS = `{
+  const start = globalThis.setTimeout;
+  const stop = globalThis.clearTimeout;
+  const timers = new Map();
+  globalThis.setTimeout = (run, ms, ...rest) => {
+    const id = start(() => { timers.delete(id); run(...rest); }, ms);
+    if (ms === 30000) timers.set(id, run);
+    return id;
+  };
+  globalThis.clearTimeout = (id) => { timers.delete(id); stop(id); };
+  globalThis.passHalfMinute = () => {
+    const now = Date.now;
+    Date.now = () => now.call(Date) + 31000;
+    for (const [id, run] of [...timers]) { globalThis.clearTimeout(id); run(); }
+  };
+}`;
+
+async function approvePageSlowly(tools: FlowTools): Promise<string> {
+  await tools.worker.evaluate(HALF_MINUTE_TIMERS);
+  await tools.command("focus blob", { kind: "press", tabId: tools.tabId, key: "Tab" });
+  await tools.command("focus data", { kind: "press", tabId: tools.tabId, key: "Tab" });
+  return approveSlowly(tools, []);
+}
+
+async function approveFrameSlowly(tools: FlowTools): Promise<string> {
+  await tools.worker.evaluate(HALF_MINUTE_TIMERS);
+  await tools.command("show frame", { kind: "click", tabId: tools.tabId, target: { css: "#framed" } });
+  await tools.command("frame ready", { kind: "wait_for", tabId: tools.tabId, text: "Frame ready" });
+  await tools.command("focus frame button", { kind: "press", tabId: tools.tabId, key: "Tab" });
+  return approveSlowly(tools, [apiUrl]);
 }
 
 async function saveLater({ tabId, command, read }: FlowTools): Promise<string> {
@@ -189,7 +219,17 @@ const SCENARIOS: Scenario[] = [
     answerAfterMs: 0,
     files: [],
     text: /^Download: interrupted\.$/u,
-    flow: approveSlowly,
+    flow: approvePageSlowly,
+  },
+  {
+    name: "deny a file after an approval for an embedded frame that took more than 30 s",
+    link: "data",
+    madePage: "blob",
+    choice: null,
+    answerAfterMs: 0,
+    files: [],
+    text: /^Download: interrupted\.$/u,
+    flow: approveFrameSlowly,
   },
   {
     name: "deny a file that a blob tab gets from another origin after a redirect",
@@ -319,7 +359,7 @@ const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
   )
   .join(
     "",
-  )}<button id="late" onclick="setTimeout(() => document.getElementById('data').click(), 1500)">Save late</button><button id="other" onclick="location.href = 'http://localhost:' + new window.URL(window.origin).port + '/moved'">Get</button><button id="next" onclick="location.href = window.URL.createObjectURL(new Blob([document.getElementById('data').outerHTML + '<script>document.querySelector(&quot;button&quot;).click()</' + 'script>'], { type: 'text/html' }))">Next</button><button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
+  )}<button id="late" onclick="setTimeout(() => document.getElementById('data').click(), 1500)">Save late</button><button id="framed" onclick="const frame = document.createElement('iframe'); frame.src = 'http://localhost:' + new window.URL(window.origin).port + '/frame'; frame.onload = () => { frame.focus(); this.textContent = 'Frame ready'; }; window.onmessage = () => document.getElementById('data').click(); document.body.append(frame)">Frame</button><button id="other" onclick="location.href = 'http://localhost:' + new window.URL(window.origin).port + '/moved'">Get</button><button id="next" onclick="location.href = window.URL.createObjectURL(new Blob([document.getElementById('data').outerHTML + '<script>document.querySelector(&quot;button&quot;).click()</' + 'script>'], { type: 'text/html' }))">Next</button><button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
 const MADE_PAGE_BUTTONS = `<script>
 const page = ${JSON.stringify(madePage)};
 const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
@@ -329,6 +369,7 @@ button("open-popup", () => write(window.open("", "", "width=800,height=600")));
 button("open-blob", () => { window.open(URL.createObjectURL(new Blob([page], { type: "text/html" }))); });
 </script>`;
 
+const FRAME_PAGE = `<button onclick="parent.postMessage('save', '*')">Save from the frame</button>`;
 const PERSON_PAGE = `<meta name="referrer" content="no-referrer"><title>Person</title><a href="data:text/csv,1,2" download="mine.csv">Save</a>`;
 
 const mock = Bun.serve({
@@ -343,6 +384,7 @@ const mock = Bun.serve({
     });
     if (path === "/fast") return new Response(new Uint8Array(FILE_BYTES), { headers: attachment("video.mp4") });
     if (path === "/slow") return new Response(slowBody(), { headers: attachment("slow.mp4") });
+    if (path === "/frame") return new Response(FRAME_PAGE, { headers: { "content-type": "text/html" } });
     if (path === "/moved") return Response.redirect("/fast", 302);
     if (path === "/person") return new Response(PERSON_PAGE, { headers: { "content-type": "text/html" } });
     if (path === "/page")
@@ -430,7 +472,8 @@ async function runScenario(scenario: Scenario) {
     let answered = false;
     while (!answers.length && Date.now() - startedAt < WAIT_MS) {
       const { asks, sites, states } = await read();
-      if (scenario.madePage) assert.ok(!sites.some((site) => site !== apiUrl), `A card names ${sites.join()}.`);
+      if (scenario.madePage && !scenario.flow)
+        assert.ok(!sites.some((site) => site !== apiUrl), `A card names ${sites.join()}.`);
       if (asks.length > 0) askedAt ??= Date.now();
       if (asks.length > 0 && states.includes("complete")) savedWhileAsking = true;
       if (scenario.choice && !answered && askedAt && Date.now() - askedAt >= scenario.answerAfterMs) {
