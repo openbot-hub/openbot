@@ -68,7 +68,7 @@ import {
 } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
-import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
+import { PI_REQUEST_TIMEOUT_MS, type PiMcpCommand, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
 import { piAgentDirectory, type SpawnTarget } from "./process-confinement";
@@ -329,6 +329,8 @@ interface PiThread {
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
   workSince: number | null;
+  workChecks: number;
+  mcpCommands: readonly PiMcpCommand[];
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
@@ -383,8 +385,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   }
   deferredMcpTools = (id: string): boolean => this.#threads.get(id)?.deferredMcp ?? false;
   canReleaseProcess = (): boolean =>
-    [...this.#threads.values()].every((thread) => thread.turn === null && thread.workSince === null);
-  runsBackgroundWork = (): boolean => this.backgroundWorkThreads().length > 0;
+    !this.runsBackgroundWork() && [...this.#threads.values()].every((thread) => thread.turn === null);
+  runsBackgroundWork = (): boolean =>
+    [...this.#threads.values()].some((thread) => thread.workChecks > 0 || thread.workSince !== null);
   backgroundWorkThreads = (): string[] =>
     [...this.#threads.values()].filter((thread) => thread.workSince !== null).map((thread) => thread.id);
   notify(): void {}
@@ -539,7 +542,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   readonly releaseIdleThreads = Effect.fn("PiAgentClient.releaseIdleThreads")(function* (this: PiAgentClient) {
     for (const thread of [...this.#threads.values()]) {
-      if (thread.workSince !== null)
+      if (thread.workSince !== null && !thread.turn)
         logger.warn("Memory is low, so OpenBot stops a Pi process with running background work.", {
           provider: this.provider,
           threadId: thread.id,
@@ -557,7 +560,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       });
       return false;
     }
-    const runs = yield* thread.rpc.runsBackgroundChild();
+    const runs = yield* thread.rpc.runsBackgroundChild(thread.mcpCommands);
     if (!runs) thread.workSince = null;
     if (!runs || thread.turn || this.#threads.get(thread.id) !== thread) return false;
     thread.workSince ??= now;
@@ -604,7 +607,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   readonly #markIdle = Effect.fn("PiAgentClient.markIdle")(function* (this: PiAgentClient, thread: PiThread) {
     if (thread.turn || this.#threads.get(thread.id) !== thread) return;
-    const runs = yield* thread.rpc.runsBackgroundChild();
+    const runs = yield* thread.rpc.runsBackgroundChild(thread.mcpCommands);
     if (thread.turn || this.#threads.get(thread.id) !== thread) return;
     thread.idleSince = Date.now();
     thread.workSince = runs ? thread.idleSince : null;
@@ -1106,6 +1109,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         idleRelease: null,
         idleSince: 0,
         workSince: null,
+        workChecks: 0,
+        mcpCommands: Object.values(handoff.servers).filter((server) => server.type === "stdio"),
         heldRecords: null,
         compactions: 0,
         compacting: false,
@@ -1794,6 +1799,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
     }
     if (thread.turn === turn) thread.turn = null;
+    thread.workChecks += 1;
     this.#notify("turn/completed", thread, {
       turn: {
         id: turn.id,
@@ -1807,7 +1813,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const held = thread.heldRecords ?? [];
     thread.heldRecords = null;
     for (const record of held) this.#record(thread, record);
-    if (!thread.turn) this.#background(this.#markIdle(thread));
+    this.#background(
+      this.#markIdle(thread).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            thread.workChecks -= 1;
+          }),
+        ),
+      ),
+    );
   });
 
   readonly #ui = Effect.fn("PiAgentClient.userInput")(function* (

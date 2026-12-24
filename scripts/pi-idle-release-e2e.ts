@@ -158,6 +158,7 @@ try {
   await writeFile(work, "");
   const backgroundTurn = await runTurn(client, first, { text: "start background work", timeoutMs: 20_000 });
   assert.equal(backgroundTurn.status, "completed");
+  assert.equal(client.runsBackgroundWork?.(), true, "The work is reported from the moment the turn ends.");
   const heldPid = await processOf(first);
   assert.ok(heldPid, "The first thread has a process after its background turn.");
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");

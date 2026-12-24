@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import type { KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -38,7 +39,13 @@ function piRecord(line: string): DynamicRecord | null {
 
 const PROCESS_READ_TIMEOUT_MS = 5_000;
 const PROCESS_TABLE_LIMIT_BYTES = 32 * 1024 * 1024;
+const EXITED_CHILD_CODES = new Set<unknown>(["ENOENT", "ESRCH", 1]);
 const MCP_SERVER_ENTRY = `${PI_MCP_SERVER_VARIABLE}=1`;
+
+export interface PiMcpCommand {
+  command: string;
+  args: readonly string[];
+}
 
 function commandOutput(file: string, args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -58,22 +65,27 @@ function liveChildren(table: string, parent: number): number[] {
   });
 }
 
-async function runsMcpServer(pid: number): Promise<boolean> {
+function startsServer(commandLine: string, server: PiMcpCommand): boolean {
+  const launched = [basename(server.command), ...server.args].join(" ").trim();
+  return commandLine === launched || commandLine.endsWith(` ${launched}`) || commandLine.endsWith(`/${launched}`);
+}
+
+async function runsMcpServer(pid: number, servers: readonly PiMcpCommand[]): Promise<boolean> {
   if (process.platform === "linux") {
     const environment = await readFile(`/proc/${pid}/environ`, "latin1");
     return `\0${environment}\0`.includes(`\0${MCP_SERVER_ENTRY}\0`);
   }
-  const command = await commandOutput("ps", ["-ww", "-E", "-o", "command=", "-p", String(pid)]);
-  return ` ${command.trim()} `.includes(` ${MCP_SERVER_ENTRY} `);
+  const command = (await commandOutput("ps", ["-ww", "-E", "-o", "command=", "-p", String(pid)])).trim();
+  return ` ${command} `.includes(` ${MCP_SERVER_ENTRY} `) || servers.some((server) => startsServer(command, server));
 }
 
 function exitedBeforeRead(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return error instanceof Error && "code" in error && EXITED_CHILD_CODES.has(error.code);
 }
 
-async function runsBackgroundChild(parent: number): Promise<boolean> {
+async function runsBackgroundChild(parent: number, servers: readonly PiMcpCommand[]): Promise<boolean> {
   const children = liveChildren(await commandOutput("ps", ["-A", "-o", "pid=,ppid=,stat="]), parent);
-  for (const child of children) if (!(await runsMcpServer(child).catch(exitedBeforeRead))) return true;
+  for (const child of children) if (!(await runsMcpServer(child, servers).catch(exitedBeforeRead))) return true;
   return false;
 }
 
@@ -256,10 +268,10 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     child.stdin.write(`${JSON.stringify(record)}\n`);
   }
 
-  runsBackgroundChild(): Effect.Effect<boolean> {
+  runsBackgroundChild(servers: readonly PiMcpCommand[]): Effect.Effect<boolean> {
     const pid = this.#child?.pid;
     if (pid === undefined || process.platform === "win32") return Effect.succeed(false);
-    return Effect.tryPromise(() => runsBackgroundChild(pid)).pipe(Effect.orElseSucceed(() => false));
+    return Effect.tryPromise(() => runsBackgroundChild(pid, servers)).pipe(Effect.orElseSucceed(() => false));
   }
 
   readonly stop = Effect.fn("PiRpc.stop")(function* (this: PiRpc) {

@@ -73,7 +73,10 @@ function startBackgroundWork(): void {
   });
 }
 
-spawn("sleep", ["600"], { env: { ...process.env, [PI_MCP_SERVER_VARIABLE]: "1" }, stdio: "ignore" });
+spawn(process.execPath, ["-e", "setInterval(() => undefined, 60_000)"], {
+  env: { ...process.env, [PI_MCP_SERVER_VARIABLE]: "1" },
+  stdio: "ignore",
+});
 
 let exited = false;
 function exit(reason: string): void {
