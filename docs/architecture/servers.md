@@ -613,7 +613,8 @@ the reply in the messages of the thread (`followDictatedThreadReply` in `speech-
 because a joined client gets no turn event for a user thread. A call ends when its chat leaves the
 view: a main chat call ends when a thread opens in its place, and a thread call ends when the
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
-moment; a thread call stays open then.
+moment, and a member has no known chat access until the client reads the levels again; a thread call
+stays open then. The host checks the access for each request.
 
 ### Gemini live voice
 
