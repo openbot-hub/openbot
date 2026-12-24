@@ -24,6 +24,7 @@ import {
   importProviderHistory,
   retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
+import { shortenDiagnostic } from "../stderr-diagnostics";
 import { compactThreadEvents } from "../thread-event-compaction-run";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
@@ -79,6 +80,7 @@ export interface BootRecoveryHooks {
   taskOpen(taskId: string): boolean;
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
+  redact(text: string): string;
   redactModelText(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
   isRoutineThread(threadId: string): boolean;
@@ -768,7 +770,9 @@ export class BootRecovery {
                 logger.warn("A retired provider history read failed.", {
                   provider: session.provider,
                   agentId: agent.id,
-                  cause: toLogValue(failure.cause),
+                  message: shortenDiagnostic(
+                    this.#hooks.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+                  ),
                 });
                 return;
               }
