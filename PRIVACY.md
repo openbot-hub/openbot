@@ -2176,7 +2176,8 @@ Network traffic can also occur when:
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
   OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
-  request with the same key. In both cases it receives the text. Nothing else is sent: no
+  request with the same key. It sends the sound of a video that an agent reads in the same way, as
+  described for `openbot.read_video`. In each case it receives the text. Nothing else is sent: no
   conversation, file or agent instruction. ElevenLabs handles the audio and the text under its own
   policy and the user's ElevenLabs plan. The local models send nothing;
 - the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
@@ -2288,9 +2289,11 @@ Network traffic can also occur when:
   link, as a browser does, with no cookies or sign-in. The file goes to a temporary folder on this
   computer and is deleted after the read. A hidden OpenBot window takes still frames and the sound on
   this computer. Only a speech recognition model that the user set up in **Settings → Voice**
-  transcribes the sound: a local model keeps it on this computer, and Groq or a voice server gets the
-  sound in parts of 60 seconds as described for dictation. The agent gets the title, the author, the
-  counts, the description, the transcript and the frames;
+  transcribes the sound: a local model keeps it on this computer, and ElevenLabs, Groq or a voice
+  server gets the sound of the first 30 minutes at most, in parts of 60 seconds, with the user's own
+  API key when there is one. ElevenLabs or Groq can bill the user for it. A video with captions that
+  OpenBot can read sends no sound. The agent gets the title, the author, the counts, the description,
+  the transcript and the frames;
 - the user connects Bitwarden. OpenBot runs the installed `bw` CLI to sync with the server already
   configured in that CLI, including a self-hosted server. It syncs before listing or filling logins.
   These calls send no OpenBot conversations, files, or agent instructions to Bitwarden. For a

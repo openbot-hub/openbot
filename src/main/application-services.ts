@@ -2971,16 +2971,15 @@ export async function createApplicationServices({
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
         return voice.getModelStatus().pipe(
           Effect.flatMap((status) =>
-            status.phase === "ready" && (isLocalVoiceModelId(status.modelId) || isGroqVoiceModelId(status.modelId))
+            status.phase === "ready"
               ? voice.transcribe(audio)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
-                      sourceText(
-                        hostedServer || serverModeEnvironment || localServerChild
-                          ? "error.voice.videoModelMissingServer"
-                          : "error.voice.videoModelMissing",
-                      ),
+                      hostedServer || serverModeEnvironment || localServerChild
+                        ? sourceText("error.voice.videoModelMissingServer")
+                        : (!isLocalVoiceModelId(status.modelId) && status.message) ||
+                            sourceText("error.voice.videoModelMissing"),
                     ),
                   }),
                 ),

@@ -700,9 +700,10 @@ logical session. The mobile app does not use it.
 `voice-transcription-v1` (`team-protocol/voice-transcription-v1.ts`) lets any member have the host turn
 a short recording into text. `POST /v1/voice/transcribe` takes the raw body (over WebRTC, a file upload):
 a WAV file of 16 kHz mono 16-bit PCM, at most `VOICE_AUDIO_LIMITS.maximumWavBytes` (120 seconds). The
-host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition, as a video
-transcription does (`application-services.ts`): its voice server when it dictates, else the model of
-Settings → Voice when it is ready (a model on the host, or Groq with the host's key). When that model is
+host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition
+(`application-services.ts`): its voice server when it dictates, else the model of Settings → Voice when
+it is ready (a model on the host, or Groq with the host's key). `read_video` does the same and also uses
+ElevenLabs with the host's key, which this route refuses. When the model of this route is
 a local model that is not on the host, the request starts its download and answers 409
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
