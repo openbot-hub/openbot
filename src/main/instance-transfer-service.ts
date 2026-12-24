@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -100,6 +100,7 @@ import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@open
 import { Cause, Deferred, Effect, Result } from "effect";
 import { zipSync } from "fflate";
 import { isMissingFileError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import type { ImportedRoutineRun } from "../backend/routine-store";
 import { diskSpace } from "../backend/storage-usage";
 import {
@@ -2217,7 +2218,9 @@ const walk = Effect.fn("InstanceTransfer.walk")(function* (
   const pending = [root];
   while (pending.length > 0) {
     const directory = pending.pop() ?? root;
-    const listed = yield* Effect.result(archiveCall(() => readdir(directory, { withFileTypes: true })));
+    const listed = yield* Effect.result(
+      archiveCall(() => fsPromisesWithoutAsarArchives.readdir(directory, { withFileTypes: true })),
+    );
     if (Result.isFailure(listed)) {
       if (isMissingFileError(listed.failure.cause)) continue;
       return yield* unreadablePath(label, directory, listed.failure.cause);
@@ -2228,7 +2231,7 @@ const walk = Effect.fn("InstanceTransfer.walk")(function* (
       if (skip(name, path, entry.isDirectory()) || isUnsafeArchivePath(name)) continue;
       if (entry.isDirectory()) pending.push(path);
       else if (entry.isFile()) {
-        const info = yield* Effect.result(archiveCall(() => lstat(path)));
+        const info = yield* Effect.result(archiveCall(() => fsPromisesWithoutAsarArchives.lstat(path)));
         if (Result.isSuccess(info))
           files.push({
             name,
@@ -2252,7 +2255,7 @@ const skillFolders = Effect.fn("InstanceTransfer.skillFolders")(function* (
   const skills = new Map<string, FileEntry[]>();
   for (const folder of MANAGED_SKILL_FOLDERS) {
     const root = join(workspace, ...folder.split("/"));
-    const listed = yield* Effect.result(archiveCall(() => readdir(root)));
+    const listed = yield* Effect.result(archiveCall(() => fsPromisesWithoutAsarArchives.readdir(root)));
     if (Result.isFailure(listed)) {
       if (isMissingFileError(listed.failure.cause)) continue;
       return yield* unreadablePath(label, root, listed.failure.cause);
@@ -2260,7 +2263,7 @@ const skillFolders = Effect.fn("InstanceTransfer.skillFolders")(function* (
     for (const slug of listed.success) {
       if (skills.has(slug) || isUnsafeArchivePath(slug)) continue;
       const directory = join(root, slug);
-      const info = yield* Effect.result(archiveCall(() => stat(directory)));
+      const info = yield* Effect.result(archiveCall(() => fsPromisesWithoutAsarArchives.stat(directory)));
       if (Result.isFailure(info) && !isMissingFileError(info.failure.cause))
         return yield* unreadablePath(label, directory, info.failure.cause);
       if (Result.isFailure(info) || !info.success.isDirectory()) continue;
