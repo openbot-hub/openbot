@@ -658,6 +658,14 @@ function hermesNotReadyAtStart(error: unknown): boolean {
   return hermesGatewayNotReady(error) || hermesOutcomeUnknown(error);
 }
 
+function hermesStartFailure(error: RequestError): string | null {
+  const reason = /^Gateway inaccessible: (\w+)/iu.exec(hermesInternalDetail(error) ?? "")?.[1];
+  if (!reason) return null;
+  return reason === "service_disabled" && process.platform === "win32"
+    ? sourceText("error.provider.hermesBackgroundTaskOff")
+    : sourceText("error.provider.hermesBackgroundServiceUnavailable");
+}
+
 function hermesRefusal(error: unknown): boolean {
   return (
     error instanceof RequestError &&
@@ -788,6 +796,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
@@ -1103,6 +1112,7 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
