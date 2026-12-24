@@ -3081,6 +3081,188 @@ try {
     }
   });
 
+  await step("1Password is read again after a miss, and a skipped entry gets its reason (#38711)", async () => {
+    const site = "https://www.shop.example";
+    const username = "shop-user@example.test";
+    type Behavior = "AnywhereOnWebsite" | "ExactDomain" | "Never";
+    const item = (
+      title: string,
+      url: string,
+      autofillBehavior: Behavior = "AnywhereOnWebsite",
+      category = "Login",
+    ) => ({
+      id: `id-${title}`,
+      title,
+      category,
+      websites: [{ url, autofillBehavior }],
+    });
+    let items = [item("Third site", "https://third.example")];
+    let clock = 1_000_000;
+    let vaultReads = 0;
+    let refuseReads = false;
+    const folder = await mkdtemp(join(tmpdir(), "openbot-onepassword-miss-"));
+    const store = new OnePasswordConnectorStore(join(folder, "onepassword.json"), {
+      encrypt: (value) => Buffer.from(value, "utf8").reverse(),
+      decrypt: (value) => Buffer.from(value).reverse().toString("utf8"),
+    });
+    await runCauseEffect(store.write({ token: "ops_e2e-miss-token", accountId: null, connectedAt: 0 }));
+    const connector = new OnePasswordConnectorService({
+      store,
+      hostName: "e2e-host",
+      appVersion: "0.0.0",
+      cliInstall: null,
+      openExternal: async () => undefined,
+      findCli: () => Effect.succeed([]),
+      now: () => clock,
+      createClient: async () => ({
+        vaults: { list: async () => [{ id: "vault-1", title: "Shared with OpenBot" }] },
+        items: {
+          list: async () => {
+            vaultReads += 1;
+            if (refuseReads) throw new Error("rate limit exceeded");
+            return items;
+          },
+          get: async (_vaultId, itemId) => ({
+            websites: items.find(({ id }) => id === itemId)?.websites ?? [],
+            fields: [
+              { id: "username", fieldType: "Text", value: username },
+              { id: "password", fieldType: "Concealed", value: VAULT_SECRET },
+            ],
+          }),
+        },
+      }),
+    });
+    const vault = passwordVaultRouter([{ prefix: "", name: "1Password", vault: connector }]);
+    const shopTabs: BrowserTab[] = [];
+    const shopRegistry = new AttentionRegistry({
+      ...registryOptions,
+      browser: { ...registryOptions.browser, listTabs: () => shopTabs, toolCanUseTab: () => true },
+      routines: { ...registryOptions.routines, runsTurn: (turn) => turn === "turn-shop-routine" },
+      passwordVault: vault,
+    });
+    const list = async (url = `${site}/login`, turnId = "turn-shop") => {
+      const tabId = `shop-tab-${shopTabs.length + 1}`;
+      shopTabs.push({ id: tabId, title: "Shop", url, loading: false, ownerThreadId: THREAD, ownerAgentId: AGENT });
+      const listed = await runCauseEffect(
+        shopRegistry.listVaultLogins({
+          threadId: THREAD,
+          ownerAgentId: AGENT,
+          turnId,
+          callId: `call-${tabId}`,
+          namespace: "openbot_browser",
+          tool: "list_logins",
+          arguments: { tabId },
+        }),
+      );
+      const text = listed.contentItems?.find((content) => content.type === "inputText")?.text ?? "";
+      const answer: {
+        logins: Array<{ title: string }>;
+        skipped?: Array<{ title: string; reason: string }>;
+        next?: string;
+      } = JSON.parse(text);
+      return {
+        text,
+        logins: answer.logins.map(({ title }) => title),
+        skipped: answer.skipped ?? [],
+        next: answer.next ?? "",
+        vaultReads,
+      };
+    };
+    try {
+      const miss = await list();
+      assert.deepEqual(miss.logins, []);
+      assert.equal(miss.vaultReads, 1, "a fresh list was read again");
+
+      items = [...items, item("Shop", "https://shop.example")];
+      clock += 29_000;
+      const early = await list();
+      assert.deepEqual(early.logins, []);
+      assert.equal(early.vaultReads, 1, "a list younger than 30 seconds was read again");
+      assert.doesNotMatch(early.next, /could not read 1Password/u);
+
+      clock += 2_000;
+      assert.deepEqual((await list("https://third.example/")).logins, ["Third site"]);
+      assert.equal(vaultReads, 1, "a lookup that found a login read the vault again");
+      const added = await list();
+      assert.deepEqual(added.logins, ["Shop"], "a login that was just shared is missing after 30 seconds");
+      assert.equal(added.vaultReads, 2);
+      assert.equal(added.next, "");
+
+      refuseReads = true;
+      items = [item("Third site", "https://third.example")];
+      clock += 31_000;
+      const [refused, second] = await Promise.all([list("https://empty.example/"), list("https://empty.example/")]);
+      assert.equal(vaultReads, 3, "two lookups at the same time read the vault twice");
+      for (const answer of [refused, second]) {
+        assert.deepEqual(answer.logins, []);
+        assert.match(answer.next, /could not read 1Password again/u, "a failed new read looked like a sure miss");
+        assert.match(answer.next, /No saved login is for the site/u);
+      }
+      clock += 5_000;
+      const throttled = await list("https://empty.example/");
+      assert.equal(throttled.vaultReads, 3, "a failed read was tried again within 30 seconds");
+      assert.match(throttled.next, /could not read 1Password again/u);
+      assert.deepEqual(
+        (await list("https://third.example/")).logins,
+        ["Third site"],
+        "a failed new read lost the list",
+      );
+      clock += 31_000;
+      refuseReads = false;
+
+      items = [
+        item("Plain http", "http://shop.example"),
+        item("Exact host", "https://shop.example", "ExactDomain"),
+        item("Never fill", site, "Never"),
+        item("Wildcard", "https://*.shop.example"),
+        item("Two addresses", "https://shop.example, https://app.shop.example"),
+        item("Password item", site, "AnywhereOnWebsite", "Password"),
+        item("Other site", "http://private-other.example"),
+        item("Other password", "https://private-other.example", "AnywhereOnWebsite", "Password"),
+      ];
+      const skipped = await list();
+      assert.deepEqual(skipped.logins, []);
+      const reasons = new Map(skipped.skipped.map(({ title, reason }) => [title, reason]));
+      assert.deepEqual(
+        [...reasons.keys()],
+        ["Plain http", "Exact host", "Never fill", "Wildcard", "Two addresses", "Password item"],
+        "the answer names an entry of another site, or misses one of this site",
+      );
+      assert.match(reasons.get("Plain http") ?? "", /http:\/\//u);
+      assert.match(reasons.get("Exact host") ?? "", /Only fill on this exact host/u);
+      assert.match(reasons.get("Never fill") ?? "", /Never fill on this website/u);
+      assert.match(reasons.get("Wildcard") ?? "", /not one full web address/u);
+      assert.match(reasons.get("Two addresses") ?? "", /not one full web address/u);
+      assert.match(reasons.get("Password item") ?? "", /not of the type Login/u);
+      assert.match(skipped.next, /1Password logins in skipped/u);
+      assert.match(skipped.next, /do not ask them to change it/u);
+      assert.doesNotMatch(skipped.next, /Bitwarden|Re-prompt/u, "a 1Password entry got the Bitwarden advice");
+      for (const value of [VAULT_SECRET, username, "id-", "private-other", "shop.example"])
+        assert(!skipped.text.includes(value), `the list_logins answer includes ${value}`);
+      assert.equal(connector.status().loginCount, 6, "an item of another type changed the login count");
+      for (const { id, title } of items)
+        assert.equal(
+          await runCauseEffect(vault.secretFor(id, site, "password")),
+          null,
+          `the skipped entry ${title} gave its password`,
+        );
+
+      const routine = await list(undefined, "turn-shop-routine");
+      assert.match(routine.next, /This is a routine run.*1Password logins in skipped/u);
+      assert.match(routine.next, /Do not call submit_secret without loginId/u);
+
+      clock += 31_000;
+      items = [item("Usable", site), item("Never fill", site, "Never")];
+      const mixed = await list();
+      assert.deepEqual(mixed.logins, ["Usable"]);
+      assert.equal(mixed.next, "", "a usable login came with the skipped-login text");
+      return { miss, early, added, refused, throttled, skipped, routine, mixed };
+    } finally {
+      await runCauseEffect(connector.dispose());
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   await step("an empty list_logins answer names the sources that OpenBot read (#18422)", async () => {
     const IDLE_LIMIT_MS = 8 * 60 * 60 * 1000;
     const savedLogin = (site: string) => ({
