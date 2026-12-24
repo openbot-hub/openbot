@@ -848,6 +848,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "撤銷",
   "mobile.chat.appSuggestion.notAllowed": "只有伺服器所有者或管理員可以連線 {name}。",
   "mobile.chat.appSuggestion.unavailable": "此伺服器無法連線 {name}。",
+  "mobile.chat.appSuggestion.needsMac": "{name} 僅在執行 OpenBot 的 Mac 上可用。",
   "mobile.chat.mcpSignIn.signInNamed": "登入 {name}",
   "mobile.chat.mcpSignIn.signedIn": "已登入",
   "mobile.chat.skillSuggestion.saveNamed": "將 {name} 儲存為技能",

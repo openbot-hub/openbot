@@ -91,7 +91,7 @@ function PluginSuggestion({ serverId, messageId, slug }: { serverId: string; mes
       tagline={listing.description}
       icon={<ListingIcon listing={listing} size={ICON_SIZE} />}
       state={state}
-      unavailableText={needsMac ? t("mobile.marketplace.app.needsMac") : undefined}
+      unavailableText={needsMac ? t("mobile.chat.appSuggestion.needsMac", { name: listing.name }) : undefined}
       onConnect={() => {
         if (method?.kind === "key" || method?.kind === "link")
           router.push({ pathname: "/marketplace-listing/connect", params: { serverId, slug } });
@@ -241,6 +241,7 @@ function SuggestionCard({
       : state === "unavailable"
         ? (unavailableText ?? t("mobile.chat.appSuggestion.unavailable", { name }))
         : tagline;
+  const detailLines = unavailableText ? undefined : state === "available" || state === "pending" ? 1 : 2;
   return (
     <View className={`${frame} flex-row items-center gap-3 rounded-[20px] ${card.fillClass} p-3`} style={card.style}>
       {icon}
@@ -248,11 +249,7 @@ function SuggestionCard({
         <Typography weight="medium" numberOfLines={1}>
           {name}
         </Typography>
-        <Typography
-          type="body-xs"
-          className="text-text-secondary"
-          numberOfLines={state === "available" || state === "pending" ? 1 : 2}
-        >
+        <Typography type="body-xs" className="text-text-secondary" numberOfLines={detailLines}>
           {detail}
         </Typography>
       </View>

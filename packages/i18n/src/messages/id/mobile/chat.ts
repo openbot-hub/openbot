@@ -891,6 +891,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "Urungkan",
   "mobile.chat.appSuggestion.notAllowed": "Hanya pemilik server atau admin yang dapat menghubungkan {name}.",
   "mobile.chat.appSuggestion.unavailable": "Server ini tidak dapat menghubungkan {name}.",
+  "mobile.chat.appSuggestion.needsMac": "{name} hanya berfungsi di Mac yang menjalankan OpenBot.",
   "mobile.chat.mcpSignIn.signInNamed": "Masuk ke {name}",
   "mobile.chat.mcpSignIn.signedIn": "Sudah masuk",
   "mobile.chat.skillSuggestion.saveNamed": "Simpan {name} sebagai keahlian",
