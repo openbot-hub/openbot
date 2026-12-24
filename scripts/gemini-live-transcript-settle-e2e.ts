@@ -388,6 +388,7 @@ check(
   asks.length === 6 && asks[5]?.callId === "call-6" && heardUser(asks[5]) === "deploy it",
   asks.slice(5),
 );
+socket.receive(speechEnds);
 socket.receive(transcript("and then run the tests"));
 socket.receive(toolCall("call-7", "run the tests"));
 socket.receive({ serverContent: { interrupted: true, inputTranscription: { text: "no, stop" } } });
@@ -751,111 +752,113 @@ const refusedWords = await keptBy(async (call) => {
 refuseAsk = false;
 check("a last request that the host refuses is kept", refusedWords.join() === "Call the bank.", refusedWords);
 
-const answeredWords = await keptBy((call) => {
-  say(call, "What is the capital of Italy?");
-  voiceSays(call, "The capital of Italy is Rome.");
-  disposeConversation();
-});
-const interjectedWords = await keptBy((call) => {
-  say(call, "First rename the report.");
-  voiceSays(call, "Okay, go on.");
-  say(call, "Then send it.");
-  disposeConversation();
-});
-const mixedWords = await keptBy((call) => {
-  say(call, "First rename the report.");
-  voiceSays(call, "Okay.");
-  say(call, "What is the capital of Italy?");
-  voiceSays(call, "The capital of Italy is Rome.");
-  disposeConversation();
-});
-const relayedWords = await keptBy(async (call) => {
-  say(call, "Check my mail.");
-  call.receive(toolCall("call-23", "Check my mail."));
-  advance(700);
-  await Bun.sleep(0);
-  say(call, "And book a table for two.");
-  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-23", success: true, text: "Two mails." });
-  voiceSays(call, "You have two new mails from Tom.");
-  disposeConversation();
-});
-const overlappedWords = await keptBy(async (call) => {
-  say(call, "Check my mail.");
-  call.receive(toolCall("call-25", "Check my mail."));
-  advance(700);
-  await Bun.sleep(0);
-  call.receive({ serverContent: { outputTranscription: { text: "Let me check that" } } });
-  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-25", success: true, text: "Two mails." });
-  voiceSays(call, " for you right now.");
-  say(call, "And book a table for two.");
-  voiceSays(call, "You have two new mails from Tom.");
-  disposeConversation();
-});
+const task = "Rename the report and move it to the archive.";
+const voiceLines = [
+  "Okay.",
+  "Okay, go ahead, I'm listening.",
+  "Got it, please continue.",
+  "Sure, I'll pass that on to Ada.",
+  "好的，请继续说。",
+  "はい、続けてください。",
+  "Dobrze, słucham dalej, mów.",
+];
+const afterVoiceLines: string[] = [];
+for (const line of voiceLines)
+  for (const end of ["button", "drop"]) {
+    const words = await keptBy((call) => {
+      say(call, task);
+      voiceSays(call, line);
+      say(call, "After that write to Tom.");
+      if (end === "button") disposeConversation();
+      else call.emit("close", { code: 1008, reason: "" });
+    });
+    afterVoiceLines.push(words.join("|"));
+  }
 check(
-  "an answer that arrives while the voice speaks does not count as the voice's own words",
-  overlappedWords.join() === "And book a table for two.",
-  overlappedWords,
-);
-const interruptAnswer = async (call: SocketStub) => {
-  say(call, "Check my mail.");
-  call.receive(toolCall("call-24", "Check my mail."));
-  advance(700);
-  await Bun.sleep(0);
-  say(call, "And book a table for two.");
-  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-24", success: true, text: "Two mails." });
-  call.receive({ serverContent: { outputTranscription: { text: "You have two new mails from" } } });
-  call.receive(speechStarts);
-  call.receive({ serverContent: { interrupted: true } });
-  call.receive(turnComplete);
-  call.receive(speechEnds);
-};
-const wordsAfterInterruption = await keptBy(async (call) => {
-  await interruptAnswer(call);
-  call.receive(transcript("Also call Ann."));
-  disposeConversation();
-});
-const answeredAfterInterruption = await keptBy(async (call) => {
-  await interruptAnswer(call);
-  call.receive(transcript("What is the capital of Italy?"));
-  voiceSays(call, "The capital of Italy is Rome.");
-  disposeConversation();
-});
-check(
-  "an interrupted answer of the agent drops no words, and the voice can answer the next question itself",
-  wordsAfterInterruption.join() === "And book a table for two. Also call Ann." &&
-    answeredAfterInterruption.join() === "And book a table for two.",
-  { wordsAfterInterruption, answeredAfterInterruption },
-);
-check(
-  "words that the voice answered itself are not kept, but an interjection or the agent's answer does not drop words",
-  answeredWords.length === 0 &&
-    interjectedWords.join() === "First rename the report. Then send it." &&
-    mixedWords.join() === "First rename the report." &&
-    relayedWords.join() === "And book a table for two.",
-  { answeredWords, interjectedWords, mixedWords, relayedWords },
+  "no line of the voice drops words that the agent did not get",
+  afterVoiceLines.length === 14 && afterVoiceLines.every((words) => words === `${task} After that write to Tom.`),
+  afterVoiceLines,
 );
 
-const wordsAfterButton = await keptBy((call) => {
+const interruptedWords = await keptBy((call) => {
   say(call, "First rename the report.");
-  voiceSays(call, "Okay.");
-  say(call, "What is the capital of Italy?");
   call.receive({
     serverContent: {
       modelTurn: { parts: [{ inlineData: { data: "AAAAAAAA" } }] },
-      outputTranscription: { text: "The capital of Italy is" },
+      outputTranscription: { text: "Sure, I will do" },
     },
   });
   assert.equal(conversation?.phase(), "speaking");
   conversation?.interrupt();
-  call.receive({ serverContent: { outputTranscription: { text: " Rome." } } });
+  call.receive({ serverContent: { outputTranscription: { text: " that." } } });
   call.receive(turnComplete);
   say(call, "Then send it.");
+  voiceSays(call, "Sure, I will do that too.");
+  call.receive(speechStarts);
+  call.receive({ serverContent: { interrupted: true } });
+  call.receive(turnComplete);
+  call.receive(speechEnds);
+  call.receive(transcript("And call Ann."));
   disposeConversation();
 });
 check(
-  "the Interrupt button keeps only the words that the voice did not answer",
-  wordsAfterButton.join() === "First rename the report. Then send it.",
-  wordsAfterButton,
+  "the Interrupt button and an interruption by speech drop no words",
+  interruptedWords.join() === "First rename the report. Then send it. And call Ann.",
+  interruptedWords,
+);
+
+const overlappedWords = await keptBy(async (call) => {
+  say(call, "First rename the report.");
+  call.receive(speechStarts);
+  call.receive(toolCall("call-23", "Rename the report."));
+  advance(2_000);
+  await Bun.sleep(0);
+  call.receive(speechEnds);
+  call.receive(transcript("Then move it to the archive."));
+  disposeConversation();
+});
+check(
+  "a sentence that the user says while Gemini hands over the one before is kept",
+  overlappedWords.join() === "Then move it to the archive." && asks.length === 1,
+  { overlappedWords, asks },
+);
+
+const refusedEarlierWords = await keptBy(async (call) => {
+  refuseAsk = true;
+  say(call, "Call the bank.");
+  call.receive(toolCall("call-24", "Call the bank."));
+  advance(700);
+  await Bun.sleep(0);
+  refuseAsk = false;
+  say(call, "Check my mail.");
+  call.receive(toolCall("call-25", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  disposeConversation();
+});
+check(
+  "a refused request is kept, also when a later request reaches the agent",
+  refusedEarlierWords.join() === "Call the bank." && asks.length === 2,
+  { refusedEarlierWords, asks: asks.length },
+);
+
+const courtesyWords = await keptBy((call) => {
+  for (const courtesy of ["Thank you.", "Thanks for the help.", "Danke schön!", "谢谢。"]) {
+    say(call, courtesy);
+    voiceSays(call, "You're welcome, have a nice day!");
+  }
+  disposeConversation();
+});
+const requestWithCourtesy = await keptBy((call) => {
+  say(call, "Yes, please.");
+  voiceSays(call, "Okay.");
+  say(call, "Thanks, and book a table for two.");
+  disposeConversation();
+});
+check(
+  "thanks alone is not kept, but an answer or a request with thanks is",
+  courtesyWords.length === 0 && requestWithCourtesy.join() === "Yes, please. Thanks, and book a table for two.",
+  { courtesyWords, requestWithCourtesy },
 );
 
 const endingsBeforeButton = endings;

@@ -649,9 +649,9 @@ agent, as unsent text after the text that is there (`keepSpokenWords` in `compos
 for each end: the End button, another chat, a lost connection and a session that the host ends. When the
 user speaks while they end the call, the client turns the microphone off, sends `audioStreamEnd` and waits up
 to 2 seconds for the last transcript, because Google sends the text of a sentence only when the sentence is
-complete. The client does not keep words that the voice answered itself, a goodbye, or a request that the
-host has. A short interjection of the voice or a question back is not an answer. While the user edits a
-queued message, the words wait and go to the message box when the edit ends. After a lost connection,
+complete. The client keeps all words that the agent did not get, also when the voice said something after
+them: it cannot know if "Sure, I'll do that" is an answer. It leaves out a goodbye and a line that only says
+thanks (`onlyCourtesy` in `voice-call-ending.ts`). While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event

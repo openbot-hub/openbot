@@ -4,7 +4,7 @@ import {
   type GeminiLiveLine,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
-import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import { type GoodbyeWait, onlyCourtesy, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
@@ -33,7 +33,6 @@ const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
 const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
-const INTERJECTION_WORDS = 3;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
@@ -143,13 +142,6 @@ const comparableWords = (text: string) =>
 
 const includesWords = (request: string, said: string) => comparableWords(request).includes(comparableWords(said));
 
-function answersTheUser(spoken: string): boolean {
-  const line = spoken.trim();
-  if (/[?？؟]$/u.test(line)) return false;
-  const words = [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(line)];
-  return words.filter((word) => word.isWordLike).length > INTERJECTION_WORDS;
-}
-
 function withResumption(setup: string, handle: string | null): string {
   if (!handle) return setup;
   return JSON.stringify(
@@ -201,15 +193,12 @@ export function createGeminiLiveConversation(
   let assistantLine = "";
   let heardAt = 0;
   let unsentWords: string[] = [];
-  let wordsSinceVoice: string[] = [];
+  let refusedWords: string[] = [];
   let lastRequest: string | null = null;
   let spokeSinceRequest = false;
   let reportsSpeech = false;
   let hearing = false;
   let transcriptDue = false;
-  let relaying = false;
-  let relaySpoken = false;
-  let relayNextTurn = false;
   let keptWords = false;
   let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
@@ -240,7 +229,7 @@ export function createGeminiLiveConversation(
   }
 
   function keepWords(lines: readonly string[]): boolean {
-    const words = lines.filter((line) => /[\p{L}\p{N}]/u.test(line) && !isGoodbye(line)).join(" ");
+    const words = lines.filter((line) => /[\p{L}\p{N}]/u.test(line) && !isGoodbye(line) && !isCourtesy(line)).join(" ");
     if (!words) return false;
     deps.keepWords(words);
     if (disposed || !failed) {
@@ -321,10 +310,6 @@ export function createGeminiLiveConversation(
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
-    if (answers.some((answer) => !answer.silent)) {
-      if (turnDone && !assistantLine.trim()) relaying = true;
-      else relayNextTurn = true;
-    }
     if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
@@ -336,23 +321,9 @@ export function createGeminiLiveConversation(
     return true;
   }
 
-  function takeUnsentWords(): string[] {
-    const words = [...unsentWords, ...wordsSinceVoice];
-    unsentWords = [];
-    wordsSinceVoice = [];
-    return words;
-  }
-
-  function sortWordsBefore(voiceLine: string): void {
-    if (!voiceLine.trim()) return;
-    if (ending || relaying || !answersTheUser(voiceLine)) unsentWords.push(...wordsSinceVoice);
-    wordsSinceVoice = [];
-  }
-
   function flushLines(): void {
     const said = userLine.trim();
-    if (said && !wasSent(said)) wordsSinceVoice.push(said);
-    sortWordsBefore(assistantLine);
+    if (said && !wasSent(said)) unsentWords.push(said);
     for (const [role, line] of [
       ["user", userLine],
       ["assistant", assistantLine],
@@ -389,6 +360,10 @@ export function createGeminiLiveConversation(
     return voiceCallEnding(said, deps.agentName()) !== null;
   }
 
+  function isCourtesy(said: string): boolean {
+    return onlyCourtesy(said, deps.agentName());
+  }
+
   function endWhenAsked(said: string): void {
     if (disposed || failed || ending || !isGoodbye(said)) return;
     ending = waitForGoodbye(deps.end, step === "speaking");
@@ -423,7 +398,7 @@ export function createGeminiLiveConversation(
     asking.add(callId);
     if (step !== "speaking") setStep("thinking");
     lastRequest = request;
-    spokeSinceRequest = false;
+    spokeSinceRequest = hearing;
     settling = { callId, request, calledAt: performance.now(), timer: undefined };
     settleTranscript(settling);
   }
@@ -431,12 +406,10 @@ export function createGeminiLiveConversation(
   function ask(callId: string, request: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
     const current = sessionId;
-    const words = takeUnsentWords();
-    const said = userLine.trim() || (words.length > 0 ? "" : request);
-    if (said) words.push(said);
+    const said = userLine.trim() || (unsentWords.length > 0 ? "" : request);
+    const words = said ? [...unsentWords, said] : unsentWords;
     flushLines();
     unsentWords = current ? [] : words;
-    wordsSinceVoice = [];
     if (!current) return;
     const lines = heard;
     heard = [];
@@ -448,7 +421,8 @@ export function createGeminiLiveConversation(
           return;
         }
         if (!asking.delete(callId)) return;
-        unsentWords.unshift(...words);
+        refusedWords.push(...words);
+        if (lastRequest === request) lastRequest = null;
         const { t, errorMessage } = currentText();
         respond({
           id: callId,
@@ -509,7 +483,6 @@ export function createGeminiLiveConversation(
       silenced = false;
       interruptedTurn = true;
       spokeSinceRequest = true;
-      if (relaySpoken && assistantLine.trim() && !isGoodbye(userLine)) flushLines();
       if (step === "speaking") setStep(settledStep());
     }
     const heardText = content.inputTranscription?.text;
@@ -521,7 +494,6 @@ export function createGeminiLiveConversation(
       if (settling) settleTranscript(settling);
     }
     const spoken = content.outputTranscription?.text;
-    if (spoken && relaying) relaySpoken = true;
     if (spoken && !silenced) assistantLine += spoken;
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData?.data;
@@ -536,9 +508,6 @@ export function createGeminiLiveConversation(
         endWhenAsked(userLine);
         flushLines();
       }
-      relaying = relayNextTurn || (relaying && !relaySpoken);
-      relaySpoken = false;
-      relayNextTurn = false;
       interruptedTurn = false;
       silenced = false;
       turnDone = true;
@@ -654,15 +623,12 @@ export function createGeminiLiveConversation(
     assistantLine = "";
     heardAt = 0;
     unsentWords = [];
-    wordsSinceVoice = [];
+    refusedWords = [];
     lastRequest = null;
     spokeSinceRequest = false;
     reportsSpeech = false;
     hearing = false;
     transcriptDue = false;
-    relaying = false;
-    relaySpoken = false;
-    relayNextTurn = false;
     keptWords = false;
     asking.clear();
     try {
@@ -753,7 +719,7 @@ export function createGeminiLiveConversation(
     meterTimer = undefined;
     const lastAsk = sendSettled();
     flushLines();
-    const keptEarlier = keepWords(takeUnsentWords());
+    const keptEarlier = keepWords([...refusedWords.splice(0), ...unsentWords.splice(0)]);
     const stopping = sessionId;
     sessionId = null;
     if (stopping) {
@@ -829,12 +795,7 @@ export function createGeminiLiveConversation(
     if (step !== "speaking") return;
     stopPlayback();
     silenced = !turnDone;
-    const cutLine = assistantLine;
     assistantLine = "";
-    if (!settling && !isGoodbye(userLine)) {
-      flushLines();
-      sortWordsBefore(cutLine);
-    }
     setStep(settledStep());
   }
 
