@@ -96,6 +96,7 @@ export interface AgentClient {
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
+  readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;

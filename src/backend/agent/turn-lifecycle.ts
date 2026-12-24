@@ -724,6 +724,12 @@ interface RunningTurn {
   toolNotes: Set<"form" | "view">;
 }
 
+interface SelfStartedOrigins {
+  origins: readonly string[];
+  startedAt: string;
+  state: "open" | "completed" | "stopped";
+}
+
 export class TurnLifecycle {
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
@@ -768,7 +774,7 @@ export class TurnLifecycle {
   readonly #gaveUpRetries = new Map<string, number>();
   readonly #runningTurns = new Map<string, RunningTurn>();
   readonly #unreadReports = new Map<string, Map<string, string>>();
-  readonly #selfStartedOrigins = new Map<string, readonly string[]>();
+  readonly #selfStartedOrigins = new Map<string, SelfStartedOrigins>();
   readonly #lastResults = new Map<
     string,
     { turnIds: readonly string[]; requests: readonly DeliveryContext[]; interim?: true }
@@ -2908,7 +2914,7 @@ export class TurnLifecycle {
         turns.add(candidate);
         const found = this.#mailbox.completedDeliveriesOfTurn(agentId, candidate);
         if (found.length > 0) requests.push(...found);
-        else origins.push(...(this.#selfStartedOrigins.get(candidate) ?? []));
+        else origins.push(...(this.#selfStartedOrigins.get(candidate)?.origins ?? []));
       }
       pending = origins;
     }
@@ -2916,13 +2922,42 @@ export class TurnLifecycle {
   }
 
   #noteSelfStartedOrigins(turnId: string, origins: readonly string[]): void {
+    const startedAt = this.#selfStartedOrigins.get(turnId)?.startedAt ?? new Date().toISOString();
     this.#selfStartedOrigins.delete(turnId);
     if (origins.length === 0) return;
-    this.#selfStartedOrigins.set(turnId, origins);
+    this.#selfStartedOrigins.set(turnId, { origins, startedAt, state: "open" });
     for (const oldest of this.#selfStartedOrigins.keys()) {
       if (this.#selfStartedOrigins.size <= SELF_STARTED_ORIGIN_LIMIT) break;
       this.#selfStartedOrigins.delete(oldest);
     }
+  }
+
+  selfStartedAfter(turnIds: ReadonlySet<string>): { turnId: string; startedAt: string }[] {
+    return [...this.#selfStartedOrigins].flatMap(([turnId, { origins, startedAt, state }]) =>
+      state !== "stopped" && origins.every((origin) => turnIds.has(origin)) ? [{ turnId, startedAt }] : [],
+    );
+  }
+
+  selfStartedTurnOpen(turnId: string): boolean {
+    return (
+      this.#selfStartedOrigins.get(turnId)?.state === "open" &&
+      (this.#runningTurns.has(turnId) || this.#completingTurns.has(turnId))
+    );
+  }
+
+  #emitTurnCompleted(event: Extract<AgentEvent, { type: "turn-completed" }>): void {
+    const selfStarted = this.#selfStartedOrigins.get(event.turnId);
+    if (selfStarted) selfStarted.state = event.status === "completed" ? "completed" : "stopped";
+    this.#hooks.emit(event);
+  }
+
+  routineDeliveryBehindTurn(agentId: string, turnId: string): string | undefined {
+    const own = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    const behind = own.length > 0 ? own : this.#requestsBehindTurn(agentId, turnId).requests;
+    const sources = new Set(
+      behind.map(({ delivery }) => (delivery.sender.kind === "routine" ? delivery.id : this.#routineRequest(delivery))),
+    );
+    return sources.size === 1 ? sources.values().next().value : undefined;
   }
 
   #failureFlags(failover: HeldProviderError) {
@@ -3586,7 +3621,7 @@ export class TurnLifecycle {
           running.taskReports.set(origin, [...(running.taskReports.get(origin) ?? []), report]);
         else if (running.continues.length === 0) running.taskReports.clear();
         if (origin !== null)
-          this.#noteSelfStartedOrigins(turnId, [...(this.#selfStartedOrigins.get(turnId) ?? []), origin]);
+          this.#noteSelfStartedOrigins(turnId, [...(this.#selfStartedOrigins.get(turnId)?.origins ?? []), origin]);
         return;
       }
       case "openbot/unread-steers": {
@@ -5885,7 +5920,7 @@ export class TurnLifecycle {
         !turnShowsResult &&
         selfStartedTurn(running, deliveries) &&
         !(laneTaskId !== null && this.#hooks.startedThread(agentId, laneTaskId));
-      this.#hooks.emit({
+      this.#emitTurnCompleted({
         type: "turn-completed",
         agentId,
         threadId: publicThreadId,
@@ -6082,7 +6117,7 @@ export class TurnLifecycle {
       });
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);
-      this.#hooks.emit({
+      this.#emitTurnCompleted({
         type: "turn-completed",
         agentId,
         threadId: publicThreadId,
@@ -6411,7 +6446,7 @@ export class TurnLifecycle {
       this.#hooks.emitError("delivery_reconciliation_pending", error, agentId);
       this.#mailboxSync.retryDeliveryReconciliation(agentId);
     }
-    this.#hooks.emit({
+    this.#emitTurnCompleted({
       type: "turn-completed",
       agentId,
       threadId: this.#conversation.publicThreadId(agentId, threadId),

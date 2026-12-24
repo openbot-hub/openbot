@@ -3999,7 +3999,10 @@ export class MailboxStore {
     return root ? this.#context(root) : null;
   }
 
-  routineRunTurns(deliveryId: string): { turnIds: string[]; earlierTurnIds: string[]; waiting: boolean } | null {
+  routineRunTurns(
+    deliveryId: string,
+    selfStartedAfter: (turnIds: ReadonlySet<string>) => { turnId: string; startedAt: string }[] = () => [],
+  ): { turnIds: string[]; laterTurnIds: string[]; earlierTurnIds: string[]; waiting: boolean } | null {
     const start = this.#deliveryById(deliveryId);
     if (!start) return null;
     const run = { delivery: start, planContinuation: start.planContinuation };
@@ -4036,6 +4039,12 @@ export class MailboxStore {
     let found = true;
     while (found) {
       found = false;
+      for (const { turnId, startedAt } of selfStartedAfter(turns)) {
+        if (turns.has(turnId)) continue;
+        turns.add(turnId);
+        read.push({ turnId, createdAt: startedAt });
+        found = true;
+      }
       for (const request of this.#state.messages) {
         if (checked.has(request.id) || request.sender.kind !== "agent" || request.sender.agentId !== agentId) continue;
         if (request.expectsReply === false || !turns.has(sourceTurnIds.get(request.id) ?? "")) continue;
@@ -4070,7 +4079,8 @@ export class MailboxStore {
       }
     }
     read.sort((first, second) => second.createdAt.localeCompare(first.createdAt));
-    return { turnIds: [...read.map((entry) => entry.turnId), ...ownTurnIds], earlierTurnIds, waiting };
+    const laterTurnIds = read.map((entry) => entry.turnId);
+    return { turnIds: [...laterTurnIds, ...ownTurnIds], laterTurnIds, earlierTurnIds, waiting };
   }
 
   markStarting = Effect.fn("MailboxStore.markStarting")(function* (

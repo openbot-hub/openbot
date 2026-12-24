@@ -37,6 +37,11 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { AgentRoutineStore } = await import("../src/backend/agent-routine-store");
+const { routineRunAnswer } = await import("../src/backend/agent/routine-run-answer");
+const { createRoutineFlows } = await import("../src/backend/routine-flows/routine-flows");
+const { RoutineFlowStore } = await import("../src/backend/routine-flows/routine-flow-store");
+const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
@@ -77,9 +82,12 @@ const result = (text, modelUsage) =>
 const turn = (background) => {
   const text = background ? "Started." : "Done.";
   answer(text);
-  if (background)
+  if (background) {
+    write({ type: "system", subtype: "task_started", task_id: "bg-" + process.pid, task_type: "local_bash",
+      session_id: sessionId, uuid: randomUUID() });
     write({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "bg-" + process.pid, task_type: "local_bash" }],
       session_id: sessionId, uuid: randomUUID() });
+  }
   result(text);
 };
 const trigger = (name) => fs.existsSync(${JSON.stringify(root)} + "/" + name + "-" + process.pid);
@@ -168,6 +176,7 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 
   canReleaseProcess = () => this.#real.canReleaseProcess();
+  turnsWithOpenWork = () => this.#real.turnsWithOpenWork();
 
   holdsBackgroundWork(threadId: string) {
     return this.#real.holdsBackgroundWork(threadId);
@@ -338,6 +347,33 @@ const agents = new AgentService({
     claudeClients.push(client);
     return client;
   },
+});
+
+const flowRoutineStore = new AgentRoutineStore(store.database);
+const flowStore = new RoutineFlowStore({ database: store.database });
+let flowClockAhead = 0;
+const flows = await Effect.runPromise(
+  createRoutineFlows({
+    store: flowStore,
+    routines: routineFlowRoutines(flowRoutineStore),
+    delivery: (deliveryId) => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
+    },
+    laterTurns: (deliveryId) => agents.routineLaterTurns(deliveryId),
+    turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+    runAnswer: (agentId, deliveryId) =>
+      routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
+    agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
+    sendHandoff: (input) => agents.enqueueRoutineHandoff(input),
+    stopRoutineRun: (input) => agents.stopRoutineRun(input),
+    stopDelivery: () => Effect.void,
+    changed: () => {},
+    now: () => new Date(Date.now() + flowClockAhead),
+  }),
+);
+agents.on("event", (event) => {
+  Effect.runFork(flows.notice(event));
 });
 
 const notices: string[] = [];
@@ -557,6 +593,96 @@ try {
     assert.equal(reaction.quiet, false);
   });
 
+  const manager = await runCauseEffect(
+    agents.createAgent({
+      name: "Manager",
+      description: "Gets the report of a linked routine.",
+      avatarSeed: "manager",
+      avatarHue: null,
+      initialMessage: "Reply without background work.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await waitFor("the manager's first turn", () => idle(manager.id));
+  const reporter = await runCauseEffect(
+    agents.createAgent({
+      name: "Reporter",
+      description: "Writes a report after its background work ends.",
+      avatarSeed: "reporter",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await waitFor("the reporter's first turn", () => idle(reporter.id));
+  await runCauseEffect(agents.updateAgent({ agentId: reporter.id, allowAutomation: true }));
+  const linkedRun = async (name: string) => {
+    const before = starts().length;
+    const routine = agents.createRoutine({
+      agentId: reporter.id,
+      name,
+      instruction: "Start a background task and report its result.",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+      runIn: "thread",
+    });
+    await Effect.runPromise(
+      flows.connect({
+        routineId: routine.id,
+        fromAgentId: reporter.id,
+        toAgentId: manager.id,
+        instruction: "Read it without background work.",
+      }),
+    );
+    const run = await runCauseEffect(
+      agents.runRoutineFromAutomation({ agentId: reporter.id, routineId: routine.id, payload: "" }),
+    );
+    const pid = (await waitFor(`${name}'s process`, () => starts()[before])).pid;
+    await waitFor(`${name}'s run to end`, () =>
+      agents
+        .listRoutineRuns({ agentId: reporter.id, routineId: routine.id })
+        .some((entry) => entry.id === run.id && entry.status === "succeeded"),
+    );
+    await Effect.runPromise(flows.sweep());
+    const handedOn = () => flowStore.steps(run.id).find((entry) => entry.agentId === manager.id);
+    return { pid, handedOn, early: handedOn() ?? null };
+  };
+  const linked = await linkedRun("Night report");
+  writeFileSync(join(root, `finish-${linked.pid}`), "");
+  await waitFor("the routine's background task to end", () =>
+    entries().some((entry) => entry.pid === linked.pid && entry.event === "task-ended"),
+  );
+  await Effect.runPromise(flows.sweep());
+  const beforeReport = linked.handedOn() ?? null;
+  writeFileSync(join(root, `next-${linked.pid}`), "Night report: 12 orders.");
+  renameSync(join(root, `next-${linked.pid}`), join(root, `answer-${linked.pid}`));
+  const handoff = await waitFor("the handoff of the late report", () => {
+    const found = linked.handedOn();
+    return found?.status === "succeeded" ? found : null;
+  });
+  step("a linked agent gets the report that a routine writes after its background work (#11251)", () => {
+    assert.equal(linked.early, null, "The next agent must not start while the routine's background work runs.");
+    assert.equal(beforeReport, null, "The next agent must not start before Claude answers to the ended work.");
+    assert.ok(handoff.input.includes("Night report: 12 orders."), handoff.input);
+  });
+
+  const endless = await linkedRun("Endless work");
+  flowClockAhead = 59 * 60_000;
+  await Effect.runPromise(flows.sweep());
+  const beforeLimit = endless.handedOn() ?? null;
+  flowClockAhead = 61 * 60_000;
+  await Effect.runPromise(flows.sweep());
+  const afterLimit = endless.handedOn();
+  await waitFor("the manager's turn after the limit", () => endless.handedOn()?.status === "succeeded");
+  step("a linked agent waits for background work for 1 hour at most (#11251)", () => {
+    assert.equal(endless.early, null);
+    assert.equal(beforeLimit, null);
+    assert.ok(afterLimit?.input.includes("Started."), "The next agent gets the answer that the run has.");
+  });
+
   const startWorker = async (name: string) => {
     const before = starts().length;
     const created = await runCauseEffect(
@@ -656,6 +782,7 @@ try {
   process.exitCode = 1;
 } finally {
   stopCapture();
+  await Effect.runPromise(flows.close());
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
   mkdirSync(OUT, { recursive: true });

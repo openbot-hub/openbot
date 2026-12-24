@@ -458,6 +458,7 @@ interface ActiveTurn {
   narrationCount: number;
   thinkingBoundary: boolean;
   continuesCutReply: boolean;
+  origins: readonly string[];
   modelStep: "idle" | "working" | "reply";
   writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
@@ -1468,6 +1469,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   runsBackgroundWork(): boolean {
     return [...this.#threads.ids()].some((id) => Boolean(this.#threads.get(id)?.backgroundTasks));
+  }
+
+  turnsWithOpenWork(): string[] {
+    return [...this.#threads.ids()].flatMap((id) => {
+      const runtime = this.#threads.get(id);
+      if (!runtime) return [];
+      const running = runtime.backgroundRoster.map((task) => runtime.taskTurns.get(task.id));
+      return [...running, ...runtime.endedTaskTurns, ...(runtime.activeTurn?.origins ?? [])].filter(isString);
+    });
   }
 
   holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -3623,6 +3633,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       narrationCount: 0,
       thinkingBoundary: false,
       continuesCutReply: false,
+      origins: runtime.endedTaskTurns.filter(isString),
       modelStep: "idle",
       writesFileChange: false,
       heldSteers: [],
