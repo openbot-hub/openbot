@@ -196,7 +196,7 @@ export function customProviderUpdateInput(
     id: saved.id,
     name,
     baseUrl,
-    models: models.map((model) => ({ ...saved.models.find(({ id }) => id === model.id), ...model })),
+    models,
     ...(apiKey ? { apiKey } : {}),
     headers: draft.headers
       .filter((header) => !blank(header))

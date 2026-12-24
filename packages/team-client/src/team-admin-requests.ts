@@ -2423,6 +2423,7 @@ export function updateCustomProvider(
     | CustomProviderModelSettingsRoutes
     | typeof CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES
     | typeof CUSTOM_PROVIDER_EDIT_ROUTES,
+  modelSettings: "send" | "keep" = "send",
 ): Effect.Effect<CustomProviderResult, TeamAdminRequestError> {
   if (carriesModelSettings(routes))
     return adminCall(() =>
@@ -2430,7 +2431,9 @@ export function updateCustomProvider(
         id: input.id,
         name: input.name,
         baseUrl: input.baseUrl,
-        models: input.models.map(customProviderModelSettingsBody),
+        models: input.models.map((model) =>
+          modelSettings === "send" ? customProviderModelSettingsBody(model) : { id: model.id, name: model.name },
+        ),
         ...(input.apiKey !== undefined ? { apiKey: input.apiKey } : {}),
         ...(input.headers !== undefined ? { headers: input.headers.map(({ name, value }) => ({ name, value })) } : {}),
         ...(input.harness !== undefined ? { harness: input.harness } : {}),

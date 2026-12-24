@@ -505,7 +505,7 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       runTeamRequest(saveCustomProvider(request, input, customRoutes)),
     updateCustom: customEditRoutes
       ? (input: UpdateCustomProviderInput): Promise<CustomProviderResult> =>
-          runTeamRequest(updateCustomProvider(request, input, customEditRoutes))
+          runTeamRequest(updateCustomProvider(request, input, customEditRoutes, "keep"))
       : null,
     deleteCustom: (id: string): Promise<CustomProviderResult> =>
       runTeamRequest(deleteCustomProvider(request, { id }, customRoutes)),

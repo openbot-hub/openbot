@@ -137,6 +137,7 @@ export function serverSupportsCapability(
       capability === "custom-provider-edit-v1" ||
       capability === "custom-provider-harness-choice-v1" ||
       capability === "custom-provider-model-settings-v1" ||
+      capability === "custom-provider-all-models-v1" ||
       capability === "agent-session-settings-v1" ||
       capability === "acp-registry-v1" ||
       capability === "host-admin-v1" ||

@@ -979,6 +979,7 @@ import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@open
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+import { updateCustomProvider } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Effect } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
@@ -19981,6 +19982,39 @@ try {
       });
       check("a save of more than 64 models is still refused", tooMany.status === 400, summary(tooMany));
       customEndpoints = before;
+
+      const sentModels: Json[] = [];
+      const phoneModels = [{ id: "qwen", name: "Qwen", contextWindow: 8192 }];
+      for (const modelSettings of ["keep", "send"] as const) {
+        await Effect.runPromise(
+          updateCustomProvider(
+            async (_method, _path, decode, body) => {
+              sentModels.push(field(JSON.parse(JSON.stringify(body)), "models") ?? null);
+              return decode({ providers: [], restart: "not-running" });
+            },
+            { id: "lab", name: "Lab", baseUrl: "http://lab.local:8080/v1", models: phoneModels },
+            CUSTOM_PROVIDER_ALL_MODELS_ROUTES,
+            modelSettings,
+          ),
+        );
+      }
+      check(
+        "a phone edit names only the ID and the name of each model, so the host keeps the settings that the phone does not show",
+        isDeepStrictEqual(sentModels, [
+          [{ id: "qwen", name: "Qwen" }],
+          [
+            {
+              id: "qwen",
+              name: "Qwen",
+              contextWindow: 8192,
+              maxOutput: null,
+              reasoningEfforts: null,
+              inputs: null,
+            },
+          ],
+        ]),
+        sentModels,
+      );
 
       const largePath = join(root, "large-custom-providers.json");
       const saved = (id: string, count: number) => ({

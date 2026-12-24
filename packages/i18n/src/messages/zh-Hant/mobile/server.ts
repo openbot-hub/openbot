@@ -1408,7 +1408,7 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "無法更新助手",
   "mobile.server.acpRegistry.removeFailedTitle": "無法移除執行環境",
   "mobile.server.acpRegistry.cancelFailedTitle": "無法取消安裝",
-  "mobile.server.customProviders.tooManyModels": "一個端點最多隻能有 {max} 個模型。請編輯此端點，移除不需要的模型。",
+  "mobile.server.customProviders.tooManyModels": "一個端點的模型數量上限為 {max} 個。請編輯此端點，移除不需要的模型。",
   "mobile.server.customProviders.removeFailedTitle": "無法移除端點",
   "mobile.server.customProviders.unreadableUnnamed": "未命名的端點",
   "mobile.server.customProviders.unreadable":
