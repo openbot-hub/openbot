@@ -3643,6 +3643,11 @@ export class ProviderRuntime implements ProviderPort {
     return settingsWait ? "settings" : change;
   }
 
+  #replacementChange(provider: AgentProvider, change: SharedProcessChange = "settings"): SharedProcessChange {
+    const sinceExit = this.#clients.has(provider) ? change : (this.#changesSinceExit.get(provider) ?? "settings");
+    return sinceExit === "settings" ? "settings" : this.#knownChange(provider, change);
+  }
+
   #noteSignInAfterExit(provider: AgentProvider): void {
     if (this.#changesSinceExit.get(provider) === "process") this.#changesSinceExit.set(provider, "sign-in");
   }
@@ -4421,7 +4426,7 @@ export class ProviderRuntime implements ProviderPort {
         if (!wasReleased && previousClient !== client && !options.keepsAgentProcesses)
           this.#countActivation(
             provider,
-            withSignIn(options.change && this.#knownChange(provider, options.change), previousAccount, account),
+            withSignIn(this.#replacementChange(provider, options.change), previousAccount, account),
           );
         this.#clients.set(provider, client);
         this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
