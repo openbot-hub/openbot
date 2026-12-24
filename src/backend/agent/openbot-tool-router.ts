@@ -5022,7 +5022,8 @@ export class OpenBotToolRouter {
 
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
     const { requesters, fromApp } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
-    return fromApp && requesters.some((requester) => Boolean(this.#clientBrowser?.tabs(requester)));
+    const [requester, ...others] = requesters;
+    return fromApp && requester !== undefined && !others.length && Boolean(this.#clientBrowser?.tabs(requester));
   }
 
   #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
@@ -5032,19 +5033,17 @@ export class OpenBotToolRouter {
   #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
     if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
       return { requesters: this.#requestersOf(deliveries, this.#channelPeople), fromApp: false };
-    const inPersonChat =
-      deliveries.every(
-        ({ delivery }) => delivery.sender.kind === "user" && this.#mailbox.messagingOrigin(delivery.id) === null,
-      ) && this.#isPersonChat(agentId, threadId);
-    const requesters = inPersonChat ? this.#requestersOf(deliveries) : [];
-    return { requesters: requesters.length === 1 ? requesters : [], fromApp: true };
+    const answersPeopleHere =
+      this.#isPersonChat(agentId, threadId) &&
+      !deliveries.some(({ delivery }) => this.#mailbox.answersOutsideChat(delivery.id));
+    return { requesters: answersPeopleHere ? this.#requestersOf(deliveries) : [], fromApp: true };
   }
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
     const { requesters, fromApp } = this.#chromeTurn(agentId, turnId, threadId);
     if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
-    const [requester] = requesters;
-    return requester === undefined
+    const [requester, ...others] = requesters;
+    return requester === undefined || others.length
       ? result
       : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
   }

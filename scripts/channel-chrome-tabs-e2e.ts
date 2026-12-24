@@ -415,7 +415,11 @@ try {
     fakeEvents()
       .findLast((entry) => entry.event === event && entry.turnId === turnId)
       ?.text?.includes("only when this message asks for their own Chrome") === true;
-  const reachesNoChrome = async (turnId: string, event: "turn-start" | "steer" = "turn-start") => {
+  const reachesNoChrome = async (
+    turnId: string,
+    event: "turn-start" | "steer" = "turn-start",
+    reason = "No Chrome tabs are shared in this turn",
+  ) => {
     const before = chromeCommands.length;
     const answers = [
       await listTabs(turnId),
@@ -427,13 +431,15 @@ try {
       passed:
         !hasChromeNote(turnId, event) &&
         saysNothing(listed) &&
-        opened.includes("No Chrome tabs are shared in this turn") &&
-        read.includes("No Chrome tabs are shared in this turn") &&
+        opened.includes(reason) &&
+        read.includes(reason) &&
         chromeCommands.length === before,
       answers,
     };
   };
 
+  const joinTurn = (agentId: string, deliveryId: string, expectedTurnId: string) =>
+    runCauseEffect(agents.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }));
   const panelTurn = await startChat("direct-panel", ANN, true);
   const personTabId = chromeTabId(await listTabs(panelTurn));
   assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
@@ -526,6 +532,24 @@ try {
   const messagingTurn = await heldTurn("direct-messaging");
   const external = await reachesNoChrome(messagingTurn);
   check("a chat-app message reaches no Chrome", external.passed, external.answers);
+  await command(messagingTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-outside read the page", expectsReply: true },
+  });
+  const outsideTurn = await heldTurn("direct-outside");
+  const [insideRequest] = (
+    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
+  ).deliveries;
+  assert.ok(insideRequest, "Ann's message to the helper has no delivery.");
+  await joinTurn(helper.id, insideRequest.id, outsideTurn);
+  const outside = await reachesNoChrome(outsideTurn, "steer");
+  check(
+    "a person's request that joins a turn for a chat-app request reaches no Chrome",
+    outside.passed && mailbox.findDeliveriesByTurn(helper.id, outsideTurn).length === 2,
+    outside.answers,
+  );
+  await finishTurn(outsideTurn);
   await finishTurn(messagingTurn);
 
   const askingTurn = await startChat("direct-asking", ANN);
@@ -534,9 +558,47 @@ try {
     tool: "send_message",
     arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-asked read the page", expectsReply: false },
   });
+  const usesOwnTab = async (turnId: string) => {
+    const answers = [await browserTool(turnId, "snapshot", { tabId: agentTabId }), await listTabs(turnId)];
+    return {
+      passed: answers[0]?.includes("Ran snapshot.") === true && answers[1]?.includes(agentTabId) === true,
+      answers,
+    };
+  };
   const askedTurn = await heldTurn("direct-asked");
   const asked = await reachesNoChrome(askedTurn);
   check("a message from another agent reaches no Chrome", asked.passed, asked.answers);
+
+  const [ownRequest] = (
+    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
+  ).deliveries;
+  assert.ok(ownRequest, "Ann's message to the helper has no delivery.");
+  await joinTurn(helper.id, ownRequest.id, askedTurn);
+  const helperNote = hasChromeNote(askedTurn, "steer");
+  const helperOpened = await openInChrome(askedTurn);
+  const helperPersonTab = await browserTool(askedTurn, "snapshot", { tabId: personTabId });
+  check(
+    "a person's own request that joins a turn for another agent's message reaches their Chrome",
+    helperNote && chromeTabId(helperOpened).endsWith(":8") && helperPersonTab.includes("OpenBot side panel"),
+    [helperNote, helperOpened, helperPersonTab],
+  );
+
+  await command(askedTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [lead.id], text: "The report is ready.", expectsReply: false },
+  });
+  const teammate = await waitFor("the helper's message", () =>
+    agents.listQueue(lead.id).deliveries.find((item) => item.sender.kind === "agent" && item.status === "queued"),
+  );
+  const beforeTeammate = await usesOwnTab(askingTurn);
+  await joinTurn(lead.id, teammate.id, askingTurn);
+  const afterTeammate = await usesOwnTab(askingTurn);
+  check(
+    "another agent's message that joins a person's turn does not end the work in Chrome",
+    beforeTeammate.passed && afterTeammate.passed,
+    [beforeTeammate.answers, afterTeammate.answers],
+  );
   await finishTurn(askedTurn);
   const steerChat = async (person: Person) => {
     const queued = await runCauseEffect(
@@ -544,9 +606,7 @@ try {
     );
     const [delivery] = queued.deliveries;
     assert.ok(delivery, `The message of ${person.name} has no delivery.`);
-    await runCauseEffect(
-      agents.steerQueuedMessage({ agentId: lead.id, deliveryId: delivery.id, expectedTurnId: askingTurn }),
-    );
+    await joinTurn(lead.id, delivery.id, askingTurn);
   };
   await steerChat(ANN);
   check(
@@ -555,7 +615,7 @@ try {
     fakeEvents().filter((event) => event.event === "steer"),
   );
   await steerChat(BOB);
-  const shared = await reachesNoChrome(askingTurn, "steer");
+  const shared = await reachesNoChrome(askingTurn, "steer", "messages from more than one person");
   check("an app turn that answers two people reaches no Chrome", shared.passed, shared.answers);
   await finishTurn(askingTurn);
 

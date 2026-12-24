@@ -787,6 +787,12 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
+  answersOutsideChat(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery ? this.#messageById(delivery.messageId) : undefined;
+    return (message?.messaging ?? message?.messagingReturn) !== undefined;
+  }
+
   #answerReturn(input: EnqueueInput, recipients: readonly string[]): MessagingOrigin | undefined {
     if (input.sender.kind !== "agent" || !input.replyToMessageId) return undefined;
     return this.answerReturn([input.replyToMessageId], recipients, input.sender.agentId);

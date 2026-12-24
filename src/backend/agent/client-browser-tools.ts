@@ -152,7 +152,7 @@ function notSharedText(browser: ClientBrowser | null, requesters: readonly strin
 
 function appRefusal(browser: ClientBrowser | null, requesters: readonly string[], openedTab: string | null): string {
   const [requester] = onlyRequester(requesters);
-  if (requester === undefined) return NOT_SHARED;
+  if (requester === undefined) return requesters.some((id) => browser?.tabs(id)) ? MANY_REQUESTERS : NOT_SHARED;
   if (browser?.tabs(requester)) return FAILURES["not-found"];
   if (browser?.dropped(requester)) return CHROME_DROPPED;
   return openedTab?.startsWith(`${TAB_PREFIX}${memberKey(requester)}:`) ? APP_SHARING_STOPPED : NOT_SHARED;
