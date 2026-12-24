@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -85,6 +85,18 @@ function stdioConfig(path: string, mode: string): McpServerConfig {
   };
 }
 
+async function startedArguments(directory: string, server: string, command: string, args: string[]): Promise<string[]> {
+  const launcher = join(directory, command);
+  const written = join(directory, `${command}-arguments`);
+  await writeFile(launcher, `#!/bin/sh\nprintf '%s\\n' "$@" > "${written}"\nexec "${process.execPath}" "${server}"\n`);
+  await chmod(launcher, 0o755);
+  const result = await runCauseEffect(
+    testMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
+  );
+  assert.deepEqual(result, { toolCount: 1, error: null });
+  return (await readFile(written, "utf8")).trimEnd().split("\n");
+}
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-mcp-exit-"));
 try {
   const server = join(directory, "server.mjs");
@@ -156,6 +168,27 @@ try {
   const slowMs = Date.now() - startedAt;
   assert.deepEqual(slow, { toolCount: 1, error: null });
 
+  const containers: Record<string, string[]> = {};
+  if (process.platform !== "win32") {
+    const started = async (command: string, args: string[]) => {
+      const received = await startedArguments(directory, server, command, args);
+      containers[[command, ...args].join(" ")] = received;
+      return received;
+    };
+    assert.deepEqual(await started("docker", ["run", "-i", "--rm", "image"]), ["run", "--init", "-i", "--rm", "image"]);
+    assert.deepEqual(await started("docker", ["container", "run", "-i", "image"]), [
+      "container",
+      "run",
+      "--init",
+      "-i",
+      "image",
+    ]);
+    const chosen = await started("docker", ["run", "--init=false", "-i", "image"]);
+    assert.ok(chosen.indexOf("--init=false") > chosen.indexOf("--init"), "the flag of the user comes last and wins");
+    assert.deepEqual(await started("docker", ["mcp", "gateway", "run"]), ["mcp", "gateway", "run"]);
+    assert.deepEqual(await started("podman", ["run", "-i", "image"]), ["run", "-i", "image"]);
+  }
+
   const report = {
     reason: reason.error,
     silent: silent.error,
@@ -170,6 +203,7 @@ try {
     hang: hang.error,
     hangSilent: hangSilent.error,
     slow: { ...slow, ms: slowMs },
+    containers,
   };
   const out = resolve(".openbot-build/mcp-stdio-exit-output-e2e.json");
   await mkdir(resolve(".openbot-build"), { recursive: true });

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, isAbsolute, join } from "node:path";
 import {
   type AgentProviderId,
   COMPUTER_USE_MCP_SERVER_ID,
@@ -190,7 +190,7 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   return {
     config,
     command,
-    args: [...config.args],
+    args: withDockerInit(command, config.args),
     workingDirectory: expandHomePath(config.workingDirectory),
     path,
     url: "",
@@ -198,6 +198,12 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     proxied: false,
   };
 });
+
+function withDockerInit(command: string, args: readonly string[]): string[] {
+  const run = args[0] === "container" ? 1 : 0;
+  if (!/^docker(?:\.exe)?$/iu.test(basename(command)) || args[run] !== "run") return [...args];
+  return [...args.slice(0, run + 1), "--init", ...args.slice(run + 1)];
+}
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
   const expanded = expandHomePath(command);
