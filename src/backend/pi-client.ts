@@ -1207,7 +1207,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         level: effort === "none" ? "off" : effort,
       });
     if (!model && !effort) return;
-    const { reasoningEffort: _replaced, ...saved } = isRecord(thread.params) ? thread.params : {};
+    const saved = isRecord(thread.params) ? thread.params : {};
     thread.params = { ...saved, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
   });
 
