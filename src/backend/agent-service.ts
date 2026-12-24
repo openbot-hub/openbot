@@ -405,6 +405,7 @@ import {
   isGeminiLicenseRefusal,
   isPlanLimitDiagnostic,
   providerResetDelayMs,
+  reportedRetryAfter,
   usageLimitCause,
 } from "./agent/provider-diagnostics";
 import {
@@ -2316,7 +2317,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
               message,
             );
-            providerError = { causeCode, message, failsOver: failsOver(causeCode, params, message) };
+            providerError = {
+              causeCode,
+              message,
+              failsOver: failsOver(causeCode, params, message),
+              ...reportedRetryAfter(params),
+            };
             certificateFailure = routingCertificateFailure(error, message);
           };
           return yield* this.#profileClients
@@ -2362,7 +2368,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     model: lead.model,
                     cause: failed.causeCode,
                   });
-                  const resetDelayMs = providerResetDelayMs(failed.message);
+                  const resetDelayMs = providerResetDelayMs(failed.message, failed.retryAfterMs);
                   const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
                   const refused = failed.causeCode === "authentication";
                   const run = runAccountOf(lead);
@@ -11653,6 +11659,7 @@ interface RoutingFailure {
   causeCode: CauseCode;
   message: string;
   failsOver: boolean;
+  retryAfterMs?: number;
 }
 
 const ROUTING_START_METHODS = ["initialize", "config/read", "thread/start"] as const;

@@ -51,6 +51,7 @@ export interface AcpRetryUpdate {
   readonly connection?: AcpConnectionFailure;
   readonly rateLimitFailure?: string;
   readonly nextRetryAt?: number;
+  readonly retryAfterMs?: number;
 }
 
 export interface AcpReplyEvent {
@@ -132,6 +133,7 @@ export interface AcpFlavor {
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
+  limitRetryAfter?(error: unknown): { retryAfterMs?: number };
   continuesAfterWork?(error: unknown): boolean;
   refusedRequest?(error: unknown, message: string, detail: string): boolean;
   keepsFailureCause?(error: RequestError, textCause: CauseCode): boolean;
