@@ -205,6 +205,24 @@ serveFakeAcpAgent(
         }, rateRetryMs * 3.5);
         return;
       }
+      if (text === "retry-rate-limit-wait") {
+        const waitMs = rateRetryMs * 4;
+        peer.update(sessionId, {
+          sessionUpdate: "session_info_update",
+          _meta: {
+            "opencode/retry": {
+              attempt: 2,
+              nextRetryAt: new Date(Date.now() + waitMs).toISOString(),
+              error: { type: "provider.rate-limit", message: "Rate limit exceeded" },
+            },
+          },
+        });
+        setTimeout(() => {
+          peer.say(sessionId, "ok");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, waitMs);
+        return;
+      }
       if (text === "vibe-retry") {
         for (let attempt = 1; attempt <= 3; attempt += 1)
           setTimeout(

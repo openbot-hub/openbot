@@ -131,6 +131,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Dit venster gaat verder als Slack klaar is",
   "connector.slack.connectInSlack": "Verbinden in Slack",
   "connector.slack.connectWaiting": "Wachten op Slack. Rond de installatie af in je browser.",
+  "connector.slack.connectFailed":
+    "De verbinding met Slack is niet voltooid. Kies de knop hieronder om het opnieuw te proberen.",
   "connector.slack.agentStepTitle": "Voeg de Slack Orchestrator toe",
   "connector.slack.agentStepDescription":
     "Deze nieuwe agent beantwoordt alles wat mensen naar @OpenBot sturen in {workspace}.",
@@ -213,6 +215,8 @@ export const messages = {
   "connector.discord.connectStepReturn": "Dit venster gaat verder als Discord klaar is",
   "connector.discord.connectInDiscord": "Verbinden in Discord",
   "connector.discord.connectWaiting": "Wachten op Discord. Rond de autorisatie af in je browser.",
+  "connector.discord.connectFailed":
+    "De verbinding met Discord is niet voltooid. Kies de knop hieronder om het opnieuw te proberen.",
   "connector.discord.agentStepTitle": "Voeg de Discord Orchestrator toe",
   "connector.discord.agentStepDescription":
     "Deze nieuwe agent beantwoordt alles wat mensen naar @OpenBot sturen in {workspace}.",

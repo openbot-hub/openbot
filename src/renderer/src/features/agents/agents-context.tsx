@@ -1,4 +1,5 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { isStudioProject } from "@openbot/contracts/game-studio";
 import {
   type AgentNotificationLevelsSnapshot,
   type AgentStatus,
@@ -50,7 +51,9 @@ const Agents = createSimpleContext({
     const windowPage = useWindowPage();
     const { uiErrors, setUiErrors, appendUiError } = useUiErrors();
 
-    const [agentList, setAgentList] = createSignal<AgentProfile[]>([]);
+    const [allProfiles, setAgentList] = createSignal<AgentProfile[]>([]);
+    const agentList = createMemo(() => allProfiles().filter((profile) => !isStudioProject(profile)));
+    const studioProjects = createMemo(() => allProfiles().filter(isStudioProject));
     const [agentListSettled, setAgentListSettled] = createSignal(false);
     const [duplicatingAgentIds, setDuplicatingAgentIds] = createSignal<Set<string>>(new Set());
     const [modelOptions, setModelOptions] = createSignal<ClientAgentModelOption[]>([]);
@@ -108,7 +111,7 @@ const Agents = createSimpleContext({
       accounts: (serverId, reload) => agentsPort().providerAdmin.accounts(reload, serverId),
       usage: (serverId) => agentsPort().providerAdmin.accountUsage(serverId),
       applied: (host) => {
-        for (const profile of agentList()) {
+        for (const profile of allProfiles()) {
           const next = withHostProfileAccount(profile, host);
           if (next !== profile) updateStored(profile, next);
         }
@@ -193,9 +196,9 @@ const Agents = createSimpleContext({
     }
 
     function applyStoredAgents(storedAgents: ClientAgentSummary[]): void {
-      const currentById = new Map(agentList().map((agent) => [agent.id, agent]));
+      const currentById = new Map(allProfiles().map((agent) => [agent.id, agent]));
       const host = untrack(hostAccounts.host);
-      const profiles = storedAgents.flatMap((stored) => {
+      const all = storedAgents.flatMap((stored) => {
         if (hiddenAgentIds.has(stored.id)) return [];
         const next = toAgentProfile(withHostAgentAccount(stored, host));
         const existing = currentById.get(next.id);
@@ -204,10 +207,9 @@ const Agents = createSimpleContext({
         return [existing];
       });
       setAgentList((current) =>
-        current.length === profiles.length && current.every((agent, index) => agent === profiles[index])
-          ? current
-          : profiles,
+        current.length === all.length && current.every((agent, index) => agent === all[index]) ? current : all,
       );
+      const profiles = all.filter((profile) => !isStudioProject(profile));
       setAgentListSettled(true);
       setActiveAgentId((current) => {
         const preferred = current || savedAgentId;
@@ -234,8 +236,9 @@ const Agents = createSimpleContext({
     }
 
     function hideAgent(agentId: string): (() => void) | null {
-      const index = agentList().findIndex((agent) => agent.id === agentId);
-      const agent = agentList()[index];
+      const profiles = allProfiles();
+      const index = profiles.findIndex((agent) => agent.id === agentId);
+      const agent = profiles[index];
       if (!agent) return null;
       hiddenAgentIds.add(agentId);
       setAgentList((current) => current.filter((candidate) => candidate.id !== agentId));
@@ -343,6 +346,19 @@ const Agents = createSimpleContext({
 
     return {
       agentList,
+      studioProjects,
+      rememberStudioProject(stored: ClientAgentSummary) {
+        if (!scopeIsCurrent() || !isStudioProject(stored)) return;
+        setAgentList((current) =>
+          current.some((item) => item.id === stored.id)
+            ? current
+            : [createStoredProfile(toAgentProfile(stored)), ...current],
+        );
+      },
+      forgetStudioProject(id: string) {
+        if (scopeIsCurrent())
+          setAgentList((current) => current.filter((item) => item.id !== id || !isStudioProject(item)));
+      },
       setAgentList,
       agentListConnecting,
       agentListDisconnected,

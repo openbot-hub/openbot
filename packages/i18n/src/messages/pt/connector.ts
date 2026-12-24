@@ -135,6 +135,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Esta caixa de diálogo continua quando o Slack terminar",
   "connector.slack.connectInSlack": "Conectar pelo Slack",
   "connector.slack.connectWaiting": "Aguardando o Slack. Conclua a instalação no navegador.",
+  "connector.slack.connectFailed":
+    "A conexão com o Slack não foi concluída. Selecione o botão abaixo para tentar de novo.",
   "connector.slack.agentStepTitle": "Adicionar o Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "Este novo agente responde a tudo o que as pessoas enviam para @OpenBot em {workspace}.",
@@ -217,6 +219,8 @@ export const messages = {
   "connector.discord.connectStepReturn": "Esta janela continua quando o Discord terminar",
   "connector.discord.connectInDiscord": "Conectar no Discord",
   "connector.discord.connectWaiting": "Aguardando o Discord. Conclua a autorização no seu navegador.",
+  "connector.discord.connectFailed":
+    "A conexão com o Discord não foi concluída. Selecione o botão abaixo para tentar de novo.",
   "connector.discord.agentStepTitle": "Adicionar o Orquestrador do Discord",
   "connector.discord.agentStepDescription":
     "Este novo agente responde a tudo o que as pessoas enviam para @OpenBot em {workspace}.",

@@ -52,6 +52,7 @@ import {
   type PointerPoint,
   pressesMouse,
   printableKeyCode,
+  releasesInput,
   SHIFT_MODIFIER,
   startsInput,
 } from "./browser-cdp-input";
@@ -143,6 +144,10 @@ import type { VaultCardSecret } from "./vault-items";
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
 
 const ACTION_TIMEOUT_MS = 10_000;
+const UNSAVED_CHANGES_ADVICE =
+  "Do not repeat it. Save the changes on the page, or open the address in a new tab. close_tab closes the page with no question and loses text that was not saved: if the user typed it, ask the user first.";
+export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
+export const NAVIGATION_REFUSED = `The page warns about unsaved changes, so it stayed open and the navigation did not start. ${UNSAVED_CHANGES_ADVICE}`;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
 const SELECT_RELOAD_UNKNOWN =
   "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
@@ -186,6 +191,16 @@ const NEXT_FRAME_WAIT_MS = 500;
 const DROP_FRAME_SCRIPT = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))";
 const NEW_PAGE_MS = 1_500;
 const NEW_PAGE_FRAME_SCRIPT = `performance.now() - (performance.getEntriesByType("navigation")[0]?.responseStart ?? 0) < ${NEW_PAGE_MS} && ${DROP_FRAME_SCRIPT}`;
+const FIELD_NAME_SCRIPT = `const words = (text) => text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  const labelledBy = (this.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => (id && this.getRootNode().getElementById?.(id)?.textContent) || '');
+  const named = words([this.id, this.name, this.getAttribute('aria-label') ?? '', this.getAttribute('placeholder') ?? '', this.title, ...[...(this.labels ?? [])].map((label) => label.textContent ?? ''), ...labelledBy].join(' '));`;
+const NEW_PASSWORD_FIELD = `function() {
+  const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
+  if (autocomplete.includes('current-password')) return false;
+  if (autocomplete.includes('new-password')) return true;
+  ${FIELD_NAME_SCRIPT}
+  return /\\b(?:new|confirm|create|repeat|retype|re ?enter|choose)(?: [a-z]+)? ?pass ?word\\b|\\bpass ?word ?(?:again|confirm|confirmation|repeat)\\b/.test(named);
+}`;
 
 const waitForFrame = Effect.fn("Browser.waitForFrame")(function* (
   send: SendCommand,
@@ -608,6 +623,7 @@ export class BrowserCdpEngine {
   #committedDocument = 0;
   #frameDocumentGeneration = 0;
   #actionNote: string | undefined;
+  #leaveRefused = false;
   #settleTimedOutDocument = -1;
   #readyWaitTimedOutDocument = -1;
   #emptyWaitedDocument = -1;
@@ -636,6 +652,7 @@ export class BrowserCdpEngine {
       hide: (secret: string, shown: boolean) => void;
       fieldsGone: () => Effect.Effect<boolean, BrowserOperationError>;
       kinds: Array<{ password: boolean; oneTimeCode: boolean }>;
+      newPassword: boolean;
       hiddenPasswordFill: boolean;
       keepsPassword: boolean;
       servedByWorker: boolean;
@@ -725,15 +742,14 @@ export class BrowserCdpEngine {
         const kinds: Array<{ password: boolean; oneTimeCode: boolean }> = [];
         const hiddenPasswords: boolean[] = [];
         const typedPasswords: boolean[] = [];
+        let newPassword = false;
         let servedByWorker = false;
         for (const node of inputs) {
           const kind = yield* this.#callOnNode(
             send,
             node.backendNodeId,
             `function() {
-              const words = (text) => text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-              const labelledBy = (this.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => (id && this.getRootNode().getElementById?.(id)?.textContent) || '');
-              const named = words([this.id, this.name, this.getAttribute('aria-label') ?? '', this.getAttribute('placeholder') ?? '', this.title, ...[...(this.labels ?? [])].map((label) => label.textContent ?? ''), ...labelledBy].join(' '));
+              ${FIELD_NAME_SCRIPT}
               const codeWord = /totp|\\b(?:otp|2fa|twofa|mfa)+(?:code|token|pin)?\\b|\\bauthenticator\\b|\\bauthentication ?(?:app|code)\\b|\\bone ?time ?(?:code|password|passcode|pin)\\b|\\bverification ?code\\b|\\btwo ?(?:factor|step)\\b|\\bmulti ?factor\\b/;
               const otherInput = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].some((element) => element !== this && element.checkVisibility({ visibilityProperty: true }));
               const authenticatorText = () => { for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.body && node !== this.ownerDocument.documentElement; node = node.parentElement) { if (node !== this.form && otherInput(node)) return false; const text = words(node.innerText ?? ''); if (/\\be ?mail(?:ed)?\\b|\\bsms\\b|\\btext (?:message|messaged)\\b|\\btexted\\b/.test(text)) return false; if (/\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text)) return true; if (node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]') || node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } return false; };
@@ -757,6 +773,16 @@ export class BrowserCdpEngine {
           hiddenPasswords.push(isDynamicRecord(kind) && kind.hiddenPassword === true);
           typedPasswords.push(isDynamicRecord(kind) && kind.typedPassword === true);
           servedByWorker ||= !isDynamicRecord(kind) || kind.network !== true;
+          if (kinds.at(-1)?.password)
+            newPassword ||=
+              (yield* this.#callOnNode(
+                send,
+                node.backendNodeId,
+                NEW_PASSWORD_FIELD,
+                [],
+                node.sessionId,
+                node.contextId,
+              )) === true;
         }
         const firstInput = inputs[0];
         const companion =
@@ -773,6 +799,16 @@ export class BrowserCdpEngine {
               companion.contextId,
             )
           : undefined;
+        if (companion)
+          newPassword ||=
+            (yield* this.#callOnNode(
+              send,
+              companion.backendNodeId,
+              NEW_PASSWORD_FIELD,
+              [],
+              companion.sessionId,
+              companion.contextId,
+            )) === true;
         if (submission === "enter" && hiddenPasswords.at(-1))
           return yield* browserFailure(
             new Error(
@@ -784,6 +820,7 @@ export class BrowserCdpEngine {
           button,
           fingerprints,
           kinds,
+          newPassword,
           hiddenPasswords,
           typedPasswords,
           companion:
@@ -1062,6 +1099,7 @@ export class BrowserCdpEngine {
       hide,
       fieldsGone,
       kinds: nodes.kinds,
+      newPassword: nodes.newPassword,
       hiddenPasswordFill: nodes.companion !== undefined,
       keepsPassword: keptPasswordNodes().length > 0,
       servedByWorker: nodes.servedByWorker,
@@ -1206,6 +1244,7 @@ export class BrowserCdpEngine {
   });
   #retainDebugger = false;
   #ownsDebugger = false;
+  #cancellations = 0;
   #idleDetach: NodeJS.Immediate | undefined;
   #idleFocusOff = false;
   #frozen = false;
@@ -3040,6 +3079,7 @@ export class BrowserCdpEngine {
 
   cancelPendingCommands(): boolean {
     if (!this.#ownsDebugger || this.#dialog) return false;
+    this.#cancellations += 1;
     this.#detachOwnedDebugger();
     return true;
   }
@@ -3369,6 +3409,9 @@ export class BrowserCdpEngine {
             const onDetach = () => {
               Deferred.doneUnsafe(detached, Effect.void);
             };
+            const cancellationsAtStart = this.#cancellations;
+            const cancelledByAction = () =>
+              live && !stopRequested && !this.#tabClosed() && this.#cancellations !== cancellationsAtStart;
             yield* this.#leaseEffect(
               (send) =>
                 Effect.gen({ self: this }, function* () {
@@ -3407,7 +3450,7 @@ export class BrowserCdpEngine {
                   );
                 }),
               false,
-            );
+            ).pipe(Effect.catch((error) => (cancelledByAction() ? Effect.void : Effect.fail(error))));
           }
         }).pipe(
           Effect.ensuring(
@@ -4837,7 +4880,28 @@ export class BrowserCdpEngine {
   });
 
   get actionNote(): string | undefined {
-    return this.#actionNote;
+    if (!this.#leaveRefused) return this.#actionNote;
+    return this.#actionNote ? `${this.#actionNote} ${LEAVE_REFUSED_NOTE}` : LEAVE_REFUSED_NOTE;
+  }
+
+  get leaveRefused(): boolean {
+    return this.#leaveRefused;
+  }
+
+  watchLeaveRefusal(): () => void {
+    this.#leaveRefused = false;
+    const refused = () => {
+      this.#leaveRefused = true;
+    };
+    const left = () => {
+      this.#leaveRefused = false;
+    };
+    this.#contents.on("will-prevent-unload", refused);
+    this.#contents.on("did-navigate", left);
+    return () => {
+      this.#contents.off("will-prevent-unload", refused);
+      this.#contents.off("did-navigate", left);
+    };
   }
 
   clearActionNote(): void {
@@ -4921,8 +4985,14 @@ export class BrowserCdpEngine {
     }
     this.#activeLeases += 1;
     const inputHold = yield* BrowserInputHold;
+    const cancellationsAtStart = this.#cancellations;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        if (this.#cancellations !== cancellationsAtStart) {
+          if (releasesInput(method, params) && this.#contents.debugger.isAttached())
+            void this.#contents.debugger.sendCommand(method, params, sessionId).catch(() => {});
+          return yield* browserFailure(new Error("Browser command was cancelled."));
+        }
         const held = startsInput(method, params) ? inputHold() : null;
         if (held) return yield* browserFailure(held);
         const press = pressesMouse(method, params) ? Symbol("press") : null;

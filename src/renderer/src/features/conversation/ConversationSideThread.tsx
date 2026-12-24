@@ -152,6 +152,7 @@ export function ConversationSideThread(props: {
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(view).visualPage) !== null,
     activeTurnId: () => thread()?.task.activeTurnId,
+    shownRows: shownMessages,
   });
   const turnTrace = useTurnTrace({
     turnSteps,
@@ -417,6 +418,7 @@ export function ConversationSideThread(props: {
             factsAbove={turnSteps.factsAbove}
             traceAbove={turnTrace}
             activeSteps={turnSteps.activeSteps()}
+            latestStepInChat={turnSteps.latestStepInChat()}
             backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
             stepsOpenByDefault={showAgentSteps()}
             onCopyMessage={(message) => void copyMessage(message)}

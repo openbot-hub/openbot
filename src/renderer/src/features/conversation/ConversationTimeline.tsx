@@ -217,6 +217,7 @@ export function ConversationTimeline() {
     markingRead,
     messageVirtualizer,
     newMessageCount,
+    shownMessages,
     timelineMessages,
     placedPages,
     openMeetTranscript,
@@ -884,6 +885,7 @@ export function ConversationTimeline() {
     answerShown: (messageId) => timelineIndexById().has(messageId),
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, runtime.visualPage) !== null,
+    shownRows: shownMessages,
   });
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
@@ -2292,6 +2294,7 @@ export function ConversationTimeline() {
                       arrived={firstTaskArrival.arrived()}
                       since={activity().since}
                       steps={turnSteps.activeSteps()}
+                      latestStepInChat={turnSteps.latestStepInChat()}
                       stepsOpenByDefault={showAgentSteps()}
                       waitingFor={waitingProviderName()}
                       plain={plainActivity()}

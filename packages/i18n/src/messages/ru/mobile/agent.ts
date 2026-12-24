@@ -394,6 +394,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Предельный",
   "mobile.agent.runtime.effort.ultra": "Ультра",
   "mobile.agent.runtime.effort.persistent": "Непрерывный",
+  "mobile.agent.runtime.effortFixed": "{effort}, задаёт {provider}",
   "mobile.agent.runtime.loadingModels": "Загружаем модели…",
   "mobile.agent.runtime.noModels": "Для этого провайдера моделей нет.",
   "mobile.agent.runtime.searchModels": "Поиск моделей",

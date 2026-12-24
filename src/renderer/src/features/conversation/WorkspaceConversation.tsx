@@ -165,6 +165,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     setWaitedUsageLimits,
     failedModels,
     agentFailedModels,
+    agentsWithPoolRoom,
     queues,
   } = useTurns();
 
@@ -708,6 +709,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
+        poolHasRoom={(agentId) => agentsWithPoolRoom().includes(agentId)}
         browserTakeover={activeBrowserTakeover()}
         activeTurnId={activeAgent() ? activeTurns()[activeAgent()?.id ?? ""] : null}
         subagentTurnId={stoppableSubagentTurn(activeAgent())}

@@ -69,6 +69,9 @@ const SPEND_CAP_AT_PLAN_LIMIT =
   "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage \u00b7 your Fable limit resets 9am (UTC) \u00b7 Switch to another model to continue.";
 const SPEND_CAP_WITH_RESET_FRAME = "You've hit your individual spend limit \u00b7 run /usage-credits to raise it";
 const CREDITS_OUT = "You're out of usage credits. Run /usage-credits to keep using Claude Code.";
+const FORBIDDEN_REQUEST =
+  'API Error: 403 {"type":"error","error":{"type":"forbidden","message":"Your client does not have permission to get URL /v1beta/models/e2e from this server."}}';
+const LOCAL_PERMISSION = "EACCES: permission denied, open '/e2e/locked-file'";
 const defaultClaudeConfig = join(home, ".claude");
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
@@ -343,6 +346,14 @@ const turn = (message) => {
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
     if (input.includes("refused-request-after-work")) assistant("Partial answer.");
     result({ is_error: true, result: ${JSON.stringify(REFUSED_REQUEST)} });
+    return;
+  }
+  if (input.includes("forbidden-request") && model === ${JSON.stringify(PRIMARY)}) {
+    result({ is_error: true, result: ${JSON.stringify(FORBIDDEN_REQUEST)} });
+    return;
+  }
+  if (input.includes("local-permission") && model === ${JSON.stringify(PRIMARY)}) {
+    result({ is_error: true, result: ${JSON.stringify(LOCAL_PERMISSION)} });
     return;
   }
   if (fails) {
@@ -1369,6 +1380,43 @@ try {
     assert.deepEqual(errorsFor(refused.id, since), [], "No error shows for the moved turn.");
     await restart();
     return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a provider that answers 403 before work moves the agent to its backup model", async () => {
+    const forbidden = await withBackup("Forbidden");
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(forbidden.id, "forbidden-request");
+    assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    const ran = turns().slice(before);
+    assert.deepEqual(
+      ran.map((turn) => turn.model),
+      [PRIMARY, BACKUP],
+      "The message ran on the own model, then on the backup.",
+    );
+    assert.equal(agentOf(forbidden.id).model, BACKUP, "The agent is on the backup model.");
+    assert.deepEqual(errorsFor(forbidden.id, since), [], "No error shows for the moved turn.");
+    await restart();
+    return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a local file permission error keeps the agent on its model", async () => {
+    const local = await withBackup("Locked");
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(local.id, "local-permission");
+    assert.equal(outcome.status, "failed", "The turn fails.");
+    assert.deepEqual(
+      turns()
+        .slice(before)
+        .map((turn) => turn.model),
+      [PRIMARY],
+      "No backup runs the message.",
+    );
+    assert.equal(agentOf(local.id).model, PRIMARY, "The agent stays on its own model.");
+    assert.ok(errorsFor(local.id, since).length > 0, "The error shows.");
+    await restart();
+    return { status: outcome.status };
   });
 
   await check("a model that the account cannot use moves the agent to its backup model", async () => {
@@ -4146,22 +4194,23 @@ try {
     pooled: boolean,
     run: (accountId: string) => Promise<unknown>,
     strategy?: "fillFirst",
+    provider: "claude" | "codex" = "claude",
   ) => {
     const accounts = new ProviderAccountStore(
       join(userData, "openbot-provider-accounts-v1.json"),
       join(root, "provider-accounts"),
     );
     await runCauseEffect(accounts.load());
-    const second = accounts.list("claude")[0] ?? (await runCauseEffect(accounts.create("claude")));
-    assert.ok(second, "The second Claude account exists.");
+    const second = accounts.list(provider)[0] ?? (await runCauseEffect(accounts.create(provider)));
+    assert.ok(second, "The second account exists.");
     await runCauseEffect(
-      accounts.setPool("claude", pooled ? { leftOut: [], ...(strategy ? { strategy } : {}) } : null),
+      accounts.setPool(provider, pooled ? { leftOut: [], ...(strategy ? { strategy } : {}) } : null),
     );
     await restart(accounts);
-    await waitFor("the second Claude account to connect", () =>
+    await waitFor("the second account to connect", () =>
       service
         .getStatus()
-        .providers?.find((row) => row.id === "claude")
+        .providers?.find((row) => row.id === provider)
         ?.accounts?.some((candidate) => candidate.id === second.id && candidate.state === "connected"),
     );
     failing([]);
@@ -4172,10 +4221,42 @@ try {
       stopClockControl();
       failing([]);
       writeFileSync(usageWindowFile, "");
-      await runCauseEffect(accounts.setPool("claude", null));
+      await runCauseEffect(accounts.setPool(provider, null));
       await restart();
     }
   };
+
+  await check("a limit on an added account ends only when a new usage reading shows room", () =>
+    withSecondAccount(
+      false,
+      async (accountId) => {
+        const agent = await createCodex("Added account", automaticBackups);
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, providerAccountId: accountId }));
+        writeFileSync(usageWindowFile, "1");
+        const savedReading = async () =>
+          (await runCauseEffect(service.getUsage())).limits.find((limit) => limit.accountId === accountId)?.primary
+            ?.usedPercent;
+        await passTime(5);
+        assert.equal(await savedReading(), 0, "The saved reading from before the limit shows room.");
+        const limitedAt = Date.now();
+        await reachOwnLimit(agent);
+        await passTime(40);
+        assert.equal(agentOf(agent.id).provider, "claude", "The old reading does not end the limit.");
+        assert.equal(await savedReading(), 100, "The saved reading shows the limit.");
+        writeFileSync(usageWindowFile, "1");
+        const freeAt = Date.now();
+        const backAt = await advanceClockUntil(
+          "the agent to go back after the reset",
+          () => agentOf(agent.id).provider === "codex" && Date.now(),
+          20 * 60_000,
+        );
+        assert.equal(agentOf(agent.id).providerAccountId, accountId, "The agent is on its own account again.");
+        return { heldMinutes: minutes(freeAt - limitedAt), backAfterMinutes: minutes(backAt - freeAt) };
+      },
+      undefined,
+      "codex",
+    ),
+  );
 
   await check("a first backup with no credits is not tried again by itself", () =>
     withSecondAccount(false, async (accountId) => {

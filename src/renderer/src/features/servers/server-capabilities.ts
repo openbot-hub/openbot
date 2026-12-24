@@ -137,6 +137,7 @@ export function serverSupportsCapability(
       capability === "custom-provider-edit-v1" ||
       capability === "custom-provider-harness-choice-v1" ||
       capability === "custom-provider-model-settings-v1" ||
+      capability === "custom-provider-all-models-v1" ||
       capability === "agent-session-settings-v1" ||
       capability === "acp-registry-v1" ||
       capability === "host-admin-v1" ||
@@ -160,6 +161,7 @@ export function serverSupportsCapability(
       capability === "prompt-cache-ttl-pi-v1" ||
       capability === "cache-expiry-compaction-v1" ||
       capability === "background-compaction-v1" ||
+      capability === "app-studio-setting-v1" ||
       capability === "prompt-suggestion-v1" ||
       capability === "media-approval-credits-v1" ||
       capability === "google-apps-usage-v1" ||
@@ -250,6 +252,8 @@ export function serverSupportsCapability(
       capability === "owner-transfer-v1" ||
       capability === "provider-detection-v1" ||
       capability === "workspace-directory-v1" ||
+      capability === "studio-history-v1" ||
+      capability === "studio-share-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||

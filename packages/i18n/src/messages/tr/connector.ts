@@ -139,6 +139,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "Slack işini bitirince bu pencere devam eder",
   "connector.slack.connectInSlack": "Slack'te bağlan",
   "connector.slack.connectWaiting": "Slack'ten yanıt bekleniyor. Kurulumu tarayıcıda tamamlayın.",
+  "connector.slack.connectFailed": "Slack bağlantısı tamamlanmadı. Yeniden denemek için aşağıdaki düğmeyi seçin.",
   "connector.slack.agentStepTitle": "Slack Orchestrator'ı ekleyin",
   "connector.slack.agentStepDescription":
     "Bu yeni ajan, {workspace} çalışma alanında insanların @OpenBot'a gönderdiği her şeyi yanıtlar.",
@@ -223,6 +224,7 @@ export const messages = {
   "connector.discord.connectStepReturn": "Discord işlemi tamamlandığında bu iletişim kutusu devam eder",
   "connector.discord.connectInDiscord": "Discord'da bağlan",
   "connector.discord.connectWaiting": "Discord bekleniyor. Yetkilendirmeyi tarayıcınızda tamamlayın.",
+  "connector.discord.connectFailed": "Discord bağlantısı tamamlanmadı. Yeniden denemek için aşağıdaki düğmeyi seçin.",
   "connector.discord.agentStepTitle": "Discord Düzenleyicisini ekleyin",
   "connector.discord.agentStepDescription": "Bu yeni ajan, {workspace} içinde @OpenBot'a gönderilen her şeyi yanıtlar.",
   "connector.discord.orchestratorName": "Discord Düzenleyicisi",

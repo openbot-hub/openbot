@@ -315,7 +315,7 @@ export function ConversationComposer() {
       : undefined;
   const newChat = () => {
     const start = startNewMainChat();
-    return props.agent && start ? { agent: props.agent, start } : undefined;
+    return props.agent && start ? { agent: props.agent, start, working: Boolean(props.activeTurnId) } : undefined;
   };
   const newChatMenuItem = () => {
     const action = newChat();
@@ -596,9 +596,13 @@ export function ConversationComposer() {
     const email = status?.accounts?.find((account) => account.id === agentAccountId())?.email ?? status?.email;
     return JSON.stringify([props.agent?.provider, agentAccountId(), email]);
   };
+  const poolHasRoom = () => {
+    const agentId = props.agent?.id;
+    return agentId !== undefined && props.poolHasRoom?.(agentId) === true;
+  };
   const usageNotice = () => {
     const limit = usageExhausted();
-    if (!limit?.covers || signInRequired()) return null;
+    if (!limit?.covers || signInRequired() || poolHasRoom()) return null;
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
   };

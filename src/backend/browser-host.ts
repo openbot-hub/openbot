@@ -73,6 +73,8 @@ import {
   type BrowserScreencastFrame,
   type BrowserUploadAssignment,
   type BrowserViewportInput,
+  LEAVE_REFUSED_NOTE,
+  NAVIGATION_REFUSED,
   SNAPSHOT_NAVIGATED_MESSAGE,
   type SnapshotReadResult,
 } from "./browser-cdp";
@@ -108,6 +110,7 @@ import {
 import {
   describeBrowserTarget,
   isCommittedNavigationTimeout,
+  isPageKeptOpen,
   isSlowShownPage,
   isTabClosedDuringNavigation,
   type NavigationEnd,
@@ -353,6 +356,7 @@ const ROOM_TAB_IDLE_MS = 2 * 60_000;
 const UNSENT_TEXT_CHECK_MS = 2_000;
 const IDLE_UNLOAD_NOTE =
   "Note: this tab was not used for some time, so its page was unloaded to free memory and loaded again from its address. Scripts that you injected, page variables, form input and the tab history from before are gone. Set them up again if you need them. An idle tab unloads sooner when several other tabs are open: close the tabs that you no longer need.";
+const READING_STEPS: ReadonlySet<BrowserStep["action"]> = new Set(["evaluate", "sleep", "snapshot", "wait_for"]);
 const EVALUATION_LOADING_NOTE =
   "Note: the page was still loading when an evaluation returned, so its value shows the page as it was then. If the content that you need is not there yet, wait for its text or element with wait_for, then evaluate again.";
 const PAGE_CLOSED_TAB_ERROR = (tabId: string) =>
@@ -394,6 +398,10 @@ function proxyErrorInText(text: string): BrowserProxyFailure | undefined {
   if (name !== undefined) return PROXY_ERRORS.get(`net::${name}`);
   const code = chromiumErrorCode(text);
   return code === undefined ? undefined : PROXY_ERROR_CODES.get(code);
+}
+
+function agentNavigationFailure(failure: BrowserOperationError): BrowserOperationError {
+  return isPageKeptOpen(failure) ? browserFailure(new Error(NAVIGATION_REFUSED)) : failure;
 }
 
 function navigationLoadFailure(failure: BrowserOperationError): BrowserOperationError {
@@ -474,6 +482,11 @@ function createBackgroundWindow(): BaseWindow {
   return window;
 }
 
+function keepNewPagesDrawing(contents: WebContents): void {
+  if (process.platform !== "win32") return;
+  contents.on("did-navigate", () => contents.setBackgroundThrottling(false));
+}
+
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
 const CHROME_TOOLBAR_HEIGHT = 85;
 
@@ -500,6 +513,7 @@ export interface PreparedBrowserSecret {
   agentScriptedOrigin: boolean;
   agentScriptTabs: AgentScriptTab[];
   vaultFillable: boolean;
+  newPassword: boolean;
   withCode: boolean;
   submit(secret: string, vault: boolean, code?: string): Effect.Effect<BrowserSecretOutcome, BrowserOperationError>;
   cancel(): void;
@@ -1506,6 +1520,7 @@ export class BrowserHost {
     if (!tab?.privateSession) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     yield* this.takeUserControl(tabId, { kind: "local" });
     yield* browserSync(() => {
+      keepNewPagesDrawing(tab.contents);
       if (this.#viewShown(tab.view) || this.#callWindows.has(tab.view)) return;
       this.#unmountView(tab.view);
       const window = createBackgroundWindow();
@@ -2416,6 +2431,7 @@ export class BrowserHost {
               ? kind.password
               : (args.method === "authenticator" || withCode) && kind.oneTimeCode,
           ),
+        newPassword: args.method === "password" && (confirmation || entry.newPassword),
         withCode,
         cancel: () => {
           if (tab.secret === protection && !protection.submitted) {
@@ -2962,6 +2978,7 @@ export class BrowserHost {
         if (revision !== tab.revision) {
           return yield* browserFailure(new Error("Stale browser references. Take a fresh snapshot before acting."));
         }
+        keepQueueBlocked(Effect.sync(tab.engine.watchLeaveRefusal()));
         const target =
           action.type === "click" || action.type === "type"
             ? ({ kind: "ref", ref: action.ref, revision } as const)
@@ -3020,7 +3037,7 @@ export class BrowserHost {
         }).pipe(
           Effect.catch((operationFailure) =>
             Effect.gen({ self: this }, function* () {
-              const error = operationFailure.cause;
+              const error = agentNavigationFailure(operationFailure).cause;
               tab.diagnostics.action({
                 action: action.type,
                 ...(target ? { target: describeBrowserTarget(target) } : {}),
@@ -3655,10 +3672,11 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireToolTab(params, args.tabId));
         this.#markCheckTried(args.tabId);
-        return snapshotTextResult(
+        const result = snapshotTextResult(
           this.#snapshotReader(params),
           yield* this.act(args.tabId, args.revision, args.action),
         );
+        return withLeaveRefusedNote(result, this.#tabRefusedToLeave(args.tabId));
       }),
     screenshot: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
@@ -3681,6 +3699,11 @@ export class BrowserHost {
           if (step.action === "evaluate" && outcome.status === "ok" && this.#tabStillLoading(tabId))
             evaluatedWhileLoading = true;
         };
+        let refusedToLeave: string | undefined;
+        const noteRefusedLeave = (step: BrowserStep, outcome: BrowserStepOutcome) => {
+          if (outcome.status === "ok" && !READING_STEPS.has(step.action) && this.#tabRefusedToLeave(tabId))
+            refusedToLeave = this.#tabPageUrl(tabId);
+        };
         const run: BrowserScriptResult = yield* runBrowserScript({
           script: args.script,
           timeoutMs: args.timeoutMs ?? BROWSER_SCRIPT_DEFAULT_TIMEOUT_MS,
@@ -3690,7 +3713,12 @@ export class BrowserHost {
               ? Effect.succeed<BrowserStepOutcome>({ status: "page_crashed" })
               : Effect.raceFirst(
                   this.#runStep(params, tabId, step, hooks).pipe(
-                    Effect.tap((outcome) => Effect.sync(() => noteEvaluation(step, outcome))),
+                    Effect.tap((outcome) =>
+                      Effect.sync(() => {
+                        noteEvaluation(step, outcome);
+                        noteRefusedLeave(step, outcome);
+                      }),
+                    ),
                     Effect.map((outcome): BrowserStepOutcome => (crashed() ? { status: "page_crashed" } : outcome)),
                   ),
                   this.#rendererGone(tabId),
@@ -3721,7 +3749,7 @@ export class BrowserHost {
           }
         }
         const tab = snapshot || (result.status === "completed" && !snapshotError) ? undefined : this.#tabs.get(tabId);
-        return withEvaluationLoadingNote(
+        const noted = withEvaluationLoadingNote(
           {
             ...snapshotTextResult(this.#snapshotReader(params), {
               tabId,
@@ -3736,6 +3764,7 @@ export class BrowserHost {
           },
           evaluatedWhileLoading,
         );
+        return withLeaveRefusedNote(noted, refusedToLeave !== undefined && refusedToLeave === this.#tabPageUrl(tabId));
       }),
     handle_dialog: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
@@ -4065,9 +4094,9 @@ export class BrowserHost {
         browserToolTimeout(call.args.timeoutMs),
         call.tool === "upload_files" ? hooks.onUploadOperationStarted : undefined,
       );
-    return call.args.snapshot
-      ? snapshotTextResult(this.#snapshotReader(params), yield* run(readActionSnapshot))
-      : textResult(yield* run(readActionStatus));
+    if (!call.args.snapshot) return textResult(yield* run(readActionStatus));
+    const result = snapshotTextResult(this.#snapshotReader(params), yield* run(readActionSnapshot));
+    return withLeaveRefusedNote(result, this.#tabRefusedToLeave(call.args.tabId));
   });
 
   readonly #navigate = Effect.fn("BrowserHost.navigate")(function* <A>(
@@ -4094,8 +4123,14 @@ export class BrowserHost {
             );
           if (url) {
             const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
+            const previousUrl = tab.requestedUrl;
             tab.requestedUrl = normalizedUrl;
             yield* loadKeepingCommittedPage(() => tab.contents.loadURL(normalizedUrl, browserLoadOptions())).pipe(
+              Effect.tapError((failure) =>
+                Effect.sync(() => {
+                  if (isPageKeptOpen(failure)) tab.requestedUrl = previousUrl;
+                }),
+              ),
               Effect.catch((failure) =>
                 this.#loadFailure(tab, failure, normalizedUrl).pipe(Effect.flatMap(Effect.fail)),
               ),
@@ -4108,7 +4143,7 @@ export class BrowserHost {
           } else if (direction) {
             yield* loadKeepingCommittedPage(() => navigateHistory(tab.contents, direction));
           }
-        }),
+        }).pipe(Effect.mapError(agentNavigationFailure)),
       readResult,
       browserToolTimeout(args.timeoutMs),
     ).pipe(Effect.catch((failure) => this.#leavePageAfterNavigationTimeout(tabId, failure)));
@@ -5306,7 +5341,27 @@ export class BrowserHost {
           this.#schedulePersist();
           const created = popup;
           void runCauseEffect(
-            enqueueTabOperation(created, () => created.engine.setEnvironment(created.environment), true),
+            enqueueTabOperation(
+              created,
+              (current, keepQueueBlocked) =>
+                boundEngineOperation(
+                  current,
+                  current.engine.setEnvironment(current.environment).pipe(
+                    Effect.tapError(() =>
+                      Effect.sync(() => {
+                        if (current.closing) return;
+                        current.environment = defaultBrowserEnvironment();
+                        this.#emitChanged();
+                        this.#schedulePersist();
+                      }),
+                    ),
+                  ),
+                  POPUP_ENVIRONMENT_TIMEOUT_MS,
+                  "Browser environment change timed out.",
+                  keepQueueBlocked,
+                ),
+              true,
+            ),
           ).catch((error) => {
             logger.warn("Unable to apply popup environment", { error: toLogValue(error) });
           });
@@ -6000,6 +6055,15 @@ export class BrowserHost {
     ).pipe(Effect.ensuring(Effect.sync(markScripted)));
   });
 
+  #tabRefusedToLeave(tabId: string): boolean {
+    return this.#tabs.get(tabId)?.engine.leaveRefused === true;
+  }
+
+  #tabPageUrl(tabId: string): string | undefined {
+    const tab = this.#tabs.get(tabId);
+    return tab && !tab.contents.isDestroyed() ? tab.contents.getURL() : undefined;
+  }
+
   #tabStillLoading(tabId: string): boolean {
     return this.#tabs.get(tabId)?.engine.documentLoading ?? false;
   }
@@ -6194,6 +6258,8 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const POPUP_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
 const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
 
 const SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS = 10_000;
@@ -6357,6 +6423,11 @@ function textResult(value: unknown): DynamicToolResult {
     success: true,
     contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
   };
+}
+
+function withLeaveRefusedNote(result: DynamicToolResult, refused: boolean): DynamicToolResult {
+  if (!refused) return result;
+  return { ...result, contentItems: [...result.contentItems, { type: "inputText", text: LEAVE_REFUSED_NOTE }] };
 }
 
 function withEvaluationLoadingNote(result: DynamicToolResult, pageLoading: boolean): DynamicToolResult {

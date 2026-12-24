@@ -338,6 +338,10 @@ export class OpenBotDatabase {
     return this.#conversations.readConversationMessagesOfItemType(agentId, threadId, itemType);
   }
 
+  readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
+    return this.#conversations.readLatestSkillSuggestions(agentId, limit);
+  }
+
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {
     return this.#conversations.readConversationRecoveryMessages(agentId, threadId);
   }
