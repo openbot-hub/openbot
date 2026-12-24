@@ -1,4 +1,4 @@
-export type FrontShape = "across" | "around" | "outward";
+type FrontShape = "across" | "around" | "outward";
 
 export type ChartMarks = Readonly<{
   width: number;
