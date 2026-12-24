@@ -203,6 +203,8 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} не успел ответить. Возможно, компьютер перегружен. Чтобы попробовать снова, обновите список провайдеров.",
   "error.provider.stoppedBeforeStart": "{provider} остановился до начала этого сообщения. Отправьте сообщение ещё раз.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} не был готов, поэтому это сообщение не началось. Подождите немного, затем отправьте сообщение ещё раз.",
   "error.provider.taskStartFailed":
     "{provider} не смог начать эту задачу. Попробуйте ещё раз или перезапустите {provider} в разделе «Провайдеры».",
   "error.provider.taskTurnEnded": "{provider} остановился, не закончив эту задачу. Попробуйте ещё раз.",
@@ -807,6 +809,10 @@ export const messages = {
     "{provider} не удалось загрузить последнюю версию этого чата. Отправьте сообщение ещё раз.",
   "error.provider.acpModelNotOffered":
     "{provider} сейчас не предлагает {model}. Выберите другую модель для этого агента и попробуйте снова.",
+  "error.provider.acpModelNotFound":
+    "{provider} не нашёл модель {model}. Выберите другую модель для этого агента и отправьте сообщение снова.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} не нашёл модель этого агента. Выберите другую модель для этого агента и отправьте сообщение снова.\n{detail}",
   "error.provider.piStopped": "Pi не запущен. Подключите Pi и повторите попытку.",
   "error.provider.piStartTimeout":
     "Запуск {provider} занял слишком много времени. Перезапустите {provider}, чтобы повторить попытку.",

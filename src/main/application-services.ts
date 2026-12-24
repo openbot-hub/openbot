@@ -111,7 +111,7 @@ import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
-import { agentLaunchPath } from "../backend/cli";
+import { agentLaunchPath, type LoginPathCaller } from "../backend/cli";
 import { createConversationSearch } from "../backend/conversation-search";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
@@ -1870,8 +1870,8 @@ export async function createApplicationServices({
       ),
     ),
   );
-  const refreshCommandContext = (agentId: string) =>
-    agentLaunchPath().pipe(
+  const refreshCommandContext = (agentId: string, caller: LoginPathCaller) =>
+    agentLaunchPath(process.platform, caller).pipe(
       Effect.orElseSucceed(() => null),
       Effect.map((path) => ({
         cwd: store.get(agentId)?.workspacePath,
@@ -2697,6 +2697,7 @@ export async function createApplicationServices({
     hostBundleId: app.isPackaged ? PACKAGED_BUNDLE_IDENTIFIER : DEVELOPMENT_BUNDLE_IDENTIFIER,
     platform: process.platform,
     drawsCursor: cuaDriverDrawsCursor,
+    foregroundInput: computerUseForegroundInput,
     onDiagnostic: (message) => {
       Effect.runFork(appendRemoteDiagnosticLog(join(app.getPath("userData"), "logs", "remote"), "cua-driver", message));
     },
@@ -3609,7 +3610,7 @@ export async function createApplicationServices({
   const workflowFiles = createWorkflowFileExporter({
     agents: () => service.listAgents(),
     channelName: (channelId) =>
-      service.channels.store.ids().includes(channelId) ? service.channels.store.get(channelId).name : null,
+      service.channels.store.listedIds().includes(channelId) ? service.channels.store.get(channelId).name : null,
     attachment: (fileId) => mailbox.resolveAttachment(fileId).pipe(Effect.orElseSucceed(() => null)),
     timezone: () => serverTimezone.effective(),
     appVersion: app.getVersion(),

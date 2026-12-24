@@ -44,6 +44,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
+import { linesUntilTrace } from "./turn-step-lines";
 import { createTurnSteps } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
@@ -144,9 +145,10 @@ export function ConversationThread() {
     shownMessages,
     untrack(() => conversationRuntime(props).visualPage),
   );
+  const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages, props.threads?.open?.activeTurnId));
   const turnSteps = createTurnSteps({
     messages: () => messages,
-    lines: () => undefined,
+    lines: stepLines,
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(props).visualPage) !== null,
     activeTurnId: () => props.threads?.open?.activeTurnId,
@@ -384,6 +386,7 @@ export function ConversationThread() {
             }}
             onStop={() => current().threads.onStop()}
             onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
+            mailLinks
             onOpenFile={(kind, agentId, path, asWritten, cutPath) =>
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }

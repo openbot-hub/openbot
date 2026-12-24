@@ -113,9 +113,12 @@ import {
   isPageKeptOpen,
   isSlowShownPage,
   isTabClosedDuringNavigation,
+  NAVIGATION_TIMEOUT_MS,
   type NavigationEnd,
   navigateAndWait,
+  opensNewDocument,
   waitForLoading,
+  waitForPageLoad,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
 import {
@@ -1673,12 +1676,23 @@ export class BrowserHost {
     direction: BrowserNavigationDirection,
   ): Effect.fn.Return<void, BrowserOperationError> {
     yield* this.#leaveSilentPage(tabId, direction);
-    yield* this.#enqueue(tabId, (tab) =>
+    yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
-        yield* untilStopped(
-          tab,
-          navigateAndWait(tab.contents, () => navigateHistory(tab.contents, direction)),
+        const deadline = Date.now() + NAVIGATION_TIMEOUT_MS;
+        const newDocument = yield* opensNewDocument(
+          tab.contents,
+          untilStopped(
+            tab,
+            navigateAndWait(
+              tab.contents,
+              () => navigateHistory(tab.contents, direction),
+              NAVIGATION_TIMEOUT_MS,
+              "keep",
+              "ready",
+            ).pipe(Effect.catchIf(isSlowShownPage, () => Effect.void)),
+          ),
         ).pipe(Effect.mapError(navigationLoadFailure));
+        if (newDocument) keepQueueBlocked(waitForPageLoad(tab.contents, Math.max(0, deadline - Date.now())));
       }),
     );
   }).bind(this);

@@ -1471,6 +1471,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       updatedAt: new Date().toISOString(),
     });
     emitAgentEvent({ type: "agent-task-conversation", taskId: task.id, snapshot: clone(conversation) });
+    emitAgentEvent({
+      type: "agent-task-step",
+      taskId: task.id,
+      agentId: task.agentId,
+      threadId: task.threadId,
+      turnId,
+      step: 0,
+      detail: "Reviewing the task…",
+    });
     emitTasks(task.agentId);
     schedule(() => {
       if (task.activeTurnId !== turnId) return;

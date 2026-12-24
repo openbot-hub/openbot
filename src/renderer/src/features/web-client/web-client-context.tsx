@@ -223,6 +223,7 @@ interface WebWorkspaceState {
   contextStates: Record<string, AgentContextState>;
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
+  workingAgentIds: string[];
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -275,6 +276,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.approvalsComplete = false;
   draft.contextStates = {};
   draft.backgroundWork = {};
+  draft.workingAgentIds = [];
   draft.threadContextStates = {};
   draft.takeovers = [];
   draft.browserControlState = { sessions: [] };
@@ -353,6 +355,7 @@ export function createWebWorkspace(
     contextStates: {},
     threadContextStates: {},
     backgroundWork: {},
+    workingAgentIds: [],
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -799,6 +802,7 @@ export function createWebWorkspace(
                 work.since,
               ]),
             );
+            draft.workingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
           });
           readWholeApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
@@ -841,6 +845,10 @@ export function createWebWorkspace(
             };
           });
           setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error));
+        } else if (event.type === "agent-task-step") {
+          const { turnId, step, error } = event;
+          const detail = cleanAgentMessageText(event.detail);
+          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step));
         } else if (event.type === "turn-started") {
           setState((draft) => {
             delete draft.progress[event.agentId];

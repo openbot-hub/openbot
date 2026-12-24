@@ -1,4 +1,4 @@
-import { nestedMarkdownFence, settledBeforeNestedMarkdown } from "@openbot/contracts/chat-code-fence";
+import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -7,6 +7,7 @@ import {
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
 import { chatTagReferenceAt } from "@openbot/contracts/chat-tag-references";
+import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { replyTables } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -105,43 +106,14 @@ export function parseChatMarkdownDocument(body: string, math = true): TokensList
 }
 
 const MAX_STREAMING_BODIES = 8;
-const REPARSED_BLOCKS = 2;
-const ENDED_BY_BLANK_LINE = new Set(["paragraph", "heading", "hr", "table", "blockquote", "html", "code", "blockMath"]);
-const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:/m;
-const INLINE_STATE_TAG = /<\/?(?:a|pre|code|kbd|script)[\s>]/i;
-interface StreamingBody {
-  body: string;
-  tokens: TokensList;
-  parser: Marked;
+interface StreamingBody extends StreamedMarkdown {
   agentReply: boolean;
 }
 const streamingBodies: StreamingBody[] = [];
 
-function rawLength(tokens: readonly Token[]): number {
-  return tokens.reduce((length, token) => length + token.raw.length, 0);
-}
-
-function settledLength(tokens: readonly Token[]): number {
-  let blocks = 0;
-  for (let index = tokens.length - 1; index > 0; index -= 1) {
-    if (tokens[index]?.type !== "space") {
-      blocks += 1;
-      continue;
-    }
-    const before = tokens[index - 1];
-    if (
-      blocks >= REPARSED_BLOCKS &&
-      before &&
-      ENDED_BY_BLANK_LINE.has(before.type) &&
-      !(before.type === "code" && before.codeBlockStyle === "indented")
-    )
-      return index + 1;
-  }
-  return 0;
-}
-
-export function parseStreamingChatMarkdown(body: string, looseTables = false, agentReply = false): TokensList {
+export function parseStreamingChatMarkdown(source: string, looseTables = false, agentReply = false): TokensList {
   const parser = looseTables ? replyMarkdown : markdown;
+  const body = source.replace(/\r\n?/gu, "\n");
   let index = -1;
   for (const [candidate, entry] of streamingBodies.entries()) {
     if (
@@ -154,8 +126,8 @@ export function parseStreamingChatMarkdown(body: string, looseTables = false, ag
   }
   const previous = index >= 0 ? streamingBodies.splice(index, 1)[0] : undefined;
   const unchanged = previous?.body === body ? previous.tokens : undefined;
-  const wrapped = agentReply && !unchanged ? lexWrappedReply(parser, body, { previous: previous?.tokens }) : undefined;
-  const parsed = unchanged ?? wrapped ?? (previous ? continueParse(body, previous) : parser.lexer(body));
+  const wrapped = agentReply && !unchanged ? lexWrappedReply(parser, body, { previous }) : undefined;
+  const parsed = unchanged ?? wrapped ?? lexStreamedMarkdown(parser, body, previous);
   const tokens = previous ? shareUnchanged(previous.tokens, parsed) : parsed;
   if (streamingBodies.length >= MAX_STREAMING_BODIES) streamingBodies.shift();
   streamingBodies.push({ body, tokens, parser, agentReply });
@@ -168,21 +140,6 @@ function shareUnchanged(previous: TokensList, tokens: TokensList): TokensList {
     tokens.map((token, index) => replaceEqualDeep(previous[index], token)),
     { links: tokens.links },
   );
-}
-
-function continueParse(body: string, previous: StreamingBody): TokensList {
-  if (body === previous.body) return previous.tokens;
-  if (
-    body.includes("\r") ||
-    LINK_DEFINITION.test(body) ||
-    chatMathBlockStart(body) !== undefined ||
-    rawLength(previous.tokens) !== previous.body.length
-  )
-    return previous.parser.lexer(body);
-  const stable = previous.tokens.slice(0, settledBeforeNestedMarkdown(previous.tokens, settledLength(previous.tokens)));
-  if (stable.some((token) => INLINE_STATE_TAG.test(token.raw))) return previous.parser.lexer(body);
-  const rest = previous.parser.lexer(body.slice(rawLength(stable)));
-  return Object.assign([...stable, ...rest], { links: rest.links });
 }
 
 const MAX_CACHED_BODIES = 600;

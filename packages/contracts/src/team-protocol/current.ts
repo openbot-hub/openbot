@@ -59,6 +59,7 @@ import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
 import { AGENT_SKILL_LIMIT_CAPABILITY } from "./agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
+import { AGENT_TASK_STEPS_CAPABILITY } from "./agent-task-steps-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
@@ -80,6 +81,7 @@ import { AGENT_VOICES_CAPABILITY } from "./agent-voices-v1";
 import { AGENT_WAITS_EVENTS_CAPABILITY } from "./agent-waits-events-v1";
 import { AGENT_WAITS_CAPABILITY } from "./agent-waits-v1";
 import { AGENT_WELCOME_CAPABILITY } from "./agent-welcome-v1";
+import { AGENT_WORKING_LIST_CAPABILITY } from "./agent-working-list-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "./antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "./antigravity-code-sign-in-v1";
 import { APP_STUDIO_SETTING_CAPABILITY } from "./app-studio-setting-v1";
@@ -137,6 +139,7 @@ import { CHANNEL_TASK_STARTS_CAPABILITY } from "./channel-task-starts-v1";
 import { CHANNEL_TASK_WAITS_CAPABILITY } from "./channel-task-waits-v1";
 import { CHANNEL_TASK_WAITS_V2_CAPABILITY } from "./channel-task-waits-v2";
 import { CHANNEL_TASK_WAITS_V3_CAPABILITY } from "./channel-task-waits-v3";
+import { CHANNEL_THREADS_CAPABILITY } from "./channel-threads-v1";
 import { CHAT_COLORS_CAPABILITY } from "./chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY } from "./chat-history-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "./claude-api-key-v1";
@@ -540,6 +543,7 @@ export {
   AGENT_WAITS_CAPABILITY,
   AGENT_WAITS_EVENTS_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
+  AGENT_WORKING_LIST_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
   APP_STUDIO_SETTING_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
@@ -581,6 +585,7 @@ export {
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_THREADS_CAPABILITY,
   CHAT_COLORS_CAPABILITY,
   CHAT_HISTORY_CAPABILITY,
   COMPUTER_ACTIVITY_CAPABILITY,
@@ -1291,6 +1296,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [GITHUB_AGENT_ACCESS_CAPABILITY, V10],
   [MEMBER_ACCOUNT_USAGE_CAPABILITY, V10],
   [TEAM_USAGE_MONEY_CAPABILITY, V10],
+  [CHANNEL_THREADS_CAPABILITY, V10],
   [AGENT_SKILL_LIMIT_CAPABILITY, V10],
   [DEFAULT_MODEL_CAPABILITY, V10],
   [USAGE_READING_MARKERS_CAPABILITY, V10],
@@ -1301,6 +1307,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [SHARED_TABLE_ROWS_CAPABILITY, V10],
   [AGENT_BACKUP_SWITCH_PERCENT_CAPABILITY, V10],
   [TEAMMATE_THREADS_CAPABILITY, V10],
+  [AGENT_WORKING_LIST_CAPABILITY, V10],
+  [AGENT_TASK_STEPS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1360,6 +1368,7 @@ export const TEAM_BOOTSTRAP_CAPABILITIES = capabilitiesWhere((placement) => plac
 export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   STUDIO_HISTORY_CAPABILITY,
   STUDIO_SHARE_CAPABILITY,
+  CHANNEL_THREADS_CAPABILITY,
 ]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   TEAM_CURRENT_CAPABILITIES.filter((capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)),
