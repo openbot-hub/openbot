@@ -14,6 +14,7 @@ export const BROWSER_HOLD_MESSAGE = "openbot-browser-hold";
 
 export const SHARING_KEY = "openbot.client-browser.sharing.v1";
 export const SHARING_ENABLED_KEY = "openbot.client-browser.sharing-enabled.v1";
+export const GROUPED_TABS_KEY = "openbot.client-browser.grouped-tabs.v1";
 export const SITES_KEY = "openbot.client-browser.sites.v1";
 export const ASKS_KEY = "openbot.client-browser.asks.v1";
 export const PRESENCE_KEY = "openbot.client-browser.presence.v1";
@@ -119,6 +120,10 @@ export function decodeSharingEnabled(value: unknown): boolean {
 
 export function decodeSharingGroupId(value: unknown): number | null {
   return isDynamicRecord(value) && isNumber(value.groupId) ? value.groupId : null;
+}
+
+export function decodeGroupedTabs(value: unknown): number[] | null {
+  return Array.isArray(value) ? value.filter(isNumber) : null;
 }
 
 export function sanitizePresenceUrl(url: string): string {

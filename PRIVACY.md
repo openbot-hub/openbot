@@ -2028,8 +2028,8 @@ Shared tabs are always on while you are signed in to the extension; to stop them
 open tabs are shared only with your own agents, and an agent uses them only for a message that you
 send from the side panel; for a message in the OpenBot app, it uses its own browser. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. When an
-agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
+look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts

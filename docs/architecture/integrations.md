@@ -1258,23 +1258,31 @@ The extension (`apps/browser-extension`) shares the user's open web tabs while t
 and the "Share browser tabs" switch in Settings is on. The switch is stored in
 `openbot.client-browser.sharing-enabled.v1`; only a stored `false` turns sharing off, so sharing stays
 on after an update until the user turns it off. While it is off, the presence has no tabs, a command
-gets `not-shared`, and the offscreen page closes when it is idle. A tab that an agent works in joins the Chrome tab group "OpenBot" of its
-window.
+gets `not-shared`, and the offscreen page closes when it is idle. A tab that an agent opens is in the Chrome tab group
+"OpenBot" of its window while the agent works in it. The user's own tabs never join the group, so they
+keep their place and stay pinned.
 
 - **Worker** (`src/client-browser-worker.ts`). Only the worker can use `chrome.debugger`, so it owns the
   group, the approvals and the commands. `openbot.client-browser.sharing.v1` keeps
-  only the ID of the OpenBot group, and the worker ignores an `{ off: true }` that an older version
-  stored. The worker
+  only the ID of the OpenBot group while the extension has tabs in it, and the worker ignores an
+  `{ off: true }` that an older version stored. The worker
   answers the presence (the open web tabs, the active tab first, at most 50), and tells the page with
-  the connection when a tab opens, closes or changes. A command groups its tab on attach, unless the tab
-  is in another group.
+  the connection when a tab opens, closes or changes.
+- **Tab group** (`src/client-browser-worker.ts`). Only `open` puts a tab into the group. Chrome also
+  puts a tab there when a page in the group opens it. `openbot.client-browser.grouped-tabs.v1` in the
+  session storage keeps the IDs of both, and the worker takes only these tabs out, and only from a
+  group with the title "OpenBot". A tab leaves when the debugger detaches (30 s with no command,
+  Chrome's Cancel bar), after 30 s when there was no debugger, before `close_tab`, and when sharing
+  goes off. It does not join again. A new worker takes out the tabs that a stopped worker left. After
+  a browser restart or an extension update the IDs are gone: when the group ID is still stored, the
+  worker empties each pink "OpenBot" group once. This also cleans up the groups of older versions.
 - **Connection** (`src/client-browser-link.ts`). The page that holds the server connection (the side
   panel, else the offscreen page) sends the presence when it changes (at most once in 5 s, and an
   unchanged presence only every 30 s) and at once after a reconnection. It passes each `client-browser-command` event to the worker and posts the worker's
   answer to `/v1/client-browser/result`. While sharing is on, the offscreen page does not close when it
   is idle, and the worker opens it when the last panel closes or the browser starts.
-- **Commands** (`src/client-browser-executor.ts`). CDP 1.3 on any open web tab: it attaches on demand,
-  puts the tab into the OpenBot group of its window, and detaches after 30 s with no command. Page
+- **Commands** (`src/client-browser-executor.ts`). CDP 1.3 on any open web tab: it attaches on demand
+  and detaches after 30 s with no command. Page
   scripts run in one isolated world per tab, made again after a navigation. `snapshot` keeps a map from
   each `ref` to its element in that world, where page scripts cannot change it. A command gets `not-found` for a closed tab.
   `select` sets the option in the page and sends `input` and `change`. It does not click, because
@@ -1373,7 +1381,7 @@ Chrome Web Store permission notes (for the store listing):
 | --- | --- |
 | `debugger` | When the user shares tabs, the user's own agents read and use the user's open tabs (page text, screenshots, clicks and typing), after the user allows each site. Chrome shows its debugging bar while it is attached. |
 | `tabs` | Lists the address and title of the user's open tabs for the user's agents, and opens or closes a tab when an agent asks. |
-| `tabGroups` | Puts the tabs that an agent works in into the "OpenBot" tab group, so the user sees them. |
+| `tabGroups` | Puts the tabs that an agent opens into the "OpenBot" tab group while the agent works in them, so the user sees them, and takes them out after that. |
 | `scripting` | After an install or update, loads the X reply script into the x.com and twitter.com tabs that are already open, so a mention works there without a page reload. Chrome shows no warning for it, and x.com and twitter.com in `host_permissions` are the hosts of the content script, so Chrome shows no new host warning. |
 | `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. When Chrome saved the file before the user denied it, the extension deletes that file. It reads only the state of that download, and does not read, open or list the user's files. |
 

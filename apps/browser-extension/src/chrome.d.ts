@@ -7,6 +7,7 @@ declare namespace chrome {
       remove(keys: string | string[]): Promise<void>;
     }
     const local: StorageArea;
+    const session: StorageArea;
     interface StorageChange {
       oldValue?: StoredValue;
       newValue?: StoredValue;
@@ -129,6 +130,7 @@ declare namespace chrome {
       groupId: number;
       status?: string;
       lastAccessed?: number;
+      openerTabId?: number;
       discarded?: boolean;
     }
     function create(properties: {
@@ -187,6 +189,7 @@ declare namespace chrome {
     interface TabGroup {
       id: number;
       title?: string;
+      color?: Color;
       windowId: number;
     }
     type Color = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";
