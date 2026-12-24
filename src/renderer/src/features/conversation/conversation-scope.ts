@@ -1408,6 +1408,7 @@ export function createConversationViewScope(props: ConversationProps) {
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
     uploadFailed: (key) => attachmentUploads.hasFailed(key),
+    refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
@@ -1734,6 +1735,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     attachmentBusy,
     uploadFailed,
+    refuseUpload: attachmentUploads.refuse,
     syncAttachmentImports,
     setPastePreviews,
     attachmentImports,
@@ -2282,7 +2284,8 @@ export function createConversationViewScope(props: ConversationProps) {
           }
           importSounds.started(event.requestId);
           const target = threadRetry?.target ?? currentTarget();
-          if (target && event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files, key);
+          if (target && event.files.length > 0)
+            attachmentUploads.start(event.requestId, target, event.files, { draftKey: key, refused: event.refused });
           return;
         }
         const target = retried?.target ?? currentTarget();
@@ -2291,7 +2294,8 @@ export function createConversationViewScope(props: ConversationProps) {
           finishReattach(target);
           clearConversationError(target);
           importSounds.started(event.requestId);
-          if (event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files);
+          if (event.files.length > 0)
+            attachmentUploads.start(event.requestId, target, event.files, { refused: event.refused });
         }
         syncAttachmentImports();
         setScopedComposerError(null);
@@ -2305,14 +2309,14 @@ export function createConversationViewScope(props: ConversationProps) {
           importSounds.finished(event.requestId, "error");
           const { t, errorMessage } = currentText();
           const message = errorMessage(event.message, t("composer.upload.failed"));
-          if (attachmentUploads.get(event.requestId)) attachmentUploads.fail(event.requestId, message);
+          if (attachmentUploads.has(event.requestId)) attachmentUploads.fail(event.requestId, message);
           else
             setConversationErrors((current) => ({
               ...current,
               [composerDraftKey(target)]: message,
             }));
         } else importSounds.cancel(event.requestId);
-        if (!attachmentUploads.get(event.requestId))
+        if (!attachmentUploads.has(event.requestId))
           conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
       } else {
         const target = attachmentImports.get(event.requestId);

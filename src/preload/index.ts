@@ -682,9 +682,8 @@ async function importFiles(files: File[]): Promise<void> {
     return;
   }
   const imports = fitting.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], true));
-  if (tooLarge.length > 0)
-    imports.push(runAttachmentImport(crypto.randomUUID(), serverId, tooLarge, false, Promise.all(imports)));
-  await Promise.all(imports);
+  const refusals = tooLarge.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], false));
+  await Promise.all([...imports, ...refusals]);
 }
 
 async function runAttachmentImport(
@@ -692,16 +691,18 @@ async function runAttachmentImport(
   serverId: string,
   named: NamedFile[],
   retryable: boolean,
-  reportAfter: Promise<unknown> = Promise.resolve(),
 ): Promise<void> {
   if (retryable) attachmentImportFiles.set(requestId, { serverId, files: named });
   emitAttachmentImport({
     type: "started",
     requestId,
     serverId,
-    files: retryable
-      ? named.map(({ file, name }) => ({ name, size: file.size, preview: composerFilePreview(file, name) }))
-      : [],
+    files: named.map(({ file, name }) => ({
+      name,
+      size: file.size,
+      preview: retryable ? composerFilePreview(file, name) : undefined,
+    })),
+    refused: !retryable,
   });
   try {
     const input: ImportAttachmentsInput = { paths: [], data: [], requestId };
@@ -725,7 +726,6 @@ async function runAttachmentImport(
     attachmentImportFiles.delete(requestId);
     emitAttachmentImport({ type: "completed", requestId, serverId, attachments });
   } catch (error) {
-    await reportAfter;
     emitAttachmentImport({
       type: "error",
       requestId,
