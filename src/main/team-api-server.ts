@@ -73,6 +73,7 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/ag
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-ui-blocks-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
@@ -2743,7 +2744,8 @@ export class TeamApiServer {
       if (
         (event.type === "conversation" ||
           event.type === "agent-task-conversation" ||
-          event.type === "agent-task-conversation-delta") &&
+          event.type === "agent-task-conversation-delta" ||
+          event.type === "agent-task-step") &&
         !connection.includeConversationEvents
       ) {
         continue;
@@ -2870,6 +2872,7 @@ export class TeamApiServer {
           agentId !== null &&
           (blocked.has(agentId) ||
             (requiredCapability === AGENT_TASKS_CAPABILITY ||
+            requiredCapability === AGENT_TASK_STEPS_CAPABILITY ||
             requiredCapability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY ||
             requiredCapability === ROUTINE_THREAD_TURN_CAPABILITY
               ? taskHiddenFor(connection.capabilities)
@@ -4291,6 +4294,7 @@ export class TeamApiServer {
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_TASK_STEPS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         if (capability === STUDIO_HISTORY_CAPABILITY)
@@ -4889,6 +4893,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     event.type === "agent-task-conversation-delta"
   )
     return AGENT_TASKS_CAPABILITY;
+  if (event.type === "agent-task-step") return AGENT_TASK_STEPS_CAPABILITY;
   if (event.type === "skills-changed") return SKILLS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-reads-changed") return AGENT_THREAD_READS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-requests-changed") return AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY;

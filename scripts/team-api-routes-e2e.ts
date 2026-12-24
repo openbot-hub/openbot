@@ -273,6 +273,7 @@ import {
   AGENT_THREAD_REPLIES_CAPABILITY,
   AGENT_THREAD_REPLIES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
+import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -455,6 +456,7 @@ import {
   teamCapabilitiesForProtocol,
   TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
+  TEAM_AGENT_ACTIVITY_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -27250,7 +27252,7 @@ try {
         field(tasks.body, "tasks", 1, "awaitedReplies") === undefined,
       [summary(listed), summary(tasks)],
     );
-    const openRequestsSocket = async (capabilities: string[]) => {
+    const openRequestsSocket = async (capabilities: string[], includeConversations = false) => {
       const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
         TEAM_PROTOCOL_V1_WEBSOCKET,
         `openbot-token.${bobToken}`,
@@ -27264,6 +27266,8 @@ try {
         if (
           isDynamicRecord(value) &&
           (value.type === "agent-thread-requests-changed" ||
+            value.type === "agent-task-step" ||
+            value.type === "turn-progress" ||
             value.type === "conversation-invalidated" ||
             value.type === "agent-tasks-changed" ||
             value.type === "routine-thread-turn-completed")
@@ -27279,7 +27283,7 @@ try {
       socket.send(
         JSON.stringify({
           type: "agent-event-scope",
-          includeConversations: false,
+          includeConversations,
           capabilities: [...capabilities, AGENT_THREAD_READS_EVENTS_CAPABILITY],
         }),
       );
@@ -27397,6 +27401,59 @@ try {
         list(field(compatibility.body, "capabilities")).includes(AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) &&
         !list(field(olderCompatibility.body, "capabilities")).includes(AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY),
       [withEvents.seen, withoutEvents.seen, summary(compatibility)],
+    );
+    const threadStep = {
+      type: "agent-task-step" as const,
+      taskId: "task-idle",
+      agentId: "agent-ada",
+      threadId: "thread-task-idle",
+      turnId: "turn-step-ada",
+      step: 0,
+      detail: "Run the tests",
+      running: true,
+    };
+    const failedStep = { ...threadStep, step: 1, detail: "Read the log", running: undefined, error: "No such file" };
+    const stepClient = [AGENT_TASKS_CAPABILITY, TEAM_AGENT_ACTIVITY_CAPABILITY];
+    const withSteps = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY], true);
+    const withoutSteps = await openRequestsSocket(stepClient, true);
+    const withoutChats = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY]);
+    const emitSteps = () => {
+      emitAgentEvent(threadStep);
+      emitAgentEvent(failedStep);
+    };
+    const stepEvents = (seen: unknown[]) =>
+      seen.filter(
+        (value) => isDynamicRecord(value) && (value.type === "agent-task-step" || value.type === "turn-progress"),
+      );
+    const stepSockets = [withSteps, withoutSteps, withoutChats];
+    const reachStepSockets = async (revision: number) => {
+      emitAgentEvent({ type: "conversation-invalidated", agentId: "agent-ada", revision });
+      return (await Promise.all(stepSockets.map((opened) => opened.barrier(revision)))).every(Boolean);
+    };
+    const stepsScoped = await reachStepSockets(91_010);
+    emitSteps();
+    const stepsSettled = stepsScoped && (await reachStepSockets(91_011));
+    const stepsBefore = stepEvents(withSteps.seen);
+    accessLevels = { revision: 98, everyone: { "agent-ada": "none" }, roles: [] };
+    emitSteps();
+    accessLevels = { revision: 100, everyone: {}, roles: [] };
+    const hiddenSettled = await reachStepSockets(91_012);
+    for (const opened of stepSockets) opened.socket.close();
+    const { running: _running, ...failedOnWire } = failedStep;
+    check(
+      "a socket that declares agent-task-steps-v1 and shows chats gets each step of a thread, and an older peer gets no step and no turn-progress",
+      stepsSettled &&
+        isDeepStrictEqual(stepsBefore, [threadStep, failedOnWire]) &&
+        stepEvents(withoutSteps.seen).length === 0 &&
+        stepEvents(withoutChats.seen).length === 0 &&
+        list(field(compatibility.body, "capabilities")).includes(AGENT_TASK_STEPS_CAPABILITY) &&
+        !list(field(olderCompatibility.body, "capabilities")).includes(AGENT_TASK_STEPS_CAPABILITY),
+      [withSteps.seen, withoutSteps.seen, withoutChats.seen],
+    );
+    check(
+      "a member with no access to the agent gets no step of its threads",
+      hiddenSettled && stepEvents(withSteps.seen).length === stepsBefore.length,
+      withSteps.seen,
     );
     accessLevels = { revision: 99, everyone: { "agent-ada": "view" }, roles: [] };
     const viewOnly = await openRequestsSocket([

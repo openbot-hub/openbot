@@ -845,6 +845,10 @@ export function createWebWorkspace(
             };
           });
           setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error));
+        } else if (event.type === "agent-task-step") {
+          const { turnId, step, error } = event;
+          const detail = cleanAgentMessageText(event.detail);
+          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step));
         } else if (event.type === "turn-started") {
           setState((draft) => {
             delete draft.progress[event.agentId];
