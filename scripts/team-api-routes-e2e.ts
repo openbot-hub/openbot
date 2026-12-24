@@ -628,6 +628,7 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
   LIVE_VOICE_ROUTES,
@@ -4027,6 +4028,20 @@ const geminiApi = createServer((request, response) => {
     const body: Json = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
     geminiTokenRequests.push({ path: request.url, key: typeof key === "string" ? key : undefined, body });
     response.setHeader("content-type", "application/json");
+    if (key === "no-languages-key" && JSON.stringify(body).includes("languageCodes")) {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message:
+              "Invalid JSON payload received. Unknown name \"languageCodes\" at 'auth_token.bidi_generate_content_setup.input_audio_transcription': Cannot find field.",
+            status: "INVALID_ARGUMENT",
+          },
+        }),
+      );
+      return;
+    }
     if (key === "rejected-key") {
       response.statusCode = 400;
       response.end(
@@ -25258,6 +25273,37 @@ try {
         isDeepStrictEqual(callsOf("startLiveVoice").at(-1), [threadStart, null, bobId, bobId, false]),
       [summary(threadUnsupported), summary(badThread), callsOf("startLiveVoice").at(-1)],
     );
+    const startsBeforeLanguages = starts();
+    const wrongLanguages = await Promise.all(
+      [["Thai"], ["th", 1], "th", Array.from({ length: 10 }, () => "th")].map((languages) =>
+        call("POST", LIVE_VOICE_ROUTES.start, {
+          token: bobToken,
+          ...v10,
+          json: { agentId: "agent-ada", sdp: "offer-without-sign-in", languages },
+        }),
+      ),
+    );
+    const startsAfterWrongLanguages = starts();
+    await call("POST", LIVE_VOICE_ROUTES.start, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", sdp: "offer-without-sign-in", languages: ["th", "en"] },
+    });
+    check(
+      "a member starts live voice with the languages that they speak, a protocol 9 peer does not see the choice, and a value that is no short list of codes starts no voice (#16958)",
+      list(field(current.body, "capabilities")).includes(LIVE_VOICE_LANGUAGES_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(LIVE_VOICE_LANGUAGES_CAPABILITY) &&
+        wrongLanguages.every((response) => response.status === 400) &&
+        startsAfterWrongLanguages === startsBeforeLanguages &&
+        isDeepStrictEqual(callsOf("startLiveVoice").at(-1), [
+          { agentId: "agent-ada", sdp: "offer-without-sign-in", languages: ["th", "en"] },
+          null,
+          bobId,
+          bobId,
+          false,
+        ]),
+      [wrongLanguages.map(summary), callsOf("startLiveVoice").at(-1)],
+    );
     const codexFailed = await call("POST", LIVE_VOICE_ROUTES.start, {
       token: bobToken,
       ...v9,
@@ -25462,7 +25508,38 @@ try {
         !JSON.stringify(started.body).includes("gemini-test-key"),
       [summary(started), tokenRequest?.path, field(tokenRequest?.body, "uses")],
     );
-    const sessionId = String(field(started.body, "sessionId"));
+    const languagesOf = (response: { body: Json }) => {
+      const setup: Json = JSON.parse(String(field(response.body, "setup") ?? "null"));
+      return field(setup, "setup", "inputAudioTranscription");
+    };
+    const startWith = (languages: Json) =>
+      call("POST", route.start, { token: bobToken, ...v10, json: { ...start, languages } });
+    const thai = await startWith(["th", "jw", "qqq", "en"]);
+    const thaiRequest = geminiTokenRequests.at(-1);
+    const requestsBeforeWrong = geminiTokenRequests.length;
+    const wrong = await startWith(["Thai"]);
+    const requestsAfterWrong = geminiTokenRequests.length;
+    geminiKey = "no-languages-key";
+    const refused = await startWith(["th"]);
+    const requestsAfterRefused = geminiTokenRequests.length;
+    geminiKey = "gemini-test-key";
+    check(
+      "Gemini gets the known languages of the member as hints, a wrong list gets 400, and a call starts without hints when Google refuses them (#16958)",
+      isDeepStrictEqual(languagesOf(started), {}) &&
+        isDeepStrictEqual(languagesOf(thai), { languageCodes: ["th", "jv", "en"] }) &&
+        isDeepStrictEqual(
+          field(thaiRequest?.body, "bidiGenerateContentSetup", "inputAudioTranscription"),
+          languagesOf(thai),
+        ) &&
+        wrong.status === 400 &&
+        requestsAfterWrong === requestsBeforeWrong &&
+        refused.status === 200 &&
+        requestsAfterRefused === requestsAfterWrong + 2 &&
+        isDeepStrictEqual(languagesOf(refused), {}),
+      [languagesOf(thai), summary(wrong), summary(refused), requestsAfterRefused - requestsAfterWrong],
+    );
+    const startedAgain = await call("POST", route.start, { token: bobToken, ...v10, json: start });
+    const sessionId = String(field(startedAgain.body, "sessionId"));
     const heard = [
       { role: "user", text: "  What is on my list?  " },
       { role: "assistant", text: "Let me ask." },

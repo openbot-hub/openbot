@@ -1,7 +1,9 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   CLOUD_SPEECH_MODELS,
   ELEVENLABS_SPEECH_VOICES,
   ELEVENLABS_VOICE_MODEL_ID,
+  modelLanguage,
   SPEECH_LANGUAGES,
   SPEECH_MODEL,
   SPEECH_MODEL_ID,
@@ -11,8 +13,10 @@ import {
   VOICE_KEY_PROVIDER_NAMES,
   VOICE_MODELS,
   type VoiceKeyProvider,
+  type VoiceLanguage,
   type VoiceModelId,
   type VoiceModelInfo,
+  type VoiceSettings,
   WHISPER_LANGUAGES,
   type WhisperLanguage,
   XAI_SPEECH_VOICES,
@@ -471,7 +475,7 @@ export function byLanguageFit<Model extends CatalogModel>(
 const LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
 const DEFAULT_LANGUAGE_COUNT = 3;
 
-export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
+export function localeLanguages(locales: readonly string[]): WhisperLanguage[] {
   const languages: WhisperLanguage[] = [];
   for (const locale of locales) {
     const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
@@ -479,7 +483,33 @@ export function defaultPreferredLanguages(locales: readonly string[]): WhisperLa
     if (language && !languages.includes(language)) languages.push(language);
     if (languages.length === DEFAULT_LANGUAGE_COUNT) break;
   }
+  return languages;
+}
+
+export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
+  const languages = localeLanguages(locales);
   return languages.length > 0 ? languages : ["en"];
+}
+
+export const FIXED_LANGUAGE: Partial<
+  Record<VoiceModelInfo["id"], { language: VoiceLanguage; description: AppTextKey }>
+> = {
+  "parakeet-ultra": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "qwen3-asr-0.6b": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "sense-voice-small": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "zipformer-thai": { language: "th", description: "settings.voice.language.thaiOnly" },
+  "lomasub-open": { language: "th", description: "settings.voice.language.lomasubThaiOnly" },
+  "parakeet-unified-en-0.6b": { language: "en", description: "settings.voice.language.parakeetUnifiedEnglishOnly" },
+  "bark-3.0-plus": { language: "en", description: "settings.voice.language.englishOnly" },
+};
+
+export function shownVoiceLanguage({ modelId, language }: VoiceSettings, serverDictates: boolean): VoiceLanguage {
+  if (serverDictates) return language;
+  if (modelId === "parakeet-tdt-0.6b-v3") return AUTOMATIC_VOICE_LANGUAGE;
+  const model = VOICE_MODELS.find((candidate) => candidate.id === modelId);
+  if (!model) return language;
+  const fixed = model.supportsLanguage ? undefined : FIXED_LANGUAGE[model.id];
+  return fixed?.language ?? modelLanguage(model, language);
 }
 
 export const VOICE_LANGUAGE_NAME = {

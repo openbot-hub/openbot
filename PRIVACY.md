@@ -2197,20 +2197,21 @@ Network traffic can also occur when:
   text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
-- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an agent on
-  this computer, with any provider. OpenBot starts a separate Codex App Server process for the
-  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with
-  OpenAI through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex,
-  else the default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the
-  spoken reply comes back, until the pane closes. OpenAI gets the voice instructions and the agent's
-  name. OpenBot does not send the chat history to the voice. The voice can answer simple questions
-  directly. These exchanges do not appear in the chat. For work or questions about the user's chat
-  or files, the voice sends the request to the agent. The request appears in the chat. The agent's
-  provider also gets recent lines from the call as context for the request. The agent's
-  text answer then goes to OpenAI to be spoken. OpenBot never reads the Codex credentials. The voice
-  transcript is not added to the chat; no recording is kept. OpenAI handles the audio and the text
-  under its own policy and the user's ChatGPT plan. The setting is saved in `speech-preference.json`
-  in the application data folder. It is off by default;
+- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an
+  agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the
+  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with OpenAI
+  through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex, else the
+  default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the spoken
+  reply comes back, until the pane closes. OpenAI gets the voice instructions, the agent's name and the
+  names of the languages that the user speaks: the dictation language and the preferred languages in
+  **Settings → Voice**, or the languages of the app and the system. OpenBot does not send the chat
+  history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
+  the chat. For work or questions about the user's chat or files, the voice sends the request to the
+  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
+  the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
+  handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
+  in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
   desktop or phone. The member's device sends a WebRTC offer to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
@@ -2220,19 +2221,20 @@ Network traffic can also occur when:
   agent's provider gets the request and recent lines from the call. The agent's text answer goes
   to OpenAI to be spoken. Only that member's devices receive the live transcript. OpenBot does not
   save the full transcript. The session stops when the member ends it, closes the app or loses access;
-- the user turns on Gemini live voice in **Settings → Voice**, saves a Gemini API key there, and
-  starts a voice conversation with an agent on this computer, with any provider. OpenBot sends the key
-  to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
-  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, and the tool that
-  passes a request to the agent. The app window then opens a WebSocket to Google with that token: the
-  microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
-  until the pane closes. The key itself stays on this computer, encrypted in `gemini-live-key.json` in
-  the application data folder; **Remove** deletes it. Each request that the voice gives to the agent
-  goes to the agent's own provider as a text message, as for a typed message, and shows in the chat,
-  with the transcript lines since the previous request. The agent's text answer, with saved secrets
-  masked, then goes to Google to be spoken. The voice transcript is not added to the chat; no recording
-  is kept. Google handles the audio and the text under its own policy and the terms of the user's
-  Gemini API key. The setting is saved in `speech-preference.json`. It is off by default;
+- the user turns on Gemini live voice in **Settings → Voice**, saves a Gemini API key there, and starts
+  a voice conversation with an agent on this computer, with any provider. OpenBot sends the key to
+  `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
+  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, the codes of the
+  languages that the user speaks (as for Codex live voice), and the tool that passes a request to the
+  agent. The app window then opens a WebSocket to Google with that token: the microphone audio goes from
+  this computer to Google, and the spoken reply and the transcript come back, until the pane closes. The
+  key itself stays on this computer, encrypted in `gemini-live-key.json` in the application data folder;
+  **Remove** deletes it. Each request that the voice gives to the agent goes to the agent's own provider
+  as a text message, as for a typed message, and shows in the chat, with the transcript lines since the
+  previous request. The agent's text answer, with saved secrets masked, then goes to Google to be
+  spoken. The voice transcript is not added to the chat; no recording is kept. Google handles the audio
+  and the text under its own policy and the terms of the user's Gemini API key. The setting is saved in
+  `speech-preference.json`. It is off by default;
 - an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
   that server starts Gemini live voice from the desktop app or the web client. The server gets the
   token from Google as above, with its own key, and gives only the token to the member's device. The

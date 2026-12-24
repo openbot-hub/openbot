@@ -10,6 +10,7 @@ import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
+import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
@@ -48,7 +49,14 @@ export type GeminiLivePort = Pick<
 >;
 
 function geminiLivePort(): GeminiLivePort {
-  return window.openbot.voice;
+  const { voice } = window.openbot;
+  return {
+    startGeminiLive: async (input, serverId) =>
+      voice.startGeminiLive({ ...input, languages: await savedVoiceLanguages(voice) }, serverId),
+    askGeminiLive: (input) => voice.askGeminiLive(input),
+    stopGeminiLive: (input) => voice.stopGeminiLive(input),
+    onGeminiLiveEvent: (listener) => voice.onGeminiLiveEvent(listener),
+  };
 }
 
 interface SettlingAsk {

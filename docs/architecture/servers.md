@@ -599,6 +599,17 @@ new capability. Without `model`, Codex uses its own default model. Each client s
 the device (Settings → Voice → Live voice → Model). It leaves out `model` when the user chose
 Automatic or the host does not advertise the capability.
 
+`live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start` and
+`POST /v1/gemini-live-voice/start`: at most 9 language codes, the most used language first. Without a
+hint, the voice service guesses the language of short or noisy speech, and Thai could show in the chat
+as Portuguese (#16958). The desktop and the phone send the dictation language, if the user chose one
+and the speech model uses it, and then the preferred languages of Settings → Voice. If the user saved
+no preferred languages, they send the app and system languages. The web client sends the app and
+browser languages. The host drops each code that it does not know (`spoken-languages.ts`). For Codex, it adds one
+sentence with the language names to the voice instructions, because Codex has no language field and
+OpenAI ends a call that has one. For Gemini, it sets `inputAudioTranscription.languageCodes`, and
+starts the call without them if Google refuses them. The user can still speak a different language.
+
 `live-voice-threads-v1` (protocol 10) adds an optional `taskId` to `POST /v1/live-voice/start` and
 `POST /v1/gemini-live-voice/start`. The call then belongs to that thread: the host checks that the
 thread is open and is a thread of the agent, sends each request to the thread, and says only the
@@ -627,7 +638,7 @@ desktop app uses Codex live voice or the normal voice conversation. The web clie
 kind while Gemini live voice is on (its switch turns Codex live voice off), so the voice pill shows
 `error.voice.geminiLive.serverKeyRequired`, which names the next step.
 
-`POST /v1/gemini-live-voice/start` takes `{ agentId }`. The host asks Google for a one-use ephemeral
+`POST /v1/gemini-live-voice/start` takes `{ agentId, taskId?, languages? }`. The host asks Google for a one-use ephemeral
 token (`POST /v1beta/auth_tokens`, 1 minute to start, 30 minutes to talk) with the setup locked in it:
 the model, the relay instructions with the agent's name, and the `ask_agent` tool (`NON_BLOCKING`). It
 answers `{ sessionId, token, setup }`. The client opens the Live API WebSocket
@@ -1792,6 +1803,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-v1` | Start and stop Codex live voice with an agent through the host's Codex sign-in. The `live-voice` event goes to the member who started it. Protocol 9 and later | Each member who can chat with the agent |
 | `live-voice-model-v1` | Choose the OpenAI model of a Codex live voice conversation at its start. Protocol 10 and later | Each member who can chat with the agent |
 | `live-voice-threads-v1` | Start Codex or Gemini live voice in a thread of an agent. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-languages-v1` | Give the languages that the user speaks at the start of Codex or Gemini live voice. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |

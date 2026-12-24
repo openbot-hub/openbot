@@ -948,6 +948,20 @@ try {
   voiceModel = { model: server.voiceStart?.model, voice: server.voiceStart?.voice };
   assert.deepEqual(voiceModel, { model: "gpt-live-1.2", voice: "maple" });
 
+  const voiceRules = async (languages?: string[]) => {
+    await Effect.runPromise(
+      voice.start({ agentId: agent.id, sdp: "offer", ...(languages ? { languages } : {}) }, null, owner),
+    );
+    return JSON.stringify(server.voiceStart?.initialItems);
+  };
+  const rules = await voiceRules();
+  assert.equal(await voiceRules([]), rules);
+  assert.equal(await voiceRules(["qqq"]), rules);
+  assert.equal(rules.includes("most used first"), false);
+  const thaiRules = await voiceRules(["th", "jw", "qqq", "en"]);
+  assert.ok(thaiRules.includes("The user's languages, most used first: Thai, Javanese, English."));
+  assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+
   answer = null;
   await assert.rejects(
     Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", taskId: "task-gone" }, null, owner)),

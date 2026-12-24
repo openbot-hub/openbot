@@ -36,6 +36,7 @@ import {
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -587,14 +588,17 @@ export function createWebConversationRuntime(
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;
-      return webLiveVoicePort(adminRequest, onHostEvent, () =>
-        hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null,
+      return webLiveVoicePort(
+        adminRequest,
+        onHostEvent,
+        () => (hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null),
+        () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY),
       );
     },
     get geminiLive() {
       if (!adminRequest || !onHostEvent || hasCapability?.(GEMINI_LIVE_VOICE_CAPABILITY) !== true || !webGeminiLive())
         return undefined;
-      return webGeminiLivePort(adminRequest, onHostEvent);
+      return webGeminiLivePort(adminRequest, onHostEvent, () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY));
     },
     get liveVoiceThreads() {
       return hasCapability?.(LIVE_VOICE_THREADS_CAPABILITY) === true;
