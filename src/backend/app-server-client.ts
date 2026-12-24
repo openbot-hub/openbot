@@ -256,7 +256,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #turnClocks = new Map<string, TurnClock>();
   readonly #continuations = new Map<string, CommandContinuation>();
   readonly #persistentThreads = new Set<string>();
-  readonly #threadEfforts = new Map<string, string>();
+  readonly #threadEfforts = new Map<string, { model: string | null; effort: string }>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
   readonly #steers = new Map<string, SteerInFlight[]>();
   readonly #hearingModels = new Set<string>();
@@ -1022,7 +1022,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         return yield* Effect.fail(new ProviderClientOperationError({ cause: new ProviderSessionBusyError("Codex") }));
       if (method === "turn/start" && isString(params.effort))
         this.#notePersistentEffort(params.threadId, params.effort);
-      if (method === "turn/start" && isString(params.effort)) this.#threadEfforts.set(params.threadId, params.effort);
+      if (method === "turn/start") this.#noteThreadEffort(params.threadId, params);
     }
     let counted = false;
     const steer = this.#trackSteer(method, params);
@@ -1114,22 +1114,25 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       : withoutEffort(params);
   }
 
+  #noteThreadEffort(threadId: string, params: DynamicRecord): void {
+    const effort = sentEffort(params);
+    if (effort !== null) this.#threadEfforts.set(threadId, { model: getString(params, "model"), effort });
+  }
+
   #noteOpenedEffort(method: string, params: DynamicRecord, response: unknown): void {
     const threadId = startedThreadId(method, params, response);
     if (threadId === null) return;
-    const effort = sentEffort(params);
-    if (effort !== null) this.#threadEfforts.set(threadId, effort);
+    if (sentEffort(params) !== null) this.#noteThreadEffort(threadId, params);
     else if (!this.#rejoinedWithEffort(threadId, params, response)) this.#threadEfforts.delete(threadId);
   }
 
   #rejoinedWithEffort(threadId: string, params: DynamicRecord, response: unknown): boolean {
     const kept = this.#threadEfforts.get(threadId);
-    if (kept === undefined || !isString(params.model)) return kept !== undefined;
-    const model = getString(response, "model");
-    if (model !== null && model !== listedModelValue(params.model)) return true;
-    return (
-      kept === listedFixedEffort(this.homeDirectory(), params.model) && getString(response, "reasoningEffort") === kept
-    );
+    if (!kept) return false;
+    const requested = getString(params, "model");
+    const active = getString(response, "model");
+    if (requested === null || (active !== null && active !== listedModelValue(requested))) return true;
+    return kept.model === requested && getString(response, "reasoningEffort") === kept.effort;
   }
 
   #readModelList(response: DynamicRecord): DynamicRecord {

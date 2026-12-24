@@ -163,6 +163,7 @@ interface Report {
     toolModel: unknown;
     sent: SentEffort[];
     afterCatalogChange: { model: ListedModel | undefined; sent: SentEffort | undefined };
+    afterLevelsLeave: Record<"rejoined" | "reloaded" | "ownCodexSetting", string | null | undefined>;
   };
   chatgpt?: { models: string[]; requests: number; homeUsesKey: boolean };
   error?: string;
@@ -245,6 +246,7 @@ const EXPECTED_NO_EFFORT: Report["noEffort"] = {
     model: { id: "local-plain", efforts: ["low", "high"], effortConfigurable: true },
     sent: { method: "turn/start", model: "local-plain", effort: "high", configEffort: null },
   },
+  afterLevelsLeave: { rejoined: "none", reloaded: null, ownCodexSetting: null },
 };
 
 function sentEfforts(): SentEffort[] {
@@ -311,7 +313,19 @@ async function noEffortReport(): Promise<NonNullable<Report["noEffort"]>> {
     { ...NO_LEVELS, defaultReasoningEffort: "high", supportedReasoningEfforts: LEVELS },
   ]);
   await send(main, "turn/start", "local-plain");
-  return { models, toolModel, sent, afterCatalogChange: { model: changed[0], sent: sentEfforts().at(-1) } };
+  const afterCatalogChange = { model: changed[0], sent: sentEfforts().at(-1) };
+  await listModels([NO_LEVELS, WITH_LEVELS]);
+  const resumedAs = async (reasoningEffort: string | null) => {
+    writeFileSync(join(codexHome, "active-settings.json"), JSON.stringify({ model: "local-plain", reasoningEffort }));
+    await send(main, "thread/resume", "local-plain");
+    await send(main, "turn/start", "local-plain");
+    return sentEfforts().at(-1)?.effort;
+  };
+  const rejoined = await resumedAs("high");
+  const reloaded = await resumedAs(null);
+  await send(main, "turn/start", "local-levels");
+  const ownCodexSetting = await resumedAs("high");
+  return { models, toolModel, sent, afterCatalogChange, afterLevelsLeave: { rejoined, reloaded, ownCodexSetting } };
 }
 
 try {
