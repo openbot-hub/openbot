@@ -55,9 +55,9 @@ function whenReleased(run: () => void): void {
 const FILE_PARTS = 4;
 const readers = new Map<string, { kind: string; part: number }>();
 
-const STEP_CLOSING_LINES: Readonly<Record<string, string>> = {
-  ANNOUNCEDSTEPS: "I will update the last step.",
-  MARKEDSTEPS: "I will mark the last step as done.",
+const STEP_LIST_TEXTS: Readonly<Record<string, string>> = {
+  CLOSEDSTEPS: "I will mark it done.",
+  WORKEDSTEPS: "I updated the list.",
 };
 let stepLists = 0;
 
@@ -84,9 +84,17 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   if (reader.kind.endsWith("STEPS")) {
     updateSteps(peer, sessionId, "in_progress");
     if (reader.kind === "OPENSTEPS" && asked) return "The user wants the notes. Now I will check part 2 of the file.";
-    const closingLine = STEP_CLOSING_LINES[reader.kind];
-    if (closingLine && asked) return "The notes say hello.";
-    peer.say(sessionId, closingLine ?? "The notes say hello.");
+    if (reader.kind === "CLOSEDSTEPS" && asked) return "The notes say hello.";
+    if (reader.kind === "WORKEDSTEPS" && asked) return "Part 1 is ready.";
+    if (reader.kind === "WORKEDSTEPS")
+      peer.update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId: `edit-${text.length}`,
+        title: "Edit list",
+        kind: "edit",
+        status: "completed",
+      });
+    peer.say(sessionId, STEP_LIST_TEXTS[reader.kind] ?? "The notes say hello.");
     updateSteps(peer, sessionId, "done");
     return "";
   }

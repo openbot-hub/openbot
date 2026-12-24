@@ -2,7 +2,7 @@ import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import { isAcpNoteItemId } from "@openbot/contracts/conversation-narration";
 import { type ConversationMessage, latestTurnAnswer } from "@openbot/contracts/ipc";
 import { answerFilePaths } from "./answer-file-paths";
-import { onlyAnnouncesNextStep, onlyClosesSteps } from "./plan-continuation";
+import { NEXT_STEP_ANSWER_MAX, onlyAnnouncesNextStep } from "./plan-continuation";
 
 export function isAnnouncement(answer: ConversationMessage, provider: AgentProviderRef | undefined): boolean {
   return (
@@ -31,10 +31,12 @@ export function closesStepsAfterAnswer(
   noteId: string | null,
   earlierTurnIds: readonly string[],
   provider: AgentProviderRef | undefined,
+  onlyUpdatedStepList: boolean,
 ): boolean {
   const note = messages.find((message) => message.id === noteId);
   if (!note || answerFilePaths(note.text).length > 0) return false;
-  if (!isAnnouncement(note, provider) && !onlyClosesSteps(note.text)) return false;
+  const closesSteps = onlyUpdatedStepList && note.text.trim().length <= NEXT_STEP_ANSWER_MAX;
+  if (!closesSteps && !isAnnouncement(note, provider)) return false;
   return earlierTurnIds.some((turnId) => {
     const answer = latestTurnAnswer(messages, turnId);
     return answer !== undefined && !isAnnouncement(answer, provider);
