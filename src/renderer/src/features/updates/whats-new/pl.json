@@ -32,7 +32,7 @@
           "Agent ChatGPT działa dalej, gdy model odmówi obsługi zdjęcia.",
           "OpenBot zachowuje Twoje ostatnie słowa, gdy kończysz rozmowę głosową.",
           "„Odśwież użycie” pobiera od dostawcy nowe liczby. Wcześniej te same liczby mogły się pokazywać nawet przez 4 minuty.",
-          "Na Macu polecenie agenta może poprosić o dostęp do kamery. macOS pyta o to tylko raz."
+          "Na Macu polecenie agenta może poprosić o dostęp do kamery. System pyta o to tylko raz."
         ]
       }
     ]

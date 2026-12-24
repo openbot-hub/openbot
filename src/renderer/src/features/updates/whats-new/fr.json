@@ -32,7 +32,7 @@
           "Un agent ChatGPT continue de fonctionner après que le modèle a refusé une image.",
           "OpenBot conserve vos derniers mots lorsque vous terminez une conversation vocale.",
           "« Actualiser l’utilisation » reçoit de nouveaux chiffres du fournisseur. Avant, les mêmes chiffres pouvaient rester affichés jusqu’à 4 minutes.",
-          "Sur un Mac, une commande d’un agent peut demander l’accès à la caméra. macOS vous le demande une seule fois."
+          "Sur un Mac, une commande d’un agent peut demander l’accès à la caméra. Le système vous le demande une seule fois."
         ]
       }
     ]

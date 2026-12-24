@@ -32,7 +32,7 @@
           "A ChatGPT agent continues to work after the model refuses a picture.",
           "OpenBot keeps your last words when you end a voice conversation.",
           "\"Refresh usage\" gets new numbers from the provider. Before, it could show the same numbers for up to 4 minutes.",
-          "On a Mac, a command of an agent can ask for access to the camera. macOS asks you once."
+          "On a Mac, a command of an agent can ask for access to the camera. Your Mac asks you once."
         ]
       }
     ]

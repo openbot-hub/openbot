@@ -32,7 +32,7 @@
           "Model bir resmi reddettikten sonra ChatGPT ajanı çalışmaya devam eder.",
           "Sesli konuşmayı bitirdiğinizde OpenBot son sözlerinizi korur.",
           "“Kullanım bilgisini yenile” sağlayıcıdan yeni sayılar alır. Önceden aynı sayılar 4 dakikaya kadar gösterilebiliyordu.",
-          "Bir Mac’te bir ajanın komutu kameraya erişim isteyebilir. macOS sizden yalnızca bir kez onay ister."
+          "Bir Mac’te bir ajanın komutu kameraya erişim isteyebilir. Sistem sizden yalnızca bir kez onay ister."
         ]
       }
     ]
