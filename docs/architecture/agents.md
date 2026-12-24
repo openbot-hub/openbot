@@ -2366,7 +2366,8 @@ A message to an agent that runs a turn follows the busy-message mode: "steer" ta
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
-end the turn (#20454). A manual Steer on the queued message still takes it into that turn.
+end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop,
+the web client and the phone show "Not steered" on the message and give the reason (#38284).
 Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
 exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
 reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its

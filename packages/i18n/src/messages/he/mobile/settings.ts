@@ -691,7 +691,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} עבור {agent}",
   "mobile.settings.agents.steer": "הכוונת סוכנים בזמן שהם עובדים",
   "mobile.settings.agents.steerFooter":
-    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור.",
+    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "mobile.settings.agents.planCardFooter": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "mobile.settings.agents.commitSection": "קומיטים ב-Git",
   "mobile.settings.agents.commitCoAuthor": "קרדיט ל-OpenBot בקומיטים",

@@ -732,6 +732,11 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.deleteMessage": "The agent never receives it.",
   "mobile.chat.queue.keep": "Keep",
   "mobile.chat.queue.editedElsewhere": "Another device is editing this message.",
+  "mobile.chat.queue.notSteered": "Not steered",
+  "mobile.chat.queue.steerFallback.steerFailed": "Steering did not succeed, so the message waits in the queue.",
+  "mobile.chat.queue.steerFallback.routineRun": "A routine is running now, so the message waits in the queue.",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "Another agent's request is running now, so the message waits in the queue.",
   "mobile.chat.queue.steerNeedsTurn": "Steer needs a running turn.",
   "mobile.chat.queue.sendNowNeedsTurn": "Send now needs a running turn.",
   "mobile.chat.queue.stillHoldingTitle": "Still holding the message",

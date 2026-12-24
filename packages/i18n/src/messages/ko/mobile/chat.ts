@@ -698,6 +698,11 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "에이전트는 이 메시지를 받지 못해요.",
   "mobile.chat.queue.keep": "유지",
   "mobile.chat.queue.editedElsewhere": "다른 기기에서 이 메시지를 편집 중이에요.",
+  "mobile.chat.queue.notSteered": "방향 지시 안 됨",
+  "mobile.chat.queue.steerFallback.steerFailed": "방향 지시에 실패해서 메시지가 대기열에서 기다려요.",
+  "mobile.chat.queue.steerFallback.routineRun": "지금 루틴이 실행 중이라서 메시지가 대기열에서 기다려요.",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "지금 다른 에이전트의 요청이 실행 중이라서 메시지가 대기열에서 기다려요.",
   "mobile.chat.queue.steerNeedsTurn": "방향 지시는 실행 중인 턴이 있어야 해요.",
   "mobile.chat.queue.sendNowNeedsTurn": "지금 보내기는 실행 중인 턴이 있어야 해요.",
   "mobile.chat.queue.stillHoldingTitle": "메시지를 아직 보류 중이에요",

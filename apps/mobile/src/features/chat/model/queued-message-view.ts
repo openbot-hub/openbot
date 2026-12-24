@@ -6,6 +6,20 @@ export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate
   return delivery.text.trim() || delivery.attachments.map((file) => file.name).join(", ");
 }
 
+export function isNotSteered(delivery: QueueDelivery): boolean {
+  return delivery.status === "queued" && delivery.steerFallback === "steer-failed";
+}
+
+export function notSteeredReason(deliveries: readonly QueueDelivery[]) {
+  const active = deliveries.filter(({ status }) => status === "starting" || status === "running");
+  if (active.some(({ sender }) => sender.kind === "routine")) return "mobile.chat.queue.steerFallback.routineRun";
+  const servesAgent = active.some(
+    ({ sender, recipientAgentId, expectsReply }) =>
+      sender.kind === "agent" && sender.agentId !== recipientAgentId && expectsReply !== false,
+  );
+  return servesAgent ? "mobile.chat.queue.steerFallback.agentRequest" : "mobile.chat.queue.steerFallback.steerFailed";
+}
+
 interface QueueActionState {
   busy: boolean;
   online: boolean;

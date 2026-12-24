@@ -710,6 +710,11 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "Ajan bu mesajı hiç almaz.",
   "mobile.chat.queue.keep": "Vazgeç",
   "mobile.chat.queue.editedElsewhere": "Bu mesajı başka bir cihaz düzenliyor.",
+  "mobile.chat.queue.notSteered": "Yönlendirilmedi",
+  "mobile.chat.queue.steerFallback.steerFailed": "Yönlendirme başarısız oldu, bu yüzden mesaj kuyrukta bekler.",
+  "mobile.chat.queue.steerFallback.routineRun": "Şu anda bir rutin çalışıyor, bu yüzden mesaj kuyrukta bekler.",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "Şu anda başka bir ajanın isteği çalışıyor, bu yüzden mesaj kuyrukta bekler.",
   "mobile.chat.queue.steerNeedsTurn": "Yönlendirme için çalışan bir tur gerekir.",
   "mobile.chat.queue.sendNowNeedsTurn": "Şimdi göndermek için çalışan bir tur gereklidir.",
   "mobile.chat.queue.stillHoldingTitle": "Mesaj hâlâ ayrılmış durumda",

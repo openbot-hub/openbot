@@ -822,6 +822,12 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "Агент так его и не получит.",
   "mobile.chat.queue.keep": "Не удалять",
   "mobile.chat.queue.editedElsewhere": "Это сообщение правят на другом устройстве.",
+  "mobile.chat.queue.notSteered": "Не направлялось",
+  "mobile.chat.queue.steerFallback.steerFailed": "Не удалось направить сообщение, поэтому оно ждёт в очереди.",
+  "mobile.chat.queue.steerFallback.routineRun":
+    "Сейчас выполняется регулярная задача, поэтому сообщение ждёт в очереди.",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "Сейчас выполняется запрос другого агента, поэтому сообщение ждёт в очереди.",
   "mobile.chat.queue.steerNeedsTurn": "Чтобы направить агента, нужен идущий ход.",
   "mobile.chat.queue.sendNowNeedsTurn": "Отправить сейчас можно только во время выполнения хода.",
   "mobile.chat.queue.stillHoldingTitle": "Сообщение пока у нас",

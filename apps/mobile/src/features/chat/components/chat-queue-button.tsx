@@ -18,7 +18,7 @@ import { lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronUp, Clock, CornerDownRight, GitBranch, Pencil, Trash2 } from "@/shared/ui/icons";
 import type { QueuedUpload } from "../context/queued-messages-context";
 import { awaitingRepliesEnded } from "../model/awaiting-replies";
-import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
+import { isNotSteered, queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
 import { ChatGlassButton } from "./chat-glass-icon-button";
 import type { ChatQueueController } from "./use-chat-queue";
 
@@ -136,8 +136,10 @@ function ChatQueueCard({
         : queue.usageLimit
           ? usageLimitLabel(queue.usageLimit, text)
           : null;
-  const more = rest > 0 || waitingLabel !== null || holdLabel !== null;
-  const moreLabel = holdLabel ?? (rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
+  const notSteeredLabel = next && isNotSteered(next) && !locks?.heldForEdit ? t("mobile.chat.queue.notSteered") : null;
+  const moreLabel =
+    holdLabel ?? joinLabels(notSteeredLabel, rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
+  const more = moreLabel !== null;
   const [shownMoreLabel, setShownMoreLabel] = useState(moreLabel);
   if (moreLabel && moreLabel !== shownMoreLabel) setShownMoreLabel(moreLabel);
   const finish = (action: Promise<boolean>) => {
@@ -261,13 +263,20 @@ function ChatQueueCard({
             accessibilityRole="button"
             accessibilityLabel={
               holdLabel ??
-              (rest > 0 ? t("mobile.chat.queue.buttonLabel", { count: rest + 1 }) : (shownMoreLabel ?? undefined))
+              (rest > 0
+                ? (joinLabels(notSteeredLabel, t("mobile.chat.queue.buttonLabel", { count: rest + 1 })) ?? undefined)
+                : (shownMoreLabel ?? undefined))
             }
             className="flex-1 flex-row items-center justify-center gap-1.5 border-separator border-t"
             style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
             onPress={() => openSheet(queue.chatId)}
           >
-            <Typography.Paragraph type="body-xs" weight="semibold" className="text-muted">
+            <Typography.Paragraph
+              type="body-xs"
+              weight="semibold"
+              numberOfLines={holdLabel ? undefined : 1}
+              className="shrink text-muted"
+            >
               {shownMoreLabel}
             </Typography.Paragraph>
             <ChevronUp color={muted} size={14} />
@@ -276,6 +285,10 @@ function ChatQueueCard({
       </Animated.View>
     </View>
   );
+}
+
+function joinLabels(first: string | null, second: string | null): string | null {
+  return first && second ? `${first} · ${second}` : (first ?? second);
 }
 
 function usageLimitLabel(limit: { resetsAt: number | null }, { t, format }: MobileText): string {

@@ -707,6 +707,11 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "エージェントはこのメッセージを受け取りません。",
   "mobile.chat.queue.keep": "残す",
   "mobile.chat.queue.editedElsewhere": "別のデバイスがこのメッセージを編集しています。",
+  "mobile.chat.queue.notSteered": "未修正",
+  "mobile.chat.queue.steerFallback.steerFailed": "方向の修正に失敗したため、メッセージはキューで待ちます。",
+  "mobile.chat.queue.steerFallback.routineRun": "ルーティンを実行中のため、メッセージはキューで待ちます。",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "別のエージェントの依頼を実行中のため、メッセージはキューで待ちます。",
   "mobile.chat.queue.steerNeedsTurn": "方向を指示するには、実行中のターンが必要です。",
   "mobile.chat.queue.sendNowNeedsTurn": "今すぐ送信するには、実行中のターンが必要です。",
   "mobile.chat.queue.stillHoldingTitle": "メッセージはまだ保留中です",

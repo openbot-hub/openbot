@@ -720,7 +720,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} für {agent}",
   "mobile.settings.agents.steer": "Agenten während der Arbeit steuern",
   "mobile.settings.agents.steerFooter":
-    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange.",
+    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",
   "mobile.settings.agents.planCardFooter": "Vor einer langen Aufgabe zeigt der Agent seinen Plan.",
   "mobile.settings.agents.commitSection": "Git-Commits",
   "mobile.settings.agents.commitCoAuthor": "OpenBot in Commits nennen",

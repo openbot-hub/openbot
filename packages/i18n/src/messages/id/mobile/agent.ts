@@ -444,7 +444,7 @@ export const messages = {
     "Jika batas penggunaan menghentikan {name} setelah mulai bekerja, {name} melanjutkan pekerjaan yang sama dengan model pertama yang tersedia sesuai urutan. Agen kembali ke {model} saat batas direset atau 10 menit setelah kesalahan penyedia.",
   "mobile.agent.busyMessage.label": "Saat bekerja",
   "mobile.agent.busyMessage.footer":
-    "Tentukan apa yang terjadi jika pesan Anda atau agen lain tiba saat agen bekerja. Antrean menyimpan pesan hingga giliran berakhir. Arahkan memberikan pesan kepada agen saat giliran masih berlangsung.",
+    "Tentukan apa yang terjadi jika pesan Anda atau agen lain tiba saat agen bekerja. Antrean menyimpan pesan hingga giliran berakhir. Arahkan memberikan pesan kepada agen saat giliran masih berlangsung. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "mobile.agent.busyMessage.queue": "Antrean",
   "mobile.agent.busyMessage.steer": "Arahkan",
   "mobile.agent.busyMessage.hostDefaultQueue": "Bawaan host (Antrean)",

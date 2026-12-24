@@ -677,6 +677,11 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "De agent ontvangt het nooit.",
   "mobile.chat.queue.keep": "Behouden",
   "mobile.chat.queue.editedElsewhere": "Een ander apparaat bewerkt dit bericht.",
+  "mobile.chat.queue.notSteered": "Niet bijgestuurd",
+  "mobile.chat.queue.steerFallback.steerFailed": "Bijsturen is niet gelukt, dus het bericht wacht in de wachtrij.",
+  "mobile.chat.queue.steerFallback.routineRun": "Er draait nu een routine, dus het bericht wacht in de wachtrij.",
+  "mobile.chat.queue.steerFallback.agentRequest":
+    "Er draait nu een verzoek van een andere agent, dus het bericht wacht in de wachtrij.",
   "mobile.chat.queue.steerNeedsTurn": "Bijsturen kan alleen tijdens een lopende beurt.",
   "mobile.chat.queue.sendNowNeedsTurn": "Nu verzenden kan alleen tijdens een lopende beurt.",
   "mobile.chat.queue.stillHoldingTitle": "Bericht wordt nog vastgehouden",

@@ -14,7 +14,7 @@ import { X } from "@/shared/ui/icons";
 import { AwaitingRepliesSection } from "../components/awaiting-replies-section";
 import { type QueuedUpload, useQueuedChat } from "../context/queued-messages-context";
 import { queueRowsWithHeldEdit } from "../model/queue-edit-draft";
-import { queuedMessagePreview } from "../model/queued-message-view";
+import { isNotSteered, queuedMessagePreview } from "../model/queued-message-view";
 
 function QueuePosition({ label }: { label: string }) {
   return (
@@ -110,7 +110,9 @@ export function QueuedMessagesScreen() {
               supportingText={
                 item.editing || held?.id === item.id
                   ? t("mobile.chat.queue.editing")
-                  : formatUpdatedAt(item.createdAt, format)
+                  : isNotSteered(item)
+                    ? `${t("mobile.chat.queue.notSteered")} · ${formatUpdatedAt(item.createdAt, format)}`
+                    : formatUpdatedAt(item.createdAt, format)
               }
               onPress={() => open(item)}
             >

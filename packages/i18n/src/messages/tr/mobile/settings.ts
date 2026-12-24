@@ -703,7 +703,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting}: {agent}",
   "mobile.settings.agents.steer": "Ajanları çalışırken yönlendir",
   "mobile.settings.agents.steerFooter":
-    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler.",
+    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler. Ajan başka bir ajanın isteği üzerinde çalışırken mesajınız kuyrukta bekler.",
   "mobile.settings.agents.planCardFooter": "Uzun bir görevden önce ajan planını gösterir.",
   "mobile.settings.agents.commitSection": "Git commit'leri",
   "mobile.settings.agents.commitCoAuthor": "Commit'lerde OpenBot'u belirt",

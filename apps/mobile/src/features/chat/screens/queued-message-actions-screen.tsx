@@ -21,7 +21,7 @@ import { ArrowUpToLine, CornerDownRight, ExternalLink, GitBranch, Pencil, Trash2
 import { AttachmentThumbnail, useAttachmentFile } from "../components/attachment-preview";
 import { useQueuedChat } from "../context/queued-messages-context";
 import { showsAsImage } from "../model/attachment-groups";
-import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
+import { isNotSteered, notSteeredReason, queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
 
 const TASK_ROUTE = "task/[taskId]";
 
@@ -160,6 +160,9 @@ export function QueuedMessageActionsScreen() {
         </SettingsSection>
       )}
 
+      {isNotSteered(delivery) && !heldForEdit ? (
+        <SettingsNote>{t(notSteeredReason(queue.deliveries))}</SettingsNote>
+      ) : null}
       {editedElsewhere ? <SettingsNote>{t("mobile.chat.queue.editedElsewhere")}</SettingsNote> : null}
       {queue.activeTurnId ? null : (
         <SettingsNote>
