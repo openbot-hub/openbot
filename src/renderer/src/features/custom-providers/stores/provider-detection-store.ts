@@ -25,7 +25,7 @@ import type {
 } from "@openbot/ui/features/custom-providers/detected-providers";
 import type { ProviderDetectionSettingsValue } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
 import { currentText } from "@openbot/ui/text";
-import { createStore, snapshot } from "solid-js";
+import { createEffect, createStore, snapshot, untrack } from "solid-js";
 import type { createCustomAgentsStore } from "../../custom-agents/stores/custom-agents-store";
 import type { createCustomProvidersStore } from "./custom-providers-store";
 
@@ -257,12 +257,20 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     }, SETTINGS_SAVE_DELAY_MS);
   }
 
-  function setHidden(hiddenIds: string[]): void {
+  function setHidden(hiddenIds: string[], rescan: boolean): void {
     setState((draft) => {
       draft.settings = { ...settings(), hiddenIds };
     });
-    writeSettings(() => ({ ...(lastSaved ?? settings()), hiddenIds: settings().hiddenIds }), false, false);
+    writeSettings(() => ({ ...(lastSaved ?? settings()), hiddenIds: settings().hiddenIds }), false, rescan);
   }
+
+  createEffect(
+    () => options.endpoints.customProviders().map((provider) => provider.baseUrl),
+    (addresses, previous = []) => {
+      const addressGone = previous.some((address) => !addresses.includes(address));
+      if (addressGone && untrack(() => state.scanned)) void scan();
+    },
+  );
 
   function rows(): DetectedProvider[] {
     const endpoints = options.endpoints.customProviders();
@@ -301,8 +309,8 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   const firstRunApi: DetectedProviderApi = {
     save,
-    hide: (provider) => setHidden([...new Set([...settings().hiddenIds, provider.key])]),
-    showHidden: () => setHidden([]),
+    hide: (provider) => setHidden([...new Set([...settings().hiddenIds, provider.key])], false),
+    showHidden: () => setHidden([], true),
     discoverModels: async (endpoint) => {
       const group = options.api();
       if (!group) throw new Error(currentText().t("customProvider.discovery.empty"));
