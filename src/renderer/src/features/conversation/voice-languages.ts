@@ -1,10 +1,14 @@
 import { AUTOMATIC_VOICE_LANGUAGE, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { currentText } from "@openbot/ui/text";
-import { localeLanguages, shownVoiceLanguage } from "../settings/voice-model-catalog";
+import { shownVoiceLanguage } from "../settings/voice-model-catalog";
+
+const LOCALE_LANGUAGE_COUNT = 3;
 
 export function spokenLocaleLanguages(): string[] {
-  return localeLanguages([currentText().format.locale, ...navigator.languages]);
+  const locales = [currentText().format.locale, ...navigator.languages];
+  const languages = locales.map((locale) => locale.toLowerCase().split(/[-_]/u)[0] ?? "");
+  return liveVoiceLanguages(null, languages).slice(0, LOCALE_LANGUAGE_COUNT);
 }
 
 export async function savedVoiceLanguages(

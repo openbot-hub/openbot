@@ -605,10 +605,13 @@ hint, the voice service guesses the language of short or noisy speech, and Thai 
 as Portuguese (#16958). The desktop and the phone send the dictation language, if the user chose one
 and the speech model uses it, and then the preferred languages of Settings → Voice. If the user saved
 no preferred languages, they send the app and system languages. The web client sends the app and
-browser languages. The host drops each code that it does not know (`spoken-languages.ts`). For Codex, it adds one
-sentence with the language names to the voice instructions, because Codex has no language field and
-OpenAI ends a call that has one. For Gemini, it sets `inputAudioTranscription.languageCodes`, and
-starts the call without them if Google refuses them. The user can still speak a different language.
+browser languages. For Codex, the host adds one sentence with the language names to the voice
+instructions (`spoken-languages.ts`), because Codex has no language field and OpenAI ends a call that
+has one. For Gemini, it sets `inputAudioTranscription.languageCodes` to the codes that Google lists,
+such as `th-TH`. If Google does not list one of the languages, the host sends no codes, because the
+rest of the list would point to the wrong language. If Google refuses the codes for the token, the
+host asks again without them. If Google closes the first connection as refused, the client starts the
+call again with an empty list. The user can still speak a different language.
 
 `live-voice-threads-v1` (protocol 10) adds an optional `taskId` to `POST /v1/live-voice/start` and
 `POST /v1/gemini-live-voice/start`. The call then belongs to that thread: the host checks that the

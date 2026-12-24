@@ -2213,7 +2213,8 @@ Network traffic can also occur when:
   handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
   in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
-  desktop or phone. The member's device sends a WebRTC offer to this computer through the Team API,
+  desktop or phone, or in the web client. The member's device sends a WebRTC offer and the language codes of
+  the member (in the web client, the languages of the app and the browser) to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
   account of the host owner. The microphone audio and the spoken reply then go directly between the
   member's device and OpenAI, not through this computer. Direct answers stay out of the chat.
@@ -2236,8 +2237,9 @@ Network traffic can also occur when:
   and the text under its own policy and the terms of the user's Gemini API key. The setting is saved in
   `speech-preference.json`. It is off by default;
 - an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
-  that server starts Gemini live voice from the desktop app or the web client. The server gets the
-  token from Google as above, with its own key, and gives only the token to the member's device. The
+  that server starts Gemini live voice from the desktop app or the web client. The member's
+  device sends the language codes of the member to the server as above. The server gets the token from
+  Google as above, with its own key, and gives only the token to the member's device. The
   microphone audio and the spoken reply then go directly between the member's device and Google, not
   through the server. Each request goes into the chat as the member's message, and the agent's answer
   goes back to the member's device, which gives it to Google to be spoken. The session stops when the

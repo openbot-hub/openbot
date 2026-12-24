@@ -25514,8 +25514,9 @@ try {
     };
     const startWith = (languages: Json) =>
       call("POST", route.start, { token: bobToken, ...v10, json: { ...start, languages } });
-    const thai = await startWith(["th", "jw", "qqq", "en"]);
+    const thai = await startWith(["th", "jw", "zh", "en"]);
     const thaiRequest = geminiTokenRequests.at(-1);
+    const welsh = await startWith(["cy", "en"]);
     const requestsBeforeWrong = geminiTokenRequests.length;
     const wrong = await startWith(["Thai"]);
     const requestsAfterWrong = geminiTokenRequests.length;
@@ -25524,13 +25525,14 @@ try {
     const requestsAfterRefused = geminiTokenRequests.length;
     geminiKey = "gemini-test-key";
     check(
-      "Gemini gets the known languages of the member as hints, a wrong list gets 400, and a call starts without hints when Google refuses them (#16958)",
+      "Gemini gets the languages of the member as the codes that Google lists, no codes when one is not listed, a wrong list gets 400, and a call starts without hints when Google refuses them (#16958)",
       isDeepStrictEqual(languagesOf(started), {}) &&
-        isDeepStrictEqual(languagesOf(thai), { languageCodes: ["th", "jv", "en"] }) &&
+        isDeepStrictEqual(languagesOf(thai), { languageCodes: ["th-TH", "jv-ID", "cmn-Hans-CN", "en-US"] }) &&
         isDeepStrictEqual(
           field(thaiRequest?.body, "bidiGenerateContentSetup", "inputAudioTranscription"),
           languagesOf(thai),
         ) &&
+        isDeepStrictEqual(languagesOf(welsh), {}) &&
         wrong.status === 400 &&
         requestsAfterWrong === requestsBeforeWrong &&
         refused.status === 200 &&

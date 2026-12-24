@@ -1,14 +1,99 @@
-import { WHISPER_LANGUAGES } from "@openbot/contracts/ipc";
-import { isOneOf } from "@openbot/contracts/runtime-values";
+const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 
-const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language" });
-const STANDARD_CODES: Readonly<Record<string, string>> = { jw: "jv", no: "nb" };
+const GEMINI_LANGUAGES: ReadonlyMap<string, string> = new Map(
+  [
+    "af-ZA",
+    "am-ET",
+    "ar-EG",
+    "hy-AM",
+    "as-IN",
+    "az-AZ",
+    "be-BY",
+    "bn-BD",
+    "bs-BA",
+    "bg-BG",
+    "my-MM",
+    "yue-Hant-HK",
+    "ca-ES",
+    "ceb",
+    "km-KH",
+    "hr-HR",
+    "cs-CZ",
+    "da-DK",
+    "nl-NL",
+    "en-US",
+    "et-EE",
+    "fa-IR",
+    "fil-PH",
+    "fi-FI",
+    "fr-FR",
+    "gl-ES",
+    "ka-GE",
+    "de-DE",
+    "el-GR",
+    "gu-IN",
+    "ha-NG",
+    "he-IL",
+    "hi-IN",
+    "hu-HU",
+    "is-IS",
+    "id-ID",
+    "it-IT",
+    "ja-JP",
+    "jv-ID",
+    "kea-CV",
+    "kn-IN",
+    "kk-KZ",
+    "ko-KR",
+    "ky-KG",
+    "lv-LV",
+    "ln-CD",
+    "lt-LT",
+    "mk-MK",
+    "ms-MY",
+    "ml-IN",
+    "mt-MT",
+    "cmn-Hans-CN",
+    "mr-IN",
+    "mn-MN",
+    "ne-NP",
+    "nb-NO",
+    "or-IN",
+    "pl-PL",
+    "pt-BR",
+    "pa-IN",
+    "ro-RO",
+    "ru-RU",
+    "sr-RS",
+    "sd-Arab-IN",
+    "sk-SK",
+    "sl-SI",
+    "es-419",
+    "sw-KE",
+    "sv-SE",
+    "tg-TJ",
+    "te-IN",
+    "th-TH",
+    "tr-TR",
+    "uk-UA",
+    "uz-UZ",
+    "vi-VN",
+  ].map((tag) => [tag.split("-")[0] ?? tag, tag]),
+);
+const GEMINI_NAMES: Readonly<Record<string, string>> = {
+  iw: "he",
+  jw: "jv",
+  nn: "nb",
+  no: "nb",
+  tl: "fil",
+  zh: "cmn",
+};
 
-const knownLanguages = (languages: readonly string[] | undefined) =>
-  (languages ?? []).filter((language) => isOneOf(WHISPER_LANGUAGES, language));
+const languageNames = (languages: readonly string[] | undefined) =>
+  (languages ?? []).flatMap((language) => LANGUAGE_NAMES.of(language) ?? []);
 
 export function spokenLanguagesInstruction(languages: readonly string[] | undefined): string {
-  const names = knownLanguages(languages).map((language) => LANGUAGE_NAMES.of(language) ?? language);
+  const names = [...new Set(languageNames(languages))];
   if (names.length === 0) return "";
   return (
     ` The user's languages, most used first: ${names.join(", ")}. ` +
@@ -17,6 +102,7 @@ export function spokenLanguagesInstruction(languages: readonly string[] | undefi
   );
 }
 
-export function spokenLanguageTags(languages: readonly string[] | undefined): string[] {
-  return knownLanguages(languages).map((language) => STANDARD_CODES[language] ?? language);
+export function geminiLanguageCodes(languages: readonly string[] | undefined): string[] {
+  const codes = (languages ?? []).map((language) => GEMINI_LANGUAGES.get(GEMINI_NAMES[language] ?? language));
+  return codes.includes(undefined) ? [] : [...new Set(codes.flatMap((code) => code ?? []))];
 }

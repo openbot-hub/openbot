@@ -475,7 +475,7 @@ export function byLanguageFit<Model extends CatalogModel>(
 const LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
 const DEFAULT_LANGUAGE_COUNT = 3;
 
-export function localeLanguages(locales: readonly string[]): WhisperLanguage[] {
+export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
   const languages: WhisperLanguage[] = [];
   for (const locale of locales) {
     const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
@@ -483,11 +483,6 @@ export function localeLanguages(locales: readonly string[]): WhisperLanguage[] {
     if (language && !languages.includes(language)) languages.push(language);
     if (languages.length === DEFAULT_LANGUAGE_COUNT) break;
   }
-  return languages;
-}
-
-export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
-  const languages = localeLanguages(locales);
   return languages.length > 0 ? languages : ["en"];
 }
 

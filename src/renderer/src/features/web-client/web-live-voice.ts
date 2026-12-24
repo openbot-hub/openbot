@@ -130,7 +130,7 @@ export function webGeminiLivePort(
   return {
     startGeminiLive: (input) =>
       runTeamEffect(
-        startGeminiLiveVoice(request(), { ...input, ...webLanguages(hostTakesLanguages) }).pipe(
+        startGeminiLiveVoice(request(), { ...webLanguages(hostTakesLanguages), ...input }).pipe(
           Effect.mapError((error) => error.cause),
         ),
       ),

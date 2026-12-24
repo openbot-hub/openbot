@@ -18,7 +18,7 @@ import { readLimitedBody } from "../limited-body";
 import type { LiveVoiceOwner, LiveVoiceRelayed, LiveVoiceReply } from "./live-voice";
 import { openBotVoicePersonality } from "./openbot-personality";
 import { onlyAnnouncesNextStep } from "./plan-continuation";
-import { spokenLanguageTags } from "./spoken-languages";
+import { geminiLanguageCodes } from "./spoken-languages";
 
 const GEMINI_LIVE_MODEL = "gemini-4-live";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
@@ -229,7 +229,7 @@ export class GeminiLiveVoice {
     };
     const { setup, token } = yield* lockedToken({
       turnEndDetection: !this.#turnEndRefused,
-      languages: spokenLanguageTags(input.languages),
+      languages: geminiLanguageCodes(input.languages),
     });
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
     const session: GeminiSession = {
