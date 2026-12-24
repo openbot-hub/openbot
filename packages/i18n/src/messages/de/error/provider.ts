@@ -189,6 +189,8 @@ export const messages = {
   "error.provider.claudeManagedNotStarted":
     "Claude wurde heruntergeladen, konnte aber nicht gestartet werden. Lade es in OpenBot erneut herunter.",
   "error.provider.claudeMissing": "Claude wurde nicht heruntergeladen. Lade es in OpenBot herunter, um fortzufahren.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "Dieses Claude Code kann die Dateien nicht öffnen, die OpenBot ihm gibt. Das kann passieren, wenn es in WSL läuft. Wenn unter Anbieter bei Claude „OpenBot-Version nutzen“ steht, wähle es. Sonst entferne dieses Claude Code auf dem Computer mit OpenBot aus dem PATH und starte OpenBot neu.",
   "error.provider.grokOutdated": "Grok CLI {version} ist zu alt. OpenBot benötigt 1.0.5 oder neuer.",
   "error.provider.grokNotStarted": "Grok CLI wurde gefunden, konnte aber nicht gestartet werden.",
   "error.provider.grokNotStartedHint":
@@ -517,6 +519,8 @@ export const messages = {
   "error.provider.hermesMissing": "Hermes Agent ist nicht installiert. Installiere ihn und versuche es erneut.",
   "error.provider.hermesNotStarted":
     "Hermes Agent konnte nicht starten. Führe `hermes --version` in einem Terminal aus.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} kann sich unter Windows nicht mit OpenBot verbinden. Führe `hermes update` in einem Terminal aus, um auf 0.23.6 oder neuer zu aktualisieren, und starte dann OpenBot neu.",
   "error.provider.hermesVersionUnreadable": "Die Version von Hermes Agent kann nicht gelesen werden.",
   "error.provider.hermesSignIn":
     "Melde dich mit Nous Portal an oder führe `hermes setup` in einem Terminal aus, um Hermes zu verwenden.",

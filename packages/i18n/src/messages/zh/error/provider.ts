@@ -161,6 +161,8 @@ export const messages = {
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但无法启动。请在新的终端中运行 `claude --version`。",
   "error.provider.claudeManagedNotStarted": "Claude 下载好了，但启动不了。请在 OpenBot 里重新下载。",
   "error.provider.claudeMissing": "尚未下载 Claude。请在 OpenBot 中下载后继续。",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "此 Claude Code 无法打开 OpenBot 提供给它的文件。在 WSL 中运行时可能出现这种情况。如果“服务商”中的 Claude 显示“使用 OpenBot 的版本”，请选择它。如果没有显示，请在运行 OpenBot 的电脑上将此 Claude Code 从 PATH 中移除，然后重新启动 OpenBot。",
   "error.provider.grokOutdated": "Grok CLI {version} 太旧。OpenBot 需要 1.0.5 或更新的版本。",
   "error.provider.grokNotStarted": "已找到 Grok CLI，但无法启动。",
   "error.provider.grokNotStartedHint": "找到了 Grok CLI，但无法启动。请在新的终端中运行 `grok --version`。",
@@ -441,6 +443,8 @@ export const messages = {
   "error.provider.mistralSignIn": "请使用 Mistral 登录，或设置 MISTRAL_API_KEY 以使用 Mistral。",
   "error.provider.hermesMissing": "未安装 Hermes Agent。请安装后重试。",
   "error.provider.hermesNotStarted": "无法启动 Hermes Agent。请在终端中运行 `hermes --version`。",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} 无法在 Windows 上连接到 OpenBot。请在终端中运行 `hermes update`，更新到 0.23.6 或更高版本，然后重新启动 OpenBot。",
   "error.provider.hermesVersionUnreadable": "无法读取 Hermes Agent 的版本。",
   "error.provider.hermesSignIn": "要使用 Hermes，请使用 Nous Portal 登录，或在终端中运行 `hermes setup`。",
   "error.provider.hermesImageRejected": "模型无法使用此聊天中的一张图片。请发送更小的图片，或使用其他文件。",

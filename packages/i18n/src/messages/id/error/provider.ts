@@ -186,6 +186,8 @@ export const messages = {
     "CLI Claude ditemukan tetapi gagal dimulai. Jalankan `claude --version` di terminal baru.",
   "error.provider.claudeManagedNotStarted": "Claude sudah diunduh tetapi gagal dimulai. Unduh lagi di OpenBot.",
   "error.provider.claudeMissing": "Claude belum diunduh. Unduh di OpenBot untuk melanjutkan.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    'Claude Code ini tidak dapat membuka file yang diberikan OpenBot. Ini dapat terjadi saat berjalan di WSL. Jika Penyedia menampilkan "Gunakan versi dari OpenBot" untuk Claude, pilih itu. Jika tidak, hapus Claude Code ini dari PATH di komputer yang menjalankan OpenBot, lalu mulai ulang OpenBot.',
   "error.provider.grokOutdated":
     "Versi CLI Grok {version} terlalu lama. OpenBot memerlukan versi 1.0.5 atau yang lebih baru.",
   "error.provider.grokNotStarted": "CLI Grok ditemukan tetapi gagal dimulai.",
@@ -503,6 +505,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Masuk dengan Mistral atau atur MISTRAL_API_KEY untuk menggunakan Mistral.",
   "error.provider.hermesMissing": "Hermes Agent belum terinstal. Instal, lalu coba lagi.",
   "error.provider.hermesNotStarted": "Hermes Agent gagal dimulai. Jalankan `hermes --version` di terminal.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} tidak dapat terhubung ke OpenBot di Windows. Jalankan `hermes update` di terminal untuk memperbaruinya ke versi 0.23.6 atau yang lebih baru, lalu mulai ulang OpenBot.",
   "error.provider.hermesVersionUnreadable": "Gagal membaca versi Hermes Agent.",
   "error.provider.hermesSignIn":
     "Masuk dengan Nous Portal atau jalankan `hermes setup` di terminal untuk menggunakan Hermes.",

@@ -976,7 +976,11 @@ execution thread, so a run can call `await_event` and `start_task`. A side threa
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
 that names the wait to that side thread. It gives each other conversation with woken waits a
-separate continuation message (`#wakeInRequestChat`). That message continues the wait and does not run the routine task
+separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
+the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
+status and answer of the run (`endedRunOfWake`). A run that is queued while an
+earlier wake of a wait is in progress saves that wait (`saveRunWaits`), and `#wakeLeftWaits` looks again at the
+ended runs when a wake ends and leaves its wait open. A wait from a routine thread waits for the next run. That message continues the wait and does not run the routine task
 again. When the wait closed before that message started, the message tells the agent to do nothing more, so a
 turn with no step and no text ends quietly, with no error and no notification (#36107).
 A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.

@@ -11,6 +11,7 @@ import type {
   CustomAgentSummary,
   CustomProviderHarness,
   CustomProviderSummary,
+  FixedModelSettings,
   ForeignProviderId,
   ProviderAccountStatus,
   ProviderRuntimeStatus,
@@ -22,8 +23,8 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
+  fixedModelSettings,
   isCustomProviderHarness,
-  isReasoningEffort,
   PICKER_PROVIDERS,
   providerDisplayName,
 } from "@openbot/contracts/ipc";
@@ -1559,27 +1560,6 @@ function providerStatusLabel(state: AgentProviderStatus["state"], t: AppTranslat
 
 function displayModelName(name: string | undefined, fallback: string): string {
   return name?.replace(/^[\s:–—-]+/, "") || fallback;
-}
-
-interface FixedModelSettings {
-  context: string | null;
-  effort: AgentReasoningEffort | null;
-  fast: boolean;
-}
-
-export function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
-  if (model?.provider !== "cursor") return null;
-  const params = /\[([^\]]*)\]$/u.exec(model.id)?.[1];
-  if (!params) return null;
-  const settings: FixedModelSettings = { context: null, effort: null, fast: false };
-  for (const pair of params.split(",")) {
-    const [key, value = ""] = pair.split("=");
-    if (key === "context" && /^\d+(?:\.\d+)?[km]$/iu.test(value)) settings.context = value;
-    else if ((key === "reasoning" || key === "effort" || key === "reasoning_effort") && isReasoningEffort(value))
-      settings.effort = value;
-    else if (key === "fast") settings.fast = value === "true";
-  }
-  return settings;
 }
 
 function fixedModelSettingsText(settings: FixedModelSettings | null, t: AppTranslate): string {

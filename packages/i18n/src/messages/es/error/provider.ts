@@ -189,6 +189,8 @@ export const messages = {
   "error.provider.claudeManagedNotStarted":
     "Claude se descargó, pero no se pudo iniciar. Vuelve a descargarlo en OpenBot.",
   "error.provider.claudeMissing": "Claude no está descargado. Descárgalo en OpenBot para continuar.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "Este Claude Code no puede abrir los archivos que OpenBot le da. Puede ocurrir cuando se ejecuta en WSL. Si en Proveedores aparece «Usar la de OpenBot» para Claude, elígelo. Si no, quita este Claude Code del PATH en el ordenador que ejecuta OpenBot y reinicia OpenBot.",
   "error.provider.grokOutdated": "Grok CLI {version} es demasiado antiguo. OpenBot requiere 1.0.5 o posterior.",
   "error.provider.grokNotStarted": "Se encontró Grok CLI, pero no se pudo iniciar.",
   "error.provider.grokNotStartedHint":
@@ -506,6 +508,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Inicia sesión con Mistral o define MISTRAL_API_KEY para usar Mistral.",
   "error.provider.hermesMissing": "Hermes Agent no está instalado. Instálalo y vuelve a intentarlo.",
   "error.provider.hermesNotStarted": "Hermes Agent no se pudo iniciar. Ejecuta `hermes --version` en una terminal.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} no puede conectarse a OpenBot en Windows. Ejecuta `hermes update` en una terminal para actualizarlo a 0.23.6 o posterior y luego reinicia OpenBot.",
   "error.provider.hermesVersionUnreadable": "No se puede leer la versión de Hermes Agent.",
   "error.provider.hermesSignIn":
     "Inicia sesión con Nous Portal o ejecuta `hermes setup` en una terminal para usar Hermes.",

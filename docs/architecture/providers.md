@@ -1806,6 +1806,21 @@ No log text or link reaches the user. `authenticate` accepts a saved sign-in wit
 out first when Google refuses the account. The user can then choose a different one. An account that needs
 verification keeps its sign-in. Both texts stay after the start limit (`keepsStartReason`).
 
+All these texts except the network text mean that the account has no models
+(`geminiAccountWithoutModels`), not that the CLI is bad (#19964). When Gemini has an added account, the
+shared process then runs without the own sign-in, as after a Disconnect: the own account row is signed out
+with the text, and agents on the added account work. An agent on the own account reads the models again at
+each message, also while other agents use Gemini; their processes keep running. A sign-in of the own account
+that fails or that the user cancels keeps the added accounts running (`#endOwnSignIn`). A CLI update keeps
+the new version when the own account had no models before.
+
+Only the two texts that name a refusal are final (`geminiRefusedAccount`). `error.provider.geminiNoModels`
+can be a short failure at Google, such as a 503. So with that text a routine run tries again, a Restart keeps
+a process that works, and an update of an account that worked goes back to the earlier version. With a
+refusal, the update first starts the earlier version again and goes back to it, unless Google refuses the
+account there too.
+`scripts/antigravity-accounts-e2e.ts` checks these cases.
+
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other
@@ -2409,6 +2424,12 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 `PATH` and in `~/.local/bin`, and on Windows also in `bin` of `HERMES_HOME` and of
 `%LOCALAPPDATA%\hermes`, where the Hermes Windows installer puts it. It reads the version from
 `hermes acp --version`, or from `Hermes Agent vX.Y.Z` in `hermes --version` before Hermes 0.14.
+On Windows, it refuses Hermes 0.22.6 to 0.23.5 as `outdated`: these versions run `git` on the ACP
+input pipe while they answer `session/new`, and can then hang (NousResearch/hermes-agent#156777). The
+Microsoft Store and `.appinstaller` package (an alias in `WindowsApps`) has no `git` checkout, so it does
+not hang and OpenBot starts it. It also has no `hermes update`: the Hermes app updates it. When
+another installed Hermes is not affected, OpenBot starts that one. OpenBot cannot update Hermes, so the
+first setup shows Retry in place of Update.
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.

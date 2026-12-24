@@ -7332,6 +7332,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     const sessions = yield* lifecycleStep("compact channel context", () => {
       const { agents, candidates } = this.#channelCompactCandidates(channelId, contexts);
+      for (const { agentId, threadId, externalSessionId } of candidates)
+        this.#conversation.bindThread(externalSessionId, agentId, threadId);
       const reserved = candidates.filter(({ agentId, externalSessionId }) =>
         this.#compaction.reserve(agentId, externalSessionId, true),
       );

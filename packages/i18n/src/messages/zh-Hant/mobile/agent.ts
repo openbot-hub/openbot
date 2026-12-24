@@ -369,6 +369,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "最大",
   "mobile.agent.runtime.effort.ultra": "超高",
   "mobile.agent.runtime.effort.persistent": "持續",
+  "mobile.agent.runtime.effortFixed": "{effort}（由 {provider} 固定）",
   "mobile.agent.runtime.loadingModels": "模型載入中…",
   "mobile.agent.runtime.noModels": "此供應商沒有可用的模型。",
   "mobile.agent.runtime.searchModels": "搜尋模型",

@@ -1290,8 +1290,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return Object.keys(hooks).length > 0 ? { hooks } : {};
   }
 
-  #claudeProcessSpawner(stderr: ClaudeStderrTail): Pick<ClaudeSdkLaunch, "spawnClaudeCodeProcess"> {
-    if (this.#sdkLaunch.spawnClaudeCodeProcess) return {};
+  #claudeProcessSpawner(stderr: ClaudeStderrTail): ClaudeProcessSpawner {
+    if (this.#sdkLaunch.throughWrapper)
+      return { spawnClaudeCodeProcess: (options: SpawnOptions) => launchClaudeBatch(options, stderr) };
     if (PROVIDER_PROCESS_GROUP)
       return { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) };
     const launchProcess = this.#launchProcess;
@@ -1301,12 +1302,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
   }
 
-  #probeProcessSpawner(): Pick<ClaudeSdkLaunch, "spawnClaudeCodeProcess"> {
+  #probeProcessSpawner(stderr: ClaudeStderrTail): ClaudeProcessSpawner {
+    if (this.#sdkLaunch.throughWrapper)
+      return { spawnClaudeCodeProcess: (options: SpawnOptions) => launchClaudeBatch(options, stderr) };
     const launchProcess = this.#launchProcess;
-    if (this.#sdkLaunch.spawnClaudeCodeProcess || !launchProcess) return {};
+    if (!launchProcess) return {};
     return {
-      spawnClaudeCodeProcess: (options: SpawnOptions) =>
-        spawnClaudeThroughLauncher(options, new ClaudeStderrTail(), launchProcess),
+      spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeThroughLauncher(options, stderr, launchProcess),
     };
   }
 
@@ -1869,7 +1871,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return yield* readClaudeHomeSetup(directory);
   });
 
-  readonly #probeOptionsEffect = Effect.fn("ClaudeAgentClient.probeOptions")(function* (this: ClaudeAgentClient) {
+  readonly #probeOptionsEffect = Effect.fn("ClaudeAgentClient.probeOptions")(function* (
+    this: ClaudeAgentClient,
+    stderr: ClaudeStderrTail,
+  ) {
     const userSetup = this.#userSetup();
     const signInSettings: Settings = userSetup
       ? {}
@@ -1896,8 +1901,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const options: Options = {
       cwd: process.cwd(),
-      ...this.#sdkLaunch,
-      ...this.#probeProcessSpawner(),
+      pathToClaudeCodeExecutable: this.#sdkLaunch.executable,
+      ...this.#probeProcessSpawner(stderr),
       settingSources: userSetup ? ["user", "project", "local"] : [],
       ...(settingsFile ? { settings: settingsFile } : {}),
       mcpServers: {},
@@ -1946,7 +1951,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     timeoutMs: number | undefined,
   ): Effect.fn.Return<unknown[], ProviderClientOperationError, Scope.Scope> {
-    const options = yield* this.#probeOptionsEffect();
+    const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
+    const options = yield* this.#probeOptionsEffect(stderr);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* providerSync(() =>
       this.#createQuery({
@@ -1955,7 +1961,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }),
     );
     return yield* Effect.gen({ self: this }, function* () {
-      const discovery = providerCall(() => claudeQuery.supportedModels());
+      const discovery = providerCall(() => stderr.explain(claudeQuery.supportedModels()));
       const discovered = yield* timeoutMs === undefined
         ? discovery
         : discovery.pipe(
@@ -2022,7 +2028,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     model: string | null,
     timeoutMs: number,
   ): Effect.fn.Return<AccountRateLimitsReadResult, ProviderClientOperationError, Scope.Scope> {
-    const options = yield* this.#probeOptionsEffect();
+    const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
+    const options = yield* this.#probeOptionsEffect(stderr);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* providerSync(() =>
       this.#createQuery({
@@ -2033,7 +2040,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return yield* Effect.gen({ self: this }, function* () {
       const readUsage = claudeQuery.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
       if (!readUsage) return { rateLimits: null, rateLimitsByLimitId: null };
-      const usage = yield* providerCall(() => readUsage.call(claudeQuery, { skipBehaviors: true })).pipe(
+      const usage = yield* providerCall(() =>
+        stderr.explain(readUsage.call(claudeQuery, { skipBehaviors: true })),
+      ).pipe(
         Effect.timeoutOrElse({
           duration: timeoutMs,
           orElse: () => Effect.fail(providerFailure(new RequestTimeoutError("Claude", "account/rateLimits/read"))),
@@ -2626,11 +2635,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(claudeTakesPromptSnapshotFlag(this.#cli.version) ? { "system-prompt-snapshot": "off" } : {}),
       ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
     };
-    const stderr = new ClaudeStderrTail();
+    const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const modelSdkValues = this.#modelSdkValues;
     const queryOptions: Options = {
       cwd: config.cwd,
-      ...this.#sdkLaunch,
+      pathToClaudeCodeExecutable: this.#sdkLaunch.executable,
       ...this.#claudeProcessSpawner(stderr),
       ...(config.model ? { model: this.#sdkModel(config.model, modelSdkValues) } : {}),
       ...(appliedEffort ? { effort: appliedEffort } : {}),
@@ -5326,7 +5335,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 }
 
-type ClaudeSdkLaunch = Pick<Options, "pathToClaudeCodeExecutable" | "spawnClaudeCodeProcess">;
+interface ClaudeSdkLaunch {
+  readonly executable: string;
+  readonly throughWrapper: boolean;
+}
+
+type ClaudeProcessSpawner = Pick<Options, "spawnClaudeCodeProcess">;
 
 const BROWSER_PERSON_TOOLS: ReadonlySet<string> = new Set(
   ["request_takeover", "submit_secret"].map((tool) => `mcp__${OPENBOT_BROWSER_NAMESPACE}__${tool}`),
@@ -5595,9 +5609,7 @@ function npmClaudeProgram(wrapper: string): string | undefined {
 function claudeSdkLaunch(executable: string): ClaudeSdkLaunch {
   const { windowsVerbatimArguments } = cliSpawnTarget(executable, []);
   const path = windowsVerbatimArguments ? npmClaudeProgram(executable) : undefined;
-  const launch: ClaudeSdkLaunch = { pathToClaudeCodeExecutable: path ?? executable };
-  if (windowsVerbatimArguments && !path) launch.spawnClaudeCodeProcess = launchClaudeBatch;
-  return launch;
+  return { executable: path ?? executable, throughWrapper: windowsVerbatimArguments && !path };
 }
 
 function stopOnSdkAbort(child: SpawnedProcess & { kill(): boolean }, signal: AbortSignal): SpawnedProcess {
@@ -5612,15 +5624,17 @@ function stopOnSdkAbort(child: SpawnedProcess & { kill(): boolean }, signal: Abo
   return child;
 }
 
-function launchClaudeBatch(options: SpawnOptions): SpawnedProcess {
+function launchClaudeBatch(options: SpawnOptions, stderr: ClaudeStderrTail): SpawnedProcess {
   const { command, args, windowsVerbatimArguments } = cliSpawnTarget(options.command, options.args);
   const batch = spawn(command, args, {
     env: options.env,
     cwd: options.cwd,
     windowsVerbatimArguments,
     windowsHide: true,
-    stdio: ["pipe", "pipe", "ignore"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  batch.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  batch.stderr.on("error", () => {});
   const terminate = batch.kill.bind(batch);
   let stopStarted = false;
   batch.kill = (signal) => {
@@ -5642,9 +5656,16 @@ const CLAUDE_STDERR_TAIL_CHARS = 2_048;
 
 const CLAUDE_PROCESS_EXIT = /^Claude Code process (?:exited with code|terminated by signal) [^.]*$/;
 
+const CLAUDE_SETTINGS_FILE_UNREADABLE = /\bSettings file not found: [^\n]*claude-settings/u;
+
 class ClaudeStderrTail {
   #text = "";
   readonly #decoder = new StringDecoder("utf8");
+  readonly #throughWrapper: boolean;
+
+  constructor(throughWrapper: boolean) {
+    this.#throughWrapper = throughWrapper;
+  }
 
   push(chunk: Buffer): void {
     this.#text += this.#decoder.write(chunk);
@@ -5653,8 +5674,14 @@ class ClaudeStderrTail {
 
   addTo(error: unknown): unknown {
     if (!(error instanceof Error) || !CLAUDE_PROCESS_EXIT.test(error.message)) return error;
+    if (this.#throughWrapper && CLAUDE_SETTINGS_FILE_UNREADABLE.test(this.#text))
+      return new Error(sourceText("error.provider.claudeCannotReadOpenBotFiles"), { cause: error });
     const text = redactText(this.#text).slice(-CLAUDE_STDERR_TAIL_CHARS).trim();
     return text ? new Error(`${error.message}. stderr: ${text}`, { cause: error }) : error;
+  }
+
+  explain<A>(operation: Promise<A>): Promise<A> {
+    return operation.catch((error: unknown) => Promise.reject(this.addTo(error)));
   }
 }
 

@@ -191,6 +191,8 @@ export const messages = {
     "Claude はダウンロード済みですが、起動できませんでした。OpenBot でもう一度ダウンロードしてください。",
   "error.provider.claudeMissing":
     "Claude はダウンロードされていません。続けるには OpenBot でダウンロードしてください。",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "この Claude Code は、OpenBot が渡すファイルを開けません。WSL で動いている場合に起こることがあります。「プロバイダー」の Claude に「OpenBot 版を使う」が表示される場合は、それを選んでください。表示されない場合は、OpenBot を実行しているコンピューターの PATH からこの Claude Code を外し、OpenBot を再起動してください。",
   "error.provider.grokOutdated": "Grok CLI {version} は古すぎます。OpenBot には 1.0.5 以降が必要です。",
   "error.provider.grokNotStarted": "Grok CLI は見つかりましたが、起動できませんでした。",
   "error.provider.grokNotStartedHint":
@@ -516,6 +518,8 @@ export const messages = {
     "Hermes Agent がインストールされていません。インストールしてから、もう一度お試しください。",
   "error.provider.hermesNotStarted":
     "Hermes Agent を起動できませんでした。ターミナルで `hermes --version` を実行してください。",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} は Windows で OpenBot に接続できません。ターミナルで `hermes update` を実行して 0.23.6 以降に更新してから、OpenBot を再起動してください。",
   "error.provider.hermesVersionUnreadable": "Hermes Agent のバージョンを読み取れません。",
   "error.provider.hermesSignIn":
     "Hermes を使うには、Nous Portal でサインインするか、ターミナルで `hermes setup` を実行してください。",

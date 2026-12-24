@@ -368,6 +368,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Max",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Persisten",
+  "mobile.agent.runtime.effortFixed": "{effort}, ditetapkan oleh {provider}",
   "mobile.agent.runtime.loadingModels": "Memuat model…",
   "mobile.agent.runtime.noModels": "Tidak ada model yang tersedia untuk penyedia ini.",
   "mobile.agent.runtime.searchModels": "Cari model",

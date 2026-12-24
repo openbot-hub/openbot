@@ -170,6 +170,8 @@ export const messages = {
     "عُثر على Claude CLI لكن تعذّر تشغيله. شغّل `claude --version` في نافذة طرفية جديدة.",
   "error.provider.claudeManagedNotStarted": "نُزّل Claude لكن تعذّر تشغيله. نزّله مرة أخرى في OpenBot.",
   "error.provider.claudeMissing": "لم يُنزَّل Claude. نزّله في OpenBot للمتابعة.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "لا يستطيع Claude Code هذا فتح الملفات التي يعطيها له OpenBot. قد يحدث هذا عندما يعمل في WSL. إذا ظهر الزر «استخدم إصدار OpenBot» لـ Claude في «المزوّدون»، فاختره. وإلا، فأزل Claude Code هذا من PATH على الكمبيوتر الذي يشغّل OpenBot، ثم أعد تشغيل OpenBot.",
   "error.provider.grokOutdated": "إصدار Grok CLI {version} قديم جدًا. يتطلب OpenBot الإصدار 1.0.5 أو أحدث.",
   "error.provider.grokNotStarted": "عُثر على Grok CLI لكن تعذّر تشغيله.",
   "error.provider.grokNotStartedHint": "عُثر على Grok CLI لكن تعذّر تشغيله. شغّل `grok --version` في نافذة طرفية جديدة.",
@@ -469,6 +471,8 @@ export const messages = {
   "error.provider.mistralSignIn": "سجّل الدخول باستخدام Mistral أو عيّن MISTRAL_API_KEY لاستخدام Mistral.",
   "error.provider.hermesMissing": "Hermes Agent غير مثبت. ثبّته، ثم أعد المحاولة.",
   "error.provider.hermesNotStarted": "تعذّر تشغيل Hermes Agent. شغّل `hermes --version` في نافذة طرفية.",
+  "error.provider.hermesOutdated":
+    "لا يمكن لإصدار Hermes Agent {version} الاتصال بـ OpenBot على Windows. شغّل `hermes update` في نافذة طرفية لتحديثه إلى الإصدار 0.23.6 أو أحدث، ثم أعد تشغيل OpenBot.",
   "error.provider.hermesVersionUnreadable": "تتعذّر قراءة إصدار Hermes Agent.",
   "error.provider.hermesSignIn":
     "سجّل الدخول باستخدام Nous Portal، أو شغّل `hermes setup` في نافذة طرفية، لاستخدام Hermes.",

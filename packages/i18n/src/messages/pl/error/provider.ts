@@ -180,6 +180,8 @@ export const messages = {
   "error.provider.claudeManagedNotStarted":
     "Claude został pobrany, ale nie udało się go uruchomić. Pobierz go ponownie w OpenBot.",
   "error.provider.claudeMissing": "Claude nie jest pobrany. Pobierz go w OpenBot, aby kontynuować.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "Ten Claude Code nie może otworzyć plików, które przekazuje mu OpenBot. Może się tak zdarzyć, gdy działa w WSL. Jeśli w sekcji Dostawcy przy Claude widać „Użyj wersji OpenBot”, wybierz to. Jeśli nie, usuń ten Claude Code z PATH na komputerze, na którym działa OpenBot, i uruchom OpenBot ponownie.",
   "error.provider.grokOutdated": "Grok CLI {version} jest za stary. OpenBot wymaga wersji 1.0.5 lub nowszej.",
   "error.provider.grokNotStarted": "Znaleziono Grok CLI, ale nie udało się go uruchomić.",
   "error.provider.grokNotStartedHint":
@@ -493,6 +495,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Zaloguj się przez Mistral lub ustaw MISTRAL_API_KEY, aby używać Mistral.",
   "error.provider.hermesMissing": "Hermes Agent nie jest zainstalowany. Zainstaluj go i spróbuj ponownie.",
   "error.provider.hermesNotStarted": "Nie udało się uruchomić Hermes Agent. Uruchom `hermes --version` w terminalu.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} nie może połączyć się z OpenBot w systemie Windows. Uruchom `hermes update` w terminalu, aby zaktualizować go do wersji 0.23.6 lub nowszej, a potem uruchom ponownie OpenBot.",
   "error.provider.hermesVersionUnreadable": "Nie można odczytać wersji Hermes Agent.",
   "error.provider.hermesSignIn":
     "Zaloguj się przez Nous Portal lub uruchom `hermes setup` w terminalu, aby używać Hermes.",
