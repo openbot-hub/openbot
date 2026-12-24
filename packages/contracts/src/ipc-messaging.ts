@@ -180,6 +180,12 @@ export interface MessagingConnectPage {
   nonce: string | null;
 }
 
+export interface MessagingInstallFinished {
+  platform: "slack" | "discord";
+  serverId: string | null;
+  accepted: boolean;
+}
+
 export interface HostMessagingPlatformInput {
   platform: ConnectorMessagingPlatform;
 }
@@ -266,6 +272,14 @@ export function isMessagingOverview(value: unknown): value is MessagingOverview 
     value.connections.length <= MESSAGING_LIMITS.connections &&
     value.connections.every(isMessagingConnection)
   );
+}
+
+export function decodeMessagingInstallFinished(value: unknown): MessagingInstallFinished | null {
+  if (!isDynamicRecord(value)) return null;
+  const { platform, serverId, accepted } = value;
+  if (platform !== "slack" && platform !== "discord") return null;
+  if (serverId !== null && !isIdentifier(serverId)) return null;
+  return typeof accepted === "boolean" ? { platform, serverId, accepted } : null;
 }
 
 export function isAddMessagingOrchestratorResult(value: unknown): value is AddMessagingOrchestratorResult {

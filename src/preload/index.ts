@@ -89,6 +89,7 @@ import {
   decodeMcpTestResult,
   decodeMediaApprovalCreditsSetting,
   decodeMediaApprovalRead,
+  decodeMessagingInstallFinished,
   decodeOptionalBrowserComputerSharing,
   decodeOptionalBrowserProxyList,
   decodeOptionalComputerAccessSetting,
@@ -1650,6 +1651,7 @@ const openbotApi: OpenBotDesktopApi = {
     hostGetWhatsAppAgentOverview: decodeWhatsAppAgentOverviewReply,
     hostConnectWhatsAppAgent: decodeConnectWhatsAppAgentReply,
     hostDisconnectWhatsAppAgent: decodeVoid,
+    installFinished: dropInvalid(decodeMessagingInstallFinished),
   }),
   hostAdmin: bridgeGroup(IPC_ENDPOINTS.hostAdmin, {
     updateIdentity: decodeServer,
