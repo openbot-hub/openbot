@@ -61,7 +61,7 @@ Paths without a folder are in [`apps/auth-api/src/server/`](../apps/auth-api/src
 | Reads by host: members `:2977`, homes `:841`, `:7281`, owner `credit-grants.ts:17`, credits `credit-media-service.ts:485`, live members `host-live.ts:17`, reachable `d1-auth-repository.ts:1747`, payer `billing-entitlement.ts:58`, small checks | 362 | `HostState`, with the added columns below | ~0 |
 | Registration read and read-back, `:945`, `:970` | 67 | `HostState` for a registration that changes nothing (46 of 82/min, M2) | ~32 |
 | Truth snapshot of a host batch, `host-truth.ts:127` | 68 | Nothing: it fills the object from D1 | 68 |
-| Fleet: activity `hosted-server-service.ts:1474`, `:1560`, pool machines `:1816`, `:1832`, server rows | 212 | Nothing. Its own D1 | 212 |
+| Fleet: activity `hosted-server-service.ts:1474`, `hosted-server-service.ts:1560`, pool machines `hosted-server-service.ts:1816`, `hosted-server-service.ts:1832`, server rows | 212 | Nothing. Its own D1 | 212 |
 | Routes: Slack `:5354`, webhook `:5364`, Telegram, their lists | 76 | Nothing. A directory D1 at 100x | 76 |
 | Invites list `:2938` | 33 | Nothing | 33 |
 | Signal home and ingress writes `:7648` | 61 | Nothing: D1 is the store | 61 |
