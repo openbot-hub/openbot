@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
+import { expandAttachmentReferences, rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
+import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import type { ImageSize } from "@openbot/contracts/image-size";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -2297,7 +2298,7 @@ export class MailboxStore {
         agentId: delivery.recipientAgentId,
         turnId: delivery.turnId,
         status: delivery.status,
-        text: message.text.slice(0, AGENT_RUNTIME_TEXT_LIMIT),
+        text: runtimeWorkText(message.text),
         error: delivery.error?.slice(0, AGENT_RUNTIME_TEXT_LIMIT) ?? null,
       };
     });
@@ -6112,6 +6113,11 @@ function answersSameRequest(
   second: StoredMessage & { sender: { kind: "agent"; agentId: string } },
 ): boolean {
   return first.sender.agentId === second.sender.agentId && first.replyToMessageId === second.replyToMessageId;
+}
+
+function runtimeWorkText(text: string): string {
+  if (text.length <= AGENT_RUNTIME_TEXT_LIMIT) return text;
+  return expandAttachmentReferences(expandChatTagReferences(text)).slice(0, AGENT_RUNTIME_TEXT_LIMIT);
 }
 
 function keptDraftExpired(draft: StoredDraft, now: number): boolean {
