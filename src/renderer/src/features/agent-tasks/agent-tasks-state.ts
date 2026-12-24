@@ -94,6 +94,13 @@ function withOlderMessages(held: ConversationSnapshot, snapshot: ConversationSna
   return { ...snapshot, messages: [...older, ...snapshot.messages] };
 }
 
+interface TaskModelChanges {
+  latest: number;
+  saved: number;
+  open: number;
+  confirmed: ThreadModelChoice | null;
+}
+
 export interface AgentTasksOptions {
   port: () => AgentTasksPort;
   activeAgentId: () => string | undefined;
@@ -982,24 +989,37 @@ export function createAgentTasks(options: AgentTasksOptions) {
     );
   }
 
-  const modelChanges = new Map<string, number>();
+  const modelChanges = new Map<string, TaskModelChanges>();
 
   async function setTaskModel(agentId: string, taskId: string, model: ThreadModelChoice | null): Promise<boolean> {
     const set = port().setTaskModel;
     if (!set || !canChooseModel()) return false;
-    const before =
-      [...(state.snapshots[agentId]?.tasks ?? []), ...(state.archived[agentId]?.tasks ?? [])].find(
-        (task) => task.id === taskId,
-      )?.model ?? null;
-    const change = (modelChanges.get(taskId) ?? 0) + 1;
-    modelChanges.set(taskId, change);
+    const shown = [...(state.snapshots[agentId]?.tasks ?? []), ...(state.archived[agentId]?.tasks ?? [])].find(
+      (task) => task.id === taskId,
+    )?.model;
+    const changes = modelChanges.get(taskId) ?? {
+      latest: 0,
+      saved: 0,
+      open: 0,
+      confirmed: shown ? { ...shown } : null,
+    };
+    modelChanges.set(taskId, changes);
+    changes.latest += 1;
+    changes.open += 1;
+    const change = changes.latest;
     showTaskModel(agentId, taskId, model);
     const saved = await runAction(
       async () => ({ model: await set({ agentId, taskId, model }) }),
       "composer.error.changeModel",
     );
-    if (scopeIsCurrent() && modelChanges.get(taskId) === change)
-      showTaskModel(agentId, taskId, saved ? saved.model : before);
+    changes.open -= 1;
+    if (saved && change > changes.saved) {
+      changes.saved = change;
+      changes.confirmed = saved.model;
+    }
+    if (changes.open === 0) modelChanges.delete(taskId);
+    if (scopeIsCurrent() && (changes.open === 0 || change === changes.latest))
+      showTaskModel(agentId, taskId, changes.confirmed);
     return saved !== null;
   }
 

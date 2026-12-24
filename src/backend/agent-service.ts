@@ -10897,7 +10897,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "load message agent", cause: failure.cause }),
         ),
       );
-    const provider = providerForAgent(agent);
+    const provider = providerForAgent(this.#laneRunAgent(agent, input.taskId ?? null));
     if (!this.#providers.wakesAfterIdleStop(provider))
       yield* this.#providers.ensureProvider(provider).pipe(
         Effect.catchIf(
@@ -11154,8 +11154,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       return yield* notSteered(null);
     }
-    const model = this.#drain.modelForTurn(agent.id, steerTurnId) ?? agent.model;
-    if (!agentSteersTurns({ provider: providerForAgent(agent), model }, this.#endpoints.available())) {
+    const runAgent = this.#threadAgent(agent, task?.threadId);
+    const model = this.#drain.modelForTurn(agent.id, steerTurnId) ?? runAgent.model;
+    if (!agentSteersTurns({ provider: providerForAgent(runAgent), model }, this.#endpoints.available())) {
       if (explain && steers) yield* this.#markSteerFallback(agent.id, deliveryId, "provider-unsupported");
       return yield* notSteered("provider-unsupported");
     }

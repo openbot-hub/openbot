@@ -226,6 +226,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 const clients = new Map<AgentProvider, StandIn>();
+const everyClient: StandIn[] = [];
 const events: AgentEvent[] = [];
 
 async function startService() {
@@ -241,6 +242,7 @@ async function startService() {
     clientFactory: (provider) => {
       const client = new StandIn(provider);
       clients.set(provider, client);
+      everyClient.push(client);
       return client;
     },
   });
@@ -629,6 +631,24 @@ try {
     service.setTaskModel({ agentId, taskId: plain, model: null });
     assert.deepEqual(await inThread(plain, "CHAT-THREAD-BACK"), [`codex ${BIG} high`]);
     assert.equal(taskOf(plain)?.model, undefined);
+  });
+
+  await check("a thread on another provider runs while the agent's own provider is signed out", async () => {
+    const codexIs = (state: string) =>
+      waitFor(`codex to be ${state}`, () =>
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === state),
+      );
+    service.setTaskModel({ agentId, taskId: plain, model: opusMedium });
+    signedOut.add("codex");
+    for (const client of everyClient) if (client.provider === "codex" && client.running) client.crash();
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("sign-in-required");
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-SIGNED-OUT"), [`claude ${OPUS} medium`]);
+    signedOut.delete("codex");
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("available");
+    service.setTaskModel({ agentId, taskId: plain, model: null });
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-SIGNED-IN"), [`codex ${BIG} high`]);
   });
 
   await check("a limit on a thread's model moves only that thread to a backup model", async () => {

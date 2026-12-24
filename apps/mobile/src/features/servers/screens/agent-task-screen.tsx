@@ -682,11 +682,13 @@ function AgentTaskChat({
       });
     if (isDraft) {
       setSending(true);
+      const model = modelsAllowed && managesAgent ? draftModel : null;
       const start = taskStartId(
         serverId,
         agentId,
         text,
         files.map((file) => file.id),
+        model,
       );
       try {
         const started = await withFiles((attachmentDraftIds) =>
@@ -696,7 +698,7 @@ function AgentTaskChat({
               text,
               attachmentDraftIds,
               clientMessageId: start.id,
-              ...(draftModel ? { model: draftModel } : {}),
+              ...(model ? { model } : {}),
             },
             serverId,
           ),
