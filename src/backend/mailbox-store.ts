@@ -3966,6 +3966,7 @@ export class MailboxStore {
     this: MailboxStore,
     deliveryId: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
+    if (this.unreadReply(deliveryId) === null) return;
     yield* this.#updateDeliveryEffect(deliveryId, ["failed"], {
       status: "queued",
       error: null,

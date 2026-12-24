@@ -1875,7 +1875,13 @@ export class DrainScheduler {
                   Effect.suspend(() =>
                     this.#mailbox.getDelivery(delivery.id)?.delivery.turnId
                       ? Effect.void
-                      : this.#saveRepliesUnread(unreadReplies, true),
+                      : this.#saveRepliesUnread(unreadReplies, true).pipe(
+                          Effect.andThen(
+                            Effect.sync(() => {
+                              for (const reply of unreadReplies) this.#scheduleReplyRetry(reply.delivery);
+                            }),
+                          ),
+                        ),
                   ),
                 ),
                 Effect.ensuring(
@@ -2077,7 +2083,7 @@ export class DrainScheduler {
 
   #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): void {
     const agent = this.#store.get(delivery.recipientAgentId);
-    if (!agent || !this.#mailbox.unreadReply(delivery.id)) return;
+    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return;
     if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return;
     this.#replyRetry.schedule(delivery.id, agent.id, providerForAgent(agent));
   }
@@ -2089,6 +2095,8 @@ export class DrainScheduler {
 
   readonly #retryReplyStart = Effect.fn("DrainScheduler.retryReplyStart")(
     function* (this: DrainScheduler, deliveryId: string, agentId: string, provider: AgentProvider) {
+      if (this.#mailbox.unreadReply(deliveryId) && this.#store.providerOf(agentId) === provider)
+        yield* this.#providers.refreshProvider(provider).pipe(Effect.ignore);
       if (this.#hooks.isStopping()) return;
       const reply = this.#mailbox.unreadReply(deliveryId);
       const agent = this.#store.get(agentId);
@@ -2098,7 +2106,6 @@ export class DrainScheduler {
         this.#replyRetry.forget(deliveryId);
         return;
       }
-      if (providerForAgent(agent) === provider) yield* this.#providers.refreshProvider(provider).pipe(Effect.ignore);
       const available = this.#providers
         .status()
         .providers?.some((row) => row.id === providerForAgent(agent) && row.state === "available");
