@@ -2591,7 +2591,8 @@ the first ready backup:
 - With an account pool, the agent leaves only when each ready account of the pool is low.
   This is also true for an agent that is pinned to one account. The return counts the same accounts.
 - While its own model is low, the agent does not use that model as a backup, also when the saved order
-  has it or has it on another account of the pool.
+  has it or has it on another account of the pool, and also when the agent left at the limit
+  or after a provider error.
 - A model that a person or an agent selects while its usage is low stays, until its usage is above the
   percentage again, also when the account pool moves it to another account. This choice is in memory: a
   restart forgets it.

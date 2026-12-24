@@ -536,7 +536,9 @@ function receive(request) {
       const modeFile = process.env.CODEX_HOME === ${JSON.stringify(process.env.CODEX_HOME)} ? ${JSON.stringify(usageReadModeFile)} : ${JSON.stringify(addedAccountUsageFile)};
       const mode = fs.existsSync(modeFile) ? fs.readFileSync(modeFile, "utf8") : "";
       fs.appendFileSync(${JSON.stringify(usageReadLog)}, JSON.stringify({ at: clock(), full, mode }) + "\\n");
-      const answer = () => reply({ rateLimits: { limitId: "codex", primary: { usedPercent: mode.startsWith("used:") ? Number(mode.slice(5)) : full ? 100 : 0, windowDurationMins: 300, resetsAt: windowEnd ?? now + 3600 }, secondary: null }, rateLimitsByLimitId: null });
+      const [short, weekly] = mode.startsWith("used:") ? mode.slice(5).split("+").map(Number) : [full ? 100 : 0];
+      const secondary = weekly === undefined ? null : { usedPercent: weekly, windowDurationMins: 10080, resetsAt: now + 5 * 86400 };
+      const answer = () => reply({ rateLimits: { limitId: "codex", primary: { usedPercent: short, windowDurationMins: 300, resetsAt: windowEnd ?? now + 3600 }, secondary }, rateLimitsByLimitId: null });
       if (mode === "fail") return write({ id: request.id, error: { code: -32603, message: "Usage is not available now." } });
       if (mode === "slow") return setTimeout(() => {
         fs.appendFileSync(${JSON.stringify(usageReadLog)}, JSON.stringify({ at: clock(), full, mode: "slow-answer" }) + "\\n");
@@ -3164,10 +3166,42 @@ try {
         assert.equal(await work(agent.id, "early-back"), "codex", "The agent goes back when usage is available.");
         const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
         assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownModel() }));
-        for (const { id } of [agent, unset, listed, confirmed]) await runCauseEffect(service.deleteAgent(id));
+
+        const limited = await createCodex("Limit and low usage", {
+          automatic: true,
+          order: [{ provider: "codex", model: CODEX_MODEL }, ...automaticBackups.order],
+          switchAtPercentLeft: 10,
+        });
+        startClockControl();
+        const limitEnds = Date.now() + 30 * 60_000;
+        writeFileSync(usageWindowFile, String(Math.floor(limitEnds / 1000)));
+        writeFileSync(usageReadModeFile, "used:100+92");
+        assert.equal(await work(limited.id, "early-at-limit usage-empty"), "claude", "The limit moves the agent.");
+        assert.equal(agentOf(limited.id).usageLimitReturn?.cause, undefined, "The agent left at the limit.");
+        await advanceClockUntil("the limit to end", () => Date.now() >= limitEnds, 60 * 60_000);
+        writeFileSync(usageWindowFile, "");
+        writeFileSync(usageReadModeFile, "used:0+92");
+        const afterLimit = Date.now() + 10 * 60_000;
+        await advanceClockUntil("the hold to end", () => Date.now() >= afterLimit, 20 * 60_000);
+        stopClockControl();
+        for (const name of ["early-limited", "early-limited-stays"])
+          assert.equal(await work(limited.id, name), "claude", "The agent waits while its own model is low.");
+        const { messages } = await runCauseEffect(service.readConversation(limited.id));
+        const switches = messages.filter(({ itemType }) => itemType?.startsWith(MODEL_SWITCH_ITEM_TYPE_PREFIX));
+        assert.deepEqual(
+          switches.map(({ itemType }) => itemType),
+          [MODEL_SWITCH_ITEM_TYPES["usage-limit"]],
+          "The agent does not step up to its own low model after a limit.",
+        );
+        failing([PRIMARY, BACKUP]);
+        assert.equal(await work(limited.id, "early-limited-reserve"), "codex", "It uses what is left after the limit.");
+        failing([]);
+        for (const { id } of [agent, unset, listed, confirmed, limited]) await runCauseEffect(service.deleteAgent(id));
         return { left, reserve, back };
       } finally {
+        stopClockControl();
         failing([]);
+        writeFileSync(usageWindowFile, "");
         await rm(usageReadModeFile, { force: true });
       }
     },

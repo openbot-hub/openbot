@@ -338,7 +338,7 @@ import {
   type LiveVoiceReply,
   type LiveVoiceStart,
 } from "./agent/live-voice";
-import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch } from "./agent/low-usage-switch";
+import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
 import { isMcpTaskSender } from "./agent/mcp-task-access";
@@ -363,6 +363,7 @@ import {
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
+import type { ReturnCheck } from "./agent/model-recovery";
 import { providerCanRun } from "./agent/model-tools";
 import { newAgentRefusal } from "./agent/new-agent-refusal";
 import {
@@ -6146,11 +6147,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (!returnOnly && this.#readyBackup(agent) !== undefined));
     const check =
       returnTo && !keepsReserve && this.#usageLimitReady(returnTo, agentId)
-        ? returnTo.cause === MODEL_REMOVED_RETURN_CAUSE ||
-          returnTo.cause === "provider-error" ||
-          (returnTo.cause === LOW_USAGE_RETURN_CAUSE && usageLeft !== "unknown")
-          ? "confirmed"
-          : this.#usageLimits.returnCheck(usageLimitOf(returnTo))
+        ? this.#returnCheck(returnTo, usageLeft)
         : "wait";
     if (returnTo && check !== "wait")
       return {
@@ -6180,6 +6177,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           continuesStartedWork: agent.backupModels?.automatic === false,
         }
       : null;
+  }
+
+  #returnCheck(returnTo: AgentUsageLimitReturn, usageLeft: UsageLeft): ReturnCheck {
+    return returnTo.cause === MODEL_REMOVED_RETURN_CAUSE ||
+      returnTo.cause === "provider-error" ||
+      (returnTo.cause === LOW_USAGE_RETURN_CAUSE && usageLeft !== "unknown")
+      ? "confirmed"
+      : this.#usageLimits.returnCheck(usageLimitOf(returnTo));
+  }
+
+  #lowReturn(agent: AgentSummary): AgentUsageLimitReturn | undefined {
+    const returnTo = agent.usageLimitReturn;
+    if (!returnTo || returnTo.cause === LOW_USAGE_RETURN_CAUSE) return returnTo;
+    const usageLeft = this.#lowUsage.left(agent, returnTo);
+    return usageLeft === "low" || usageLeft === "reading" ? returnTo : undefined;
   }
 
   #lowUsageMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
@@ -6214,7 +6226,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #higherBackupMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
     if (!agent.usageLimitReturn || !agent.backupModels?.automatic) return null;
     const { order } = agent.backupModels;
-    const lowModel = lowUsageReturn(agent);
+    const lowModel = this.#lowReturn(agent);
     const current = agentModelChoice(agent);
     const position = order.findIndex((choice) => this.#sharesUsageAccounts(choice, current));
     for (const choice of order.slice(0, Math.max(0, position))) {
@@ -6338,8 +6350,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #returnsToReserve(agentId: string): boolean {
     const agent = this.#store.get(agentId);
-    const returnTo = agent && lowUsageReturn(agent);
-    return returnTo !== undefined && this.#usageLimitReady(this.#returnTarget(returnTo, agentId), agentId);
+    const lowReturn = agent && this.#lowReturn(agent);
+    if (!lowReturn) return false;
+    const returnTo = this.#returnTarget(lowReturn, agentId);
+    return (
+      this.#usageLimitReady(returnTo, agentId) &&
+      this.#returnCheck(returnTo, this.#lowUsage.left(agent, returnTo)) !== "wait"
+    );
   }
 
   #runsOnBackup(agentId: string, turnModel: string | null): boolean {
@@ -6586,7 +6603,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #readyBackup(
     agent: AgentSummary,
     heldTrial = false,
-    lowModel: AgentModelChoice | undefined = lowUsageReturn(agent),
+    lowModel: AgentModelChoice | undefined = this.#lowReturn(agent),
   ): AgentBackupModelChoice | undefined {
     const current = agentModelChoice(agent);
     return agent.backupModels?.order.find(
@@ -11576,10 +11593,6 @@ function backupEffort(agent: AgentSummary, choice: AgentBackupModelChoice): Agen
 
 function claudeSettingsFolder(agent: AgentSummary): string | null {
   return agent.provider === "claude" && !workspaceAccessEnforced(agent) ? agent.workspacePath : null;
-}
-
-function lowUsageReturn(agent: AgentSummary): AgentUsageLimitReturn | undefined {
-  return agent.usageLimitReturn?.cause === LOW_USAGE_RETURN_CAUSE ? agent.usageLimitReturn : undefined;
 }
 
 function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
