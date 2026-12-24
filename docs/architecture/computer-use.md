@@ -820,21 +820,31 @@ background: the dark color of the app (`#1a1a1a`) with the OpenBot logo (`deskto
 the lilac logo with a light name from `@openbot/brand`) in the center, at each display size. Without
 `hsetroot`, the white root stays, because a dark screen with no logo looks like no video.
 
+The script also starts a panel (`tint2`, with the settings in `desktop/tint2/openbot-panelrc`): a 32 px
+bar at the bottom with the buttons Terminal and Files and the open windows. Without it, users read the
+dark screen with the logo as a connection that did not finish. The panel reserves its space, so a
+maximized window ends above it. It is below all windows, so a window that asks for the size of the full
+display covers it and loses no pixels. A click on a window in the panel focuses and raises that window, and
+shows it again when its program minimized it. No panel action minimizes or closes a window. A button
+shows only when its program is installed. `tint2` is in `optional-packages.txt`: without it, the display
+has no panel, and the menu below stays. Agents see the panel in their screenshots and can click it. The
+panel does not start on a boat hosted server, whose desktop has its own.
+
 Windows get title bars, and a click focuses and raises a window. A right-click on the empty screen or
 on a title bar opens a menu: Terminal (`lxterminal`), Files (`pcmanfm`) and the open windows. A
 maximized window thus does not hide the menu. Openbox takes only Alt+Tab, Alt+Shift+Tab and Alt+F4;
 all other keys and mouse actions go to the window, so Computer Use input arrives as before. The
 configuration has one desktop and no iconify action, so nothing moves the windows of an agent out of
-view. The script starts Openbox again when it stops, and exits when the display stops or when
-Openbox fails 5 times in a row. When the `openbox` package is missing, it does nothing, so a server
-with the old package list keeps the bare display.
+view. The script starts Openbox and the panel again when they stop. For each of them, it ends when the
+display stops or after 5 failures in a row. When the `openbox` package is missing, it starts neither, so
+a server with the old package list keeps the bare display.
 
 Programs from the menu run as the service user, as the agents do, so the Terminal item gives a shell
 as that user. Remote control of a computer gives this control on a desktop host too, and only the
 roles that the owner permits in Server settings › Remote desktop can use input on the display.
-Openbox and the menu programs get the OOM value (500) and the nice value (10) of agent processes, so
-a build in that terminal does not take memory or CPU from main. The menu labels are in the Openbox
-configuration and are not translated.
+Openbox, the panel and their programs get the OOM value (500) and the nice value (10) of agent processes, so
+a build in that terminal does not take memory or CPU from main. The labels of the menu and the panel are
+in their configuration files and are not translated.
 
 A boat hosted server names its desktop `:0`, and OpenBot
 runs on an Xvfb display. Electron keeps its own `DISPLAY`: the built-in browser draws its tabs in
