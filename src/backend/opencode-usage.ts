@@ -348,15 +348,13 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   } satisfies AcpProviderRefusal;
 });
 
-const TruncatedReply = Schema.Struct({
-  finish: Schema.Literal("length"),
-  tokens: Schema.Struct({
-    input: Schema.Finite,
-    output: Schema.Finite,
-    reasoning: Schema.Finite,
-    cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
-  }),
+const StoredTokens = Schema.Struct({
+  input: Schema.Finite,
+  output: Schema.Finite,
+  reasoning: Schema.Finite,
+  cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
 });
+const TruncatedReply = Schema.Struct({ finish: Schema.Literal("length"), tokens: StoredTokens });
 
 export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncatedReplyTokens")(function* (
   sessionId: string,
@@ -381,15 +379,7 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   return input + output + reasoning + cache.read + cache.write;
 });
 
-const StepTokens = Schema.Struct({
-  tokens: Schema.Struct({
-    input: Schema.Finite,
-    output: Schema.Finite,
-    reasoning: Schema.Finite,
-    cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
-  }),
-});
-const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(StepTokens));
+const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ tokens: StoredTokens })));
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
@@ -411,7 +401,7 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
   if (!stored) return null;
   const steps = stored.steps.flatMap((row) => Option.toArray(decodeStepTokens(row.data)));
   if (steps.length === 0) return null;
-  const total = (count: (tokens: (typeof StepTokens.Type)["tokens"]) => number) =>
+  const total = (count: (tokens: typeof StoredTokens.Type) => number) =>
     steps.reduce((sum, step) => sum + count(step.tokens), 0);
   const sessionCost = stored.session?.cost;
   return {
