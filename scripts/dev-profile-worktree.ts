@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { developmentInstanceIdForWorktree } from "../src/main/development-profile";
 
 const WORKTREE_FILE = "openbot-dev-worktree.txt";
 
 export function saveProfileWorktree(profilePath: string, instanceId: string, projectRoot: string): void {
-  if (instanceId !== developmentInstanceIdForWorktree(projectRoot) || !existsSync(profilePath)) return;
+  if (instanceId !== developmentInstanceIdForWorktree(projectRoot)) return;
+  mkdirSync(profilePath, { recursive: true, mode: 0o700 });
   writeFileSync(join(profilePath, WORKTREE_FILE), projectRoot);
 }
 

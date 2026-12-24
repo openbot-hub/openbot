@@ -158,6 +158,14 @@ async function main(): Promise<void> {
   const openPullRequest = addWorktree("open-pull-request", "OPEN");
   const openThread = addWorktree("open-thread");
   threads.push({ worktree: openThread, payload: { settledOverride: "active", settledAt: "2026-12-24" } });
+  const linkedRoot = join(work, "linked-root");
+  symlinkSync(worktreeRoot, linkedRoot);
+  const linkedThread = addWorktree("linked-thread");
+  threads.push({ worktree: join(linkedRoot, "linked-thread"), payload: { settledOverride: "active" } });
+  const linkedLender = addWorktree("linked-lender");
+  mkdirSync(join(linkedLender, "node_modules"));
+  const linkedBorrower = addWorktree("linked-borrower", null);
+  symlinkSync(join(linkedRoot, "linked-lender/node_modules"), join(linkedBorrower, "node_modules"));
   const lender = addWorktree("lender");
   mkdirSync(join(lender, "node_modules"));
   const borrower = addWorktree("borrower", null);
@@ -198,6 +206,8 @@ async function main(): Promise<void> {
     wrongPath: addProfile("/another/removed/worktree"),
   };
   saveProfileWorktree(profiles.saved, developmentInstanceIdForWorktree(savedWorktree), savedWorktree);
+  const firstRunProfile = join(appData, `OpenBot Dev Test Client ${developmentInstanceIdForWorktree(savedWorktree)}`);
+  saveProfileWorktree(firstRunProfile, developmentInstanceIdForWorktree(savedWorktree), savedWorktree);
   write(join(profiles.wrongPath, "openbot-dev-worktree.txt"), savedWorktree);
   const sharedProfile = join(appData, "OpenBot Dev");
   write(join(sharedProfile, "openbot.db"), "data");
@@ -207,6 +217,9 @@ async function main(): Promise<void> {
     untracked,
     openPullRequest,
     openThread,
+    linkedThread,
+    linkedLender,
+    linkedBorrower,
     lender,
     locked,
     detached,
@@ -247,6 +260,7 @@ async function main(): Promise<void> {
     check("a bare repository needs a review", has("review", bare, "backup.git/"));
     check("test output in .openbot-build can go", has("remove", output));
     check("a dry run lists the profile that --apply deletes", has("remove", profiles.saved, "profile of"));
+    check("a dry run lists the profile of a first start", has("remove", firstRunProfile, "profile of"));
     check("a dry run lists no other profile", !has("remove", profiles.dirty) && !has("remove", profiles.wrongPath));
     check("unknown ignored files need a review", has("review", localData, "ignored files: report.local"));
     check("commits with no merged PR need a review", has("review", unmerged, "not in a merged PR"));
@@ -255,6 +269,8 @@ async function main(): Promise<void> {
     check("untracked files stay", has("keep", untracked, "uncommitted"));
     check("an open PR stays", has("keep", openPullRequest, "open PR"));
     check("an open T3 thread stays", has("keep", openThread, "open T3 thread"));
+    check("an open T3 thread on a linked path stays", has("keep", linkedThread, "open T3 thread"));
+    check("a node_modules lent on a linked path stays", has("keep", linkedLender, "linked-borrower uses"));
     check("a lent node_modules stays", has("keep", lender, "borrower uses its node_modules"));
     check("a locked worktree stays", has("keep", locked, "locked"));
     check("detached commits stay", has("keep", detached, "no branch"));
@@ -303,6 +319,7 @@ async function main(): Promise<void> {
     check("the profile of a kept worktree stays", existsSync(profiles.dirty));
     check("a profile with an unknown path stays", existsSync(profiles.unknown));
     check("a profile that saved the path of its removed worktree goes", !existsSync(profiles.saved));
+    check("a profile that saved its path before the first start goes", !existsSync(firstRunProfile));
     check("a profile that saved a path of another worktree stays", existsSync(profiles.wrongPath));
     check("the shared profile stays", readFileSync(join(sharedProfile, "openbot.db"), "utf8") === "data");
   } finally {

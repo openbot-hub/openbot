@@ -130,6 +130,10 @@ async function inParallel<Item, Result>(items: Item[], read: (item: Item) => Pro
   return results;
 }
 
+function realPath(path: string): string {
+  return existsSync(path) ? realpathSync(path) : resolve(path);
+}
+
 function readWorktrees(): Worktree[] {
   return run("git", ["worktree", "list", "--porcelain", "-z"])
     .split("\0\0")
@@ -165,7 +169,7 @@ function readT3Threads(): Map<string, boolean> {
   if (rows.length === 0) throw new Error(`${database} has no worktree threads, so open T3 threads are not known.`);
   const threads = new Map<string, boolean>();
   for (const row of rows) {
-    const path = resolve(row.worktree);
+    const path = realPath(row.worktree);
     threads.set(path, row.open === 1 || threads.get(path) === true);
   }
   return threads;
@@ -268,7 +272,7 @@ function readInstances(): DevInstanceRecord[] {
 function readRunningProjectRoots(): Set<string> {
   const stacks = readStacks().filter((record) => !stackProcessesOf(record).every(isProcessGone));
   const instances = readInstances().filter((record) => !isProcessGone(record));
-  return new Set([...stacks, ...instances].map((record) => resolve(record.projectRoot)));
+  return new Set([...stacks, ...instances].map((record) => realPath(record.projectRoot)));
 }
 
 function stackProcessesOf(record: DevStackRecord): { pid: number; startedAt: number }[] {
@@ -291,7 +295,10 @@ function linkedDependencyFolders(worktree: string): string[] {
   return [worktree, ...packages]
     .map((folder) => join(folder, "node_modules"))
     .filter(isSymbolicLink)
-    .map((link) => resolve(dirname(link), readlinkSync(link)));
+    .map((link) => {
+      const target = resolve(dirname(link), readlinkSync(link));
+      return join(realPath(dirname(target)), basename(target));
+    });
 }
 
 function untrackedDependencyLink(worktree: string, statusEntry: string): string | null {
