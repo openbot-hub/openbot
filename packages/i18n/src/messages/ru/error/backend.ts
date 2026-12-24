@@ -64,6 +64,10 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "Этот сайт запрашивает собственное имя пользователя и пароль. OpenBot не может отправить такой вход с этого компьютера.",
   "error.backend.browserStopUnsupported": "Этот удалённый хост не может остановить загрузку страницы.",
+  "error.backend.browserSiteDataUnsupported": "Этот удалённый хост не может очистить данные сайта.",
+  "error.backend.browserSiteDataUnavailable": "На этой вкладке нет сайта, поэтому очищать нечего.",
+  "error.backend.browserSiteDataMoved":
+    "На этой вкладке теперь другой сайт, поэтому ничего не очищено. Откройте меню вкладки ещё раз.",
   "error.backend.browserLocationFailed": "Не удалось задать местоположение для страницы.",
   "error.backend.browserPermissionsUnsupported": "Этот удаленный хост не может отвечать на запросы местоположения.",
   "error.backend.browserLocationRequired": "Отправьте местоположение устройства, чтобы разрешить запрос.",
@@ -85,12 +89,26 @@ export const messages = {
     "Провайдер не смог сжать этот чат и пробует снова. Новые сообщения в этом чате ждут, пока сжатие не закончится. Если оно скоро не закончится, OpenBot остановит его и отправит ваши сообщения.",
   "error.backend.contextCompactionFailed":
     "Не удалось сжать этот чат. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
+  "error.backend.contextCompactionRefused":
+    "{provider} отказался сжать этот чат. Чат не изменился. Ожидающие сообщения теперь отправляются агенту. Выберите «Сжать сейчас», чтобы попробовать снова, или начните новый чат.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} отказался сжать этот чат. Два сжатия этого чата подряд не удались, поэтому OpenBot больше не сжимает его автоматически. Выберите «Сжать сейчас», чтобы попробовать снова, или начните новый чат.",
   "error.backend.contextCompactionTimedOut":
     "Сжатие этого чата заняло слишком много времени, поэтому OpenBot остановил его. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
   "error.backend.providerModelAtCapacity":
     "Модель перегружена. Провайдер повторит попытку через несколько минут. Чтобы продолжить сейчас, остановите ход и выберите другую модель.",
   "error.backend.providerRetrying":
     "Провайдер не выполнил этот запрос {attempts} раза и пробует снова. Если агент не продолжит, остановите ход.",
+  "error.backend.providerRetryingNetwork":
+    "Провайдер не выполнил этот запрос (попыток: {attempts}) и пробует снова. В последний раз не удалось подключиться к провайдеру. Если агент не продолжит, остановите ход.",
+  "error.backend.providerRetryingTimeout":
+    "Провайдер не выполнил этот запрос (попыток: {attempts}) и пробует снова. В последний раз провайдер не ответил вовремя. Если агент не продолжит, остановите ход.",
+  "error.backend.providerRetryingRateLimited":
+    "Провайдер не выполнил этот запрос (попыток: {attempts}) и пробует снова. Сейчас провайдер ограничивает число запросов, поэтому это может занять несколько минут. Чтобы продолжить сейчас, остановите ход и выберите другую модель.",
+  "error.backend.providerRetryingServerError":
+    "Провайдер не выполнил этот запрос (попыток: {attempts}) и пробует снова. В последний раз сервер провайдера был перегружен или вернул ошибку. Если агент не продолжит, остановите ход.",
+  "error.backend.providerRetryingSignIn":
+    "Провайдер не выполнил этот запрос (попыток: {attempts}) и пробует снова. В последний раз провайдер не принял вход в аккаунт. Если агент не продолжит, остановите ход.",
   "error.backend.providerRetryingLargeContext":
     "Провайдер не выполнил этот запрос {attempts} раза и пробует снова. Этот чат занимает {percent}% окна контекста модели. Если агент не продолжит, остановите ход: тогда OpenBot сожмёт чат перед следующим сообщением.",
   "error.backend.sharedDataUnavailable": "Общие данные сейчас недоступны.",
@@ -125,6 +143,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Этот запрос превышает лимит контекста распределения. Выберите участника или отправьте более короткий запрос.",
   "error.backend.channelTaskMemberRequired": "Выберите, кто будет выполнять эту задачу.",
+  "error.backend.channelPromptBlocked":
+    "Codex заблокировал запрос до начала задачи. Измените запрос или переназначьте задачу.",
   "error.backend.channelTaskStopped": "Остановлено. Продолжите или переназначьте эту задачу.",
   "error.backend.channelSteerUnconfirmed":
     "Агент не подтвердил, что получил ваше новое сообщение. Проверьте его последний ответ, затем продолжите или переназначьте эту задачу.",
@@ -151,6 +171,8 @@ export const messages = {
     "Модель ведущего канала достигла лимита использования. Выберите участника или другую модель для ведущего.",
   "error.backend.channelLeadBlocked":
     "Провайдер ведущего канала заблокировал этот запрос. Измените запрос или выберите участника.",
+  "error.backend.channelLeadSafetyBlocked":
+    "Модель ведущего канала заблокировала этот запрос из-за своих правил безопасности. Причиной могут быть и более ранние сообщения в этом канале. Чтобы продолжить, переназначьте эту задачу участнику. Или выберите «Отменить задачу», начните новый разговор в параметрах канала и отправьте запрос снова другими словами.",
   "error.backend.channelLeadNoAnswer":
     "Модель ведущего канала не дала ответа. Повторите попытку или выберите участника.",
   "error.backend.channelLeadProviderError":
@@ -181,6 +203,7 @@ export const messages = {
     "В трёх последних запусках «{name}» по расписанию произошли ошибки при запросах к провайдеру. Расписание по-прежнему активно. Проверьте историю запусков и модель агента.",
   "error.backend.routineRunFailedNoReason":
     "Запуск остановился с ошибкой, но причина не пришла. Откройте запуск, чтобы увидеть, что сделал агент.",
+  "error.backend.routineRunNotStarted": "OpenBot не смог открыть папку агента, поэтому этот запуск не начался.",
   "error.backend.turnNotStarted": "Провайдер не начал этот ход.",
   "error.backend.turnStartUnconfirmed":
     "{provider} не подтвердил вовремя, что начал обрабатывать это сообщение. OpenBot не отправляет его снова, чтобы работа не выполнилась дважды. OpenBot ждёт до 5 минут, пока агент начнёт.",
@@ -240,6 +263,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Не удалось создать видео.",
   "error.backend.videoGenerationNoVideo": "Создание видео не вернуло видео.",
   "error.backend.videoGenerationInterrupted": "Создание видео прервано.",
+  "error.backend.imageGenerationNoReason": "Провайдер не создал изображение и не указал причину. Попробуйте ещё раз.",
+  "error.backend.imageGenerationNoImage": "Генерация изображения не вернула изображение.",
+  "error.backend.imageGenerationInterrupted": "Генерация изображения была прервана.",
   "error.backend.grokVideoNoQuota": "Ваш аккаунт Grok не может создавать видео. Создайте видео за кредиты.",
   "error.backend.attachmentNotRegularFile": "Прикрепить можно лишь обычные файлы: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot не удалось скопировать {name}.",
@@ -273,6 +299,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Ход этого агента обрабатывает ваше сообщение, а также сообщение пользователя или другого агента. Остановить его может только пользователь кнопкой «Остановить агента» в чате этого агента.",
   "error.backend.interruptStarting": "Этот агент ещё начинает ход. Повторите попытку, когда ход начнётся.",
+  "error.backend.interruptStartingCancelled":
+    "Ваши запросы в очереди отменены. Ход ещё запускается. Чтобы остановить его, повторите попытку после запуска.",
   "error.backend.interruptNoSession": "OpenBot не может прервать этого агента, потому что сеанс провайдера недоступен.",
   "error.backend.memoryTextRequired": "Нужно ввести текст записи памяти.",
   "error.backend.memoryTextTooLong": "Текст записи памяти чересчур длинный.",
@@ -293,6 +321,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Открывайте ожидание в своём чате или в боковой ветке. Разговор канала или мессенджера не может ждать.",
   "error.backend.agentWaitNoteRequired": "Кратко укажите, для чего это ожидание.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: такого поля нет в openbot.await_event. Укажите только note и, если нужно, routineId. OpenBot создаёт waitId и возвращает его в результате.",
   "error.backend.agentWaitRoutineGone": "У этого агента нет регулярной задачи с таким id.",
   "error.backend.agentWaitNoRoutine":
     "Ожидание пробуждает только запуск одной из ваших регулярных задач, а у вас их нет. Создайте регулярную задачу с помощью openbot.create_routine, затем откройте ожидание.",
@@ -306,6 +336,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "В этом чате 50 закреплённых сообщений. Открепите одно, прежде чем закрепить другое.",
   "error.backend.routineFlowHandoffFailed": "Регулярной задаче не удалось передать работу этому агенту.",
+  "error.backend.routineFlowNoReport": "Предыдущий агент завершил работу без отчёта, поэтому этот агент её не начал.",
+  "error.backend.routineFlowEarlierAgentEnded": "Предыдущий агент не закончил работу, поэтому этот агент её не начал.",
   "error.backend.mcpServerLimit": "OpenBot хранит не больше MCP-серверов: {limit}.",
   "error.backend.mcpServerNameTaken": "MCP-сервер с именем {name} уже существует.",
   "error.backend.mcpServerInvalid": "OpenBot не может сохранить эту конфигурацию сервера MCP.",
@@ -318,6 +350,8 @@ export const messages = {
     "Сервер не принял вход. Войдите снова. Если проблема повторится, убедитесь, что ваш аккаунт находится на том же сайте или в том же регионе, что и это приложение.",
   "error.backend.mcpSignInAccountRefused":
     "Сервер отклонил аккаунт, с которым вы вошли. Проверьте, что у этого аккаунта есть доступ к сервису. Чтобы использовать другой аккаунт, выйдите и войдите снова.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Сервер отклонил эту учётную запись. Проверьте права доступа или смените учётную запись в браузере и повторите попытку.",
   "error.backend.mcpSignInClientRefused":
     "Сервер входа не принял OpenBot при завершении входа. Войдите снова: OpenBot заново зарегистрируется на сервере.",
   "error.backend.googleSignInNeedsAccount":
@@ -330,15 +364,21 @@ export const messages = {
     "{service} остановлен: этот сервер использовал месячный лимит кредитов на приложения Google. Владелец или администратор может изменить лимит в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsNoCredits":
     "{service} остановлен: у этого сервера недостаточно кредитов для новых вызовов приложений Google. Владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} остановлен: этот сервер использовал бесплатные вызовы приложений Google за этот месяц, и у него недостаточно кредитов для новых. Новые бесплатные вызовы появятся в следующем месяце. На компьютере владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot сейчас не может получить кредиты для вызовов {service}. Повторите попытку позже.",
   "error.backend.googleAppsMonthlyLimit":
     "У этого сервера в этом месяце не осталось оплаченных вызовов приложений Google. Добавьте кредиты и повторите попытку.",
+  "error.backend.googleCalendarWithheld":
+    "Google отклонил этот запрос: правило защиты данных Google защищает один или несколько календарей или событий в нём. OpenBot не может изменить это правило. Чтобы прочитать события, повторите попытку только с основным календарём или с более коротким периодом.",
   "error.backend.mcpSignInAppRefused":
     "Сервер входа не принял приложение входа этого сервера. Проверьте ID клиента и секрет клиента приложения входа, затем войдите снова.",
   "error.backend.mcpSignInAppSecretMissing":
     "Серверу входа нужен секрет клиента. Введите секрет клиента в приложении входа этого сервера, затем войдите снова.",
   "error.backend.mcpCommandNotFound": "Не найдена команда: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot не нашёл Paper. Установите Paper Desktop на компьютер, на котором работает OpenBot. Запустите Paper Desktop, откройте файл и подключитесь снова. Или подключите приложение Paper Cloud, которое работает без Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Этот агент может использовать только ограниченное число серверов MCP. Чтобы использовать этот сервер, выключите сервер MCP, который агенту не нужен.",
   "error.backend.mcpRegistrationRefused":
@@ -354,6 +394,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "Адрес входа не является веб-страницей.",
   "error.backend.mcpSignInRequired": "Этот сервер просит войти. Нажмите «Войти», чтобы продолжить в браузере.",
   "error.backend.mcpSignInOnHost": "Этот сервер просит войти. Войдите в него в OpenBot на компьютере-хосте.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot не смог сейчас обновить вход на этот сервер, потому что его служба входа не ответила. Вы по-прежнему вошли в систему. Повторите попытку через несколько минут.",
   "error.backend.mcpSignInNeedsHttps":
     "Этот сервер просит войти, а OpenBot входит только по https. Измените URL на {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -369,6 +411,9 @@ export const messages = {
   "error.backend.mcpServerExited":
     "Сервер остановился, не ответив. Запустите команду в терминале, чтобы увидеть ошибку.",
   "error.backend.mcpServerExitedWithOutput": "Сервер остановился, не ответив. Он написал: {detail}",
+  "error.backend.mcpServerExitedWithCode": "Сервер остановился с кодом выхода {code}, не ответив. Он написал: {detail}",
+  "error.backend.mcpServerExitedSilentlyWithCode":
+    "Сервер остановился с кодом выхода {code}, не ответив, и не написал текст ошибки. OpenBot запускает его с меньшим числом переменных среды, чем терминал, и не в папке терминала. Если ему нужна переменная, например ключ API, добавьте её имя в разделе Передача переменных среды: сервер получит значение с компьютера, на котором работает OpenBot. Если он читает файлы из папки, укажите эту папку в поле Рабочий каталог: тогда этот сервер получат только агенты Claude и Codex.",
   "error.backend.mcpServerDownloadFailed":
     "Сервер не запустился, потому что его загрузка не удалась. Проверьте подключение к интернету и попробуйте снова.",
   "error.backend.mcpServerFailedToStart": "Сервер не запустился: {reason}",
@@ -385,6 +430,8 @@ export const messages = {
   "error.backend.mcpServerStoppedDuringCall": "MCP-сервер остановился, не ответив на этот вызов.",
   "error.backend.mcpToolSchemaRefused":
     "Его инструмент {tool} использует формат входных данных, который этот провайдер не может прочитать. Агенты других провайдеров по-прежнему получают сервер.",
+  "error.backend.mcpServerToolFormatRefusedByModel":
+    "Модель агента OpenCode не может прочитать формат входных данных инструмента {tool} из {name}, поэтому в этом чате агент работает без {name}. Чтобы использовать {name}, выберите другую модель и начните новый чат.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} не может использовать MCP-сервер {name}: сервер требует входа. Откройте {name} в разделе Каталог, Приложения и выберите «Войти».",
   "error.backend.mcpServerKeyForProvider":
@@ -407,6 +454,10 @@ export const messages = {
     "OpenBot не смог запустить локальное подключение для входа на этот сервер. Перезапустите OpenBot и повторите попытку.",
   "error.backend.mcpOAuthSignInNeeded":
     "Вход на этот MCP-сервер завершён. Пользователю нужно снова войти на него в OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot не смог сейчас обновить вход на этот MCP-сервер. Вход сохранён, следующий запрос попробует снова. Если ошибка повторяется, пользователь может выйти из сервера в OpenBot и войти снова.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "Серверу MCP для этого запроса нужно больше доступа, чем может дать вход через Google в OpenBot. Вход сохраняется для других инструментов, а новый вход не может дать этот доступ. Пользователь может выполнить это действие в самом приложении, например на его веб-странице, или сохранить в OpenBot собственное приложение входа для этого сервера.",
   "error.backend.mcpServerUnreachable": "OpenBot не смог связаться с сервером. Проверьте URL и сеть.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot не доверяет сертификату безопасности этого сервера. Убедитесь, что компьютер, на котором работает OpenBot, доверяет ему. Если вы сделали его доверенным после запуска OpenBot, закройте OpenBot на этом компьютере и откройте снова.",
@@ -493,6 +544,8 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Перенаправить можно только сообщения из очереди.",
   "error.backend.promptInactive": "Этот запрос уже не актуален.",
   "error.backend.promptAnswerMismatch": "Ответ на запрос не соответствует активному вопросу.",
+  "error.backend.promptChoiceOnly":
+    "На этот вопрос можно ответить только одним из предложенных вариантов. Выберите один из них.",
   "error.backend.uiBlockAnswerInvalid": "Этот ответ не подходит для блока агента.",
   "error.backend.uiBlockActionNotAllowed": "Выбрать это действие может только владелец или администратор сервера.",
   "error.backend.approvalInactive": "Это разрешение больше не активно.",
@@ -567,6 +620,8 @@ export const messages = {
   "error.backend.browserViewProtected": "Окно браузера защищено во время аутентификации.",
   "error.backend.browserPreviewPageChanged": "Страница браузера изменилась во время превью. Повторите попытку.",
   "error.backend.browserInputProtected": "Ввод в браузере защищён во время аутентификации.",
+  "error.backend.browserScreenshotViewportCut":
+    "Снимок экрана не смог показать всю эмулированную область просмотра, потому что размер окна браузера изменился во время съёмки. Сделайте снимок экрана ещё раз.",
   "error.backend.mcpServerHttpCredentials": "Сервер ответил: {status}. Проверьте API-ключ или другие учётные данные.",
   "error.backend.mcpServerHttpUrl":
     "Сервер ответил {status}. Проверьте URL. Ссылка могла быть неверной, устаревшей или удалённой.",
@@ -584,6 +639,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Этот компьютер не может хранить приложение входа.",
   "error.backend.taskMoveRefused":
     "Задачей можно запустить только сообщение, которое вы отправили одному этому агенту.",
+  "error.backend.archiveThreadsInUse": "Эти ветки снова используются, поэтому остаются открытыми.",
   "error.backend.taskNotFound": "Эта задача недоступна.",
   "error.backend.taskClosed": "Эта задача закрыта. Откройте её снова, чтобы отправить сообщение.",
   "error.backend.taskStillRunning": "Эта задача ещё выполняется. Дождитесь её остановки, затем закройте её.",

@@ -603,6 +603,7 @@ export function MarketplaceStory(props: StoryProps) {
     });
   const serverTools: McpServerTools = {
     servers: customServers,
+    isCatalogServer: () => false,
     signIns,
     save: async (config) => {
       const saved = { ...config, id: config.id || `story-${config.name.toLocaleLowerCase().replace(/\W+/g, "-")}` };
@@ -787,6 +788,7 @@ export function MarketplaceStory(props: StoryProps) {
       ? undefined
       : {
           entry: (id) => access()[id] ?? DEFAULT_MCP_SERVER_ACCESS,
+          covers: () => true,
           roles: () => STORY_ROLES,
           busy: () => false,
           set: async (changes) => {

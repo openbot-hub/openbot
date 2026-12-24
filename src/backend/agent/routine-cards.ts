@@ -22,7 +22,7 @@ import type { MailboxStore } from "../mailbox-store";
 import type { ConversationRuntime, ConversationTransaction } from "./conversation-runtime";
 import { isNoUpdateAnswer } from "./routine-quiet-runs";
 
-interface RoutineCardRoute {
+export interface RoutineCardRoute {
   sideThreadId: string | null;
   taskId: string;
   returnAnswer: boolean;

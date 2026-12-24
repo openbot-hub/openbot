@@ -14,10 +14,11 @@ import {
   type PlanLimitTone,
   planLimitWindowKind,
   reportedUsageWindows,
+  usageLimitAccounts,
   usageRemainingPercent,
   usageTone,
 } from "@openbot/team-client/plan-limits";
-import { isApiKeyAccount, providerAccountName } from "../../components/provider-accounts";
+import { isPlanlessAccount, providerAccountName } from "../../components/provider-accounts";
 import { currentText, type TextValue } from "../../text";
 
 type UsageText = Pick<TextValue, "t" | "format">;
@@ -62,7 +63,12 @@ export function accountUsageProviderRows(
   providers?: readonly UsageProvider[],
   text: UsageText = currentText(),
 ): AccountUsageProviderRow[] {
-  const providerInfo = (provider: AgentProviderId) => providers?.find((candidate) => candidate.id === provider);
+  const limitAccounts = usageLimitAccounts(usage);
+  const providerInfo = (provider: AgentProviderId): UsageProvider | undefined => {
+    const info = providers?.find((candidate) => candidate.id === provider);
+    const accounts = info?.accounts ?? limitAccounts.find((row) => row.provider === provider)?.accounts;
+    return accounts ? { id: provider, state: "available", ...info, accounts } : info;
+  };
   const rows = new Map<string, AccountUsageProviderRow>();
   for (const limit of usage?.limits ?? []) {
     if (!isAgentProvider(limit.id)) continue;
@@ -77,14 +83,17 @@ export function accountUsageProviderRows(
         ? accounts.flatMap((account) =>
             account.id === DEFAULT_PROVIDER_ACCOUNT_ID
               ? [null]
-              : account.state === "connected" && !isApiKeyAccount(account.id, provider.id)
+              : account.state === "connected" && !isPlanlessAccount(account.id, provider.id)
                 ? [account.id]
                 : [],
           )
         : [null];
     for (const accountId of ids) {
       if (!rows.has(usageRowKey(provider.id, accountId)))
-        rows.set(usageRowKey(provider.id, accountId), usageRow(provider.id, accountId, provider, null, text));
+        rows.set(
+          usageRowKey(provider.id, accountId),
+          usageRow(provider.id, accountId, providerInfo(provider.id), null, text),
+        );
     }
   }
   const accountOrder = (row: AccountUsageProviderRow) =>
@@ -178,7 +187,7 @@ function usageRow(
   const account = accounts.find((item) => item.id === id);
   const accountName = account ? providerAccountName(text.t, accounts, id) : undefined;
   const pool = info?.accountPool;
-  const excluded = pool && (pool.leftOut.includes(id) || account?.usesApiKey || isApiKeyAccount(id, provider));
+  const excluded = pool && (pool.leftOut.includes(id) || account?.usesApiKey || isPlanlessAccount(id, provider));
   return {
     provider,
     accountId,
