@@ -227,6 +227,8 @@ export class GeminiLiveVoice {
     if (same) {
       this.#sendResult(session, same.callId, true, GEMINI_LIVE_ANSWERED_MARK);
       same.callId = input.callId;
+      this.#asks.delete(same);
+      this.#asks.add(same);
       return;
     }
     const pending: PendingAsk = { session, callId: input.callId, deliveryId: null, words };

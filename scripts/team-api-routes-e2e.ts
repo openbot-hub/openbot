@@ -24511,23 +24511,33 @@ try {
         await askShared("shared-4", "Call a taxi", "turn-3", stoppedReply),
         await askShared("shared-5", "Make it a big one", "turn-3", stoppedReply),
         await askShared("shared-6", "Send it", "turn-3", { success: false, text: "The mail server refused it." }),
+        await askShared("shared-7", "Find a hotel", "turn-4", done),
+        await askShared("shared-8", "Near the station", "turn-4", done),
       ];
+      await call("POST", route.ask, {
+        token: bobToken,
+        ...v10,
+        json: { sessionId: sharedSessionId, callId: "shared-9", request: "find a hotel", heard: [] },
+      });
       for (const answer of settle) answer();
       geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
       const sharedAnswers = () =>
         bobSocket.events.flatMap((event) =>
           event.kind === "answer" && event.sessionId === sharedSessionId ? [[event.callId, event.text]] : [],
         );
-      await bobSocket.until(() => sharedAnswers().length >= settle.length);
+      await bobSocket.until(() => sharedAnswers().length > settle.length);
       check(
-        "requests of one agent turn get its answer or failure once; another turn and another failure are still said",
+        "the newest call of one agent turn gets its answer or failure; another turn and another failure are still said",
         isDeepStrictEqual(sharedAnswers(), [
+          ["shared-7", GEMINI_LIVE_ANSWERED_MARK],
           ["shared-1", GEMINI_LIVE_ANSWERED_MARK],
           ["shared-2", "Done."],
           ["shared-3", "Done."],
           ["shared-4", GEMINI_LIVE_ANSWERED_MARK],
           ["shared-5", "The user stopped the agent."],
           ["shared-6", "The mail server refused it."],
+          ["shared-8", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-9", "Done."],
         ]),
         sharedAnswers(),
       );
