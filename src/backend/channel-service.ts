@@ -3241,7 +3241,7 @@ export class ChannelService {
       const { attachments: lateFiles, ...withoutFiles } = message;
       const filesToResult = afterEnd && end === result && lateFiles?.length ? lateFiles : undefined;
       if (result && filesToResult) {
-        const withFiles = withResultFiles(existing(result.id) ?? result, filesToResult);
+        const withFiles = withResultFiles(result, filesToResult);
         if (withFiles) {
           history.set(withFiles.id, withFiles);
           resultUpdates.set(withFiles.id, withFiles);
