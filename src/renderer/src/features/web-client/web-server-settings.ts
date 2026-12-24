@@ -86,20 +86,29 @@ export function createWebServerSettings(options: {
     try {
       const { server, admin } = requireAdmin();
       const canManage = serverRoleCanAdminister(server);
-      const [presence, members, invites] = await Promise.all([
+      const [presence, [members, invites]] = await Promise.all([
         admin.team.getPresence(),
-        canManage ? admin.team.listMembers() : Promise.resolve(null),
-        canManage ? admin.team.listInvites() : Promise.resolve([]),
+        Promise.allSettled([
+          canManage ? admin.team.listMembers() : Promise.resolve(null),
+          canManage ? admin.team.listInvites() : Promise.resolve([]),
+        ]),
       ]);
       if (current !== request) return;
       const presenceById = new Map(presence.members.map((member) => [member.id, member]));
+      const shownMembers = (members.status === "fulfilled" ? members.value : null) ?? presence.members;
+      const directoryFailure = members.status === "rejected" ? members : invites.status === "rejected" ? invites : null;
       setState((draft) => {
-        draft.members = (members ?? presence.members).map((member) => ({
+        draft.members = shownMembers.map((member) => ({
           ...member,
           online: presenceById.get(member.id)?.online ?? false,
           typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
         }));
-        draft.invites = invites;
+        if (invites.status === "fulfilled") draft.invites = invites.value;
+        if (directoryFailure)
+          draft.error = currentText().errorMessage(
+            directoryFailure.reason,
+            currentText().t("server.settings.loadFailed"),
+          );
       });
     } catch (error) {
       if (current === request)

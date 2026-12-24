@@ -122,13 +122,13 @@ const ServerSettings = createSimpleContext({
         const canManage = server.kind === "local" ? hostStatus().configured : serverRoleCanAdminister(server);
         const canUseNetwork = server.kind === "local" || server.state === "online";
         const admin = serverAdminPort(server);
-        const [presenceRead, members, invites] = await Promise.allSettled([
+        const [presence, [members, invites]] = await Promise.all([
           admin.getPresence(),
-          canManage && canUseNetwork ? admin.listMembers() : Promise.resolve(null),
-          canManage && canUseNetwork ? admin.listInvites() : Promise.resolve([]),
+          Promise.allSettled([
+            canManage && canUseNetwork ? admin.listMembers() : Promise.resolve(null),
+            canManage && canUseNetwork ? admin.listInvites() : Promise.resolve([]),
+          ]),
         ]);
-        if (presenceRead.status === "rejected") throw presenceRead.reason;
-        const presence = presenceRead.value;
         if (request !== serverSettingsRequest || serverSettingsTargetId() !== serverId) return;
         const presenceById = new Map(presence.members.map((member) => [member.id, member]));
         setServerSettingsMembers(
