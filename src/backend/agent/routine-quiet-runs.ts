@@ -6,11 +6,11 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   type ConversationTurnTrace,
+  isTeammateRequest,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type RoutineRun,
   routineQuietStepsItemId,
-  isTeammateRequest as teammateRequest,
 } from "@openbot/contracts/ipc";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
@@ -78,14 +78,19 @@ export function answeredRequestId(delivery: QueueDelivery): string | null {
     : null;
 }
 
-export { teammateRequest };
+export function teammateRequest(delivery: QueueDelivery, followsUpOwnAnswer: FollowsUpOwnAnswer): boolean {
+  return isTeammateRequest(followsUpOwnAnswer(delivery) ? { ...delivery, replyToMessageId: null } : delivery);
+}
 
 export function quietTeammateTurnDelivery(
   delivery: QueueDelivery,
   answered: (delivery: QueueDelivery) => boolean,
   followsUpOwnAnswer: FollowsUpOwnAnswer,
 ): boolean {
-  return quietTeammateDelivery(delivery, followsUpOwnAnswer) || (teammateRequest(delivery) && answered(delivery));
+  return (
+    quietTeammateDelivery(delivery, followsUpOwnAnswer) ||
+    (teammateRequest(delivery, followsUpOwnAnswer) && answered(delivery))
+  );
 }
 
 export function isNoUpdateAnswer(text: string): boolean {

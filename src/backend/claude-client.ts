@@ -556,6 +556,7 @@ interface ThreadRuntime {
   liveContext: { messageId: string; usedTokens: number } | null;
   compacting: boolean;
   config: ThreadConfig;
+  modelSdkValues: ReadonlyMap<string, string>;
   queryOptions: Options;
   appliedEffort: string | undefined;
   appliedFastMode: boolean | undefined;
@@ -1169,7 +1170,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #takenPrompts = new Map<string, Set<string>>();
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
   readonly #modelEffortCapabilities = new Map<string, ClaudeEffortCapability>();
-  readonly #modelSdkValues = new Map<string, string>();
+  #modelSdkValues: ReadonlyMap<string, string> = new Map();
   readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
@@ -2002,9 +2003,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         };
       });
       this.#modelEffortCapabilities.clear();
-      this.#modelSdkValues.clear();
       for (const [id, capability] of effortCapabilities) this.#modelEffortCapabilities.set(id, capability);
-      for (const [id, value] of sdkValues) this.#modelSdkValues.set(id, value);
+      this.#modelSdkValues = sdkValues;
       for (const id of sdkValues.keys()) CLAUDE_LISTED_MODELS.add(id);
       return yield* providerSync(() => result);
     }).pipe(
@@ -2627,11 +2627,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
     };
     const stderr = new ClaudeStderrTail();
+    const modelSdkValues = this.#modelSdkValues;
     const queryOptions: Options = {
       cwd: config.cwd,
       ...this.#sdkLaunch,
       ...this.#claudeProcessSpawner(stderr),
-      ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
+      ...(config.model ? { model: this.#sdkModel(config.model, modelSdkValues) } : {}),
       ...(appliedEffort ? { effort: appliedEffort } : {}),
       ...(resume ? { resume: threadId, ...drop } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
       systemPrompt: config.profileGeneration
@@ -2692,6 +2693,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       liveContext: null,
       compacting: false,
       config,
+      modelSdkValues,
       queryOptions,
       appliedEffort,
       appliedFastMode: undefined,
@@ -3066,7 +3068,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
     const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model && !knownRestricted);
     if (requestedModel && modelChanged) {
-      const restricted = yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
+      const restricted = yield* providerCall(() =>
+        runtime.query.setModel(this.#sdkModel(requestedModel, runtime.modelSdkValues)),
+      ).pipe(
         Effect.as(false),
         Effect.catch((failure) => {
           if (runtime.config.model && organizationRestrictsModel(failure.cause)) return Effect.succeed(true);
@@ -5278,15 +5282,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return capability.defaultEffort;
   }
 
-  #agentModel(sdkModel: string): string {
-    for (const [id, value] of this.#modelSdkValues) if (value === sdkModel) return id;
+  #agentModel(sdkModel: string, modelSdkValues: ReadonlyMap<string, string>): string {
+    for (const [id, value] of modelSdkValues) if (value === sdkModel) return id;
     return encodedAfterProvider(sdkModel);
   }
 
   #followRestrictedModel(runtime: ThreadRuntime, requested: string, effective: string): void {
     const current = runtime.config.model;
-    if (!current || claudeModelKey(requested) !== claudeModelKey(this.#sdkModel(current))) return;
-    const model = this.#agentModel(effective);
+    if (!current || claudeModelKey(requested) !== claudeModelKey(this.#sdkModel(current, runtime.modelSdkValues)))
+      return;
+    const model = this.#agentModel(effective, runtime.modelSdkValues);
     if (model === current) return;
     queryLogger.warn("Claude uses another model, because the organization restricts the thread's model.");
     runtime.config.model = model;
@@ -5312,10 +5317,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #sdkModel(model: string): string {
+  #sdkModel(model: string, modelSdkValues: ReadonlyMap<string, string>): string {
     const providerModel = listedModelValue(model);
     return (
-      this.#modelSdkValues.get(model) ??
+      modelSdkValues.get(model) ??
       (CLAUDE_LISTED_MODELS.has(model) || providerModel !== model ? providerModel : normalizeClaudeModel(model))
     );
   }

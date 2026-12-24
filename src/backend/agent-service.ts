@@ -10444,7 +10444,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #servesAgentRequest(agentId: string, turnId: string, taskId: string | null): boolean {
     return this.#turnDeliveries(agentId, turnId, taskId).some(
-      ({ delivery }) => teammateRequest(delivery) && !this.#mailbox.steeredIntoOtherWork(delivery.id),
+      ({ delivery }) =>
+        teammateRequest(delivery, (followUp) => this.#mailbox.followsUpOwnAnswer(followUp)) &&
+        !this.#mailbox.steeredIntoOtherWork(delivery.id),
     );
   }
 

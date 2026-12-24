@@ -3639,7 +3639,8 @@ values are held in memory for the operation; cancellation and submission clear t
 
 OpenBot blocks agent browser access while consent is pending. Before entering a submitted value, it
 blocks image capture and live browser streams, and stops
-and discards the active browser recording before entry. After entry, protection stays until the
+the active browser recording before entry. The video of the steps before the entry stays in the
+Downloads folder of that computer. After entry, protection stays until the
 browser replaces the document. After a same-page submission, OpenBot clears the filled fields and,
 when the value no longer appears in the page title, address, text, field values, or attributes, keeps
 the page, so a later login step on the same page stays available. Page code can still hold the
