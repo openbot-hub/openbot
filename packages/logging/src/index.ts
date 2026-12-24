@@ -42,6 +42,7 @@ const MAX_PARAM_LENGTH = 2_000;
 const UNSERIALIZABLE = "[unserializable]";
 
 const MIN_REGISTERED_SECRET_LENGTH = 8;
+const MIN_PAGE_SECRET_LENGTH = 3;
 const RULE_WORD =
   /password|passwd|passphrase|secret|token|credential|authorization|cookie|api[_-]?key|private[_-]?key|signing[_-]?key|bearer|basic|digest|headers|keys?/iu;
 const TOKEN_CHARACTER = /[A-Za-z0-9._~+/@%-]/u;
@@ -49,8 +50,10 @@ const URL_HOST = /((?:^|[^A-Za-z0-9+.-])https?:\/\/(?:[^\s/?#@]*@)?)([\p{L}\p{N}
 const VALUE_MARKER = "__openbot_registered_value__";
 const LABEL_MARKER = "__openbot_registered_secret_authorization";
 const MARKERS = new RegExp(`${VALUE_MARKER}|${LABEL_MARKER}`, "gu");
-const registeredSecrets = new Set<string>();
+type SecretForms = Map<string, { hiddenInPages: boolean }>;
+const registeredSecrets: SecretForms = new Map();
 let registeredSecretPattern: RegExp | null = null;
+let pageSecretPattern: RegExp | null = null;
 let registeredSecretValues: readonly string[] = [];
 let longestSpacedSecret = 0;
 const publicValues = new Set<string>();
@@ -74,9 +77,7 @@ export function registerSecretValue(value: string, options: { allowShort?: boole
 }
 
 export function registerSecretValues(values: Iterable<string>, options: { allowShort?: boolean } = {}): void {
-  const size = registeredSecrets.size;
-  addSecretForms(registeredSecrets, values, options);
-  if (registeredSecrets.size !== size) rebuildRegisteredSecretPattern();
+  if (addSecretForms(registeredSecrets, values, options)) rebuildRegisteredSecretPattern();
 }
 
 export interface SecretValueSet {
@@ -84,23 +85,32 @@ export interface SecretValueSet {
   allowShort?: boolean;
 }
 
-const secretGroups = new Map<string, Set<string>>();
+const secretGroups = new Map<string, SecretForms>();
 
 export function replaceSecretValueGroup(group: string, sets: readonly SecretValueSet[]): void {
-  const forms = new Set<string>();
+  const forms: SecretForms = new Map();
   for (const set of sets) addSecretForms(forms, set.values, set);
   if (forms.size > 0) secretGroups.set(group, forms);
   else if (!secretGroups.delete(group)) return;
   rebuildRegisteredSecretPattern();
 }
 
-function addSecretForms(forms: Set<string>, values: Iterable<string>, options: { allowShort?: boolean }): void {
+function addSecretForms(forms: SecretForms, values: Iterable<string>, options: { allowShort?: boolean }): boolean {
+  let changed = false;
   for (const value of values) {
     if (!value || (!options.allowShort && value.length < MIN_REGISTERED_SECRET_LENGTH)) continue;
     for (const form of [value, JSON.stringify(value).slice(1, -1), uriEncoded(value), ...tokenLines(value)]) {
-      if (form) forms.add(form);
+      if (form && addSecretForm(forms, form, value.length >= MIN_PAGE_SECRET_LENGTH)) changed = true;
     }
   }
+  return changed;
+}
+
+function addSecretForm(forms: SecretForms, form: string, hiddenInPages: boolean): boolean {
+  const known = forms.get(form);
+  if (known && (known.hiddenInPages || !hiddenInPages)) return false;
+  forms.set(form, { hiddenInPages });
+  return true;
 }
 
 const SECRET_LINE = /^[A-Za-z0-9+/=._-]{16,}$/u;
@@ -136,11 +146,13 @@ function neighborForms(lines: readonly string[], index: number): string[] {
 }
 
 function rebuildRegisteredSecretPattern(): void {
-  const secrets = new Set(registeredSecrets);
-  for (const forms of secretGroups.values()) for (const form of forms) secrets.add(form);
-  registeredSecretValues = longestFirst(secrets);
+  const secrets: SecretForms = new Map(registeredSecrets);
+  for (const forms of secretGroups.values())
+    for (const [form, { hiddenInPages }] of forms) addSecretForm(secrets, form, hiddenInPages);
+  registeredSecretValues = longestFirst(secrets.keys());
   registeredSecretPattern = valuePattern(registeredSecretValues);
-  longestSpacedSecret = longestSpacedValue(secrets);
+  pageSecretPattern = valuePattern(registeredSecretValues.filter((form) => secrets.get(form)?.hiddenInPages));
+  longestSpacedSecret = longestSpacedValue(secrets.keys());
 }
 
 function longestFirst(values: Iterable<string>): string[] {
@@ -195,12 +207,20 @@ export function containsSecret(value: string): boolean {
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
-  const pattern = registeredSecretPattern;
-  registeredSecretPattern = null;
+  return withSavedValues(null, () => containsSecret(value));
+}
+
+export function redactPageText(value: string): string {
+  return withSavedValues(pageSecretPattern, () => redactSecrets(value));
+}
+
+function withSavedValues<T>(pattern: RegExp | null, run: () => T): T {
+  const allSavedValues = registeredSecretPattern;
+  registeredSecretPattern = pattern;
   try {
-    return containsSecret(value);
+    return run();
   } finally {
-    registeredSecretPattern = pattern;
+    registeredSecretPattern = allSavedValues;
   }
 }
 

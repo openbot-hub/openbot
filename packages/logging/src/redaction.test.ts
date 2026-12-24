@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactPageText,
   redactPostText,
   redactSecrets,
   redactText,
@@ -694,6 +695,40 @@ describe("containsSecretBesidesSavedValues", () => {
     expect(containsSecretBesidesSavedValues(`${prose} key sk-ant-abcdefgh1234`)).toBe(true);
     expect(containsSecret(prose)).toBe(true);
     replaceSecretValueGroup("test-publish", []);
+  });
+});
+
+describe("redactPageText", () => {
+  const page = "| a | 7 days |\n| --- | --- |\n| Opened at 13:07 | <p>#a1b2c7</p> |";
+
+  it("keeps page text that contains a saved value of 1 or 2 characters, and logs and exports still mask it", () => {
+    replaceSecretValueGroup("test-page", [{ values: ["a", "7", "-", "13", " "], allowShort: true }]);
+    expect(redactPageText(page)).toBe(page);
+    expect(redactPageText("https://example.com/a%20b")).toBe("https://example.com/a%20b");
+    expect(redactText("at 13:07")).not.toContain("13:07");
+    expect(redactSecrets("Opened 13:07")).not.toContain("13:07");
+    expect(toLogValue({ note: "7" })).toEqual({ note: "[redacted]" });
+    replaceSecretValueGroup("test-page", []);
+  });
+
+  it("masks longer saved values, labeled secrets and key formats in a page and in logs", () => {
+    replaceSecretValueGroup("test-page", [{ values: ["7", "p1n", "vault-778899"], allowShort: true }]);
+    for (const mask of [redactPageText, redactText]) {
+      expect(mask("Use p1n or vault-778899 here")).toBe("Use [redacted] or [redacted] here");
+      expect(mask("client_secret: 7")).toBe("client_secret: [redacted]");
+      expect(mask("Use sk-ant-abcdefgh1234 here")).toBe("Use [redacted] here");
+    }
+    replaceSecretValueGroup("test-page", []);
+  });
+
+  it("masks a form of a short value in a page when a longer saved value has the same form", () => {
+    replaceSecretValueGroup("test-page", [{ values: [" "], allowShort: true }]);
+    expect(redactPageText("code %20 here")).toBe("code %20 here");
+    replaceSecretValueGroup("test-page-longer", [{ values: ["%20"], allowShort: true }]);
+    expect(redactPageText("code %20 here")).toBe("code [redacted] here");
+    replaceSecretValueGroup("test-page-longer", []);
+    expect(redactPageText("code %20 here")).toBe("code %20 here");
+    replaceSecretValueGroup("test-page", []);
   });
 });
 

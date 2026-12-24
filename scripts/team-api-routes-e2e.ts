@@ -967,7 +967,7 @@ import { parseTwoStepKey, twoStepCode } from "@openbot/contracts/two-step-code";
 import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@openbot/contracts/ui-blocks";
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
+import { createOpenBotLogger, redactText, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -31657,6 +31657,71 @@ try {
         !lateResult.success &&
         dashboardPages.read("page-card") === null,
       latest?.title,
+    );
+
+    const shortValueText = "| a | 7 days |\n| --- | --- |\n| Opened at 13:07 | 7 |";
+    const longerValueText = "Opened with vault-7a at the door";
+    const labeledValueText = "The door password: 7";
+    replaceSecretValueGroup("dashboard-page-e2e", [{ values: ["a", "7", "-", "vault-7a"], allowShort: true }]);
+    const shortValuePage = await tool("agent-ada", {
+      action: "write",
+      title: "Week 7 at a glance",
+      markdown: shortValueText,
+      sources: ["Table 7"],
+    });
+    const shortValuePageId = String(shortValuePage.result.pageId);
+    const shortValueReplaced = await tool("agent-ada", {
+      action: "write",
+      pageId: shortValuePageId,
+      replace: "7 days",
+      markdown: "17 days",
+    });
+    const shortValueShown = shortValueText.replace("7 days", "17 days");
+    const shortValueMemberRead = await readPage(bobToken, shortValuePageId);
+    const shortValueAgentRead = await tool("agent-oc", { action: "read", pageId: shortValuePageId });
+    const shortValuePublished = await actPage(adaToken, { type: "publish", pageId: shortValuePageId });
+    const shortValueUpload = siteCalls.at(-1);
+    const longerValueRefused = await tool("agent-ada", {
+      action: "write",
+      pageId: shortValuePageId,
+      markdown: longerValueText,
+    });
+    const labeledValueRefused = await tool("agent-ada", {
+      action: "write",
+      pageId: shortValuePageId,
+      markdown: labeledValueText,
+    });
+    const shortValueLogText = redactText("Opened at 13:07");
+    replaceSecretValueGroup("dashboard-page-e2e", []);
+    await actPage(adaToken, { type: "remove", pageId: shortValuePageId });
+    check(
+      "a saved password of 1 character does not stop a Dashboard page: the page is saved, changed, read by a member and an agent, and published with its text, a longer saved value and a labeled one are still refused, and other text still hides the short value",
+      shortValuePage.success &&
+        shortValueReplaced.success &&
+        field(field(shortValueMemberRead.body, "page"), "title") === "Week 7 at a glance" &&
+        field(field(shortValueMemberRead.body, "page"), "markdown") === shortValueShown &&
+        isDeepStrictEqual(field(field(shortValueMemberRead.body, "page"), "sources"), ["Table 7"]) &&
+        field(shortValueAgentRead.json, "page", "markdown") === shortValueShown &&
+        shortValuePublished.status === 200 &&
+        shortValueUpload?.call === "publish" &&
+        shortValueUpload.html.includes("Week 7 at a glance") &&
+        shortValueUpload.html.includes("17 days") &&
+        shortValueUpload.html.includes("Sources: Table 7") &&
+        !shortValueUpload.html.includes("[redacted]") &&
+        longerValueRefused.result.error ===
+          sourceText("error.backend.dashboardPageMasked", { field: "markdown", line: 1, column: 13 }) &&
+        labeledValueRefused.result.error ===
+          sourceText("error.backend.dashboardPageMasked", { field: "markdown", line: 1, column: 20 }) &&
+        shortValueLogText === "Opened [redacted] 13:[redacted]",
+      [
+        shortValuePage,
+        shortValueReplaced,
+        summary(shortValueMemberRead),
+        summary(shortValuePublished),
+        longerValueRefused,
+        labeledValueRefused,
+        shortValueLogText,
+      ],
     );
 
     const orphan = await tool("agent-oc", { action: "write", title: "Temporary report", markdown: "Private figures" });
