@@ -680,18 +680,23 @@ try {
     );
   pass("The teammate who asked gets the one reply and no second result", repliesToRelay.length === 1, repliesToRelay);
 
+  const teammateTurnOf = (text: string) =>
+    waitFor(`the turn of "${text}"`, () =>
+      fakeEntries().find(
+        (entry) =>
+          entry.method === "turn/start" &&
+          entry.text?.includes("Message from OpenBot teammate") === true &&
+          entry.text.includes(text) &&
+          !entry.text.includes("<<CALLS"),
+      ),
+    );
   const requestTurnOf = async (text: string, replyToMessageId?: string) => {
     const ask: FakeCall = {
       tool: "send_message",
       arguments: { recipientAgentIds: [checker.id], text, ...(replyToMessageId ? { replyToMessageId } : {}) },
     };
     await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Ask again. ${calls(ask)}` }));
-    const turn = await waitFor(`the turn of "${text}"`, () =>
-      fakeEntries().find(
-        (entry) =>
-          entry.method === "turn/start" && entry.text?.includes(text) === true && !entry.text.includes("<<CALLS"),
-      ),
-    );
+    const turn = await teammateTurnOf(text);
     const event = await waitFor(`the turn-completed of "${text}"`, () =>
       events.find((candidate) => candidate.type === "turn-completed" && candidate.turnId === turn.turnId),
     );
@@ -722,19 +727,39 @@ try {
     arguments: { recipientAgentIds: [relay.id], text: "Which release?", replyToMessageId: requestMessageId ?? "" },
   };
   await runCauseEffect(agents.sendMessage({ agentId: checker.id, text: `Ask back. ${calls(askBack)}` }));
-  const askedBack = await waitFor("the turn of the question back", () =>
-    fakeEntries().find(
-      (entry) =>
-        entry.method === "turn/start" &&
-        entry.text?.includes("Which release?") === true &&
-        !entry.text.includes("<<CALLS"),
-    ),
-  );
+  const askedBack = await teammateTurnOf("Which release?");
   pass(
     "A reply that asks back to the agent's own request stays a result",
     askedBack.text?.includes("This replies to a message you sent") === true &&
       !askedBack.text.includes("Finish the whole request"),
     askedBack.text,
+  );
+  const answerBack: FakeCall = {
+    tool: "send_message",
+    arguments: {
+      recipientAgentIds: [checker.id],
+      text: "Release 5.",
+      replyToMessageId: /Message ID: (\S+)/.exec(askedBack.text ?? "")?.[1] ?? "",
+      expectsReply: false,
+    },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Answer it. ${calls(answerBack)}` }));
+  const answeredBack = await teammateTurnOf("Release 5.");
+  const deployedResult: FakeCall = {
+    tool: "send_message",
+    arguments: {
+      recipientAgentIds: [relay.id],
+      text: "Status: done. The newest build is deployed.",
+      replyToMessageId: /Message ID: (\S+)/.exec(answeredBack.text ?? "")?.[1] ?? "",
+    },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: checker.id, text: `Report it. ${calls(deployedResult)}` }));
+  const resultAfterQuestion = await teammateTurnOf("The newest build is deployed.");
+  pass(
+    "The result after a question back stays a result for the agent that started the exchange",
+    resultAfterQuestion.text?.includes("This replies to a message you sent") === true &&
+      !resultAfterQuestion.text.includes("Finish the whole request"),
+    resultAfterQuestion.text,
   );
   const textRequest = await requestTurnOf("Check the docs build. TEAMMATE-REQUEST-TEXT");
   pass(
@@ -861,14 +886,7 @@ try {
     },
   };
   await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Follow up. ${calls(followUp)}` }));
-  const followUpTurn = await waitFor("the turn of the follow-up request", () =>
-    fakeEntries().find(
-      (entry) =>
-        entry.method === "turn/start" &&
-        entry.text?.includes("Is the release build still green?") === true &&
-        !entry.text.includes("<<CALLS"),
-    ),
-  );
+  const followUpTurn = await teammateTurnOf("Is the release build still green?");
   const followUpMessageId = /Message ID: (\S+)/.exec(followUpTurn.text ?? "")?.[1];
   const followUpResults = await waitFor("the result for the follow-up request", () => {
     const results = agents

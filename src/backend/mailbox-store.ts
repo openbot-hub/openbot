@@ -3353,7 +3353,8 @@ export class MailboxStore {
   followsUpOwnAnswer(delivery: QueueDelivery): boolean {
     if (delivery.sender.kind !== "agent" || !delivery.replyToMessageId) return false;
     const replied = this.#messageById(delivery.replyToMessageId);
-    return replied !== undefined && isAnswer(replied) && replied.sender.agentId === delivery.recipientAgentId;
+    if (!replied || !isAnswer(replied) || replied.sender.agentId !== delivery.recipientAgentId) return false;
+    return delivery.expectsReply === false || this.chainOriginAgentId(delivery.messageId) === delivery.sender.agentId;
   }
 
   ownRequestOfResult(delivery: QueueDelivery): { createdAt: string; turnId: string } | null {
