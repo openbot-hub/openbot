@@ -438,6 +438,13 @@ function failureText(exit: Exit.Exit<unknown, unknown>): string | null {
   return error instanceof Error && error.cause instanceof Error ? error.cause.message : String(error);
 }
 
+async function restartEnded(runtime: ProviderRuntime): Promise<void> {
+  await until("the restart to end", async () => {
+    const row = runtime.status().providers?.find((candidate) => candidate.id === "antigravity");
+    return !row?.restartPending && !runtime.hasPendingOperation();
+  });
+}
+
 async function geminiFolders(name: string, options: { versions: string[]; log: string; addedAccount: boolean }) {
   const home = join(root, `${name}-gemini`);
   const token = JSON.stringify({
@@ -497,6 +504,7 @@ async function updateWithoutModels(
     let accountsAfterRestart: (string | undefined)[] | null = null;
     if (options.restartsFirst) {
       await runCauseEffect(updated.restartProviderWhenIdle("antigravity"));
+      await restartEnded(updated);
       await until("the restart without the first account", async () => row()?.accounts?.[0]?.state === "signed-out");
       accountsAfterRestart = row()?.accounts?.map((account) => account.state) ?? [];
     }
@@ -543,6 +551,7 @@ async function updateWithoutModels(
         const state = row()?.state;
         return state === "sign-in-required" || state === "error";
       });
+      await restartEnded(updated);
     }
     const stateAfterRemoval = options.removesAccount ? row()?.state : null;
     const messageAfterRemoval = options.removesAccount ? row()?.message : null;
@@ -603,7 +612,7 @@ async function shortGoogleFailure(): Promise<ShortFailure> {
     assert.equal(failureText(await start()), null);
     await loseModels();
     await runCauseEffect(gemini.restartProviderWhenIdle("antigravity"));
-    await until("the failed restart", async () => !gemini.hasPendingOperation());
+    await restartEnded(gemini);
     const ownAfterRestart = failureText(await start());
     const newer = await cli("1.6.2");
     const updateError = failureText(
