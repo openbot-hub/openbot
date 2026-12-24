@@ -46,13 +46,18 @@ const CLAUDE_FOLDER_FAILURE_KEYS: readonly string[] = [
   "error.provider.claudeFolderReadOnly",
 ];
 
+export const FREE_LIMIT_RESET_KEYS = [
+  "error.provider.opencodeFreeLimitResetMinutes",
+  "error.provider.opencodeFreeLimitResetHours",
+] as const;
+
 export function chatFailureReason(error: string | null | undefined): string | null {
   if (!error) return null;
   if (isFixedSourceText(error)) return matchingSourceKeys(error).some((key) => key.startsWith("error.")) ? error : null;
   const signInExpired = AGENT_PROVIDERS.some(
     (provider) => error === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
   );
-  if (signInExpired) return error;
+  if (signInExpired || FREE_LIMIT_RESET_KEYS.some((key) => sourceTextValues(error, key) !== null)) return error;
   if (matchingSourceKeys(error).some((key) => CLAUDE_FOLDER_FAILURE_KEYS.includes(key)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
