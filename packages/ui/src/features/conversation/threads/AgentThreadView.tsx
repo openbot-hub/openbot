@@ -1261,7 +1261,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onToggleAgentMessage={toggleAgentMessage}
                           agentMessageText={agentMessageText}
                         />
-                        <Show when={marker().direction === "incoming" && (message().attachments?.length ?? 0) > 0}>
+                        <Show when={(message().attachments?.length ?? 0) > 0}>
                           <div class="chat-action-attachments">
                             <AttachmentCards
                               attachments={message().attachments ?? []}

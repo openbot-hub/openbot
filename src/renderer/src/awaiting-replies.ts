@@ -233,7 +233,8 @@ export function withThreadResults(
   const shown = [...thread];
   for (const result of results) {
     const text = result.text.trim();
-    if (thread.some((message) => message.author === "assistant" && message.text.includes(text))) continue;
+    const written = thread.some((message) => message.author === "assistant" && message.text.includes(text));
+    if (written && !result.attachments?.length) continue;
     const next = shown.findIndex((message) => message.createdAt > result.createdAt);
     shown.splice(next < 0 ? shown.length : next, 0, result);
   }

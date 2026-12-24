@@ -470,7 +470,15 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
-  const { mcpServers } = createMcpServersStore({ props });
+  const { mcpServers } = createMcpServersStore({
+    props,
+    teammateConversation: () => {
+      const teammate = paneShown("teammate") ? panelTeammateThread() : null;
+      return teammate
+        ? props.teammateThreads?.threads(teammate.agentId)?.side.thread(teammate.taskId)?.conversation
+        : undefined;
+    },
+  });
   const composer = createComposerStore({
     props,
     drafts,
