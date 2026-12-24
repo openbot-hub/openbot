@@ -340,6 +340,10 @@ export const messages = {
     "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. Elige un esfuerzo menor u otro modelo y vuelve a enviar tu mensaje.",
   "error.provider.opencodeOutputLimitEndpoint":
     "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. En Ajustes, abre Proveedor personalizado, haz clic en Editar en este endpoint y establece una Salida máx. mayor para este modelo. O elige un esfuerzo menor u otro modelo.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. En Ajustes, abre Proveedor personalizado, haz clic en Editar en este endpoint y establece una Salida máx. mayor para este modelo. O elige otro modelo.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. Elige otro modelo y vuelve a enviar tu mensaje.",
   "error.provider.opencodeContextFull":
     "Este chat llenó la ventana de contexto del modelo, así que el modelo no tuvo espacio para responder. Compacta el contexto o inicia un chat nuevo y vuelve a enviar tu mensaje.",
   "error.provider.opencodeReasoningOverlap":
@@ -814,6 +818,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi se detuvo de forma inesperada antes de terminar este turno. Envía un mensaje para continuar.",
   "error.provider.piModelInvalid": "Selecciona un modelo de Pi que incluya su proveedor.",
+  "error.provider.piNetwork":
+    "OpenBot no pudo conectarse al proveedor del modelo. Comprueba la conexión de red del equipo que ejecuta OpenBot e inténtalo de nuevo.\n{detail}",
   "error.provider.piToolInvalid": "La herramienta devolvió un resultado no válido.",
   "error.provider.piSignIn": "Usa /login en Pi en el equipo host. Cierra Pi cuando termines de iniciar sesión.",
   "error.provider.museBusy": "La sesión de Muse Code está ocupada.",

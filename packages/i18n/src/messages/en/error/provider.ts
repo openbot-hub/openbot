@@ -324,6 +324,10 @@ export const messages = defineMessages("error.provider", {
     "The model's reply was longer than its output limit three times, so the turn stopped. Choose a lower effort or another model, then send your message again.",
   "error.provider.opencodeOutputLimitEndpoint":
     "The model's reply was longer than its output limit three times, so the turn stopped. In Settings, open Custom provider, click Edit on this endpoint, and set a larger Max output for this model. Or choose a lower effort or another model.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "The model's reply was longer than its output limit three times, so the turn stopped. In Settings, open Custom provider, click Edit on this endpoint, and set a larger Max output for this model. Or choose another model.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "The model's reply was longer than its output limit three times, so the turn stopped. Choose another model, then send your message again.",
   "error.provider.opencodeContextFull":
     "This chat filled the model's context window, so the model had no room left to answer. Compact the context or start a new chat, then send your message again.",
   "error.provider.opencodeReasoningOverlap":
@@ -784,6 +788,8 @@ export const messages = defineMessages("error.provider", {
     "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
+  "error.provider.piNetwork":
+    "OpenBot could not connect to the model provider. Check the network connection of the computer that runs OpenBot, then try again.\n{detail}",
   "error.provider.piToolInvalid": "The tool returned an invalid result.",
   "error.provider.piSignIn": "Use /login in Pi on the host computer. Close Pi when sign-in is complete.",
   "error.provider.museBusy": "Muse Code session is busy.",

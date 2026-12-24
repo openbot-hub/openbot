@@ -335,6 +335,10 @@ export const messages = {
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Kies een lager denkniveau of een ander model en stuur je bericht opnieuw.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Open in Instellingen Eigen aanbieder, klik bij dit endpoint op Bewerken en stel een grotere Max. output in voor dit model. Of kies een lager denkniveau of een ander model.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Open in Instellingen Eigen aanbieder, klik bij dit endpoint op Bewerken en stel een grotere Max. output in voor dit model. Of kies een ander model.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Kies een ander model en stuur je bericht opnieuw.",
   "error.provider.opencodeContextFull":
     "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden. Comprimeer de context of start een nieuwe chat en stuur je bericht opnieuw.",
   "error.provider.opencodeReasoningOverlap":
@@ -809,6 +813,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi is onverwacht gestopt voordat deze beurt klaar was. Stuur een bericht om verder te gaan.",
   "error.provider.piModelInvalid": "Kies een Pi-model dat de aanbieder bevat.",
+  "error.provider.piNetwork":
+    "OpenBot kon geen verbinding maken met de modelaanbieder. Controleer de netwerkverbinding van de computer waarop OpenBot draait en probeer het opnieuw.\n{detail}",
   "error.provider.piToolInvalid": "De tool gaf een ongeldig resultaat terug.",
   "error.provider.piSignIn": "Gebruik /login in Pi op de hostcomputer. Sluit Pi als het inloggen klaar is.",
   "error.provider.museBusy": "De Muse Code-sessie is bezet.",

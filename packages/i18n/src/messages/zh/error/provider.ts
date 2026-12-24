@@ -294,6 +294,10 @@ export const messages = {
     "模型的回复三次超出了输出上限，因此本轮已停止。请选择更低的强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回复三次超出了输出上限，因此本轮已停止。请在设置中打开自定义服务商，点击此端点的编辑，为该模型设置更大的最大输出。也可以选择更低的强度或其他模型。",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "模型的回复三次超出了输出上限，因此本轮已停止。请在设置中打开自定义服务商，点击此端点的编辑，为该模型设置更大的最大输出。也可以选择其他模型。",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "模型的回复三次超出了输出上限，因此本轮已停止。请选择其他模型，然后重新发送消息。",
   "error.provider.opencodeContextFull":
     "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
@@ -710,6 +714,7 @@ export const messages = {
   "error.provider.piWorkspaceOnlyBlocked": "“仅工作区”阻止了 Pi 使用的文件，因此 Pi 已停止。请尝试“完全访问”。",
   "error.provider.piThreadStopped": "Pi 在完成本轮之前意外停止。发送一条消息以继续。",
   "error.provider.piModelInvalid": "请选择包含提供商信息的 Pi 模型。",
+  "error.provider.piNetwork": "OpenBot 无法连接模型服务商。请检查运行 OpenBot 的电脑的网络连接后重试。\n{detail}",
   "error.provider.piToolInvalid": "该工具返回了无效的结果。",
   "error.provider.piSignIn": "请在主机电脑上的 Pi 中使用 /login。登录完成后关闭 Pi。",
   "error.provider.museBusy": "Muse Code 会话正忙，请稍候。",

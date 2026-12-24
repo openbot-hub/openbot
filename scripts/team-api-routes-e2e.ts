@@ -276,6 +276,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
+import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_CODECS,
@@ -2388,6 +2389,7 @@ const fakeAgents: TeamApiAgents = {
       { agentId: "agent-ada", provider: "pi", model: "anthropic/claude-sonnet-4-5" },
       { agentId: "agent-pi", provider: "claude", model: "claude-sonnet-4-5" },
     ],
+    agentsWithPoolRoom: ["agent-ada", "agent-pi"],
   }),
   getUsage: () =>
     Effect.succeed({
@@ -27069,6 +27071,25 @@ try {
           { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5" },
         ]),
       [summary(listed)],
+    );
+    const withPoolRoom = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
+      token: bobToken,
+      capabilities: [...capabilities, AGENT_POOL_ROOM_CAPABILITY],
+      protocol: 6,
+      json: {},
+    });
+    check(
+      "a peer without agent-pool-room gets no list of the agents with room in the account pool, and a peer with it gets the list without an agent that it cannot see",
+      isDynamicRecord(listed.body) &&
+        !("agentsWithPoolRoom" in listed.body) &&
+        withPoolRoom.status === 200 &&
+        isAgentUsageLimits(withPoolRoom.body) &&
+        isDeepStrictEqual(field(withPoolRoom.body, "agentsWithPoolRoom"), ["agent-ada"]) &&
+        isDeepStrictEqual(
+          AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list)?.response(200, withPoolRoom.body),
+          withPoolRoom.body,
+        ),
+      [summary(listed), summary(withPoolRoom)],
     );
     const olderHostAnswer = Object.fromEntries(
       Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),

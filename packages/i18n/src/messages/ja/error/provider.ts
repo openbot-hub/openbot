@@ -344,6 +344,10 @@ export const messages = {
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
   "error.provider.opencodeOutputLimitEndpoint":
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。設定でカスタムプロバイダーを開き、このエンドポイントの編集をクリックして、このモデルの最大出力を大きくしてください。または、推論の強さを下げるか別のモデルを選んでください。",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "モデルの応答が出力上限を3回超えたため、ターンを停止しました。設定でカスタムプロバイダーを開き、このエンドポイントの編集をクリックして、このモデルの最大出力を大きくしてください。または、別のモデルを選んでください。",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "モデルの応答が出力上限を3回超えたため、ターンを停止しました。別のモデルを選んでから、メッセージをもう一度送信してください。",
   "error.provider.opencodeContextFull":
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。コンテキストを圧縮するか新しいチャットを始めてから、メッセージをもう一度送信してください。",
   "error.provider.opencodeReasoningOverlap":
@@ -830,6 +834,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi がこのターンを終える前に予期せず停止しました。続けるにはメッセージを送信してください。",
   "error.provider.piModelInvalid": "プロバイダーを含む Pi のモデルを選択してください。",
+  "error.provider.piNetwork":
+    "OpenBot がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",
   "error.provider.piToolInvalid": "ツールが無効な結果を返しました。",
   "error.provider.piSignIn":
     "ホストコンピューターの Pi で /login を使用してください。サインインが完了したら Pi を閉じてください。",

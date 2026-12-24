@@ -336,6 +336,10 @@ export const messages = {
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih model lain.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeContextFull":
     "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
@@ -807,6 +811,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",
+  "error.provider.piNetwork":
+    "OpenBot gagal terhubung ke penyedia model. Periksa koneksi jaringan komputer yang menjalankan OpenBot, lalu coba lagi.\n{detail}",
   "error.provider.piToolInvalid": "Alat mengembalikan hasil yang tidak valid.",
   "error.provider.piSignIn": "Gunakan /login di Pi pada komputer host. Tutup Pi setelah proses masuk selesai.",
   "error.provider.museBusy": "Sesi Muse Code sedang sibuk.",

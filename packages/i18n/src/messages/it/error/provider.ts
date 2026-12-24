@@ -346,6 +346,10 @@ export const messages = {
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. Scegli un impegno più basso o un altro modello, poi invia di nuovo il messaggio.",
   "error.provider.opencodeOutputLimitEndpoint":
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. In Impostazioni, apri Provider personalizzato, fai clic su Modifica per questo endpoint e imposta un Output massimo più alto per questo modello. Oppure scegli un impegno più basso o un altro modello.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. In Impostazioni, apri Provider personalizzato, fai clic su Modifica per questo endpoint e imposta un Output massimo più alto per questo modello. Oppure scegli un altro modello.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. Scegli un altro modello, poi invia di nuovo il messaggio.",
   "error.provider.opencodeContextFull":
     "Questa chat ha riempito la finestra di contesto del modello, quindi il modello non aveva più spazio per rispondere. Compatta il contesto o avvia una nuova chat, poi invia di nuovo il messaggio.",
   "error.provider.opencodeReasoningOverlap":
@@ -822,6 +826,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi si è fermato in modo imprevisto prima di finire questo turno. Invia un messaggio per continuare.",
   "error.provider.piModelInvalid": "Seleziona un modello Pi che includa il suo provider.",
+  "error.provider.piNetwork":
+    "OpenBot non è riuscito a connettersi al provider del modello. Controlla la connessione di rete del computer che esegue OpenBot, poi riprova.\n{detail}",
   "error.provider.piToolInvalid": "Lo strumento ha restituito un risultato non valido.",
   "error.provider.piSignIn": "Usa /login in Pi sul computer host. Chiudi Pi quando l’accesso è completato.",
   "error.provider.museBusy": "La sessione Muse Code è impegnata.",

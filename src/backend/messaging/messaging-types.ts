@@ -162,6 +162,7 @@ export interface ContextEntry {
   sentAt: string;
   files?: InboundFile[];
   direction?: "incoming" | "outgoing";
+  mentionsOpenBot?: boolean;
 }
 
 export interface HistoryFilter {

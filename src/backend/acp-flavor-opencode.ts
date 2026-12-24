@@ -133,6 +133,18 @@ const ENDPOINT_CONNECTION_FAILURE = {
   unknown: "error.provider.customEndpointUnreachable",
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
+export function endpointConnectionFailure(
+  endpoint: { readonly name: string; readonly host: string },
+  reason: string,
+  detail: string,
+): string {
+  return sourceText(ENDPOINT_CONNECTION_FAILURE[connectionFailure(reason)], {
+    provider: endpoint.name,
+    host: endpoint.host,
+    detail,
+  });
+}
+
 function nextRetryTime(value: unknown): { nextRetryAt?: number } {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
   return Number.isFinite(time) ? { nextRetryAt: time } : {};
@@ -330,9 +342,21 @@ function filledContextWindow(use: AcpContextUse | null): boolean {
   return use.size - use.used < Math.max(FULL_CONTEXT_MIN_ROOM, use.size * FULL_CONTEXT_ROOM_SHARE);
 }
 
-function outputLimitFailure(endpoint: AcpCustomEndpoint | null, contextUse: () => AcpContextUse | null): string {
+function outputLimitFailure(
+  endpoint: AcpCustomEndpoint | null,
+  contextUse: () => AcpContextUse | null,
+  offersLowerEffort: boolean,
+): string {
   if (filledContextWindow(contextUse())) return sourceText("error.provider.opencodeContextFull");
-  return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
+  if (endpoint)
+    return sourceText(
+      offersLowerEffort
+        ? "error.provider.opencodeOutputLimitEndpoint"
+        : "error.provider.opencodeOutputLimitEndpointNoLowerEffort",
+    );
+  return sourceText(
+    offersLowerEffort ? "error.provider.opencodeOutputLimit" : "error.provider.opencodeOutputLimitNoLowerEffort",
+  );
 }
 
 function savedRefusal(
@@ -396,6 +420,7 @@ function openCodeRequestFailure(
   endpoint: AcpCustomEndpoint | null,
   contextUse: () => AcpContextUse | null,
   refusal: () => AcpProviderRefusal | null,
+  offersLowerEffort: boolean,
 ): string {
   if (isOpenCodeSafetyRefusal(error)) {
     logger.warn("A model provider's safety rules refused an OpenCode turn.", { detail });
@@ -425,7 +450,8 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.invalid-output")
     return sourceText("error.provider.opencodeIncompleteReply", { detail: shownFailureDetail(redact(reason)) });
-  if (isRecord(error.data) && error.data.errorName === "output-limit") return outputLimitFailure(endpoint, contextUse);
+  if (isRecord(error.data) && error.data.errorName === "output-limit")
+    return outputLimitFailure(endpoint, contextUse, offersLowerEffort);
   if (/\breasoning start before end\b/u.test(reason)) {
     log(`OpenCode could not read the model's reasoning stream: ${reason}`);
     return sourceText("error.provider.opencodeReasoningOverlap");
@@ -459,11 +485,11 @@ function openCodeRequestFailure(
     endpoint?.host &&
     (matched === "error.provider.opencodeNetwork" || (errorName === "provider.transport" && connection !== "unknown"))
   )
-    return sourceText(ENDPOINT_CONNECTION_FAILURE[connection], {
-      provider: endpoint.name,
-      host: endpoint.host,
-      detail: shownFailureDetail(redact(reason)),
-    });
+    return endpointConnectionFailure(
+      { name: endpoint.name, host: endpoint.host },
+      reason,
+      shownFailureDetail(redact(reason)),
+    );
   if (!matched && namesMissingModelOrAddress(error, reason))
     return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =
@@ -573,6 +599,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     savedKeyShadowed,
     _answer,
     contextUse,
+    offersLowerEffort,
   ) => {
     const authRequired = openCodeAuthRequired(
       error,
@@ -600,7 +627,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
-    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal);
+    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal, offersLowerEffort);
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
