@@ -147,6 +147,29 @@ export function isClientAgentModelOption(value: unknown): value is ClientAgentMo
   return isDynamicRecord(value) && isAgentProviderRef(value.provider) && hasAgentModelOptionFields(value);
 }
 
+export interface FixedModelSettings {
+  context: string | null;
+  effort: AgentReasoningEffort | null;
+  fast: boolean;
+}
+
+export function fixedModelSettings(
+  model: Pick<ClientAgentModelOption, "provider" | "id"> | undefined,
+): FixedModelSettings | null {
+  if (model?.provider !== "cursor") return null;
+  const params = /\[([^\]]*)\]$/u.exec(model.id)?.[1];
+  if (!params) return null;
+  const settings: FixedModelSettings = { context: null, effort: null, fast: false };
+  for (const pair of params.split(",")) {
+    const [key, value = ""] = pair.split("=");
+    if (key === "context" && /^\d+(?:\.\d+)?[km]$/iu.test(value)) settings.context = value;
+    else if ((key === "reasoning" || key === "effort" || key === "reasoning_effort") && isReasoningEffort(value))
+      settings.effort = value;
+    else if (key === "fast") settings.fast = value === "true";
+  }
+  return settings;
+}
+
 function hasAgentModelOptionFields(value: DynamicRecord): boolean {
   return (
     isAgentModel(value.id) &&
