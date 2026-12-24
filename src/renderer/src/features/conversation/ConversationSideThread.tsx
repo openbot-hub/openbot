@@ -132,7 +132,11 @@ export function ConversationSideThread(props: {
     if (!messages) return [];
     const results = threadResults();
     if (results.length === 0) return toAgentMessages(messages, agent()?.id);
-    return toAgentMessages(withThreadResults(messages, results), agent()?.id).map(openedResult);
+    const unloaded = {
+      older: thread()?.olderMessages !== undefined,
+      newer: thread()?.newerMessages !== undefined,
+    };
+    return toAgentMessages(withThreadResults(messages, results, unloaded), agent()?.id).map(openedResult);
   });
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);

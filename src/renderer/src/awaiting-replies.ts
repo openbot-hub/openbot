@@ -230,9 +230,14 @@ export function teammateThreadResults(
 export function withThreadResults(
   thread: readonly ConversationMessage[],
   results: readonly ConversationMessage[],
+  unloaded: { older: boolean; newer: boolean },
 ): ConversationMessage[] {
   const shown = [...thread];
+  const first = thread[0];
+  const last = thread.at(-1);
   for (const result of results) {
+    if (unloaded.older && first && result.createdAt < first.createdAt) continue;
+    if (unloaded.newer && last && result.createdAt > last.createdAt) continue;
     const text = result.text.trim();
     const written = thread.some((message) => message.author === "assistant" && message.text.includes(text));
     if (written && !result.attachments?.length) continue;
