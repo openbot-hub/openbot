@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { AgentEvent, AgentSummary } from "@openbot/contracts/ipc";
@@ -174,8 +174,22 @@ await scenario("New agents get the newest revision of the chosen skills only", a
   assert.equal(await installed("agent-on"), "Demo Skill@2", "Off removes the skill from no agent.");
 
   await Effect.runPromise(service.setNewAgentSkill({ skillId, enabled: true }));
-  await Effect.runPromise(service.deleteLibrarySkills([skillId]));
-  assert.deepEqual(context.newAgentSkills.get().skillIds, ["skill-offline"], "A deleted skill leaves the choice.");
+  await writeFile(
+    join(context.workspace, "source/SKILL.md"),
+    skillMarkdown("Second.", "Revision 1.").replace("Demo Skill", "Edited Skill"),
+  );
+  const second = await Effect.runPromise(context.tools.create({ agentId: AGENT_ID, sourcePath: "source" }));
+  await Effect.runPromise(service.setNewAgentSkill({ skillId: second.id, enabled: true }));
+  const damaged = join(context.workspace, ".agents/skills", second.slug);
+  await rm(damaged, { recursive: true });
+  await symlink(context.workspace, damaged);
+  const partial = await failure(service.deleteLibrarySkills([skillId, second.id]));
+  assert.ok(partial, "The second skill cannot be deleted.");
+  assert.deepEqual(
+    context.newAgentSkills.get().skillIds,
+    ["skill-offline", second.id],
+    "A deleted skill leaves the choice, also when a later delete fails.",
+  );
   return { before, on, pinned, off };
 });
 

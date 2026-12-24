@@ -68,7 +68,7 @@ const logger = createOpenBotLogger("skill-marketplace");
 const UNCHANGED_LISTED_ICON_MAX_LENGTH = 24_000;
 const PNG_DATA_URL = "data:image/png;base64,";
 const CATALOG_VERSION_LIFETIME = "10 minutes";
-const NEW_AGENT_SKILLS_DEADLINE = "15 seconds";
+const NEW_AGENT_SKILLS_DEADLINE = "8 seconds";
 const NEW_AGENT_SKILLS_CONCURRENCY = 4;
 const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
@@ -749,12 +749,9 @@ export class SkillMarketplaceService {
         for (const agentId of holders.get(skillId) ?? [])
           yield* this.uninstall({ agentId, skillId, removeModified: true });
         yield* library.delete(skillId).pipe(toSkillMarketplaceFailure);
+        if (this.newAgentSkills?.get().skillIds.includes(skillId))
+          yield* this.setNewAgentSkill({ skillId, enabled: false });
       }
-      const store = this.newAgentSkills;
-      if (store?.get().skillIds.some((skillId) => skillIds.includes(skillId)))
-        yield* store
-          .update((current) => ({ skillIds: current.skillIds.filter((skillId) => !skillIds.includes(skillId)) }))
-          .pipe(toSkillMarketplaceFailure);
     });
   }
 
