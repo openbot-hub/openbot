@@ -169,6 +169,11 @@ class AudioContextStub {
   createGain = () => new AudioNodeStub();
   createMediaStreamSource = () => new AudioNodeStub();
   createScriptProcessor = () => new AudioNodeStub();
+  createBuffer = (_channels: number, length: number, rate: number) => ({
+    duration: length / rate,
+    copyToChannel: () => undefined,
+  });
+  createBufferSource = () => Object.assign(new AudioNodeStub(), { start: () => undefined, stop: () => undefined });
   close = async () => undefined;
 }
 const track = { enabled: true, stop: () => undefined };
@@ -249,6 +254,7 @@ interface LiveConversation {
   phase(): string;
   error(): string | null;
   toggleMute(): void;
+  interrupt(): void;
 }
 interface GeminiLiveStoreModule {
   createGeminiLiveConversation(deps: {
@@ -825,6 +831,29 @@ check(
     mixedWords.join() === "First rename the report." &&
     relayedWords.join() === "And book a table for two.",
   { answeredWords, interjectedWords, mixedWords, relayedWords },
+);
+
+const wordsAfterButton = await keptBy((call) => {
+  say(call, "First rename the report.");
+  voiceSays(call, "Okay.");
+  say(call, "What is the capital of Italy?");
+  call.receive({
+    serverContent: {
+      modelTurn: { parts: [{ inlineData: { data: "AAAAAAAA" } }] },
+      outputTranscription: { text: "The capital of Italy is" },
+    },
+  });
+  assert.equal(conversation?.phase(), "speaking");
+  conversation?.interrupt();
+  call.receive({ serverContent: { outputTranscription: { text: " Rome." } } });
+  call.receive(turnComplete);
+  say(call, "Then send it.");
+  disposeConversation();
+});
+check(
+  "the Interrupt button keeps only the words that the voice did not answer",
+  wordsAfterButton.join() === "First rename the report. Then send it.",
+  wordsAfterButton,
 );
 
 const goodbyeWords = await keptBy((call) => {

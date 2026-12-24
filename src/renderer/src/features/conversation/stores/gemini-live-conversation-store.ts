@@ -343,13 +343,16 @@ export function createGeminiLiveConversation(
     return words;
   }
 
+  function sortWordsBefore(voiceLine: string): void {
+    if (!voiceLine.trim()) return;
+    if (ending || relaying || !answersTheUser(voiceLine)) unsentWords.push(...wordsSinceVoice);
+    wordsSinceVoice = [];
+  }
+
   function flushLines(): void {
     const said = userLine.trim();
     if (said && !wasSent(said)) wordsSinceVoice.push(said);
-    if (assistantLine.trim()) {
-      if (ending || relaying || !answersTheUser(assistantLine)) unsentWords.push(...wordsSinceVoice);
-      wordsSinceVoice = [];
-    }
+    sortWordsBefore(assistantLine);
     for (const [role, line] of [
       ["user", userLine],
       ["assistant", assistantLine],
@@ -826,7 +829,12 @@ export function createGeminiLiveConversation(
     if (step !== "speaking") return;
     stopPlayback();
     silenced = !turnDone;
+    const cutLine = assistantLine;
     assistantLine = "";
+    if (!settling) {
+      flushLines();
+      sortWordsBefore(cutLine);
+    }
     setStep(settledStep());
   }
 
