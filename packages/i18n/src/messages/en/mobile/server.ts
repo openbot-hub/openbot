@@ -1839,6 +1839,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.preset.lmstudio": "LM Studio",
   "mobile.server.customProviders.preset.lmstudioDescription":
     "Local models at 127.0.0.1:1234 on the computer of the server.",
+  "mobile.server.customProviders.preset.elia": "Elia",
+  "mobile.server.customProviders.preset.eliaDescription": "Elia models with your Elia API key (api.elia.run).",
   "mobile.server.customProviders.preset.openaiCompatible": "OpenAI-compatible endpoint",
   "mobile.server.customProviders.preset.openaiCompatibleDescription": "Any server that has the OpenAI chat API.",
   "mobile.server.customProviders.agents": "Agents",
