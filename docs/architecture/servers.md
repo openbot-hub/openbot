@@ -1477,7 +1477,8 @@ window on this computer (`src/main/local-sign-in-window.ts`) with its own sessio
 sandbox of the embedded browser, and no downloads or permissions other than a clipboard write. The
 window has no address bar or back button, so while it is open the sign-in card offers "Start again",
 which loads the first sign-in address again in the same window and session
-(`browser:local-sign-in-restart`). OpenBot cannot tell whether the site accepted the sign-in, so the
+(`browser:local-sign-in-restart`). It first loads `about:blank`, because an address with a fragment
+does not load again from the same address, and it passes a page that asks before the user leaves it. OpenBot cannot tell whether the site accepted the sign-in, so the
 result message says only that the sign-in was sent. When
 the member selects Done, it sends only the cookies of the tab's site: the tab's host, a parent domain
 that is not a top-level one, or a subdomain (`browserSignInCookieFitsHost`, which both sides apply).

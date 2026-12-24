@@ -11,7 +11,14 @@ import {
 } from "@openbot/contracts/team-protocol/browser-sign-in-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Schema } from "effect";
-import { BrowserWindow, type Cookie, type Session, type WebContents, type WebPreferences } from "electron";
+import {
+  BrowserWindow,
+  type Cookie,
+  type Event as ElectronEvent,
+  type Session,
+  type WebContents,
+  type WebPreferences,
+} from "electron";
 import { sessionBrowserUserAgent } from "../backend/browser-identity";
 import {
   browserRequestHeaders,
@@ -34,6 +41,7 @@ const SCRIPT_WORLD = 1_018;
 const STORAGE_SCRIPT = `({ origin: location.origin, entries: Object.keys(localStorage).map((name) => ({ name, value: localStorage.getItem(name) ?? "" })) })`;
 const STORAGE_READ_TIMEOUT_MS = 2_000;
 const ERR_ABORTED = -3;
+const BLANK_PAGE = "about:blank";
 
 export class LocalSignInFailed extends Schema.TaggedError<LocalSignInFailed>()("LocalSignInFailed", {
   cause: Schema.Defect(),
@@ -137,15 +145,25 @@ export class LocalSignInWindows {
     return yield* Deferred.await(current.ended);
   });
 
-  restart(target: LocalSignInTarget): void {
+  readonly restart = Effect.fn("LocalSignInWindows.restart")(function* (
+    this: LocalSignInWindows,
+    target: LocalSignInTarget,
+  ) {
     const pending = this.#pending;
     const window = pending?.window;
     if (!pending || pending.serverId !== target.serverId || pending.tabId !== target.tabId) return;
     if (!window || window.isDestroyed()) return;
     window.show();
     window.focus();
-    void window.loadURL(pending.address).catch(() => undefined);
-  }
+    const contents = window.webContents;
+    const leavePage = (event: ElectronEvent) => event.preventDefault();
+    contents.on("will-prevent-unload", leavePage);
+    yield* Effect.tryPromise(() => window.loadURL(BLANK_PAGE)).pipe(
+      Effect.ignore,
+      Effect.ensuring(Effect.sync(() => contents.off("will-prevent-unload", leavePage))),
+    );
+    if (!window.isDestroyed()) void window.loadURL(pending.address).catch(() => undefined);
+  });
 
   readonly collect = Effect.fn("LocalSignInWindows.collect")(function* (
     this: LocalSignInWindows,
