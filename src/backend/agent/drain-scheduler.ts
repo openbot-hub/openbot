@@ -34,6 +34,7 @@ import {
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
+import { HistoryReferenceUnavailable } from "../database/agent-history-queries";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   channelLane,
@@ -88,7 +89,7 @@ import {
 } from "./provider-diagnostics";
 import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { RoutineStartRetry } from "./routine-start-retry";
+import { REPLY_DELAYS_MS, RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
   isCodexCompactionRefusal,
@@ -101,6 +102,7 @@ import {
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import { BLOCKED_BACKUPS_TEXT, type BlockedBackups, type DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
+import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
 import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./workspace-sandbox";
 
@@ -520,7 +522,7 @@ export class DrainScheduler {
       if (
         head &&
         this.#startRetry.waiting(head.id, providerForAgent(agent)) &&
-        this.#onlyRoutineRunsQueued(agentId, taskId)
+        this.#onlyStartRetriesQueued(agentId, taskId, head.id)
       )
         return "provider-start";
     }
@@ -1420,6 +1422,15 @@ export class DrainScheduler {
       const sentHandoffs = new Map<string, string>();
       let acceptRoutineContext: (() => void) | undefined;
       const sentStopNotes = new Map<string, StopNote>();
+      const unreadReplies =
+        reminder ||
+        planNote !== undefined ||
+        channelDelivery ||
+        messagingDelivery ||
+        ownSession ||
+        batch.some((item) => isSlashCommand(item.delivery.text))
+          ? []
+          : this.#unreadReplies(agent.id, laneId, this.#conversation.publicThreadId(agent.id, threadId));
       const stopNoteFor = (providerThreadId: string) => {
         const stopNote = this.#hooks.stopNote(providerThreadId);
         if (!stopNote || reminder) return {};
@@ -1455,7 +1466,11 @@ export class DrainScheduler {
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
         const note = this.#threads.refusedFilesNote(agent.id, providerThreadId);
-        const preface = [handoff, note]
+        const missed = unreadRepliesNote(
+          unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
+          agentNames,
+        );
+        const preface = [handoff, note, missed]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
         if (!preface) return input;
@@ -1604,6 +1619,17 @@ export class DrainScheduler {
       const turnStartedAt = new Date().toISOString();
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
+      if (unreadReplies.length > 0)
+        yield* this.#mailbox.markRepliesRead(unreadReplies.map((reply) => reply.delivery.id)).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              logger.warn("Could not save that the agent got its unread replies.", {
+                agentId: agent.id,
+                error: failure.cause,
+              }),
+            ),
+          ),
+        );
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
       const reminded = batch[openThreadsItem]?.delivery.id;
       if (forgottenWaitsSent && reminded) yield* this.#routines.rememberForgottenWaits(reminded, forgottenWaits);
@@ -1696,8 +1722,14 @@ export class DrainScheduler {
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
-          const retryLimit =
+          const teammateAnswer = this.#mailbox.isTeammateAnswer(delivery.id);
+          const othersWaitBehindRetriedAnswer =
+            teammateAnswer &&
+            this.#startRetry.tried(delivery.id) &&
+            !this.#onlyStartRetriesQueued(delivery.recipientAgentId, laneId, delivery.id);
+          const quickRetries =
             error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
+          const retryLimit = othersWaitBehindRetriedAnswer ? 0 : quickRetries;
           const resumeTimedOut =
             !leavesSignedOutMoveUp &&
             (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
@@ -1722,7 +1754,7 @@ export class DrainScheduler {
                 this.#hooks.forgetRequeuedProviderExit(item.delivery.id);
             }
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-            keepsStartRetry = signInUnreachable;
+            keepsStartRetry = signInUnreachable || (resumeTimedOut && teammateAnswer);
             if (resumeTimedOut)
               logger.warn(
                 providerStopped
@@ -1790,26 +1822,36 @@ export class DrainScheduler {
             delivery.sender.kind === "routine" &&
             error instanceof RetryableSessionSetupError &&
             !isPlanLimitDiagnostic(error.message);
+          const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
+          const answerRetries =
+            teammateAnswer &&
+            (providerStopped || error instanceof RetryableSessionSetupError || providerStartFailed) &&
+            !isPlanLimitDiagnostic(error instanceof Error ? error.message : String(error));
+          const answerMovesToBackup = teammateAnswer && mayFailOver && (startTimedOut || leavesMoveUp);
           if (
-            (providerStartFailed ||
+            (answerRetries ||
+              (providerStartFailed && !teammateAnswer) ||
               sessionOpenTimedOut ||
               sessionSetupFailed ||
               (signInUnreachable && !leavesMoveUp)) &&
             !leavesSignedOutMoveUp &&
+            !answerMovesToBackup &&
             recipient &&
-            batch.length === 1 &&
+            (batch.length === 1 || teammateAnswer) &&
             this.#mayRetryStart(context, error, laneId)
           ) {
             const provider = providerForAgent(recipient);
-            if (this.#startRetry.schedule(delivery.id, delivery.recipientAgentId, provider)) {
+            const delays = teammateAnswer ? REPLY_DELAYS_MS : undefined;
+            if (this.#startRetry.schedule(delivery.id, delivery.recipientAgentId, provider, false, delays)) {
               keepsStartRetry = true;
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+              const waiting = teammateAnswer ? "A teammate's reply" : "A routine run";
               logger.warn(
                 sessionOpenTimedOut || sessionSetupFailed || signInUnreachable
-                  ? "A routine run waits for its provider to open a session."
-                  : "A routine run waits for its provider to start.",
+                  ? `${waiting} waits for its provider to open a session.`
+                  : `${waiting} waits for its provider to start.`,
                 {
                   agentId: delivery.recipientAgentId,
                   provider,
@@ -1856,7 +1898,6 @@ export class DrainScheduler {
           const timeout = error instanceof Error ? error.message : String(error);
           const startFailedAfterMoveUp =
             leavesMoveUp && (messagingDelivery || isPoolSignInText(timeout) || !isPlanLimitDiagnostic(timeout));
-          const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
           if ((startTimedOut || startFailedAfterMoveUp) && mayFailOver && (yield* staysInQueue())) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
@@ -2029,19 +2070,40 @@ export class DrainScheduler {
   #mayRetryStart(context: DeliveryContext, error: unknown, laneId: string | null): boolean {
     const { delivery } = context;
     return (
-      delivery.sender.kind === "routine" &&
+      (delivery.sender.kind === "routine" || this.#mailbox.isTeammateAnswer(delivery.id)) &&
       !this.#channels?.store.assignmentForDelivery(delivery.id) &&
       !this.#messaging?.ownsDelivery(delivery.id) &&
       !(error instanceof ProviderSignInError) &&
       classifyUserError(error) !== "auth" &&
-      this.#onlyRoutineRunsQueued(delivery.recipientAgentId, laneId)
+      this.#onlyStartRetriesQueued(delivery.recipientAgentId, laneId, delivery.id)
     );
   }
 
-  #onlyRoutineRunsQueued(agentId: string, laneId: string | null): boolean {
+  #unreadReplies(agentId: string, laneId: string | null, threadId: string): DeliveryContext[] {
+    return this.#mailbox
+      .unreadReplies(agentId, laneId)
+      .filter(({ delivery }) => this.#inCurrentChat(agentId, threadId, delivery.id))
+      .slice(0, UNREAD_REPLIES_IN_TURN);
+  }
+
+  #inCurrentChat(agentId: string, threadId: string, messageId: string): boolean {
+    try {
+      return this.#store.database.readAgentHistory(agentId, threadId, { messageId, limit: 1 }).messages.length > 0;
+    } catch (error) {
+      if (error instanceof HistoryReferenceUnavailable) return false;
+      throw error;
+    }
+  }
+
+  #onlyStartRetriesQueued(agentId: string, laneId: string | null, firstId: string): boolean {
+    const answersOnly = this.#mailbox.isTeammateAnswer(firstId);
     return this.#mailbox
       .laneQueuedIds(agentId, laneId)
-      .every((id) => this.#mailbox.getDelivery(id)?.delivery.sender.kind === "routine");
+      .every((id) =>
+        answersOnly
+          ? this.#mailbox.isTeammateAnswer(id)
+          : this.#mailbox.getDelivery(id)?.delivery.sender.kind === "routine",
+      );
   }
 
   providerResumed(provider: AgentProvider): void {

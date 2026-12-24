@@ -1802,12 +1802,17 @@ the log of that process (`sessionSignInRefusal`, by its process ID) before it as
   also when the main connection still accepts it. Chat messages and routine runs wait for the sign-in.
 - `token refresh failed due to network error`: Gemini stays signed in
   (`ProviderSignInUnreachableError`). The message tries again after 15, 30 and 60 s. A routine run then
-  also waits 5, 15 and 30 minutes, with the same quick tries after each wait. The last failure shows
-  `error.provider.geminiSignInCheckUnreachable`.
+  also waits 5, 15 and 30 minutes, with the same quick tries after each wait. A teammate's reply waits
+  1, 5 and 15 minutes. The last failure shows `error.provider.geminiSignInCheckUnreachable`.
 - No such line: the main connection decides. When it accepts the sign-in, only the refused process closes.
 
 An agent that just moved back up to Gemini does not wait in these two cases. It goes back down to the
 lower backup after the quick tries, or at once when Gemini needs a sign-in (`#leavesMoveUp`).
+
+A teammate's reply also waits 1, 5 and 15 minutes when the process of any provider stops before the
+turn, or when its session does not open (#37724). When a person writes in the same chat, OpenBot tries
+the waiting reply at once. A reply that still fails keeps `unreadReply` in its saved delivery, and the
+next turn in that chat gives it to the agent one time (`unread-replies.ts`). A new chat does not get it.
 
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
 `scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and

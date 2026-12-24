@@ -235,6 +235,7 @@ interface StoredDelivery extends UsageLimitState {
   turnStarts?: DeliveryTurnStarts;
   waitReminders?: string[];
   planWaits?: true;
+  unreadReply?: true;
 }
 
 export interface FailedTurnEvidence {
@@ -3911,10 +3912,58 @@ export class MailboxStore {
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const answered = status !== "completed" && this.#answeredRequest(deliveryId);
+      const unread =
+        status === "failed" && !answered && !this.#hasStarted(deliveryId) && this.isTeammateAnswer(deliveryId);
       yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
         status: answered ? "completed" : status,
         error: answered || error === null ? null : redactText(error),
+        ...(unread ? { unreadReply: true as const } : {}),
       });
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  #hasStarted(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery !== undefined && hasStartedTurn(delivery);
+  }
+
+  isTeammateAnswer(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      delivery !== undefined &&
+      message !== undefined &&
+      isAnswer(message) &&
+      message.sender.agentId !== delivery.recipientAgentId &&
+      message.channelId === undefined &&
+      message.messaging === undefined
+    );
+  }
+
+  unreadReplies(agentId: string, lane: string | null): DeliveryContext[] {
+    const messages = this.#messagesById();
+    return this.#contexts(
+      this.#deliveriesFor(agentId).filter(
+        (delivery) =>
+          delivery.unreadReply === true && delivery.status === "failed" && this.#laneOf(delivery, messages) === lane,
+      ),
+    );
+  }
+
+  markRepliesRead = Effect.fn("MailboxStore.markRepliesRead")(function* (
+    this: MailboxStore,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      for (const id of deliveryIds) {
+        const delivery = this.#deliveryById(id);
+        if (!delivery?.unreadReply) continue;
+        delete delivery.unreadReply;
+        this.#changes.deliveryIds.add(id);
+      }
+      this.#persist("delivery.updated");
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -5251,6 +5300,7 @@ export class MailboxStore {
       turnStarts: _turnStarts,
       waitReminders: _waitReminders,
       planWaits: _planWaits,
+      unreadReply: _unreadReply,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -5995,6 +6045,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.planWaits === undefined || value.planWaits === true) &&
+    (value.unreadReply === undefined || value.unreadReply === true) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

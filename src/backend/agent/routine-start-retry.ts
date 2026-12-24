@@ -1,6 +1,8 @@
 import type { AgentProvider } from "../agent-client";
 
-const DELAYS_MS: readonly number[] = [5 * 60_000, 15 * 60_000, 30 * 60_000];
+const ROUTINE_DELAYS_MS: readonly number[] = [5 * 60_000, 15 * 60_000, 30 * 60_000];
+
+export const REPLY_DELAYS_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60_000];
 
 export interface RoutineStartRetryOptions {
   retry(deliveryId: string, agentId: string, provider: AgentProvider): void;
@@ -10,6 +12,7 @@ interface Wait {
   readonly agentId: string;
   readonly provider: AgentProvider;
   readonly attempts: number;
+  readonly delays: readonly number[];
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -21,11 +24,18 @@ export class RoutineStartRetry {
     this.#retry = options.retry;
   }
 
-  schedule(deliveryId: string, agentId: string, provider: AgentProvider, repeatLast = false): boolean {
+  schedule(
+    deliveryId: string,
+    agentId: string,
+    provider: AgentProvider,
+    repeatLast = false,
+    firstDelays = ROUTINE_DELAYS_MS,
+  ): boolean {
     const current = this.#waits.get(deliveryId);
     if (current?.timer) clearTimeout(current.timer);
     const attempts = current?.attempts ?? 0;
-    const delayMs = DELAYS_MS[attempts] ?? (repeatLast ? DELAYS_MS.at(-1) : undefined);
+    const delays = current?.delays ?? firstDelays;
+    const delayMs = delays[attempts] ?? (repeatLast ? delays.at(-1) : undefined);
     if (delayMs === undefined) {
       if (current) current.timer = null;
       return false;
@@ -37,13 +47,17 @@ export class RoutineStartRetry {
       this.#retry(deliveryId, agentId, provider);
     }, delayMs);
     timer.unref?.();
-    this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, timer });
+    this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, delays, timer });
     return true;
   }
 
   waiting(deliveryId: string, provider: AgentProvider): boolean {
     const wait = this.#waits.get(deliveryId);
     return Boolean(wait?.timer) && wait?.provider === provider;
+  }
+
+  tried(deliveryId: string): boolean {
+    return this.#waits.has(deliveryId);
   }
 
   agentWaits(agentId: string): boolean {
