@@ -915,6 +915,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
                 return Effect.succeed(models);
               }
               const kept = this.#lastModels.get(config.id) ?? models;
+              this.#lastModels.set(config.id, kept);
               return this.#rereadEmptyList(config, params).pipe(Effect.as(kept));
             }),
           ),
@@ -933,7 +934,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     state.pending = true;
     state.rereads += 1;
     const announceListed = Effect.sync(() => {
-      if (!this.#running || this.#emptyLists.has(config.id)) return;
+      if (!this.#running || state.pending) return;
       this.#lateModels.add(config.id);
       this.emit("notification", { method: CUSTOM_AGENT_MODELS_LISTED, params: {} });
     });

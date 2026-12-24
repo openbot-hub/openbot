@@ -46,6 +46,7 @@ interface Report {
   switch?: { missingSession: boolean };
   delete?: { refused: string };
   hiddenMcpTools?: { agy: boolean; other: boolean };
+  slowAgyWithoutModels?: { beforeStart: string[]; afterStart: string[] };
   agyWithoutModels?: {
     coldModels: string[];
     message: string;
@@ -407,6 +408,34 @@ try {
     keptModels: keptModels.map(String),
     refused: refusedModel,
   };
+
+  const slowAgyAgent = {
+    ...agyAgent,
+    env: [
+      { name: "FAKE_LOG", value: join(root, "slow-agy.jsonl") },
+      { name: "FAKE_SESSION_DELAY_MS", value: "2500" },
+    ],
+  };
+  const slowAgyClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => [slowAgyAgent] });
+  clients.push(slowAgyClient);
+  const slowAgyListed = new Promise<void>((resolveListed, reject) => {
+    setTimeout(() => reject(new Error("The slow agy did not announce its models.")), STOP_LIMIT_MS).unref();
+    slowAgyClient.on("notification", ({ method }) => {
+      if (method === CUSTOM_AGENT_MODELS_LISTED) resolveListed();
+    });
+  });
+  slowAgyListed.catch(() => undefined);
+  slowAgyClient.start();
+  const slowAgyModels = async () =>
+    (await runCauseEffect(slowAgyClient.request("model/list", {}, decodeModelListResponse, 500))).data.map((entry) =>
+      String(entry.model),
+    );
+  const beforeStart = await slowAgyModels();
+  assert.deepEqual(beforeStart, [], "An agy that still starts has no models yet.");
+  await slowAgyListed;
+  const afterStart = await slowAgyModels();
+  assert.deepEqual(afterStart, ["agy/default"], "A slow agy that lists no models stays in the list with its default.");
+  report.slowAgyWithoutModels = { beforeStart, afterStart };
 
   const slowLog = join(root, "slow.jsonl");
   const slowAgent = {
