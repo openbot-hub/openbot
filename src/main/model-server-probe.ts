@@ -139,10 +139,12 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
   return wanted ? models : yield* withOllamaInputs(target, models, startedAt + timeoutMs);
 });
 
-export const chatRouteMissing = Effect.fn("ModelServerProbe.chatRouteMissing")(function* (
+type ChatRoute = "answers" | "missing" | "unknown";
+
+const probeChatRoute = Effect.fn("ModelServerProbe.chatRoute")(function* (
   target: ModelServerTarget,
   timeoutMs: number,
-) {
+): Effect.fn.Return<ChatRoute> {
   const headers = requestHeaders(target);
   headers.set("Content-Type", "application/json");
   return yield* Effect.acquireUseRelease(
@@ -157,9 +159,12 @@ export const chatRouteMissing = Effect.fn("ModelServerProbe.chatRouteMissing")(f
           signal: controller.signal,
         }),
       ).pipe(
-        Effect.map((response) => response.status === 404 || response.status === 405),
-        Effect.timeoutOrElse({ duration: Math.max(0, timeoutMs), orElse: () => Effect.succeed(false) }),
-        Effect.orElseSucceed(() => false),
+        Effect.map(({ status }): ChatRoute => (status === 404 || status === 405 ? "missing" : "answers")),
+        Effect.timeoutOrElse({
+          duration: Math.max(0, timeoutMs),
+          orElse: () => Effect.succeed<ChatRoute>("unknown"),
+        }),
+        Effect.orElseSucceed((): ChatRoute => "unknown"),
       ),
     (controller) => Effect.sync(() => controller.abort()),
   );
@@ -193,10 +198,10 @@ export class ModelServerProbe extends Context.Service<
   ModelServerProbe,
   {
     probe(target: ModelServerTarget, timeoutMs: number): Effect.Effect<DetectedModel[], ProbeError>;
-    chatRouteMissing(target: ModelServerTarget, timeoutMs: number): Effect.Effect<boolean>;
+    chatRoute(target: ModelServerTarget, timeoutMs: number): Effect.Effect<ChatRoute>;
   }
 >()("openbot/main/ModelServerProbe") {
-  static readonly layer = Layer.succeed(ModelServerProbe, { probe: probeModels, chatRouteMissing });
+  static readonly layer = Layer.succeed(ModelServerProbe, { probe: probeModels, chatRoute: probeChatRoute });
 }
 
 const readLimited = Effect.fn("ModelServerProbe.readLimited")(function* (response: Response, host: string) {

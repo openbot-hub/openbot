@@ -47,6 +47,7 @@ async function fakeServer(
   redirectTo?: string,
   answers?: readonly string[],
   refused?: readonly string[],
+  hanging?: readonly string[],
 ): Promise<FakeServer> {
   const seen: Seen[] = [];
   const server: Server = createServer((request: IncomingMessage, response) => {
@@ -60,6 +61,7 @@ async function fakeServer(
       response.writeHead(302, { location: `${redirectTo}/models` }).end();
       return;
     }
+    if (hanging?.includes(request.url ?? "")) return;
     if (refused?.includes(request.url ?? "")) {
       response.writeHead(401, { "content-type": "application/json" }).end('{"message":"bad key"}');
       return;
@@ -78,7 +80,11 @@ async function fakeServer(
   return {
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     seen,
-    close: () => new Promise((done) => server.close(() => done())),
+    close: () =>
+      new Promise((done) => {
+        server.close(() => done());
+        server.closeAllConnections();
+      }),
   };
 }
 
@@ -560,11 +566,24 @@ try {
   const bothPaths = await fakeServer(["root-and-v1"], undefined, chatAtVersion);
   const versionOnly = await fakeServer(["v1-only"], undefined, ["/v1/models", "/v1/chat/completions"]);
   const chatAtRoot = await fakeServer(["agent-model"], undefined, ["/v1/models", "/chat/completions"]);
+  const listAtVersion = ["/v1/models", "/v1/chat/completions", "/chat/completions"];
+  const listOnlyAtVersion = await fakeServer(["v1-list"], undefined, listAtVersion);
+  const hangingRoot = await fakeServer(["slow-root"], undefined, listAtVersion, [], ["/models"]);
   const chatAtBoth = await fakeServer(["mirrored"], undefined, [...chatAtVersion, "/chat/completions"]);
   const rootOnly = await fakeServer(["root-only"], undefined, ["/models"]);
   const hiddenServer = await fakeServer(["hidden"], undefined, chatAtVersion);
   const keyed = await fakeServer([], undefined, [], ["/v1/models"]);
-  servers.push(bothPaths, versionOnly, chatAtRoot, chatAtBoth, rootOnly, hiddenServer, keyed);
+  servers.push(
+    bothPaths,
+    versionOnly,
+    chatAtRoot,
+    listOnlyAtVersion,
+    hangingRoot,
+    chatAtBoth,
+    rootOnly,
+    hiddenServer,
+    keyed,
+  );
   const bare = (server: FakeServer) => server.baseUrl.slice(0, -"/v1".length);
   const discoveredBoth = await Effect.runPromise(
     detection.discoverModels({ baseUrl: `${bare(bothPaths)}/`, apiKey: null, headers: [] }),
@@ -591,6 +610,10 @@ try {
     Effect.flip(detection.discoverModels({ baseUrl: bare(chatAtRoot), apiKey: null, headers: [] })),
   );
   assert.equal(chatAtRootFailure._tag, "ModelListNotFound", "A server with chat only at the root never gets /v1.");
+  const discoveredVersionList = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [] }),
+  );
+  assert.equal(discoveredVersionList.baseUrl, listOnlyAtVersion.baseUrl, "A list only at /v1 with chat there is used.");
   const discoveredMirrored = await Effect.runPromise(
     detection.discoverModels({ baseUrl: bare(chatAtBoth), apiKey: null, headers: [] }),
   );
@@ -613,7 +636,7 @@ try {
   await runCauseEffect(
     settings.set({
       enabled: true,
-      addresses: [bare(bothPaths), bothPaths.baseUrl, bare(hiddenServer)],
+      addresses: [bare(bothPaths), bothPaths.baseUrl, bare(hiddenServer), bare(hangingRoot), bare(chatAtRoot)],
       folders: [],
       hiddenIds: [detectedModelServerKey(bare(hiddenServer))],
     }),
@@ -624,6 +647,14 @@ try {
     scannedBoth.map((server) => server.baseUrl),
     [bothPaths.baseUrl],
     "The scan saves the /v1 address once.",
+  );
+  assert.ok(
+    versionedScan.some((server) => server.baseUrl === hangingRoot.baseUrl),
+    "A root list that hangs does not hide the server at /v1.",
+  );
+  assert.ok(
+    !versionedScan.some((server) => server.baseUrl.startsWith(bare(chatAtRoot))),
+    "The scan does not offer /v1 for a server with chat only at the root.",
   );
   assert.ok(
     versionedScan.some((server) => server.baseUrl === bare(hiddenServer)),
@@ -656,6 +687,7 @@ try {
     keyedFailure: keyedFailure.message,
     discoveredVersionOnly: discoveredVersionOnly.baseUrl,
     chatAtRootFailure: chatAtRootFailure.message,
+    discoveredVersionList: discoveredVersionList.baseUrl,
     discoveredMirrored: discoveredMirrored.baseUrl,
     scannedBare: scannedBoth[0]?.baseUrl,
     scannedHidden: versionedScan.find((server) => server.baseUrl.startsWith(bare(hiddenServer)))?.baseUrl,

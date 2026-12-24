@@ -115,17 +115,24 @@ class ProviderDiscovery extends Context.Service<
           if (!versioned) return { baseUrl: target.baseUrl, models: yield* probe(target, timeoutMs) };
           const versionedTarget = { ...target, baseUrl: versioned };
           const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
+          const probeVersioned = Effect.gen(function* () {
+            const models = yield* probe(versionedTarget, timeoutMs);
+            const left = deadline - (yield* Clock.currentTimeMillis);
+            const [chatAsTyped, chatAtVersion] = yield* Effect.all(
+              [modelProbe.chatRoute(target, left), modelProbe.chatRoute(versionedTarget, left)],
+              { concurrency: 2 },
+            );
+            return { models, chatAsTyped, chatAtVersion };
+          });
           const [typed, prefixed] = yield* Effect.all(
-            [Effect.result(probe(target, timeoutMs)), Effect.result(probe(versionedTarget, timeoutMs))],
+            [Effect.result(probe(target, timeoutMs)), Effect.result(probeVersioned)],
             { concurrency: 2 },
           );
           if (Result.isSuccess(prefixed)) {
-            const left = deadline - (yield* Clock.currentTimeMillis);
-            const [missingAsTyped, missingAtVersion] = yield* Effect.all(
-              [modelProbe.chatRouteMissing(target, left), modelProbe.chatRouteMissing(versionedTarget, left)],
-              { concurrency: 2 },
-            );
-            if (missingAsTyped && !missingAtVersion) return { baseUrl: versioned, models: prefixed.success };
+            const { models, chatAsTyped, chatAtVersion } = prefixed.success;
+            const onlyVersionChats = chatAsTyped === "missing" && chatAtVersion !== "missing";
+            const onlyVersionLists = Result.isFailure(typed) && chatAtVersion === "answers";
+            if (onlyVersionChats || onlyVersionLists) return { baseUrl: versioned, models };
           }
           if (Result.isSuccess(typed)) return { baseUrl: target.baseUrl, models: typed.success };
           const clearerFailure = typed.failure._tag === "ModelListNotFound" && Result.isFailure(prefixed);
