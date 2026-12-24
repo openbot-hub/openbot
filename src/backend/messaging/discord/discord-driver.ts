@@ -63,7 +63,7 @@ const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_WAIT_LIMIT_MS = 60_000;
 const REDIRECT_LIMIT = 3;
 const CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
-const POSSIBLY_POSTED_CODES = new Set(["unreachable", "invalid_answer", "discord_failed"]);
+const POSSIBLY_POSTED_CODES = new Set(["unauthorized", "unreachable", "invalid_answer", "discord_failed"]);
 
 const { io: adapterIo } = causeHelpers(MessagingAdapterError);
 
@@ -231,6 +231,10 @@ class DiscordAdapter implements MessagingAdapter {
     for (const chunk of rest) yield* this.post(target, { text: chunk });
     return firstId;
   });
+
+  fileBytesLimit(): number {
+    return DISCORD_UPLOAD_BYTES_LIMIT;
+  }
 
   readonly upload = Effect.fnUntraced(function* (
     this: DiscordAdapter,

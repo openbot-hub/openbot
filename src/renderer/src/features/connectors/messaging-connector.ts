@@ -17,7 +17,7 @@ import type {
   SlackOrchestratorModels,
   WorkspacePlatform,
 } from "@openbot/ui/features/settings/SlackIntegrationPanel";
-import type { TelegramChatPlace } from "@openbot/ui/features/settings/TelegramIntegrationPanel";
+import type { TelegramChatPlace, TelegramConnectResult } from "@openbot/ui/features/settings/TelegramIntegrationPanel";
 import { currentText } from "@openbot/ui/text";
 import { createSignal, createStore, untrack } from "solid-js";
 import {
@@ -33,7 +33,7 @@ type MessagingOrchestratorTarget = { platform: WorkspacePlatform; workspaceId: s
 export interface MessagingApi {
   statusMessages: (input: MessagingStatusInput) => Promise<MessagingStatusSettings | null>;
   overview: (platform: ConnectorMessagingPlatform) => Promise<MessagingOverview>;
-  connect: (target: MessagingConnectTarget) => Promise<void>;
+  connect: (target: MessagingConnectTarget) => Promise<string | null>;
   disconnect: (platform: ConnectorMessagingPlatform, workspaceId: string) => Promise<void>;
   reconnect: (platform: ConnectorMessagingPlatform, workspaceId: string) => Promise<void>;
   setEnabled: (platform: ConnectorMessagingPlatform, workspaceId: string, enabled: boolean) => Promise<void>;
@@ -55,12 +55,11 @@ export function localMessagingApi(messaging: () => MessagingDesktopApi = () => w
         : platform === "discord"
           ? messaging().getDiscordOverview()
           : messaging().getTelegramOverview(),
-    connect: (target) =>
-      target.platform === "telegram"
-        ? messaging().connectTelegramChat({ place: target.place })
-        : target.platform === "slack"
-          ? messaging().connectSlackWorkspace()
-          : messaging().connectDiscordGuild(),
+    connect: async (target) => {
+      if (target.platform === "telegram") return messaging().connectTelegramChat({ place: target.place });
+      await (target.platform === "slack" ? messaging().connectSlackWorkspace() : messaging().connectDiscordGuild());
+      return null;
+    },
     disconnect: (platform, workspaceId) =>
       platform === "slack"
         ? messaging().disconnectSlackWorkspace({ workspaceId })
@@ -109,6 +108,7 @@ export interface MessagingConnectorOptions {
   serverId?: () => string | undefined;
   models?: () => SlackOrchestratorModels | undefined;
   onOrchestratorSection?: (sectionId: string) => void;
+  openLink?: (url: string) => void;
 }
 
 export function createMessagingConnector(
@@ -259,16 +259,16 @@ export function createMessagingConnector(
           },
           onRetry: reload,
           onConnectChat: (place) =>
-            new Promise<boolean>((resolve) => {
-              let opened = false;
+            new Promise<TelegramConnectResult>((resolve) => {
+              let result: TelegramConnectResult = null;
               actions.run(() => api.connect({ platform, place }), {
                 track: "connect_started",
-                done: () => {
-                  opened = true;
+                done: (link) => {
+                  result = { link };
                 },
                 settled: () => {
                   reload();
-                  resolve(opened);
+                  resolve(result);
                 },
               });
             }),
@@ -276,6 +276,7 @@ export function createMessagingConnector(
           get statusServer() {
             return options.serverId?.();
           },
+          onOpenLink: options.openLink,
           onDisconnectChat: shared.disconnect,
           onDisconnectAll: shared.disconnectAll,
           onReconnect: shared.reconnect,
