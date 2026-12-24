@@ -979,6 +979,22 @@ async function run() {
         const promptFor = async (chat: string, reply: WAMessage) => (await promptsFor(chat, [reply]))[0] ?? "";
         const teammatePost = (text: string) => `OpenBot, a post by your teammate Sales: ${text}`;
 
+        const sentTexts = (chat: string) =>
+          phone.sent.flatMap(({ jid: to, id, content }) =>
+            to === chat && "text" in content && typeof content.text === "string" ? [{ id, text: content.text }] : [],
+          );
+        const replyTo = (chat: string, text: string, post: { id: string; text: string } | undefined) => {
+          assert.ok(post, "The quoted post was not sent.");
+          return message({
+            chat,
+            fromMe: chat === OWNER_JID,
+            text,
+            quotedId: post.id,
+            quotedParticipant: OWNER_JID,
+            quotedText: post.text,
+          });
+        };
+
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, false));
         const ownQuestion = "Shall I send the offer to the new lead?";
         await postAs(agents, sales.id, OWNER_JID, ownQuestion);
@@ -1024,22 +1040,36 @@ async function run() {
         assert.equal(first.includes(teammatePost(fourth)), false, "The other reply was shown as the answer.");
         assert.ok(next.includes(teammatePost(fourth)), "An answer right after another reply lost the teammate's name.");
 
+        assert.ok(orchestratorId, "No orchestrator.");
+        const sameWords = "Shall I continue?";
+        await postAs(agents, sales.id, OWNER_JID, sameWords);
+        await postAs(agents, orchestratorId, OWNER_JID, sameWords);
+        const [bySales, byOrchestrator] = sentTexts(OWNER_JID).filter(({ text }) => text === sameWords);
+        const toOlder = await promptFor(OWNER_JID, replyTo(OWNER_JID, "Yes, go on.", bySales));
+        assert.equal(
+          toOlder.includes("a post of yours"),
+          false,
+          "A reply to Sales was linked to another agent's post.",
+        );
+        const toNewer = await promptFor(OWNER_JID, replyTo(OWNER_JID, "You too.", byOrchestrator));
+        assert.ok(toNewer.includes(`OpenBot, a post of yours: ${sameWords}`), "The newer question was lost.");
+        const longQuestion = `${"The list of open offers is long. ".repeat(150)}\n\nWhich offer goes first?`;
+        const before = sentTexts(OWNER_JID).length;
+        await postAs(agents, sales.id, OWNER_JID, longQuestion);
+        const parts = sentTexts(OWNER_JID).slice(before);
+        assert.ok(parts.length > 1, "The long question went out in one part.");
+        const toLastPart = await promptFor(OWNER_JID, replyTo(OWNER_JID, "The first one.", parts.at(-1)));
+        assert.ok(toLastPart.includes(teammatePost("The list of open offers")), "A reply to the last part lost Sales.");
+
         for (const id of [ASKED_LEAD, LATE_LEAD])
           await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id, kind: "contact", name: "Lead" }));
         const jid = `${ASKED_LEAD}@s.whatsapp.net`;
-        const replyTo = (chat: string, text: string, quotedText: string) => {
-          const post = phone.sent.findLast(
-            (sent) => sent.jid === chat && "text" in sent.content && sent.content.text === quotedText,
-          );
-          assert.ok(post, "The post did not reach the lead.");
-          return message({ chat, text, quotedId: post.id, quotedParticipant: OWNER_JID, quotedText });
-        };
         const handle = runtime.get(credentials.get(connectionId(agents))?.storeId ?? "");
         assert.ok(handle, "No open store.");
         const lateJid = `${LATE_LEAD}@s.whatsapp.net`;
         const oldQuestion = "Do you want a printed copy?";
         await postAs(agents, sales.id, `+${LATE_LEAD}`, oldQuestion);
-        const lateReply = replyTo(lateJid, "Yes, printed.", oldQuestion);
+        const lateReply = replyTo(lateJid, "Yes, printed.", sentTexts(lateJid).at(-1));
         let late = "";
         try {
           clockOffset = 8 * DAY_MS;
@@ -1091,7 +1121,7 @@ async function run() {
           false,
           "A quote of the lead's own words got the question.",
         );
-        const quoted = await promptFor(jid, replyTo(jid, "Morning.", second));
+        const quoted = await promptFor(jid, replyTo(jid, "Morning.", sentTexts(jid).at(-1)));
         assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
         for (const id of [ASKED_LEAD, LATE_LEAD]) await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));
@@ -1100,6 +1130,7 @@ async function run() {
           conversation: "named once",
           quotedReply: "named",
           after8Days: "named",
+          sameWords: "by message",
           files: asked,
         };
       },

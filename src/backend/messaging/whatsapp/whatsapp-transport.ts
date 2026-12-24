@@ -188,7 +188,7 @@ export class WhatsAppTransport implements MessagingTransport {
   #queue(message: InboundMessage, dedupKey: string): void {
     const key = `${message.platformChannelId}:${message.threadKey}:${message.authorId}`;
     const pending = this.#pending.get(key);
-    const textOnly = message.files.length === 0 && !message.replyTo && message.quotedText === undefined;
+    const textOnly = message.files.length === 0 && !message.replyTo && message.quotedMessageId === undefined;
     if (pending && textOnly) {
       clearTimeout(pending.timer);
       pending.followers.push(dedupKey);

@@ -62,7 +62,7 @@ import { messagingIdempotencyKey } from "./messaging-idempotency";
 import { mentionNames, withMentionNames } from "./messaging-mentions";
 import { isQuietLine } from "./messaging-prompt";
 import { MessagingStatusPosts, type PendingFinal, type StatusPost, type StopButton } from "./messaging-status-posts";
-import type { MessagingConnectionRecord, MessagingLink, MessagingPing } from "./messaging-store";
+import type { MessagingConnectionRecord, MessagingLink, MessagingPing, MessagingQuestion } from "./messaging-store";
 import {
   MESSAGING_NOT_RUNNING,
   type MessagingActivity,
@@ -127,7 +127,6 @@ import {
   whatsAppFailurePost,
 } from "./whatsapp/whatsapp-failure-notices";
 import { whatsAppOrchestratorMemories, whatsAppOrchestratorProfile } from "./whatsapp/whatsapp-orchestrator";
-import { whatsAppText } from "./whatsapp/whatsapp-render";
 import type { WhatsAppRuntime } from "./whatsapp/whatsapp-runtime";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
@@ -1902,7 +1901,7 @@ export class MessagingService {
     return allowed.some((role) => roles.has(role.id));
   }
 
-  #question(connectionId: string, message: InboundMessage, firstContact: boolean): MessagingPing | null {
+  #question(connectionId: string, message: InboundMessage, firstContact: boolean): MessagingQuestion | null {
     const { platformChannelId, threadKey, authorId } = message;
     return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
   }
@@ -1917,7 +1916,7 @@ export class MessagingService {
     return Effect.acquireRelease(
       Effect.sync(() => {
         const ping = this.#question(connectionId, message, firstContact);
-        if (!ping || !answersPost(message, ping.text) || this.#claimedQuestions.has(claimOf(ping))) return null;
+        if (!ping || !answersQuestion(message, ping) || this.#claimedQuestions.has(claimOf(ping))) return null;
         this.#claimedQuestions.add(claimOf(ping));
         return ping;
       }),
@@ -3362,17 +3361,9 @@ function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_PO
   return `The platform refused the call: ${code}. Check the connection and place ids with openbot.messaging_list_places.`;
 }
 
-const QUOTE_MATCH_CHARACTERS = 60;
-
-function postLetters(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-}
-
-function answersPost(message: InboundMessage, post: string): boolean {
-  if (message.quotedText === undefined) return !message.replyTo;
-  const quoted = postLetters(message.quotedText);
-  if (quoted === postLetters(whatsAppText(post.replace(/(^|\n)Files: [^\n]*$/u, "")))) return true;
-  return quoted.length >= QUOTE_MATCH_CHARACTERS && postLetters(post).includes(quoted.slice(0, QUOTE_MATCH_CHARACTERS));
+function answersQuestion(message: InboundMessage, question: MessagingQuestion): boolean {
+  if (message.quotedMessageId === undefined) return true;
+  return question.messageIds ? question.messageIds.includes(message.quotedMessageId) : !message.replyTo;
 }
 
 function isQuietAnswer(answer: string): boolean {
